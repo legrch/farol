@@ -17,11 +17,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -346,8 +346,8 @@ func (w *world) ConfirmStop(_ context.Context, seen connector.StartRevision) err
 
 type sessions struct{ w *world }
 
-func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (capability.Opened, error) {
-	s.w.opened = append(s.w.opened, request)
+func (s sessions) Open(ctx context.Context, openRequest capability.OpenRequest) (capability.Opened, error) {
+	s.w.opened = append(s.w.opened, openRequest)
 	switch s.w.call("open") {
 	case "":
 	case "bare":
@@ -359,7 +359,7 @@ func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (cap
 		return capability.Opened{}, ctx.Err()
 	}
 	s.w.binding = &wire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
-		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+		RuntimeID: openRequest.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: build}, nil
 }
 

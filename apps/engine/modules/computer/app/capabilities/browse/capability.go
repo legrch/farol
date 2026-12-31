@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Dependencies are the publication the folder commands read under and the parts
@@ -63,46 +63,46 @@ type directoryQuery struct{ WorkspaceID, RelativePath string }
 // generation.
 func (c *Capability) open(ctx context.Context, scope capability.FolderScope) (*reading, error) {
 	if c.d.Publication == nil || !c.Ready() || c.d.Clock == nil {
-		return nil, &rules.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
+		return nil, &folder.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"}
 	}
 	native := c.d.Native()
 	// The look comes first: no renewal is spent on a generation nobody
 	// published.
 	found, err := c.d.Publication.Acknowledged(ctx, scope.Generation)
 	if err != nil {
-		return nil, lower(rules.Unpublished(err))
+		return nil, lower(folder.Unpublished(err))
 	}
 	if err = c.d.Publication.Refresh(ctx); err != nil {
-		return nil, lower(rules.Unpublished(err))
+		return nil, lower(folder.Unpublished(err))
 	}
 	lease, err := c.d.Publication.Lease(ctx, found)
 	if err != nil {
-		return nil, lower(rules.Unpublished(err))
+		return nil, lower(folder.Unpublished(err))
 	}
 	return c.under(lease, native), nil
 }
 
 // lower keeps the code of a refusal; anything else leaves the read unknown.
 func lower(err error) error {
-	var refusal *rules.Failure
+	var refusal *folder.Failure
 	if errors.As(err, &refusal) {
-		return &rules.Failure{Code: refusal.Code, Unknown: refusal.Unknown}
+		return &folder.Failure{Code: refusal.Code, Unknown: refusal.Unknown}
 	}
-	return &rules.Failure{Code: rules.CodeReadFailed, Unknown: true}
+	return &folder.Failure{Code: folder.CodeReadFailed, Unknown: true}
 }
 
 // unread is a failure of the reading: its code where it may be disclosed, and an
 // exclusion named as one.
 func unread(err error) error {
-	code, _, excluded := browsing.Disclosed(err)
+	code, _, excluded := browse.Disclosed(err)
 	if excluded {
-		return &rules.Failure{Code: rules.CodePathExcluded}
+		return &folder.Failure{Code: folder.CodePathExcluded}
 	}
-	return &rules.Failure{Code: code}
+	return &folder.Failure{Code: code}
 }
 
 // crossed is a reply that does not answer the asked read.
-var crossed = &rules.Failure{Code: rules.CodeReadFailed, Unknown: true}
+var crossed = &folder.Failure{Code: folder.CodeReadFailed, Unknown: true}
 
 func measured(l *capability.DirectoryRead) capability.FolderRoot {
 	return capability.FolderRoot{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
@@ -125,12 +125,12 @@ func asked(scope capability.FolderScope, workspaceID, relativePath string) bool 
 // entries. It changes no state.
 func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOnly bool) (*capability.DirectoryRead, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
-		return nil, browsing.Unavailable()
+		return nil, browse.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !authority.OwnerIdentifier(query.WorkspaceID, 120) || !browsing.Relative(query.RelativePath) {
+	if !authority.OwnerIdentifier(query.WorkspaceID, 120) || !browse.Relative(query.RelativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -147,7 +147,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = browsing.Join(w.Root, query.RelativePath)
+		target = browse.Join(w.Root, query.RelativePath)
 		if err := authority.AuthorizeOwnerList(a, query.WorkspaceID, target, now); err != nil {
 			return err
 		}
@@ -212,7 +212,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 	seen := map[string]bool{}
 	for _, entry := range entries {
 		name := strings.TrimSuffix(entry, "/")
-		if len(entry) > 1024 || !browsing.Relative(name) || name == "." || strings.Contains(name, "/") || seen[name] {
+		if len(entry) > 1024 || !browse.Relative(name) || name == "." || strings.Contains(name, "/") || seen[name] {
 			return nil, malformed()
 		}
 		seen[name] = true
@@ -291,11 +291,11 @@ func (s *reading) withCurrent(ctx context.Context, inspect func(authority.Approv
 	var captured authority.Approval
 	err := s.current.WithCurrent(ctx, func(a *authority.Approval) error {
 		if closed {
-			return browsing.Unavailable()
+			return browse.Unavailable()
 		}
 		calls++
 		if calls != 1 {
-			callbackErr = browsing.Unavailable()
+			callbackErr = browse.Unavailable()
 			return callbackErr
 		}
 		if a == nil {
@@ -308,16 +308,16 @@ func (s *reading) withCurrent(ctx context.Context, inspect func(authority.Approv
 	})
 	closed = true
 	if calls > 1 || calls == 0 && err == nil {
-		return browsing.Unavailable()
+		return browse.Unavailable()
 	}
 	if callbackErr != nil {
 		return callbackErr
 	}
 	if calls == 1 && (original == nil || !authority.SameApprovalPolicy(*original, captured) || !original.ExpiresAt.Equal(captured.ExpiresAt)) {
-		return browsing.Unavailable()
+		return browse.Unavailable()
 	}
 	if err != nil {
-		return browsing.CurrentFailure(err)
+		return browse.CurrentFailure(err)
 	}
 	return nil
 }

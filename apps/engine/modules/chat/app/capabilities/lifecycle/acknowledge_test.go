@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
@@ -37,7 +37,7 @@ func TestFrameACKDoesNotAcknowledgeResultAndReplayIsExact(t *testing.T) {
 	if err != nil || len(replay) != len(frames)-3 || string(replay[0].Data) != string(frames[3].Data) {
 		t.Fatal("reconnect order changed")
 	}
-	if _, err := followOn(s, context.Background(), c, followInput()); err != domainlifecycle.Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != lifecycle.Unsettled {
 		t.Fatal("socket delivery released")
 	}
 }
@@ -48,11 +48,11 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 			s, b, j, _ := conversationOwner(t)
 			c, _ := createPrepared(t, s)
 			c.handle.frames, _ = stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{Frames: 4, FrameBytes: 1024, Bytes: 4096})
-			block := domainbrowser.Observation{Kind: domainbrowser.AnswerDelta, UserTurnID: "user-1", ReplyID: "reply-1", SegmentID: "block", Text: "one"}
+			block := browser.Observation{Kind: browser.AnswerDelta, UserTurnID: "user-1", ReplyID: "reply-1", SegmentID: "block", Text: "one"}
 			second := block
 			second.SegmentID = "second"
 			second.Text = "two"
-			b.events = []domainbrowser.Observation{{Kind: domainbrowser.Accepted, UserTurnID: "user-1"}, block, second}
+			b.events = []browser.Observation{{Kind: browser.Accepted, UserTurnID: "user-1"}, block, second}
 			if err := c.Send(context.Background(), 100); err != nil {
 				t.Fatal(err)
 			}
@@ -72,7 +72,7 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 			writes := j.count()
 			err := c.Observe(context.Background(), 100)
 			if !ack {
-				if err != domainlifecycle.Unsettled || j.count() != writes || c.handle.output.Text() != "one" {
+				if err != lifecycle.Unsettled || j.count() != writes || c.handle.output.Text() != "one" {
 					t.Fatal("overflow published partial state")
 				}
 				return

@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -17,7 +17,7 @@ var listing = invocation.Call[wire.ComputerSettingsListRequest, *computerv1.Sett
 // ListSettings names what one folder holds. The answer names the publication it
 // was asked under, which is the one it was read under.
 func (s *Server) ListSettings(ctx context.Context, in *computerv1.SettingsListRequest) (*computerv1.SettingsListResponse, error) {
-	out, err := s.folders.List(ctx, service.ListQuery{Publication: publication(in.GetPublication()),
+	out, err := s.folders.List(ctx, browse.ListQuery{Publication: recordOf(in.GetPublication()),
 		WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
 		return nil, err

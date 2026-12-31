@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -22,7 +22,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 			summary := repo.ArchiveSummary{Key: strings.Repeat("a", 64), Digest: digest, ProfileID: "profile", OwnerID: "owner", BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", RecordedOutcome: "completed", Bytes: len(text)}
 			store := &archiveStoreFixture{reply: &repo.ArchivedReply{Summary: summary, Text: text}}
 			a := &authority{}
-			service, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, app.Dependencies{Authority: a, Store: store})
+			service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}

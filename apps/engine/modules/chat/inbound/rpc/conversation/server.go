@@ -14,9 +14,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	capability "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
-	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
+	conversationsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -25,10 +25,10 @@ import (
 )
 
 // Server holds the one owner of the saved conversation.
-type Server struct{ saved *saved.Service }
+type Server struct{ saved *conversationsvc.Service }
 
 // New returns the server over owner.
-func New(owner *saved.Service) *Server {
+func New(owner *conversationsvc.Service) *Server {
 	return &Server{owner}
 }
 
@@ -48,7 +48,7 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // Message is what is known of the conversation in the contract. The prepared
 // task answers with it too.
-func Message(known domainconversation.Known) *chatv1.Saved {
+func Message(known conversation.Known) *chatv1.Saved {
 	return &chatv1.Saved{View: string(known.State), Continuity: string(known.Continuity), Refusal: optional(string(known.Refusal))}
 }
 
@@ -62,7 +62,7 @@ func optional(text string) *string {
 // ended is the refusal of a call that ended before the owner was asked: nothing
 // was written.
 func ended[Body any](*Body) error {
-	return capability.ErrUnavailable
+	return retained.ErrUnavailable
 }
 
 // refusal is the closed answer to a change that was not done. The code is the

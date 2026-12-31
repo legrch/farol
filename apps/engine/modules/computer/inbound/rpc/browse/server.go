@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,10 +15,10 @@ import (
 
 // Folders reads an approved folder under the publication its caller holds.
 type Folders interface {
-	List(context.Context, service.ListQuery) (*service.ListResult, error)
+	List(context.Context, browse.ListQuery) (*browse.ListResult, error)
 }
 
-var _ Folders = (*service.Service)(nil)
+var _ Folders = (*browse.Service)(nil)
 
 // Server holds the one owner of the listing.
 type Server struct{ folders Folders }

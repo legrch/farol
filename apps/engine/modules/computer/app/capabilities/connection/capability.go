@@ -24,8 +24,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -135,7 +135,7 @@ type Capability struct {
 	confirmedStops uint64
 	starts         map[*begun]struct{}
 	connecting     bool
-	phase          connectiondomain.Step
+	phase          connection.Step
 	outcome        Status
 	// spent says that the one launch is under way or was made; looks, that it still
 	// looks at the folders; launching, that a start of it is still to come.
@@ -149,7 +149,7 @@ type Capability struct {
 	shown    look
 	sequence uint64
 	changed  chan struct{}
-	reports  []connectiondomain.Reported
+	reports  []connection.Reported
 	reported uint64
 }
 
@@ -217,13 +217,13 @@ func (s *Capability) move() {
 	s.changed = make(chan struct{})
 }
 
-func answered(answer capability.ConnectionAnswer) connectiondomain.Outcome {
-	return connectiondomain.Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
+func answered(answer capability.ConnectionAnswer) connection.Outcome {
+	return connection.Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
 		Gone: answer.Gone}
 }
 
 // guideAnswer is what a command of the folder flow is answered.
-func guideAnswer(out connectiondomain.Outcome) capability.GuideOutcome {
+func guideAnswer(out connection.Outcome) capability.GuideOutcome {
 	answer := capability.GuideOutcome{Status: "unknown", Code: out.Code}
 	switch out.Status {
 	case Done:

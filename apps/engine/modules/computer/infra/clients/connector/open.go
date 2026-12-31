@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/ipc"
@@ -70,7 +70,7 @@ var (
 
 // Open connects, greets the listener with the endpoint's token and makes the
 // handshake. It sends each message once and keeps no token.
-func (e Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Member, error) {
+func (e Entry) Open(ctx context.Context, endpoint connector.Endpoint) (client.Member, error) {
 	binding := BindingToWire(endpoint.Binding)
 	offered, err := json.Marshal(wire.ComputerConnectorEndpoint{Binding: binding, SocketPath: endpoint.SocketPath, Token: endpoint.Token})
 	if err != nil || wire.Validate("ComputerConnectorEndpoint", offered) != nil ||
@@ -134,8 +134,8 @@ func (s *session) greet(token string) error {
 	if err != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}
-	id := s.requestID(1)
-	request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "core.handshake", Params: wire.Call{Body: body}})
+	requestID := s.requestID(1)
+	request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: requestID, Method: "core.handshake", Params: wire.Call{Body: body}})
 	if err != nil || wire.Validate("Request", request) != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}
@@ -148,7 +148,7 @@ func (s *session) greet(token string) error {
 		return failure.New(failure.Unavailable, codeUnavailable)
 	}
 	response, code := decode(raw)
-	if code != "" || response.Id == nil || *response.Id != id || response.Result == nil || !s.correlates(response.Result, id, "") {
+	if code != "" || response.Id == nil || *response.Id != requestID || response.Result == nil || !s.correlates(response.Result, requestID, "") {
 		return failure.New(failure.Refused, codeProtocol)
 	}
 	var identity wire.Identity

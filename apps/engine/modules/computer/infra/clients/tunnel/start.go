@@ -73,9 +73,9 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 		}
 	}
 	arguments := runArguments(profileRoot(root), healthURLFile(root), pidFile(root))
-	tunnel := s.command(start.Executable.Path, arguments, 0)
-	tunnel.lock = lock
-	process, err := s.system.spawn(s.config.Anchor, tunnel)
+	startCommand := s.command(start.Executable.Path, arguments, 0)
+	startCommand.lock = lock
+	process, err := s.system.spawn(s.config.Anchor, startCommand)
 	if err != nil {
 		if failure.Of(err) == failure.Unknown {
 			attempt.Outcome = client.TunnelUnknown

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Leave ends a member once; a second call answers as the first did. A departure
@@ -13,7 +13,7 @@ import (
 func (s *Capability) Leave(_ context.Context, joined capability.LaunchMember, effectsUnresolved bool) error {
 	member, ok := joined.(*member)
 	if !ok {
-		return domain.ErrUnjoined
+		return lifecycle.ErrUnjoined
 	}
 	member.turn <- struct{}{}
 	defer func() { <-member.turn }()

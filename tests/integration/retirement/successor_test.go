@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/role"
 )
@@ -55,7 +55,7 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 	refused := func(t *testing.T, launch role.Launch, generation string) {
 		t.Helper()
 		before := chatFiles(t, launch)
-		if err := role.Refused(t, launch, generation); !errors.Is(err, domainhandoff.Refused) {
+		if err := role.Refused(t, launch, generation); !errors.Is(err, handoff.Refused) {
 			t.Fatal(err)
 		}
 		if !maps.Equal(before, chatFiles(t, launch)) {
@@ -93,7 +93,7 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(unused.Profile.Root, "computer", "computer-access.json"), donor, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if err := role.Refused(t, role.Next(unused, "2"), "generation-2"); !errors.Is(err, domainhandoff.Refused) {
+		if err := role.Refused(t, role.Next(unused, "2"), "generation-2"); !errors.Is(err, handoff.Refused) {
 			t.Fatal("a never-used handoff:", err)
 		}
 		if _, err := os.Lstat(filepath.Join(unused.Profile.Root, "chat", "chat-lifecycle.claim")); !os.IsNotExist(err) {
@@ -112,7 +112,7 @@ func TestNativeRetirementOpensJournalOnlyForItsModeAndGeneration(t *testing.T) {
 	if err := os.WriteFile(journal, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var failure *chatrepo.Failure
+	var failure *lifecycle.Failure
 	if err := role.Refused(t, role.Next(launch, "2"), "generation-2"); !errors.As(err, &failure) {
 		t.Fatal("damaged journal", err)
 	}

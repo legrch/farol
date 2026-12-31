@@ -11,13 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 const (
-	operation = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11"
-	address   = "https://chatgpt.com/c/12345678-abcd"
+	action  = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11"
+	address = "https://chatgpt.com/c/12345678-abcd"
 )
 
 // disk is the record as a store holds it; answer is what its next changes say.
@@ -40,22 +40,22 @@ type disk struct {
 
 // ledger is the shared operation as its owner answers for it.
 type ledger struct {
-	held              ledgerrules.Record
+	held              operation.Record
 	found             bool
 	unread, undropped error
 	dismissals        int
 }
 
-func (l *ledger) Read(context.Context) (ledgerrules.Record, bool, error) {
+func (l *ledger) Read(context.Context) (operation.Record, bool, error) {
 	return l.held, l.found, l.unread
 }
 
-func (l *ledger) Dismiss(context.Context) (ledgerrules.Record, string, error) {
+func (l *ledger) Dismiss(context.Context) (operation.Record, string, error) {
 	l.dismissals++
-	if l.undropped != nil || !ledgerrules.Unsettled(l.held, l.found) {
-		return ledgerrules.Record{}, "", l.undropped
+	if l.undropped != nil || !operation.Unsettled(l.held, l.found) {
+		return operation.Record{}, "", l.undropped
 	}
-	l.held.Phase = ledgerrules.Acknowledged
+	l.held.Phase = operation.Acknowledged
 	return l.held, l.held.ID, nil
 }
 
@@ -140,7 +140,7 @@ func (l *lane) Take() (*capability.Preview, error) {
 func (l *lane) Release(held *capability.Preview) { l.released = append(l.released, held) }
 
 func stored() *conversation.Record {
-	return &conversation.Record{State: conversation.RecordRetained, OperationID: operation, Address: address, UpdatedAt: "2026-12-22T10:00:00.000Z"}
+	return &conversation.Record{State: conversation.RecordRetained, OperationID: action, Address: address, UpdatedAt: "2026-12-22T10:00:00.000Z"}
 }
 
 // started is one run of the app over the disk.

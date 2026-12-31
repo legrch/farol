@@ -34,8 +34,8 @@ func NewID() string {
 
 // ValidNewID says whether an ID may name a new Computer: a version 4 UUID, as
 // the settings document demands. An ID already recorded is not judged by it.
-func ValidNewID(id string) bool {
-	return uuid.V4(id)
+func ValidNewID(text string) bool {
+	return uuid.V4(text)
 }
 
 // names are the names in a directory, none where there is no directory. A link

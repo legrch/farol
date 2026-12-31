@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
+	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 )
 
 // owner is a scripted tunnel owner.
@@ -175,8 +175,8 @@ func sampleOf(ctx context.Context, c *Capability, runtime string) (connector.Ver
 	return c.Sample(ctx, runtime)
 }
 
-func ownerOf(c *Capability, host tunnel.Host) (client.Tunnel, error) {
-	c.Place(host.Root, named{home: host.Home, temp: host.Temp})
+func ownerOf(c *Capability, tunnelHost tunnel.Host) (client.Tunnel, error) {
+	c.Place(tunnelHost.Root, named{home: tunnelHost.Home, temp: tunnelHost.Temp})
 	return c.named()
 }
 
@@ -185,8 +185,8 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	ctx := context.Background()
 	private := t.TempDir()
 	at := tunnel.Host{Root: private, Home: private, Temp: private}
-	held := New(Dependencies{Build: func(host tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
-		return infra.New(infra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
+	held := New(Dependencies{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+		return tunnelclient.New(tunnelclient.Config{Root: tunnelHost.Root, Home: tunnelHost.Home, Temp: tunnelHost.Temp,
 			Anchor: []string{"/no/anchor"}, Report: report})
 	}})
 	t.Cleanup(func() { _ = held.Shutdown(func() {}) })

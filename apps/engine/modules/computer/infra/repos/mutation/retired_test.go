@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // retiredRecords are the five kinds as the removed self-test wrote them, taken
@@ -56,9 +56,9 @@ func recordsOfVersion(t *testing.T, records []settledBytes, version string) []se
 	return out
 }
 
-func ownerEdit(t *testing.T, operation string) *domain.State {
+func ownerEdit(t *testing.T, operation string) *mutation.State {
 	t.Helper()
-	state, err := domain.NewPrepared(domain.Binding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: operation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("c", 64)})
+	state, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: operation, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "note.md", RequestDigest: strings.Repeat("c", 64)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func TestRetiredScratchOperationStaysUsed(t *testing.T) {
 		if err != nil || loaded == nil || loaded.Binding() != held {
 			t.Fatal(operation, "load", err)
 		}
-		refused, err := loaded.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
+		refused, err := loaded.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"})
 		if err != nil {
 			t.Fatal(err)
 		}

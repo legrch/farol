@@ -69,9 +69,9 @@ func TestAnEndedClientTakesItsGroupAndStaysOwnedUntilStop(t *testing.T) {
 func TestALostAnchorEndsItsGroupAsUnknown(t *testing.T) {
 	h := newHarness(t, "ready")
 	h.ready()
-	client, _ := h.pid("client.pid")
+	pid, _ := h.pid("client.pid")
 	h.write("lose-anchor", "")
-	if !eventually(func() bool { return gone(-h.group()) && gone(client) }) {
+	if !eventually(func() bool { return gone(-h.group()) && gone(pid) }) {
 		t.Fatal("the group outlived its anchor")
 	}
 	if !eventually(func() bool { return !h.supervisor.State().Running }) {

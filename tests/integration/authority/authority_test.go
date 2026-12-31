@@ -27,22 +27,22 @@ import (
 	"testing/synctest"
 	"time"
 
-	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -96,10 +96,10 @@ type bench struct {
 	root    string
 	plan    plan
 	hooks   [][2]string
-	owner   *owner.Capability
-	service *authoritycap.Capability
+	holder  *settingscap.Capability
+	service *authority.Capability
 	// reservation is the one holder of a change.
-	reservation *reservationcap.Capability
+	reservation *reservation.Capability
 	events      []string
 	journal     []map[string]any
 	save        bool
@@ -166,16 +166,16 @@ func (d *bench) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"rail","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(object)})
+	result := d.holder.Change(context.Background(), request.Change{Edit: settings.General(object)})
 	must(d.t, err)
-	if result.Status != owner.Done {
+	if result.Status != settingscap.Done {
 		d.t.Fatal("the other write was not made", result.Code)
 	}
 }
 
 // documents is the real store with the failures of the stop's write.
 type documents struct {
-	*store.File
+	*settingsrepo.File
 	d *bench
 }
 
@@ -266,8 +266,8 @@ func (d *bench) Claim() (func(), bool) {
 // The connector of a row's desktop: the tunnel owner and the session owner
 // under the real owner of the connector's stops.
 
-func (d *bench) Binding() (connectorwire.Binding, bool) {
-	return connectorwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+func (d *bench) Binding() (computerwire.Binding, bool) {
+	return computerwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
 }
 func (d *bench) close() (connector.Closure, error) {
@@ -291,26 +291,26 @@ func (d *bench) close() (connector.Closure, error) {
 	sum := sha256.Sum256(raw)
 	// "open" is a close that answered that it did not close.
 	return connector.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
-		Binding: connectorwire.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
+		Binding: computerwire.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
 }
 
-type tunnel struct {
+type authorityTunnel struct {
 	capability.StartTunnel
 	d *bench
 }
 
-func (c tunnel) State() tunneldomain.State {
-	return tunneldomain.State{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
+func (c authorityTunnel) State() tunnel.State {
+	return tunnel.State{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
 }
-func (c tunnel) Closing(bool) {}
-func (c tunnel) Stop() error  { return c.d.note("connector:stop") }
+func (c authorityTunnel) Closing(bool) {}
+func (c authorityTunnel) Stop() error  { return c.d.note("connector:stop") }
 
 type session struct {
 	capability.StartSession
 	d *bench
 }
 
-func (s session) Binding() (connectorwire.Binding, bool)       { return s.d.Binding() }
+func (s session) Binding() (computerwire.Binding, bool)        { return s.d.Binding() }
 func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()
@@ -344,10 +344,10 @@ type benchSlot struct {
 }
 
 // over composes the owner of the stops of a change over a row's desktop.
-func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
-	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
-		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
-	return starts{owner, d, stopped}
+func over(d *bench, starting capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
+	holder := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
+		Lifecycle: starting, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
+	return starts{holder, d, stopped}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from
@@ -405,21 +405,21 @@ func (d *bench) handed(value any) {
 	d.journal = append(d.journal, members)
 }
 
-func (d *bench) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
-	d.handed(request)
+func (d *bench) Begin(_ context.Context, asked journal.StopRequest) (journal.StopEntry, bool, error) {
+	d.handed(asked)
 	if err := d.note("admit"); err != nil {
 		return journal.StopEntry{}, false, err
 	}
-	request.RuntimeID, request.BackendGeneration, request.BuildID = "runtime", "backend", buildID
+	asked.RuntimeID, asked.BackendGeneration, asked.BuildID = "runtime", "backend", buildID
 	switch d.plan.Mismatch {
 	case "runtime":
-		request.RuntimeID = "other"
+		asked.RuntimeID = "other"
 	case "backend":
-		request.BackendGeneration = "other"
+		asked.BackendGeneration = "other"
 	case "build":
-		request.BuildID = strings.Repeat("b", 64)
+		asked.BuildID = strings.Repeat("b", 64)
 	}
-	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, nil
+	return journal.StopEntry{Request: asked, Phase: journal.StopEffectIntent}, true, nil
 }
 
 func (d *bench) Advance(
@@ -443,26 +443,26 @@ func open(t *testing.T, given plan, text string) *bench {
 	d := &bench{t: t, root: root, plan: given, hooks: slices.Clone(given.On)}
 	must(t, os.Mkdir(filepath.Join(root, "state"), 0o700))
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
-	file, err := store.Open(filepath.Join(root, "state"))
+	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
-	_ = d.owner.Initialize(context.Background(), false)
+	d.holder = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
+	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
-	deps := authoritycap.Dependencies{
-		Records: d.owner, Stops: d, Continuity: d, Lifecycle: d,
-		Starts: over(d, d, tunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
+	deps := authority.Dependencies{
+		Records: d.holder, Stops: d, Continuity: d, Lifecycle: d,
+		Starts: over(d, d, authorityTunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
 		Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
 	}
 	if given.Unconfigured {
 		deps.Records = nil
 	}
-	d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: deps.Desktop, Slot: deps.Slot,
+	d.reservation = reservation.New(reservation.Dependencies{Desktop: deps.Desktop, Slot: deps.Slot,
 		Stops: deps.Stops, Starts: deps.Starts, Records: deps.Records})
 	deps.Reservation = d.reservation
-	d.service = authoritycap.New(deps)
+	d.service = authority.New(deps)
 	return d
 }
 
@@ -493,18 +493,18 @@ func TestAuthorityChangeRows(t *testing.T) {
 // expected is the status the desktop's answer stands for, which it has no word
 // for: a lost write or an unconfirmed stop is unknown, and a drain that stops
 // being current is unknown once the journal was handed its stop.
-func expected(c row) authoritycap.Status {
+func expected(c row) authority.Status {
 	switch c.R {
 	case "ok":
-		return authoritycap.Done
+		return authority.Done
 	case "throws", "CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_WRITE_FAILED":
-		return authoritycap.Unknown
+		return authority.Unknown
 	case "AUTHORITY_CHANGE_IN_PROGRESS":
 		if len(c.Journal) != 0 {
-			return authoritycap.Unknown
+			return authority.Unknown
 		}
 	}
-	return authoritycap.Refused
+	return authority.Refused
 }
 
 func replay(t *testing.T, c row, texts map[string]string) {
@@ -526,7 +526,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	must(t, err)
 	command, _ := value.(*document.Object)
 	keyed := command.Text("kind") == "connector.configure"
-	result, err := (authoritycap.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
+	result, err := (authority.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
 		// The key change's owner asks for the authority itself.
 		if keyed {
 			release, refused := d.reservation.ReserveKeyChange(ctx)
@@ -543,10 +543,10 @@ func replay(t *testing.T, c row, texts map[string]string) {
 			return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
 		}
 		return connector.Recorded{Status: connector.RecordDone}, nil
-	}}).Change(ctx, authoritycap.ChangeCommand{Command: command})
+	}}).Change(ctx, authority.ChangeCommand{Command: command})
 	must(t, err)
 	answer, wanted := result.Code, c.R
-	if result.Status == authoritycap.Done {
+	if result.Status == authority.Done {
 		answer = "ok"
 	}
 	// A change that fails outside a drain reaches the desktop's caller as an
@@ -589,7 +589,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.
-	if result.Status == authoritycap.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
+	if result.Status == authority.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
 		t.Error("refused although it wrote")
 	}
 	// No reservation and no slot outlives a change.
@@ -762,11 +762,11 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		ctx := context.Background()
 		d := open(t, plan{}, text)
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
-		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
+		idle := over(d, lifetime, authorityTunnel{d: d}, session{d: d})
 		stops := idle.Capability
-		d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
-			Starts: idle, Records: d.owner})
-		changes := authoritycap.New(authoritycap.Dependencies{Records: d.owner, Stops: d, Reservation: d.reservation,
+		d.reservation = reservation.New(reservation.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
+			Starts: idle, Records: d.holder})
+		changes := authority.New(authority.Dependencies{Records: d.holder, Stops: d, Reservation: d.reservation,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes
@@ -782,12 +782,12 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
 		must(t, err)
 		object, _ := command.(*document.Object)
-		result, err := (authoritycap.Writer{Authority: changes, Apply: func(context.Context) (connector.Recorded, error) {
+		result, err := (authority.Writer{Authority: changes, Apply: func(context.Context) (connector.Recorded, error) {
 			return connector.Recorded{Status: connector.RecordDone}, nil
-		}}).Change(ctx, authoritycap.ChangeCommand{Command: object})
+		}}).Change(ctx, authority.ChangeCommand{Command: object})
 		must(t, err)
 		<-done
-		if result.Status != authoritycap.Done || stopped.Status != connector.RecordDone {
+		if result.Status != authority.Done || stopped.Status != connector.RecordDone {
 			t.Fatal(result.Status, result.Code, stopped.Status, stopped.Code)
 		}
 	})

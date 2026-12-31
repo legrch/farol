@@ -3,8 +3,8 @@ package task
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -19,10 +19,10 @@ var finishing = invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
 // keeps has its own answer. A count too large for int64 becomes negative, which
 // no record holds.
 func (s *Server) Finish(ctx context.Context, in *chatv1.TaskFinish) (*chatv1.TaskFinished, error) {
-	command := service.FinishCommand{ID: in.GetOperationId(), State: operation.State(in.GetState()), Code: in.GetCode(),
+	command := task.FinishCommand{ID: in.GetOperationId(), State: operation.State(in.GetState()), Code: in.GetCode(),
 		Deltas: int64(in.GetDeltaCount()), Characters: int64(in.GetObservedCharacters())}
 	if page := in.GetPage(); page != nil {
-		command.Page = &domainconversation.Shown{Routed: page.GetRouted(), Address: page.Address}
+		command.Page = &conversation.Shown{Routed: page.GetRouted(), Address: page.Address}
 	}
 	answer, err := s.tasks.Finish(ctx, command)
 	if err != nil {

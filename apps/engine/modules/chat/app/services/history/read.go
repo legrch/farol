@@ -6,26 +6,26 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 // ReadQuery names one earlier result by its original key.
 type ReadQuery struct{ BackendGeneration, OperationID string }
 
-type ReadResult struct{ Result domainconversation.Result }
+type ReadResult struct{ Result conversation.Result }
 
 func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
-	key := domainhandoff.HistoryKey(query)
+	key := handoff.HistoryKey(query)
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
-		return nil, domainhandoff.Invalid
+		return nil, handoff.Invalid
 	}
 	lease, scope, err := r.admit(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if r.deps.Origin == nil || key.BackendGeneration == scope.BackendGeneration {
-		return nil, domainhandoff.Refused
+		return nil, handoff.Refused
 	}
 	var match *repo.HistoryMatch
 	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
@@ -39,18 +39,18 @@ func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, err
 	}
 	if match == nil {
-		return nil, domainhandoff.Refused
+		return nil, handoff.Refused
 	}
 	v := *match
 	if !r.match(v, scope) || v.Turn.Binding.BackendGeneration != key.BackendGeneration || v.Turn.Binding.OperationID != key.OperationID {
-		return nil, domainhandoff.Refused
+		return nil, handoff.Refused
 	}
 	retained, err := r.readRetained(ctx, lease, scope, v)
 	if err != nil {
 		return nil, err
 	}
 	c := retained.Conversation
-	out := &domainconversation.Result{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
+	out := &conversation.Result{Binding: retained.Binding, ResultID: retained.Result.ID, ProviderConversationID: c.ProviderConversationID, ProviderUserTurnID: c.ProviderUserTurnID, ProviderReplyID: c.ProviderReplyID, Requested: c.Requested, Observed: c.Observed, Evidence: c.Evidence, Text: string(retained.Payload), Phase: string(v.Turn.Snapshot.Phase), Outcome: string(retained.Result.Outcome), Code: retained.Result.Code, Complete: true, Acknowledged: true}
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
@@ -69,7 +69,7 @@ func (r *Service) readRetained(ctx context.Context, lease capability.HistoryRead
 		return nil, err
 	}
 	if retained == nil || retained.Binding != read.Binding || retained.Result != read.Result || len(retained.Payload) > r.deps.ResultBytesLimit || !retained.Conversation.Valid(retained.Result, retained.Payload) || !retained.Conversation.Complete || retained.Conversation.ProviderConversationID != v.Turn.Snapshot.Binding.Document.ConversationID {
-		return nil, domainhandoff.Refused
+		return nil, handoff.Refused
 	}
 	return retained, nil
 }

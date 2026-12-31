@@ -3,7 +3,7 @@ package access
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -17,12 +17,12 @@ func verified(state settings.State, id, build string) bool {
 // Computer verification. An explicit null means that check was withdrawn.
 func checked(d *document.Object, state settings.State, w snapshot.Workspace, build string) bool {
 	if w.AccessCheck != nil {
-		return rules.Checked(w, state.Computer.Generation, build)
+		return folder.Checked(w, state.Computer.Generation, build)
 	}
 	if w.RootIdentity == nil || !verified(state, w.WorkspaceID, build) {
 		return false
 	}
-	saved := folder(d, w.WorkspaceID)
+	saved := settingsFolder(d, w.WorkspaceID)
 	_, present := saved.Member("accessCheck")
 	return saved != nil && !present
 }
@@ -35,11 +35,11 @@ func receipt(step Step, before, after *document.Object, build string) bool {
 		return false
 	}
 	w := state.Folder(step.WorkspaceID)
-	was, now := folder(before, step.WorkspaceID), folder(after, step.WorkspaceID)
+	was, now := settingsFolder(before, step.WorkspaceID), settingsFolder(after, step.WorkspaceID)
 	generation := before.Count("computer.generation")
 	next := state.Computer.Generation
 	if next != generation && next != generation+1 || step.CheckID == "" || step.CheckID == was.Text("accessCheck.checkId") ||
-		w == nil || !rules.Checked(*w, next, build) || w.AccessCheck.CheckID != step.CheckID ||
+		w == nil || !folder.Checked(*w, next, build) || w.AccessCheck.CheckID != step.CheckID ||
 		step.Kind == "verify" && !verified(state, step.WorkspaceID, build) {
 		return false
 	}
@@ -49,7 +49,7 @@ func receipt(step Step, before, after *document.Object, build string) bool {
 	if !was.Flag("gitHistoryApproved") {
 		return now.At("gitMetadata") == nil
 	}
-	return was.At("gitMetadata") == nil && rules.Primary(was.Text("root"), w.GitMetadata)
+	return was.At("gitMetadata") == nil && folder.Primary(was.Text("root"), w.GitMetadata)
 }
 
 // Compare the saved choices against the existing settings rule for that
@@ -139,7 +139,7 @@ func (p *Plan) Accept(step Step, before, after *document.Object) string {
 			}
 			bound, err := settings.Ruled(func(s settings.State) (settings.Delta, error) {
 				return settings.Bind(s, settings.BindCommand{WorkspaceID: step.WorkspaceID,
-					ExpectedRevision: s.Revision, ExpectedRoot: folder(before, step.WorkspaceID).Text("root"),
+					ExpectedRevision: s.Revision, ExpectedRoot: settingsFolder(before, step.WorkspaceID).Text("root"),
 					RootIdentity: binding.RootIdentity})
 			})(before)
 			if err != nil || bound.Count("computer.generation") != binding.Generation {

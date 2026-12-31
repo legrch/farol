@@ -12,8 +12,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	fences "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // A fresh start of the core is past the Stop an earlier owner left; any other
@@ -32,7 +32,7 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 		t.Fatal("an ordinary start passed the Stop", err)
 	}
 	held := func(context.Context) error {
-		if _, err := lifetime.Join(ctx, a); !errors.Is(err, domain.ErrMember) {
+		if _, err := lifetime.Join(ctx, a); !errors.Is(err, lifecycle.ErrMember) {
 			t.Fatal("a member was not kept out of the start", err)
 		}
 		return errDisk
@@ -63,7 +63,7 @@ func TestAFreshStartWhoseHistoryFailsAfterTheAdmissionIsUnknown(t *testing.T) {
 		return errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600))
 	}
 	err := s.Begin(ctx, true, false, admit, nil)
-	if !errors.Is(err, fences.ErrShell) || failure.Of(err) != failure.Unknown {
+	if !errors.Is(err, fence.ErrShell) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }
@@ -74,7 +74,7 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 	other, _, _ := at(t, root)
 	admit := func(inner error) error {
 		return other.Begin(ctx, true, false, func(ctx2 context.Context) error {
-			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, domain.ErrMember) {
+			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, lifecycle.ErrMember) {
 				t.Fatal("a member could join during the admission", err)
 			}
 			return inner
@@ -103,8 +103,8 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 // one keeps its marker, where it fences every tool.
 func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	_, _, root := fixture(t)
-	shells := filepath.Join(root, fences.Directory)
-	if err := errors.Join(os.Mkdir(shells, 0o700), os.WriteFile(filepath.Join(shells, "shell-"+fences.Name("left")), nil, 0o600)); err != nil {
+	shells := filepath.Join(root, fence.Directory)
+	if err := errors.Join(os.Mkdir(shells, 0o700), os.WriteFile(filepath.Join(shells, "shell-"+fence.Name("left")), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	var asked []bool
@@ -128,7 +128,7 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return errors.Is(domain.Clean(fenced), domain.ErrShell)
+		return errors.Is(lifecycle.Clean(fenced), lifecycle.ErrShell)
 	}
 	for range 2 {
 		if result := start(t); !result.Interrupted || !marked(t) {
@@ -165,11 +165,11 @@ func TestWhatAnEarlierVersionCutShortLeavesTheStartOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, content := range map[string]string{
-		domain.Revoked(a): "",
-		domain.Instance("00000000-0000-4000-8000-000000000001"): "",
-		domain.Instance("00000000-0000-4000-8000-000000000002"): "1",
+		lifecycle.Revoked(a): "",
+		lifecycle.Instance("00000000-0000-4000-8000-000000000001"): "",
+		lifecycle.Instance("00000000-0000-4000-8000-000000000002"): "1",
 	} {
-		if err := os.WriteFile(filepath.Join(root, domain.Directory, name), []byte(content), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, lifecycle.Directory, name), []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}

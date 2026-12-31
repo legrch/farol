@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 func TestOriginalStopOwnerDurablyAdmitsOriginalEffectBeforeNativeDispatch(t *testing.T) {

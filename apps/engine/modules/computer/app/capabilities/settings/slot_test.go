@@ -11,14 +11,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 // disk is the real document file; answers is what its next write says instead.
 type disk struct {
 	repo.Documents
-	answers rules.DocumentPublication
+	answers settings.DocumentPublication
 }
 
 func (d *disk) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
@@ -73,14 +73,14 @@ func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 	if err = os.WriteFile(filepath.Join(root, "config.json"), document.File(recordedDocument(t, name)), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	file, err := store.Open(root)
+	file, err := settingsrepo.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	documents := &disk{Documents: file}
 	owner := New(Dependencies{Documents: documents, NewID: func() string { return "00000000-0000-4000-8000-000000000999" }})
 	owner.Initialize(context.Background(), false)
-	return deliveries{Settings: owner, Scope: rules.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
+	return deliveries{Settings: owner, Scope: settings.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
 }
 
 func begun(before delivery.Snapshot) delivery.Change {
@@ -120,14 +120,14 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 	ctx := context.Background()
 	for name, one := range map[string]struct {
-		answers rules.DocumentPublication
+		answers settings.DocumentPublication
 		change  func(*delivery.Change)
 		want    delivery.Publication
 	}{
-		"refused by the file": {rules.DocumentNotWritten, func(*delivery.Change) {}, delivery.NotWritten},
-		"unknown to the file": {rules.DocumentUnknown, func(*delivery.Change) {}, delivery.Unknown},
-		"another journal":     {rules.DocumentUnknown, func(c *delivery.Change) { c.Next.Backend = "" }, delivery.NotWritten},
-		"another journal before": {rules.DocumentUnknown, func(c *delivery.Change) {
+		"refused by the file": {settings.DocumentNotWritten, func(*delivery.Change) {}, delivery.NotWritten},
+		"unknown to the file": {settings.DocumentUnknown, func(*delivery.Change) {}, delivery.Unknown},
+		"another journal":     {settings.DocumentUnknown, func(c *delivery.Change) { c.Next.Backend = "" }, delivery.NotWritten},
+		"another journal before": {settings.DocumentUnknown, func(c *delivery.Change) {
 			held := *c.Next
 			held.Backend = ""
 			c.Expected.Pending = &held
@@ -187,11 +187,11 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 
 // The store of an absent owner holds nothing that could be read or written.
 func TestTheStoreOfAnAbsentOwnerDoesNothing(t *testing.T) {
-	store := (*Capability)(nil).Slot(rules.Scope{})
-	if _, err := store.Load(t.Context()); !errors.Is(err, errRecord) {
+	slotView := (*Capability)(nil).Slot(settings.Scope{})
+	if _, err := slotView.Load(t.Context()); !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
-	if saved, err := store.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Publication != delivery.NotWritten {
+	if saved, err := slotView.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Publication != delivery.NotWritten {
 		t.Fatal(saved, err)
 	}
 }

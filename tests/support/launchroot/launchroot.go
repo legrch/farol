@@ -12,11 +12,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
-	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
-	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	fenceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
+	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -30,22 +30,22 @@ func authority(directory string) string {
 	return filepath.Join(directory, "secure-mcp-connector", "computer-authority")
 }
 
-func fence(directory string) (*fencecap.Capability, error) {
+func openFence(directory string) (*fence.Capability, error) {
 	files, err := fencerepo.New(authority(directory))
 	if err != nil {
 		return nil, err
 	}
-	return fencecap.New(files, time.Now), nil
+	return fence.New(files, time.Now), nil
 }
 
 // Fences is the execution fence of one state directory as the context owner
 // raises it.
 func Fences(directory string) (client.ContextFences, error) {
-	held, err := fence(directory)
+	held, err := openFence(directory)
 	if err != nil {
 		return nil, err
 	}
-	return fencepeer.New(fencect.New(held)), nil
+	return fencepeer.New(fenceapi.New(held)), nil
 }
 
 // Open is the launch root of one state directory: the root's owner, which
@@ -55,7 +55,7 @@ func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[stri
 	refused := func(err error) (*lifecyclecap.Capability, socket.Sessions, map[string]envelope.Method, error) {
 		return nil, nil, nil, err
 	}
-	held, err := fence(directory)
+	held, err := openFence(directory)
 	if err != nil {
 		return refused(err)
 	}
@@ -67,8 +67,8 @@ func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[stri
 	if err != nil {
 		return refused(err)
 	}
-	members := memberrpc.Sessions(func() *lifecyclesvc.Service {
-		return lifecyclesvc.New(lifecyclesvc.Dependencies{
+	members := lifecyclerpc.Sessions(func() *lifecycle.Service {
+		return lifecycle.New(lifecycle.Dependencies{
 			Gate: &sync.Mutex{}, Root: lifetime, Fence: held, Timers: systemclock.System{}})
 	}, bind.Member)
 	asked, err := invocation.Open(bind.Launch(lifetime, held))

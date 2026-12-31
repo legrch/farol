@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -50,7 +50,7 @@ func TestAFreshStartAnswersNothingAndOpensOnlyASettledJournal(t *testing.T) {
 			if len(answer.Records) != 0 {
 				t.Fatal(answer)
 			}
-			_, err := fresh.ledger.Intent(context.Background(), ledger.IntentCommand{ID: one})
+			_, err := fresh.ledger.Intent(context.Background(), operation.IntentCommand{ID: one})
 			var own *failure.Error
 			if !errors.As(err, &own) || own.Code() != row.code {
 				t.Fatal(err)

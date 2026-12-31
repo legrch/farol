@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
@@ -30,11 +30,11 @@ var errCrossed = errors.New("crossed_computer_result")
 // contract is the published Computer surface this peer uses. Tests supply a
 // labelled double; production passes the actual *computer.Contract.
 type contract interface {
-	Admit(context.Context, computer.AdmitRequest) (*computer.AdmitResponse, error)
-	Approve(context.Context, computer.ApproveRequest) (*computer.ApproveResponse, error)
-	Resolve(context.Context, computer.ResolveRequest) (*computer.ResolveResponse, error)
-	Promote(context.Context, computer.PromoteRequest) (*computer.PromoteResponse, error)
-	Withdraw(context.Context, computer.WithdrawRequest) (*computer.WithdrawResponse, error)
+	Admit(context.Context, intent.AdmitRequest) (*intent.AdmitResponse, error)
+	Approve(context.Context, intent.ApproveRequest) (*intent.ApproveResponse, error)
+	Resolve(context.Context, intent.ResolveRequest) (*intent.ResolveResponse, error)
+	Promote(context.Context, intent.PromoteRequest) (*intent.PromoteResponse, error)
+	Withdraw(context.Context, intent.WithdrawRequest) (*intent.WithdrawResponse, error)
 }
 
 // Read reads one file over the route that the admission installed.
@@ -50,12 +50,12 @@ type Peer struct {
 var _ peer.ReadIntents = (*Peer)(nil)
 
 // New adapts the contract. read must check the installed route's own fence.
-func New(owner contract, read Read, newID func() (string, error)) *Peer {
-	return &Peer{computer: owner, read: read, newID: newID}
+func New(owner contract, fetched Read, newID func() (string, error)) *Peer {
+	return &Peer{computer: owner, read: fetched, newID: newID}
 }
 
 func (p *Peer) Admit(ctx context.Context, admission peer.ReadAdmission) (peer.ReadReceipt, error) {
-	out, err := p.computer.Admit(ctx, computer.AdmitRequest{OperationID: admission.OperationID, Publication: computer.Publication(admission.Publication),
+	out, err := p.computer.Admit(ctx, intent.AdmitRequest{OperationID: admission.OperationID, Publication: intent.Publication(admission.Publication),
 		SessionID: admission.SessionID, TaskID: admission.TaskID, TurnID: admission.TurnID, WorkspaceID: admission.Workspace, Digest: admission.Digest})
 	if err != nil {
 		return peer.ReadReceipt{}, err
@@ -93,14 +93,14 @@ func (p *Peer) Read(ctx context.Context, receipt peer.ReadReceipt, folder, path 
 }
 
 func (p *Peer) Approve(ctx context.Context, operation string, receipt peer.ReadReceipt, principal string, seen approval.AccountObservation) error {
-	_, err := p.computer.Approve(ctx, computer.ApproveRequest{OperationID: operation, Receipt: computer.Receipt(receipt), ConfirmedPrincipalKey: principal,
+	_, err := p.computer.Approve(ctx, intent.ApproveRequest{OperationID: operation, Receipt: intent.Receipt(receipt), ConfirmedPrincipalKey: principal,
 		State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis})
 	return err
 }
 
 func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
-	out, err := p.computer.Resolve(ctx, computer.ResolveRequest{OperationID: operation, Receipt: computer.Receipt(receipt), Digest: digest,
-		Select: func(account string) (*computer.Capture, error) {
+	out, err := p.computer.Resolve(ctx, intent.ResolveRequest{OperationID: operation, Receipt: intent.Receipt(receipt), Digest: digest,
+		Select: func(account string) (*intent.Capture, error) {
 			chosen, err := choose(account)
 			if err != nil {
 				return nil, err
@@ -114,29 +114,29 @@ func (p *Peer) Resolve(ctx context.Context, operation string, receipt peer.ReadR
 	return taken(out.Capture), nil
 }
 
-func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (domainread.Turn, bool, error) {
-	out, err := p.computer.Promote(ctx, computer.PromoteRequest{OperationID: operation, Receipt: computer.Receipt(receipt), Capture: given(capture), Prompt: prompt})
+func (p *Peer) Promote(ctx context.Context, operation string, receipt peer.ReadReceipt, capture selection.Capture, prompt string) (read.Turn, bool, error) {
+	out, err := p.computer.Promote(ctx, intent.PromoteRequest{OperationID: operation, Receipt: intent.Receipt(receipt), Capture: given(capture), Prompt: prompt})
 	if err != nil {
 		var refused *failure.Error
 		busy := errors.As(err, &refused) && refused.Kind() == failure.Refused && refused.Code() == busyCode
-		return domainread.Turn{}, busy, err
+		return read.Turn{}, busy, err
 	}
-	return domainread.Turn{HandleID: out.HandleID, Binding: domainturn.TurnBinding(out.Binding)}, false, nil
+	return read.Turn{HandleID: out.HandleID, Binding: turn.TurnBinding(out.Binding)}, false, nil
 }
 
 func (p *Peer) Withdraw(ctx context.Context, operation string, receipt peer.ReadReceipt) error {
-	_, err := p.computer.Withdraw(ctx, computer.WithdrawRequest{OperationID: operation, Receipt: computer.Receipt(receipt)})
+	_, err := p.computer.Withdraw(ctx, intent.WithdrawRequest{OperationID: operation, Receipt: intent.Receipt(receipt)})
 	return err
 }
 
-func given(c selection.Capture) computer.Capture {
+func given(c selection.Capture) intent.Capture {
 	r := c.Resolution
-	return computer.Capture{Selection: computer.Selection(c.Selection), Required: computer.Controls(c.Required),
-		Resolution: computer.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,
-			Resolved: computer.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}}
+	return intent.Capture{Selection: intent.Selection(c.Selection), Required: intent.Controls(c.Required),
+		Resolution: intent.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,
+			Resolved: intent.Selection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationID}}
 }
 
-func taken(c computer.Capture) selection.Capture {
+func taken(c intent.Capture) selection.Capture {
 	r := c.Resolution
 	return selection.Capture{Selection: selection.Selection(c.Selection), Required: selection.RequiredControls(c.Required),
 		Resolution: selection.ModelResolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode,

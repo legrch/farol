@@ -3,7 +3,7 @@ package parent
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -22,5 +22,5 @@ func Origin(chat Backend) codex.ProfileOrigin {
 // backend. shape and id are the envelope's checks of a wire value and of an ID,
 // which infrastructure may not import.
 func Bound(peer wire.Context, owner string, chat Backend, shape func(string, any) error, id func(string) bool) bool {
-	return shape("Context", peer) == nil && id(owner) && !taskchild.Missing(chat) && chat.Peer() == peer && chat.Owner() == owner
+	return shape("Context", peer) == nil && id(owner) && !child.Missing(chat) && chat.Peer() == peer && chat.Owner() == owner
 }

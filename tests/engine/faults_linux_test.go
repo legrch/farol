@@ -874,7 +874,7 @@ func (e *engine) shake() bool {
 			e.t.Logf("the handshake was answered %s", answered)
 			return false
 		}
-		e.context = &response.Result.Context
+		e.ctx = &response.Result.Context
 		e.identity = data[wire.Identity](e.t, "Identity", *response.Result)
 		return true
 	case <-e.exited:

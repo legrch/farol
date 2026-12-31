@@ -12,7 +12,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,12 +21,12 @@ import (
 
 // Membership is that of the server's connection.
 type Membership interface {
-	Admit(context.Context, app.AdmitCommand) (*app.AdmitResult, error)
-	Depart(context.Context, app.DepartCommand) (*app.DepartResult, error)
-	Watch(context.Context, app.WatchQuery) (*app.WatchResult, error)
+	Admit(context.Context, lifecycle.AdmitCommand) (*lifecycle.AdmitResult, error)
+	Depart(context.Context, lifecycle.DepartCommand) (*lifecycle.DepartResult, error)
+	Watch(context.Context, lifecycle.WatchQuery) (*lifecycle.WatchResult, error)
 }
 
-var _ Membership = (*app.Service)(nil)
+var _ Membership = (*lifecycle.Service)(nil)
 
 // Server holds the membership of one connection.
 type Server struct{ membership Membership }

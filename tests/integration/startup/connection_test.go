@@ -17,7 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot"
 	"github.com/legrch/farol/apps/engine/boot/container"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -42,8 +42,8 @@ func begin(t *testing.T) *session {
 // beginOn composes the core of a launch whose state may already hold settings.
 func beginOn(t *testing.T, launch nativeLaunch) *session {
 	t.Helper()
-	client, tunnel := container.Tunnel()
-	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-connection", boot.BuildID, client, tunnel)
+	client, link := container.Tunnel()
+	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-connection", boot.BuildID, client, link)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func beginOn(t *testing.T, launch nativeLaunch) *session {
 		if err := runtime.Close(); err != nil {
 			t.Error(err)
 		}
-		if _, err := tunnel.Close(context.Background(), tunnelsvc.CloseCommand{}); err != nil {
+		if _, err := link.Close(context.Background(), tunnel.CloseCommand{}); err != nil {
 			t.Error(err)
 		}
 	})
@@ -426,7 +426,7 @@ func TestAStopAnswersItsKind(t *testing.T) {
 func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.T) {
 	s := begin(t)
 	const key = "marker-runtime-key-0123456789abcdef"
-	tunnel := "tunnel_" + strings.Repeat("a", 32)
+	link := "tunnel_" + strings.Repeat("a", 32)
 	marked := key
 	published := ask[wire.SettingsDocumentAnswer](s, "computer.settings.document.publish", wire.SettingsDocumentPublish{})
 	raw, err := base64.StdEncoding.DecodeString(code(published.State.Document))
@@ -440,7 +440,7 @@ func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.
 	if err := json.Unmarshal(raw, &shown); err != nil {
 		t.Fatal(err)
 	}
-	body := wire.ComputerConnectorConnect{TunnelId: tunnel, Key: &marked, Revision: strconv.FormatUint(shown.Revision, 10), ComputerId: shown.Computer.ComputerID}
+	body := wire.ComputerConnectorConnect{TunnelId: link, Key: &marked, Revision: strconv.FormatUint(shown.Revision, 10), ComputerId: shown.Computer.ComputerID}
 	early := s.send(context.Background(), "early", "computer.connector.connect", body)
 	if !bytes.Contains(early.Data, []byte(`"credential-admission"`)) || !bytes.Contains(early.Data, []byte(`"refused"`)) {
 		t.Fatal(string(early.Data))
@@ -464,7 +464,7 @@ func TestSavingAndConnectingSavesTheKeyOnceAndStartsUnderTheSameHold(t *testing.
 		t.Fatal(err)
 	}
 	// The selected fixture is absent, so the start after the write refuses.
-	if got.Step != "connection" || got.Status != "refused" || !shows(t, got.State, tunnel) {
+	if got.Step != "connection" || got.Status != "refused" || !shows(t, got.State, link) {
 		t.Fatal(got.Step, got.Status, code(got.Code))
 	}
 	repeated := s.send(context.Background(), "connect", "computer.connector.connect", body)

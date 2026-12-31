@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 type clock struct{}
@@ -34,7 +34,7 @@ func (s sendDouble) WithCurrent(_ context.Context, inspect func(*authority.Bindi
 
 var seen = peer.IntentObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 
-func opened(t *testing.T, b intentdomain.Binding) peer.IntentAccount {
+func opened(t *testing.T, b intent.Binding) peer.IntentAccount {
 	t.Helper()
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
@@ -100,7 +100,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 	stale := seen
 	stale.ExpiresAtMillis = 1
 	err := account.Approve(ctx, "approval", 0, stale)
-	var refusal intentdomain.Refusal
+	var refusal intent.Refusal
 	if !errors.As(err, &refusal) || refusal.Error() == "" {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 func TestAccountNeedsACompleteScope(t *testing.T) {
 	chat := New(nil, nil, gate)
 	chat.facade = &facadeDouble{}
-	owner, err := chat.Admit(context.Background(), intentdomain.Binding{}, "digest")
+	owner, err := chat.Admit(context.Background(), intent.Binding{}, "digest")
 	if err != nil {
 		t.Fatal(err)
 	}

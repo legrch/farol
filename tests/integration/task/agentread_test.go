@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -29,25 +29,25 @@ func (a at) Now() time.Time { return time.Time(a) }
 
 // issued is Computer's own answer about the participant of a slot, at the given
 // time, over an approval derived an hour before it ends.
-func issued(t *testing.T, folder folderApproval, now time.Time, change func(*authority.Participant, *authority.Approval)) approvalct.Contract {
+func issued(t *testing.T, folder folderApproval, now time.Time, change func(*authority.Participant, *authority.Approval)) approval.Contract {
 	t.Helper()
 	derived := time.Now()
-	participant, approval, err := approvedFor(folder, derived)
+	participant, grant, err := approvedFor(folder, derived)
 	if err != nil {
 		t.Fatal(folder, err)
 	}
 	if change != nil {
-		change(&participant, &approval)
+		change(&participant, &grant)
 	}
 	stored := access.New()
 	stored.PutParticipant(participant)
-	stored.PutApproval(approval)
+	stored.PutApproval(grant)
 	turn := currentTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, at(now), connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
+	service, err := execution.New(stored, turn, at(now), connector.ExecutionCeiling{Participant: participant, Approval: grant})
 	if err != nil {
 		t.Fatal(folder, err)
 	}
-	return approvalct.New(service)
+	return approval.New(service)
 }
 
 type answered struct {
@@ -57,7 +57,7 @@ type answered struct {
 
 // asked is what the peer answers a reader of stored work and one that would
 // control it, for the approved folder or a repository below it.
-func asked(t *testing.T, contract approvalct.Contract, root string, change func(*publication.AgentProject)) (reading, control answered) {
+func asked(t *testing.T, contract approval.Contract, root string, change func(*publication.AgentProject)) (reading, control answered) {
 	t.Helper()
 	q := publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: root, GitCommonDirectory: root + "/.git", Sandbox: "workspace-write"}
 	if change != nil {

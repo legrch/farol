@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Dependencies are what the engine of one command is made of. A function is
@@ -33,20 +33,20 @@ func New(d Dependencies) *Capability {
 }
 
 func fail(code string, unknown bool) error {
-	return &processdomain.Failure{Code: code, Unknown: unknown}
+	return &process.Failure{Code: code, Unknown: unknown}
 }
 
 func identifier(v string) bool {
-	return processdomain.Identifier(v)
+	return process.Identifier(v)
 }
 
 func boundary(err error) error {
-	var native *processdomain.NativeFailure
+	var native *process.NativeFailure
 	if errors.As(err, &native) && !native.Unknown {
 		if native.FilesystemUnsupported {
 			return fail("PROCESS_FILESYSTEM_UNSUPPORTED", false)
 		}
-		return &processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processdomain.ParseNativeRefusalReason(string(native.Reason))}
+		return &process.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: process.ParseNativeRefusalReason(string(native.Reason))}
 	}
 	return fail("PROCESS_OUTCOME_UNKNOWN", true)
 }

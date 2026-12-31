@@ -18,7 +18,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -50,7 +50,7 @@ func NewRouteConnections(stateDirectory string) *Connections {
 }
 
 func failure(code string) error {
-	return &domain.Failure{Code: code}
+	return &codex.Failure{Code: code}
 }
 
 // socket is the verified control socket of that path, or why there is none.
@@ -60,9 +60,9 @@ func (c *Connections) socket(path string) (controlSocket, error) {
 	case err == nil:
 		return found, nil
 	case errors.Is(err, errAlias):
-		return controlSocket{}, failure(domain.SocketAlias)
+		return controlSocket{}, failure(codex.SocketAlias)
 	case errors.Is(err, errSocket):
-		return controlSocket{}, failure(domain.SocketInvalid)
+		return controlSocket{}, failure(codex.SocketInvalid)
 	}
 	return controlSocket{}, failure(unreachable(err))
 }
@@ -70,11 +70,11 @@ func (c *Connections) socket(path string) (controlSocket, error) {
 func unreachable(err error) string {
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return domain.SocketNotFound
+		return codex.SocketNotFound
 	case errors.Is(err, fs.ErrPermission):
-		return domain.SocketAccessDenied
+		return codex.SocketAccessDenied
 	}
-	return domain.SocketUnchecked
+	return codex.SocketUnchecked
 }
 
 // executable reads the file in full and answers its stamp: it has the proven
@@ -153,25 +153,25 @@ func (c *connection) within(parent context.Context, exchange func() error) error
 		return nil
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return failure(domain.ProxyTimeout)
+		return failure(codex.ProxyTimeout)
 	}
 	if ctx.Err() != nil {
-		return failure(domain.RouteUnavailable)
+		return failure(codex.RouteUnavailable)
 	}
-	var known *domain.Failure
+	var known *codex.Failure
 	if errors.As(err, &known) {
 		return known
 	}
 	// A proxy that ends closes its pipes first: its exit is the better answer.
 	select {
 	case <-c.ended:
-		return failure(domain.ProxyExited)
+		return failure(codex.ProxyExited)
 	case <-time.After(c.owner.bounds.exited):
 	}
 	if errors.Is(err, errProtocol) {
-		return failure(domain.ProxyProtocolError)
+		return failure(codex.ProxyProtocolError)
 	}
-	return failure(domain.ProxyPipeFailed)
+	return failure(codex.ProxyPipeFailed)
 }
 
 func (c *connection) tell(message map[string]any) error {
@@ -225,7 +225,7 @@ func (c *connection) ask(method string, params map[string]any) (map[string]json.
 			if number, present := refused["code"]; !present || json.Unmarshal(number, &code) != nil || string(number) == "null" {
 				return nil, protocolError()
 			}
-			return nil, failure(domain.ProxyRPCError)
+			return nil, failure(codex.ProxyRPCError)
 		default:
 			// A result that is no object says nothing; its reader refuses it.
 			result, _ := object(message, "result")

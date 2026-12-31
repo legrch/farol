@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -27,9 +27,9 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 	if errors.As(err, &uncertain) && uncertain.Claimed {
 		return nil, err
 	}
-	var workspace *workspacedomain.Failure
-	if errors.As(err, &workspace) {
-		return &envelope.Outcome{Status: "refused", Code: workspace.Code}, nil
+	var refusedWorkspace *workspace.Failure
+	if errors.As(err, &refusedWorkspace) {
+		return &envelope.Outcome{Status: "refused", Code: refusedWorkspace.Code}, nil
 	}
 	return refusal(err)
 }
@@ -37,5 +37,5 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 // ended answers a call that ended before the session was asked as the session
 // answers one that ended before it had its turn: nothing was done.
 func ended[Body any](*Body) error {
-	return workspacedomain.Unavailable()
+	return workspace.Unavailable()
 }

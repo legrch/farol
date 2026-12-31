@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 )
@@ -84,7 +84,7 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	}
 	observeTurn(t, service)
 	previous := "handle"
-	follow, err := service.Create(ctx, turn.CreateCommand{OperationID: "next-operation", SessionID: i.Binding.SessionID, Previous: &previous, Prompt: "fixture follow-up", Required: domainselection.RequiredControls{Model: true, Effort: true}, Selection: domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}})
+	follow, err := service.Create(ctx, turn.CreateCommand{OperationID: "next-operation", SessionID: i.Binding.SessionID, Previous: &previous, Prompt: "fixture follow-up", Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}})
 	if err != nil || follow == nil {
 		t.Fatal("promoted turn cannot be followed", err)
 	}

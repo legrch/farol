@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	answers "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -74,7 +74,7 @@ func historyNextBinding(b handoff.Binding, number int) handoff.Binding {
 
 // Encode individual valid records directly, avoiding Publish's repeated scans
 // when constructing large CPU-only chains. Lookup must still qualify the chain.
-func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Binding) repoport.HistoryAnchor {
+func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Binding) repo.HistoryAnchor {
 	t.Helper()
 	var digest [32]byte
 	for step := 0; step < 4; step++ {
@@ -93,10 +93,10 @@ func historyCycle(t *testing.T, d *memoryDisk, r handoff.Record, next handoff.Bi
 			}
 		}
 	}
-	return repoport.HistoryAnchor{HeadDigest: digest, Consumption: *r.Consumption}
+	return repo.HistoryAnchor{HeadDigest: digest, Consumption: *r.Consumption}
 }
 
-func historyFixture(t *testing.T) (*Repository, *memoryDisk, repoport.HistoryAnchor, handoff.Record) {
+func historyFixture(t *testing.T) (*Repository, *memoryDisk, repo.HistoryAnchor, handoff.Record) {
 	t.Helper()
 	d := &memoryDisk{}
 	r := historyRecord(recordFixture().Publication.Binding, "history-1", historyTurnSpec{"operation", "owner", false})
@@ -110,18 +110,18 @@ func historyKey(v journal.RetirementTurn) handoff.HistoryKey {
 
 func TestHistoryCompletedAcrossEmptySuccessorRetirement(t *testing.T) {
 	ctx := context.Background()
-	repo, disk, anchorB, original := historyFixture(t)
+	store, disk, anchorB, original := historyFixture(t)
 	key := historyKey(original.Receipt.Write.Turns[0])
-	check := func(a repoport.HistoryAnchor) {
+	check := func(a repo.HistoryAnchor) {
 		t.Helper()
-		want := repoport.HistoryMatch{Anchor: a, Origin: original.Publication,
+		want := repo.HistoryMatch{Anchor: a, Origin: original.Publication,
 			PreviousRevision: original.Receipt.Write.PreviousRevision, Turn: original.Receipt.Write.Turns[0]}
-		page, err := repo.HistoryPage(ctx, a, "owner", 0)
+		page, err := store.HistoryPage(ctx, a, "owner", 0)
 		if err != nil || page == nil || page.Anchor != a || page.Offset != 0 || page.Total != 1 ||
-			!reflect.DeepEqual(page.Entries, []repoport.HistoryMatch{want}) {
+			!reflect.DeepEqual(page.Entries, []repo.HistoryMatch{want}) {
 			t.Fatal("exact original page lost", page, err)
 		}
-		match, err := repo.HistoryFind(ctx, a, "owner", key)
+		match, err := store.HistoryFind(ctx, a, "owner", key)
 		if err != nil || match == nil || *match != want {
 			t.Fatal("exact original match lost", match, err)
 		}
@@ -133,7 +133,7 @@ func TestHistoryCompletedAcrossEmptySuccessorRetirement(t *testing.T) {
 		match.Anchor.Consumption.NextBinding.HostLifetimeID = "changed"
 		match.Origin.ReceiptDigest[0]++
 		match.Turn.ResultPublication.Digest[0]++
-		again, err := repo.HistoryFind(ctx, a, "owner", key)
+		again, err := store.HistoryFind(ctx, a, "owner", key)
 		if err != nil || again == nil || *again != want {
 			t.Fatal("returned values alias storage", err)
 		}
@@ -142,15 +142,15 @@ func TestHistoryCompletedAcrossEmptySuccessorRetirement(t *testing.T) {
 	emptyB := historyRecord(anchorB.Consumption.NextBinding, "history-2")
 	anchorC := historyCycle(t, disk, emptyB, historyNextBinding(emptyB.Publication.Binding, 3))
 	check(anchorC)
-	head, err := repo.Load(ctx)
+	head, err := store.Load(ctx)
 	if err != nil || head.Record.Receipt.Write.Turns == nil || len(head.Record.Receipt.Write.Turns) != 0 ||
 		head.Record.Receipt.Write.PreviousRevision != 0 {
 		t.Fatal("empty successor retirement copied historical turns", err)
 	}
-	if page, err := repo.HistoryPage(ctx, anchorB, "owner", 0); page != nil || !errors.Is(err, Refused) {
+	if page, err := store.HistoryPage(ctx, anchorB, "owner", 0); page != nil || !errors.Is(err, Refused) {
 		t.Fatal("stale B anchor accepted after C", err)
 	}
-	if match, err := repo.HistoryFind(ctx, anchorB, "owner", key); match != nil || !errors.Is(err, Refused) {
+	if match, err := store.HistoryFind(ctx, anchorB, "owner", key); match != nil || !errors.Is(err, Refused) {
 		t.Fatal("stale find accepted", err)
 	}
 	if disk.calls != 0 || disk.fenced {
@@ -170,10 +170,10 @@ func (a compatibilityHistoryAuthority) WithCurrent(_ context.Context, inspect fu
 
 type compatibilityHistoryResults struct{}
 
-func (compatibilityHistoryResults) Retain(context.Context, repoport.RetainRequest) (*repoport.RetainReceipt, error) {
+func (compatibilityHistoryResults) Retain(context.Context, repo.RetainRequest) (*repo.RetainReceipt, error) {
 	panic("catalogue cannot retain")
 }
-func (compatibilityHistoryResults) Read(context.Context, repoport.ResultRead) (*repoport.RetainRequest, error) {
+func (compatibilityHistoryResults) Read(context.Context, repo.ResultRead) (*repo.RetainRequest, error) {
 	panic("empty history cannot read result bytes")
 }
 func (compatibilityHistoryResults) Fence(context.Context) error {
@@ -183,24 +183,24 @@ func (compatibilityHistoryResults) Fence(context.Context) error {
 func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
+	store := repoFixture(d)
 	r := recordFixture()
 	for cycle := 1; cycle <= 3; cycle++ {
 		if cycle == 3 {
 			r = historyRecord(r.Publication.Binding, r.Publication.HandoffID, historyTurnSpec{"completed", "owner", false})
 		}
-		head := publishRetirementHead(t, repo, r)
+		head := publishRetirementHead(t, store, r)
 		build := fmt.Sprintf("build-%d", cycle+1)
 		if cycle == 3 {
 			build = r.Publication.Binding.BuildID
 		}
 		next := nextBuildRecord(t, *head.Record, cycle+1, build)
-		service, _ := policy.New(repo)
+		service, _ := handoffcap.New(store)
 		successor, err := consumeOnce(service, ctx, *next.Consumption)
 		if err != nil {
 			t.Fatal(err)
 		}
-		reader, err := answers.New(answers.Dependencies{Origin: successor.History,
+		reader, err := history.New(history.Dependencies{Origin: successor.History,
 			Authority: compatibilityHistoryAuthority{capability.HistoryReadScope{ProfileID: successor.Scope().ProfileID, BackendGeneration: successor.Scope().BackendGeneration, OwnerID: "owner"}},
 			Results:   compatibilityHistoryResults{}, ResultBytesLimit: 8192,
 		})
@@ -208,7 +208,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			t.Fatal(err)
 		}
 		calls, count := d.calls, len(d.records)
-		page, err := reader.List(ctx, answers.ListQuery{})
+		page, err := reader.List(ctx, history.ListQuery{})
 		if err != nil || page == nil || page.Entries == nil {
 			t.Fatal("history became unavailable across empty build edge", err)
 		}
@@ -216,13 +216,13 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			if page.Total != 0 || len(page.Entries) != 0 {
 				t.Fatal("empty chain fabricated history")
 			}
-			if got, err := reader.List(ctx, answers.ListQuery{Offset: 1}); got != nil || err == nil {
+			if got, err := reader.List(ctx, history.ListQuery{Offset: 1}); got != nil || err == nil {
 				t.Fatal("empty history accepted invalid offset")
 			}
 		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
 			t.Fatal("empty ancestors hid later meaningful same-build history")
 		}
-		if got, err := reader.Read(ctx, answers.ReadQuery{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, handoff.Refused) {
+		if got, err := reader.Read(ctx, history.ReadQuery{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, handoff.Refused) {
 			t.Fatal("empty ancestor fabricated a result", err)
 		}
 		if d.calls != calls || len(d.records) != count || d.fenced {
@@ -236,7 +236,7 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 	ctx := context.Background()
 	d := &memoryDisk{}
 	b := recordFixture().Publication.Binding
-	var want []repoport.HistoryMatch
+	var want []repo.HistoryMatch
 	for cycle := 1; cycle <= 2; cycle++ {
 		var specs []historyTurnSpec
 		for index := 0; index < 70; index++ {
@@ -251,7 +251,7 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 		a := historyCycle(t, d, r, historyNextBinding(b, cycle+1))
 		for _, v := range r.Receipt.Write.Turns {
 			if v.Binding.OwnerID == "owner" && v.Snapshot.Result.Outcome == turn.Completed {
-				want = append(want, repoport.HistoryMatch{Origin: r.Publication, PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: v})
+				want = append(want, repo.HistoryMatch{Origin: r.Publication, PreviousRevision: r.Receipt.Write.PreviousRevision, Turn: v})
 			}
 		}
 		b = a.Consumption.NextBinding
@@ -260,26 +260,26 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := repoport.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
+	a := repo.HistoryAnchor{HeadDigest: head.Digest, Consumption: *head.Record.Consumption}
 	for index := range want {
 		want[index].Anchor = a
 	}
-	repo := repoFixture(d)
+	store := repoFixture(d)
 	for _, offset := range []uint32{0, 1, 31, 32, 64, uint32(len(want) - 1), uint32(len(want))} {
-		page, err := repo.HistoryPage(ctx, a, "owner", offset)
-		end := min(int(offset)+repoport.HistoryPageSize, len(want))
+		page, err := store.HistoryPage(ctx, a, "owner", offset)
+		end := min(int(offset)+repo.HistoryPageSize, len(want))
 		if err != nil || page == nil || page.Anchor != a || page.Offset != offset || page.Total != uint32(len(want)) ||
-			page.Entries == nil || !reflect.DeepEqual(page.Entries, append([]repoport.HistoryMatch{}, want[offset:end]...)) {
+			page.Entries == nil || !reflect.DeepEqual(page.Entries, append([]repo.HistoryMatch{}, want[offset:end]...)) {
 			t.Fatal("owner offset or immutable order changed", offset, page, err)
 		}
 	}
 	for _, offset := range []uint32{uint32(len(want) + 1), journal.MaxRetainedResults, math.MaxUint32} {
-		if page, err := repo.HistoryPage(ctx, a, "owner", offset); page != nil || !errors.Is(err, Refused) {
+		if page, err := store.HistoryPage(ctx, a, "owner", offset); page != nil || !errors.Is(err, Refused) {
 			t.Fatal("out-of-range page exposed", offset, err)
 		}
 	}
 	for _, m := range want {
-		got, err := repo.HistoryFind(ctx, a, "owner", historyKey(m.Turn))
+		got, err := store.HistoryFind(ctx, a, "owner", historyKey(m.Turn))
 		if err != nil || got == nil || *got != m {
 			t.Fatal("page/find disagree", err)
 		}
@@ -289,11 +289,11 @@ func TestHistoryPageStableOrderOwnerOffsetsAndMissingFind(t *testing.T) {
 		if key == historyKey(want[0].Turn) {
 			owner = "other"
 		}
-		if got, err := repo.HistoryFind(ctx, a, owner, key); got != nil || err != nil {
+		if got, err := store.HistoryFind(ctx, a, owner, key); got != nil || err != nil {
 			t.Fatal("missing/wrong-owner find leaked", got, err)
 		}
 	}
-	page, err := repo.HistoryPage(ctx, a, "absent-owner", 0)
+	page, err := store.HistoryPage(ctx, a, "absent-owner", 0)
 	if err != nil || page == nil || page.Total != 0 || page.Entries == nil || len(page.Entries) != 0 {
 		t.Fatal("empty owner page", err)
 	}
@@ -322,31 +322,31 @@ func (d *historyReadDisk) read(ctx context.Context, index int) ([]byte, bool, er
 func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 	_, disk, good, original := historyFixture(t)
 	key := historyKey(original.Receipt.Write.Turns[0])
-	for name, mutate := range map[string]func(*repoport.HistoryAnchor){
-		"digest":     func(a *repoport.HistoryAnchor) { a.HeadDigest = [32]byte{} },
-		"drain":      func(a *repoport.HistoryAnchor) { a.Consumption.PreviousHostDrainConfirmed = false },
-		"attempt":    func(a *repoport.HistoryAnchor) { a.Consumption.AttemptID = "" },
-		"scope":      func(a *repoport.HistoryAnchor) { a.Consumption.Next.ProfileID = "different" },
-		"generation": func(a *repoport.HistoryAnchor) { a.Consumption.Next.BackendGeneration = "different" },
-		"root":       func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.Device = 0 },
-		"same-root": func(a *repoport.HistoryAnchor) {
+	for name, mutate := range map[string]func(*repo.HistoryAnchor){
+		"digest":     func(a *repo.HistoryAnchor) { a.HeadDigest = [32]byte{} },
+		"drain":      func(a *repo.HistoryAnchor) { a.Consumption.PreviousHostDrainConfirmed = false },
+		"attempt":    func(a *repo.HistoryAnchor) { a.Consumption.AttemptID = "" },
+		"scope":      func(a *repo.HistoryAnchor) { a.Consumption.Next.ProfileID = "different" },
+		"generation": func(a *repo.HistoryAnchor) { a.Consumption.Next.BackendGeneration = "different" },
+		"root":       func(a *repo.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.Device = 0 },
+		"same-root": func(a *repo.HistoryAnchor) {
 			a.Consumption.NextBinding.ChatRoot = a.Consumption.NextBinding.ParentRoot
 		},
-		"build": func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.BuildID = "" },
-		"host":  func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.HostLifetimeID = "invalid host" },
-		"child": func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.ChildLaunchID = strings.Repeat("x", 121) },
-		"uid":   func(a *repoport.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.OwnerUID++ },
+		"build": func(a *repo.HistoryAnchor) { a.Consumption.NextBinding.BuildID = "" },
+		"host":  func(a *repo.HistoryAnchor) { a.Consumption.NextBinding.HostLifetimeID = "invalid host" },
+		"child": func(a *repo.HistoryAnchor) { a.Consumption.NextBinding.ChildLaunchID = strings.Repeat("x", 121) },
+		"uid":   func(a *repo.HistoryAnchor) { a.Consumption.NextBinding.ChatRoot.OwnerUID++ },
 	} {
 		t.Run(name, func(t *testing.T) {
 			d := &historyReadDisk{memoryDisk: disk}
-			repo := repoFixture(disk)
-			repo.owner.disk = d
+			store := repoFixture(disk)
+			store.owner.disk = d
 			a := good
 			mutate(&a)
-			if page, err := repo.HistoryPage(context.Background(), a, "owner", 0); page != nil || !errors.Is(err, Invalid) {
+			if page, err := store.HistoryPage(context.Background(), a, "owner", 0); page != nil || !errors.Is(err, Invalid) {
 				t.Fatal("malformed anchor page", err)
 			}
-			if match, err := repo.HistoryFind(context.Background(), a, "owner", key); match != nil || !errors.Is(err, Invalid) {
+			if match, err := store.HistoryFind(context.Background(), a, "owner", key); match != nil || !errors.Is(err, Invalid) {
 				t.Fatal("malformed anchor find", err)
 			}
 			if d.reads != 0 || d.calls != 0 || d.fenced {
@@ -356,16 +356,16 @@ func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 	}
 	for _, id := range []string{"", "bad id", "bad\t", "bad\x7f", string([]byte{255}), strings.Repeat("x", 121)} {
 		d := &historyReadDisk{memoryDisk: disk}
-		repo := repoFixture(disk)
-		repo.owner.disk = d
-		if page, err := repo.HistoryPage(context.Background(), good, id, 0); page != nil || !errors.Is(err, Invalid) {
+		store := repoFixture(disk)
+		store.owner.disk = d
+		if page, err := store.HistoryPage(context.Background(), good, id, 0); page != nil || !errors.Is(err, Invalid) {
 			t.Fatal("invalid owner page", err)
 		}
-		if match, err := repo.HistoryFind(context.Background(), good, id, key); match != nil || !errors.Is(err, Invalid) {
+		if match, err := store.HistoryFind(context.Background(), good, id, key); match != nil || !errors.Is(err, Invalid) {
 			t.Fatal("invalid owner find", err)
 		}
 		for _, badKey := range []handoff.HistoryKey{{BackendGeneration: id, OperationID: key.OperationID}, {BackendGeneration: key.BackendGeneration, OperationID: id}} {
-			if match, err := repo.HistoryFind(context.Background(), good, "owner", badKey); match != nil || !errors.Is(err, Invalid) {
+			if match, err := store.HistoryFind(context.Background(), good, "owner", badKey); match != nil || !errors.Is(err, Invalid) {
 				t.Fatal("invalid key", err)
 			}
 		}
@@ -373,19 +373,19 @@ func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 			t.Fatal("invalid identifiers performed IO")
 		}
 	}
-	for _, repo := range []*Repository{nil, {}} {
-		if got, err := repo.HistoryPage(context.Background(), good, "owner", 0); got != nil || !errors.Is(err, Invalid) {
+	for _, store := range []*Repository{nil, {}} {
+		if got, err := store.HistoryPage(context.Background(), good, "owner", 0); got != nil || !errors.Is(err, Invalid) {
 			t.Fatal("nil repository accepted", err)
 		}
-		if got, err := repo.HistoryFind(context.Background(), good, "owner", key); got != nil || !errors.Is(err, Invalid) {
+		if got, err := store.HistoryFind(context.Background(), good, "owner", key); got != nil || !errors.Is(err, Invalid) {
 			t.Fatal("nil repository find accepted", err)
 		}
 	}
-	repo := repoFixture(disk)
-	if got, err := repo.HistoryPage(nil, good, "owner", 0); got != nil || !errors.Is(err, Invalid) {
+	store := repoFixture(disk)
+	if got, err := store.HistoryPage(nil, good, "owner", 0); got != nil || !errors.Is(err, Invalid) {
 		t.Fatal("nil context", err)
 	}
-	if got, err := repo.HistoryFind(nil, good, "owner", key); got != nil || !errors.Is(err, Invalid) {
+	if got, err := store.HistoryFind(nil, good, "owner", key); got != nil || !errors.Is(err, Invalid) {
 		t.Fatal("nil find context", err)
 	}
 }
@@ -393,7 +393,7 @@ func TestHistoryInvalidInputsFailBeforeIO(t *testing.T) {
 func TestHistoryCrossedAnchorAndUnconsumedHeadRefused(t *testing.T) {
 	for _, name := range []string{"digest", "consumption", "profile", "roots", "empty", "captured", "acknowledged", "terminated"} {
 		t.Run(name, func(t *testing.T) {
-			repo, d, a, r := historyFixture(t)
+			store, d, a, r := historyFixture(t)
 			switch name {
 			case "digest":
 				a.HeadDigest[0]++
@@ -410,10 +410,10 @@ func TestHistoryCrossedAnchorAndUnconsumedHeadRefused(t *testing.T) {
 				d.records = d.records[:steps]
 				a.HeadDigest = sha256.Sum256(d.records[steps-1])
 			}
-			if got, err := repo.HistoryPage(context.Background(), a, "owner", 0); got != nil || !errors.Is(err, Refused) {
+			if got, err := store.HistoryPage(context.Background(), a, "owner", 0); got != nil || !errors.Is(err, Refused) {
 				t.Fatal("unqualified anchor page", err)
 			}
-			if got, err := repo.HistoryFind(context.Background(), a, "owner", historyKey(r.Receipt.Write.Turns[0])); got != nil || !errors.Is(err, Refused) {
+			if got, err := store.HistoryFind(context.Background(), a, "owner", historyKey(r.Receipt.Write.Turns[0])); got != nil || !errors.Is(err, Refused) {
 				t.Fatal("unqualified anchor find", err)
 			}
 			if d.calls != 0 || d.fenced {
@@ -427,13 +427,13 @@ func TestHistoryWholeChainCorruptionNeverExposesEarlierMatch(t *testing.T) {
 	for _, lookup := range []string{"page", "find", "missing", "other-owner"} {
 		for _, fault := range []string{"prefix", "suffix", "partial", "unknown-field", "bad-terminal", "cross-root", "reuse", "gap-read", "unknown-read", "late-read", "late-end", "ambiguous-key", "unsafe-completed", "unsafe-cancelled"} {
 			t.Run(lookup+"/"+fault, func(t *testing.T) {
-				repo, disk, a, original := historyFixture(t)
+				store, disk, a, original := historyFixture(t)
 				empty := historyRecord(a.Consumption.NextBinding, "history-2")
 				a = historyCycle(t, disk, empty, historyNextBinding(empty.Publication.Binding, 3))
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				d := &historyReadDisk{memoryDisk: disk}
-				repo.owner.disk = d
+				store.owner.disk = d
 				mutateRaw := func(index int, mutate func(*handoff.Record)) {
 					r, err := decode(disk.records[index])
 					if err != nil {
@@ -503,13 +503,13 @@ func TestHistoryWholeChainCorruptionNeverExposesEarlierMatch(t *testing.T) {
 					ownerID = "other-owner"
 				}
 				if lookup == "page" {
-					if got, err := repo.HistoryPage(ctx, a, ownerID, 0); got != nil || !errors.Is(err, Unknown) {
+					if got, err := store.HistoryPage(ctx, a, ownerID, 0); got != nil || !errors.Is(err, Unknown) {
 						t.Fatal("corrupt chain exposed page", got, err)
 					}
-				} else if got, err := repo.HistoryFind(ctx, a, ownerID, key); got != nil || !errors.Is(err, Unknown) {
+				} else if got, err := store.HistoryFind(ctx, a, ownerID, key); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("corrupt suffix exposed match/missing", got, err)
 				}
-				if !disk.fenced || !repo.owner.poisoned || disk.calls != 0 {
+				if !disk.fenced || !store.owner.poisoned || disk.calls != 0 {
 					t.Fatal("unknown read lost existing sticky fence")
 				}
 				if got, err := repoFixture(disk).HistoryFind(context.Background(), a, "owner", key); got != nil || !errors.Is(err, Unknown) {
@@ -525,7 +525,7 @@ func TestHistoryGlobalCompletedBoundAcrossOwners(t *testing.T) {
 		t.Run(fmt.Sprint(overflow), func(t *testing.T) {
 			d := &memoryDisk{}
 			b := recordFixture().Publication.Binding
-			var a repoport.HistoryAnchor
+			var a repo.HistoryAnchor
 			for cycle := 1; cycle <= 4; cycle++ {
 				var specs []historyTurnSpec
 				for index := 0; index < journal.MaxRetainedResults/4; index++ {
@@ -543,10 +543,10 @@ func TestHistoryGlobalCompletedBoundAcrossOwners(t *testing.T) {
 				r := historyRecord(b, "history-5", historyTurnSpec{"overflow-other-owner", "other-owner", false})
 				a = historyCycle(t, d, r, historyNextBinding(b, 6))
 			}
-			repo := repoFixture(d)
+			store := repoFixture(d)
 			key := handoff.HistoryKey{BackendGeneration: "generation-1", OperationID: "operation-0000"}
 			if overflow {
-				if got, err := repo.HistoryPage(context.Background(), a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
+				if got, err := store.HistoryPage(context.Background(), a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
 					t.Fatal("global overflow silently truncated page", err)
 				}
 				// Fresh in-memory owner, same overflowing bytes, without fixture fence.
@@ -555,11 +555,11 @@ func TestHistoryGlobalCompletedBoundAcrossOwners(t *testing.T) {
 					t.Fatal("early find skipped other-owner capacity", err)
 				}
 			} else {
-				got, err := repo.HistoryPage(context.Background(), a, "owner", 0)
+				got, err := store.HistoryPage(context.Background(), a, "owner", 0)
 				if err != nil || got == nil || got.Total != 1 || len(got.Entries) != 1 {
 					t.Fatal("exact global bound refused", err)
 				}
-				match, err := repo.HistoryFind(context.Background(), a, "owner", key)
+				match, err := store.HistoryFind(context.Background(), a, "owner", key)
 				if err != nil || match == nil || match.Turn != got.Entries[0].Turn {
 					t.Fatal("exact-bound find lost", err)
 				}
@@ -578,9 +578,9 @@ func TestHistoryCancelledClosedAndUnknownBeforeRead(t *testing.T) {
 	for _, lookup := range []string{"page", "find"} {
 		for _, state := range []string{"cancelled", "closed", "unknown", "cancelled-waiting"} {
 			t.Run(lookup+"/"+state, func(t *testing.T) {
-				repo, disk, a, original := historyFixture(t)
+				store, disk, a, original := historyFixture(t)
 				d := &historyReadDisk{memoryDisk: disk}
-				repo.owner.disk = d
+				store.owner.disk = d
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				want := Cancelled
@@ -588,25 +588,25 @@ func TestHistoryCancelledClosedAndUnknownBeforeRead(t *testing.T) {
 				case "cancelled":
 					cancel()
 				case "closed":
-					if err := repo.Close(); err != nil {
+					if err := store.Close(); err != nil {
 						t.Fatal(err)
 					}
 					want = Unavailable
 				case "unknown":
-					if err := repo.Fence(ctx); err != nil {
+					if err := store.Fence(ctx); err != nil {
 						t.Fatal(err)
 					}
 					want = Unknown
 				}
 				read := func() error {
 					if lookup == "page" {
-						got, err := repo.HistoryPage(ctx, a, "owner", 0)
+						got, err := store.HistoryPage(ctx, a, "owner", 0)
 						if got != nil {
 							t.Error("pre-read failure exposed page")
 						}
 						return err
 					}
-					got, err := repo.HistoryFind(ctx, a, "owner", historyKey(original.Receipt.Write.Turns[0]))
+					got, err := store.HistoryFind(ctx, a, "owner", historyKey(original.Receipt.Write.Turns[0]))
 					if got != nil {
 						t.Error("pre-read failure exposed match")
 					}
@@ -614,11 +614,11 @@ func TestHistoryCancelledClosedAndUnknownBeforeRead(t *testing.T) {
 				}
 				var err error
 				if state == "cancelled-waiting" {
-					repo.owner.mu.Lock()
+					store.owner.mu.Lock()
 					done := make(chan error, 1)
 					go func() { done <- read() }()
 					cancel()
-					repo.owner.mu.Unlock()
+					store.owner.mu.Unlock()
 					err = <-done
 				} else {
 					err = read()
@@ -637,7 +637,7 @@ func TestHistoryCancelledClosedAndUnknownBeforeRead(t *testing.T) {
 func TestHistoryChainStepBound(t *testing.T) {
 	d := &memoryDisk{}
 	b := recordFixture().Publication.Binding
-	var a repoport.HistoryAnchor
+	var a repo.HistoryAnchor
 	for cycle := 1; cycle <= maxSteps/4; cycle++ {
 		a = historyCycle(t, d, historyRecord(b, fmt.Sprintf("history-%d", cycle)), historyNextBinding(b, cycle+1))
 		b = a.Consumption.NextBinding

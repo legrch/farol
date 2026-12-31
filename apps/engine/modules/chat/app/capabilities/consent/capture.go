@@ -6,24 +6,24 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 // Capture correlates the resolved selection with the account model policy under
 // the account gate, so the approval it keeps is the current one. A failure
 // returns a nil interface.
 func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
-	account := cmd.Account
-	if ctx == nil || c == nil || c.models == nil || account == nil || account.Grant == nil || cmd.Clock == nil {
+	principal := cmd.Account
+	if ctx == nil || c == nil || c.models == nil || principal == nil || principal.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
 	}
 	model := &capturedModel{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
-	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval domainaccount.Approval) error {
+	err := principal.Grant.WithCurrent(ctx, cmd.Scope, principal.ApprovalID, cmd.Observation, func(granted account.Approval) error {
 		var err error
-		model.approval = approval
-		model.original, err = c.models.Correlate(cmd.Capture, approval, cmd.Observation, cmd.Clock.NowMillis())
+		model.approval = granted
+		model.original, err = c.models.Correlate(cmd.Capture, granted, cmd.Observation, cmd.Clock.NowMillis())
 		return err
 	})
 	if err != nil {
@@ -47,14 +47,14 @@ var (
 type capturedModel struct {
 	owner       *Capability
 	clock       client.AccountClock
-	capture     domainselection.Capture
-	approval    domainaccount.Approval
+	capture     selection.Capture
+	approval    account.Approval
 	observation approval.AccountObservation
 	original    client.BrowserModel
 }
 
 // Approval and Observation are the facts the capture was made against.
-func (m *capturedModel) Approval() domainaccount.Approval { return m.approval }
+func (m *capturedModel) Approval() account.Approval { return m.approval }
 
 func (m *capturedModel) Observation() approval.AccountObservation { return m.observation }
 
@@ -65,11 +65,11 @@ func (m *capturedModel) Original() client.BrowserModel { return m.original }
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *capturedModel) Dispatch(approval domainaccount.Approval, observation approval.AccountObservation) (func() error, error) {
-	if m == nil || m.clock == nil || approval != m.approval {
+func (m *capturedModel) Dispatch(granted account.Approval, observation approval.AccountObservation) (func() error, error) {
+	if m == nil || m.clock == nil || granted != m.approval {
 		return nil, errApprovalCrossed
 	}
-	dispatch, err := m.owner.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
+	dispatch, err := m.owner.models.Correlate(m.capture, granted, observation, m.clock.NowMillis())
 	if err != nil || dispatch == nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
 		return nil, errModelCrossed
 	}

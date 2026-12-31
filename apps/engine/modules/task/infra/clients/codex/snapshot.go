@@ -1,7 +1,7 @@
 package codex
 
 import (
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // WithScratchIdentity names the directory the scratch owner qualified.
@@ -10,7 +10,7 @@ func (s AuthoritySnapshot) WithScratchIdentity(device, inode uint64) AuthoritySn
 }
 
 // WithServer names the server that listens at the selection's socket.
-func (s AuthoritySnapshot) WithServer(server domain.ServerIdentity) AuthoritySnapshot {
+func (s AuthoritySnapshot) WithServer(server codex.ServerIdentity) AuthoritySnapshot {
 	return s.rebound(func(x *Selection) { x.Server = server })
 }
 

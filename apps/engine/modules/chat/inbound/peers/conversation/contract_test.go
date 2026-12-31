@@ -7,35 +7,35 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // Source-only facade/adapter fixture. There is no endpoint/browser/provider/native
 // storage, and emitting valid text frames is not full Codex client qualification.
 // chatRoot is the scripted physical root that the journal and the results share.
-var chatRoot = domainjournal.Root{Device: 1, Inode: 3, OwnerUID: 501}
+var chatRoot = journal.Root{Device: 1, Inode: 3, OwnerUID: 501}
 
 // published is a valid publication under the journal's root.
-func published() domainjournal.ResultPublication {
+func published() journal.ResultPublication {
 	storage := chatRoot
 	storage.Inode++
-	return domainjournal.ResultPublication{Version: 1, Root: chatRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
+	return journal.ResultPublication{Version: 1, Root: chatRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
 }
 
-type journal struct{ revision uint64 }
+type trail struct{ revision uint64 }
 
-func (*journal) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
+func (*trail) OpenFresh(_ context.Context, s journal.Scope) (*repo.JournalHead, error) {
 	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
 }
-func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j *trail) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
@@ -44,7 +44,7 @@ func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalR
 }
 
 // No case here retires through the scripted journal.
-func (*journal) Retire(context.Context, domainjournal.RetirementWrite) (*domainjournal.RetirementReceipt, error) {
+func (*trail) Retire(context.Context, journal.RetirementWrite) (*journal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -61,44 +61,44 @@ func (*results) Read(context.Context, repo.ResultRead) (*repo.RetainRequest, err
 }
 func (*results) Fence(context.Context) error { panic("unused fixture capability") }
 
-type browser struct{ sends, verifies int }
+type tab struct{ sends, verifies int }
 
-func (b *browser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
+func (b *tab) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
 }
-func (b *browser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
+func (b *tab) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	b.verifies++
-	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
+	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
 }
-func (b *browser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *tab) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
-	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
+func (b *tab) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
-		event.Kind = domainbrowser.Accepted
+		event.Kind = browser.Accepted
 		event.ProviderConversationID = "conversation"
 	case 1:
-		event.Kind = domainbrowser.AnswerDelta
+		event.Kind = browser.AnswerDelta
 		event.SegmentID = "block"
 		event.Text = "<answer>\nline two"
 	case 2:
-		event.Kind = domainbrowser.Completed
+		event.Kind = browser.Completed
 	case 3:
-		event.Kind = domainbrowser.Quiescent
+		event.Kind = browser.Quiescent
 	default:
-		return &domainbrowser.ObserveResponse{}, nil
+		return &browser.ObserveResponse{}, nil
 	}
-	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
+	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
-func (*browser) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
-func (*browser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
-func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) {
+func (*tab) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
+func (*tab) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
+func fixture(t *testing.T) (*conversation.Facade, *tab, conversation.Input) {
 	t.Helper()
-	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	b := &tab{}
+	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func assertConversationFailure(t *testing.T, err error, code string) {
 }
 
 func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
-	var missing *lifecycle.Capability
+	var missing *lifecyclecap.Capability
 	f, ctx := conversation.New(missing), context.Background()
 	authorization := func(context.Context, *conversation.SendCurrent) error { return nil }
 	for name, call := range map[string]func() error{
@@ -156,7 +156,7 @@ func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
 		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversation.ReadIntent{}) },
 	} {
 		var failure *conversation.Failure
-		if err := call(); !errors.As(err, &failure) || failure.Code != string(domainlifecycle.Invalid) || failure.Source != "chat-conversation" {
+		if err := call(); !errors.As(err, &failure) || failure.Code != string(lifecycle.Invalid) || failure.Source != "chat-conversation" {
 			t.Fatal(name, err)
 		}
 	}

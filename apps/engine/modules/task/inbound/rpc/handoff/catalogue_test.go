@@ -5,16 +5,16 @@ import (
 	"testing"
 	"time"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestACatalogueIsTheListedProjects(t *testing.T) {
-	project := &handoffsvc.Project{ProjectID: "project", WorkspaceID: "workspace", Folder: "/fixture/\xffproject", Provider: task.Codex, Model: "model",
+	project := &handoff.Project{ProjectID: "project", WorkspaceID: "workspace", Folder: "/fixture/\xffproject", Provider: task.Codex, Model: "model",
 		Sandbox: "read-only", ApprovalPolicy: "untrusted", ExpiresAt: time.Unix(2000, 5).In(time.FixedZone("east", 3600)), See: true}
-	projects := []handoffsvc.Project{*project}
+	projects := []handoff.Project{*project}
 	project = &projects[0]
-	tasks := &scripted{catalogued: &handoffsvc.CatalogueResult{Projects: projects}}
+	tasks := &scripted{catalogued: &handoff.CatalogueResult{Projects: projects}}
 	ask := func() string {
 		out := call(t, methods(tasks), "task.handoff.catalogue", "", struct{}{}, nil)
 		if out.Status != "ok" || out.Code != "" {
@@ -34,22 +34,22 @@ func TestACatalogueIsTheListedProjects(t *testing.T) {
 	}
 	// An agent's policy, its effort and a full list are told.
 	project.ApprovalPolicy, project.Effort = "never", "high"
-	tasks.catalogued = &handoffsvc.CatalogueResult{Projects: []handoffsvc.Project{*project, *project}, Partial: true}
+	tasks.catalogued = &handoff.CatalogueResult{Projects: []handoff.Project{*project, *project}, Partial: true}
 	if got := ask(); !strings.Contains(got, `"approvalPolicy":"never"`) || strings.Count(got, `"effort":"high"`) != 2 || !strings.HasSuffix(got, `],"partial":true}`) {
 		t.Fatal(got)
 	}
-	tasks.catalogued = &handoffsvc.CatalogueResult{Projects: projects}
+	tasks.catalogued = &handoff.CatalogueResult{Projects: projects}
 	// A policy that the wire does not name is not told.
 	project.ApprovalPolicy = "on-failure"
 	said(t, call(t, methods(tasks), "task.handoff.catalogue", "", struct{}{}, nil), "unknown", "TASK_OUTCOME_UNKNOWN")
 	// An empty catalogue names its list, never null, and why it is empty.
-	tasks.catalogued = &handoffsvc.CatalogueResult{Reason: task.ErrUnsupported.Error()}
+	tasks.catalogued = &handoff.CatalogueResult{Reason: task.ErrUnsupported.Error()}
 	if got := ask(); got != `{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}` {
 		t.Fatal(got)
 	}
 	// A reason is not told beside a project.
 	project.ApprovalPolicy = "untrusted"
-	tasks.catalogued = &handoffsvc.CatalogueResult{Projects: projects, Reason: task.ErrUnsupported.Error()}
+	tasks.catalogued = &handoff.CatalogueResult{Projects: projects, Reason: task.ErrUnsupported.Error()}
 	if got := ask(); strings.Contains(got, `"reason"`) {
 		t.Fatal(got)
 	}

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestEnsureRefusesAnotherServer(t *testing.T) {
@@ -24,10 +24,10 @@ func TestEnsureRefusesAnotherServer(t *testing.T) {
 			f.does("version", strings.ReplaceAll(f.says("running"), f.home, f.root+"/other"))
 		},
 		"a managed path outside": func(f *daemonFixture) {
-			f.does("version", strings.Replace(f.says("running"), domain.DaemonPackage(f.home)+"/current", f.root, 1))
+			f.does("version", strings.Replace(f.says("running"), codex.DaemonPackage(f.home)+"/current", f.root, 1))
 		},
 		"a link that leads outside": func(f *daemonFixture) {
-			current := domain.DaemonPackage(f.home) + "/current"
+			current := codex.DaemonPackage(f.home) + "/current"
 			f.write(f.root+"/out/bin/codex", "managed")
 			if err := os.Remove(current); err != nil {
 				f.t.Fatal(err)
@@ -41,17 +41,17 @@ func TestEnsureRefusesAnotherServer(t *testing.T) {
 				f.t.Fatal(err)
 			}
 		},
-		"no signature of OpenAI": func(f *daemonFixture) { f.inspection = domain.Inspection{Verified: true, Team: "another"} },
+		"no signature of OpenAI": func(f *daemonFixture) { f.inspection = codex.Inspection{Verified: true, Team: "another"} },
 		"no socket": func(f *daemonFixture) {
-			if err := os.Remove(domain.ControlSocket(f.home)); err != nil {
+			if err := os.Remove(codex.ControlSocket(f.home)); err != nil {
 				f.t.Fatal(err)
 			}
 		},
 		"a file for a socket": func(f *daemonFixture) {
-			if err := os.Remove(domain.ControlSocket(f.home)); err != nil {
+			if err := os.Remove(codex.ControlSocket(f.home)); err != nil {
 				f.t.Fatal(err)
 			}
-			f.write(domain.ControlSocket(f.home), "")
+			f.write(codex.ControlSocket(f.home), "")
 		},
 		"another executable": func(f *daemonFixture) { f.host.SHA256 = strings.Repeat("0", 64) },
 	} {
@@ -59,7 +59,7 @@ func TestEnsureRefusesAnotherServer(t *testing.T) {
 			f := standDaemon(t)
 			f.does("version", f.says("running"))
 			given(f)
-			f.refused(domain.DaemonIdentityMismatch)
+			f.refused(codex.DaemonIdentityMismatch)
 		})
 	}
 }
@@ -94,9 +94,9 @@ func TestEnsureAsksForTheSignatureOfAnUnchangedFileOnce(t *testing.T) {
 		t.Fatal("asked of an unchanged file ", f.inspected)
 	}
 	f.write(f.release()+"/bin/codex", "another")
-	f.inspection = domain.Inspection{Verified: true, Team: "another"}
-	f.refused(domain.DaemonIdentityMismatch)
-	f.refused(domain.DaemonIdentityMismatch)
+	f.inspection = codex.Inspection{Verified: true, Team: "another"}
+	f.refused(codex.DaemonIdentityMismatch)
+	f.refused(codex.DaemonIdentityMismatch)
 	if f.inspected != 3 {
 		t.Error("asked after a change ", f.inspected)
 	}
@@ -137,7 +137,7 @@ func TestEnsureRefusesAnotherEntryScriptOrProgram(t *testing.T) {
 			change(f, os.Symlink(folder+".real", folder))
 		},
 		"a program others may write": func(f *daemonFixture, _, program string) { change(f, os.Chmod(program, 0o720)) },
-		"an unsigned program":        func(f *daemonFixture, _, _ string) { f.inspection = domain.Inspection{Verified: true} },
+		"an unsigned program":        func(f *daemonFixture, _, _ string) { f.inspection = codex.Inspection{Verified: true} },
 		"a script replaced between the two looks": func(f *daemonFixture, entry, _ string) {
 			raw, err := os.ReadFile(entry)
 			change(f, err)
@@ -151,7 +151,7 @@ func TestEnsureRefusesAnotherEntryScriptOrProgram(t *testing.T) {
 			f := standDaemon(t)
 			program := f.app()
 			given(f, f.release()+"/bin/codex", program)
-			f.refused(domain.DaemonIdentityMismatch)
+			f.refused(codex.DaemonIdentityMismatch)
 		})
 	}
 }

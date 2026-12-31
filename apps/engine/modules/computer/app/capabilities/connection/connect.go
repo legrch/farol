@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -26,10 +26,10 @@ type ConnectCommand struct {
 
 // Connect holds a single intention through its final check. A Stop withdraws the
 // remaining steps, never a key change already sent.
-func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connectiondomain.Connected {
+func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connection.Connected {
 	mine, done, begins := s.begin(ctx, true)
 	if !begins {
-		return connectiondomain.Connected{Outcome: connectiondomain.Refused(connector.RefusedRunning), Step: connectiondomain.StepKeyAdmission}
+		return connection.Connected{Outcome: connection.Refused(connector.RefusedRunning), Step: connection.StepKeyAdmission}
 	}
 
 	defer done()
@@ -39,13 +39,13 @@ func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connec
 	}
 	steps.run()
 	result := &steps.result
-	if result.Step == connectiondomain.StepConnecting || result.Step == connectiondomain.StepSavedConnection || result.Step == connectiondomain.StepRepair {
+	if result.Step == connection.StepConnecting || result.Step == connection.StepSavedConnection || result.Step == connection.StepRepair {
 		result.Evidence = nil
 	}
 	result.Finish()
 	s.progress(result.Step, result.Status)
-	if result.Step == connectiondomain.StepConnected && command.Key == nil {
-		result.Step = connectiondomain.StepSavedComplete
+	if result.Step == connection.StepConnected && command.Key == nil {
+		result.Step = connection.StepSavedComplete
 	}
 	return *result
 }
@@ -72,10 +72,10 @@ func (s *Capability) discover(ctx context.Context, held connector.Settings, fixt
 			}
 			return connector.Recorded{Status: Refused, Code: classified.Code()}
 		}
-		return connector.Recorded{Status: Unknown, Code: connectiondomain.CodeStep}
+		return connector.Recorded{Status: Unknown, Code: connection.CodeStep}
 	}
 	if found == nil {
-		return connector.Recorded{Status: Unknown, Code: connectiondomain.CodeStep}
+		return connector.Recorded{Status: Unknown, Code: connection.CodeStep}
 	}
 	if ctx.Err() != nil {
 		return connector.Recorded{Status: Refused, Code: string(connector.RefusedDisconnected)}
@@ -93,7 +93,7 @@ func (s *Capability) discover(ctx context.Context, held connector.Settings, fixt
 	return s.deps.Clients.Record(ctx, request.Client(chosen, s.deps.Now()).Over(held.Revision))
 }
 
-func (s *Capability) health(ctx context.Context, process connector.Process) (*connectiondomain.Polling, string) {
+func (s *Capability) health(ctx context.Context, process connector.Process) (*connection.Polling, string) {
 	sample, code := s.deps.Health.SampleHealth(ctx, process.Runtime)
 	if code != "" {
 		return nil, code
@@ -105,5 +105,5 @@ func (s *Capability) health(ctx context.Context, process connector.Process) (*co
 	if err != nil {
 		return nil, "CONNECTOR_POLLING_EXPIRED"
 	}
-	return &connectiondomain.Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: read.State, ObservedAtMillis: read.ObservedAtMillis}, ""
+	return &connection.Polling{Runtime: process.Runtime, Binding: process.Session.Binding, State: read.State, ObservedAtMillis: read.ObservedAtMillis}, ""
 }

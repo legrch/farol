@@ -7,7 +7,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -21,8 +21,8 @@ const codeRepeated = "computer_authority_repeated"
 
 // Owner approves the one route and forgets it.
 type Owner interface {
-	Approve(context.Context, app.ApproveCommand) (*app.ApproveResult, error)
-	Revoke(context.Context, app.RevokeCommand) (*app.RevokeResult, error)
+	Approve(context.Context, route.ApproveCommand) (*route.ApproveResult, error)
+	Revoke(context.Context, route.RevokeCommand) (*route.RevokeResult, error)
 }
 
 // Server holds the one owner of the route.
@@ -54,9 +54,9 @@ func unanswered(err error) (*envelope.Outcome, error) {
 	return nil, err
 }
 
-var names = map[app.Status]string{app.Done: "done", app.Refused: "refused", app.Unknown: "unknown"}
+var names = map[route.Status]string{route.Done: "done", route.Refused: "refused", route.Unknown: "unknown"}
 
-func said(outcome app.Outcome) *taskv1.CodexRouteAnswer {
+func said(outcome route.Outcome) *taskv1.CodexRouteAnswer {
 	return &taskv1.CodexRouteAnswer{Status: names[outcome.Status], Code: optional(outcome.Code), Detail: optional(outcome.Detail)}
 }
 

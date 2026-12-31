@@ -49,7 +49,7 @@ func TestTheEngineIsUsefulWithoutTheDesktop(t *testing.T) {
 	// Its status, and the connector's, before anything was granted.
 	status := data[wire.Status](t, "Status", e.ok("core.status", wire.Empty{}, ""))
 	if status.Pid != strconv.Itoa(e.command.Process.Pid) || status.BuildId != buildID || status.ProfileId != profileID ||
-		status.BackendGeneration != e.context.BackendGeneration {
+		status.BackendGeneration != e.ctx.BackendGeneration {
 		t.Fatalf("status: %+v", status)
 	}
 	if seen := e.connection(); seen.Running || seen.Starting || seen.Session != nil {

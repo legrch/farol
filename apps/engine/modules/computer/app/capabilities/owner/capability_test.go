@@ -8,15 +8,15 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type root struct{ name string }
@@ -27,9 +27,9 @@ func (clock) Now() time.Time { return time.Unix(1, 0) }
 
 // inputs is one complete root, its claim set and the write owners.
 type inputs struct {
-	mutationcap.Dependencies
+	mutation.Dependencies
 	Claim  func(string) error
-	Claims *claimcap.Capability
+	Claims *claim.Capability
 	Valid  func(string) bool
 	NewID  func() (string, error)
 }
@@ -40,24 +40,24 @@ func (d inputs) owner() Dependencies {
 
 func complete(t *testing.T) inputs {
 	t.Helper()
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
-		Valid: func(string) bool { return true }, Unavailable: workspacedomain.Unavailable})
+	claims, err := claim.New(claim.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
+		Valid: func(string) bool { return true }, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inputs{Dependencies: mutationcap.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, ID: mutationcap.RootOf(&root{"root"}),
+	return inputs{Dependencies: mutation.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, ID: mutation.RootOf(&root{"root"}),
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, connectorwire.Publication) (computercapability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, nil
 		},
 		Clock: func() port.Clock { return nil }, Fallback: clock{},
-		Writes: computercapability.MutationOwners{Repository: struct{ computerrepo.MutationJournal }{}, Native: struct {
-			computerclient.MutableWorkspace
+		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct {
+			client.MutableWorkspace
 		}{}, Digester: struct {
-			computerclient.MutationDigester
+			client.MutationDigester
 		}{}}},
 		Claim: func(string) error { return nil }, Claims: claims,
 		Valid: func(id string) bool { return id != "" }, NewID: func() (string, error) { return "id", nil }}
@@ -75,7 +75,7 @@ func composed(t *testing.T) *Capability {
 
 func TestNewNeedsACompleteRootAClaimAndItsSet(t *testing.T) {
 	for name, edit := range map[string]func(*inputs){
-		"root":   func(d *inputs) { d.ID = mutationcap.RootID{} },
+		"root":   func(d *inputs) { d.ID = mutation.RootID{} },
 		"gate":   func(d *inputs) { d.Gate = nil },
 		"valid":  func(d *inputs) { d.Valid = nil },
 		"new ID": func(d *inputs) { d.NewID = nil },
@@ -89,7 +89,7 @@ func TestNewNeedsACompleteRootAClaimAndItsSet(t *testing.T) {
 	} {
 		d := complete(t)
 		edit(&d)
-		if o, err := New(d.owner()); o != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
+		if o, err := New(d.owner()); o != nil || !reflect.DeepEqual(err, workspace.Unavailable()) {
 			t.Error(name, o, err)
 		}
 	}

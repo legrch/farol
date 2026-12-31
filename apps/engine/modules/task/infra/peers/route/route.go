@@ -6,14 +6,14 @@ import (
 	"context"
 	"time"
 
-	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Settings asks one contract. An absent contract refuses by itself.
 type Settings struct {
-	Contract *routect.Contract
+	Contract *route.Contract
 	// Closed reports a desktop that quits, or has not said what it knows. It admits
 	// no change, so nothing may be given up for one.
 	Closed func() bool
@@ -33,9 +33,9 @@ func (s Settings) Admits(ctx context.Context) (string, error) {
 	return s.Contract.Admits(ctx)
 }
 
-func (s Settings) Record(ctx context.Context, route peer.Route, revision uint64) (peer.RouteAnswer, error) {
+func (s Settings) Record(ctx context.Context, chosen peer.Route, revision uint64) (peer.RouteAnswer, error) {
 	defer s.commanded(ctx)()
-	return answer(s.Contract.Record(ctx, request(route, revision)))
+	return answer(s.Contract.Record(ctx, request(chosen, revision)))
 }
 
 func (s Settings) Clear(ctx context.Context) (peer.RouteAnswer, error) {
@@ -51,23 +51,23 @@ func (s Settings) commanded(ctx context.Context) (answered func()) {
 	return func() { s.Commanded(ctx, true) }
 }
 
-func request(route peer.Route, revision uint64) routect.Request {
-	return routect.Request{Revision: revision, Transport: route.Transport, SocketPath: route.SocketPath, ExpectedCodexHome: route.ExpectedCodexHome,
-		WorkspaceID: route.WorkspaceID, ProjectID: route.ProjectID, ThreadID: route.ThreadID, TurnID: route.TurnID,
-		ProjectRoot: route.Project.Path, Project: identity(route.Project), Writer: identity(route.Writer), GitCommonDirectory: route.Writer.GitCommonDirectory,
-		Sandbox: route.Sandbox, ApprovalPolicy: route.ApprovalPolicy, ComputerGeneration: route.ComputerGeneration, HostGeneration: route.HostGeneration,
-		ApprovedAt: time.UnixMilli(route.ApprovedAtMillis), ExpiresAt: time.UnixMilli(route.ExpiresAtMillis)}
+func request(chosen peer.Route, revision uint64) route.Request {
+	return route.Request{Revision: revision, Transport: chosen.Transport, SocketPath: chosen.SocketPath, ExpectedCodexHome: chosen.ExpectedCodexHome,
+		WorkspaceID: chosen.WorkspaceID, ProjectID: chosen.ProjectID, ThreadID: chosen.ThreadID, TurnID: chosen.TurnID,
+		ProjectRoot: chosen.Project.Path, Project: identity(chosen.Project), Writer: identity(chosen.Writer), GitCommonDirectory: chosen.Writer.GitCommonDirectory,
+		Sandbox: chosen.Sandbox, ApprovalPolicy: chosen.ApprovalPolicy, ComputerGeneration: chosen.ComputerGeneration, HostGeneration: chosen.HostGeneration,
+		ApprovedAt: time.UnixMilli(chosen.ApprovedAtMillis), ExpiresAt: time.UnixMilli(chosen.ExpiresAtMillis)}
 }
 
-func identity(root task.Root) routect.Identity {
-	return routect.Identity{Device: root.Device, Inode: root.Inode}
+func identity(root task.Root) route.Identity {
+	return route.Identity{Device: root.Device, Inode: root.Inode}
 }
 
-var statuses = map[routect.Status]task.RouteStatus{
-	routect.Done: task.RouteDone, routect.Refused: task.RouteRefused, routect.Unknown: task.RouteUnknown,
+var statuses = map[route.Status]task.RouteStatus{
+	route.Done: task.RouteDone, route.Refused: task.RouteRefused, route.Unknown: task.RouteUnknown,
 }
 
-func answer(response routect.Response, err error) (peer.RouteAnswer, error) {
+func answer(response route.Response, err error) (peer.RouteAnswer, error) {
 	if err != nil {
 		return peer.RouteAnswer{}, err
 	}

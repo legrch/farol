@@ -4,9 +4,9 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // Open opens this backend's journal after checking the handoff head against the
@@ -14,36 +14,36 @@ import (
 // origin. Every other start consumes exactly the recorded terminated handoff
 // for a new generation. Each refusal precedes every write, and no failure is
 // retried or answered by the other mode.
-func (s *Capability) Open(ctx context.Context, opening repo.JournalOpening, newAttempt func() (string, error), start domainhandoff.Start) (*Origin, error) {
+func (s *Capability) Open(ctx context.Context, opening repo.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
 	head, err := s.store.Load(ctx)
 	if err != nil {
 		return nil, err
 	}
 	switch start.Mode {
-	case domainhandoff.StoreCreate:
+	case handoff.StoreCreate:
 		if head == nil || head.Record != nil {
-			return nil, domainhandoff.Refused
+			return nil, handoff.Refused
 		}
 		if err := opening.Create(ctx); err != nil {
 			return nil, err
 		}
 		return nil, nil
-	case domainhandoff.StoreOpen:
+	case handoff.StoreOpen:
 		return s.succeed(ctx, head, opening, newAttempt, start)
 	}
-	return nil, domainhandoff.Refused
+	return nil, handoff.Refused
 }
 
-func (s *Capability) succeed(ctx context.Context, head *domainhandoff.Head, opening repo.JournalOpening, newAttempt func() (string, error), start domainhandoff.Start) (*Origin, error) {
+func (s *Capability) succeed(ctx context.Context, head *handoff.Head, opening repo.JournalOpening, newAttempt func() (string, error), start handoff.Start) (*Origin, error) {
 	if !start.PreviousHostDrainConfirmed || head == nil || head.Record == nil {
-		return nil, domainhandoff.Refused
+		return nil, handoff.Refused
 	}
 	attempt, err := newAttempt()
 	if err != nil {
 		return nil, err
 	}
 	next := journal.Scope{ProfileID: start.Binding.ProfileID, BackendGeneration: start.Binding.BackendGeneration}
-	proof, err := consume(ctx, s, head.Record.Publication, domainhandoff.Consumption{PreviousHostDrainConfirmed: start.PreviousHostDrainConfirmed, Next: next, NextBinding: start.Binding, AttemptID: attempt})
+	proof, err := consume(ctx, s, head.Record.Publication, handoff.Consumption{PreviousHostDrainConfirmed: start.PreviousHostDrainConfirmed, Next: next, NextBinding: start.Binding, AttemptID: attempt})
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +70,9 @@ func (s *successor) Succeed(ctx context.Context, opening repo.JournalOpening) er
 }
 
 // consume durably claims the terminated publication for one successor.
-func consume(ctx context.Context, s *Capability, p domainhandoff.Publication, c domainhandoff.Consumption) (*successor, error) {
+func consume(ctx context.Context, s *Capability, p handoff.Publication, c handoff.Consumption) (*successor, error) {
 	if s == nil || s.guard == nil {
-		return nil, domainhandoff.Invalid
+		return nil, handoff.Invalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -92,29 +92,29 @@ func consume(ctx context.Context, s *Capability, p domainhandoff.Publication, c 
 		return nil, err
 	}
 	return &successor{
-		retainedOrigin: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard},
+		retainedOrigin: &retainedOrigin{receipt: handoff.CopyRecord(r).Receipt, guard: s.guard},
 		scope:          c.Next,
 		origin:         &Origin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}},
 	}, nil
 }
 
 type retainedOrigin struct {
-	guard   domainowner.Gate
+	guard   owner.Gate
 	receipt journal.RetirementReceipt
 	used    bool
 }
 
 func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journal.RetirementReceipt) error) error {
 	if p == nil || ctx == nil || inspect == nil {
-		return domainhandoff.Invalid
+		return handoff.Invalid
 	}
 	p.guard.Lock()
 	defer p.guard.Unlock()
 	if p.used {
-		return domainhandoff.Refused
+		return handoff.Refused
 	}
 	if ctx.Err() != nil {
-		return domainhandoff.Cancelled
+		return handoff.Cancelled
 	}
 	// Even a failed constructor/callback consumes this in-memory one-shot proof.
 	p.used = true
@@ -124,7 +124,7 @@ func (p *retainedOrigin) WithRetirement(ctx context.Context, inspect func(*journ
 		return err
 	}
 	if ctx.Err() != nil {
-		return domainhandoff.Cancelled
+		return handoff.Cancelled
 	}
 	return nil
 }

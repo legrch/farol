@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
@@ -27,12 +27,12 @@ func (a agentAnswer) Agent(_ context.Context, q execution.AgentQuery) (*executio
 	if a.commands == authority.FullCommands {
 		approved = "/work"
 	}
-	participant, approval, err := approvedFor(folderApproval{root: approved, commands: a.commands, access: authority.WriteAccess, history: true}, time.Now())
+	participant, grant, err := approvedFor(folderApproval{root: approved, commands: a.commands, access: authority.WriteAccess, history: true}, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	return &execution.AgentResult{Generation: 1, GitCommonDirectory: a.common,
-		Access: authority.AgentWork(participant, approval, q.WorkspaceID, q.Root, time.Now())}, nil
+		Access: authority.AgentWork(participant, grant, q.WorkspaceID, q.Root, time.Now())}, nil
 }
 
 // folderApproval is one approved folder and what the owner lets be done in it.
@@ -86,7 +86,7 @@ func TestTaskControlsAnAgentAnswerWithoutCommonDirectoryOnlyWithFullCommands(t *
 		{"", "/work/repo/.git", workspace, false, false},
 		{"/other/.git", "/work/repo/.git", workspace, false, true},
 	} {
-		project := approvalpeer.Project(approvalct.New(agentAnswer{c.answer, c.commands}))
+		project := approvalpeer.Project(approval.New(agentAnswer{c.answer, c.commands}))
 		got, err := project(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work/repo", GitCommonDirectory: c.asked, Sandbox: "read-only"})
 		// A directory that is named and is another refuses that folder alone.
 		refusal := task.ErrUnavailable

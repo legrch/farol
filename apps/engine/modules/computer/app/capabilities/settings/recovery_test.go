@@ -3,7 +3,7 @@ package settings
 import (
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // The record of an edit is no change of the owner: over a writer that serves
@@ -15,11 +15,11 @@ func TestTheRecordOfAnEditIsNotHeldAsAChangeOfTheOwner(t *testing.T) {
 		"lost writer": func(s *Capability, _ *world) { s.lose() },
 	} {
 		s, w := open(t, verified(t))
-		expected := slot(t, s)
+		expected := slotFor(t, s)
 		fail(s, w)
 		got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true})
 		shown := s.Snapshot(t.Context())
-		if got.Publication == rules.DocumentCommitted || shown.Withheld || w.served {
+		if got.Publication == settings.DocumentCommitted || shown.Withheld || w.served {
 			t.Error(name, got.Publication, shown.Withheld, w.served)
 		}
 	}

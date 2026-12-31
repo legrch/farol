@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 )
 
@@ -31,30 +31,30 @@ type recorded struct {
 	err  error
 }
 
-func (r *recorded) Admit(_ context.Context, in computer.AdmitRequest) (*computer.AdmitResponse, error) {
+func (r *recorded) Admit(_ context.Context, in intent.AdmitRequest) (*intent.AdmitResponse, error) {
 	r.said = in
-	return &computer.AdmitResponse{Receipt: computer.Receipt(receipt)}, r.err
+	return &intent.AdmitResponse{Receipt: intent.Receipt(receipt)}, r.err
 }
-func (r *recorded) Approve(_ context.Context, in computer.ApproveRequest) (*computer.ApproveResponse, error) {
+func (r *recorded) Approve(_ context.Context, in intent.ApproveRequest) (*intent.ApproveResponse, error) {
 	r.said = in
-	return &computer.ApproveResponse{}, r.err
+	return &intent.ApproveResponse{}, r.err
 }
-func (r *recorded) Resolve(_ context.Context, in computer.ResolveRequest) (*computer.ResolveResponse, error) {
+func (r *recorded) Resolve(_ context.Context, in intent.ResolveRequest) (*intent.ResolveResponse, error) {
 	out, err := in.Select("key")
 	if err != nil {
 		return nil, err
 	}
 	in.Select = nil
 	r.said = in
-	return &computer.ResolveResponse{Capture: *out}, r.err
+	return &intent.ResolveResponse{Capture: *out}, r.err
 }
-func (r *recorded) Promote(_ context.Context, in computer.PromoteRequest) (*computer.PromoteResponse, error) {
+func (r *recorded) Promote(_ context.Context, in intent.PromoteRequest) (*intent.PromoteResponse, error) {
 	r.said = in
-	return &computer.PromoteResponse{HandleID: "handle", Binding: computer.Binding{TaskID: "t", TaskEpoch: 1}}, r.err
+	return &intent.PromoteResponse{HandleID: "handle", Binding: intent.Binding{TaskID: "t", TaskEpoch: 1}}, r.err
 }
-func (r *recorded) Withdraw(_ context.Context, in computer.WithdrawRequest) (*computer.WithdrawResponse, error) {
+func (r *recorded) Withdraw(_ context.Context, in intent.WithdrawRequest) (*intent.WithdrawResponse, error) {
 	r.said = in
-	return &computer.WithdrawResponse{}, r.err
+	return &intent.WithdrawResponse{}, r.err
 }
 
 func calls(p *Peer) map[string]func() error {
@@ -66,7 +66,7 @@ func calls(p *Peer) map[string]func() error {
 	}
 	return map[string]func() error{
 		"admit": func() error {
-			got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: domainread.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
+			got, err := p.Admit(ctx, peer.ReadAdmission{OperationID: "a", Publication: read.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", Workspace: "w", Digest: "d"})
 			if err == nil && got != receipt {
 				return errors.New("crossed receipt")
 			}
@@ -84,7 +84,7 @@ func calls(p *Peer) map[string]func() error {
 		},
 		"promote": func() error {
 			got, busy, err := p.Promote(ctx, "d", receipt, capture, "prompt")
-			if err == nil && (busy || got != domainread.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TaskID: "t", TaskEpoch: 1}}) {
+			if err == nil && (busy || got != read.Turn{HandleID: "handle", Binding: turn.TurnBinding{TaskID: "t", TaskEpoch: 1}}) {
 				return errors.New("crossed turn")
 			}
 			return err
@@ -95,13 +95,13 @@ func calls(p *Peer) map[string]func() error {
 
 func TestEveryCallReachesComputerWholeAndKeepsItsError(t *testing.T) {
 	owner := &recorded{}
-	same := computer.Receipt(receipt)
+	same := intent.Receipt(receipt)
 	want := map[string]any{
-		"admit":    computer.AdmitRequest{OperationID: "a", Publication: computer.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceID: "w", Digest: "d"},
-		"approve":  computer.ApproveRequest{OperationID: "b", Receipt: same, ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2},
-		"resolve":  computer.ResolveRequest{OperationID: "c", Receipt: same, Digest: [32]byte{1}},
-		"promote":  computer.PromoteRequest{OperationID: "d", Receipt: same, Capture: given(capture), Prompt: "prompt"},
-		"withdraw": computer.WithdrawRequest{OperationID: "e", Receipt: same},
+		"admit":    intent.AdmitRequest{OperationID: "a", Publication: intent.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceID: "w", Digest: "d"},
+		"approve":  intent.ApproveRequest{OperationID: "b", Receipt: same, ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: 1, ExpiresAtMillis: 2},
+		"resolve":  intent.ResolveRequest{OperationID: "c", Receipt: same, Digest: [32]byte{1}},
+		"promote":  intent.PromoteRequest{OperationID: "d", Receipt: same, Capture: given(capture), Prompt: "prompt"},
+		"withdraw": intent.WithdrawRequest{OperationID: "e", Receipt: same},
 	}
 	for name, call := range calls(New(owner, nil, nil)) {
 		owner.err = nil
@@ -142,7 +142,7 @@ func TestOnlyABusyChatIsBusy(t *testing.T) {
 func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 	var asked workspace.ReadRequest
 	mint := func() (string, error) { return "call", nil }
-	read := func(change func(*workspace.ReadResponse), err error) *Peer {
+	fetched := func(change func(*workspace.ReadResponse), err error) *Peer {
 		return New(&recorded{}, func(_ context.Context, in workspace.ReadRequest) (*workspace.ReadResponse, error) {
 			asked = in
 			out := &workspace.ReadResponse{TaskID: in.TaskID, TurnID: in.TurnID, CallID: in.CallID, WorkspaceID: in.WorkspaceID, RelativePath: in.RelativePath, Text: "text", Bytes: 4}
@@ -151,7 +151,7 @@ func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 		}, mint)
 	}
 	keep := func(*workspace.ReadResponse) {}
-	got, err := read(keep, nil).Read(ctx, receipt, "w", "note.md")
+	got, err := fetched(keep, nil).Read(ctx, receipt, "w", "note.md")
 	if err != nil || got != (peer.ReadFile{Text: "text", Bytes: 4}) {
 		t.Fatal(got, err)
 	}
@@ -159,20 +159,20 @@ func TestAFileIsReadAsTheAdmittedTurn(t *testing.T) {
 		t.Fatal(asked)
 	}
 	refused := &workspace.Failure{Code: "WORKSPACE_NOT_TEXT", Source: "native-workspace", Retry: "never"}
-	if got, err := read(keep, refused).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_NOT_TEXT" {
+	if got, err := fetched(keep, refused).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_NOT_TEXT" {
 		t.Fatal(got, err)
 	}
 	excluded := &workspace.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "computer-approval", Retry: "never", Excluded: true}
-	if got, err := read(keep, excluded).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_PATH_EXCLUDED" {
+	if got, err := fetched(keep, excluded).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || failure.Of(err) != failure.Refused || err.Error() != "WORKSPACE_PATH_EXCLUDED" {
 		t.Fatal(got, err)
 	}
-	if got, err := read(keep, errLost).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || err != errLost {
+	if got, err := fetched(keep, errLost).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || err != errLost {
 		t.Fatal(got, err)
 	}
 	for _, cross := range []func(*workspace.ReadResponse){
 		func(r *workspace.ReadResponse) { r.CallID = "other" }, func(r *workspace.ReadResponse) { r.TaskID = "other" }, func(r *workspace.ReadResponse) { r.RelativePath = "other" },
 	} {
-		if got, err := read(cross, nil).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || err != errCrossed {
+		if got, err := fetched(cross, nil).Read(ctx, receipt, "w", "p"); got != (peer.ReadFile{}) || err != errCrossed {
 			t.Fatal(got, err)
 		}
 	}

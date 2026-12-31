@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // idleStop is what one Stop of an idle connector answered.

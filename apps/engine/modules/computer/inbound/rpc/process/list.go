@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,7 +18,7 @@ func (s *Server) List(ctx context.Context, in *computerv1.ConnectorProcessList) 
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.commands().List(ctx, service.ListQuery{})
+	out, err := s.commands().List(ctx, process.ListQuery{})
 	if err != nil {
 		return nil, err
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 var (
@@ -54,7 +54,7 @@ const (
 type receipt struct {
 	id                      uint64
 	pending                 delivery.Pending
-	result                  state.Outcome
+	result                  mutation.Outcome
 	retention               retention
 	attempted, acknowledged bool
 	ackErr                  error
@@ -74,7 +74,7 @@ func (r *receipt) Binding() delivery.Pending {
 	return r.pending
 }
 
-func (r *receipt) Outcome() *state.Outcome {
+func (r *receipt) Outcome() *mutation.Outcome {
 	if r == nil {
 		return nil
 	}
@@ -91,7 +91,7 @@ func (r *receipt) Retention() retention {
 type attempt struct {
 	binding   delivery.Pending
 	permit    *permit
-	result    *state.Outcome
+	result    *mutation.Outcome
 	receipt   *receipt
 	settled   bool
 	uncertain bool
@@ -123,7 +123,7 @@ func newOwner(identity delivery.Identity, store repo.DeliveryStore, outcomes cap
 	return &owner{identity: identity, store: store, outcomes: outcomes, clock: clock, attempts: make(map[string]*attempt)}, nil
 }
 
-func (s *owner) retain(a *attempt, out *state.Outcome) {
+func (s *owner) retain(a *attempt, out *mutation.Outcome) {
 	a.result = out.Clone()
 	a.settled = out.Settled()
 	if !a.settled && out.Phase != "prepared" {

@@ -7,13 +7,13 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // StopState exposes protected historical custody only, never a Stop dispatch
 // permit, native closure confirmation, Settings ACK or current approval.
 type StopState struct {
-	Ledger     stop.StopLedger
+	Ledger     journal.StopLedger
 	Present    bool
 	Restricted bool
 	Delivery   string
@@ -34,14 +34,14 @@ func (s *Store) restoreStopLedger() error {
 		if s.disk.finish(stopJournal, stopLedgerMaxBytes, func(raw []byte) bool {
 			// A first ledger has one admission and nothing after it.
 			first, e := decodeStopLedger(s.binding, raw)
-			return e == nil && len(first.Entries) == 1 && first.Entries[0].Phase == stop.StopAdmissionIntent
+			return e == nil && len(first.Entries) == 1 && first.Entries[0].Phase == journal.StopAdmissionIntent
 		}) != nil {
 			return unavailable()
 		}
 		raw, err = s.disk.readStopLedger()
 	}
 	if !marked && errors.Is(err, os.ErrNotExist) {
-		s.stops = stop.StopLedger{Entries: []stop.StopEntry{}}
+		s.stops = journal.StopLedger{Entries: []journal.StopEntry{}}
 		return nil
 	}
 	if !marked || errors.Is(err, os.ErrNotExist) {
@@ -158,22 +158,22 @@ func (s *Store) StopRestricted(ctx context.Context) (bool, error) {
 
 // ObserveOriginalStop returns only the original protected phase. It cannot
 // issue a fresh effect permit or fabricate historical delivery after restart.
-func (s *Store) ObserveOriginalStop(ctx context.Context, id string) (stop.StopEntry, error) {
+func (s *Store) ObserveOriginalStop(ctx context.Context, id string) (journal.StopEntry, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
-		return stop.StopEntry{}, err
+		return journal.StopEntry{}, err
 	}
 	entry, ok := s.stops.Find(id)
 	if !ok {
-		return stop.StopEntry{}, stop.ErrStopRefused
+		return journal.StopEntry{}, journal.ErrStopRefused
 	}
 	return entry, nil
 }
 
 // ObserveStopLedger is the ledger, and beside an error what was last known of
 // it: nothing may be admitted on that, it only says why something is refused.
-func (s *Store) ObserveStopLedger(ctx context.Context) (stop.StopLedger, error) {
+func (s *Store) ObserveStopLedger(ctx context.Context) (journal.StopLedger, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	err := s.checkStorage(ctx)
@@ -183,7 +183,7 @@ func (s *Store) ObserveStopLedger(ctx context.Context) (stop.StopLedger, error) 
 // admission is the ledger with request, which it does not hold yet, admitted,
 // and its bytes. A full one gives up its oldest history until the whole Stop
 // fits: never custody that still binds or certifies.
-func (s *Store) admission(request stop.StopRequest) (stop.StopLedger, []byte, error) {
+func (s *Store) admission(request journal.StopRequest) (journal.StopLedger, []byte, error) {
 	history := s.stops
 	for {
 		next, _, err := history.Begin(request)
@@ -192,21 +192,21 @@ func (s *Store) admission(request stop.StopRequest) (stop.StopLedger, []byte, er
 			if encoded == nil && stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
 				return next, raw, nil
 			}
-			err = stop.ErrStopCapacity
+			err = journal.ErrStopCapacity
 		}
-		if !errors.Is(err, stop.ErrStopCapacity) {
-			return stop.StopLedger{}, nil, err
+		if !errors.Is(err, journal.ErrStopCapacity) {
+			return journal.StopLedger{}, nil, err
 		}
 		var retired bool
 		if history, retired = history.Retire(s.certifies); !retired {
-			return stop.StopLedger{}, nil, stop.ErrStopCapacity
+			return journal.StopLedger{}, nil, journal.ErrStopCapacity
 		}
 	}
 }
 
 // certifies reports whether a recorded transition names this Stop as its parent.
 func (s *Store) certifies(operationID string) bool {
-	return slices.ContainsFunc(s.journal.Entries, func(e stop.Entry) bool {
+	return slices.ContainsFunc(s.journal.Entries, func(e journal.Entry) bool {
 		return e.Parent != nil && e.Parent.ParentOperationID == operationID
 	})
 }
@@ -214,30 +214,30 @@ func (s *Store) certifies(operationID string) bool {
 // BeginStop admits only the original parent. The FIRST durable witness and
 // admission record both finish readback before returning first=true. Existing
 // identity is strictly observational; competing requests cannot dispatch.
-func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.StopEntry, bool, error) {
+func (s *Store) BeginStop(ctx context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
-		return stop.StopEntry{}, false, err
+		return journal.StopEntry{}, false, err
 	}
 	if request.ProfileID != s.binding.ProfileID || request.OwnerID != s.binding.OwnerID ||
-		request.ComputerID != s.binding.ComputerID || !stop.ValidStopRequest(request) {
-		return stop.StopEntry{}, false, stop.ErrStopRefused
+		request.ComputerID != s.binding.ComputerID || !journal.ValidStopRequest(request) {
+		return journal.StopEntry{}, false, journal.ErrStopRefused
 	}
 	if previous, ok := s.stops.Find(request.OperationID); ok {
 		if previous.Request != request {
-			return stop.StopEntry{}, false, stop.ErrStopRefused
+			return journal.StopEntry{}, false, journal.ErrStopRefused
 		}
 		return previous, false, nil
 	}
 	// Even though the prerequisite is independently owned, a current or
 	// unresolved C4 transition may not acquire another Stop parent.
 	if s.transitionRestricted() {
-		return stop.StopEntry{}, false, stop.ErrStopPending
+		return journal.StopEntry{}, false, journal.ErrStopPending
 	}
 	next, raw, err := s.admission(request)
 	if err != nil {
-		return stop.StopEntry{}, false, err
+		return journal.StopEntry{}, false, err
 	}
 	if !s.stopPresent {
 		err = s.disk.beginStopLedger(raw)
@@ -246,14 +246,14 @@ func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.S
 	}
 	if err != nil {
 		s.poisoned = true
-		return stop.StopEntry{}, false, err
+		return journal.StopEntry{}, false, err
 	}
 	s.stops, s.stopLedgerDigest, s.stopPresent = next, digest(raw), true
 	if ctx.Err() != nil {
 		// A late confirmed publication after cancellation is not permission
 		// to start Stop; retain the original fenced record on disk.
 		s.poisoned = true
-		return stop.StopEntry{}, false, stop.ErrStopUnknown
+		return journal.StopEntry{}, false, journal.ErrStopUnknown
 	}
 	// Only this confirmed first admission in this Store lifetime holds the
 	// ephemeral right to advance the original. Neither restore nor duplicate
@@ -267,7 +267,7 @@ func (s *Store) BeginStop(ctx context.Context, request stop.StopRequest) (stop.S
 // AdvanceStop is the protected Go-side original-phase publication. A future
 // trusted composition layer must validate each native/Settings original ACK
 // against its effect owner; this low-level repository is not an RPC handler.
-func (s *Store) AdvanceStop(ctx context.Context, id string, next stop.StopEntry) error {
+func (s *Store) AdvanceStop(ctx context.Context, id string, next journal.StopEntry) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -281,7 +281,7 @@ func (s *Store) AdvanceStop(ctx context.Context, id string, next stop.StopEntry)
 	// The right to advance belongs exclusively to the successful first BeginStop
 	// of this Store lifetime. Visible identical protected bytes cannot mint it.
 	if !s.stopPresent || s.activeStopID != id {
-		return stop.ErrStopRefused
+		return journal.ErrStopRefused
 	}
 	updated, err := s.stops.Update(id, next)
 	if err != nil {
@@ -300,9 +300,9 @@ func (s *Store) AdvanceStop(ctx context.Context, id string, next stop.StopEntry)
 	if ctx.Err() != nil {
 		s.activeStopID = ""
 		s.poisoned = true
-		return stop.ErrStopUnknown
+		return journal.ErrStopUnknown
 	}
-	if next.Terminal() || next.Phase == stop.StopUnresolved {
+	if next.Terminal() || next.Phase == journal.StopUnresolved {
 		s.activeStopID = ""
 	}
 	return nil

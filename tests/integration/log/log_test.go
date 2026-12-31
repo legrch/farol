@@ -20,7 +20,7 @@ import (
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
+	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 )
 
 type row struct {
@@ -74,15 +74,15 @@ func cases(t *testing.T) []recorded {
 
 // opened is the log over real files at the time now tells, which its retention
 // measures rows against.
-func opened(t *testing.T, now clock) (*auditcap.Capability, *files.Repository) {
+func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repository) {
 	t.Helper()
-	repository := files.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
+	repository := auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
 	return auditcap.New(auditcap.Dependencies{Repository: repository, Clock: now, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}}), repository
 }
 
 // same compares what the log holds with the recorded rows.
-func same(t *testing.T, repository *files.Repository, want []row) {
+func same(t *testing.T, repository *auditrepo.Repository, want []row) {
 	t.Helper()
 	var written []row
 	for _, entry := range repository.Read(nil).Entries {
@@ -135,7 +135,7 @@ func TestTheDesktopsReportsMakeTheSameRows(t *testing.T) {
 
 // counted is the log on disk, counting how often it is read.
 type counted struct {
-	*files.Repository
+	*auditrepo.Repository
 	reads int
 }
 
@@ -151,10 +151,10 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	now := reportedAt()
 	tell := clock(func() time.Time { return now })
 	directory := filepath.Join(t.TempDir(), "operations")
-	store := &counted{Repository: files.New(directory, audit.Kept, tell)}
+	store := &counted{Repository: auditrepo.New(directory, audit.Kept, tell)}
 	log := auditcap.New(auditcap.Dependencies{Repository: store, Clock: tell, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}})
-	other := files.New(directory, audit.Kept, tell)
+	other := auditrepo.New(directory, audit.Kept, tell)
 	ctx := context.Background()
 	must := func(failures ...error) {
 		t.Helper()
@@ -258,7 +258,7 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	step("a retention sweep", true, func() {
 		small := audit.Kept
 		small.Bytes = 1
-		must(files.New(directory, small, tell).Prune())
+		must(auditrepo.New(directory, small, tell).Prune())
 	})
 	step("an append after the sweep", true, appended)
 	step("another writer's counts gone", true, func() {

@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestAStatusTellsWhatWasLookedAt(t *testing.T) {
-	full := handoffsvc.Row{TaskID: id24, DispatchID: "dispatch", Lifecycle: task.Unknown, Pending: task.Create, CancelRequested: true, Revision: 1<<64 - 1}
-	tasks := &scripted{looked: &handoffsvc.StatusResult{Row: full, Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}, Capabilities: task.Capabilities{Message: true}, MayNeedApproval: true}}
+	full := handoff.Row{TaskID: id24, DispatchID: "dispatch", Lifecycle: task.Unknown, Pending: task.Create, CancelRequested: true, Revision: 1<<64 - 1}
+	tasks := &scripted{looked: &handoff.StatusResult{Row: full, Reference: task.Reference{ThreadID: "thread", TurnID: "turn"}, Capabilities: task.Capabilities{Message: true}, MayNeedApproval: true}}
 	ask := func() string {
 		out := call(t, methods(tasks), "task.handoff.status", "", map[string]string{"taskId": id24}, nil)
 		if out.Status != "ok" || out.Code != "" {
@@ -39,7 +39,7 @@ func TestAStatusTellsWhatWasLookedAt(t *testing.T) {
 		`"failedFileChangeCount":1,"otherCount":4,"gaps":[{"kind":"history_completeness"}]},"evidenceState":"read"}` {
 		t.Fatal(got)
 	}
-	for _, state := range []handoffsvc.EvidenceState{"unreadable", "turn_not_seen_ended"} {
+	for _, state := range []handoff.EvidenceState{"unreadable", "turn_not_seen_ended"} {
 		tasks.looked.Evidence, tasks.looked.EvidenceState = nil, state
 		if got := ask(); got != told+`true,"evidenceState":"`+string(state)+`"}` {
 			t.Fatal(got)
@@ -53,7 +53,7 @@ func TestTheFullestEvidenceFits(t *testing.T) {
 	for range 64 {
 		full.ReportedCommands = append(full.ReportedCommands, task.ReportedCommand{ReportedExitCode: 255, HasExitCode: true})
 	}
-	tasks := &scripted{looked: &handoffsvc.StatusResult{Row: handoffsvc.Row{TaskID: id24, Lifecycle: task.Completed}, Evidence: full, EvidenceState: "read"}}
+	tasks := &scripted{looked: &handoff.StatusResult{Row: handoff.Row{TaskID: id24, Lifecycle: task.Completed}, Evidence: full, EvidenceState: "read"}}
 	out := call(t, methods(tasks), "task.handoff.status", "", map[string]string{"taskId": id24}, nil)
 	if out.Status != "ok" || strings.Count(string(out.Data), `"reportedExitCode":255`) != 64 || !strings.Contains(string(out.Data), `{"path":"src/a.go"}`) {
 		t.Fatal(out.Status, out.Code, string(out.Data))

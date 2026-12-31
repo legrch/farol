@@ -27,14 +27,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	members "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
 type node struct {
@@ -216,14 +216,14 @@ func said(err error, value string) string {
 	return value
 }
 
-func fence(t *testing.T, root string) owner {
+func fenceOwner(t *testing.T, root string) owner {
 	ctx := context.Background()
-	open := func() *service.Capability {
-		repo, err := files.New(root)
+	open := func() *fencecap.Capability {
+		store, err := fencerepo.New(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return service.New(repo, time.Now)
+		return fencecap.New(store, time.Now)
 	}
 	current := open()
 	var held repo.FenceLock
@@ -243,16 +243,16 @@ func fence(t *testing.T, root string) owner {
 		case "drop":
 			return said(held.Release(), "done")
 		case "raise":
-			return said(current.Raise(ctx, domain.Operation{ID: first, Task: argument(args, 1)}), "done")
+			return said(current.Raise(ctx, fence.Operation{ID: first, Task: argument(args, 1)}), "done")
 		case "lower":
 			return said(current.Lower(ctx, first), "done")
 		case "release":
 			return said(current.Release(ctx, first), "done")
 		case "reconcile":
-			var unresolved []domain.Operation
+			var unresolved []fence.Operation
 			for _, pair := range args {
 				id, task, _ := strings.Cut(pair, "/")
-				unresolved = append(unresolved, domain.Operation{ID: id, Task: task})
+				unresolved = append(unresolved, fence.Operation{ID: id, Task: task})
 			}
 			return said(current.Reconcile(ctx, unresolved), "done")
 		case "archive":
@@ -269,18 +269,18 @@ func fence(t *testing.T, root string) owner {
 
 var errAdmission = errors.New("FRESH_ADMISSION_FAILED")
 
-func lifecycle(t *testing.T, root string) owner {
+func lifecycleOwner(t *testing.T, root string) owner {
 	ctx := context.Background()
-	open := func() *lifetimes.Capability {
-		history, err := files.New(root)
+	open := func() *lifecyclecap.Capability {
+		history, err := fencerepo.New(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		repo, err := markers.New(root)
+		store, err := lifecyclerepo.New(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		current, err := lifetimes.New(repo, service.New(history, time.Now))
+		current, err := lifecyclecap.New(store, fencecap.New(history, time.Now))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -295,7 +295,7 @@ func lifecycle(t *testing.T, root string) owner {
 		}
 		return now
 	}
-	var member *members.Service
+	var member *lifecycle.Service
 	// A refused wait ends here. It is wide enough that a slow machine does not
 	// end a call that succeeds.
 	const short = 100 * time.Millisecond
@@ -307,8 +307,8 @@ func lifecycle(t *testing.T, root string) owner {
 		case "prepare":
 			return said(current.Prepare(ctx, first, seen()), "done")
 		case "join":
-			joining := members.New(members.Dependencies{Gate: &sync.Mutex{}, Root: current})
-			_, err := joining.Admit(ctx, members.AdmitCommand{Digest: first})
+			joining := lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: current})
+			_, err := joining.Admit(ctx, lifecycle.AdmitCommand{Digest: first})
 			if err == nil {
 				member = joining
 			}
@@ -317,7 +317,7 @@ func lifecycle(t *testing.T, root string) owner {
 			if member == nil {
 				return "done"
 			}
-			_, err := member.Depart(ctx, members.DepartCommand{EffectsUnresolved: first == "unresolved"})
+			_, err := member.Depart(ctx, lifecycle.DepartCommand{EffectsUnresolved: first == "unresolved"})
 			return said(err, "done")
 		case "stop":
 			_, err := current.BeginStop(ctx)
@@ -377,8 +377,8 @@ func reclaimed(calls [][]string, after []node) []node {
 
 func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, string) owner{
-		"fence":     fence,
-		"lifecycle": lifecycle,
+		"fence":     fenceOwner,
+		"lifecycle": lifecycleOwner,
 	} {
 		var rows []row
 		decode(t, name+".json", &rows)

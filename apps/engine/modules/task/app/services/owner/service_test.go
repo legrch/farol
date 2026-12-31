@@ -11,8 +11,8 @@ import (
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -45,12 +45,12 @@ func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
 
 // connector is the connector's service of the same run, over a slot that may ask
 // everything: it makes the tasks an owner is told of.
-func (e *engine) connector() *handoffsvc.Service {
+func (e *engine) connector() *handoff.Service {
 	end := time.Now().Add(time.Hour)
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return end, handofffixture.Allowed, nil
 	}
-	return handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true, Control: true}, Run: &handofffixture.Run{Parts: &e.parts},
+	return handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Create: true, Control: true}, Run: &handofffixture.Run{Parts: &e.parts},
 		Grants: e.Saved, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
 		// The engine's clock stands still, so a look ends after its share of it.
 		WithDeadline: func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
@@ -60,7 +60,7 @@ func (e *engine) connector() *handoffsvc.Service {
 			return e.Within(ctx, until)
 		},
 		Slot: capability.HandoffSlot{Read: lease, Write: lease, Published: handofffixture.Allowed,
-			Project: func(ctx context.Context, project projectdomain.AgentProject) (bool, error) {
+			Project: func(ctx context.Context, project publication.AgentProject) (bool, error) {
 				return e.Project(ctx, project)
 			},
 			Stopped: func(context.Context) func(context.Context) bool {
@@ -68,8 +68,8 @@ func (e *engine) connector() *handoffsvc.Service {
 			}}})
 }
 
-func creating(operation string) handoffsvc.CreateCommand {
-	return handoffsvc.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
+func creating(operation string) handoff.CreateCommand {
+	return handoff.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: handofffixture.ProjectID(handofffixture.Grant().Selection.Binding()), ExpectedRevision: handofffixture.Head, Message: "do the work"}
 }
 
 func (e *engine) created(operation string) string {
@@ -88,21 +88,21 @@ func (e *engine) created(operation string) string {
 	return out.TaskID
 }
 
-func (e *engine) status(taskID string) *handoffsvc.StatusResult {
+func (e *engine) status(taskID string) *handoff.StatusResult {
 	e.T.Helper()
-	out, err := e.connector().Status(context.Background(), handoffsvc.StatusQuery{TaskID: taskID})
+	out, err := e.connector().Status(context.Background(), handoff.StatusQuery{TaskID: taskID})
 	if err != nil {
 		e.T.Fatal("status", err)
 	}
 	return out
 }
 
-func following(taskID, dispatchID, operation string) handoffsvc.MessageCommand {
-	return handoffsvc.MessageCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
+func following(taskID, dispatchID, operation string) handoff.MessageCommand {
+	return handoff.MessageCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
 }
 
-func stopping(taskID, dispatchID, operation string) handoffsvc.StopCommand {
-	return handoffsvc.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
+func stopping(taskID, dispatchID, operation string) handoff.StopCommand {
+	return handoff.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
 }
 
 // rowsOf is the rows of the owner's list.

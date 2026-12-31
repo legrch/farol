@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -166,8 +166,8 @@ func TestAReadOnlyRouteGivesNoControlWithoutWriteAccess(t *testing.T) {
 	e.Grant.Sandbox = "read-only"
 	writes := false
 	// Full commands, with write access on other folders only until it is given.
-	e.Project = func(_ context.Context, q projectdomain.AgentProject) (bool, error) {
-		return projectdomain.AgentAccess{Commands: "full", Allowed: true, Read: true,
+	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+		return publication.AgentAccess{Commands: "full", Allowed: true, Read: true,
 			Write: writes || q.Root != "/fixture/project"}.Covers(q.Sandbox), nil
 	}
 	service := e.call(handofffixture.Allowed)

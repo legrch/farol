@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
@@ -25,16 +25,16 @@ func TestOwnedTerminalCancelUnknownAndLateCancellationRefuse(t *testing.T) {
 				f.s.cancelAttempted = true
 			case "cancel-unknown":
 				f.s.cancelAttempted = true
-				f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: processdomain.CancelStatusUnknown}
+				f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: process.CancelStatusUnknown}
 			case "cancel-failure":
 				f.s.cancelAttempted, f.s.cancelFailure = true, fail("PROCESS_CANCEL_UNKNOWN", true)
 			case "cancel-handle":
 				f.s.cancelAttempted = true
-				f.s.cancellation = &client.CancelReceipt{Handle: "other-child", Status: processdomain.CancelStatusRequested}
+				f.s.cancellation = &client.CancelReceipt{Handle: "other-child", Status: process.CancelStatusRequested}
 			case "context-before":
 				cancel()
 			case "context-last-page":
-				f.child.mutate = func(page int, _ *processdomain.Observation) {
+				f.child.mutate = func(page int, _ *process.Observation) {
 					if page == 2 {
 						cancel()
 					}
@@ -68,7 +68,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 			if err != nil || out == nil || !out.Valid() || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) || out.Intent != f.s.intent || out.Scope != f.s.connector {
 				t.Fatal("complete original result missing", err)
 			}
-			current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+			current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 			reader, err := newRetainedObserver(*out, current, workspaceFixture(f.s, read), f.clock)
 			if err != nil {
 				t.Fatal(err)
@@ -106,7 +106,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 			case "unknown":
 				f.s.uncertain = true
 			case "withdraw-page", "expire-page", "physical-final", "unknown-final":
-				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+				current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 				workspace := workspaceFixture(f.s, read)
 				o, err := f.s.newConnectorObserver(current, workspace)
 				if err != nil {
@@ -116,7 +116,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 				if err != nil || first == nil || first.Observation.StdoutNext != windowBytes {
 					t.Fatal("missing first window", err)
 				}
-				f.child.mutate = func(_ int, _ *processdomain.Observation) {
+				f.child.mutate = func(_ int, _ *process.Observation) {
 					switch fault {
 					case "withdraw-page":
 						read.revoked = true
@@ -132,7 +132,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 				}
 				page, err := o.Read(context.Background(), outputCommand{Handle: f.child.Handle(), StdoutOffset: first.Observation.StdoutNext})
 				if fault == "unknown-final" {
-					if err != nil || page == nil || page.State != processdomain.Unknown {
+					if err != nil || page == nil || page.State != process.Unknown {
 						t.Fatal("uncertainty was cleared", err)
 					}
 				} else if page != nil || err == nil {
@@ -143,7 +143,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 				}
 				return
 			default:
-				f.child.mutate = func(page int, out *processdomain.Observation) {
+				f.child.mutate = func(page int, out *process.Observation) {
 					if page != 2 {
 						return
 					}
@@ -185,7 +185,7 @@ func TestCaptureTerminalBoundsValidTinyWindowsWithoutRenewal(t *testing.T) {
 
 func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
 	f := newOwnedFixture(t, []byte("x"), nil, true)
-	current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+	current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 	workspace := workspaceFixture(f.s, read)
 	if o, err := f.s.newConnectorObserver(nil, workspace); o != nil || err == nil {
 		t.Fatal("missing authority accepted")
@@ -193,7 +193,7 @@ func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
 	if o, err := f.s.newConnectorObserver(current, nil); o != nil || err == nil {
 		t.Fatal("missing workspace accepted")
 	}
-	if out, err := f.s.Read(nil, current, workspace, f.child.Handle(), processdomain.Window{}); out != nil || err == nil || f.child.reads != 0 || workspace.calls != 0 || f.s.uncertain {
+	if out, err := f.s.Read(nil, current, workspace, f.child.Handle(), process.Window{}); out != nil || err == nil || f.child.reads != 0 || workspace.calls != 0 || f.s.uncertain {
 		t.Fatal("missing context permitted IO", err)
 	}
 }
@@ -201,24 +201,24 @@ func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
 // Controlled original-child observations, not native supervisor qualification.
 func TestSupervisedResultPreservesRootFactsWithoutCleanupPromotion(t *testing.T) {
 	f := newOwnedFixture(t, []byte("output"), []byte("diagnostic"), true)
-	supervisor := processdomain.SupervisorRunning
-	f.child.mutate = func(_ int, o *processdomain.Observation) {
+	supervisor := process.SupervisorRunning
+	f.child.mutate = func(_ int, o *process.Observation) {
 		o.Supervisor = supervisor
-		o.GroupCleanup, o.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
+		o.GroupCleanup, o.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
 	}
 	read, err := f.s.output(context.Background(), outputCommand{Handle: f.child.handle})
-	if err != nil || read.State != processdomain.Running || f.s.uncertain || f.s.terminal || read.Observation.Root != processdomain.RootExited || read.Observation.ExitCode == nil {
+	if err != nil || read.State != process.Running || f.s.uncertain || f.s.terminal || read.Observation.Root != process.RootExited || read.Observation.ExitCode == nil {
 		t.Fatal("pending supervisor either claimed completion or poisoned original observation", read, err)
 	}
-	supervisor = processdomain.SupervisorExited
+	supervisor = process.SupervisorExited
 	completeOwned(t, f)
 	// Internal retention requires neither renewal nor current READ disclosure.
 	f.clock.now = f.clock.now.Add(time.Minute)
 	f.lease.closed = true
 	result, err := f.s.Capture(context.Background())
-	if err != nil || result.State() != processdomain.Exited || string(result.Observation.Stdout) != "output" ||
-		result.Observation.Supervisor != processdomain.SupervisorExited || result.Observation.GroupCleanup != processdomain.CleanupUnverified ||
-		result.Observation.DescendantCleanup != processdomain.CleanupUnverified || !f.s.terminal {
+	if err != nil || result.State() != process.Exited || string(result.Observation.Stdout) != "output" ||
+		result.Observation.Supervisor != process.SupervisorExited || result.Observation.GroupCleanup != process.CleanupUnverified ||
+		result.Observation.DescendantCleanup != process.CleanupUnverified || !f.s.terminal {
 		t.Fatal("known root result lost or cleanup promoted", result, err)
 	}
 	if f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 || f.child.cancels != 0 {
@@ -233,22 +233,22 @@ func TestSupervisedResultDoesNotClearUnknownOrIncompleteOwnership(t *testing.T) 
 	for _, name := range []string{"legacy", "running", "unknown", "undrained", "running-root", "pending-cleanup", "prior-unknown", "cancel-unknown"} {
 		t.Run(name, func(t *testing.T) {
 			f := newOwnedFixture(t, []byte("output"), nil, true)
-			f.child.mutate = func(_ int, o *processdomain.Observation) {
-				o.Supervisor = processdomain.SupervisorExited
-				o.GroupCleanup, o.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
+			f.child.mutate = func(_ int, o *process.Observation) {
+				o.Supervisor = process.SupervisorExited
+				o.GroupCleanup, o.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
 				switch name {
 				case "legacy":
 					o.Supervisor = ""
 				case "running":
-					o.Supervisor = processdomain.SupervisorRunning
+					o.Supervisor = process.SupervisorRunning
 				case "unknown":
-					o.Supervisor = processdomain.SupervisorUnknown
+					o.Supervisor = process.SupervisorUnknown
 				case "undrained":
 					o.OutputDrained = false
 				case "running-root":
-					o.Root, o.Waited, o.ExitCode = processdomain.RootRunning, false, nil
+					o.Root, o.Waited, o.ExitCode = process.RootRunning, false, nil
 				case "pending-cleanup":
-					o.GroupCleanup = processdomain.CleanupPending
+					o.GroupCleanup = process.CleanupPending
 				}
 			}
 			if name == "prior-unknown" {
@@ -281,7 +281,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				intent, scope := f.s.intent, f.s.connector
 				f.clock.now = f.lease.deadline
 				f.lease.closed = mode == "closed"
-				f.child.mutate = func(_ int, out *processdomain.Observation) { out.TimedOut, out.AuthorityLost = true, true }
+				f.child.mutate = func(_ int, out *process.Observation) { out.TimedOut, out.AuthorityLost = true, true }
 				accesses := f.lease.accesses
 				completeOwned(t, f)
 				out, err := f.s.Capture(context.Background())
@@ -305,7 +305,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				if out, err := f.s.output(context.Background(), outputCommand{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted public execution READ", err)
 				}
-				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+				current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 				workspace := workspaceFixture(f.s, read)
 				observer, err := f.s.newConnectorObserver(current, workspace)
 				if err != nil {
@@ -333,7 +333,7 @@ func TestOwnedTerminalFactDriftAndMalformedPagesStayUnknown(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			f := newOwnedFixture(t, bytes.Repeat([]byte("x"), windowBytes+3), nil, true)
 			sharedCode := 4
-			f.child.mutate = func(page int, out *processdomain.Observation) {
+			f.child.mutate = func(page int, out *process.Observation) {
 				if fault == "aliased-exit" {
 					out.ExitCode = &sharedCode
 				}
@@ -348,17 +348,17 @@ func TestOwnedTerminalFactDriftAndMalformedPagesStayUnknown(t *testing.T) {
 				case "signal":
 					out.ExitCode, out.ExitSignal = nil, 9
 				case "root":
-					out.Root = processdomain.RootRunning
+					out.Root = process.RootRunning
 				case "wait":
 					out.Waited = false
 				case "drain":
 					out.OutputDrained = false
 				case "group":
-					out.GroupCleanup = processdomain.CleanupUnverified
+					out.GroupCleanup = process.CleanupUnverified
 				case "descendants":
-					out.DescendantCleanup = processdomain.CleanupUnverified
+					out.DescendantCleanup = process.CleanupUnverified
 				case "pending-cleanup":
-					out.GroupCleanup = processdomain.CleanupPending
+					out.GroupCleanup = process.CleanupPending
 				case "size":
 					out.StdoutBytes++
 				case "limit":
@@ -420,7 +420,7 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 						f.s.uncertain = true
 					case "cancel-unknown":
 						f.s.cancelAttempted = true
-						f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: processdomain.CancelStatusUnknown}
+						f.s.cancellation = &client.CancelReceipt{Handle: "owned-child", Status: process.CancelStatusUnknown}
 					}
 				}
 				if phase == "wait" {
@@ -430,7 +430,7 @@ func TestOwnedTerminalOwnerDriftDuringWaitOrReadStaysUnknown(t *testing.T) {
 					}
 				} else {
 					completeOwned(t, f)
-					f.child.mutate = func(page int, _ *processdomain.Observation) {
+					f.child.mutate = func(page int, _ *process.Observation) {
 						if phase == "first-page" && page == 1 || phase == "last-page" && page == 2 {
 							mutate()
 						}
@@ -456,7 +456,7 @@ func TestOwnedTerminalBoundsTinyWindows(t *testing.T) {
 
 func TestOwnedTerminalPreservesSignalAndCopiesExitFacts(t *testing.T) {
 	f := newOwnedFixture(t, []byte("signal bytes"), nil, true)
-	f.child.mutate = func(_ int, out *processdomain.Observation) { out.ExitCode, out.ExitSignal = nil, 9 }
+	f.child.mutate = func(_ int, out *process.Observation) { out.ExitCode, out.ExitSignal = nil, 9 }
 	completeOwned(t, f)
 	out, err := f.s.Capture(context.Background())
 	if err != nil || out == nil || out.Observation.ExitCode != nil || out.Observation.ExitSignal != 9 || !out.Valid() {
@@ -473,17 +473,17 @@ func TestOwnedTerminalMissingOrRefusedObservationNeverProducesResult(t *testing.
 			case "nil":
 				f.child.nilRead = true
 			case "refused":
-				f.child.readError = &processdomain.NativeFailure{}
+				f.child.readError = &process.NativeFailure{}
 			case "unknown":
-				f.child.readError = &processdomain.NativeFailure{Unknown: true}
+				f.child.readError = &process.NativeFailure{Unknown: true}
 			case "raw-error":
 				f.child.readError = errors.New("unknown read")
 			case "undrained":
-				f.child.mutate = func(_ int, out *processdomain.Observation) { out.OutputDrained = false }
+				f.child.mutate = func(_ int, out *process.Observation) { out.OutputDrained = false }
 			case "unknown-group":
-				f.child.mutate = func(_ int, out *processdomain.Observation) { out.GroupCleanup = processdomain.CleanupUnverified }
+				f.child.mutate = func(_ int, out *process.Observation) { out.GroupCleanup = process.CleanupUnverified }
 			case "unknown-descendants":
-				f.child.mutate = func(_ int, out *processdomain.Observation) { out.DescendantCleanup = processdomain.CleanupUnverified }
+				f.child.mutate = func(_ int, out *process.Observation) { out.DescendantCleanup = process.CleanupUnverified }
 			}
 			err := refuseOwned(t, f.s)
 			if fault == "refused" {
@@ -513,7 +513,7 @@ func TestOwnedTerminalMaximumSingleStreamAndImmutableExitCode(t *testing.T) {
 			}
 			f := newOwnedFixture(t, stdout, stderr, true)
 			code := 4
-			f.child.mutate = func(_ int, out *processdomain.Observation) { out.ExitCode = &code }
+			f.child.mutate = func(_ int, out *process.Observation) { out.ExitCode = &code }
 			f.s.clock = forbiddenOwnedClock{}
 			accesses := f.lease.accesses
 			completeOwned(t, f)

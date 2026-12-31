@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -22,7 +22,7 @@ func TestADiscardIsAnsweredByItsKind(t *testing.T) {
 		{errors.New("private detail"), "unknown", unconfirmed, ""},
 	} {
 		owner := &owned{err: row.err}
-		if out := call(t, owner, "discard", "op", body); out.Status != row.status || out.Code != row.code || string(out.Data) != row.data || owner.said != (service.DiscardCommand{ID: id}) {
+		if out := call(t, owner, "discard", "op", body); out.Status != row.status || out.Code != row.code || string(out.Data) != row.data || owner.said != (read.DiscardCommand{ID: id}) {
 			t.Error(row, out)
 		}
 	}

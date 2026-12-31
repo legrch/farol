@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Drop is a member whose connection ended with every call of it returned. One
@@ -13,7 +13,7 @@ import (
 func (s *Capability) Drop(_ context.Context, joined capability.LaunchMember) error {
 	member, ok := joined.(*member)
 	if !ok {
-		return domain.ErrUnjoined
+		return lifecycle.ErrUnjoined
 	}
 	member.turn <- struct{}{}
 	defer func() { <-member.turn }()

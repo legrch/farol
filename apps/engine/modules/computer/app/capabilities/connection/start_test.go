@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestAStartTakesTheConnectorOverAndIsRefusedWhileClosed(t *testing.T) {
 	ctx := context.Background()
-	w := &world{closed: true, start: capability.ConnectionAnswer{Status: Done, Evidence: &connectiondomain.Evidence{BuildID: "b"}}}
+	w := &world{closed: true, start: capability.ConnectionAnswer{Status: Done, Evidence: &connection.Evidence{BuildID: "b"}}}
 	s := serve(t, w)
 	if got := s.Start(ctx, StartCommand{}); got.Status != Refused || got.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
 		t.Fatal(got)
@@ -61,7 +61,7 @@ func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
 	ctx := context.Background()
 	for name, ends := range map[string]func(*world, *Capability){
 		"stop": func(_ *world, s *Capability) {
-			if got := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); got.Status != Done {
+			if got := s.Stop(ctx, StopCommand{By: connection.Owner}); got.Status != Done {
 				t.Error(got)
 			}
 		},
@@ -90,7 +90,7 @@ func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
 	s := serve(t, w)
 	ended := make(chan *StopResult, 1)
 	go func() {
-		got := s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
+		got := s.Stop(ctx, StopCommand{By: connection.Owner})
 		ended <- got
 	}()
 	<-w.halting
@@ -124,13 +124,13 @@ func TestAStopWithdrawsAStart(t *testing.T) {
 	ctx := context.Background()
 	w := &world{starting: make(chan struct{}), stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
 	s := serve(t, w)
-	ended := make(chan connectiondomain.Outcome, 1)
+	ended := make(chan connection.Outcome, 1)
 	go func() {
 		got := s.Start(ctx, StartCommand{})
 		ended <- got
 	}()
 	<-w.starting
-	s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
+	s.Stop(ctx, StopCommand{By: connection.Owner})
 	if got := <-ended; got.Status != Refused || got.Code != "WITHDRAWN" {
 		t.Fatal(got)
 	}
@@ -161,7 +161,7 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
 			row.change(w)
 			s := serve(t, w)
-			s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
+			s.Stop(ctx, StopCommand{By: connection.Owner})
 			w.told(t, connector.StopUnsaved)
 			row.asks(s)
 			if row.holds {
@@ -208,7 +208,7 @@ func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
 			ended := make(chan struct{})
 			go func() { asks(s); close(ended) }()
 			<-w.starting
-			s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
+			s.Stop(ctx, StopCommand{By: connection.Owner})
 			close(w.lateAfter)
 			<-ended
 			if !slices.Contains(w.noted(), "started") {
@@ -229,7 +229,7 @@ func TestAnOwnersStopDuringConnectKeepsItsHold(t *testing.T) {
 	go func() { s.Start(ctx, StartCommand{}); close(ended) }()
 	<-w.starting
 
-	s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
+	s.Stop(ctx, StopCommand{By: connection.Owner})
 	// The resume holds since a Disconnect before all of it.
 	w.set(func() { w.record = connector.StopUnsaved })
 	close(w.lateAfter)

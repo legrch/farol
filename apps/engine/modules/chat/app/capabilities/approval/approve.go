@@ -5,15 +5,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
 // grant. A used ID is never evicted/reused, including after withdrawal.
-func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation domainapproval.AccountObservation) (client.AccountGrant, error) {
+func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation approval.AccountObservation) (client.AccountGrant, error) {
 	if s == nil || s.gate == nil {
-		return nil, domainapproval.Invalid
+		return nil, approval.Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
@@ -21,18 +21,18 @@ func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRev
 		return nil, err
 	}
 	if expectedRevision != s.revision {
-		return nil, domainapproval.Mismatch
+		return nil, approval.Mismatch
 	}
 	if !validID(approvalID) {
-		return nil, domainapproval.Invalid
+		return nil, approval.Invalid
 	}
 	if _, used := s.usedIDs[approvalID]; used {
-		return nil, domainapproval.Mismatch
+		return nil, approval.Mismatch
 	}
 	// Reserve one revision for withdrawal even at the uint64 boundary. The
 	// lifetime ID bound makes that boundary unreachable through this public API.
-	if len(s.usedIDs) >= domainapproval.MaxApprovalIDs || s.revision >= ^uint64(0)-1 {
-		return nil, domainapproval.Capacity
+	if len(s.usedIDs) >= approval.MaxApprovalIDs || s.revision >= ^uint64(0)-1 {
+		return nil, approval.Capacity
 	}
 	if err := s.fresh(observation); err != nil {
 		return nil, err

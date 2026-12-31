@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -245,7 +245,7 @@ func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
 // collected is one connector slot over a real run whose reader collects.
 type collected struct {
 	*Service
-	run  *handoffcap.Capability
+	run  *handoff.Capability
 	over func(capability.HandoffSlot) *Service
 }
 
@@ -256,7 +256,7 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 		t.Fatal(err)
 	}
 	grants := handofffixture.Fixed{Grant: *grant}
-	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
+	run := handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
 		// The pause is that of the reader.
 		WithDeadline: e.Compressed(10 * time.Second), Lifetime: e.Retire,
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,

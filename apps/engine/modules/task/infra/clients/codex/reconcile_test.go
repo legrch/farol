@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // newLookupFixture is a client qualified to look for a lost turn, after a known

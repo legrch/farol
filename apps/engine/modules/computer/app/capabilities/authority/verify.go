@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Verify runs one check of one folder to its end. Once admitted it is finished
@@ -26,7 +26,7 @@ func (s *Capability) Verify(ctx context.Context, verification capability.ResumeV
 			if deps.Runtime != nil {
 				runtime = deps.Runtime()
 			}
-			checked, err := deps.Folders.Verify(ctx, rules.Facts{Connecting: deps.Slot.Busy(),
+			checked, err := deps.Folders.Verify(ctx, folder.Facts{Connecting: deps.Slot.Busy(),
 				Closed: facts.Closed, Editing: facts.Editing}, authority.Verification{
 				WorkspaceID: verification.WorkspaceID, Revision: verification.Revision,
 				Confirms: verification.Confirms, Runtime: runtime,

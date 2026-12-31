@@ -7,17 +7,17 @@ import (
 	"testing"
 	"time"
 
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestGrantMapsEveryValueInOrder(t *testing.T) {
 	expires := time.Unix(1900000000, 7)
-	in := approvalct.Response{Generation: 9, ExpiresAt: expires,
-		Workspaces: []approvalct.Workspace{{WorkspaceID: "plain", Root: "/plain", Access: "read"}, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}},
+	in := approval.Response{Generation: 9, ExpiresAt: expires,
+		Workspaces: []approval.Workspace{{WorkspaceID: "plain", Root: "/plain", Access: "read"}, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}},
 		Excluded:   []string{"git", "plain", "git"}}
 	want := publication.Grant{Generation: 9, ExpiresAt: expires,
 		Workspaces: []publication.GrantWorkspace{{WorkspaceID: "plain", Root: "/plain", Access: "read"}, {WorkspaceID: "git", Root: "/git", Access: "write", GitCommonDirectory: "/common", HistoryApproved: true}},
@@ -30,13 +30,13 @@ func TestGrantMapsEveryValueInOrder(t *testing.T) {
 	if got.Excluded[0] != "git" {
 		t.Fatal("grant aliases the published exclusions")
 	}
-	if empty := Grant(approvalct.Response{}); !reflect.DeepEqual(empty, publication.Grant{}) {
+	if empty := Grant(approval.Response{}); !reflect.DeepEqual(empty, publication.Grant{}) {
 		t.Fatalf("empty approval %+v", empty)
 	}
 }
 
 func TestProjectFailsClosedWithoutTheBoundSlot(t *testing.T) {
-	if _, err := Project(approvalct.Contract{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
+	if _, err := Project(approval.Contract{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -67,7 +67,7 @@ func TestAFolderThatMayNotBeReadIsRefusedAsItsOwn(t *testing.T) {
 		"another git":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: "/other/.git", Access: excluded}}, task.ErrIdentity},
 		"no issuer":          {issued{err: errors.New("gone")}, task.ErrUnavailable},
 	} {
-		_, err := Project(approvalct.New(c.issuer))(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work", GitCommonDirectory: git, Sandbox: "read-only"})
+		_, err := Project(approval.New(c.issuer))(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work", GitCommonDirectory: git, Sandbox: "read-only"})
 		if err != c.want {
 			t.Error(name, err)
 		}

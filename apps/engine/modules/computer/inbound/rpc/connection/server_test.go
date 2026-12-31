@@ -12,7 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -29,11 +29,11 @@ type recorder struct {
 	until time.Time
 	over  error
 	// outcome is what a command answers; Done where none is set.
-	outcome connectiondomain.Outcome
+	outcome connection.Outcome
 	run     string
 	folders *connector.LaunchWithdrawal
-	step    connectiondomain.Step
-	connect connectiondomain.Connected
+	step    connection.Step
+	connect connection.Connected
 	watched connectioncap.WatchResult
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
@@ -52,7 +52,7 @@ func (r *recorder) note(ctx context.Context, command any) error {
 	return r.fails
 }
 
-func (r *recorder) answer() connectiondomain.Outcome {
+func (r *recorder) answer() connection.Outcome {
 	out := r.outcome
 	var none connectioncap.Status
 	if out.Status == none {
@@ -61,7 +61,7 @@ func (r *recorder) answer() connectiondomain.Outcome {
 	return out
 }
 
-func (r *recorder) Start(ctx context.Context, c connectioncap.StartCommand) connectiondomain.Outcome {
+func (r *recorder) Start(ctx context.Context, c connectioncap.StartCommand) connection.Outcome {
 	r.note(ctx, c)
 	return r.answer()
 }
@@ -69,7 +69,7 @@ func (r *recorder) Stop(ctx context.Context, c connectioncap.StopCommand) *conne
 	r.note(ctx, c)
 	return &connectioncap.StopResult{Outcome: r.answer()}
 }
-func (r *recorder) Connect(ctx context.Context, c connectioncap.ConnectCommand) connectiondomain.Connected {
+func (r *recorder) Connect(ctx context.Context, c connectioncap.ConnectCommand) connection.Connected {
 	r.note(ctx, c)
 	out := r.connect
 	out.Outcome, out.Step = r.answer(), r.step

@@ -3,12 +3,12 @@ package execution
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Holder keeps the one route an admission of a root installed, under that
@@ -45,13 +45,13 @@ func (h *Holder) Selected() (*Capability, error) {
 
 // Admission uses the same store for the returned access and the route.
 // The intent owner installs the route only inside its commit.
-func Admission(holder *Holder, access func() repo.AccessRepository, native func() client.Files, clock port.Clock, refuse func(error) error) func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
-	return func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
+func Admission(holder *Holder, access func() repo.AccessRepository, native func() client.Files, clock port.Clock, refuse func(error) error) func(current peer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capability.IntentRoute, error) {
+	return func(current peer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (capability.IntentRoute, error) {
 		held := access()
-		route, err := NewRoute(held, current, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval}, native(), clock)
+		route, err := NewRoute(held, current, connector.ExecutionCeiling{Participant: participant, Approval: approval}, native(), clock)
 		if err != nil {
-			return computercapability.IntentRoute{}, refuse(err)
+			return capability.IntentRoute{}, refuse(err)
 		}
-		return computercapability.IntentRoute{Access: held, Issuer: route, Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
+		return capability.IntentRoute{Access: held, Issuer: route, Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
 	}
 }

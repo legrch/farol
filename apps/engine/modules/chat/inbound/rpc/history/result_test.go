@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -39,8 +39,8 @@ func factsFixture() selection.Facts {
 	}
 }
 
-func resultFixture() *domainconversation.Result {
-	return &domainconversation.Result{
+func resultFixture() *conversation.Result {
+	return &conversation.Result{
 		Binding: bindingFixture("result"), ProviderConversationID: "conversation", ProviderUserTurnID: "user-turn", ProviderReplyID: "reply", ResultID: "result",
 		Evidence: selection.Evidence{
 			Requested: selectionFixture("requested"),
@@ -61,7 +61,7 @@ func TestResultRejectsEffectsAndRequestSelectedAuthority(t *testing.T) {
 		{"duplicate key", `{"backendGeneration":"old","backendGeneration":"new","operationId":"op"}`, ""},
 		{"empty body", ``, ""},
 	} {
-		s := &history{}
+		s := &transcript{}
 		out := call(t, s, "result", tc.body, tc.operation)
 		if out.Status != "refused" || out.Code != "invalid_ingress_request" || len(out.Data) != 0 || s.calls != 0 {
 			t.Fatal("invalid request reached history", tc.name, out, s.calls)
@@ -75,21 +75,21 @@ func TestEvidenceOmitsAdmittedAndObservedWhenTheirSourceIsUnknown(t *testing.T) 
 	tail := `"observationSource":"public-control","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail
 	for _, tc := range []struct {
 		name   string
-		mutate func(*domainconversation.Result)
+		mutate func(*conversation.Result)
 		want   string
 	}{
-		{"admitted and observed present", func(*domainconversation.Result) {}, resultHead + admitted + `"admissionSource":"owner-approved",` + observed + tail},
-		{"admission unknown drops admitted", func(r *domainconversation.Result) { r.Evidence.AdmissionSource = "unknown" },
+		{"admitted and observed present", func(*conversation.Result) {}, resultHead + admitted + `"admissionSource":"owner-approved",` + observed + tail},
+		{"admission unknown drops admitted", func(r *conversation.Result) { r.Evidence.AdmissionSource = "unknown" },
 			resultHead + `"admissionSource":"unknown",` + observed + tail},
-		{"observation unknown drops observed", func(r *domainconversation.Result) { r.Evidence.ObservationSource = "unknown" },
+		{"observation unknown drops observed", func(r *conversation.Result) { r.Evidence.ObservationSource = "unknown" },
 			resultHead + admitted + `"admissionSource":"owner-approved","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail},
-		{"both unknown", func(r *domainconversation.Result) {
+		{"both unknown", func(r *conversation.Result) {
 			r.Evidence.AdmissionSource, r.Evidence.ObservationSource = "unknown", "unknown"
 		}, resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},` + resultTail},
 	} {
 		result := resultFixture()
 		tc.mutate(result)
-		s := &history{result: result}
+		s := &transcript{result: result}
 		out := call(t, s, "result", requestKey, "")
 		if out.Status != "ok" || out.Code != "" || string(out.Data) != tc.want || s.calls != 1 {
 			t.Fatal("result not exact", tc.name, string(out.Data))
@@ -101,10 +101,10 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 	result := resultFixture()
 	result.Phase, result.Outcome, result.Code, result.Text, result.Complete, result.Acknowledged = "streaming", "unknown", "CHAT_PENDING", "", false, false
 	result.Evidence.AdmissionSource, result.Evidence.ObservationSource = "unknown", "unknown"
-	s := &history{result: result}
+	s := &transcript{result: result}
 	out := call(t, s, "result", requestKey, "")
 	want := resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},"phase":"streaming","outcome":"unknown","code":"CHAT_PENDING","text":"","complete":false,"acknowledged":false}`
-	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (app.ReadQuery{BackendGeneration: "original", OperationID: "operation"}) {
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (history.ReadQuery{BackendGeneration: "original", OperationID: "operation"}) {
 		t.Fatal("result not exact", string(out.Data), s.key)
 	}
 }
@@ -112,7 +112,7 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 func TestResultReplacesBytesOfTheStoredTextThatAreNotText(t *testing.T) {
 	result := resultFixture()
 	result.Text = "a\xffb"
-	out := call(t, &history{result: result}, "result", requestKey, "")
+	out := call(t, &transcript{result: result}, "result", requestKey, "")
 	if out.Status != "ok" || !strings.Contains(string(out.Data), "\"text\":\"a\uFFFDb\"") {
 		t.Fatal(out.Status, string(out.Data))
 	}
@@ -121,7 +121,7 @@ func TestResultReplacesBytesOfTheStoredTextThatAreNotText(t *testing.T) {
 func TestResultTooLargeForItsWireShapeIsAnErrorNotData(t *testing.T) {
 	result := resultFixture()
 	result.Text = strings.Repeat("x", 8193)
-	out, err := served(t, &history{result: result})["chat.history.result"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(requestKey)})
+	out, err := served(t, &transcript{result: result})["chat.history.result"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(requestKey)})
 	if !errors.Is(err, invocation.ErrAnswer) || out != nil {
 		t.Fatal("oversized result became data", out, err)
 	}

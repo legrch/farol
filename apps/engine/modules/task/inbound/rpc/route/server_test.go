@@ -9,7 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -26,18 +26,18 @@ const (
 type owner struct {
 	asked   []codex.Choice
 	revoked int
-	outcome app.Outcome
+	outcome route.Outcome
 	err     error
 }
 
-func (o *owner) Approve(_ context.Context, command app.ApproveCommand) (*app.ApproveResult, error) {
+func (o *owner) Approve(_ context.Context, command route.ApproveCommand) (*route.ApproveResult, error) {
 	o.asked = append(o.asked, command.Choice)
-	return &app.ApproveResult{Outcome: o.outcome, ProjectID: project, ProjectRoot: "/project", ExpiresAt: time.UnixMilli(1_900_000_000_123)}, o.err
+	return &route.ApproveResult{Outcome: o.outcome, ProjectID: project, ProjectRoot: "/project", ExpiresAt: time.UnixMilli(1_900_000_000_123)}, o.err
 }
 
-func (o *owner) Revoke(context.Context, app.RevokeCommand) (*app.RevokeResult, error) {
+func (o *owner) Revoke(context.Context, route.RevokeCommand) (*route.RevokeResult, error) {
 	o.revoked++
-	return &app.RevokeResult{Outcome: o.outcome}, o.err
+	return &route.RevokeResult{Outcome: o.outcome}, o.err
 }
 
 type served struct {
@@ -87,9 +87,9 @@ func answered(t *testing.T, outcome *envelope.Outcome, err error) string {
 
 // Only a saved route has a project and an end. What is not known is said as that.
 func TestARefusalAndAnUnknownEndNameNoRoute(t *testing.T) {
-	for want, outcome := range map[string]app.Outcome{
-		`{"code":"CODEX_TASK_ROUTE_REFUSED","detail":"git_identity","status":"refused"}`: {Status: app.Refused, Code: codex.RouteRefused, Detail: codex.GitIdentity},
-		`{"code":"SETTINGS_WRITE_FAILED","status":"unknown"}`:                            {Status: app.Unknown, Code: codex.SettingsUnsaved},
+	for want, outcome := range map[string]route.Outcome{
+		`{"code":"CODEX_TASK_ROUTE_REFUSED","detail":"git_identity","status":"refused"}`: {Status: route.Refused, Code: codex.RouteRefused, Detail: codex.GitIdentity},
+		`{"code":"SETTINGS_WRITE_FAILED","status":"unknown"}`:                            {Status: route.Unknown, Code: codex.SettingsUnsaved},
 	} {
 		s := &served{owner: owner{outcome: outcome}}
 		for _, asked := range [][2]string{{"task.codex.route.approve", fmt.Sprintf(`{"workspaceId":%q,"sandbox":"read-only"}`, folder)}, {"task.codex.route.revoke", `{}`}} {
@@ -107,7 +107,7 @@ func TestARefusalAndAnUnknownEndNameNoRoute(t *testing.T) {
 }
 
 func TestARepeatedOrMalformedRequestChangesNothing(t *testing.T) {
-	s := &served{owner: owner{outcome: app.Outcome{Status: app.Done}}}
+	s := &served{owner: owner{outcome: route.Outcome{Status: route.Done}}}
 	if _, err := s.call(t, "task.codex.route.revoke", "once", `{}`); err != nil {
 		t.Fatal(err)
 	}

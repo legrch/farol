@@ -7,18 +7,17 @@ import (
 	"sync"
 	"testing"
 
-	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	admissioncontract "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // These are injected port fixtures around the REAL owner and Mutex gate. They
@@ -222,10 +221,10 @@ const intentDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 func route(n string) turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "owner", SessionID: "session", TaskID: "task-" + n, TaskEpoch: 17, ParticipantID: "participant-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, TurnGeneration: 3}
 }
-func owner(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
+func holder(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Codec{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,7 +240,7 @@ func admit(t *testing.T, s *Capability, n string) *handle {
 }
 func applyOn(s *Capability, ctx context.Context, h *handle, next step) (*turn.Snapshot, error) {
 	if h.owner != s {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	return h.transition(ctx, next)
 }
@@ -254,14 +253,14 @@ func applyOK(t *testing.T, s *Capability, h *handle, next step) *turn.Snapshot {
 	}
 	return view
 }
-func current(t *testing.T, h *handle) (*admissioncontract.TaskBinding, error) {
+func current(t *testing.T, h *handle) (*admissionapi.TaskBinding, error) {
 	t.Helper()
-	service, err := admissioncap.New(h)
+	service, err := admission.New(h)
 	if err != nil {
 		return nil, err
 	}
-	var got *admissioncontract.TaskBinding
-	err = admissioncontract.New(service).WithCurrent(context.Background(), func(b *admissioncontract.TaskBinding) error { got = b; return nil })
+	var got *admissionapi.TaskBinding
+	err = admissionapi.New(service).WithCurrent(context.Background(), func(b *admissionapi.TaskBinding) error { got = b; return nil })
 	return got, err
 }
 func expectCurrent(t *testing.T, h *handle, want bool) {
@@ -280,7 +279,7 @@ func expectUnavailable(t *testing.T, h *handle) {
 	if err == nil || got != nil {
 		t.Fatalf("positive from unsettled owner: %+v %v", got, err)
 	}
-	var f *admissioncontract.Failure
+	var f *admissionapi.Failure
 	if !errors.As(err, &f) || f.Code != "CHAT_ADMISSION_UNSETTLED" || f.Retry != "never" {
 		t.Fatal("unsafe error", err)
 	}
@@ -309,11 +308,11 @@ func running(t *testing.T, s *Capability, h *handle) turn.Binding {
 }
 
 func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
-	s, j, b, r := owner(t)
+	s, j, b, r := holder(t)
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	writes := j.count()
-	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, make([]byte, s.deps.ResultBytesLimit+1)); !errors.Is(err, domainlifecycle.Invalid) {
+	if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, make([]byte, s.deps.ResultBytesLimit+1)); !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal(err)
 	}
 	if r.calls != 0 || j.count() != writes {
@@ -322,19 +321,19 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	expectCurrent(t, h, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := applyOn(s, ctx, h, delta(binding, 2)); !errors.Is(err, domainlifecycle.Cancelled) {
+	if _, err := applyOn(s, ctx, h, delta(binding, 2)); !errors.Is(err, lifecycle.Cancelled) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, domainlifecycle.Invalid) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, string([]byte{0xff}), 1000, "failure"); !errors.Is(err, domainlifecycle.Invalid) {
+	if _, err := sendOn(s, context.Background(), h, string([]byte{0xff}), 1000, "failure"); !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "bad id"); !errors.Is(err, domainlifecycle.Invalid) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "bad id"); !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal(err)
 	}
-	if _, err := prepareOn(s, context.Background(), 0); !errors.Is(err, domainlifecycle.Invalid) {
+	if _, err := prepareOn(s, context.Background(), 0); !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal(err)
 	}
 	if j.count() != writes || r.calls != 0 {
@@ -349,26 +348,26 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	j := &journalFixture{}
 	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: &sync.Mutex{}}, {Gate: &sync.Mutex{}, Journal: j, Results: &resultFixture{}}, {Gate: &sync.Mutex{}, Journal: j, Browser: &browserFixture{}}, {Gate: &sync.Mutex{}, Journal: j, Browser: &browserFixture{}, Results: &resultFixture{}, ResultBytesLimit: 1024}} {
-		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, domainlifecycle.Invalid) {
+		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, lifecycle.Invalid) {
 			t.Fatal(s, err)
 		}
 	}
 	if j.opened {
 		t.Fatal("invalid constructor claimed journal")
 	}
-	if s, err := New(nil, scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, domainlifecycle.Invalid) {
+	if s, err := New(nil, scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal(s, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if s, err := New(ctx, scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, domainlifecycle.Cancelled) || j.opened {
+	if s, err := New(ctx, scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, lifecycle.Cancelled) || j.opened {
 		t.Fatal(s, err)
 	}
 	s, err := New(context.Background(), scope, Dependencies{Gate: &sync.Mutex{}, Journal: j})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := New(context.Background(), scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); again != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if again, err := New(context.Background(), scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); again != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatal("duplicate journal owner", again, err)
 	}
 	binding := route("1")
@@ -377,13 +376,13 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domainlifecycle.Unavailable) {
+	if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, lifecycle.Unavailable) {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, domainlifecycle.Unavailable) {
+	if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failed"); !errors.Is(err, lifecycle.Unavailable) {
 		t.Fatal(err)
 	}
-	if _, err := finishOn(s, context.Background(), h, turn.Binding{}, turn.Result{}, nil); !errors.Is(err, domainlifecycle.Unavailable) {
+	if _, err := finishOn(s, context.Background(), h, turn.Binding{}, turn.Result{}, nil); !errors.Is(err, lifecycle.Unavailable) {
 		t.Fatal(err)
 	}
 	if j.count() != 1 {
@@ -397,7 +396,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			j := &journalFixture{openFault: fault}
 			s, err := New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j})
-			if s != nil || !errors.Is(err, domainlifecycle.Unsettled) || !j.opened || j.count() != 0 {
+			if s != nil || !errors.Is(err, lifecycle.Unsettled) || !j.opened || j.count() != 0 {
 				t.Fatal("unsafe owner from claim", s, err)
 			}
 		})
@@ -406,7 +405,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 
 func sendOn(s *Capability, ctx context.Context, h *handle, prompt string, deadline uint64, failureResultID string) (*turn.Snapshot, error) {
 	if h.owner != s {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	r, err := h.send(ctx, prompt, deadline, failureResultID)
 	if r == nil {
@@ -449,7 +448,7 @@ var portSentinels = []error{capability.ErrBusy, capability.ErrFull, client.ErrNo
 // classedAs checks that err is original and, of the port's sentinels, only want.
 func classedAs(t *testing.T, err, original, want error) {
 	t.Helper()
-	var code domainlifecycle.Code
+	var code lifecycle.Code
 	if !errors.Is(err, original) || err.Error() != original.Error() || errors.As(original, &code) && !errors.As(err, &code) {
 		t.Fatal("the original error was lost", err, original)
 	}
@@ -460,7 +459,7 @@ func classedAs(t *testing.T, err, original, want error) {
 	}
 }
 
-func authorizedConversation(t *testing.T, s *Capability, ctx context.Context, i domainconversation.Input, a capability.SendAuthorization, direct bool) (*liveConversation, error) {
+func authorizedConversation(t *testing.T, s *Capability, ctx context.Context, i conversation.Input, a capability.SendAuthorization, direct bool) (*liveConversation, error) {
 	t.Helper()
 	if direct {
 		return createAuthorized(s, ctx, i, a)
@@ -469,7 +468,7 @@ func authorizedConversation(t *testing.T, s *Capability, ctx context.Context, i 
 }
 
 // stageConversation binds the guard before confirmation.
-func stageConversation(ctx context.Context, s *Capability, h *handle, i domainconversation.Input, a capability.SendAuthorization) (*liveConversation, error) {
+func stageConversation(ctx context.Context, s *Capability, h *handle, i conversation.Input, a capability.SendAuthorization) (*liveConversation, error) {
 	staged, err := h.Stage(ctx, i, a)
 	c, _ := staged.(*liveConversation)
 	return c, err
@@ -479,7 +478,7 @@ func stageConversation(ctx context.Context, s *Capability, h *handle, i domainco
 func keepPromotion() bool { return true }
 
 // promoteAuthorized is a consumer with no check of its own left: both steps.
-func promoteAuthorized(ctx context.Context, s *Capability, h *handle, i domainconversation.Input, a capability.SendAuthorization) (*liveConversation, error) {
+func promoteAuthorized(ctx context.Context, s *Capability, h *handle, i conversation.Input, a capability.SendAuthorization) (*liveConversation, error) {
 	c, err := stageConversation(ctx, s, h, i, a)
 	if err != nil {
 		return nil, err
@@ -492,7 +491,7 @@ func promoteAuthorized(ctx context.Context, s *Capability, h *handle, i domainco
 
 // createAuthorized keeps the operation's value shape for the cases: a refused
 // queueing still owns its conversation.
-func createAuthorized(s *Capability, ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (*liveConversation, error) {
+func createAuthorized(s *Capability, ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (*liveConversation, error) {
 	live, err := s.CreateAuthorized(ctx, input, authorization)
 	out, _ := live.(*liveConversation)
 	if out == nil && err == nil {

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +21,7 @@ type Selection struct {
 	FullShell bool `json:"-"`
 	// Server is the one this selection was made over. It is live authority like
 	// FullShell, and only stored work is read without regard to it.
-	Server                                                                       domain.ServerIdentity `json:"-"`
+	Server                                                                       codex.ServerIdentity `json:"-"`
 	Binding                                                                      task.Binding
 	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome, ScratchRoot string
 	Protocol, SchemaSHA256                                                       string
@@ -41,7 +41,7 @@ func canonical(s string) bool {
 	return task.Text(s, 4096) && filepath.IsAbs(s) && s != string(filepath.Separator) && filepath.Clean(s) == s
 }
 func (s Selection) valid() bool {
-	return s.Binding.Valid() && s.Binding.Provider == task.Codex && domain.Identifier(s.Binding.ProjectID) &&
+	return s.Binding.Valid() && s.Binding.Provider == task.Codex && codex.Identifier(s.Binding.ProjectID) &&
 		canonical(s.ExecutablePath) && digest.Valid(s.ExecutableSHA256) && canonical(s.SocketPath) &&
 		canonical(s.ExpectedCodexHome) && canonical(s.ScratchRoot) &&
 		canonical(s.Binding.Project.Path) && canonical(s.Binding.Writer.Path) && canonical(s.Binding.Project.GitCommonDirectory) &&

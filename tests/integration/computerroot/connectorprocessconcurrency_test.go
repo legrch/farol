@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing.T) {
@@ -47,7 +47,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			})
 			awaitHeld(t, entered, finished)
 			out, err := s.cancelProcess(context.Background(), slot, "cancel-busy", start.OperationId, start.Handle)
-			var failure *processdomain.Failure
+			var failure *process.Failure
 			if out != nil || !errors.As(err, &failure) || failure.Unknown || child.cancels != signals {
 				t.Error("unadmitted control became unknown or reached the child", out, err)
 			}
@@ -88,7 +88,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 				}
 			}
 			out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-original", start.OperationId, start.Handle)
-			var failure *processdomain.Failure
+			var failure *process.Failure
 			if out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("late owner change disclosed original ACK", out, err)
 			}

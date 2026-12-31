@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -27,19 +27,19 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	out := connector.LaunchWithdrawal{}
 	release, held := s.deps.Authority.HoldChange(ctx)
 	if !held {
-		out.Status, out.Code = connector.RecordRefused, rules.CodeAuthority
+		out.Status, out.Code = connector.RecordRefused, folder.CodeAuthority
 		return out
 	}
 	defer release()
 	facts := s.deps.Facts()
 	state, shown := s.state(ctx)
 	if !shown {
-		out.Status, out.Code = connector.RecordRefused, rules.CodeUnavailable
+		out.Status, out.Code = connector.RecordRefused, folder.CodeUnavailable
 		return out
 	}
 	// The looks end with the caller, so that a Quit does not wait for a volume that
 	// hangs: a folder that was not measured keeps its check.
-	waiting, stop := s.deps.WithTimeout(ctx, rules.ReadLimit)
+	waiting, stop := s.deps.WithTimeout(ctx, folder.ReadLimit)
 	defer stop()
 	looks := s.lookAt(waiting, state.Computer.Workspaces)
 	var found []settings.Observation
@@ -48,7 +48,7 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 		if evidence == nil {
 			continue
 		}
-		look, drift := looks[w.WorkspaceID], rules.Unmeasured
+		look, drift := looks[w.WorkspaceID], folder.Unmeasured
 		var err error
 		switch {
 		case !s.awaited(waiting, look.reading):
@@ -56,9 +56,9 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 		case look.unmeasured != nil:
 			err = look.unmeasured
 		default:
-			drift, err = rules.Classify(w.RootIdentity, &look.identity), look.unreached
+			drift, err = folder.Classify(w.RootIdentity, &look.identity), look.unreached
 		}
-		if drift != rules.Same {
+		if drift != folder.Same {
 			out.Drifts = append(out.Drifts, drift)
 		}
 		switch {
@@ -75,9 +75,9 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	// Quit may have closed admission, and a connector may carry the approval:
 	// then the settings are left alone.
 	case facts.Closed:
-		out.Status, out.Code = connector.RecordRefused, rules.CodeAuthority
+		out.Status, out.Code = connector.RecordRefused, folder.CodeAuthority
 	case s.running(facts):
-		out.Status, out.Code = connector.RecordRefused, rules.CodeConnector
+		out.Status, out.Code = connector.RecordRefused, folder.CodeConnector
 	default:
 		kept, cancel := s.kept(ctx)
 		defer cancel()

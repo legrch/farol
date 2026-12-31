@@ -3,7 +3,7 @@ package process
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,7 +21,7 @@ func (s *Server) Input(ctx context.Context, in *computerv1.ConnectorProcessInput
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.commands().Input(ctx, service.InputCommand{OperationID: in.GetOperationId(), Handle: in.GetHandle(), InputOperationID: id, Sequence: in.GetSequence(), Text: in.GetText(), Close: in.GetClose()})
+	out, err := s.commands().Input(ctx, process.InputCommand{OperationID: in.GetOperationId(), Handle: in.GetHandle(), InputOperationID: id, Sequence: in.GetSequence(), Text: in.GetText(), Close: in.GetClose()})
 	if err != nil {
 		return nil, err
 	}

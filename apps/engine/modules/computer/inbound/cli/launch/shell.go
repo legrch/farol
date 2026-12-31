@@ -3,7 +3,7 @@ package launch
 import (
 	"time"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/pipe"
 )
 
@@ -20,11 +20,11 @@ const (
 // is refused untouched. A bounded EOF read must finish before parsing or native
 // composition. Every failure is the same settled refusal and discloses no cause.
 func shellPayload(descriptor int, limit int64) ([]byte, error) {
-	pipe, err := pipe.Claim(descriptor, "farol-shell-launch")
+	claimedPipe, err := pipe.Claim(descriptor, "farol-shell-launch")
 	if err != nil {
 		return nil, shellRefusal()
 	}
-	raw, err := pipe.Read(time.Now().Add(shellDeadline), limit)
+	raw, err := claimedPipe.Read(time.Now().Add(shellDeadline), limit)
 	if err != nil {
 		return nil, shellRefusal()
 	}
@@ -41,5 +41,5 @@ func decodeShell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P
 }
 
 func shellRefusal() error {
-	return &processdomain.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
+	return &process.Failure{Code: "SHELL_LAUNCH_METADATA_INVALID"}
 }

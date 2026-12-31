@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
@@ -17,19 +17,19 @@ import (
 // ownerScript answers the owner's operations with what the test put there.
 type ownerScript struct {
 	release task.Release
-	rows    []ownersvc.Row
-	stopped ownersvc.StopResult
+	rows    []owner.Row
+	stopped owner.StopResult
 	err     error
-	stops   []ownersvc.StopCommand
+	stops   []owner.StopCommand
 	called  int
 }
 
-func (o *ownerScript) List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error) {
+func (o *ownerScript) List(context.Context, owner.ListQuery) (*owner.ListResult, error) {
 	o.called++
-	return &ownersvc.ListResult{Rows: o.rows}, o.err
+	return &owner.ListResult{Rows: o.rows}, o.err
 }
 
-func (o *ownerScript) Stop(_ context.Context, c ownersvc.StopCommand) (*ownersvc.StopResult, error) {
+func (o *ownerScript) Stop(_ context.Context, c owner.StopCommand) (*owner.StopResult, error) {
 	o.called++
 	o.stops = append(o.stops, c)
 	if o.err != nil {
@@ -43,7 +43,7 @@ func ownerMethods(owned Owned) map[string]envelope.Method {
 	return served(NewOwner(owned).Register, OwnerMethods, taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure)
 }
 
-func owner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {
+func callOwner(t *testing.T, owned Owned, name, operation string, body any) *envelope.Outcome {
 	t.Helper()
 	return call(t, ownerMethods(owned), name, operation, body, nil)
 }
@@ -79,9 +79,9 @@ func TestOwnerMethodsAreOfTheHostPipeAlone(t *testing.T) {
 func TestOwnerCallsThatDoNotReadReachNothing(t *testing.T) {
 	owned := &ownerScript{}
 	for name, out := range map[string]*envelope.Outcome{
-		"a list with an operation": owner(t, owned, "task.owner.list", "operation", struct{}{}),
-		"a stop without one":       owner(t, owned, "task.owner.stop", "", press()),
-		"a stop of nothing":        owner(t, owned, "task.owner.stop", "press", struct{}{}),
+		"a list with an operation": callOwner(t, owned, "task.owner.list", "operation", struct{}{}),
+		"a stop without one":       callOwner(t, owned, "task.owner.stop", "", press()),
+		"a stop of nothing":        callOwner(t, owned, "task.owner.stop", "press", struct{}{}),
 	} {
 		if out.Status != "refused" || out.Code != "invalid_ingress_request" || len(owned.stops) != 0 {
 			t.Fatal(name, out.Status, out.Code)

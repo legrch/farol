@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -36,7 +36,7 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	}
 	held, release, written := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	blocked := false
-	f.journal.after = func(string) {
+	f.records.after = func(string) {
 		if !blocked {
 			blocked = true
 			close(held)

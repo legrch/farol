@@ -6,12 +6,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	expectCurrent(t, h, true)
 	if j.count() != 1 || s.revision != 1 {
@@ -32,7 +32,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	}
 	changed = route("2")
 	changed.BackendGeneration = "other"
-	if _, err := admitOn(s, context.Background(), changed, intentDigest); !errors.Is(err, domainlifecycle.Mismatch) {
+	if _, err := admitOn(s, context.Background(), changed, intentDigest); !errors.Is(err, lifecycle.Mismatch) {
 		t.Fatal("wrong incarnation", err)
 	}
 	if _, err := admitOn(s, context.Background(), route("2"), "private body"); !errors.Is(err, turn.Invalid) {
@@ -49,12 +49,12 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectCurrent(t, h, true)
-	other, _, _, _ := owner(t)
-	if _, err := other.stage(context.Background(), h, false, nil); !errors.Is(err, domainlifecycle.Invalid) {
+	other, _, _, _ := holder(t)
+	if _, err := other.stage(context.Background(), h, false, nil); !errors.Is(err, lifecycle.Invalid) {
 		t.Fatal("foreign handle accepted", err)
 	}
 	forged := *h
-	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, domainlifecycle.Mismatch) {
+	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, lifecycle.Mismatch) {
 		t.Fatal(err)
 	}
 }
@@ -62,16 +62,16 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 func TestJournalPublicationBeforeLostReplyNeverMintsAdmission(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "revision", "scope", "entry"} {
 		t.Run(fault, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			j.fault = fault
 			h, err := admitOn(s, context.Background(), route("1"), intentDigest)
-			if h != nil || !errors.Is(err, domainlifecycle.Unsettled) || j.count() != 1 {
+			if h != nil || !errors.Is(err, lifecycle.Unsettled) || j.count() != 1 {
 				t.Fatal("unknown admission", h, err)
 			}
-			if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != 1 {
+			if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, lifecycle.Unsettled) || j.count() != 1 {
 				t.Fatal("journal retried", err)
 			}
-			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domainlifecycle.Unsettled) {
+			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			if prepares, sends := b.counts(); prepares != 0 || sends != 0 {

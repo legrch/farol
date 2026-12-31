@@ -3,9 +3,9 @@ package browse
 import (
 	"errors"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -17,17 +17,17 @@ const codeUnavailable = "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 // error: what the call did is then not known.
 func refusal(err error) (*envelope.Outcome, error) {
 	// Checked first: a classified cause must not make an unknown root known.
-	var uncertain *publicationrules.Uncertain
+	var uncertain *publication.Uncertain
 	if errors.As(err, &uncertain) {
 		return nil, err
 	}
-	var unread *service.Unread
+	var unread *browsesvc.Unread
 	if errors.As(err, &unread) {
-		code, _, _ := browsing.Disclosed(unread.Cause)
+		code, _, _ := browse.Disclosed(unread.Cause)
 		return refused(code)
 	}
 	out, unclassified := envelope.Result(nil, err)
-	var unclaimed *publicationrules.Refusal
+	var unclaimed *publication.Refusal
 	if unclassified != nil && errors.As(err, &unclaimed) {
 		return refused(codeUnavailable)
 	}

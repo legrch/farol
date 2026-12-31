@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -85,7 +85,7 @@ type control interface {
 	calls() int
 }
 type peerFixture struct {
-	peer                              peerport.CurrentTaskAdmission
+	peer                              peer.CurrentTaskAdmission
 	owner                             control
 	mismatch, unsettled, cancellation error
 }
@@ -95,15 +95,15 @@ func selected() authority.Binding {
 		SessionID: "authority-session", TaskID: "selected-task", TaskEpoch: 9007199254740993},
 		ParticipantID: "participant", TurnID: "selected-turn"}
 }
-func peer() peerFixture {
+func selectedPeer() peerFixture {
 	b := selected()
-	current := chatct.TaskBinding{OwnerID: b.OwnerID, SessionID: b.SessionID,
+	current := admission.TaskBinding{OwnerID: b.OwnerID, SessionID: b.SessionID,
 		TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	owner := &sourceFixture[chatct.TaskBinding]{binding: &current, callbacks: 1}
+	owner := &sourceFixture[admission.TaskBinding]{binding: &current, callbacks: 1}
 	return peerFixture{peer: &Chat{current: owner}, owner: owner,
-		mismatch:     &chatct.Failure{Code: "CHAT_ADMISSION_MISMATCH", Source: "task-admission", Retry: "never"},
-		unsettled:    &chatct.Failure{Code: "CHAT_ADMISSION_UNSETTLED", Source: "task-admission", Retry: "never"},
-		cancellation: &chatct.Failure{Code: "CHAT_ADMISSION_CANCELLED", Source: "task-admission", Retry: "never"}}
+		mismatch:     &admission.Failure{Code: "CHAT_ADMISSION_MISMATCH", Source: "task-admission", Retry: "never"},
+		unsettled:    &admission.Failure{Code: "CHAT_ADMISSION_UNSETTLED", Source: "task-admission", Retry: "never"},
+		cancellation: &admission.Failure{Code: "CHAT_ADMISSION_CANCELLED", Source: "task-admission", Retry: "never"}}
 }
 func requireFailure(t *testing.T, err error, code, source string) {
 	t.Helper()
@@ -114,7 +114,7 @@ func requireFailure(t *testing.T, err error, code, source string) {
 }
 
 func TestPublishedBindingCopiesEveryFieldUnderTheSelectedGate(t *testing.T) {
-	f := peer()
+	f := selectedPeer()
 	for range 2 {
 		err := f.peer.WithCurrent(context.Background(), func(b *authority.Binding) error {
 			if f.owner.mutex().TryLock() {
@@ -137,7 +137,7 @@ func TestPublishedBindingCopiesEveryFieldUnderTheSelectedGate(t *testing.T) {
 }
 
 func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
-	f := peer()
+	f := selectedPeer()
 	if err := f.peer.WithCurrent(context.Background(), func(b *authority.Binding) error {
 		if b == nil {
 			t.Fatal("missing first fixture binding")
@@ -165,7 +165,7 @@ func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
 func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 	for _, failure := range []string{"mismatch", "unsettled", "cancelled", "raw", "future"} {
 		t.Run(failure, func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			code, source := "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"
 			err := errors.New("private owner persistence diagnostic")
 			switch failure {
@@ -176,7 +176,7 @@ func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 			case "cancelled":
 				err, code, source = f.cancellation, "WORKSPACE_REQUEST_CANCELLED", "native-workspace"
 			case "future":
-				err = &chatct.Failure{Code: "FUTURE_OWNER_CODE", Source: "private", Retry: "later"}
+				err = &admission.Failure{Code: "FUTURE_OWNER_CODE", Source: "private", Retry: "later"}
 			}
 			f.owner.fail(fmt.Errorf("wrapped owner failure: %w", err))
 			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {
@@ -190,7 +190,7 @@ func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 func TestConsumerRejectionsRemainOriginalIncludingUnknown(t *testing.T) {
 	for _, absent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("absent=%v", absent), func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			if absent {
 				f.owner.absent()
 			}
@@ -210,7 +210,7 @@ func TestConsumerRejectionsRemainOriginalIncludingUnknown(t *testing.T) {
 func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T) {
 	for _, calls := range []int{0, 2} {
 		t.Run(fmt.Sprintf("calls=%d", calls), func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			f.owner.protocol(calls, true)
 			inspected := 0
 			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {
@@ -223,7 +223,7 @@ func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T)
 		})
 	}
 	t.Run("late owner failure", func(t *testing.T) {
-		f := peer()
+		f := selectedPeer()
 		f.owner.after(errors.New("private post-inspection failure"))
 		requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {
 			return nil
@@ -234,7 +234,7 @@ func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T)
 func TestCancellationAndInvalidInspectionNeverAdmit(t *testing.T) {
 	for _, stage := range []string{"before", "at owner entry", "after inspection"} {
 		t.Run(stage, func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if stage == "before" {
@@ -255,7 +255,7 @@ func TestCancellationAndInvalidInspectionNeverAdmit(t *testing.T) {
 			}
 		})
 	}
-	f := peer()
+	f := selectedPeer()
 	requireFailure(t, f.peer.WithCurrent(nil, func(*authority.Binding) error {
 		t.Fatal("nil context inspected")
 		return nil
@@ -273,12 +273,12 @@ func TestProductionConstructorRequiresAPublishedOwnerButCreatesNoAdmission(t *te
 	}
 	// Non-nil published contracts without app owners can be wrapped, but cannot
 	// provide positive admission. Tests do not import neighbor app/domain/infra.
-	chat, err := NewChat(chatct.New(nil))
+	chat, err := NewChat(admission.New(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
 	var nilChat *Chat
-	for _, current := range []peerport.CurrentTaskAdmission{chat, nilChat, &Chat{}} {
+	for _, current := range []peer.CurrentTaskAdmission{chat, nilChat, &Chat{}} {
 		requireFailure(t, current.WithCurrent(context.Background(), func(*authority.Binding) error {
 			t.Fatal("construction became positive authority")
 			return nil
@@ -363,15 +363,15 @@ type readFixture struct {
 	peer      peerFixture
 	access    *snapshotFixture
 	clock     *controlledClock
-	execution *executionsvc.Capability
-	lease     *executionsvc.Lease
+	execution *execution.Capability
+	lease     *execution.Lease
 	native    *workspaceFixture
 	reads     leasedReads
 }
 
 func readonly(t *testing.T, operation string) readFixture {
 	t.Helper()
-	f := peer()
+	f := selectedPeer()
 	clock := &controlledClock{now: time.UnixMilli(1700000000000)}
 	b := selected()
 	approval := authority.Approval{OwnerID: b.OwnerID, ComputerID: "computer", Generation: 3,
@@ -403,7 +403,7 @@ func readonly(t *testing.T, operation string) readFixture {
 			t.Fatal("owner entered before Computer snapshot gate")
 		}
 	})
-	execution, err := executionsvc.New(access, f.peer, clock, connectordomain.ExecutionCeiling{
+	leased, err := execution.New(access, f.peer, clock, connector.ExecutionCeiling{
 		Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
@@ -415,7 +415,7 @@ func readonly(t *testing.T, operation string) readFixture {
 	if operation == "read" {
 		capability = authority.Read
 	}
-	lease, err := execution.Admit(context.Background(), capability)
+	lease, err := leased.Admit(context.Background(), capability)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +427,7 @@ func readonly(t *testing.T, operation string) readFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return readFixture{f, access, clock, execution, lease.(*executionsvc.Lease), native, service}
+	return readFixture{f, access, clock, leased, lease.(*execution.Lease), native, service}
 }
 func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 	t.Helper()
@@ -467,7 +467,7 @@ func disclosed(err error) error {
 	if err == nil {
 		return nil
 	}
-	return workspacedomain.Disclosed(err)
+	return workspace.Disclosed(err)
 }
 
 // leasedReads is what these tests ask of the service under one lease.
@@ -480,7 +480,7 @@ type leasedReads interface {
 
 func requireContractFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *workspacedomain.Failure
+	var failure *workspace.Failure
 	if !errors.As(err, &failure) || failure.Code != code || failure.Retry != "never" {
 		t.Fatalf("want published %s/never, got %v", code, err)
 	}
@@ -544,7 +544,7 @@ func TestRequestTaskIDsCannotSelectAdmissionOrReachWorkspace(t *testing.T) {
 	if lease != nil || f.native.calls != 0 {
 		t.Fatal("body selected native admission")
 	}
-	requireContractFailure(t, workspacedomain.Disclosed(err), "AUTHORITY_TASK_MISMATCH")
+	requireContractFailure(t, workspace.Disclosed(err), "AUTHORITY_TASK_MISMATCH")
 }
 func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 	f := readonly(t, "read")

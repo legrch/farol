@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
@@ -41,7 +41,7 @@ func keeping(t *testing.T, kept *contexts) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := owner.New(owner.Dependencies{Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
+	service := registry.New(registry.Dependencies{Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
 		Log: silent{}, Gate: &sync.Mutex{}, Contexts: kept})
 	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)
@@ -59,8 +59,8 @@ func TestRecoverAnswersTheStateWithTheContexts(t *testing.T) {
 	if len(state.Tasks) != 1 || state.Tasks[0].TaskId != task || state.Tasks[0].Context == nil || state.Tasks[0].Context.Epoch != "2" {
 		t.Fatalf("%+v", state)
 	}
-	id, turn := h.first()
-	h.exact("task.context.recover", `{}`, `{"revision":"2","tasks":[{"taskId":"`+id+`","sessionId":"`+state.Tasks[0].SessionId+`","turnId":"`+turn+
+	known, turn := h.first()
+	h.exact("task.context.recover", `{}`, `{"revision":"2","tasks":[{"taskId":"`+known+`","sessionId":"`+state.Tasks[0].SessionId+`","turnId":"`+turn+
 		`","label":"ChatGPT task 1","requestedModel":"Account default","requestedMode":"Account default","hasComputer":false,"pinned":false,"lifecycle":"idle","context":{"epoch":"2","phase":"active"}}]}`)
 	kept.err = errors.New("no store")
 	h.refused("task.context.recover", `{}`, "TASK_STATE_UNAVAILABLE")

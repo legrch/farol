@@ -7,15 +7,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
 type Dependencies struct {
-	Origin   codexdomain.ProfileOrigin
+	Origin   codex.ProfileOrigin
 	Journal  repo.ProfileJournal
 	Lifetime capability.Profile
 	Access   capability.HandoffAccess
@@ -27,7 +27,7 @@ type Dependencies struct {
 type Capability struct{ d Dependencies }
 
 func New(d Dependencies) (*Capability, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Grants == nil || d.Clock == nil {
+	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Grants == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Capability{d: d}, nil
@@ -41,7 +41,7 @@ func (c *Capability) visible(grant *capability.HandoffGrant, binding task.Bindin
 
 // look reads one turn, under the binding of today: the volume may have been
 // renumbered since the turn was started.
-func look(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, at task.Reference) (clientport.Observation, error) {
+func look(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, at task.Reference) (client.Observation, error) {
 	seen, err := turn.Observe(ctx, binding, at)
 	if err == nil && (seen.Reference != at || seen.Lifecycle != task.Running && !seen.Lifecycle.Terminal()) {
 		err = task.ErrIdentity

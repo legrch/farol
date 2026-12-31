@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -48,7 +48,7 @@ func TestDispatchKeepsTheClientOfATaskUntilTheGrantIsRenewed(t *testing.T) {
 	if _, err := f.run(t, scope, task.Message); err != nil {
 		t.Fatal(err)
 	}
-	if len(f.opened) != 2 || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.owners != 1 || f.built[2] != clientport.ProfileClient(f.opened[1]) {
+	if len(f.opened) != 2 || f.opened[0].closes != 1 || f.opened[1].closes != 0 || f.owners != 1 || f.built[2] != client.ProfileClient(f.opened[1]) {
 		t.Fatal("renewal did not replace the client", len(f.opened))
 	}
 	foreign := fixtureBinding()

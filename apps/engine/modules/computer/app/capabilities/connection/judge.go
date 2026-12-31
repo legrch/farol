@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Judge reads the sample. What a failed one makes of the runtime the supervision

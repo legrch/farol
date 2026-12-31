@@ -40,7 +40,7 @@ func (c *connector) cutOff(method string, body any, operation string) {
 	raw, err := json.Marshal(body)
 	must(c.t, err)
 	request := wire.Request{Jsonrpc: "2.0", Id: fmt.Sprintf("desktop-call:c0000000-0000-4000-8000-000000000001:%d", c.count), Method: method,
-		Params: wire.Call{Context: c.context, Body: raw}}
+		Params: wire.Call{Context: c.ctx, Body: raw}}
 	if operation != "" {
 		request.Params.OperationId = &operation
 	}

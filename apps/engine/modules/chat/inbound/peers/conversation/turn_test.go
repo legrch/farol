@@ -13,19 +13,19 @@ import (
 	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
-	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-func sharedTurns(t *testing.T) (*conversation.Facade, *served, *conversation.Turns, *browser, conversation.Input) {
+func sharedTurns(t *testing.T) (*conversation.Facade, *served, *conversation.Turns, *tab, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
-	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	b := &tab{}
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

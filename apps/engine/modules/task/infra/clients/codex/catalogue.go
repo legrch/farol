@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -64,7 +64,7 @@ func modelParams(cursor string) map[string]any {
 // model is chosen from and for the client that works with it. ids and names are
 // those of the pages before. done says that no page follows, else following asks
 // for the next one.
-func modelPage(page map[string]json.RawMessage, ids, names map[string]bool) (models []domain.RuntimeModel, following string, done bool, err error) {
+func modelPage(page map[string]json.RawMessage, ids, names map[string]bool) (models []codex.RuntimeModel, following string, done bool, err error) {
 	rows, ok := array(page, "data", pageSize)
 	if !ok {
 		return nil, "", false, protocolError()
@@ -89,7 +89,7 @@ func modelPage(page map[string]json.RawMessage, ids, names map[string]bool) (mod
 		}
 		ids[id] = true
 		names[name] = true
-		model := domain.RuntimeModel{ID: id, Model: name, DisplayName: label, Hidden: hidden}
+		model := codex.RuntimeModel{ID: id, Model: name, DisplayName: label, Hidden: hidden}
 		options := map[string]bool{}
 		for _, item := range efforts {
 			x, err := parse(item)
@@ -176,7 +176,7 @@ const maxRoots = 100
 // a route and for the client that works over it: a route is approved only over
 // pages that the client will read. ids are those of the pages before. done says
 // that no page follows, else following asks for the next one.
-func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects []domain.Project, following string, done, ok bool) {
+func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects []codex.Project, following string, done, ok bool) {
 	rows, ok := array(page, "data", pageSize)
 	if !ok {
 		return nil, "", false, false
@@ -185,11 +185,11 @@ func projectPage(page map[string]json.RawMessage, ids map[string]bool) (projects
 		row, err := parse(raw)
 		id, named := str(row, "id")
 		roots, listed := array(row, "roots", maxRoots)
-		if err != nil || !named || !domain.Identifier(id) || ids[id] || !listed {
+		if err != nil || !named || !codex.Identifier(id) || ids[id] || !listed {
 			return nil, "", false, false
 		}
 		ids[id] = true
-		project := domain.Project{ID: id}
+		project := codex.Project{ID: id}
 		for _, raw := range roots {
 			root, err := parse(raw)
 			path, is := str(root, "path")

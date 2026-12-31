@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 // errDependencies refuses a service without one of its ports.
@@ -70,10 +70,10 @@ func (s *Service) withdraw(ctx context.Context, held *capability.Preview) error 
 	held.Kept = true
 	operation, err := s.parts.NewID()
 	if err != nil {
-		return rules.ErrReview
+		return read.ErrReview
 	}
 	if err := s.parts.Intents.Withdraw(ctx, operation, held.Receipt); err != nil {
-		return rules.ErrReview
+		return read.ErrReview
 	}
 	held.Kept = false
 	return nil

@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -23,7 +23,7 @@ import (
 type memoryStore struct {
 	guard sync.Mutex
 	// gate replaces the guard the owner is built with.
-	gate  domainowner.Gate
+	gate  owner.Gate
 	head  handoff.Head
 	calls int
 }
@@ -37,7 +37,7 @@ func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, han
 	return nil, handoff.Refused
 }
 
-func (m *memoryStore) Guard() domainowner.Gate {
+func (m *memoryStore) Guard() owner.Gate {
 	if m.gate != nil {
 		return m.gate
 	}
@@ -148,32 +148,32 @@ type successor struct {
 func succeed(t *testing.T, store repo.HandoffStore, value journal.RetirementReceipt) (*successor, handoff.Publication) {
 	t.Helper()
 	ctx := context.Background()
-	owner, err := handoffcap.New(store)
+	holder, err := handoffcap.New(store)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := binding()
-	p, err := owner.Capture(ctx, b, "handoff", &fixtureOrigin{receipt: value})
+	p, err := holder.Capture(ctx, b, "handoff", &fixtureOrigin{receipt: value})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ack, err := owner.Acknowledge(ctx, handoff.ACK{Publication: *p})
+	ack, err := holder.Acknowledge(ctx, handoff.ACK{Publication: *p})
 	if err != nil {
 		t.Fatal(err)
 	}
 	zero := 0
 	terminal := handoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero}
-	if err := owner.ObserveTerminal(ctx, terminal, func(context.Context) error { return nil }); err != nil {
+	if err := holder.ObserveTerminal(ctx, terminal, func(context.Context) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	next := consumption()
-	journal := &journalOpening{}
-	origin, err := owner.Open(ctx, journal, func() (string, error) { return next.AttemptID, nil },
+	records := &journalOpening{}
+	origin, err := holder.Open(ctx, records, func() (string, error) { return next.AttemptID, nil },
 		handoff.Start{Mode: handoff.StoreOpen, Binding: next.NextBinding, PreviousHostDrainConfirmed: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &successor{owner: owner, origin: origin, CleanRetirement: journal.proof}, *p
+	return &successor{owner: holder, origin: origin, CleanRetirement: records.proof}, *p
 }
 
 // CPU ports only. These fixtures cannot qualify native ancestry, owner access,
@@ -186,12 +186,12 @@ type historyStore struct {
 	pageFault    string
 }
 
-func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, owner string, offset uint32) (*repo.HistoryPage, error) {
+func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, holder string, offset uint32) (*repo.HistoryPage, error) {
 	s.pages++
 	if s.hook != nil {
 		s.hook()
 	}
-	if a.HeadDigest != s.head.Digest || owner != "owner" {
+	if a.HeadDigest != s.head.Digest || holder != "owner" {
 		return nil, handoff.Refused
 	}
 	p := &repo.HistoryPage{Anchor: a, Offset: offset, Total: 1, Entries: []repo.HistoryMatch{}}
@@ -216,7 +216,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, owne
 	return p, nil
 }
 
-func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owner string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
+func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, holder string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
 	s.finds++
 	if s.hook != nil {
 		s.hook()
@@ -224,7 +224,7 @@ func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owne
 	if a.HeadDigest != s.head.Digest {
 		return nil, handoff.Refused
 	}
-	if owner != "owner" || key.OperationID == "missing" {
+	if holder != "owner" || key.OperationID == "missing" {
 		return nil, nil
 	}
 	v := s.match
@@ -329,9 +329,9 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 	next, p := succeed(t, store, receipt)
 	store.match = repo.HistoryMatch{Anchor: next.origin.Anchor(), Origin: p, PreviousRevision: receipt.Write.PreviousRevision, Turn: receipt.Write.Turns[0]}
 	a := &historyAuthority{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}, active: true, revision: 1}
-	selection := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
-	facts := (domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
-	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: selection, Observed: facts, Complete: true, Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
+	chosen := selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
+	facts := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
+	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: chosen, Observed: facts, Complete: true, Evidence: selection.Evidence{Requested: chosen, Admitted: chosen, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
 	v := store.match.Turn
 	results := &historyResults{want: repo.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: repo.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
 	r, err := New(Dependencies{Origin: next.origin, Authority: a, Results: results, ResultBytesLimit: 8192})
@@ -439,7 +439,7 @@ func TestHistoryReadOriginCannotOutliveNextRetirementPublication(t *testing.T) {
 // then current authority changes before the waiting caller owns the service gate.
 // This avoids timing sleeps while reproducing that exact scheduling boundary.
 type historyWaitGate struct {
-	inner     domainowner.Gate
+	inner     owner.Gate
 	calls, at int
 	revoke    func()
 }

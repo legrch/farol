@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -25,11 +25,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 // steps are the durable records and effects of one drain in their order, each
@@ -114,7 +114,7 @@ func (m marked) ConfirmStop(ctx context.Context, seen connector.StartRevision) e
 // launchRoot is one lifetime's owner of the launch root of the profile.
 func launchRoot(t *testing.T, root string) *lifecycle.Capability {
 	t.Helper()
-	files, err := markers.New(filepath.Join(root, "launch"))
+	files, err := lifecyclerepo.New(filepath.Join(root, "launch"))
 	must(t, err)
 	owned, err := lifecycle.New(files, history{})
 	must(t, err)
@@ -127,7 +127,7 @@ func (history) Preserve(context.Context) (bool, error) { return false, nil }
 
 // stoppable and closable are the tunnel and the session of a row's desktop.
 type stoppable struct {
-	tunnel
+	authorityTunnel
 	f *fuse
 }
 
@@ -145,7 +145,7 @@ func (c closable) Close(context.Context, capability.CloseOrder) (connector.Closu
 }
 
 type written struct {
-	*store.File
+	*settingsrepo.File
 	f *fuse
 }
 
@@ -190,7 +190,7 @@ var custody = access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", Com
 // generation is the one the running connector was opened with.
 func process(
 	t *testing.T, root string, create bool, f *fuse, generation string,
-) (*authoritycap.Capability, *stop.Capability, *access.Store) {
+) (*authority.Capability, *stop.Capability, *access.Store) {
 	t.Helper()
 	mode := "open"
 	if create {
@@ -202,20 +202,20 @@ func process(
 	stops := stop.New(recorded{held, f}, boot{}, evidence{continuity}, stop.Scope{
 		ProfileID: custody.ProfileID, OwnerID: custody.OwnerID, ComputerID: custody.ComputerID,
 		BackendGeneration: "backend", HostLifetimeID: "host"})
-	file, err := store.Open(filepath.Join(root, "state"))
+	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	configured := owner.New(owner.Dependencies{Documents: written{file, f}, NewID: func() string { return id("aa") }})
+	configured := settingscap.New(settingscap.Dependencies{Documents: written{file, f}, NewID: func() string { return id("aa") }})
 	_ = configured.Initialize(context.Background(), false)
 	must(t, err)
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
-	continuity.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
+	continuity.reservation = reservation.New(reservation.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
 		Stops: stops, Records: configured,
-		Starts: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
-	continuity.service = authoritycap.New(authoritycap.Dependencies{
+		Starts: over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
+	continuity.service = authority.New(authority.Dependencies{
 		Reservation: continuity.reservation,
 		Records:     configured, Stops: stops, Continuity: continuity, Lifecycle: stopping,
-		Starts:  over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
+		Starts:  over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Session: continuity, Slot: benchSlot{bench: continuity}, Ended: func(bool) {},
 		Desktop: continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
@@ -224,7 +224,7 @@ func process(
 }
 
 // run makes one change and says whether the process died in it.
-func run(t *testing.T, s *authoritycap.Capability, f *fuse, text string) (result *authoritycap.ChangeResult, died bool) {
+func run(t *testing.T, s *authority.Capability, f *fuse, text string) (result *authority.ChangeResult, died bool) {
 	t.Helper()
 	value, err := document.Decode([]byte(text))
 	must(t, err)
@@ -237,10 +237,10 @@ func run(t *testing.T, s *authoritycap.Capability, f *fuse, text string) (result
 			died = true
 		}
 	}()
-	result, err = (authoritycap.Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+	result, err = (authority.Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
 		f.after("apply")
 		return connector.Recorded{Status: connector.RecordDone}, nil
-	}}).Change(context.Background(), authoritycap.ChangeCommand{Command: command})
+	}}).Change(context.Background(), authority.ChangeCommand{Command: command})
 	must(t, err)
 	return result, false
 }
@@ -262,7 +262,7 @@ func profile(t *testing.T) string {
 
 func saved(t *testing.T, root string) *document.Object {
 	t.Helper()
-	file, err := store.Open(filepath.Join(root, "state"))
+	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
 	d, err := file.Load()
 	must(t, err)
@@ -280,7 +280,7 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 	for _, step := range steps {
 		points = append(points, step.point)
 	}
-	if result.Status != authoritycap.Done || !slices.Equal(whole.reached, points) {
+	if result.Status != authority.Done || !slices.Equal(whole.reached, points) {
 		t.Fatal(result.Status, result.Code, whole.reached)
 	}
 	for at, step := range steps {
@@ -329,8 +329,8 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			// Until the stop is complete, or a fresh start has proven the run that
 			// wrote it over, no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
-			if pending && (got.Status != authoritycap.Refused || got.Code != "AUTHORITY_STOP_UNFINISHED" || got.Applied) ||
-				!pending && got.Status != authoritycap.Done {
+			if pending && (got.Status != authority.Refused || got.Code != "AUTHORITY_STOP_UNFINISHED" || got.Applied) ||
+				!pending && got.Status != authority.Done {
 				t.Fatal("a change after the death", got.Status, got.Code)
 			}
 			// The release leaves the settings and the entry as the death left
@@ -343,7 +343,7 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			if bound || after.Phase != entry.Phase || settings.DocumentDigest(saved(t, root)) != kept {
 				t.Fatal("the release", bound, after.Phase)
 			}
-			if got, _ := run(t, again, &fuse{}, `{"kind":"computer.rename","name":"Released"}`); pending && got.Status != authoritycap.Done {
+			if got, _ := run(t, again, &fuse{}, `{"kind":"computer.rename","name":"Released"}`); pending && got.Status != authority.Done {
 				t.Fatal("a change after the release", got.Status, got.Code)
 			}
 		})
@@ -361,7 +361,7 @@ func TestAConnectorOfAnotherGenerationIsNotStopped(t *testing.T) {
 	result, _ := run(t, s, f, folderChange)
 	ledger, err := stops.Status(context.Background())
 	must(t, err)
-	if result.Status != authoritycap.Refused || result.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || result.Applied ||
+	if result.Status != authority.Refused || result.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || result.Applied ||
 		len(ledger.Entries) != 0 || len(f.reached) != 0 || settings.DocumentDigest(saved(t, root)) != before {
 		t.Fatal(result.Status, result.Code, ledger.Entries, f.reached)
 	}
@@ -379,8 +379,8 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		_, stops, held := process(t, root, create, &fuse{}, "1")
 		desktop := &bench{t: t, root: root, plan: plan{Running: true}}
 		lifetime := marked{launchRoot(t, root), f}
-		return start.New(start.Dependencies{Slot: slotcap.New(&sync.Mutex{}), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
-			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
+		return start.New(start.Dependencies{Slot: slot.New(&sync.Mutex{}), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
+			Tunnel: stoppable{authorityTunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
 			Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now}), lifetime, held
 	}
 	for at, step := range steps {

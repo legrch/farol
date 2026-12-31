@@ -3,7 +3,7 @@ package stop
 import (
 	"context"
 
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // Advance records exactly one next phase. Go independently validates the

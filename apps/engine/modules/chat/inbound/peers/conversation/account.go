@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // AccountScope names the one conversation an account approval belongs to.
@@ -40,14 +40,14 @@ type Account struct{ owner approvals }
 // service is the owner, or the nil one that refuses a zero Account.
 func (a *Account) service() approvals {
 	if a.owner == nil {
-		return (*approval.Capability)(nil)
+		return (*approvalcap.Capability)(nil)
 	}
 	return a.owner
 }
 
 // NewAccount opens an owner without a grant.
 func NewAccount(scope AccountScope, gate AccountGate, clock AccountClock) (*Account, error) {
-	owner, err := approval.New(toScope(scope), gate, clock)
+	owner, err := approvalcap.New(toScope(scope), gate, clock)
 	if err != nil {
 		return nil, err
 	}
@@ -61,11 +61,11 @@ type AccountGrant struct{ grant client.AccountGrant }
 // Approve grants the observed principal at the expected revision.
 func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation AccountSnapshot) (*AccountGrant, error) {
 	if a == nil {
-		return nil, domainapproval.Invalid
+		return nil, approval.Invalid
 	}
 	approved, err := a.service().Approve(ctx, approvalID, expectedRevision, toObservation(observation))
 	if err != nil {
-		var code domainapproval.Code
+		var code approval.Code
 		if errors.As(err, &code) {
 			return nil, &AccountRefusal{Code: string(code)}
 		}
@@ -78,7 +78,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 // asks no revocation of one read-only approval; its tests withdraw grants here.
 func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, error) {
 	if a == nil {
-		return 0, domainapproval.Invalid
+		return 0, approval.Invalid
 	}
 	return a.service().Revoke(ctx, expectedRevision)
 }
@@ -88,7 +88,7 @@ func (a *Account) Revoke(ctx context.Context, expectedRevision uint64) (uint64, 
 // not reenter the owner.
 func (g *AccountGrant) WithCurrent(ctx context.Context, scope AccountScope, approvalID string, observation AccountSnapshot, inspect func() error) error {
 	if g == nil || g.grant == nil || inspect == nil {
-		return domainapproval.Invalid
+		return approval.Invalid
 	}
 	return g.grant.WithCurrent(ctx, toScope(scope), approvalID, toObservation(observation), func(account.Approval) error { return inspect() })
 }
@@ -97,6 +97,6 @@ func toScope(s AccountScope) account.Scope {
 	return account.Scope{ProfileID: s.ProfileID, BackendGeneration: s.BackendGeneration, OwnerID: s.OwnerID, SessionID: s.SessionID}
 }
 
-func toObservation(o AccountSnapshot) domainapproval.AccountObservation {
-	return domainapproval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
+func toObservation(o AccountSnapshot) approval.AccountObservation {
+	return approval.AccountObservation{State: o.State, Source: o.Source, PrincipalKey: o.PrincipalKey, ObservedAtMillis: o.ObservedAtMillis, ExpiresAtMillis: o.ExpiresAtMillis}
 }

@@ -3,9 +3,9 @@ package folder
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -25,7 +25,7 @@ func (s *Server) Apply(ctx context.Context, in *computerv1.FolderApplyRequest) (
 		return nil, err
 	}
 	defer done()
-	busy := connector.Outcome{Status: connector.RecordRefused, Code: rules.CodeInProgress}
+	busy := connector.Outcome{Status: connector.RecordRefused, Code: folder.CodeInProgress}
 	if !s.editing.TryLock() {
 		return s.mutated(ctx, busy, nil)
 	}
@@ -35,7 +35,7 @@ func (s *Server) Apply(ctx context.Context, in *computerv1.FolderApplyRequest) (
 		return s.mutated(ctx, busy, nil)
 	}
 	defer leave()
-	result, err := s.folders.Apply(call, service.ApplyCommand{Facts: s.admitted.Facts(), OperationID: in.GetOperationId(),
+	result, err := s.folders.Apply(call, foldersvc.ApplyCommand{Facts: s.admitted.Facts(), OperationID: in.GetOperationId(),
 		OldText: in.GetOldText(), NewText: in.GetNewText()})
 	if err != nil {
 		return nil, err

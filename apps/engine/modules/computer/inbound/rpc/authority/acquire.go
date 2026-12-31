@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -17,7 +17,7 @@ var holding = invocation.Call[wire.ComputerAuthorityHold, *computerv1.AuthorityH
 // HoldAuthority takes the connector slot for a check.
 func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold) (*computerv1.AuthorityHeld, error) {
 	connection := invocation.Connection(ctx)
-	result, err := s.holds.Acquire(ctx, service.AcquireCommand{Connection: connection})
+	result, err := s.holds.Acquire(ctx, authority.AcquireCommand{Connection: connection})
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +28,7 @@ func (s *Server) HoldAuthority(ctx context.Context, _ *computerv1.AuthorityHold)
 		}
 		// Nobody learns the name of this hold, so nobody but this call can give it
 		// back before the connection ends.
-		_, lost := s.holds.Release(context.WithoutCancel(ctx), service.ReleaseCommand{ID: result.ID, Connection: connection})
+		_, lost := s.holds.Release(context.WithoutCancel(ctx), authority.ReleaseCommand{ID: result.ID, Connection: connection})
 		return nil, errors.Join(err, lost)
 	}
 	return &computerv1.AuthorityHeld{Status: statuses[result.Status], Code: optional(result.Code), Id: optional(result.ID),

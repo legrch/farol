@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
 func TestTheNextStateIsAskedUntilTheDeadline(t *testing.T) {
-	owner := &recorder{next: settingscap.Awaited{Shown: settingscap.Shown{Document: small(), Sequence: 6, Served: none}}}
+	owner := &recorder{next: settings.Awaited{Shown: settings.Shown{Document: small(), Sequence: 6, Served: none}}}
 	methods := served(t, owner)
 	until := time.Now().Add(10 * time.Second).UnixMilli()
 	deadline := strconv.FormatInt(until, 10)
@@ -32,7 +32,7 @@ func TestTheNextStateIsAskedUntilTheDeadline(t *testing.T) {
 }
 
 func TestAStateThatThereIsNotIsSaidWithItsCode(t *testing.T) {
-	for code, next := range map[string]settingscap.Awaited{"settings_document_quiet": {Quiet: true}, "settings_document_unsettled": {Unsettled: true}} {
+	for code, next := range map[string]settings.Awaited{"settings_document_quiet": {Quiet: true}, "settings_document_unsettled": {Unsettled: true}} {
 		if out := call(t, served(t, &recorder{next: next}), observation, "", bodies()[observation]); out.Status != "unavailable" || out.Code != code || out.Data != nil {
 			t.Error(code, out)
 		}

@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All children, completions, authorities and outputs are in-memory doubles.
@@ -25,7 +25,7 @@ type ownedCompletionDouble struct {
 	beforeCancel func()
 	readError    error
 	nilRead      bool
-	cancelStatus processdomain.CancelStatus
+	cancelStatus process.CancelStatus
 	gate         *sync.Mutex
 }
 
@@ -47,7 +47,7 @@ func (c *ownedCompletionDouble) WaitForCompletion(ctx context.Context) error {
 	return nil
 }
 
-func (c *ownedCompletionDouble) Read(ctx context.Context, w client.Window) (*processdomain.Observation, error) {
+func (c *ownedCompletionDouble) Read(ctx context.Context, w client.Window) (*process.Observation, error) {
 	c.outsideGate()
 	if c.beforeRead != nil {
 		c.beforeRead()
@@ -69,7 +69,7 @@ func (c *ownedCompletionDouble) Cancel(context.Context) (*client.CancelReceipt, 
 }
 
 type ownedLaunchDouble struct {
-	seal  processdomain.Seal
+	seal  process.Seal
 	child client.Child
 	calls int
 	after func()
@@ -78,7 +78,7 @@ type ownedLaunchDouble struct {
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*ownedLaunchDouble) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
-func (p *ownedLaunchDouble) Seal() processdomain.Seal { return p.seal }
+func (p *ownedLaunchDouble) Seal() process.Seal { return p.seal }
 
 func (p *ownedLaunchDouble) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	if err := r.Check(ctx); err != nil {
@@ -92,19 +92,19 @@ func (p *ownedLaunchDouble) Spawn(ctx context.Context, r client.Spawn) (client.C
 }
 
 type ownedExecutionDouble struct {
-	*execution
+	*startedExecution
 	accesses int
 	closed   bool
 }
 
 func (e *ownedExecutionDouble) Binding() authority.Binding {
 	e.accesses++
-	return e.execution.Binding()
+	return e.startedExecution.Binding()
 }
 
 func (e *ownedExecutionDouble) Deadline() time.Time {
 	e.accesses++
-	return e.execution.Deadline()
+	return e.startedExecution.Deadline()
 }
 
 func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspect func(port.AccessSnapshot) error) error {
@@ -112,7 +112,7 @@ func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspe
 	if e.closed {
 		return fail("PROCESS_ADMISSION_UNAVAILABLE", false)
 	}
-	return e.execution.WithSnapshot(ctx, p, inspect)
+	return e.startedExecution.WithSnapshot(ctx, p, inspect)
 }
 
 type ownedFixture struct {
@@ -129,9 +129,9 @@ func newOwnedFixture(t *testing.T, stdout, stderr []byte, startChild bool) owned
 	_, clock, e, r, p := setup(t)
 	gate := &sync.Mutex{}
 	child := &ownedCompletionDouble{terminalChildDouble: &terminalChildDouble{stdout: stdout, stderr: stderr},
-		handle: "owned-child", gate: gate, cancelStatus: processdomain.CancelStatusRequested}
+		handle: "owned-child", gate: gate, cancelStatus: process.CancelStatusRequested}
 	launch := &ownedLaunchDouble{seal: p.seal, child: child}
-	lease := &ownedExecutionDouble{execution: e}
+	lease := &ownedExecutionDouble{startedExecution: e}
 	s, err := opened("operation", connectorScopeDouble(), lease, launch, r, gate, clock)
 	if err != nil {
 		t.Fatal(err)
@@ -171,17 +171,17 @@ type terminalChildDouble struct {
 	reads, cancels int
 	pageBytes      int
 	running        bool
-	mutate         func(int, *processdomain.Observation)
+	mutate         func(int, *process.Observation)
 }
 
 func (*terminalChildDouble) Handle() string { return "owned-child" }
 
 func (c *terminalChildDouble) Cancel(context.Context) (*client.CancelReceipt, error) {
 	c.cancels++
-	return nil, &processdomain.NativeFailure{Unknown: true}
+	return nil, &process.NativeFailure{Unknown: true}
 }
 
-func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*processdomain.Observation, error) {
+func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*process.Observation, error) {
 	c.reads++
 	limit := c.pageBytes
 	if limit == 0 {
@@ -195,14 +195,14 @@ func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*process
 		return data[offset:end]
 	}
 	code := 4
-	out := &processdomain.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	out := &process.Observation{Handle: c.Handle(), Root: process.RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 		Stdout: window(c.stdout, w.StdoutOffset), Stderr: window(c.stderr, w.StderrOffset),
 		StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset, StdoutBytes: uint64(len(c.stdout)), StderrBytes: uint64(len(c.stderr))}
 	out.StdoutNext, out.StderrNext = w.StdoutOffset+uint64(len(out.Stdout)), w.StderrOffset+uint64(len(out.Stderr))
 	if c.running {
-		out.Root, out.Waited, out.ExitCode = processdomain.RootRunning, false, nil
-		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = processdomain.CleanupPending, processdomain.CleanupPending, false
+		out.Root, out.Waited, out.ExitCode = process.RootRunning, false, nil
+		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = process.CleanupPending, process.CleanupPending, false
 	}
 	if c.mutate != nil {
 		c.mutate(c.reads, out)
@@ -222,11 +222,11 @@ func TestOwnedCompletionMissingUnknownAndCancelledNeverRetry(t *testing.T) {
 				f.child.wait = func(context.Context) error {
 					switch fault {
 					case "unknown":
-						return &processdomain.NativeFailure{Unknown: true}
+						return &process.NativeFailure{Unknown: true}
 					case "raw-error":
 						return errors.New("unknown notification")
 					case "refused":
-						return &processdomain.NativeFailure{}
+						return &process.NativeFailure{}
 					case "cancelled":
 						cancel()
 						return ctx.Err()
@@ -265,8 +265,8 @@ func TestOwnedCompletionRepeatsItsFailureCode(t *testing.T) {
 		wait        func(context.CancelFunc) error
 	}{
 		{"missing", "PROCESS_COMPLETION_UNAVAILABLE", nil},
-		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &processdomain.NativeFailure{Unknown: true} }},
-		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &processdomain.NativeFailure{} }},
+		{"unknown", "PROCESS_OUTCOME_UNKNOWN", func(context.CancelFunc) error { return &process.NativeFailure{Unknown: true} }},
+		{"refused", "PROCESS_NATIVE_REFUSED", func(context.CancelFunc) error { return &process.NativeFailure{} }},
 		{"late-cancel", "PROCESS_CANCELLED", func(cancel context.CancelFunc) error { cancel(); return nil }},
 	} {
 		t.Run(c.fault, func(t *testing.T) {
@@ -347,7 +347,7 @@ func TestOwnedCompletionWithoutKnownStartedChildRefuses(t *testing.T) {
 
 func TestOwnedCompletionAllowsPendingCancelButCaptureWaitsForACK(t *testing.T) {
 	f := newOwnedFixture(t, []byte("cancelled bytes"), nil, true)
-	f.child.mutate = func(_ int, out *processdomain.Observation) { out.CancelRequested = true }
+	f.child.mutate = func(_ int, out *process.Observation) { out.CancelRequested = true }
 	f.child.beforeCancel = func() {
 		completeOwned(t, f)
 		if err := refuseOwned(t, f.s); err.Error() != "PROCESS_CANCEL_PENDING" || f.child.reads != 0 || f.s.uncertain {

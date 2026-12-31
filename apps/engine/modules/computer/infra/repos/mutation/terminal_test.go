@@ -7,65 +7,65 @@ import (
 	"testing"
 	"time"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // All result/codec evidence uses values and memory only, never native witnesses.
-func terminalValue(stdout, stderr []byte) processdomain.Completion {
+func terminalValue(stdout, stderr []byte) process.Completion {
 	_, _, scope, intent := processFixture()
 	code := 7
-	return processdomain.Completion{Scope: scope, Intent: intent, Observation: processdomain.Observation{
-		Handle: "handle", Root: processdomain.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	return process.Completion{Scope: scope, Intent: intent, Observation: process.Observation{
+		Handle: "handle", Root: process.RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 		Stdout: stdout, Stderr: stderr, StdoutNext: uint64(len(stdout)), StderrNext: uint64(len(stderr)),
 		StdoutBytes: uint64(len(stdout)), StderrBytes: uint64(len(stderr)),
 	}}
 }
-func terminalInvalidChanges() map[string]func(*processdomain.Completion) {
-	return map[string]func(*processdomain.Completion){
-		"running":             func(v *processdomain.Completion) { v.Observation.Root = processdomain.RootRunning },
-		"root-unknown":        func(v *processdomain.Completion) { v.Observation.Root = "unknown" },
-		"not-waited":          func(v *processdomain.Completion) { v.Observation.Waited = false },
-		"missing-exit":        func(v *processdomain.Completion) { v.Observation.ExitCode = nil },
-		"negative-exit":       func(v *processdomain.Completion) { *v.Observation.ExitCode = -1 },
-		"large-exit":          func(v *processdomain.Completion) { *v.Observation.ExitCode = 256 },
-		"exit-and-signal":     func(v *processdomain.Completion) { v.Observation.ExitSignal = 9 },
-		"negative-signal":     func(v *processdomain.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = -1 },
-		"large-signal":        func(v *processdomain.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 129 },
-		"group-pending":       func(v *processdomain.Completion) { v.Observation.GroupCleanup = processdomain.CleanupPending },
-		"descendants-unknown": func(v *processdomain.Completion) { v.Observation.DescendantCleanup = processdomain.CleanupUnverified },
-		"undrained":           func(v *processdomain.Completion) { v.Observation.OutputDrained = false },
-		"empty-handle":        func(v *processdomain.Completion) { v.Observation.Handle = "" },
-		"invalid-handle":      func(v *processdomain.Completion) { v.Observation.Handle = "handle/other" },
-		"long-handle":         func(v *processdomain.Completion) { v.Observation.Handle = strings.Repeat("h", 161) },
-		"stdout-offset":       func(v *processdomain.Completion) { v.Observation.StdoutOffset = 1 },
-		"stderr-offset":       func(v *processdomain.Completion) { v.Observation.StderrOffset = 1 },
-		"stdout-next":         func(v *processdomain.Completion) { v.Observation.StdoutNext++ },
-		"stderr-next":         func(v *processdomain.Completion) { v.Observation.StderrNext++ },
-		"stdout-bytes":        func(v *processdomain.Completion) { v.Observation.StdoutBytes++ },
-		"stderr-bytes":        func(v *processdomain.Completion) { v.Observation.StderrBytes++ },
-		"overflow":            func(v *processdomain.Completion) { v.Observation.StdoutBytes = ^uint64(0) },
-		"window-only":         func(v *processdomain.Completion) { v.Observation.Stdout = v.Observation.Stdout[:1] },
-		"combined-oversize": func(v *processdomain.Completion) {
-			v.Observation.Stdout = make([]byte, processdomain.MaximumOutput)
-			v.Observation.StdoutBytes, v.Observation.StdoutNext = processdomain.MaximumOutput, processdomain.MaximumOutput
+func terminalInvalidChanges() map[string]func(*process.Completion) {
+	return map[string]func(*process.Completion){
+		"running":             func(v *process.Completion) { v.Observation.Root = process.RootRunning },
+		"root-unknown":        func(v *process.Completion) { v.Observation.Root = "unknown" },
+		"not-waited":          func(v *process.Completion) { v.Observation.Waited = false },
+		"missing-exit":        func(v *process.Completion) { v.Observation.ExitCode = nil },
+		"negative-exit":       func(v *process.Completion) { *v.Observation.ExitCode = -1 },
+		"large-exit":          func(v *process.Completion) { *v.Observation.ExitCode = 256 },
+		"exit-and-signal":     func(v *process.Completion) { v.Observation.ExitSignal = 9 },
+		"negative-signal":     func(v *process.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = -1 },
+		"large-signal":        func(v *process.Completion) { v.Observation.ExitCode = nil; v.Observation.ExitSignal = 129 },
+		"group-pending":       func(v *process.Completion) { v.Observation.GroupCleanup = process.CleanupPending },
+		"descendants-unknown": func(v *process.Completion) { v.Observation.DescendantCleanup = process.CleanupUnverified },
+		"undrained":           func(v *process.Completion) { v.Observation.OutputDrained = false },
+		"empty-handle":        func(v *process.Completion) { v.Observation.Handle = "" },
+		"invalid-handle":      func(v *process.Completion) { v.Observation.Handle = "handle/other" },
+		"long-handle":         func(v *process.Completion) { v.Observation.Handle = strings.Repeat("h", 161) },
+		"stdout-offset":       func(v *process.Completion) { v.Observation.StdoutOffset = 1 },
+		"stderr-offset":       func(v *process.Completion) { v.Observation.StderrOffset = 1 },
+		"stdout-next":         func(v *process.Completion) { v.Observation.StdoutNext++ },
+		"stderr-next":         func(v *process.Completion) { v.Observation.StderrNext++ },
+		"stdout-bytes":        func(v *process.Completion) { v.Observation.StdoutBytes++ },
+		"stderr-bytes":        func(v *process.Completion) { v.Observation.StderrBytes++ },
+		"overflow":            func(v *process.Completion) { v.Observation.StdoutBytes = ^uint64(0) },
+		"window-only":         func(v *process.Completion) { v.Observation.Stdout = v.Observation.Stdout[:1] },
+		"combined-oversize": func(v *process.Completion) {
+			v.Observation.Stdout = make([]byte, process.MaximumOutput)
+			v.Observation.StdoutBytes, v.Observation.StdoutNext = process.MaximumOutput, process.MaximumOutput
 		},
-		"bad-scope":        func(v *processdomain.Completion) { v.Scope.Host.LaunchDigest = "bad" },
-		"scope-owner":      func(v *processdomain.Completion) { v.Scope.OwnerID = "other" },
-		"scope-host":       func(v *processdomain.Completion) { v.Scope.Host.ConnectorGeneration = 0 },
-		"scope-call":       func(v *processdomain.Completion) { v.Scope.CallID = strings.Repeat("c", 121) },
-		"scope-runtime":    func(v *processdomain.Completion) { v.Scope.Host.RuntimeID = strings.Repeat("r", 121) },
-		"intent-operation": func(v *processdomain.Completion) { v.Intent.OperationID = "" },
-		"intent-session":   func(v *processdomain.Completion) { v.Intent.Binding.SessionID = strings.Repeat("s", 121) },
-		"intent-seal":      func(v *processdomain.Completion) { v.Intent.Seal.Digest = "bad" },
-		"intent-workspace": func(v *processdomain.Completion) { v.Intent.Seal.WorkspaceID = "" },
-		"intent-root":      func(v *processdomain.Completion) { v.Intent.Seal.Root = "/" },
-		"intent-cwd":       func(v *processdomain.Completion) { v.Intent.Seal.Cwd = "/other" },
-		"intent-path":      func(v *processdomain.Completion) { v.Intent.Seal.Cwd += "/.." },
-		"intent-control":   func(v *processdomain.Completion) { v.Intent.Seal.Cwd += "/\n" },
-		"intent-device":    func(v *processdomain.Completion) { v.Intent.Seal.RootIdentity.Device = "01" },
-		"intent-inode":     func(v *processdomain.Completion) { v.Intent.Seal.RootIdentity.Inode = "-1" },
-		"intent-deadline":  func(v *processdomain.Completion) { v.Intent.Deadline = time.Time{} },
+		"bad-scope":        func(v *process.Completion) { v.Scope.Host.LaunchDigest = "bad" },
+		"scope-owner":      func(v *process.Completion) { v.Scope.OwnerID = "other" },
+		"scope-host":       func(v *process.Completion) { v.Scope.Host.ConnectorGeneration = 0 },
+		"scope-call":       func(v *process.Completion) { v.Scope.CallID = strings.Repeat("c", 121) },
+		"scope-runtime":    func(v *process.Completion) { v.Scope.Host.RuntimeID = strings.Repeat("r", 121) },
+		"intent-operation": func(v *process.Completion) { v.Intent.OperationID = "" },
+		"intent-session":   func(v *process.Completion) { v.Intent.Binding.SessionID = strings.Repeat("s", 121) },
+		"intent-seal":      func(v *process.Completion) { v.Intent.Seal.Digest = "bad" },
+		"intent-workspace": func(v *process.Completion) { v.Intent.Seal.WorkspaceID = "" },
+		"intent-root":      func(v *process.Completion) { v.Intent.Seal.Root = "/" },
+		"intent-cwd":       func(v *process.Completion) { v.Intent.Seal.Cwd = "/other" },
+		"intent-path":      func(v *process.Completion) { v.Intent.Seal.Cwd += "/.." },
+		"intent-control":   func(v *process.Completion) { v.Intent.Seal.Cwd += "/\n" },
+		"intent-device":    func(v *process.Completion) { v.Intent.Seal.RootIdentity.Device = "01" },
+		"intent-inode":     func(v *process.Completion) { v.Intent.Seal.RootIdentity.Inode = "-1" },
+		"intent-deadline":  func(v *process.Completion) { v.Intent.Deadline = time.Time{} },
 	}
 }
 func TestProcessTerminalValueValidationAndClone(t *testing.T) {
@@ -160,9 +160,9 @@ func TestProcessTerminalManifestStrictCorruption(t *testing.T) {
 		"large-chunk":      func(e *processTerminalEnvelope) { e.Record.Stdout[0].Bytes++ },
 		"zero-chunk":       func(e *processTerminalEnvelope) { e.Record.Stdout[0].Bytes = 0 },
 		"invalid-hash":     func(e *processTerminalEnvelope) { e.Record.Stdout[0].SHA256 = strings.Repeat("A", 64) },
-		"oversize":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = processdomain.MaximumOutput + 1 },
+		"oversize":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = process.MaximumOutput + 1 },
 		"overflow":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = ^uint64(0) },
-		"not-terminal":     func(e *processTerminalEnvelope) { e.Record.Observation.GroupCleanup = processdomain.CleanupUnverified },
+		"not-terminal":     func(e *processTerminalEnvelope) { e.Record.Observation.GroupCleanup = process.CleanupUnverified },
 		"wrong-next":       func(e *processTerminalEnvelope) { e.Record.Observation.StderrNext++ },
 		"invalid-original": func(e *processTerminalEnvelope) { e.Record.Intent.Seal.Digest = "bad" },
 	}
@@ -261,8 +261,8 @@ func TestProcessTerminalStoredBytes(t *testing.T) {
 	if want := `{"schemaVersion":5,"kind":"workspace_connector_process_output","record":{"parent":"4a965d70c49dfb29c94deeaac6896b5f44ea438189fd585543b8642bfc03d88c.json","stream":"stdout","offset":0,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa","data":"YTxiPiYA"}}` + "\n"; len(chunks) != 1 || string(chunks[0].raw) != want || chunks[0].key != "7756dab5d6cc9a3a003831a34b6732830dc21e8c2ac2e6042d08d24000d2ff43.json" {
 		t.Fatalf("output chunk drift: %+v", chunks)
 	}
-	v.Observation.Supervisor = processdomain.SupervisorExited
-	v.Observation.GroupCleanup, v.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
+	v.Observation.Supervisor = process.SupervisorExited
+	v.Observation.GroupCleanup, v.Observation.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
 	v.Observation.ExitCode, v.Observation.ExitSignal = nil, 15
 	raw, _, err = encodeProcessTerminal(v)
 	if want := `{"schemaVersion":6,"kind":"workspace_connector_process_terminal","record":{"scope":{"host":{"profileId":"profile","backendGeneration":"backend","buildId":"build","runtimeId":"runtime","launchDigest":"` + strings.Repeat("b", 64) + `","connectorGeneration":"2"},"ownerId":"owner","computerId":"computer","callId":"call","computerGeneration":"7","generation":"4"},"intent":{"operationId":"op","binding":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"3","participantId":"participant","turnId":"turn"},"seal":{"digest":"` + strings.Repeat("a", 64) + `","workspaceId":"work","root":"/workspace/code","cwd":"/workspace/code/sub","device":"12","inode":"34","write":false},"deadlineUnixNano":"1900000000123456789"},"phase":"exited","observation":{"supervisorState":"exited","handle":"handle","root":"exited","waited":true,"exitCode":null,"exitSignal":15,"groupCleanup":"unverified","descendantCleanup":"unverified","stdoutOffset":0,"stderrOffset":0,"stdoutNext":6,"stderrNext":0,"stdoutBytes":6,"stderrBytes":0,"outputLimitReached":false,"outputDrained":true,"cancelRequested":true,"timedOut":false,"authorityLost":true},"stdout":[{"offset":0,"bytes":6,"sha256":"36a40f76af34ec0249a3645c223a09d12e073722c161660551de6c28160a45aa"}],"stderr":[]}}` + "\n"; err != nil || string(raw) != want {
@@ -274,11 +274,11 @@ func TestFullTerminalKeepsTheOriginalMode(t *testing.T) {
 	v := terminalValue(nil, nil)
 	v.Scope.ConnectionID = "other"
 	v.Observation.StdoutDropped = 123
-	v.Intent.Seal = processdomain.Seal{Full: true, Write: true, Cwd: "/", Digest: v.Intent.Seal.Digest}
+	v.Intent.Seal = process.Seal{Full: true, Write: true, Cwd: "/", Digest: v.Intent.Seal.Digest}
 	if v.Valid() {
 		t.Fatal("legacy result settled a Full operation")
 	}
-	v.Observation.Supervisor, v.Observation.DescendantCleanup = processdomain.SupervisorExited, processdomain.CleanupUnverified
+	v.Observation.Supervisor, v.Observation.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
 	raw, _, err := encodeProcessTerminal(v)
 	if err != nil {
 		t.Fatal(err)

@@ -43,7 +43,7 @@ func TestAPipeClosedWhileAChatTurnWaitsForThePageEndsTheEngineAtOnce(t *testing.
 			turn := p.waitsAt(moment.asked)
 
 			// The desktop's Quit: the turn under way is not told as retired.
-			handoff := "handoff-" + e.context.BackendGeneration
+			handoff := "handoff-" + e.ctx.BackendGeneration
 			if got := e.call("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: handoff}, "retire-"+handoff); got.Status == "ok" {
 				t.Fatalf("an engine with a turn under way is told as retired: %s", got.Data)
 			}

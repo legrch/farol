@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // An npm entry of Codex is a wrapper around the native program. Whatever became
@@ -42,7 +42,7 @@ func TestCloseEndsEverythingTheProxyStarted(t *testing.T) {
 			r := run(t, wrapper(silent, last))
 			ctx, cancel := context.WithCancel(context.Background())
 			time.AfterFunc(500*time.Millisecond, cancel)
-			if _, err := r.connections.Attach(ctx, r.host); refusal(err).Code != domain.RouteUnavailable {
+			if _, err := r.connections.Attach(ctx, r.host); refusal(err).Code != codex.RouteUnavailable {
 				t.Error(err)
 			}
 			r.clean()
@@ -50,7 +50,7 @@ func TestCloseEndsEverythingTheProxyStarted(t *testing.T) {
 		t.Run("timeout, the wrapper "+ending, func(t *testing.T) {
 			r := run(t, wrapper(silent, last))
 			r.connections.bounds.call = 500 * time.Millisecond
-			if _, err := r.connections.Attach(context.Background(), r.host); refusal(err).Code != domain.ProxyTimeout {
+			if _, err := r.connections.Attach(context.Background(), r.host); refusal(err).Code != codex.ProxyTimeout {
 				t.Error(err)
 			}
 			r.clean()

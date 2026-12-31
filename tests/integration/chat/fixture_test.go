@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
 	"golang.org/x/sys/unix"
@@ -110,12 +110,12 @@ func workspaceBelow(t *testing.T, base, content string) (folder, file string) {
 	return folder, file
 }
 
-func seamMutationRoot(t *testing.T, computer string) mutationrepo.Root {
+func seamMutationRoot(t *testing.T, computer string) mutation.Root {
 	t.Helper()
 	q, err := os.Lstat(computer)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := q.Sys().(*syscall.Stat_t)
-	return mutationrepo.Root{Path: computer, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}
+	return mutation.Root{Path: computer, Device: uint64(s.Dev), Inode: s.Ino, OwnerUID: s.Uid}
 }

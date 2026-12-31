@@ -4,13 +4,13 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // PickCommand keeps what the picker answered, with the facts as they are now.
 type PickCommand struct {
-	Facts  rules.Facts
-	Picked rules.Picked
+	Facts  folder.Facts
+	Picked folder.Picked
 }
 
 // PickResult names the pending pick.
@@ -25,11 +25,11 @@ func (s *Capability) Pick(_ context.Context, command PickCommand) (*PickResult, 
 		return &PickResult{Outcome: connector.Declined(code)}, nil
 	}
 	if command.Facts.Closed {
-		return &PickResult{Outcome: connector.Declined(rules.CodeAuthority)}, nil
+		return &PickResult{Outcome: connector.Declined(folder.CodeAuthority)}, nil
 	}
 	id := s.deps.NewID()
 	s.mu.lock()
 	defer s.mu.unlock()
-	s.picked = &pick{id: id, picked: command.Picked, until: s.deps.Now().Add(rules.PickLifetime)}
+	s.picked = &pick{id: id, picked: command.Picked, until: s.deps.Now().Add(folder.PickLifetime)}
 	return &PickResult{Outcome: connector.Succeeded(), SelectionID: id, DisplayPath: command.Picked.Root}, nil
 }

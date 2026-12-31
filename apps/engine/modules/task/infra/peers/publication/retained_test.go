@@ -13,14 +13,14 @@ import (
 	"testing"
 	"time"
 
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
-func interrupt(s codexclient.Selection) codexclient.InterruptSchemaWitness {
-	return codexclient.InterruptSchemaWitness{Kind: codexclient.InterruptSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}
+func interrupt(s codex.Selection) codex.InterruptSchemaWitness {
+	return codex.InterruptSchemaWitness{Kind: codex.InterruptSchemaKind, Protocol: s.Protocol, BaseSchemaSHA256: s.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}
 }
 
 // stopping is an owner's way over an approved route, with the connector switched
@@ -40,7 +40,7 @@ func approved(t *testing.T, proven bool) *stopping {
 	source, carried := granting("on-request")
 	if proven {
 		x := carried.Codex.Selection
-		carried.Codex.Interrupt = codexclient.InterruptQualification{Selection: x, Witness: interrupt(x)}
+		carried.Codex.Interrupt = codex.InterruptQualification{Selection: x, Witness: interrupt(x)}
 	}
 	carried.Codex.Measured = true
 	g, scratch, verifier := grants(source)
@@ -62,7 +62,7 @@ func (s *stopping) seen(t *testing.T) *stopping {
 }
 
 func (s *stopping) withdrawn() *stopping {
-	s.source.current = publicationct.Current{Revision: 4}
+	s.source.current = publication.Current{Revision: 4}
 	s.scratch.opens = 0
 	return s
 }
@@ -80,17 +80,17 @@ func (s *stopping) only(t *testing.T, binding task.Binding) *capability.HandoffG
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected := codexclient.SelectedProfile(got.Selection)
+	selected := codex.SelectedProfile(got.Selection)
 	x := s.carried.Codex.Selection
 	if got.Capabilities != (task.Capabilities{Cancel: true}) || !selected.Selection.StopOnly || selected.Follows() || !selected.Interrupts() ||
-		selected.Message != (codexclient.MessageQualification{}) || selected.Measured || got.Selection.Binding() != binding || !got.See || !got.Control ||
+		selected.Message != (codex.MessageQualification{}) || selected.Measured || got.Selection.Binding() != binding || !got.See || !got.Control ||
 		selected.Selection.ExecutablePath != x.ExecutablePath || selected.Selection.ExecutableSHA256 != x.ExecutableSHA256 ||
 		selected.Selection.SocketPath != x.SocketPath || selected.Selection.ScratchRoot != "/private/scratch" ||
 		got.Origin != s.way.Grants.Publication.Origin() || !got.ExpiresAt.After(s.at) {
 		t.Fatal(got.Capabilities, selected, got.ExpiresAt)
 	}
 	// The clients of a lifetime take it as it is.
-	client, err := codexclient.NewNative().Clients.Open(got.Selection, func(context.Context, task.Binding) error { return nil }, func(context.Context, task.Intent) error { return nil })
+	client, err := codex.NewNative().Clients.Open(got.Selection, func(context.Context, task.Binding) error { return nil }, func(context.Context, task.Intent) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,12 +222,12 @@ func TestAStopNeedsTheProofOfAnInterruptForThatFile(t *testing.T) {
 	s.refused(t, "no proof", s.binding)
 	x := s.carried.Codex.Selection
 	file, proof, held := x.ExecutableSHA256, interrupt(x), true
-	s.way.Measured = func() (string, codexclient.InterruptSchemaWitness, bool) { return file, proof, held }
+	s.way.Measured = func() (string, codex.InterruptSchemaWitness, bool) { return file, proof, held }
 	grant := s.only(t, s.binding)
 	for what, change := range map[string]func(){
 		"another file":   func() { file = strings.Repeat("e", 64) },
 		"another schema": func() { proof.BaseSchemaSHA256 = strings.Repeat("e", 64) },
-		"no interrupt":   func() { proof = codexclient.InterruptSchemaWitness{} },
+		"no interrupt":   func() { proof = codex.InterruptSchemaWitness{} },
 	} {
 		file, proof = x.ExecutableSHA256, interrupt(x)
 		change()
@@ -240,8 +240,8 @@ func TestAStopNeedsTheProofOfAnInterruptForThatFile(t *testing.T) {
 	held = false
 	s.refused(t, "no proof again", s.binding)
 	s = approved(t, true).seen(t).withdrawn()
-	s.way.Measured = func() (string, codexclient.InterruptSchemaWitness, bool) {
-		return "", codexclient.InterruptSchemaWitness{}, false
+	s.way.Measured = func() (string, codex.InterruptSchemaWitness, bool) {
+		return "", codex.InterruptSchemaWitness{}, false
 	}
 	s.only(t, s.binding)
 }
@@ -283,8 +283,8 @@ func TestRetainedIsReadForAStopAlone(t *testing.T) {
 }
 
 // routeRead is a read of one route of a project.
-func routeRead(project string, granted int64, host, computer uint64) codexclient.AuthoritySnapshot {
-	var s codexclient.AuthoritySnapshot
+func routeRead(project string, granted int64, host, computer uint64) codex.AuthoritySnapshot {
+	var s codex.AuthoritySnapshot
 	s.Selection.Binding.ProjectID = project
 	s.Selection.GrantedAt, s.Selection.ExpiresAt = time.Unix(granted, 0), time.Unix(granted+1000, 0)
 	s.HostGeneration, s.ComputerGeneration = host, computer
@@ -296,7 +296,7 @@ func TestALateReadOfAnOlderRouteReplacesNothing(t *testing.T) {
 	now := time.Unix(1000, 0)
 	newer := routeRead("project", 900, 5, 6)
 	k.retain(newer, saved, now)
-	for name, late := range map[string]codexclient.AuthoritySnapshot{
+	for name, late := range map[string]codex.AuthoritySnapshot{
 		"approved earlier": routeRead("project", 800, 5, 6),
 		"host before":      routeRead("project", 900, 4, 6),
 		"computer before":  routeRead("project", 900, 5, 5),
@@ -315,7 +315,7 @@ func TestALateReadOfAnOlderRouteReplacesNothing(t *testing.T) {
 
 func TestRetainedIsBounded(t *testing.T) {
 	var k Retained
-	read := func(n int) codexclient.AuthoritySnapshot { return routeRead(strconv.Itoa(n), 900, 5, 6) }
+	read := func(n int) codex.AuthoritySnapshot { return routeRead(strconv.Itoa(n), 900, 5, 6) }
 	for n := range retainedRoutes + 1 {
 		k.retain(read(n), saved, time.Unix(1000, 0))
 		k.retain(read(n), saved, time.Unix(1000, 0))

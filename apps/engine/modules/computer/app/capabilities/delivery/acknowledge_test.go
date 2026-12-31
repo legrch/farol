@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestDeliveryACKRefusals(t *testing.T) {
@@ -154,25 +154,25 @@ func TestAnEndedRequestNeitherObservesNorAcknowledges(t *testing.T) {
 	port.snapshot.Pending = &delivery.Pending{Backend: "go-owner-v2", OperationID: saved, ProfileID: profile, WorkspaceID: folderA,
 		RelativePath: "notes/a.txt", ComputerGeneration: port.snapshot.Current.Generation,
 		BeforeSHA256: strings.Repeat("f", 64), SubmittedAt: "2026-10-04T08:59:00.000Z"}
-	port.out = &state.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
-		Phase: "failed", Publication: "durable", Failure: &state.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
+	port.out = &mutation.Outcome{OperationID: saved, WorkspaceID: folderA, ComputerGeneration: port.snapshot.Current.Generation,
+		Phase: "failed", Publication: "durable", Failure: &mutation.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "operation-store"}}
 	observe := func(c context.Context) connector.Outcome {
-		result, err := owner.Observe(c, service.ObserveQuery{OperationID: saved})
+		result, err := owner.Observe(c, foldersvc.ObserveQuery{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return result.Outcome
 	}
 	acknowledge := func(c context.Context) connector.Outcome {
-		result, err := owner.Acknowledge(c, service.AcknowledgeCommand{OperationID: saved})
+		result, err := owner.Acknowledge(c, foldersvc.AcknowledgeCommand{OperationID: saved})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return result.Outcome
 	}
-	answered(t, "observe ended", observe(ended), connector.RecordRefused, rules.CodeResultPending)
+	answered(t, "observe ended", observe(ended), connector.RecordRefused, folder.CodeResultPending)
 	answered(t, "observe", observe(ctx), connector.RecordDone, "WORKSPACE_MUTATION_CONFLICT")
-	answered(t, "acknowledge ended", acknowledge(ended), connector.RecordRefused, rules.CodeResultPending)
+	answered(t, "acknowledge ended", acknowledge(ended), connector.RecordRefused, folder.CodeResultPending)
 	if port.snapshot.Pending == nil {
 		t.Fatal("an ended request cleared the record")
 	}

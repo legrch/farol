@@ -27,7 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
@@ -133,8 +133,8 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 }
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
-	clients := codexclient.NewNative().Clients
-	clients.New = func(codexclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+	clients := codex.NewNative().Clients
+	clients.New = func(codex.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codex.Client, error) {
 		f.built = true
 		return nil, task.ErrUnavailable
 	}
@@ -226,7 +226,7 @@ func (f *taskProfileNativeFixture) cleanup(t *testing.T) {
 			t.Errorf("qualified descriptor cleanup UNKNOWN; retain root: %v", err)
 		}
 	}
-	if f.chat != nil && (len(f.chat.journal.entries) != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
+	if f.chat != nil && (len(f.chat.records.entries) != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
 		t.Error("storage qualification unexpectedly used Chat fixture")
 	}
 	if t.Failed() || !f.deleteSafe {

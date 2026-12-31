@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -64,28 +64,28 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 	approveReadAccountFixture(t, computer, admission)
 	resolveReadSelectionFixture(t, computer, admission)
 	f.physical.account = readintent.Snapshot()
-	peer := chatComputerWireServe(t, f, computer)
+	other := chatComputerWireServe(t, f, computer)
 	handle, err := computer.promoteRead(context.Background(), "wire-promote", readIntentPromotion(admission))
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Known final account mismatch: no physical Send and no provider IDs exist.
 	f.physical.verifyHook = func() { f.physical.account.PrincipalKey = strings.Repeat("d", 64) }
-	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, peer, "wire-send", handle.HandleId), "Empty")
-	before := len(f.journal.entries)
+	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, other, "wire-send", handle.HandleId), "Empty")
+	before := len(f.records.entries)
 	// Its page was asked for the check, and has no news of a message it never had.
-	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, peer, "wire-later", handle.HandleId), "Empty")
+	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, other, "wire-later", handle.HandleId), "Empty")
 	if f.physical.observes != 0 {
 		t.Fatal("the page of an unsent turn was looked at")
 	}
 	body := chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: handle.HandleId})
 	for attempt := range 2 {
-		state := taskfixture.TaskWireTestData[wire.ChatState](t, peer.Call("chat.conversation.state", "", body), "ChatState")
+		state := taskfixture.TaskWireTestData[wire.ChatState](t, other.Call("chat.conversation.state", "", body), "ChatState")
 		if state.Handle != *handle || !state.HasResult || state.Phase != "result-ready" || state.DeliveryAcknowledged || state.LifecycleSettled || state.Released || state.FollowReady {
 			t.Fatal("known failure state changed", state)
 		}
-		taskfixture.TaskWireTestData[wire.ChatFrames](t, peer.Call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"})), "ChatFrames")
-		result := taskfixture.TaskWireTestData[wire.ChatResult](t, peer.Call("chat.conversation.result", "", body), "ChatResult")
+		taskfixture.TaskWireTestData[wire.ChatFrames](t, other.Call("chat.conversation.events", "", chatComputerWireJSON(t, wire.ChatEventsRequest{HandleId: handle.HandleId, AfterSequence: "0"})), "ChatFrames")
+		result := taskfixture.TaskWireTestData[wire.ChatResult](t, other.Call("chat.conversation.result", "", body), "ChatResult")
 		if result.Handle != *handle || result.Outcome != "failed" || result.Code != "SEND_NOT_SENT" || result.ConversationId != "" || result.UserTurnId != "" || result.ReplyId != "" || result.Acknowledged || result.Complete || result.Text != "" {
 			t.Fatal("known failure result changed", result)
 		}
@@ -114,7 +114,7 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 			}
 		}
 	}
-	if f.physical.sends != 0 || len(f.journal.entries) != before {
+	if f.physical.sends != 0 || len(f.records.entries) != before {
 		t.Fatal("retained observation repeated or settled Send")
 	}
 }
@@ -163,9 +163,9 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if err != nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known refusal lost", result, err)
 			}
-			entries := len(f.journal.entries)
+			entries := len(f.records.entries)
 			// A repeat answers the first Send and asks nothing.
-			if err := actual.Send(ctx); err != nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
+			if err := actual.Send(ctx); err != nil || f.physical.sends != 0 || len(f.records.entries) != entries {
 				t.Fatal("refused account dispatch replayed", err)
 			}
 		})

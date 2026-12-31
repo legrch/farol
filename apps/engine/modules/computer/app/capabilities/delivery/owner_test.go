@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // These ports are pure policy fixtures, not native, filesystem or provider proof.
@@ -79,12 +79,12 @@ type outcomePort struct {
 	selected           capability.EditSelection
 	request            capability.EditInput
 	observation        capability.EditObservation
-	out                *state.Outcome
+	out                *mutation.Outcome
 	err                error
 	executeHook        func()
 }
 
-func (o *outcomePort) Execute(_ context.Context, s capability.EditSelection, r capability.EditInput) (*state.Outcome, error) {
+func (o *outcomePort) Execute(_ context.Context, s capability.EditSelection, r capability.EditInput) (*mutation.Outcome, error) {
 	o.executes++
 	o.selected = s
 	o.request = r
@@ -94,7 +94,7 @@ func (o *outcomePort) Execute(_ context.Context, s capability.EditSelection, r c
 	return o.out, o.err
 }
 
-func (o *outcomePort) Observe(_ context.Context, s capability.EditSelection, r capability.EditObservation) (*state.Outcome, error) {
+func (o *outcomePort) Observe(_ context.Context, s capability.EditSelection, r capability.EditObservation) (*mutation.Outcome, error) {
 	o.observes++
 	o.selected = s
 	o.observation = r
@@ -123,7 +123,7 @@ func setup(t *testing.T) (*owner, *memoryStore, *outcomePort) {
 }
 
 func request() capability.EditInput {
-	return capability.EditInput{WorkspaceID: fixtureID("workspace"), Operation: state.Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []state.TextEdit{{OldText: "before", NewText: "after"}}}}
+	return capability.EditInput{WorkspaceID: fixtureID("workspace"), Operation: mutation.Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}}}
 }
 
 func selected(s *owner, id string) capability.EditSelection {
@@ -139,9 +139,9 @@ func begin(t *testing.T, s *owner, id string) *permit {
 	return p
 }
 
-func completed(p delivery.Pending) *state.Outcome {
+func completed(p delivery.Pending) *mutation.Outcome {
 	hash := p.BeforeSHA256
-	return &state.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &state.EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
+	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &mutation.EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
 }
 
 func offered(t *testing.T, s *owner, o *outcomePort, p *permit) *receipt {
@@ -186,7 +186,7 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 				o.out.Phase = "failed"
 				o.out.Publication = "memory_only"
 				o.out.Receipt = nil
-				o.out.Failure = &state.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+				o.out.Failure = &mutation.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			case "durable-unknown":
 				o.out = p.Binding().Unknown()
 				o.out.Publication = "durable"

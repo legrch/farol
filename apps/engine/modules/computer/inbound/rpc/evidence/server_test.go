@@ -11,7 +11,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	evidencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/evidence"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -23,15 +23,15 @@ import (
 
 type publisher struct {
 	err  error
-	seen []service.PublishCommand
+	seen []evidence.PublishCommand
 }
 
-func (p *publisher) Publish(_ context.Context, cmd service.PublishCommand) (*service.PublishResult, error) {
+func (p *publisher) Publish(_ context.Context, cmd evidence.PublishCommand) (*evidence.PublishResult, error) {
 	p.seen = append(p.seen, cmd)
 	if p.err != nil {
 		return nil, p.err
 	}
-	return &service.PublishResult{FileName: "support.json", Bytes: 7, SHA256: strings.Repeat("c", 64)}, nil
+	return &evidence.PublishResult{FileName: "support.json", Bytes: 7, SHA256: strings.Repeat("c", 64)}, nil
 }
 
 // served are the methods over p, opened as boot does.
@@ -69,7 +69,7 @@ func once() func(string) error {
 func unwritten(t *testing.T) (Publisher, []byte, func()) {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "support.json")
-	real := service.New(service.Dependencies{Log: service.Unread{}, Settings: service.Unread{}, Files: evidencerepo.File{}, Timers: clock.System{}})
+	real := evidence.New(evidence.Dependencies{Log: evidence.Unread{}, Settings: evidence.Unread{}, Files: evidencerepo.File{}, Timers: clock.System{}})
 	raw := body(func(in map[string]any) { in["target"] = target })
 	return real, raw, func() {
 		t.Helper()

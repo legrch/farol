@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -17,7 +17,7 @@ var judging = invocation.Call[wire.TaskRegistryCommand, *chatv1.RegistrySteps]{
 // Steps says what the desktop does for a command, or why it does nothing. It
 // changes nothing, so it needs no operation identity.
 func (s *Server) Steps(ctx context.Context, in *chatv1.RegistryCommand) (*chatv1.RegistrySteps, error) {
-	result, err := s.tasks.Steps(ctx, owner.StepsQuery{Command: command(in)})
+	result, err := s.tasks.Steps(ctx, registry.StepsQuery{Command: command(in)})
 	if err != nil {
 		return nil, err
 	}

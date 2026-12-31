@@ -3,19 +3,19 @@ package conversation
 import (
 	"testing"
 
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-func conversationSelection() domainselection.Selection {
-	return domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high"}
+func conversationSelection() selection.Selection {
+	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "high"}
 }
 
 func TestOwnedConversationNeverBecomesANewOne(t *testing.T) {
-	selection := conversationSelection()
-	fresh := Target{Mode: NewSaved, Selection: selection, Required: domainselection.RequiredControls{Model: true}}
+	chosen := conversationSelection()
+	fresh := Target{Mode: NewSaved, Selection: chosen, Required: selection.RequiredControls{Model: true}}
 	previous := turn.TurnBinding{OperationID: "one", TurnID: "prior", TurnGeneration: 1}
-	next := Input{Binding: turn.TurnBinding{OperationID: "two", TurnID: "next", TurnGeneration: 2}, Selection: selection, Required: fresh.Required}
+	next := Input{Binding: turn.TurnBinding{OperationID: "two", TurnID: "next", TurnGeneration: 2}, Selection: chosen, Required: fresh.Required}
 	owned := next.After("conversation", "user", "reply")
 	if !next.Follows(previous, fresh) || owned.ConversationID != "conversation" || owned.PreviousUserTurnID != "user" || owned.PreviousReplyID != "reply" {
 		t.Fatal("lost the predecessor")

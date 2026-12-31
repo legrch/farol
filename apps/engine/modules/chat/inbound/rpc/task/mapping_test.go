@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -41,8 +41,8 @@ func TestTheFactsAreTakenAsSent(t *testing.T) {
 
 func TestReadCommandsUseTheSameFacts(t *testing.T) {
 	in := admitted(t, wire.ChatTaskFacts{BuildId: "b", Settings: &wire.ChatTaskSettings{ComputerGeneration: "3", ReviewRequired: true}})
-	prepare := readsvc.PrepareCommand{ID: "prepare"}
-	submit := readsvc.SubmitCommand{ID: "submit"}
+	prepare := read.PrepareCommand{ID: "prepare"}
+	submit := read.SubmitCommand{ID: "submit"}
 	PrepareRead(in, &prepare)
 	SubmitRead(in, &submit)
 	if prepare.ID != "prepare" || submit.ID != "submit" || !reflect.DeepEqual(prepare.Facts, facts(in)) || !reflect.DeepEqual(submit.Facts, facts(in)) {

@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -61,7 +61,7 @@ func testSendAuthorizationIsScopedToFinalKnownDispatch(t *testing.T, direct bool
 		t.Fatal("authorized Send", err)
 	}
 	called := false
-	if err := retained.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil }); !errors.Is(err, domainlifecycle.Unavailable) || called {
+	if err := retained.WithCurrent(ctx, func(turn.TurnBinding) error { called = true; return nil }); !errors.Is(err, lifecycle.Unavailable) || called {
 		t.Fatal("dispatch capability survived callback", err)
 	}
 	if err := h.WithCurrent(ctx, func(value *capability.CurrentTurn) error {
@@ -97,7 +97,7 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 					return nil
 				}
 				if kind == "refuse" {
-					return domainlifecycle.Unavailable
+					return lifecycle.Unavailable
 				}
 				if err := c.WithCurrent(ctx, func(turn.TurnBinding) error { return nil }); err != nil {
 					return err
@@ -112,7 +112,7 @@ func testSendAuthorizationCannotSkipOrLoseItsCurrentCallback(t *testing.T, direc
 				case "late-nil-snapshot-context":
 					_, _ = c.AccountSnapshot(nil)
 				default:
-					_ = c.WithCurrent(ctx, func(turn.TurnBinding) error { return domainlifecycle.Unavailable })
+					_ = c.WithCurrent(ctx, func(turn.TurnBinding) error { return lifecycle.Unavailable })
 				}
 				return nil
 			})
@@ -176,7 +176,7 @@ func testSendAuthorizationAccountSnapshotIsExactDetachedAndExpires(t *testing.T,
 	if err = c.Send(ctx, 100); err != nil || len(b.sent) != 1 || b.sent[0].Verification.Account != account {
 		t.Fatal("snapshot changed exact outgoing witness", err)
 	}
-	if snapshot, err := retained.AccountSnapshot(ctx); !errors.Is(err, domainlifecycle.Unavailable) || snapshot != (approval.AccountObservation{}) {
+	if snapshot, err := retained.AccountSnapshot(ctx); !errors.Is(err, lifecycle.Unavailable) || snapshot != (approval.AccountObservation{}) {
 		t.Fatal("snapshot capability survived dispatch", err)
 	}
 }
@@ -198,7 +198,7 @@ func testSendAuthorizationSurvivesConversationFollow(t *testing.T, direct bool) 
 			a := sendAuthorizationFunc(func(ctx context.Context, current capability.SendCurrent) error {
 				calls++
 				if calls == 2 && !allowFollow {
-					return domainlifecycle.Unavailable
+					return lifecycle.Unavailable
 				}
 				return current.WithCurrent(ctx, func(binding turn.TurnBinding) error {
 					expected := input("1").Binding
@@ -260,7 +260,7 @@ func TestCreateAuthorizationLowLevelSendCannotBypass(t *testing.T) {
 	calls := 0
 	c, err := createAuthorized(s, ctx, i, sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error {
 		calls++
-		return domainlifecycle.Unavailable
+		return lifecycle.Unavailable
 	}))
 	if err != nil {
 		t.Fatal(err)

@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -18,10 +18,10 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return nil, err
 	}
 	status, code := "unknown", "CHAT_HISTORY_UNAVAILABLE"
-	var classified domainhandoff.Code
+	var classified handoff.Code
 	if errors.As(err, &classified) {
 		code = string(classified)
-		if classified == domainhandoff.Invalid || classified == domainhandoff.Refused {
+		if classified == handoff.Invalid || classified == handoff.Refused {
 			status = "refused"
 		}
 	}

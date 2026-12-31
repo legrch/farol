@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -68,7 +68,7 @@ func (w *Ways) Stored(ctx context.Context, binding task.Binding, begin bool) (pu
 	if w.Slow {
 		select {
 		case <-ctx.Done():
-			return publication.Candidate{}, &codexdomain.Failure{Code: codexdomain.AgentPreparing}
+			return publication.Candidate{}, &codex.Failure{Code: codex.AgentPreparing}
 		case <-time.After(5 * time.Second):
 			w.Outlived = true
 		}

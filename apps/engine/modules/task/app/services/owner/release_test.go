@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -57,7 +57,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					id = e.created("first")
 					e.Codex.End("first", task.Completed, "")
 					e.Codex.Lost = "turn"
-					if out, err := call.Continue(ctx, handoffsvc.ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
+					if out, err := call.Continue(ctx, handoff.ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				} else {

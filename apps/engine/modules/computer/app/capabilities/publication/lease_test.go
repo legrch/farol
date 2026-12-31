@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var leasePublication = wire.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3"}
@@ -30,7 +30,7 @@ func newLeasing(t *testing.T) *leasing {
 	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Capabilities: []authority.Capability{authority.List}, ExpiresAt: time.UnixMilli(1900000000000)}
 	h.svc.activation.Revision = 1
-	h.svc.known = &rules.Known{Publication: leasePublication, Approval: h.approval.Clone()}
+	h.svc.known = &publication.Known{Publication: leasePublication, Approval: h.approval.Clone()}
 	h.owner = func(int) (repo.ApprovalStatus, *authority.Approval) { return h.status, &h.approval }
 	return h
 }
@@ -64,10 +64,10 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newLeasing(t)
-			ctx, publication := take(h)
-			out, err := h.svc.Lease(ctx, publication)
+			ctx, record := take(h)
+			out, err := h.svc.Lease(ctx, record)
 			// Only an unknown root keeps its refusal untyped.
-			var refusal *rules.Refusal
+			var refusal *publication.Refusal
 			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
 				t.Fatal("lease taken", out, err)
 			}
@@ -164,15 +164,15 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 	inspect := func(*authority.Approval) error { t.Fatal("inspected"); return nil }
-	for name, publication := range map[string]wire.Publication{
+	for name, record := range map[string]wire.Publication{
 		"zero fence":    {Fence: "0", StoreRevision: "4"},
 		"bad fence":     {Fence: "x", StoreRevision: "4"},
 		"zero revision": {Fence: "1", StoreRevision: "0"},
 		"bad revision":  {Fence: "1", StoreRevision: "x"},
 	} {
 		h := newLeasing(t)
-		h.svc.known.Publication = publication
-		out, err := h.svc.lease(context.Background(), publication)
+		h.svc.known.Publication = record
+		out, err := h.svc.lease(context.Background(), record)
 		if err != nil || out.WithCurrent(context.Background(), inspect) != errUnavailable || h.ownerReads != 0 {
 			t.Fatal(name, "read", err, h.ownerReads)
 		}

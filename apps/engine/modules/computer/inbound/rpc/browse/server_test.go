@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -25,12 +25,12 @@ const (
 
 // folders answers a listing as told and records what it was asked.
 type folders struct {
-	asked []service.ListQuery
-	out   service.ListResult
+	asked []browse.ListQuery
+	out   browse.ListResult
 	fails error
 }
 
-func (f *folders) List(_ context.Context, q service.ListQuery) (*service.ListResult, error) {
+func (f *folders) List(_ context.Context, q browse.ListQuery) (*browse.ListResult, error) {
 	f.asked = append(f.asked, q)
 	if f.fails != nil {
 		return nil, f.fails
@@ -38,8 +38,8 @@ func (f *folders) List(_ context.Context, q service.ListQuery) (*service.ListRes
 	return &f.out, nil
 }
 
-func listed() service.ListResult {
-	return service.ListResult{WorkspaceID: "work", RelativePath: ".", Root: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Entries: []string{"note.md", "a & b/"}, Truncated: true}
+func listed() browse.ListResult {
+	return browse.ListResult{WorkspaceID: "work", RelativePath: ".", Root: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, Entries: []string{"note.md", "a & b/"}, Truncated: true}
 }
 
 // served is the desktop's method over owner, opened as boot does.

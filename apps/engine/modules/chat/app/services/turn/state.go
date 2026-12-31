@@ -3,7 +3,7 @@ package turn
 import (
 	"context"
 
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -12,7 +12,7 @@ type StateQuery struct{ Handle string }
 
 type StateResult struct {
 	Binding turn.TurnBinding
-	State   domainconversation.State
+	State   conversation.State
 }
 
 // State reads the live state of a retained turn.

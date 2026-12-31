@@ -6,7 +6,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -65,7 +65,7 @@ func (f *Failure) Error() string { return f.Code }
 
 // checker is what this contract asks of the probe service.
 type checker interface {
-	Check(context.Context, app.CheckQuery) (*app.CheckResult, error)
+	Check(context.Context, probe.CheckQuery) (*probe.CheckResult, error)
 }
 
 // Contract is the published check.
@@ -73,7 +73,7 @@ type Contract struct{ service checker }
 
 // New publishes service. A nil one stays absent, so that Check refuses it.
 func New(service checker) *Contract {
-	if service == (*app.Service)(nil) {
+	if service == (*probe.Service)(nil) {
 		return &Contract{}
 	}
 	return &Contract{service: service}
@@ -85,7 +85,7 @@ func (c *Contract) Check(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: codex.ProbeFailed}
 	}
-	query := app.CheckQuery{Path: in.ExecutablePath}
+	query := probe.CheckQuery{Path: in.ExecutablePath}
 	if in.Expected != nil {
 		query.Expected = &codex.Expected{Path: in.Expected.CanonicalPath, SHA256: in.Expected.SHA256}
 	}

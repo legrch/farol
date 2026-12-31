@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -77,8 +77,8 @@ func (f *pipeFixture) Launch(ctx context.Context, s Selection) (Process, error) 
 	if f.launchError {
 		return nil, task.ErrUnavailable
 	}
-	client, server := net.Pipe()
-	p := &pipeProcess{Conn: client, fixture: f, done: make(chan struct{})}
+	c, server := net.Pipe()
+	p := &pipeProcess{Conn: c, fixture: f, done: make(chan struct{})}
 	go func() {
 		defer close(p.done)
 		defer server.Close()
@@ -274,8 +274,8 @@ func newFixture(t *testing.T) (*Client, *pipeFixture) {
 	})
 	return c, f
 }
-func dispatch(s Selection, id string) clientport.Dispatch {
-	return clientport.Dispatch{Intent: task.Intent{OperationID: id, TaskID: "task-exact", Digest: strings.Repeat("d", 64), Action: task.Create, Binding: s.Binding, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}, Message: "source-only bounded request"}
+func dispatch(s Selection, id string) client.Dispatch {
+	return client.Dispatch{Intent: task.Intent{OperationID: id, TaskID: "task-exact", Digest: strings.Repeat("d", 64), Action: task.Create, Binding: s.Binding, Parent: task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}}, Message: "source-only bounded request"}
 }
 func completeRef() task.Reference {
 	return task.Reference{ThreadID: "thread-exact", TurnID: "turn-exact"}

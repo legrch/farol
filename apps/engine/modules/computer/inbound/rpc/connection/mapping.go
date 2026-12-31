@@ -5,8 +5,8 @@ import (
 	"time"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
@@ -18,7 +18,7 @@ func text(held string) string {
 	return strings.ToValidUTF8(held, "\uFFFD")
 }
 
-func stopSettles(out connectiondomain.Outcome) *bool {
+func stopSettles(out connection.Outcome) *bool {
 	if !out.StopSettles || out.Status != connectioncap.Unknown {
 		return nil
 	}
@@ -42,14 +42,14 @@ func millis(at time.Time) *int64 {
 	return &spelled
 }
 
-func attempt(held *connectiondomain.Attempt) *computerv1.ConnectorAttempt {
+func attempt(held *connection.Attempt) *computerv1.ConnectorAttempt {
 	if held == nil {
 		return nil
 	}
 	return &computerv1.ConnectorAttempt{RequestId: text(held.RequestID), OperationId: text(held.OperationID), Unknown: held.Unknown}
 }
 
-func evidence(held *connectiondomain.Evidence) *computerv1.ConnectorEvidence {
+func evidence(held *connection.Evidence) *computerv1.ConnectorEvidence {
 	if held == nil {
 		return nil
 	}

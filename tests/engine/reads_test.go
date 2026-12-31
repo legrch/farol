@@ -229,12 +229,12 @@ func TestAReadOverTheWireKeepsItsAnswers(t *testing.T) {
 	}
 
 	// A caller of an earlier engine is refused by the wire before any method.
-	current := *c.context
-	c.context = &wire.Context{ProfileId: current.ProfileId, BackendGeneration: "an-earlier-engine"}
+	current := *c.ctx
+	c.ctx = &wire.Context{ProfileId: current.ProfileId, BackendGeneration: "an-earlier-engine"}
 	if got := c.refused("computer.workspace.read", ask(nil), ""); got != "stale backend context" {
 		t.Errorf("an old generation: %q", got)
 	}
-	c.context = &current
+	c.ctx = &current
 	if got := c.read("status.txt"); got.Text != text {
 		t.Errorf("after the refusals: %q", got.Text)
 	}

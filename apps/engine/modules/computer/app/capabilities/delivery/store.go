@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func (s *owner) load(ctx context.Context) (delivery.Snapshot, error) {
@@ -15,7 +15,7 @@ func (s *owner) load(ctx context.Context) (delivery.Snapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return delivery.Snapshot{}, err
 	}
-	if snapshot.Revision == 0 || snapshot.Revision >= state.MaxSafeInteger || !snapshot.Current.Valid() || !snapshot.Current.Same(s.identity) || snapshot.Pending != nil && (!snapshot.Pending.Valid() || !s.owns(*snapshot.Pending)) {
+	if snapshot.Revision == 0 || snapshot.Revision >= mutation.MaxSafeInteger || !snapshot.Current.Valid() || !snapshot.Current.Same(s.identity) || snapshot.Pending != nil && (!snapshot.Pending.Valid() || !s.owns(*snapshot.Pending)) {
 		return delivery.Snapshot{}, errInvalid
 	}
 	s.note(snapshot)

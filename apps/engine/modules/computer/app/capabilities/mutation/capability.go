@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // RootID is a composing root as itself. It holds the root's pointer, so it
@@ -127,5 +127,5 @@ func sameDescriptor(a, b client.MutationDescriptor) bool {
 }
 
 type ownerRecords interface {
-	Load(context.Context, state.Identity) (*state.State, error)
+	Load(context.Context, mutation.Identity) (*mutation.State, error)
 }

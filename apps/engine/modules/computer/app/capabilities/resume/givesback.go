@@ -1,6 +1,6 @@
 package resume
 
-import connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 // GivesBack admits one start for each live connector that a change ended. It is
 // used up whatever the start comes to.

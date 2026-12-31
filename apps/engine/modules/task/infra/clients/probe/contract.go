@@ -81,7 +81,7 @@ func methods(schema any, method string) bool {
 }
 
 // base proves the ordinary App Server contract and digests it.
-func (read source) base(output string) (sha256 string, client any, err error) {
+func (read source) base(output string) (held string, client any, err error) {
 	version := versionOf(output)
 	if version == "" {
 		return "", nil, refuse(codex.VersionInvalid)

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
@@ -26,18 +26,18 @@ func TestMintedGrantOnlyAndIndependentProjection(t *testing.T) {
 		t.Fatal(projection, err)
 	}
 	accepted(t, g, "selected")
-	refused(t, nil, context.Background(), testScope, "selected", observation(), domainapproval.Invalid)
-	refused(t, &grant{}, context.Background(), testScope, "selected", observation(), domainapproval.Invalid)
+	refused(t, nil, context.Background(), testScope, "selected", observation(), approval.Invalid)
+	refused(t, &grant{}, context.Background(), testScope, "selected", observation(), approval.Invalid)
 	// Reconstruction with knowledge of every DTO field and even the owner cannot
 	// substitute for the exact privately retained mint. No unsafe/reflection used.
-	refused(t, &grant{owner: s, approval: projection}, context.Background(), testScope, "selected", observation(), domainapproval.Stale)
+	refused(t, &grant{owner: s, approval: projection}, context.Background(), testScope, "selected", observation(), approval.Stale)
 	copy := *g
-	refused(t, &copy, context.Background(), testScope, "selected", observation(), domainapproval.Stale)
+	refused(t, &copy, context.Background(), testScope, "selected", observation(), approval.Stale)
 	other, _, _ := fixture(t)
 	foreign := approve(t, other, "foreign", 0)
-	refused(t, foreign, context.Background(), testScope, "selected", observation(), domainapproval.Mismatch)
-	refused(t, &grant{owner: other, approval: projection}, context.Background(), testScope, "selected", observation(), domainapproval.Stale)
-	if err := g.WithCurrent(context.Background(), testScope, "selected", observation(), nil); err != domainapproval.Invalid {
+	refused(t, foreign, context.Background(), testScope, "selected", observation(), approval.Mismatch)
+	refused(t, &grant{owner: other, approval: projection}, context.Background(), testScope, "selected", observation(), approval.Stale)
+	if err := g.WithCurrent(context.Background(), testScope, "selected", observation(), nil); err != approval.Invalid {
 		t.Fatal(err)
 	}
 }
@@ -49,39 +49,39 @@ func TestScopeAndSelectionAreIndependentlyRequired(t *testing.T) {
 		scope := testScope
 		fields := []*string{&scope.ProfileID, &scope.BackendGeneration, &scope.OwnerID, &scope.SessionID}
 		*fields[field] += "-foreign"
-		refused(t, g, context.Background(), scope, "selected", observation(), domainapproval.Mismatch)
+		refused(t, g, context.Background(), scope, "selected", observation(), approval.Mismatch)
 	}
-	refused(t, g, context.Background(), testScope, "another", observation(), domainapproval.Mismatch)
-	refused(t, g, context.Background(), account.Scope{}, "selected", observation(), domainapproval.Invalid)
-	refused(t, g, context.Background(), testScope, "", observation(), domainapproval.Invalid)
+	refused(t, g, context.Background(), testScope, "another", observation(), approval.Mismatch)
+	refused(t, g, context.Background(), account.Scope{}, "selected", observation(), approval.Invalid)
+	refused(t, g, context.Background(), testScope, "", observation(), approval.Invalid)
 	accepted(t, g, "selected")
 }
 
 func TestInvalidAndStaleObservationsDoNotReplaceApproval(t *testing.T) {
 	cases := []struct {
 		name string
-		edit func(*domainapproval.AccountObservation)
-		code domainapproval.Code
+		edit func(*approval.AccountObservation)
+		code approval.Code
 	}{
-		{"unknown", func(o *domainapproval.AccountObservation) { o.State = "unknown" }, domainapproval.Unavailable},
-		{"unknown-empty", func(o *domainapproval.AccountObservation) { *o = domainapproval.AccountObservation{State: "unknown"} }, domainapproval.Unavailable},
-		{"state", func(o *domainapproval.AccountObservation) { o.State = "other" }, domainapproval.Invalid},
-		{"source", func(o *domainapproval.AccountObservation) { o.Source = "other" }, domainapproval.Invalid},
-		{"principal-short", func(o *domainapproval.AccountObservation) { o.PrincipalKey = "a" }, domainapproval.Invalid},
-		{"principal-uppercase", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("A", 64) }, domainapproval.Invalid},
-		{"principal-nonhex", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("g", 64) }, domainapproval.Invalid},
-		{"principal-unicode", func(o *domainapproval.AccountObservation) { o.PrincipalKey = strings.Repeat("é", 32) }, domainapproval.Invalid},
-		{"zero", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = 0 }, domainapproval.Invalid},
-		{"unsafe-observed", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
-		{"unsafe-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = maxSafeMillis + 1 }, domainapproval.Invalid},
-		{"overflow", func(o *domainapproval.AccountObservation) {
+		{"unknown", func(o *approval.AccountObservation) { o.State = "unknown" }, approval.Unavailable},
+		{"unknown-empty", func(o *approval.AccountObservation) { *o = approval.AccountObservation{State: "unknown"} }, approval.Unavailable},
+		{"state", func(o *approval.AccountObservation) { o.State = "other" }, approval.Invalid},
+		{"source", func(o *approval.AccountObservation) { o.Source = "other" }, approval.Invalid},
+		{"principal-short", func(o *approval.AccountObservation) { o.PrincipalKey = "a" }, approval.Invalid},
+		{"principal-uppercase", func(o *approval.AccountObservation) { o.PrincipalKey = strings.Repeat("A", 64) }, approval.Invalid},
+		{"principal-nonhex", func(o *approval.AccountObservation) { o.PrincipalKey = strings.Repeat("g", 64) }, approval.Invalid},
+		{"principal-unicode", func(o *approval.AccountObservation) { o.PrincipalKey = strings.Repeat("é", 32) }, approval.Invalid},
+		{"zero", func(o *approval.AccountObservation) { o.ObservedAtMillis = 0 }, approval.Invalid},
+		{"unsafe-observed", func(o *approval.AccountObservation) { o.ObservedAtMillis = maxSafeMillis + 1 }, approval.Invalid},
+		{"unsafe-expiry", func(o *approval.AccountObservation) { o.ExpiresAtMillis = maxSafeMillis + 1 }, approval.Invalid},
+		{"overflow", func(o *approval.AccountObservation) {
 			o.ObservedAtMillis, o.ExpiresAtMillis = ^uint64(0)-1, ^uint64(0)
-		}, domainapproval.Invalid},
-		{"same-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = o.ObservedAtMillis }, domainapproval.Invalid},
-		{"zero-expiry", func(o *domainapproval.AccountObservation) { o.ExpiresAtMillis = 0 }, domainapproval.Invalid},
-		{"future", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis++ }, domainapproval.Stale},
-		{"expired", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = 9000, 10000 }, domainapproval.Stale},
-		{"old", func(o *domainapproval.AccountObservation) { o.ObservedAtMillis = 4999 }, domainapproval.Stale},
+		}, approval.Invalid},
+		{"same-expiry", func(o *approval.AccountObservation) { o.ExpiresAtMillis = o.ObservedAtMillis }, approval.Invalid},
+		{"zero-expiry", func(o *approval.AccountObservation) { o.ExpiresAtMillis = 0 }, approval.Invalid},
+		{"future", func(o *approval.AccountObservation) { o.ObservedAtMillis++ }, approval.Stale},
+		{"expired", func(o *approval.AccountObservation) { o.ObservedAtMillis, o.ExpiresAtMillis = 9000, 10000 }, approval.Stale},
+		{"old", func(o *approval.AccountObservation) { o.ObservedAtMillis = 4999 }, approval.Stale},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -105,7 +105,7 @@ func TestCancellationDuringApproveSamplingDoesNotMint(t *testing.T) {
 	s, _, clock := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	clock.hook = cancel
-	if g, err := approveOn(s, ctx, "first", 0, observation()); g != nil || err != domainapproval.Cancelled {
+	if g, err := approveOn(s, ctx, "first", 0, observation()); g != nil || err != approval.Cancelled {
 		t.Fatal(g != nil, err)
 	}
 	clock.hook = nil
@@ -116,28 +116,28 @@ func TestCancellationDuringApproveSamplingDoesNotMint(t *testing.T) {
 func TestCASFailureAndHistoricalIDsPreserveCurrent(t *testing.T) {
 	s, _, _ := fixture(t)
 	g := approve(t, s, "first", 0)
-	if got, err := approveOn(s, context.Background(), "second", 0, observation()); got != nil || err != domainapproval.Mismatch {
+	if got, err := approveOn(s, context.Background(), "second", 0, observation()); got != nil || err != approval.Mismatch {
 		t.Fatal(err)
 	}
-	if _, err := revokeOn(s, context.Background(), 0); err != domainapproval.Mismatch {
+	if _, err := revokeOn(s, context.Background(), 0); err != approval.Mismatch {
 		t.Fatal(err)
 	}
 	for _, id := range []string{"", "space id", strings.Repeat("x", 121), "bad\x00"} {
-		if got, err := approveOn(s, context.Background(), id, 1, observation()); got != nil || err != domainapproval.Invalid {
+		if got, err := approveOn(s, context.Background(), id, 1, observation()); got != nil || err != approval.Invalid {
 			t.Fatal(err)
 		}
 	}
-	if got, err := approveOn(s, context.Background(), "first", 1, observation()); got != nil || err != domainapproval.Mismatch {
+	if got, err := approveOn(s, context.Background(), "first", 1, observation()); got != nil || err != approval.Mismatch {
 		t.Fatal(err)
 	}
 	accepted(t, g, "first")
 	if _, err := revokeOn(s, context.Background(), 1); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := approveOn(s, context.Background(), "first", 2, observation()); got != nil || err != domainapproval.Mismatch {
+	if got, err := approveOn(s, context.Background(), "first", 2, observation()); got != nil || err != approval.Mismatch {
 		t.Fatal(err)
 	}
-	if _, err := revokeOn(s, context.Background(), 1); err != domainapproval.Mismatch { // Stale no-op.
+	if _, err := revokeOn(s, context.Background(), 1); err != approval.Mismatch { // Stale no-op.
 		t.Fatal(err)
 	}
 	if got, err := revokeOn(s, context.Background(), 2); got != 2 || err != nil {
@@ -163,7 +163,7 @@ func TestCASRacesSerializedByOwnerGate(t *testing.T) {
 	for range contenders {
 		if err := <-results; err == nil {
 			success++
-		} else if err != domainapproval.Mismatch {
+		} else if err != approval.Mismatch {
 			t.Fatal(err)
 		}
 	}
@@ -181,7 +181,7 @@ func TestCASRacesSerializedByOwnerGate(t *testing.T) {
 	go func() { <-start; _, err := revokeOn(s, context.Background(), 1); results <- err }()
 	close(start)
 	one, two := <-results, <-results
-	if !((one == nil && two == domainapproval.Mismatch) || (one == domainapproval.Mismatch && two == nil)) {
+	if !((one == nil && two == approval.Mismatch) || (one == approval.Mismatch && two == nil)) {
 		t.Fatal(one, two)
 	}
 	revision(t, s, 2)

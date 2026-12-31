@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
 )
 
 func (f *fake) Reference() (string, error) {
@@ -45,7 +45,7 @@ func TestReferenceNamesTheSavedKeyAlone(t *testing.T) {
 func TestKeysNameTheKeyFileOfItsOwner(t *testing.T) {
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "keys")
-	file, err := files.Open(root)
+	file, err := custody.Open(root)
 	if err != nil {
 		t.Fatal(err)
 	}

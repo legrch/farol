@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -12,7 +12,7 @@ func TestAListingAnswersExactBytes(t *testing.T) {
 	full, empty, broken := listed(), listed(), listed()
 	empty.Entries, empty.Truncated = nil, false
 	broken.Root, broken.Entries = "/a\xffb", []string{"a\xffb"}
-	for want, out := range map[string]service.ListResult{
+	for want, out := range map[string]browse.ListResult{
 		`"root":{"path":"/disposable","device":"1","inode":"2"},"entries":["note.md","a \u0026 b/"],"truncated":true}`: full,
 		`"root":{"path":"/disposable","device":"1","inode":"2"},"entries":[],"truncated":false}`:                       empty,
 		// A message holds only valid text.
@@ -23,7 +23,7 @@ func TestAListingAnswersExactBytes(t *testing.T) {
 		if err != nil || got == nil || got.Status != "ok" || string(got.Data) != `{`+receipt+`,"relativePath":".",`+want {
 			t.Fatalf("%+v %v\n%s", got, err, got.Data)
 		}
-		if len(owner.asked) != 1 || owner.asked[0] != (service.ListQuery{WorkspaceID: "work", RelativePath: ".",
+		if len(owner.asked) != 1 || owner.asked[0] != (browse.ListQuery{WorkspaceID: "work", RelativePath: ".",
 			Publication: wire.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}) {
 			t.Fatal("asked", owner.asked)
 		}

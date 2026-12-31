@@ -6,40 +6,40 @@ package mapping
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 // PublicationFromWire is the domain's form of a publication.
-func PublicationFromWire(p wire.ComputerAuthorityPublication) connectorwire.Publication {
-	return connectorwire.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
+func PublicationFromWire(p wire.ComputerAuthorityPublication) computerwire.Publication {
+	return computerwire.Publication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationID: p.PublishOperationId}
 }
 
 // PublicationToWire is the wire's form of a publication.
-func PublicationToWire(p connectorwire.Publication) wire.ComputerAuthorityPublication {
+func PublicationToWire(p computerwire.Publication) wire.ComputerAuthorityPublication {
 	return wire.ComputerAuthorityPublication{Fence: p.Fence, StoreRevision: p.StoreRevision, SettingsRevision: p.SettingsRevision, Generation: p.Generation, ApprovalDigest: p.ApprovalDigest, PublishOperationId: p.PublishOperationID}
 }
 
 // BindingFromWire is the domain's form of a binding.
-func BindingFromWire(b wire.ComputerConnectorBinding) connectorwire.Binding {
-	return connectorwire.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+func BindingFromWire(b wire.ComputerConnectorBinding) computerwire.Binding {
+	return computerwire.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
 }
 
 // EndpointFromWire is the domain's form of an endpoint.
-func EndpointFromWire(e wire.ComputerConnectorEndpoint) domain.Endpoint {
-	return domain.Endpoint{Binding: BindingFromWire(e.Binding), SocketPath: e.SocketPath, Token: e.Token}
+func EndpointFromWire(e wire.ComputerConnectorEndpoint) connector.Endpoint {
+	return connector.Endpoint{Binding: BindingFromWire(e.Binding), SocketPath: e.SocketPath, Token: e.Token}
 }
 
 // ExecutionFromWire is the domain's form of an execution.
-func ExecutionFromWire(e wire.ComputerConnectorExecution) connectorwire.Execution {
-	return connectorwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation}
+func ExecutionFromWire(e wire.ComputerConnectorExecution) computerwire.Execution {
+	return computerwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation}
 }
 
 // OpenedFromWire is the domain's form of an opened connector. An optional value
 // gets storage of its own.
-func OpenedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
-	opened := domain.Opened{
+func OpenedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
+	opened := connector.Opened{
 		Endpoint:             EndpointFromWire(o.Endpoint),
 		Execution:            ExecutionFromWire(o.Execution),
 		AdmissionOperationID: o.AdmissionOperationId,

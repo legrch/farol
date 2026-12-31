@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -58,7 +58,7 @@ func TestAuthorityIsWithdrawnAroundEveryDelegatedCall(t *testing.T) {
 func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 	f := newHandoffFixture(t)
 	var given peer.Authority
-	f.build = func(_ repo.SelectedJournal, _ clientport.ProfileClient, authority peer.Authority, _ bool) (capability.HandoffTurn, error) {
+	f.build = func(_ repo.SelectedJournal, _ client.ProfileClient, authority peer.Authority, _ bool) (capability.HandoffTurn, error) {
 		given = authority
 		return handoffTurn{f: f}, nil
 	}

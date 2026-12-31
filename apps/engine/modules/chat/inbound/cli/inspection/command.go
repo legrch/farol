@@ -48,9 +48,9 @@ func (d Dependencies) confirmation() (Confirmation, error) {
 	if d.Confirmation != nil {
 		return d.Confirmation()
 	}
-	pipe, err := pipe.Claim(receiptDescriptor, "farol-terminal-receipt")
+	held, err := pipe.Claim(receiptDescriptor, "farol-terminal-receipt")
 	if err != nil {
 		return nil, err
 	}
-	return pipe, nil
+	return held, nil
 }

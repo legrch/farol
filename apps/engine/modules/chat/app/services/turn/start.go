@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -15,9 +15,9 @@ import (
 // validated the operation ID.
 type StartCommand struct {
 	OperationID, SessionID, Prompt string
-	Policy                         domainselection.TaskPolicy
-	Request                        domainselection.ModelRequest
-	Profiles                       []domainselection.BrowserProfile
+	Policy                         selection.TaskPolicy
+	Request                        selection.ModelRequest
+	Profiles                       []selection.BrowserProfile
 	Observation                    approval.AccountObservation
 }
 
@@ -25,7 +25,7 @@ type StartCommand struct {
 type StartResult struct {
 	Handle  string
 	Binding turn.TurnBinding
-	Capture domainselection.Capture
+	Capture selection.Capture
 }
 
 // Start admits the turn of an owner-confirmed account. A *turn.Refusal is known to

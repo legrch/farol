@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 // Admit lends the lock until the member finishes its call. A reader must
@@ -42,9 +42,9 @@ func (l read) Release() error {
 func (s *Capability) admit() error {
 	names, _, err := s.files.Entries()
 	if err != nil {
-		return domain.ErrUnread
+		return fence.ErrUnread
 	}
-	return domain.Admit(names, func(name string) domain.Entry {
+	return fence.Admit(names, func(name string) fence.Entry {
 		_, entry := s.files.Inspect(name)
 		return entry
 	})
@@ -54,14 +54,14 @@ func (s *Capability) acquire(ctx context.Context) (repo.FenceLock, error) {
 	lock, busy, err := s.files.Admission(ctx, false)
 	switch {
 	case err != nil:
-		return nil, domain.ErrUnread
+		return nil, fence.ErrUnread
 	case busy:
-		return nil, domain.ErrActive
+		return nil, fence.ErrActive
 	}
 	if err := s.admit(); err != nil {
 		// A refusal whose own admission stays held is no plain refusal.
 		if failed := lock.Release(); failed != nil {
-			return nil, errors.Join(domain.ErrRelease, err, failed)
+			return nil, errors.Join(fence.ErrRelease, err, failed)
 		}
 		return nil, err
 	}

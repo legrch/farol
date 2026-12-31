@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/id"
 	promotions "github.com/legrch/farol/pkg/lease"
@@ -241,7 +241,7 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 // as a run composes it.
 func composed(t *testing.T, directory string) (*Service, Dependencies) {
 	t.Helper()
-	repository, err := registryrepo.New(directory)
+	repository, err := registry.New(directory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,9 +285,9 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
 	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
 	url := "https://chatgpt.com/c/1"
-	id, turn, running := admitted.Task.ID, admitted.Task.TurnID, conversation.ActivityRunning
-	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: id, TurnID: turn, Conversation: &url}))
-	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: id, TurnID: turn, Activity: &running}))
+	taskID, turn, running := admitted.Task.ID, admitted.Task.TurnID, conversation.ActivityRunning
+	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: taskID, TurnID: turn, Conversation: &url}))
+	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: taskID, TurnID: turn, Activity: &running}))
 	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
 
 	second, _ := composed(t, directory)

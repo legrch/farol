@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -94,8 +94,8 @@ type staged interface {
 	commit(context.Context) error
 	release() error
 }
-type Repository struct{ owner *owner }
-type owner struct {
+type Repository struct{ owner *holder }
+type holder struct {
 	mu               sync.Mutex
 	policyGuard      sync.Mutex
 	roots            Roots
@@ -119,10 +119,10 @@ func New(ctx context.Context, roots Roots) (*Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Repository{owner: &owner{roots: roots, disk: d}}, nil
+	return &Repository{owner: &holder{roots: roots, disk: d}}, nil
 }
 
-func (s *owner) check(ctx context.Context) error {
+func (s *holder) check(ctx context.Context) error {
 	if ctx == nil {
 		return fail(Invalid, false)
 	}
@@ -137,7 +137,7 @@ func (s *owner) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *owner) uncertain() error {
+func (s *holder) uncertain() error {
 	if !s.poisoned {
 		s.poisoned = true
 		s.fenceErr = s.disk.poison()
@@ -171,7 +171,7 @@ func (r *Repository) Close() error {
 
 // Guard is dedicated policy serialization; it is distinct from the repository
 // IO mutex and from the actual retiring lifecycle owner's gate.
-func (r *Repository) Guard() domainowner.Gate {
+func (r *Repository) Guard() owner.Gate {
 	if r == nil || r.owner == nil {
 		return nil
 	}

@@ -8,7 +8,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -18,15 +18,15 @@ import (
 
 // Tasks are the operations of one connector slot.
 type Tasks interface {
-	Catalogue(context.Context, handoffsvc.CatalogueQuery) (*handoffsvc.CatalogueResult, error)
-	List(context.Context, handoffsvc.ListQuery) (*handoffsvc.ListResult, error)
-	Status(context.Context, handoffsvc.StatusQuery) (*handoffsvc.StatusResult, error)
-	Result(context.Context, handoffsvc.ResultQuery) (*handoffsvc.ResultResult, error)
-	Operation(context.Context, handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error)
-	Create(context.Context, handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error)
-	Message(context.Context, handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error)
-	Continue(context.Context, handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error)
-	Stop(context.Context, handoffsvc.StopCommand) (*handoffsvc.StopResult, error)
+	Catalogue(context.Context, handoff.CatalogueQuery) (*handoff.CatalogueResult, error)
+	List(context.Context, handoff.ListQuery) (*handoff.ListResult, error)
+	Status(context.Context, handoff.StatusQuery) (*handoff.StatusResult, error)
+	Result(context.Context, handoff.ResultQuery) (*handoff.ResultResult, error)
+	Operation(context.Context, handoff.OperationQuery) (*handoff.OperationResult, error)
+	Create(context.Context, handoff.CreateCommand) (*handoff.CreateResult, error)
+	Message(context.Context, handoff.MessageCommand) (*handoff.MessageResult, error)
+	Continue(context.Context, handoff.ContinueCommand) (*handoff.ContinueResult, error)
+	Stop(context.Context, handoff.StopCommand) (*handoff.StopResult, error)
 }
 
 // Server holds the operations of one connector slot.

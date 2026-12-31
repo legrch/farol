@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -88,7 +88,7 @@ func TestReadIntentStagedTurnKeepsRetirementUnsettled(t *testing.T) {
 	}
 	journal := &retirementJournal{}
 	s.deps.Journal = journal
-	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, domainlifecycle.Unsettled) || journal.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, lifecycle.Unsettled) || journal.retireCalls != 0 {
 		t.Fatal("retired over a staged turn", err)
 	}
 }
@@ -97,7 +97,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	ctx := context.Background()
 	h := admit(t, s, "1")
-	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, domainlifecycle.Invalid) || h.staged != nil {
+	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, lifecycle.Invalid) || h.staged != nil {
 		t.Fatal("unguarded stage", err)
 	}
 	created, err := createOn(s, ctx, input("2"))
@@ -112,7 +112,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := staged.Confirm(ctx, nil); !errors.Is(err, domainlifecycle.Invalid) || h.staged == nil {
+	if err := staged.Confirm(ctx, nil); !errors.Is(err, lifecycle.Invalid) || h.staged == nil {
 		t.Fatal("unanswerable confirmation", err)
 	}
 	forged := *staged
@@ -120,7 +120,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 		t.Fatal("a copy was confirmed", err)
 	}
 	var absent *liveConversation
-	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, domainlifecycle.Invalid) || j.count() != writes {
+	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, lifecycle.Invalid) || j.count() != writes {
 		t.Fatal(err)
 	}
 }

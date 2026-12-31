@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -17,7 +17,7 @@ import (
 // performed the effect. A missing terminal save alone could leave a known result.
 type lostMutationReceipt struct{ *chatMutationNative }
 
-func (n lostMutationReceipt) Mutate(ctx context.Context, in computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
+func (n lostMutationReceipt) Mutate(ctx context.Context, in client.MutationRequest) (*client.MutationReceipt, error) {
 	if _, err := n.chatMutationNative.Mutate(ctx, in); err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ type sharedMutationResult struct {
 
 // claimed reports the refusal of an operation ID that is already claimed.
 func (r sharedMutationResult) claimed() bool {
-	var failure *workspacedomain.Failure
+	var failure *workspace.Failure
 	return r.phase == "" && errors.As(r.err, &failure) && failure.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" && failure.Source == "authority-store" && failure.Retry == "never"
 }
 

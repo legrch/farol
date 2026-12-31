@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -59,7 +59,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 		return nil, false, err
 	}
 	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(named) {
-		return nil, false, domain.ErrLock
+		return nil, false, fence.ErrLock
 	}
 	how := unix.LOCK_SH
 	if exclusive {
@@ -80,7 +80,7 @@ func (r *Repo) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, b
 			return nil, false, err
 		}
 		if !regular(fd) {
-			return nil, false, errors.Join(domain.ErrLock, unix.Close(fd))
+			return nil, false, errors.Join(fence.ErrLock, unix.Close(fd))
 		}
 		// The lease closes over the bare descriptor: nothing that the collector
 		// finalizes may own the lock.
@@ -103,7 +103,7 @@ func (r *Repo) take(how int) (locked int, err error) {
 }
 
 func takeAt(dir, how int) (int, error) {
-	fd, err := unix.Openat(dir, domain.Admission, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
+	fd, err := unix.Openat(dir, fence.Admission, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
 	if err != nil {
 		return -1, err
 	}
@@ -134,7 +134,7 @@ func (r *Repo) Mutation(ctx context.Context, limit time.Duration) (repo.FenceLoc
 			return nil, err
 		}
 		if !time.Now().Before(deadline) {
-			return nil, domain.ErrHeld
+			return nil, fence.ErrHeld
 		}
 		if err := wait(ctx, between); err != nil {
 			return nil, err
@@ -172,7 +172,7 @@ func (r *Repo) Reclaim() error {
 	case err != nil:
 		return err
 	}
-	return domain.Doubtful(r.syncRoot())
+	return fence.Doubtful(r.syncRoot())
 }
 
 // safe makes the launch root and refuses one that others can reach or that is
@@ -186,10 +186,10 @@ func (r *Repo) safe() error {
 		return err
 	}
 	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(info) {
-		return domain.ErrUnsafe
+		return fence.ErrUnsafe
 	}
 	if canonical, err := filepath.EvalSymlinks(r.root); err != nil || canonical != r.root {
-		return domain.ErrUnsafe
+		return fence.ErrUnsafe
 	}
 	return nil
 }

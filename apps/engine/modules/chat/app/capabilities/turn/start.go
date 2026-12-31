@@ -6,9 +6,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -30,7 +30,7 @@ func (c *Capability) Start(ctx context.Context, asked capability.TurnStart) (*ca
 	if capture == nil {
 		return nil, unanswered()
 	}
-	account, err := c.approve(ctx, asked, *capture)
+	principal, err := c.approve(ctx, asked, *capture)
 	if err != nil {
 		return nil, err
 	}
@@ -39,7 +39,7 @@ func (c *Capability) Start(ctx context.Context, asked capability.TurnStart) (*ca
 	}
 	resolution := capture.Resolution
 	resolution.Resolved = capture.Selection
-	handle, binding, err := c.admit(ctx, capability.NewTurn{OperationID: asked.OperationID, SessionID: asked.SessionID, Prompt: asked.Prompt, Required: capture.Required, Selection: capture.Selection, Resolution: resolution}, account)
+	handle, binding, err := c.admit(ctx, capability.NewTurn{OperationID: asked.OperationID, SessionID: asked.SessionID, Prompt: asked.Prompt, Required: capture.Required, Selection: capture.Selection, Resolution: resolution}, principal)
 	if err != nil {
 		return nil, err
 	}
@@ -61,8 +61,8 @@ var (
 // approve mints the approval of the observed account and captures the model under
 // it. A failure to open the owner or to mint an ID, and one of the approval that
 // has no code of its own, stay unclassified.
-func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, capture domainselection.Capture) (*approved, error) {
-	scope := domainaccount.Scope{ProfileID: c.parts.ProfileID, BackendGeneration: c.parts.BackendGeneration, OwnerID: c.parts.OwnerID, SessionID: asked.SessionID}
+func (c *Capability) approve(ctx context.Context, asked capability.TurnStart, capture selection.Capture) (*approved, error) {
+	scope := account.Scope{ProfileID: c.parts.ProfileID, BackendGeneration: c.parts.BackendGeneration, OwnerID: c.parts.OwnerID, SessionID: asked.SessionID}
 	owner, err := c.parts.Owners.Open(scope, c.parts.Clock)
 	if err != nil {
 		return nil, err

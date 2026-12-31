@@ -8,12 +8,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T) {
-	s, j, b, _ := owner(t)
+	s, j, b, _ := holder(t)
 	h := admit(t, s, "1")
 	applyOK(t, s, h, enqueue())
 	b.prepareHook = func(r client.PrepareRequest) {
@@ -52,7 +52,7 @@ func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T
 func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 	for _, operation := range []string{"prepare", "send"} {
 		t.Run(operation, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			h := admit(t, s, "1")
 			if operation == "send" {
 				prepared(t, s, h)
@@ -67,7 +67,7 @@ func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 			} else {
 				_, err = prepareOn(s, context.Background(), 1000)
 			}
-			if !errors.Is(err, domainlifecycle.Unsettled) {
+			if !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			p2, s2 := b.counts()
@@ -82,11 +82,11 @@ func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	t.Run("original handle replaced", commitCannotPublishAfterTheOriginalHandleIsReplaced)
 
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	j.hook = func(repo.JournalWrite) { cancel() }
-	if _, err := applyOn(s, ctx, h, enqueue()); !errors.Is(err, domainlifecycle.Cancelled) {
+	if _, err := applyOn(s, ctx, h, enqueue()); !errors.Is(err, lifecycle.Cancelled) {
 		t.Fatal(err)
 	}
 	expectUnavailable(t, h)
@@ -95,11 +95,11 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 		revision, fence uint64
 	}{{"fence exhausted", 1, math.MaxUint64}, {"revision exhausted", math.MaxUint64, 0}} {
 		t.Run(c.name, func(t *testing.T) {
-			s, j, _, _ := owner(t)
+			s, j, _, _ := holder(t)
 			h := admit(t, s, "1")
 			s.revision, s.fence = c.revision, c.fence
 			j.hook = func(repo.JournalWrite) { t.Fatal("journal write after counter exhaustion") }
-			if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, domainlifecycle.Unsettled) {
+			if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal("counter wrapped", err)
 			}
 			if !s.unknown || s.pending != nil {
@@ -112,7 +112,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testing.T) {
 	for _, operation := range []string{"prepare", "send", "finish", "cancel"} {
 		t.Run(operation, func(t *testing.T) {
-			s, j, b, r := owner(t)
+			s, j, b, r := holder(t)
 			h := admit(t, s, "1")
 			var binding turn.Binding
 			switch operation {
@@ -139,12 +139,12 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 			case "cancel":
 				_, err = cancelOn(s, context.Background(), h, "cancel")
 			}
-			if !errors.Is(err, domainlifecycle.Unsettled) {
+			if !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			expectUnavailable(t, h)
 			writes := j.count()
-			if _, err := cancelOn(s, context.Background(), h, "second-cancel"); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes {
+			if _, err := cancelOn(s, context.Background(), h, "second-cancel"); !errors.Is(err, lifecycle.Unsettled) || j.count() != writes {
 				t.Fatal("unknown settlement retried", err)
 			}
 		})
@@ -152,11 +152,11 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 }
 
 func commitCannotPublishAfterTheOriginalHandleIsReplaced(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	copy := *h
 	j.hook = func(repo.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }
-	if _, err := h.transition(context.Background(), enqueue()); err != domainlifecycle.Unsettled {
+	if _, err := h.transition(context.Background(), enqueue()); err != lifecycle.Unsettled {
 		t.Fatal("the late receipt published over another handle", err)
 	}
 	if s.handles[h.fixed.OperationID] != &copy || !s.unknown || s.revision != 1 || j.count() != 2 {

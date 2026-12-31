@@ -8,28 +8,28 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Lease checks whether the receipt can be pinned, even after withdrawal.
 // Only the lease retains the approval and checks it at every use.
-func (s *Capability) Lease(ctx context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
-	leased, err := s.lease(ctx, publication)
+func (s *Capability) Lease(ctx context.Context, record wire.Publication) (capability.CurrentOwnerApproval, error) {
+	leased, err := s.lease(ctx, record)
 	if err != nil {
 		return nil, err
 	}
 	return leased, nil
 }
 
-func (s *Capability) lease(ctx context.Context, publication wire.Publication) (*lease, error) {
+func (s *Capability) lease(ctx context.Context, record wire.Publication) (*lease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.disclosed(false, s.unavailable())
 	}
 	p, unknown := s.snapshot()
-	if unknown || p == nil || p.Publication != publication {
+	if unknown || p == nil || p.Publication != record {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	return &lease{root: s, publication: publication, approval: p.Approval}, nil
+	return &lease{root: s, publication: record, approval: p.Approval}, nil
 }
 
 // lease is the fixed Settings lease over one current publication. One Settings
@@ -69,7 +69,7 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	}
 	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
-		return s.WithCurrent(ctx, func(held rules.Current) error {
+		return s.WithCurrent(ctx, func(held publication.Current) error {
 			identity := s.identity()
 			if !held.Matches(l.publication) ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||

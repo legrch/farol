@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -27,13 +27,13 @@ func (s *Capability) createConversation(ctx context.Context, input conversation.
 
 func (s *Capability) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *liveConversation, authorization capability.SendAuthorization) (*liveConversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	if s.deps.ResultBytesLimit < OutputBytesLimit {
-		return nil, domainlifecycle.Unavailable
+		return nil, lifecycle.Unavailable
 	}
 	if s.deps.Browser == nil {
-		return nil, domainlifecycle.Unavailable
+		return nil, lifecycle.Unavailable
 	}
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
 	if err != nil {
@@ -82,8 +82,8 @@ func (s *Capability) createConversationFrom(ctx context.Context, input conversat
 // here, so another write that held the owner is not reported as Busy: that
 // would promise a queueing that nobody is doing.
 func (s *Capability) keepUnqueued(h *handle, err error) error {
-	if errors.Is(err, domainlifecycle.Busy) {
-		err = domainlifecycle.Unavailable
+	if errors.Is(err, lifecycle.Busy) {
+		err = lifecycle.Unavailable
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()

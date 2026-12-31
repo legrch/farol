@@ -3,7 +3,7 @@ package start
 import (
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // A launch that started nothing leaves its place to no later automatic start.

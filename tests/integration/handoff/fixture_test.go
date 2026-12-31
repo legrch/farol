@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -211,29 +211,29 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := handle.(*codex.Client)
-	t.Cleanup(func() { stop(t, client) })
-	return client, native
+	c := handle.(*codex.Client)
+	t.Cleanup(func() { stop(t, c) })
+	return c, native
 }
 
-func stop(t *testing.T, client *codex.Client) {
+func stop(t *testing.T, c *codex.Client) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := client.Close(ctx); err != nil {
+	if err := c.Close(ctx); err != nil {
 		t.Error("the proxy's exit was not proved: ", err)
 	}
 }
 
 // dispatch is one effect on the task. expected names the turn it follows.
-func (f *fixture) dispatch(action task.Action, operation, message string, expected task.Reference) clientport.Dispatch {
+func (f *fixture) dispatch(action task.Action, operation, message string, expected task.Reference) client.Dispatch {
 	intent := task.Intent{OperationID: operation, TaskID: "task-1", Digest: strings.Repeat("d", 64), Action: action,
 		Binding: f.selection.Binding, Expected: expected}
 	if action != task.Create {
 		intent.Parent = task.Parent{ThreadID: "initiator", TurnID: "initiator-turn"}
 		intent.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: intent.TaskID, TaskEpoch: 2, ParticipantID: "participant", TurnID: "turn-2"}
 	}
-	return clientport.Dispatch{Intent: intent, Message: message}
+	return client.Dispatch{Intent: intent, Message: message}
 }
 
 func keep(task.Reference) error { return nil }

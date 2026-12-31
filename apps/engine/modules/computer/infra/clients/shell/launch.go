@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -31,7 +31,7 @@ type Launch struct {
 // attest its dependency closure. This channel binds a launch; it is not an issuer.
 type launchPayload struct {
 	Schema, BuildID, HostLifetimeID, ChildLaunchID string
-	Support                                        nativeprocess.RootScopedPlatformSupport
+	Support                                        process.RootScopedPlatformSupport
 }
 
 // DecodeLaunch turns the payload of one launch into shell Config. It performs no

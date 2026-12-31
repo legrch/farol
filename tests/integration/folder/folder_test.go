@@ -23,18 +23,18 @@ import (
 	"time"
 
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 const home = "/farol-folders/home"
@@ -112,16 +112,16 @@ type arguments struct {
 }
 
 type picked struct {
-	State       rules.PickAnswer
+	State       folder.PickAnswer
 	Root, Label string
 	Identity    authority.RootIdentity
 }
 
-func (p *picked) value() *rules.Picked {
+func (p *picked) value() *folder.Picked {
 	if p == nil {
 		return nil
 	}
-	return &rules.Picked{Answer: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
+	return &folder.Picked{Answer: p.State, Root: p.Root, Label: p.Label, Identity: p.Identity}
 }
 
 var errSynthetic = errors.New("SYNTHETIC_FAILURE")
@@ -130,11 +130,11 @@ var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 type desktop struct {
 	t              *testing.T
 	root           string
-	owner          *owner.Capability
-	service        *service.Service
+	owner          *settingscap.Capability
+	service        *foldersvc.Service
 	approved       *foldercap.Capability
 	disk           map[string]*measured
-	facts          rules.Facts
+	facts          folder.Facts
 	running        bool
 	step           row
 	later          time.Duration
@@ -180,7 +180,7 @@ func (d *desktop) meanwhile() {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*store.File
+	*settingsrepo.File
 	d *desktop
 }
 
@@ -274,7 +274,7 @@ func (d *desktop) write() {
 	object, _ := general.(*document.Object)
 	result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(object)})
 	must(d.t, err)
-	if result.Status != owner.Done {
+	if result.Status != settingscap.Done {
 		d.t.Fatal("the other write was not made", result.Code)
 	}
 }
@@ -295,9 +295,9 @@ func (d *desktop) answer(event, name string, into any) error {
 	must(d.t, json.Unmarshal(raw, &failed))
 	switch {
 	case failed.Refused != "":
-		return &rules.Failure{Code: failed.Refused}
+		return &folder.Failure{Code: failed.Refused}
 	case failed.Unknown != "":
-		return &rules.Failure{Code: failed.Unknown, Unknown: true}
+		return &folder.Failure{Code: failed.Unknown, Unknown: true}
 	}
 	must(d.t, json.Unmarshal(raw, into))
 	return nil
@@ -346,7 +346,7 @@ func (d *desktop) Search(_ context.Context, scope capability.FolderScope) (*capa
 	for _, match := range found.Matches {
 		line, err := strconv.ParseUint(match.Line, 10, 64)
 		must(d.t, err)
-		out.Matches = append(out.Matches, rules.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
+		out.Matches = append(out.Matches, folder.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
 	}
 	return out, nil
 }
@@ -386,7 +386,7 @@ type offered struct {
 	}
 }
 
-func (d *desktop) offer(event, name string, held rules.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) offer(event, name string, held folder.Pending) (*capability.FolderOffer, error) {
 	var found offered
 	if err := d.answer(event, name, &found); err != nil {
 		return nil, err
@@ -404,7 +404,7 @@ func (d *desktop) offer(event, name string, held rules.Pending) (*capability.Fol
 	if r := found.Result.Receipt; r != nil {
 		size, err := strconv.ParseUint(r.Bytes, 10, 64)
 		must(d.t, err)
-		out.Written = &rules.Written{RelativePath: r.RelativePath, Operation: r.Operation, Bytes: size,
+		out.Written = &folder.Written{RelativePath: r.RelativePath, Operation: r.Operation, Bytes: size,
 			Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
 	}
 	return out, nil
@@ -412,10 +412,10 @@ func (d *desktop) offer(event, name string, held rules.Pending) (*capability.Fol
 
 func (d *desktop) Apply(_ context.Context, e capability.FolderEdit) (*capability.FolderOffer, error) {
 	event := fmt.Sprintf("edit:%s|%d|%s|%s|%s|%s|%s", e.OperationID, e.Generation, e.WorkspaceID, e.RelativePath, e.BeforeSHA256, e.OldText, e.NewText)
-	return d.offer(event, "edit", rules.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
+	return d.offer(event, "edit", folder.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
 }
 
-func (d *desktop) Observe(_ context.Context, held rules.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) Observe(_ context.Context, held folder.Pending) (*capability.FolderOffer, error) {
 	return d.offer("observe:"+held.OperationID, "observe", held)
 }
 
@@ -446,10 +446,10 @@ func open(t *testing.T, text string) *desktop {
 		"/farol-folders/b": folderAt("20", "/farol-folders/b"),
 		"/farol-folders/c": folderAt("30", "/farol-folders/c"),
 	}}
-	file, err := store.Open(root)
+	file, err := settingsrepo.Open(root)
 	must(t, err)
 	made := 100
-	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string {
+	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string {
 		made++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
 	}})
@@ -466,12 +466,12 @@ func open(t *testing.T, text string) *desktop {
 		return id
 	}
 	d.approved = foldercap.New(foldercap.Dependencies{
-		Records: kept, Roots: d, Browser: d, Connector: d, Authority: free{}, Facts: func() rules.Facts { return d.facts },
+		Records: kept, Roots: d, Browser: d, Connector: d, Authority: free{}, Facts: func() folder.Facts { return d.facts },
 		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
-	d.service = service.New(service.Dependencies{
+	d.service = foldersvc.New(foldersvc.Dependencies{
 		Records: kept, Browser: d, Edits: d, Folders: d.approved,
-		Journal:     measure.Journal{Root: filepath.Join(root, "mutations")},
+		Journal:     folderrepo.Journal{Root: filepath.Join(root, "mutations")},
 		WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
 	return d
@@ -495,7 +495,7 @@ func (a answered) word() string {
 	return a.outcome.Code
 }
 
-func mutated(outcome connector.Outcome, m *rules.Mutation) answered {
+func mutated(outcome connector.Outcome, m *folder.Mutation) answered {
 	if m == nil {
 		return answered{outcome: outcome}
 	}
@@ -506,7 +506,7 @@ func mutated(outcome connector.Outcome, m *rules.Mutation) answered {
 	})}
 }
 
-func previewed(outcome connector.Outcome, p *rules.Preview) answered {
+func previewed(outcome connector.Outcome, p *folder.Preview) answered {
 	if p == nil {
 		return answered{outcome: outcome}
 	}
@@ -566,7 +566,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		}
 		return answered{result.Outcome(), evidence("workspace-inspection", fields)}
 	case "list":
-		result, err := s.List(ctx, service.ListQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath})
+		result, err := s.List(ctx, foldersvc.ListQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath})
 		must(d.t, err)
 		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
@@ -574,7 +574,7 @@ func (d *desktop) run(ctx context.Context) answered {
 		return answered{result.Outcome, evidence("workspace-list", map[string]any{"workspaceId": a.WorkspaceID,
 			"relativePath": a.RelativePath, "entries": result.Entries, "truncated": result.Truncated})}
 	case "search":
-		result, err := s.Search(ctx, service.SearchQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath, Pattern: a.Pattern})
+		result, err := s.Search(ctx, foldersvc.SearchQuery{WorkspaceID: a.WorkspaceID, RelativePath: a.RelativePath, Pattern: a.Pattern})
 		must(d.t, err)
 		if result.Status != connector.RecordDone {
 			return answered{outcome: result.Outcome}
@@ -587,15 +587,15 @@ func (d *desktop) run(ctx context.Context) answered {
 			"relativePath": a.RelativePath, "pattern": a.Pattern, "matches": matches,
 			"resultLimited": result.ResultLimited, "scanLimited": result.ScanLimited})}
 	case "prepare":
-		admitted, err := s.Prepare(ctx, service.PrepareCommand{Facts: d.facts, WorkspaceID: a.WorkspaceID})
+		admitted, err := s.Prepare(ctx, foldersvc.PrepareCommand{Facts: d.facts, WorkspaceID: a.WorkspaceID})
 		must(d.t, err)
 		if admitted.Status != connector.RecordDone || admitted.Preview != nil {
 			return previewed(admitted.Outcome, admitted.Preview)
 		}
 		d.note("picker")
-		command := service.PreviewCommand{WorkspaceID: a.WorkspaceID, Answer: rules.PickCancelled}
+		command := foldersvc.PreviewCommand{WorkspaceID: a.WorkspaceID, Answer: folder.PickCancelled}
 		if a.File != nil {
-			command.Answer, command.Path = rules.PickChosen, *a.File
+			command.Answer, command.Path = folder.PickChosen, *a.File
 		}
 		if d.during != nil && !d.during.Write {
 			d.meanwhile()
@@ -604,19 +604,19 @@ func (d *desktop) run(ctx context.Context) answered {
 		must(d.t, err)
 		return previewed(result.Outcome, result.Preview)
 	case "apply":
-		result, err := s.Apply(ctx, service.ApplyCommand{Facts: d.facts, OperationID: a.OperationID, OldText: a.OldText, NewText: a.NewText})
+		result, err := s.Apply(ctx, foldersvc.ApplyCommand{Facts: d.facts, OperationID: a.OperationID, OldText: a.OldText, NewText: a.NewText})
 		must(d.t, err)
 		return mutated(result.Outcome, result.Mutation)
 	case "cancel":
-		result, err := s.Cancel(ctx, service.CancelCommand{OperationID: a.OperationID})
+		result, err := s.Cancel(ctx, foldersvc.CancelCommand{OperationID: a.OperationID})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "observe":
-		result, err := s.Observe(ctx, service.ObserveQuery{Facts: d.facts, OperationID: a.OperationID})
+		result, err := s.Observe(ctx, foldersvc.ObserveQuery{Facts: d.facts, OperationID: a.OperationID})
 		must(d.t, err)
 		return mutated(result.Outcome, result.Mutation)
 	case "ack":
-		result, err := s.Acknowledge(ctx, service.AcknowledgeCommand{Facts: d.facts, OperationID: a.OperationID})
+		result, err := s.Acknowledge(ctx, foldersvc.AcknowledgeCommand{Facts: d.facts, OperationID: a.OperationID})
 		must(d.t, err)
 		return answered{outcome: result.Outcome}
 	case "launch":
@@ -709,17 +709,17 @@ var remeasured = map[string]bool{
 func expected(t *testing.T, name string, steps []row, step row) (string, []string, map[string]any) {
 	word, events, shown := step.R, step.E, step.Ev
 	if answer, differs := pathBound[name+"/"+step.Op]; differs {
-		if word != rules.CodeRootChanged {
+		if word != folder.CodeRootChanged {
 			t.Fatal("the desktop no longer refuses here", name, word)
 		}
 		word, shown = "ok", nil
 		must(t, json.Unmarshal([]byte(answer), &shown))
 	}
 	if unapproved[name+"/"+step.Op] {
-		if word != rules.CodeReadFailed {
+		if word != folder.CodeReadFailed {
 			t.Fatal("the desktop no longer reads here", name, word)
 		}
-		word = rules.CodeUnavailable
+		word = folder.CodeUnavailable
 	}
 	switch {
 	case remeasured[name] && step.Op == "check":
@@ -731,7 +731,7 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 			if word != "ok" {
 				t.Fatal("the desktop no longer accepts the replacement", word)
 			}
-			word = rules.CodeRootChanged
+			word = folder.CodeRootChanged
 		}
 	case name == unrecorded, name == unkept:
 		events = slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e == "check" })
@@ -740,7 +740,7 @@ func expected(t *testing.T, name string, steps []row, step row) (string, []strin
 		events = []string{"measure:/farol-folders/a", "inspect:1:00000000-0000-4000-8000-000000000001", "measure:/farol-folders/a", "running", "verify"}
 	// The desktop's writer refused these values inside its own method, before it
 	// wrote; Go refuses them before the writer is asked.
-	case step.Op == "add" && step.R == rules.CodeInput:
+	case step.Op == "add" && step.R == folder.CodeInput:
 		events = slices.DeleteFunc(slices.Clone(events), func(e string) bool { return e == "add" })
 	// The desktop's bridge refused an acknowledgement it had no receipt for;
 	// Go does not send one.
@@ -796,7 +796,7 @@ func TestFolderRows(t *testing.T) {
 				if worked(step) {
 					continue
 				}
-				d.step, d.events, d.facts, d.running = step, []string{}, rules.Facts{}, false
+				d.step, d.events, d.facts, d.running = step, []string{}, folder.Facts{}, false
 				d.step.IDs = slices.Clone(step.IDs)
 				d.save, d.readback, d.unreadable, d.during = false, false, false, step.During
 				d.apply(step.F)

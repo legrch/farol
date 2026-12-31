@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // DeliveryDependencies are selected by trusted composition. Gate serializes
@@ -154,7 +154,7 @@ func proven(ctx context.Context, err error) error {
 	return err
 }
 
-func saved(held rules.Pending) delivery.Pending {
+func saved(held folder.Pending) delivery.Pending {
 	return delivery.Pending{Backend: held.Backend, OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID,
 		RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration, BeforeSHA256: held.BeforeSHA256,
 		SubmittedAt: held.SubmittedAt}
@@ -164,9 +164,9 @@ var retentions = map[retention]string{durable: "durable", memoryOnly: "memory_on
 
 // shown is one offer: the outcome found of the pending edit under its receipt,
 // or the pending edit alone while it has none.
-func shown(held delivery.Pending, id string, result *state.Outcome, kept retention) *capability.FolderOffer {
+func shown(held delivery.Pending, id string, result *mutation.Outcome, kept retention) *capability.FolderOffer {
 	out := &capability.FolderOffer{
-		Receipt: capability.FolderReceipt{ID: id, Pending: rules.Pending{Backend: held.Backend,
+		Receipt: capability.FolderReceipt{ID: id, Pending: folder.Pending{Backend: held.Backend,
 			OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID, RelativePath: held.RelativePath,
 			BeforeSHA256: held.BeforeSHA256, SubmittedAt: held.SubmittedAt, ComputerGeneration: held.ComputerGeneration}},
 		OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Retention: retentions[kept],
@@ -179,7 +179,7 @@ func shown(held delivery.Pending, id string, result *state.Outcome, kept retenti
 		out.Failure = result.Failure.Code
 	}
 	if written := result.Receipt; written != nil {
-		out.Written = &rules.Written{RelativePath: written.RelativePath, Operation: written.Operation, Bytes: written.Bytes,
+		out.Written = &folder.Written{RelativePath: written.RelativePath, Operation: written.Operation, Bytes: written.Bytes,
 			Replacements: written.Replacements, BeforeSHA256: written.BeforeSHA256, AfterSHA256: written.AfterSHA256}
 	}
 	return out

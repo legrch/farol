@@ -3,7 +3,7 @@ package task
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -16,7 +16,7 @@ var reading = invocation.Call[wire.ChatTaskCurrent, *chatv1.TaskVerdict]{
 
 // Current is a read: it gives nothing up.
 func (s *Server) Current(ctx context.Context, in *chatv1.TaskCurrent) (*chatv1.TaskVerdict, error) {
-	answer, err := s.tasks.Current(ctx, service.CurrentQuery{
+	answer, err := s.tasks.Current(ctx, task.CurrentQuery{
 		Kind: operation.Kind(in.GetKind()), Workspace: in.GetWorkspaceId(),
 		ID: in.GetOperationId(), Shown: in.GetShownId(), Facts: facts(in.GetFacts()),
 	})

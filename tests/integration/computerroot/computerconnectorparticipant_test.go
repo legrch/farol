@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -26,9 +26,9 @@ import (
 // proves durable participant growth only, not a host, socket or MCP client.
 type participantConnectorFixture struct {
 	root     string
-	binding  accessrepo.Binding
+	binding  access.Binding
 	clock    *computerClockFixture
-	store    *accessrepo.Store
+	store    *access.Store
 	approval authority.Approval
 	receipt  wire.ComputerAuthorityPublication
 	// renewable publishes the record with consent to renew it.
@@ -41,12 +41,12 @@ func newParticipantConnectorFixture(t *testing.T) *participantConnectorFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &participantConnectorFixture{root: filepath.Join(base, "computer"), binding: accessrepo.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"},
+	f := &participantConnectorFixture{root: filepath.Join(base, "computer"), binding: access.Binding{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"},
 		clock: &computerClockFixture{now: time.UnixMilli(1900000000000)}}
 	if err = os.Mkdir(f.root, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if f.store, err = accessrepo.Create(f.root, f.binding, f.clock); err != nil {
+	if f.store, err = access.Create(f.root, f.binding, f.clock); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.store.Close() })
@@ -72,7 +72,7 @@ func (f *participantConnectorFixture) approve(t *testing.T, a authority.Approval
 
 // unrenewableStore refuses every renewal of the owner approval before it
 // writes.
-type unrenewableStore struct{ accessrepo.Held }
+type unrenewableStore struct{ access.Held }
 
 func (unrenewableStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
@@ -84,7 +84,7 @@ func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*
 	root := withClaims(&ComputerIngress{store: f.store, native: &workspacefixture.Settings{}, clock: f.clock, ownerID: "owner", computerID: "computer",
 		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}})
 	f.receipt = root.publish(f.receipt, f.approval, f.renewable)
-	journal, err := accessrepo.NewConnectorJournal(f.store)
+	journal, err := access.NewConnectorJournal(f.store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func TestComputerConnectorNewGenerationRevokedOrStoppedGetsNewParticipant(t *tes
 					p.PublishOperationId = in.Publication.PublishOperationId
 				})
 			case "revoked":
-				journal, err := accessrepo.NewConnectorJournal(f.store)
+				journal, err := access.NewConnectorJournal(f.store)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -250,7 +250,7 @@ func TestComputerConnectorRestartMidGenerationAdmitsOneNewParticipant(t *testing
 		t.Fatal(err)
 	}
 	var err error
-	if f.store, err = accessrepo.OpenMode(context.Background(), "open", f.root, f.binding, f.clock); err != nil {
+	if f.store, err = access.OpenMode(context.Background(), "open", f.root, f.binding, f.clock); err != nil {
 		t.Fatal("restart could not reopen the Store", err)
 	}
 	restarted, _ := f.connector(t, "backend-restarted")
@@ -535,12 +535,12 @@ func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, insp
 	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
 }
 
-func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
+func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
 	j.log = append(j.log, "resume")
 	return j.resumableJournalFixture.ResumeConnector(ctx, in)
 }
 
-func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in computerrepo.ConnectorLaunch) (computerrepo.ConnectorPublication, error) {
+func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
 	j.log = append(j.log, "publish")
 	return j.resumableJournalFixture.PublishConnector(ctx, in)
 }

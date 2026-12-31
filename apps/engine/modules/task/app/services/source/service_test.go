@@ -5,16 +5,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	policy "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
-	decoder "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 )
 
-type resolver struct{ owner *modelapp.Service }
+type resolver struct{ owner *policy.Service }
 
 func (r resolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
-	out, err := r.owner.Resolve(ctx, modelapp.ResolveQuery{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
+	out, err := r.owner.Resolve(ctx, policy.ResolveQuery{Config: raw, Selection: []byte(`{"harness":"codex"}`)})
 	if err != nil {
 		return capability.TaskSourceModelResolution{}, err
 	}
@@ -26,10 +26,10 @@ func (r resolver) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capab
 }
 
 func modelResolver() resolver {
-	return resolver{modelapp.New(policy.JSONDecoder{}, policy.SHA256Digester{}, []string{"codex"})}
+	return resolver{policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})}
 }
 
-func service() *app.Service { return app.New(decoder.JSONDecoder{}, modelResolver()) }
+func service() *sourcesvc.Service { return sourcesvc.New(settings.JSONDecoder{}, modelResolver()) }
 
 func (f resolveFunc) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capability.TaskSourceModelResolution, error) {
 	return f(ctx, raw)

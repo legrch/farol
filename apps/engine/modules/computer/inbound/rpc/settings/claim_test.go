@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -12,7 +12,7 @@ import (
 // has one. A repeated one reaches no owner and is refused under its own code, which
 // says nothing about what the first did.
 func TestAnEffectIsAdmittedOnce(t *testing.T) {
-	owner := &recorder{outcome: settingscap.Outcome{Status: settingscap.Done, Document: small(), Sequence: 3, Served: none}}
+	owner := &recorder{outcome: settings.Outcome{Status: settings.Done, Document: small(), Sequence: 3, Served: none}}
 	methods := served(t, owner)
 	for _, method := range []string{changing, publishing} {
 		operation := "once-" + method
@@ -38,7 +38,7 @@ func TestAnEffectIsAdmittedOnce(t *testing.T) {
 // The second arrives while the first is still at work.
 func TestARepeatedEffectDoesNotWaitForTheFirst(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
-	owner := &recorder{outcome: settingscap.Outcome{Status: settingscap.Done, Document: small(), Sequence: 2, Served: none}, begun: func() { close(entered); <-release }}
+	owner := &recorder{outcome: settings.Outcome{Status: settings.Done, Document: small(), Sequence: 2, Served: none}, begun: func() { close(entered); <-release }}
 	methods := served(t, owner)
 	first := make(chan *envelope.Outcome)
 	go func() {

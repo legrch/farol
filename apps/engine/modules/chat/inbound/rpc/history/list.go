@@ -3,7 +3,7 @@ package history
 import (
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +16,7 @@ var listing = invocation.Call[wire.ChatHistoryListRequest, *chatv1.HistoryPage]{
 // List is the paged read of the retained results. The request selects only an
 // offset: no operation, profile or owner reaches the reader.
 func (s *Server) List(ctx context.Context, in *chatv1.HistoryListRequest) (*chatv1.HistoryPage, error) {
-	page, err := s.history.List(ctx, app.ListQuery{Offset: in.GetOffset()})
+	page, err := s.history.List(ctx, history.ListQuery{Offset: in.GetOffset()})
 	if err != nil {
 		return nil, err
 	}

@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // engine is the engine of ONE selected attempt.
@@ -37,28 +37,28 @@ func newEngine(lease capability.Execution, repository repo.MutationRepository, n
 		return nil, invalid()
 	}
 	b := lease.Binding()
-	if !state.Identifier(b.OwnerID, 80) || !state.Identifier(b.SessionID, 160) || !state.Identifier(b.TaskID, 160) || !state.Identifier(b.ParticipantID, 160) || !state.Identifier(b.TurnID, 160) || b.TaskEpoch > state.MaxSafeInteger {
+	if !mutation.Identifier(b.OwnerID, 80) || !mutation.Identifier(b.SessionID, 160) || !mutation.Identifier(b.TaskID, 160) || !mutation.Identifier(b.ParticipantID, 160) || !mutation.Identifier(b.TurnID, 160) || b.TaskEpoch > mutation.MaxSafeInteger {
 		return nil, invalid()
 	}
 	now := clock.Now()
 	deadline := lease.Deadline()
-	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > state.MaxSafeInteger || !now.Before(deadline) || deadline.UnixMilli() <= 0 || uint64(deadline.UnixMilli()) > state.MaxSafeInteger || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
+	if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > mutation.MaxSafeInteger || !now.Before(deadline) || deadline.UnixMilli() <= 0 || uint64(deadline.UnixMilli()) > mutation.MaxSafeInteger || deadline.After(now.Add(authority.OrdinaryExecutionLifetime)) {
 		return nil, authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 	}
 	return &engine{lease: lease, selected: b, deadline: deadline, repository: repository, native: native, digester: digester, gate: lock, clock: clock}, nil
 }
 
-func (s *engine) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {
+func (s *engine) bind(edit folder.Edit, id mutation.Identity, generation uint64, origin mutation.ConnectorOrigin) (mutation.Binding, error) {
 	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
-	if err != nil || !state.SHA256(digest) {
-		return state.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
+	if err != nil || !mutation.SHA256(digest) {
+		return mutation.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
 	}
 	return edit.Binding(id, generation, origin, digest), nil
 }
 
 // executeBound is the single admission/native/publication engine. The connector
 // and the owner Settings select different authority owners, never different retries.
-func (s *engine) executeBound(ctx context.Context, binding state.Binding, op state.Operation) (*state.Outcome, error) {
+func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op mutation.Operation) (*mutation.Outcome, error) {
 	s.gate.Lock()
 	prior, published, err := s.attempt.Begin(binding)
 	s.gate.Unlock()
@@ -68,7 +68,7 @@ func (s *engine) executeBound(ctx context.Context, binding state.Binding, op sta
 	if prior != nil {
 		return s.discloseResult(ctx, binding.WorkspaceID, op.Path(), prior, published)
 	}
-	finish := func(record *state.State, publication string, err error) (*state.Outcome, error) {
+	finish := func(record *mutation.State, publication string, err error) (*mutation.Outcome, error) {
 		s.gate.Lock()
 		record, publication, err = s.attempt.Finish(record, publication, err)
 		s.gate.Unlock()
@@ -81,7 +81,7 @@ func (s *engine) executeBound(ctx context.Context, binding state.Binding, op sta
 	if err != nil {
 		return finish(nil, "", err)
 	}
-	prepared, err := state.NewPrepared(binding)
+	prepared, err := mutation.NewPrepared(binding)
 	if err != nil {
 		return finish(nil, "", invalid())
 	}
@@ -109,7 +109,7 @@ func (s *engine) executeBound(ctx context.Context, binding state.Binding, op sta
 		// rewriting/tombstoning it or dispatching another execution.
 		return finish(&record, "durable", nil)
 	}
-	if admitted.Status != repo.MutationAdmitted || record.Phase() != state.Prepared {
+	if admitted.Status != repo.MutationAdmitted || record.Phase() != mutation.Prepared {
 		return finish(nil, "", unknown("operation-store"))
 	}
 	var native *client.MutationReceipt
@@ -131,10 +131,10 @@ func (s *engine) executeBound(ctx context.Context, binding state.Binding, op sta
 
 // terminalNative translates native evidence and makes one terminal save.
 // It is called only after the native lifetime has finished.
-func (s *engine) terminalNative(ctx context.Context, op state.Operation, record state.State, native *client.MutationReceipt, err error) (*state.State, string, error) {
-	var receipt *state.Receipt
+func (s *engine) terminalNative(ctx context.Context, op mutation.Operation, record mutation.State, native *client.MutationReceipt, err error) (*mutation.State, string, error) {
+	var receipt *mutation.Receipt
 	if native != nil {
-		held := state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: native.BeforeSHA256, AfterSHA256: native.AfterSHA256}.Clone()
+		held := mutation.Receipt{Operation: mutation.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: native.BeforeSHA256, AfterSHA256: native.AfterSHA256}.Clone()
 		receipt = &held
 	}
 	terminal, err := folder.Terminal(record, op, receipt, err)
@@ -151,10 +151,10 @@ func (s *engine) terminalNative(ctx context.Context, op state.Operation, record 
 	return terminal, publication, nil
 }
 
-func (s *engine) discloseResult(ctx context.Context, workspaceID, path string, record *state.State, publication string) (*state.Outcome, error) {
-	var response *state.Outcome
+func (s *engine) discloseResult(ctx context.Context, workspaceID, path string, record *mutation.State, publication string) (*mutation.Outcome, error) {
+	var response *mutation.Outcome
 	_, err := s.current(ctx, workspaceID, path, nil, func() error {
-		response = state.OutcomeOf(record, publication)
+		response = mutation.OutcomeOf(record, publication)
 		return nil
 	})
 	if err != nil {
@@ -164,7 +164,7 @@ func (s *engine) discloseResult(ctx context.Context, workspaceID, path string, r
 }
 
 // lookup checks for a final answer before reading the journal.
-func (s *engine) lookup() (*state.State, string, error) {
+func (s *engine) lookup() (*mutation.State, string, error) {
 	if s == nil {
 		return nil, "", nil
 	}
@@ -175,7 +175,7 @@ func (s *engine) lookup() (*state.State, string, error) {
 
 // inspect reconciles a cold read with the attempt under its gate. A result
 // retained while the load was in flight wins over the disk copy.
-func (s *engine) inspect(loaded *state.State) (*state.State, string, error) {
+func (s *engine) inspect(loaded *mutation.State) (*mutation.State, string, error) {
 	if s == nil {
 		return loaded, "durable", nil
 	}

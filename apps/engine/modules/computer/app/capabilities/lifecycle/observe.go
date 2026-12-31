@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Observe reads and changes nothing.
@@ -13,12 +13,12 @@ func (s *Capability) Observe(context.Context) (capability.LaunchState, error) {
 	s.turn <- struct{}{}
 	raised := s.stopped
 	<-s.turn
-	stopping, err := s.files.Marker(domain.Stopping)
+	stopping, err := s.files.Marker(lifecycle.Stopping)
 	if err != nil {
-		return capability.LaunchState{}, domain.Refused(err)
+		return capability.LaunchState{}, lifecycle.Refused(err)
 	}
 	var result capability.LaunchState
-	s.with(func(state *domain.State) {
+	s.with(func(state *lifecycle.State) {
 		result = s.proof(state)
 		result.Unconfirmed = state.Unconfirmed(stopping)
 		result.Interrupted = s.interrupted

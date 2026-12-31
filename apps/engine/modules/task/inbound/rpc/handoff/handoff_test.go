@@ -22,18 +22,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
-	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -50,7 +49,7 @@ func (selection) Follows() bool           { return true }
 type server struct {
 	mu    sync.Mutex
 	sent  int
-	turns map[string]clientport.Observation
+	turns map[string]client.Observation
 	// named has, per turn a send started, the message ID it opens with.
 	named   map[string]string
 	steered []string
@@ -63,20 +62,20 @@ type server struct {
 }
 
 func scripting() *server {
-	return &server{turns: map[string]clientport.Observation{}, named: map[string]string{}, until: map[string]time.Time{}}
+	return &server{turns: map[string]client.Observation{}, named: map[string]string{}, until: map[string]time.Time{}}
 }
 
 // end completes a running turn.
-func (s *server) end(turn, result string) {
+func (s *server) end(turnID, result string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ended := s.turns[turn]
+	ended := s.turns[turnID]
 	ended.Lifecycle, ended.Result = task.Completed, result
-	s.turns[turn] = ended
+	s.turns[turnID] = ended
 }
 
 type providerStub struct {
-	clientport.ProfileClient // Evidence, which no test here reads
+	client.ProfileClient // Evidence, which no test here reads
 	*server
 	dispatch func(context.Context, task.Intent) error
 	closed   atomic.Int32
@@ -87,7 +86,7 @@ func (c *providerStub) Close(context.Context) error { c.closed.Add(1); return ni
 func (c *providerStub) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
-func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *providerStub) DispatchObserved(ctx context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := c.dispatch(ctx, d.Intent); err != nil {
 		return task.Receipt{}, err
 	}
@@ -98,7 +97,7 @@ func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispat
 	switch i.Action {
 	case task.Create, task.Continue:
 		at.ThreadID, at.TurnID = "thread-"+i.TaskID, "turn-"+i.OperationID
-		c.turns[at.TurnID] = clientport.Observation{Reference: at, Lifecycle: task.Running}
+		c.turns[at.TurnID] = client.Observation{Reference: at, Lifecycle: task.Running}
 		c.named[at.TurnID] = i.OperationID
 		if c.lost {
 			return task.Receipt{State: task.Uncertain}, record(task.Reference{ThreadID: at.ThreadID})
@@ -112,7 +111,7 @@ func (c *providerStub) DispatchObserved(ctx context.Context, d clientport.Dispat
 	}
 	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running, CancelRequested: i.Action == task.Cancel}, record(at)
 }
-func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *providerStub) Observe(ctx context.Context, _ task.Binding, at task.Reference) (client.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.until["observe"], _ = ctx.Deadline()
@@ -139,9 +138,9 @@ func (c *providerStub) NewTurn(ctx context.Context, _ task.Binding, _ task.Refer
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.until["new turn"], _ = ctx.Deadline()
-	for turn, id := range c.named {
-		if id == messageID {
-			return turn, true, nil
+	for turnID, identity := range c.named {
+		if identity == messageID {
+			return turnID, true, nil
 		}
 	}
 	return "", false, nil
@@ -197,10 +196,10 @@ func (a *approved) Head(context.Context, task.Root) (string, error) {
 	return head, nil
 }
 func (a *approved) Now() time.Time { return time.Now() }
-func (a *approved) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	client := &providerStub{server: a.server, dispatch: dispatch}
-	a.clients = append(a.clients, client)
-	return client, nil
+func (a *approved) Open(_ client.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
+	c := &providerStub{server: a.server, dispatch: dispatch}
+	a.clients = append(a.clients, c)
+	return c, nil
 }
 
 func journal(t *testing.T) *taskrepo.Profile {
@@ -226,7 +225,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 
 // engine is one run over the real journal, lifetime, services and server.
 type engine struct {
-	codex       *server
+	known       *server
 	publication *approved
 	shared      capability.Lifetime
 	run         *handoffcap.Capability
@@ -245,7 +244,7 @@ func (e *engine) project() string {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turn.Capability {
 	t.Helper()
-	made, err := turn.New(providerclient.NewProgress, deadlines())
+	made, err := turn.New(provider.NewProgress, deadlines())
 	if err != nil {
 		t.Error(err)
 	}
@@ -255,20 +254,20 @@ func turns(t *testing.T) *turn.Capability {
 func running(t *testing.T) *engine {
 	t.Helper()
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
-	e := &engine{codex: scripting()}
-	e.publication = &approved{server: e.codex, grant: capability.HandoffGrant{
+	e := &engine{known: scripting()}
+	e.publication = &approved{server: e.known, grant: capability.HandoffGrant{
 		Origin:    codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
 		Selection: selection{task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}},
 		Sandbox:   "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Now().Add(time.Hour), See: true, Control: true,
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
 	var kept *taskrepo.Profile
-	e.shared = lifetimecap.New(nil, func() (capability.Profile, error) {
+	e.shared = lifetime.New(nil, func() (capability.Profile, error) {
 		e.opens++
 		kept = journal(t)
-		made, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+		made, err := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 			Bound: func() bool { return true }, Journal: kept, Clients: e.publication, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns(t),
-			NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
+			NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 		if err != nil {
 			return nil, err
 		}
@@ -284,7 +283,7 @@ func running(t *testing.T) *engine {
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Clock: e.publication, WithDeadline: context.WithDeadline,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
-			lifetime, err := e.shared.Open()
+			span, err := e.shared.Open()
 			if err != nil {
 				return none, err
 			}
@@ -292,19 +291,19 @@ func running(t *testing.T) *engine {
 			if err != nil {
 				return none, err
 			}
-			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Grants: e.publication, Clock: e.publication})
+			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Grants: e.publication, Clock: e.publication})
 			if err != nil {
 				return none, err
 			}
-			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Observation: looks,
+			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched,
 				Projects: e.publication})
-			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime,
+			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span,
 				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})
-	e.methods = methods(handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
+	e.methods = methods(handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
 		Clock: e.publication, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
+		Slot: capability.HandoffSlot{Project: func(context.Context, publication.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })
 	return e
 }
@@ -336,13 +335,13 @@ func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 	}
 	var steered wire.TaskHandoffMutation
 	call(t, e.methods, "task.handoff.message", "operation-message", follow("operation-one", "also the tests"), &steered)
-	if steered.Receipt.State != "known" || steered.DispatchId == nil || *steered.DispatchId != "operation-one" || len(e.codex.steered) != 1 {
-		t.Fatal(steered, e.codex.steered)
+	if steered.Receipt.State != "known" || steered.DispatchId == nil || *steered.DispatchId != "operation-one" || len(e.known.steered) != 1 {
+		t.Fatal(steered, e.known.steered)
 	}
 	// A repeat answers from the journal and steers nothing again.
 	call(t, e.methods, "task.handoff.message", "operation-message", follow("operation-one", "also the tests"), &steered)
-	if steered.Receipt.State != "known" || len(e.codex.steered) != 1 || e.codex.sent != 2 {
-		t.Fatal("a second steer", steered, e.codex.steered, e.codex.sent)
+	if steered.Receipt.State != "known" || len(e.known.steered) != 1 || e.known.sent != 2 {
+		t.Fatal("a second steer", steered, e.known.steered, e.known.sent)
 	}
 	if out := call(t, e.methods, "task.handoff.message", "operation-other", follow("operation-past", "late"), nil); out.Status != "refused" || out.Code != "TASK_DISPATCH_CHANGED" {
 		t.Fatal(out.Status, out.Code)
@@ -351,13 +350,13 @@ func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 	var stopped wire.TaskHandoffStopped
 	stop := wire.TaskHandoffStop{DeadlineMillis: deadline(), TaskId: made.TaskId, DispatchId: "operation-one"}
 	call(t, e.methods, "task.handoff.stop", "operation-stop", stop, &stopped)
-	if !stopped.Requested || !stopped.Ended || stopped.Receipt.State != "known" || e.codex.sent != 3 {
-		t.Fatal(stopped, e.codex.sent)
+	if !stopped.Requested || !stopped.Ended || stopped.Receipt.State != "known" || e.known.sent != 3 {
+		t.Fatal(stopped, e.known.sent)
 	}
 	stop.DeadlineMillis = deadline()
 	call(t, e.methods, "task.handoff.stop", "operation-stop", stop, &stopped)
-	if !stopped.Requested || e.codex.sent != 3 {
-		t.Fatal("a second stop", stopped, e.codex.sent)
+	if !stopped.Requested || e.known.sent != 3 {
+		t.Fatal("a second stop", stopped, e.known.sent)
 	}
 	if status := e.status(t, made.TaskId); status.Row.Lifecycle != "interrupted" || !status.Capabilities.Continue || status.Capabilities.Message || status.Capabilities.Cancel {
 		t.Fatal(status)
@@ -365,37 +364,37 @@ func TestATaskIsSteeredStoppedAndFollowedUpThroughTheServer(t *testing.T) {
 
 	var next wire.TaskHandoffMutation
 	call(t, e.methods, "task.handoff.continue", "operation-next", follow("operation-one", "once more"), &next)
-	if next.Receipt.State != "known" || next.DispatchId == nil || *next.DispatchId != "operation-next" || e.codex.sent != 4 {
-		t.Fatal(next, e.codex.sent)
+	if next.Receipt.State != "known" || next.DispatchId == nil || *next.DispatchId != "operation-next" || e.known.sent != 4 {
+		t.Fatal(next, e.known.sent)
 	}
 	call(t, e.methods, "task.handoff.continue", "operation-next", follow("operation-one", "once more"), &next)
-	if e.codex.sent != 4 {
-		t.Fatal("a second turn", e.codex.sent)
+	if e.known.sent != 4 {
+		t.Fatal("a second turn", e.known.sent)
 	}
 }
 
 // Each look at Codex leaves the call the time to tell what it already knows.
 func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 	e := running(t)
-	e.codex.lost = true
+	e.known.lost = true
 	made := e.start(t)
 	if made.Receipt.State != "outcome_unknown" {
 		t.Fatal(made)
 	}
 	status := e.status(t, made.TaskId)
-	if status.Row.Pending != nil || status.Row.Lifecycle != "running" || status.Row.DispatchId == nil || *status.Row.DispatchId != "operation-one" || e.codex.sent != 1 {
-		t.Fatal("the lost turn was not found", status, e.codex.sent)
+	if status.Row.Pending != nil || status.Row.Lifecycle != "running" || status.Row.DispatchId == nil || *status.Row.DispatchId != "operation-one" || e.known.sent != 1 {
+		t.Fatal("the lost turn was not found", status, e.known.sent)
 	}
 	bounded := func(look string) {
 		t.Helper()
-		if until := e.codex.until[look]; until.IsZero() || e.lease.Sub(until) < 2*time.Second {
+		if until := e.known.until[look]; until.IsZero() || e.lease.Sub(until) < 2*time.Second {
 			t.Fatal(look, "may use the whole call", e.lease.Sub(until))
 		}
 	}
 	bounded("new turn")
 	bounded("observe")
 
-	e.codex.end("turn-operation-one", "done")
+	e.known.end("turn-operation-one", "done")
 	asked := true
 	var evidenced wire.TaskHandoffStatus
 	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &evidenced)
@@ -409,7 +408,7 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 		t.Fatal("evidence that was not asked for", plain)
 	}
 	// A turn whose work cannot be read is still a turn that ended.
-	e.codex.unread = true
+	e.known.unread = true
 	var unread wire.TaskHandoffStatus
 	call(t, e.methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId, IncludeEvidence: &asked}, &unread)
 	if unread.Evidence != nil || !unread.Observed || unread.Row.Lifecycle != "completed" ||
@@ -422,15 +421,15 @@ func TestALookTakesOnlyTheExecutionPartOfACall(t *testing.T) {
 // once ending is closed or the other change gives its turn back.
 func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{}) (release func(), answered <-chan *envelope.Outcome) {
 	t.Helper()
-	lifetime, err := e.shared.Open()
+	span, err := e.shared.Open()
 	if err != nil {
 		t.Fatal(err)
 	}
-	turn, err := lifetime.Hold(context.Background())
+	turnID, err := span.Hold(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	release = sync.OnceFunc(turn)
+	release = sync.OnceFunc(turnID)
 	t.Cleanup(release)
 	raw, err := json.Marshal(wire.TaskHandoffCreate{DeadlineMillis: deadline(), ProjectId: e.project(), ExpectedRevision: head, Message: "do the work"})
 	if err != nil {
@@ -454,8 +453,8 @@ func (e *engine) unsent(t *testing.T, answered <-chan *envelope.Outcome) {
 	t.Helper()
 	select {
 	case out := <-answered:
-		if out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || out.Data != nil || e.codex.sent != 0 {
-			t.Fatal(out.Status, out.Code, e.codex.sent)
+		if out.Status != "unavailable" || out.Code != "TASK_UNAVAILABLE" || out.Data != nil || e.known.sent != 0 {
+			t.Fatal(out.Status, out.Code, e.known.sent)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the change outlived the Stop")
@@ -484,7 +483,7 @@ func TestAChangeSendsNothingWhileAStopStandsAgainstItsConnection(t *testing.T) {
 
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	e := running(t)
-	codex, publication, shared, run, methods := e.codex, e.publication, e.shared, e.run, e.methods
+	known, published, shared, run, methods := e.known, e.publication, e.shared, e.run, e.methods
 
 	var catalogued wire.TaskHandoffCatalogue
 	call(t, methods, "task.handoff.catalogue", "", struct{}{}, &catalogued)
@@ -503,13 +502,13 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	var made, again wire.TaskHandoffMutation
 	e.writes = nil
 	call(t, methods, "task.handoff.create", "operation-one", create, &made)
-	if !made.Accepted || made.Receipt.State != "known" || made.DispatchId == nil || *made.DispatchId != "operation-one" || codex.sent != 1 || len(e.writes) != 1 || !e.writes[0] {
-		t.Fatal(made, codex.sent, e.writes)
+	if !made.Accepted || made.Receipt.State != "known" || made.DispatchId == nil || *made.DispatchId != "operation-one" || known.sent != 1 || len(e.writes) != 1 || !e.writes[0] {
+		t.Fatal(made, known.sent, e.writes)
 	}
 	create.DeadlineMillis = deadline()
 	call(t, methods, "task.handoff.create", "operation-one", create, &again)
-	if again.TaskId != made.TaskId || codex.sent != 1 {
-		t.Fatal("a repeat sent a second turn", again, codex.sent)
+	if again.TaskId != made.TaskId || known.sent != 1 {
+		t.Fatal("a repeat sent a second turn", again, known.sent)
 	}
 	second := create
 	second.DeadlineMillis = deadline()
@@ -523,11 +522,11 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if len(listed.Rows) != 1 || listed.Rows[0].TaskId != made.TaskId || listed.Rows[0].Lifecycle != "running" || len(e.writes) != 1 || e.writes[0] {
 		t.Fatal(listed, e.writes)
 	}
-	turn := "turn-operation-one"
-	codex.end(turn, "done")
+	turnID := "turn-operation-one"
+	known.end(turnID, "done")
 	var status wire.TaskHandoffStatus
 	call(t, methods, "task.handoff.status", "", wire.TaskHandoffStatusRequest{TaskId: made.TaskId}, &status)
-	if status.Row.Lifecycle != "completed" || status.Reference.TurnId == nil || *status.Reference.TurnId != turn || status.Capabilities.Create {
+	if status.Row.Lifecycle != "completed" || status.Reference.TurnId == nil || *status.Reference.TurnId != turnID || status.Capabilities.Create {
 		t.Fatal(status)
 	}
 	var result wire.TaskHandoffResult
@@ -548,8 +547,8 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if err := run.Retire(context.Background()); err != nil || e.opens != 1 {
 		t.Fatal(err, e.opens)
 	}
-	for _, client := range publication.clients {
-		if client.closed.Load() == 0 {
+	for _, c := range published.clients {
+		if c.closed.Load() == 0 {
 			t.Fatal("a client outlived the run")
 		}
 	}

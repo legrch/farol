@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Inherit passes the Stop which that run left. It is asked by the successor of
@@ -17,8 +17,8 @@ func (s *Capability) Inherit(ctx context.Context, patience time.Duration) error 
 	if err := s.proven(ctx, patience, nil); err != nil {
 		return err
 	}
-	err := error(domain.ErrStop)
-	s.with(func(state *domain.State) {
+	err := error(lifecycle.ErrStop)
+	s.with(func(state *lifecycle.State) {
 		if state.Stops() == 0 {
 			state.Fresh()
 			err = nil

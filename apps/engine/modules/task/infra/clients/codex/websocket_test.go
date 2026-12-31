@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type memoryStream struct {

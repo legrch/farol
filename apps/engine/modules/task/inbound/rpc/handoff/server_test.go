@@ -13,7 +13,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -61,11 +61,11 @@ type scripted struct {
 	// receipt is that of a change; zero is one Codex took.
 	receipt task.Receipt
 	// What a read answers; nil is one that is empty.
-	catalogued *handoffsvc.CatalogueResult
-	listed     *handoffsvc.ListResult
-	looked     *handoffsvc.StatusResult
-	ended      *handoffsvc.ResultResult
-	recalled   *handoffsvc.OperationResult
+	catalogued *handoff.CatalogueResult
+	listed     *handoff.ListResult
+	looked     *handoff.StatusResult
+	ended      *handoff.ResultResult
+	recalled   *handoff.OperationResult
 	asked      any
 }
 
@@ -76,26 +76,26 @@ func (s *scripted) ask(ctx context.Context) error {
 	}
 	return s.err
 }
-func (s *scripted) Catalogue(ctx context.Context, q handoffsvc.CatalogueQuery) (*handoffsvc.CatalogueResult, error) {
+func (s *scripted) Catalogue(ctx context.Context, q handoff.CatalogueQuery) (*handoff.CatalogueResult, error) {
 	s.asked = q
-	return cmp.Or(s.catalogued, &handoffsvc.CatalogueResult{}), s.ask(ctx)
+	return cmp.Or(s.catalogued, &handoff.CatalogueResult{}), s.ask(ctx)
 }
-func (s *scripted) List(ctx context.Context, q handoffsvc.ListQuery) (*handoffsvc.ListResult, error) {
+func (s *scripted) List(ctx context.Context, q handoff.ListQuery) (*handoff.ListResult, error) {
 	s.asked = q
-	return cmp.Or(s.listed, &handoffsvc.ListResult{}), s.ask(ctx)
+	return cmp.Or(s.listed, &handoff.ListResult{}), s.ask(ctx)
 }
-func (s *scripted) Status(ctx context.Context, q handoffsvc.StatusQuery) (*handoffsvc.StatusResult, error) {
+func (s *scripted) Status(ctx context.Context, q handoff.StatusQuery) (*handoff.StatusResult, error) {
 	s.asked = q
 	s.evidence = q.IncludeEvidence
-	return cmp.Or(s.looked, &handoffsvc.StatusResult{}), s.ask(ctx)
+	return cmp.Or(s.looked, &handoff.StatusResult{}), s.ask(ctx)
 }
-func (s *scripted) Result(ctx context.Context, q handoffsvc.ResultQuery) (*handoffsvc.ResultResult, error) {
+func (s *scripted) Result(ctx context.Context, q handoff.ResultQuery) (*handoff.ResultResult, error) {
 	s.asked = q
-	return cmp.Or(s.ended, &handoffsvc.ResultResult{}), s.ask(ctx)
+	return cmp.Or(s.ended, &handoff.ResultResult{}), s.ask(ctx)
 }
-func (s *scripted) Operation(ctx context.Context, q handoffsvc.OperationQuery) (*handoffsvc.OperationResult, error) {
+func (s *scripted) Operation(ctx context.Context, q handoff.OperationQuery) (*handoff.OperationResult, error) {
 	s.asked = q
-	return cmp.Or(s.recalled, &handoffsvc.OperationResult{}), s.ask(ctx)
+	return cmp.Or(s.recalled, &handoff.OperationResult{}), s.ask(ctx)
 }
 func (s *scripted) told() task.Receipt {
 	receipt := s.receipt
@@ -104,25 +104,25 @@ func (s *scripted) told() task.Receipt {
 	}
 	return receipt
 }
-func (s *scripted) Create(ctx context.Context, c handoffsvc.CreateCommand) (*handoffsvc.CreateResult, error) {
+func (s *scripted) Create(ctx context.Context, c handoff.CreateCommand) (*handoff.CreateResult, error) {
 	s.asked = c
 	s.message = c.Message
-	return &handoffsvc.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoff.CreateResult{TaskID: "t-0123456789abcdef01234567", Accepted: true, Receipt: s.told()}, s.ask(ctx)
 }
-func (s *scripted) Message(ctx context.Context, c handoffsvc.MessageCommand) (*handoffsvc.MessageResult, error) {
+func (s *scripted) Message(ctx context.Context, c handoff.MessageCommand) (*handoff.MessageResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"message", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &handoffsvc.MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoff.MessageResult{TaskID: c.TaskID, DispatchID: c.DispatchID, Accepted: true, Receipt: s.told()}, s.ask(ctx)
 }
-func (s *scripted) Continue(ctx context.Context, c handoffsvc.ContinueCommand) (*handoffsvc.ContinueResult, error) {
+func (s *scripted) Continue(ctx context.Context, c handoff.ContinueCommand) (*handoff.ContinueResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"continue", c.OperationID, c.TaskID, c.DispatchID, c.Message}, " ")
-	return &handoffsvc.ContinueResult{TaskID: c.TaskID, DispatchID: c.OperationID, Accepted: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoff.ContinueResult{TaskID: c.TaskID, DispatchID: c.OperationID, Accepted: true, Receipt: s.told()}, s.ask(ctx)
 }
-func (s *scripted) Stop(ctx context.Context, c handoffsvc.StopCommand) (*handoffsvc.StopResult, error) {
+func (s *scripted) Stop(ctx context.Context, c handoff.StopCommand) (*handoff.StopResult, error) {
 	s.asked = c
 	s.message = strings.Join([]string{"stop", c.OperationID, c.TaskID, c.DispatchID}, " ")
-	return &handoffsvc.StopResult{TaskID: c.TaskID, Requested: true, Receipt: s.told()}, s.ask(ctx)
+	return &handoff.StopResult{TaskID: c.TaskID, Requested: true, Receipt: s.told()}, s.ask(ctx)
 }
 
 // methods opens the server as boot does, with all nine.

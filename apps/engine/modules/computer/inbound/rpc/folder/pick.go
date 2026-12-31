@@ -5,7 +5,7 @@ import (
 
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -29,8 +29,8 @@ func (s *Server) Pick(ctx context.Context, in *computerv1.FolderPickRequest) (*c
 		SelectionId: optional(result.SelectionID), DisplayPath: optional(result.DisplayPath)}, nil
 }
 
-func picked(in *computerv1.FolderPicked) rules.Picked {
-	out := rules.Picked{Answer: rules.PickAnswer(in.GetAnswer()), Root: in.GetRoot(), Label: in.GetLabel()}
+func picked(in *computerv1.FolderPicked) folder.Picked {
+	out := folder.Picked{Answer: folder.PickAnswer(in.GetAnswer()), Root: in.GetRoot(), Label: in.GetLabel()}
 	if measured := in.GetIdentity(); measured != nil {
 		out.Identity = authority.RootIdentity{Device: measured.GetDevice(), Inode: measured.GetInode()}
 	}

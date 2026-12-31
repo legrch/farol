@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // mutationLedger is one root's operation ledger for mutation attempts.
@@ -30,15 +30,15 @@ type mutationLedger struct {
 }
 
 type mutationRecord struct {
-	attempt          *writecap.Attempt
+	attempt          *write.Attempt
 	pending, settled bool
 	failure          error
 	rested           bool
 }
 
-func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*writecap.Attempt]) (ledger.Refusal, error) {
+func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*write.Attempt]) (ledger.Refusal, error) {
 	refusal := ledger.Admitted
-	l.With(func(held repo.LedgerHeld[*writecap.Attempt]) {
+	l.With(func(held repo.LedgerHeld[*write.Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
 			l.records[a.OperationID] = &mutationRecord{attempt: a.Attempt, pending: true}
 		}
@@ -50,7 +50,7 @@ func (l *mutationLedger) Admit(_ context.Context, a repo.LedgerAdmission[*writec
 	return refusal, l.claim
 }
 
-func (l *mutationLedger) With(fn func(repo.LedgerHeld[*writecap.Attempt])) {
+func (l *mutationLedger) With(fn func(repo.LedgerHeld[*write.Attempt])) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
 	fn(mutationHeld{l})
@@ -58,7 +58,7 @@ func (l *mutationLedger) With(fn func(repo.LedgerHeld[*writecap.Attempt])) {
 
 type mutationHeld struct{ l *mutationLedger }
 
-func (h mutationHeld) Attempt(id string) (*writecap.Attempt, bool) {
+func (h mutationHeld) Attempt(id string) (*write.Attempt, bool) {
 	r := h.l.records[id]
 	if r == nil {
 		return nil, false
@@ -91,8 +91,8 @@ func (h mutationHeld) Len() int { return len(h.l.records) }
 
 func (h mutationHeld) Entries() ledger.Entries { return func(func(ledger.Entry) bool) {} }
 
-func (h mutationHeld) Attempts() func(func(string, *writecap.Attempt) bool) {
-	return func(func(string, *writecap.Attempt) bool) {}
+func (h mutationHeld) Attempts() func(func(string, *write.Attempt) bool) {
+	return func(func(string, *write.Attempt) bool) {}
 }
 
 // mutationSlot is one live slot whose route admits the fixture's lease.
@@ -167,12 +167,12 @@ func digesterOf(digester client.MutationDigester) func() client.MutationDigester
 }
 
 func (h *mutationHarness) command(id string) MutateCommand {
-	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}}
+	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func boundaryCode(t *testing.T, err error, code string) {
 	t.Helper()
-	var marked *domain.Boundary
+	var marked *mutation.Boundary
 	if !errors.As(err, &marked) {
 		t.Fatalf("not a boundary error: %v", err)
 	}
@@ -181,10 +181,10 @@ func boundaryCode(t *testing.T, err error, code string) {
 
 func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	cause := errors.New("cause")
-	if !errors.Is(&Unsettled{Cause: &domain.Boundary{Err: cause}}, cause) || (&domain.Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
+	if !errors.Is(&Unsettled{Cause: &mutation.Boundary{Err: cause}}, cause) || (&mutation.Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
 		t.Fatal("markers")
 	}
-	if settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
+	if settled(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&mutation.ConnectorOutcome{Outcome: mutation.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
 		t.Fatal("settlement")
 	}
 }
@@ -274,7 +274,7 @@ func TestMutateRequestLimit(t *testing.T) {
 			}
 			continue
 		}
-		want := client.MutationDigestInput{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}
+		want := client.MutationDigestInput{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}
 		if err != h.slot.denied || len(h.l.claims) != 1 || !reflect.DeepEqual(measured, want) {
 			t.Fatal(tc.name, "refused or measured another request", err, measured)
 		}
@@ -298,12 +298,12 @@ type versionDigest struct {
 }
 
 func (d *versionDigest) RequestSize(in client.MutationDigestInput) (int, error) {
-	d.sized = *in.Operation.(domain.Write).ExpectedSHA256
+	d.sized = *in.Operation.(mutation.Write).ExpectedSHA256
 	return 0, nil
 }
 
 func (d *versionDigest) Digest(in client.MutationDigestInput) (string, error) {
-	d.digested = *in.Operation.(domain.Write).ExpectedSHA256
+	d.digested = *in.Operation.(mutation.Write).ExpectedSHA256
 	return d.digested, nil
 }
 
@@ -317,10 +317,10 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	h.d.Engine = engineOf(h.f.engine(digest))
 	h.c = New(h.d)
 	cmd := h.command("op")
-	cmd.Request.Operation = domain.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+	cmd.Request.Operation = mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
 	h.f.native.run = func(_ context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
-		if err := domain.CheckPrecondition(r.Operation, &before); err != nil {
+		if err := mutation.CheckPrecondition(r.Operation, &before); err != nil {
 			t.Fatal(err)
 		}
 		return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil

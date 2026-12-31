@@ -14,23 +14,23 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -82,9 +82,9 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, os.WriteFile(note, []byte("an old line\n"), 0o600))
 
 	must(t, os.WriteFile(filepath.Join(config, "config.json"), startingFile(t, "ready"), 0o600))
-	file, err := store.Open(config)
+	file, err := settingsrepo.Open(config)
 	must(t, err)
-	saved := owner.New(owner.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
+	saved := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	slots := saved.Slot(settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"})
@@ -95,24 +95,24 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	identity := func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{ProfileID: liveProfile, BackendGeneration: "backend", OwnerID: "owner-desktop", ComputerID: computer}
 	}
-	held, err := accessrepo.Create(state, accessrepo.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, accessrepo.Clock{})
+	held, err := access.Create(state, access.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, access.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
-		Unavailable: workspacedomain.Unavailable})
+	claims, err := claim.New(claim.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
+		Unavailable: workspace.Unavailable})
 	must(t, err)
-	claim := func(operation string) error {
-		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	c := func(operation string) error {
+		_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
 		return err
 	}
-	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	root, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
-		Claims: func(publicationsvc.Gate, func() bool) (func(string) error, error) {
-			return claim, nil
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
+			return c, nil
 		},
-		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }), Codec: connectorinfra.Digest{},
-		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationrules.Unknown,
+		Store: access.NewPublication(func() access.Held { return held }), Codec: connector.Digest{},
+		Identity: identity, Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
+		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
 		Native: func() bool { return true }})
 	must(t, err)
 
@@ -124,12 +124,12 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	native := filesystem.New(house)
 	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
 	must(t, err)
-	mutations, err := container.WriteOwner(mutationcap.Dependencies{ID: mutationcap.RootOf(&struct{ int }{}), Identity: identity,
+	mutations, err := container.WriteOwner(mutation.Dependencies{ID: mutation.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
 			return root.Refresh(ctx)
 		},
-		Authority: root.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
+		Authority: root.Approval, Clock: func() port.Clock { return nil }, Fallback: access.Clock{},
+		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, c, claims)
 	must(t, err)
 
 	fence, revision, err := root.Deactivate(ctx, "withdraw")
@@ -140,8 +140,8 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(found.Dev), Inode: fmt.Sprint(found.Ino)}}},
 		Capabilities: []authority.Capability{authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli())}
-	_, err = root.Publish(ctx, "publish", func(context.Context) (*publicationrules.Prepared, error) {
-		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
+	_, err = root.Publish(ctx, "publish", func(context.Context) (*publication.Prepared, error) {
+		return &publication.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
 			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: fmt.Sprint(before.Revision), Renewable: true}, nil
 	})
 	must(t, err)
@@ -150,8 +150,8 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	edits, err := mutations.Delivery(slots, published)
 	must(t, err)
 
-	browser := browsecap.New(browsecap.Dependencies{Publication: published, Native: func() computerclient.Folders { return native },
-		Clock: func() port.Clock { return accessrepo.Clock{} }})
+	browser := browse.New(browse.Dependencies{Publication: published, Native: func() client.Folders { return native },
+		Clock: func() port.Clock { return access.Clock{} }})
 	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})
 	must(t, err)

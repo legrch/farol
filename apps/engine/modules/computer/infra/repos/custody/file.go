@@ -14,7 +14,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"

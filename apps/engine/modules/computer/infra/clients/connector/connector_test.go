@@ -17,16 +17,16 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	fences "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	server "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	members "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
@@ -63,7 +63,7 @@ func bounded(t *testing.T) context.Context {
 // product is the real engine side: the connector listener over the lifecycle
 // owners of one launch root, as the core composes them.
 type product struct {
-	lifetime *lifetimes.Capability
+	lifetime *lifecyclecap.Capability
 	listener client.ConnectorTransport
 	file     string
 	digest   string
@@ -74,28 +74,28 @@ type product struct {
 }
 
 // member opens the membership of one connection as boot does.
-func member(membership members.Membership) (map[string]envelope.Method, error) {
-	server := connect.NewServer()
-	members.New(membership).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
+func member(membership lifecyclerpc.Membership) (map[string]envelope.Method, error) {
+	connectServer := connect.NewServer()
+	lifecyclerpc.New(membership).Register(connectServer)
+	opened, err := rpc.Bind(connectServer, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
 		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
-	return members.Methods(opened), err
+	return lifecyclerpc.Methods(opened), err
 }
 
 func compose(t *testing.T) *product {
 	t.Helper()
 	ctx := bounded(t)
 	root := private(t, t.TempDir(), "root-")
-	store, err := files.New(root)
+	store, err := fencerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	repository, err := markers.New(root)
+	repository, err := lifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	raised := fences.New(store, time.Now)
-	lifetime, err := lifetimes.New(repository, raised)
+	raised := fence.New(store, time.Now)
+	lifetime, err := lifecyclecap.New(repository, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,11 +116,11 @@ func compose(t *testing.T) *product {
 		}},
 	}
 	binding := wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "1"}
-	sessions := members.Sessions(func() *app.Service {
-		return app.New(app.Dependencies{Gate: &sync.Mutex{}, Root: lifetime, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
+	sessions := lifecyclerpc.Sessions(func() *lifecycle.Service {
+		return lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: lifetime, Fence: raised, Timers: clock.System{}, Patience: 20 * time.Millisecond})
 	}, member)
 	serving, cancel := context.WithCancel(context.Background())
-	started, err := server.Listen(server.Published(), sessions)(serving, binding, methods)
+	started, err := connectorrpc.Listen(connectorrpc.Published(), sessions)(serving, binding, methods)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -153,9 +153,9 @@ func compose(t *testing.T) *product {
 	return p
 }
 
-func opened(endpoint domain.Endpoint) domain.Opened {
-	return domain.Opened{Endpoint: endpoint, AdmissionOperationID: "admission", Commands: "workspace",
-		Execution: connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
+func opened(endpoint connector.Endpoint) connector.Opened {
+	return connector.Opened{Endpoint: endpoint, AdmissionOperationID: "admission", Commands: "workspace",
+		Execution: computerwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
 }
 
 func write(operation string) client.MemberCall {

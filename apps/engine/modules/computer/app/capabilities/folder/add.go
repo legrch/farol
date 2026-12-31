@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -15,11 +15,11 @@ import (
 // without one, what the desktop picked just now. It measures the folder again
 // before it approves it, and names the approved folder, also one that was
 // approved before. Access is read where it is empty.
-func (s *Capability) Add(ctx context.Context, _ rules.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
+func (s *Capability) Add(ctx context.Context, _ folder.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	refuse := func(code string) (capability.AuthorityAdded, error) { return addition(connector.Declined(code)), nil }
-	var picked *rules.Picked
+	var picked *folder.Picked
 	if held := asked.Picked; held != nil {
-		picked = &rules.Picked{Answer: rules.PickAnswer(held.Answer), Root: held.Root, Label: held.Label, Identity: held.Identity}
+		picked = &folder.Picked{Answer: folder.PickAnswer(held.Answer), Root: held.Root, Label: held.Label, Identity: held.Identity}
 	}
 	if asked.SelectionID != "" {
 		picked = s.take(asked.SelectionID)
@@ -30,12 +30,12 @@ func (s *Capability) Add(ctx context.Context, _ rules.Facts, asked authority.Add
 	waiting, stop := s.readBound(ctx)
 	defer stop()
 	if measured, err := s.identity(ctx, waiting, picked.Root); err != nil || measured != picked.Identity {
-		return refuse(rules.CodeRootChanged)
+		return refuse(folder.CodeRootChanged)
 	}
-	access, allowed := rules.PickAccess(asked.Access)
-	label, valid := rules.Label(picked.Label)
+	access, allowed := folder.PickAccess(asked.Access)
+	label, valid := folder.Label(picked.Label)
 	if !allowed || !valid {
-		return refuse(rules.CodeInput)
+		return refuse(folder.CodeInput)
 	}
 	identity := picked.Identity
 	kept, cancel := s.kept(ctx)
@@ -53,7 +53,7 @@ func (s *Capability) Add(ctx context.Context, _ rules.Facts, asked authority.Add
 	state, err := settings.Read(recorded.Document)
 	saved := state.AtRoot(picked.Root)
 	if err != nil || saved == nil {
-		return addition(connector.Outcome{Status: connector.RecordDone, Code: rules.CodeSelection}), nil
+		return addition(connector.Outcome{Status: connector.RecordDone, Code: folder.CodeSelection}), nil
 	}
 	id := saved.WorkspaceID
 	// A second pick of an approved folder adds nothing, and what an earlier
@@ -75,12 +75,12 @@ func addition(outcome connector.Outcome) capability.AuthorityAdded {
 }
 
 // take consumes the pending pick, whatever the asked one is.
-func (s *Capability) take(id string) *rules.Picked {
+func (s *Capability) take(id string) *folder.Picked {
 	s.mu.lock()
 	defer s.mu.unlock()
 	held := s.picked
 	s.picked = nil
-	if held == nil || held.id != id || rules.Expired(held.until, s.deps.Now()) {
+	if held == nil || held.id != id || folder.Expired(held.until, s.deps.Now()) {
 		return nil
 	}
 	return &held.picked

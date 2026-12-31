@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -52,7 +52,7 @@ func (c *liveConversation) followable() bool {
 	// nil once a queueing is published, Busy while the creator is still at it,
 	// and otherwise the refusal the creator gave up with.
 	refused := latest.handle.unqueued
-	return refused != nil && refused != domainlifecycle.Busy
+	return refused != nil && refused != lifecycle.Busy
 }
 
 // followSettled reads prerequisites under the owning gate. Follow keeps its

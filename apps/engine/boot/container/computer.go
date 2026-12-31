@@ -5,50 +5,49 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
-	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
-	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
-	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
-	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
-	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
-	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -59,22 +58,22 @@ import (
 
 // computerOwners are the owners of Computer.
 type computerOwners struct {
-	store                    *accessrepo.Store
+	store                    *access.Store
 	ingress                  *ComputerIngress
 	connector                *Connector
-	mutations                *ownercap.Capability
+	mutations                *owner.Capability
 	settingsDelivery         *delivery.Capability
-	settings                 *settingscap.Capability
+	settings                 *settings.Capability
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
-	custody                  *custodyowner.Capability
+	custody                  *custody.Capability
 	approved                 *foldercap.Capability
-	folders                  *foldersvc.Service
+	folders                  *folder.Service
 	folderAdmissions         folderrpc.Admissions
 	tunnel                   *tunnelcap.Capability
-	desktopTunnel            *tunnelsvc.Service // the desktop's use cases over tunnel
-	mutationStore            *mutationrepo.Repository
+	desktopTunnel            *tunnel.Service // the desktop's use cases over tunnel
+	mutationStore            *mutation.Repository
 	historicalProcessUnknown bool
-	support                  func() *evidencerpc.Server // the support report over the connector's log
+	support                  func() *evidence.Server // the support report over the connector's log
 	connectionOwners
 }
 
@@ -88,10 +87,10 @@ func (r *container) computer() *computerOwners {
 // the facts alone.
 type connectionOwners struct {
 	// desktopFacts is what only the desktop knows, as it last pushed it.
-	desktopFacts *hostcap.Capability
+	desktopFacts *host.Capability
 	// slot is the connector's one task: a start, a stop for a change and every
 	// check claim this one.
-	slot *slotcap.Capability
+	slot *slot.Capability
 	// reserving and starting are the owners of the authority and of the starts as
 	// the owner of the key asks them. That one is composed first and asks when a
 	// key changes.
@@ -99,7 +98,7 @@ type connectionOwners struct {
 	authority  *authoritycap.Capability
 	holds      *authoritysvc.Service
 	starting   lateStarts
-	connection *connectioncap.Capability
+	connection *connection.Capability
 	// log is the operations log of this backend.
 	log *operations.Capability
 }
@@ -116,33 +115,33 @@ type connectionOwners struct {
 // Turn IDs; the connector's route holder takes the state lock.
 type ComputerIngress struct {
 	// held is this root as its owners share it.
-	held accessrepo.Root
-	root *publication.Capability
+	held access.Root
+	root *publicationcap.Capability
 	// published is the one contract a neighbor reads root through.
-	published *publicationct.Contract
+	published *publicationapi.Contract
 	// browsing reads the approved folders of this root.
-	browsing *browsecap.Capability
+	browsing *browse.Capability
 	// The interface keeps the root joins testable at the native storage
 	// boundary. Public construction still takes the concrete qualified Store;
 	// it cannot select a weaker authority owner.
-	store accessrepo.Held
+	store access.Held
 	// continuity is the same Store's record of folder changes.
-	continuity          computerrepo.ContinuityCustody
+	continuity          repo.ContinuityCustody
 	stopOwner           *stop.Capability
-	intents             *intentsvc.Service // read intents over the root's gates
-	native              computerclient.Files
-	approvals           computerpeer.IntentClock // of the account approvals
+	intents             *intent.Service // read intents over the root's gates
+	native              client.Files
+	approvals           peer.IntentClock // of the account approvals
 	peer                wire.Context
 	ownerID, computerID string
-	operations          *claimcap.Capability // claim set of this lifetime over the state lock
+	claimSet            *claim.Capability // claim set of this lifetime over the state lock
 	route               *execution.Holder
 	typed               workspacerpc.Typed // the calls of the typed contract
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
-	mutations *ownercap.Capability
-	processes computercapability.ShellSelection
-	handoff   handoffsvc.Dependencies
+	mutations *owner.Capability
+	processes capability.ShellSelection
+	handoff   handoff.Dependencies
 }
 
 func newComputer(lifetime context.Context, stores *storageArea) *computerArea {
@@ -169,7 +168,7 @@ func (r *container) connectionCommanded(ctx context.Context, answered bool) {
 type computerArea struct {
 	lifetime context.Context
 	buildID  string
-	launch   launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]
+	launch   computerlaunch.Launch[*tasklaunch.Read, *shell.Config]
 	peer     wire.Context
 	stores   *storageArea
 	owned    *container
@@ -177,7 +176,7 @@ type computerArea struct {
 	files *filesystem.Policies
 
 	ingresses  assembly.Lazy[*ComputerIngress]
-	journals   assembly.Lazy[*accessrepo.ConnectorJournal]
+	journals   assembly.Lazy[*access.ConnectorJournal]
 	connectors assembly.Lazy[*Connector]
 	stops      assembly.Once[*stop.Capability]
 }
@@ -196,9 +195,9 @@ func (a *computerArea) ingress() (*ComputerIngress, error) {
 	})
 }
 
-func (a *computerArea) journal() (*accessrepo.ConnectorJournal, error) {
-	return a.journals.Get(func() (*accessrepo.ConnectorJournal, error) {
-		return accessrepo.NewConnectorJournal(a.owned.computer().store)
+func (a *computerArea) journal() (*access.ConnectorJournal, error) {
+	return a.journals.Get(func() (*access.ConnectorJournal, error) {
+		return access.NewConnectorJournal(a.owned.computer().store)
 	})
 }
 
@@ -213,14 +212,14 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		connector, err := a.owned.computer().ingress.connector(a.lifetime, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.computer().store, a.owned.computer().store)
+		link, err := a.owned.computer().ingress.connector(a.lifetime, a.buildID, journal, access.Clock{}, dial, a.owned.computer().store, a.owned.computer().store)
 		if err != nil {
 			return nil, err
 		}
-		a.owned.computer().log = a.stores.operationsLog(a.lifetime, connector.Commands())
+		a.owned.computer().log = a.stores.operationsLog(a.lifetime, link.Commands())
 		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
-		connector.Log, err = bind.OperationsLog(a.owned.computer().log)
-		return connector, err
+		link.Log, err = bind.OperationsLog(a.owned.computer().log)
+		return link, err
 	})
 }
 
@@ -230,7 +229,7 @@ func (a *computerArea) connector() (*Connector, error) {
 func (a *computerArea) stopOwner() *stop.Capability {
 	return a.stops.Get(func() *stop.Capability {
 		return stop.New(
-			a.owned.computer().store, nativeboot.New(), a.owned.computer().connector.Service,
+			a.owned.computer().store, boot.New(), a.owned.computer().connector.Service,
 			stop.Scope{ProfileID: a.launch.Profile.ProfileID, OwnerID: a.launch.OwnerID,
 				ComputerID: a.launch.ComputerID, BackendGeneration: a.peer.BackendGeneration,
 				HostLifetimeID: a.launch.HostLifetimeID},
@@ -241,20 +240,20 @@ func (a *computerArea) stopOwner() *stop.Capability {
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability, native computerclient.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
-	if err := workspacerpc.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
+func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native client.Files, counterpart wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+	if err := workspacerpc.Composable(counterpart, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
 	typed, err := bind.TypedCalls()
 	if err != nil {
 		return nil, err
 	}
-	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, approvals: systemclock.System{}, peer: peer, ownerID: ownerID, computerID: computerID}
+	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, approvals: systemclock.System{}, peer: counterpart, ownerID: ownerID, computerID: computerID}
 	if err := s.compose(); err != nil {
-		return nil, connectorrpc.CompositionFailure(err)
+		return nil, connector.CompositionFailure(err)
 	}
 	s.taskCurrentSource = TaskCurrentSource()
-	err = intentsvc.Attach(s.intents, IntentChat(conversation.New(chat), nil))
+	err = intent.Attach(s.intents, IntentChat(conversation.New(chat), nil))
 	if err != nil {
 		return nil, err
 	}
@@ -263,16 +262,16 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability,
 
 // compose gives the root its locks and the owners that share them.
 func (s *ComputerIngress) compose() (err error) {
-	s.held = accessrepo.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerclient.Files { return s.native },
-		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Approvals: func() computerpeer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
-	s.root, s.operations, err = ComputerPublication(s.held)
+	s.held = access.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Store: func() access.Held { return s.store }, Native: func() client.Files { return s.native },
+		Clock: func() port.Clock { return access.Clock{} }, Approvals: func() peer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
+	s.root, s.claimSet, err = ComputerPublication(s.held)
 	if err != nil {
 		return err
 	}
-	s.published = publicationct.New(s.root)
+	s.published = publicationapi.New(s.root)
 	s.browsing = Browsing(s.held, s.root)
-	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claimcap.Capability { return s.operations })
+	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claim.Capability { return s.claimSet })
 	return err
 }
 
@@ -281,21 +280,21 @@ func (s *ComputerIngress) compose() (err error) {
 // acknowledged time-only Store changes with Settings, and fence is the
 // activation fence. The one claim set is gated by the state lock, so a poison
 // and a claim stay one serialized decision.
-func ComputerPublication(held accessrepo.Root) (root *publication.Capability, operations *claimcap.Capability, err error) {
-	root, err = publication.New(publication.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
-		Claims: func(state publication.Gate, revoked func() bool) (_ func(string) error, err error) {
-			operations, err = claimcap.New(claimcap.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
+func ComputerPublication(held access.Root) (root *publicationcap.Capability, claimSet *claim.Capability, err error) {
+	root, err = publicationcap.New(publicationcap.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
+		Claims: func(state publicationcap.Gate, revoked func() bool) (_ func(string) error, err error) {
+			claimSet, err = claim.New(claim.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 			return held.Claim, err
 		},
-		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
-		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacedomain.Unavailable,
-		PublicationUnknown: publicationrules.Unknown, Native: func() bool { return held.Native() != nil }})
-	return root, operations, err
+		Store: heldStore(held), Codec: connectorclient.Digest{}, Identity: held.Identity,
+		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspace.Unavailable,
+		PublicationUnknown: publication.Unknown, Native: func() bool { return held.Native() != nil }})
+	return root, claimSet, err
 }
 
 // heldStore adapts the Store the root holds when it is used.
-func heldStore(held accessrepo.Root) accessrepo.Publication {
-	return accessrepo.NewPublication(held.Store)
+func heldStore(held access.Root) access.Publication {
+	return access.NewPublication(held.Store)
 }
 
 // The claim set records every consumed operation ID for this backend lifetime.
@@ -306,7 +305,7 @@ func heldStore(held accessrepo.Root) accessrepo.Publication {
 // Close, read-intent withdrawal and authority Deactivate claim like any other
 // call: with no capacity to reach they need no reserve.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	_, err := s.claimSet.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
 	return err
 }
 
@@ -319,7 +318,7 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 // its existing effects gate. Closure is permanent even if withdrawal or later
 // capture fails.
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
-	if err := connectorrpc.Owned(s != nil); err != nil {
+	if err := connector.Owned(s != nil); err != nil {
 		return err
 	}
 	return s.root.Freeze(ctx)
@@ -328,13 +327,13 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // ComputerIntents builds a root's read intent owner over the root's own effects
 // and state gates, publication, claim set and Store, with the holder of
 // the route that an admission installs inside its commit.
-func ComputerIntents(held accessrepo.Root, root *publication.Capability, claims func() *claimcap.Capability) (*intentsvc.Service, *execution.Holder, error) {
+func ComputerIntents(held access.Root, root *publicationcap.Capability, claims func() *claim.Capability) (*intent.Service, *execution.Holder, error) {
 	holder := execution.NewHolder(held.State, root.Unknown)
-	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: root, Claim: held.Claim,
-		ClaimAdmission: claimcap.AdmissionClaim(claims, root.AdmissionBarred),
-		Store:          heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: held.Approvals,
-		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacedomain.Unavailable, Issue: execution.Issue,
-		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspacerpc.RouteFailure)})
+	intents, err := intent.New(intent.Dependencies{Effects: held.Effects, State: held.State, Root: root, Claim: held.Claim,
+		ClaimAdmission: claim.AdmissionClaim(claims, root.AdmissionBarred),
+		Store:          heldStore(held), Identity: held.Identity, Clock: access.Clock{}, Approvals: held.Approvals,
+		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspace.Unavailable, Issue: execution.Issue,
+		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, access.Clock{}, workspacerpc.RouteFailure)})
 	return intents, holder, err
 }
 
@@ -347,7 +346,7 @@ func (s *ComputerIngress) Methods() map[string]envelope.Method {
 // published and withdrawn in process only, by the settings' writer. The holder
 // selects only a route minted by this root's known publication+actual admission;
 // body IDs and the presence of a registered read capability create no authority.
-func ComputerMethods(held accessrepo.Root, route *execution.Holder, typed workspacerpc.Typed) map[string]envelope.Method {
+func ComputerMethods(held access.Root, route *execution.Holder, typed workspacerpc.Typed) map[string]envelope.Method {
 	id := held.Identity()
 	return workspacerpc.Selected(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), typed, route.Selected)
 }

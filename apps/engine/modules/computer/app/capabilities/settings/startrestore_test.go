@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Forgetting the chosen Codex takes something away like any other reduction,
@@ -29,7 +29,7 @@ func TestAForgottenCodexThatIsNotSavedStaysHeld(t *testing.T) {
 		}
 	}
 	next, w := open(t, chosenCodex(t))
-	inherit(t, next, []rules.Change{rules.ClearHost}, false)
+	inherit(t, next, []settings.Change{settings.ClearHost}, false)
 	if got := next.Publish(t.Context(), Left{}); got.Status != Refused || !got.Withheld || w.served {
 		t.Fatal("served by the next engine", got)
 	}

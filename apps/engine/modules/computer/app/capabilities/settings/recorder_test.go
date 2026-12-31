@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-func startRecords(t *testing.T) (*app.Capability, *memory) {
+func startRecords(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
 	owner := owned(file)
@@ -61,7 +61,7 @@ func TestAFailedWriteOfAStartIsNotDone(t *testing.T) {
 	}
 }
 
-func credentialRecords(t *testing.T) (*app.Capability, *memory) {
+func credentialRecords(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
 	owner := owned(file)
@@ -128,7 +128,7 @@ func TestAKeyFenceRequiresTheDisplayedComputerAtTheWriter(t *testing.T) {
 const folderA = "00000000-0000-4000-8000-000000000001"
 
 // folderRecords is the owner of one document of the recorded rows.
-func folderRecords(t *testing.T, name string) (*app.Capability, *memory) {
+func folderRecords(t *testing.T, name string) (*settingscap.Capability, *memory) {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../../../../tests/fixtures/folder-cases.json")
 	if err != nil {
@@ -150,7 +150,7 @@ func folderRecords(t *testing.T, name string) (*app.Capability, *memory) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return folderA }})
+	owner := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return folderA }})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

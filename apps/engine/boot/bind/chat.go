@@ -5,18 +5,18 @@ package bind
 import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	archiveapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	historyapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
-	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	registryapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	retirementapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
-	sessionapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
-	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	archiverpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/archive"
-	browserrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/browser"
 	conversationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/conversation"
 	historyrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/history"
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
@@ -35,33 +35,33 @@ import (
 // ChatServices are the chat services that this launch has. An absent one is nil
 // and its calls are not opened.
 type ChatServices struct {
-	Archive    *archiveapp.Service
-	History    *historyapp.Service
-	Operations *operationapp.Service
-	Saved      *savedapp.Service
-	Tasks      *taskapp.Service
-	Retirement *retirementapp.Service
-	Turns      *turnapp.Service
-	Reads      *readapp.Service
+	Archive    *archive.Service
+	History    *history.Service
+	Operations *operation.Service
+	Saved      *conversation.Service
+	Tasks      *task.Service
+	Retirement *retirement.Service
+	Turns      *turn.Service
+	Reads      *read.Service
 	Browser    client.Mailbox
 }
 
 // Chat is the calls of services.
 func Chat(services ChatServices) invocation.Group {
 	tasks := taskrpc.Mapping{Record: operationrpc.Message, Saved: conversationrpc.Message}
-	history := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
+	transcript := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
 	reads := readrpc.Mapping{Prepare: taskrpc.PrepareRead, Submit: taskrpc.SubmitRead, Configure: turnrpc.ConfigureRead, Started: turnrpc.Started}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			archiverpc.New(services.Archive).Register(server)
-			historyrpc.New(services.History, history).Register(server)
+			historyrpc.New(services.History, transcript).Register(server)
 			operationrpc.New(services.Operations).Register(server)
 			conversationrpc.New(services.Saved).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
 			retirementrpc.New(services.Retirement).Register(server)
 			turnrpc.New(services.Turns).Register(server)
-			readrpc.New(readapp.Submissions{Service: services.Reads}, reads).Register(server)
-			browserrpc.New(services.Browser).Register(server)
+			readrpc.New(read.Submissions{Service: services.Reads}, reads).Register(server)
+			browser.New(services.Browser).Register(server)
 		},
 		Procedures: []string{
 			chatv1connect.ArchiveServiceListProcedure,
@@ -106,23 +106,23 @@ func Chat(services ChatServices) invocation.Group {
 				envelope.When(services.Retirement != nil, func() map[string]envelope.Method { return retirementrpc.Methods(opened) }),
 				envelope.When(services.Turns != nil, func() map[string]envelope.Method { return turnrpc.Methods(opened) }),
 				envelope.When(services.Reads != nil, func() map[string]envelope.Method { return readrpc.Methods(opened) }),
-				envelope.When(services.Browser != nil, func() map[string]envelope.Method { return browserrpc.Methods(opened, services.Browser) }),
+				envelope.When(services.Browser != nil, func() map[string]envelope.Method { return browser.Methods(opened, services.Browser) }),
 			}
 		},
 	}
 }
 
 // Session is the calls of the fresh session, which only the launch of one opens.
-func Session(fresh bool, session *sessionapp.Service) invocation.Group {
+func Session(fresh bool, attached *session.Service) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { sessionrpc.New(session).Register(server) },
+		Register: func(server *connect.Server) { sessionrpc.New(attached).Register(server) },
 		Procedures: []string{
 			chatv1connect.SessionServiceStatusProcedure,
 			chatv1connect.SessionServiceCloseProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
-				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, session) }),
+				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, attached) }),
 			}
 		},
 	}
@@ -130,7 +130,7 @@ func Session(fresh bool, session *sessionapp.Service) invocation.Group {
 
 // Registry serves the live ChatGPT tabs and what is kept of their conversations, which
 // every launch has.
-func Registry(tabs *registryapp.Service) invocation.Group {
+func Registry(tabs *registry.Service) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { registryrpc.New(tabs).Register(server) },
 		Procedures: []string{

@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -136,11 +136,11 @@ type searchScan struct {
 	// inside them is Git's own and goes into discarded, not into the result.
 	stores    []searchStore
 	inStore   bool
-	discarded folderdomain.Unshown
+	discarded folder.Unshown
 }
 
 // unshown is where what the walk passes over is counted.
-func (s *searchScan) unshown() *folderdomain.Unshown {
+func (s *searchScan) unshown() *folder.Unshown {
 	if s.inStore {
 		return &s.discarded
 	}
@@ -190,7 +190,7 @@ func (s *searchScan) gap(err error) bool {
 type searchMark struct {
 	matches, output, stores int
 	limited                 bool
-	unshown                 folderdomain.Unshown
+	unshown                 folder.Unshown
 }
 
 func (s *searchScan) mark() searchMark {

@@ -8,7 +8,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -17,8 +17,8 @@ import (
 
 // Owner is the model policy of Task, joined to the decoder of runtime catalogues.
 type Owner interface {
-	Resolve(context.Context, app.ResolveQuery) (*app.ResolveResult, error)
-	Describe(context.Context, app.DescribeQuery) (*app.DescribeResult, error)
+	Resolve(context.Context, policy.ResolveQuery) (*policy.ResolveResult, error)
+	Describe(context.Context, policy.DescribeQuery) (*policy.DescribeResult, error)
 }
 
 // Server holds the one owner of the policy.

@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -26,15 +26,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	policypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
-	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	policyapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
+	settingsapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -89,7 +89,7 @@ func checkedDocument(t *testing.T) *document.Object {
 
 // writtenRoot is a private directory and a composed ingress of the computer the
 // documents name, over a real access Store.
-func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string) string, *chatComputerFixture) {
+func writtenRoot(t *testing.T) (*ComputerIngress, *access.Store, func(string) string, *chatComputerFixture) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -102,7 +102,7 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 		}
 		return path
 	}
-	store, err := accessrepo.Create(directory("computer"), accessrepo.Binding{ProfileID: "profile", OwnerID: "owner-desktop", ComputerID: writtenComputer}, accessrepo.Clock{})
+	store, err := access.Create(directory("computer"), access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", ComputerID: writtenComputer}, access.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,16 +115,16 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = reservationcap.New(reservationcap.Dependencies{Starts: idleConnector{}})
+var unconnected = reservation.New(reservation.Dependencies{Starts: idleConnector{}})
 
 type idleConnector struct{ capability.AuthorityStarts }
 
 func (idleConnector) State() connector.Process { return connector.Process{} }
 
-func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
-	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
+func taskReaders() (policypeer.Tasks, policypeer.Models) {
+	rules := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
+	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policy.Identities{Policy: rules}, settingsclient.JSONComparator{}))
+	return policypeer.Tasks{Settings: current}, policypeer.Models{Policy: policyapi.New(rules)}
 }
 
 // A narrowing is written and never read back. Until the file is read again no
@@ -171,7 +171,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	window := func() wire.SettingsDocumentState { return shownState(t, methods) }
 	excluded := func() []string {
 		var paths []string
-		if err := store.WithOwnerApproval(ctx, func(_ accessrepo.Status, approval *authority.Approval) error {
+		if err := store.WithOwnerApproval(ctx, func(_ access.Status, approval *authority.Approval) error {
 			for _, e := range approval.ExcludedPaths {
 				paths = append(paths, e.Path)
 			}
@@ -317,7 +317,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	// The admission has claimed and Chat is writing: the Store has no
 	// participant yet.
 	blocked, release := make(chan struct{}), make(chan struct{})
-	chat.journal.hook = func() { close(blocked); <-release }
+	chat.records.hook = func() { close(blocked); <-release }
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked

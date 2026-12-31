@@ -46,22 +46,22 @@ func (Programs) Named(path string) (*tunnel.Executable, error) {
 	if !absolute(path) {
 		return nil, errSelectionInvalid
 	}
-	canonical, digest, err := pin(path)
+	canonical, fingerprint, err := pin(path)
 	if err != nil {
 		return nil, err
 	}
-	return &tunnel.Executable{Path: canonical, SHA256: digest}, nil
+	return &tunnel.Executable{Path: canonical, SHA256: fingerprint}, nil
 }
 
 func verifyExecutable(selected tunnel.Executable) error {
 	if !digest.Valid(selected.SHA256) || !absolute(selected.Path) {
 		return errSelectionInvalid
 	}
-	canonical, digest, err := pin(selected.Path)
+	canonical, fingerprint, err := pin(selected.Path)
 	if err != nil {
 		return err
 	}
-	if selected.Path != canonical || selected.SHA256 != digest {
+	if selected.Path != canonical || selected.SHA256 != fingerprint {
 		return errSelectionStale
 	}
 	return nil
@@ -95,13 +95,13 @@ func pin(path string) (string, string, error) {
 	if (kind != unix.S_IFREG && kind != unix.S_IFLNK) || !permittedOwner(named.Uid) || !safeExecutable(target) {
 		return "", "", errExecutableUnsafe
 	}
-	descriptor, err := unix.Open(canonical, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
+	handle, err := unix.Open(canonical, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, 0)
 	if err != nil {
 		return "", "", errExecutableUnsafe
 	}
-	file := os.NewFile(uintptr(descriptor), canonical)
+	file := os.NewFile(uintptr(handle), canonical)
 	defer file.Close()
-	if unix.Fstat(descriptor, &opened) != nil || !safeExecutable(opened) || !sameFile(target, opened) {
+	if unix.Fstat(handle, &opened) != nil || !safeExecutable(opened) || !sameFile(target, opened) {
 		return "", "", errExecutableUnsafe
 	}
 	// Only the inspected size: a growing file must not extend the read.
@@ -109,7 +109,7 @@ func pin(path string) (string, string, error) {
 	if _, err := io.CopyN(hash, file, opened.Size); err != nil {
 		return "", "", errExecutableUnsafe
 	}
-	if unix.Fstat(descriptor, &after) != nil || !sameFile(opened, after) ||
+	if unix.Fstat(handle, &after) != nil || !sameFile(opened, after) ||
 		unix.Lstat(canonical, &after) != nil || !sameFile(opened, after) ||
 		unix.Lstat(path, &after) != nil || !sameFile(named, after) {
 		return "", "", errExecutableUnsafe

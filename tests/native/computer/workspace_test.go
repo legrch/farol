@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/files"
 	"golang.org/x/sys/unix"
 )
@@ -31,17 +31,17 @@ type revokeAfterRead struct {
 	revoke func()
 }
 
-func (w revokeAfterRead) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
+func (w revokeAfterRead) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
 	out, err := w.native.Read(ctx, r)
 	w.revoke()
 	return out, err
 }
-func (w revokeAfterRead) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
+func (w revokeAfterRead) List(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	return w.native.List(ctx, r)
 }
 
 // admittedLease is the one admission of a fixture over its in-memory owner.
-type admittedLease struct{ *accessrepo.Repository }
+type admittedLease struct{ *access.Repository }
 
 func (admittedLease) Binding() authority.Binding {
 	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
@@ -52,16 +52,16 @@ type leasedReads interface {
 	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
 }
 
-func leased(t *testing.T, access *accessrepo.Repository, native clientport.Workspace, at clock) leasedReads {
+func leased(t *testing.T, grants *access.Repository, native client.Workspace, at clock) leasedReads {
 	t.Helper()
-	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{access})
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{grants})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return service
 }
 
-func admittedFixture(t *testing.T) (string, *accessrepo.Repository, clock, workspacesvc.ReadQuery) {
+func admittedFixture(t *testing.T) (string, *access.Repository, clock, workspacesvc.ReadQuery) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -89,18 +89,18 @@ func admittedFixture(t *testing.T) (string, *accessrepo.Repository, clock, works
 		t.Fatal(err)
 	}
 	request := workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}
-	store := accessrepo.New()
+	store := access.New()
 	store.PutParticipant(*participant)
 	store.PutApproval(a)
 	return root, store, clock{at: now}, request
 }
 
 func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.T) {
-	root, access, clock, request := admittedFixture(t)
+	root, grants, clock, request := admittedFixture(t)
 	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("# Native 🌊"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	reads := leased(t, access, filesystem.New(root+"-home"), clock)
+	reads := leased(t, grants, filesystem.New(root+"-home"), clock)
 	out, err := reads.Read(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
@@ -125,17 +125,17 @@ func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.
 	}
 }
 func TestNativeOutputCannotDiscloseAfterGrantRevocation(t *testing.T) {
-	root, access, clock, request := admittedFixture(t)
+	root, grants, clock, request := admittedFixture(t)
 	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	native := revokeAfterRead{native: filesystem.New(root + "-home"), revoke: func() { access.RevokeParticipant("participant") }}
-	out, err := leased(t, access, native, clock).Read(context.Background(), request)
+	native := revokeAfterRead{native: filesystem.New(root + "-home"), revoke: func() { grants.RevokeParticipant("participant") }}
+	out, err := leased(t, grants, native, clock).Read(context.Background(), request)
 	if out != nil {
 		t.Fatal("revoked native result disclosed")
 	}
-	var failure *workspacedomain.Failure
-	if !errors.As(workspacedomain.Disclosed(err), &failure) || failure.Code != "COMPUTER_PARTICIPANT_NOT_FOUND" || failure.Retry != "never" {
+	var failure *workspace.Failure
+	if !errors.As(workspace.Disclosed(err), &failure) || failure.Code != "COMPUTER_PARTICIPANT_NOT_FOUND" || failure.Retry != "never" {
 		t.Fatalf("wrong revocation %v", err)
 	}
 }

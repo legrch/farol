@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 )
 
 type Request struct {
@@ -30,14 +30,14 @@ func (f *Failure) Error() string { return f.Code }
 
 // resolver is what this contract asks of the model policy service.
 type resolver interface {
-	Resolve(context.Context, app.ResolveQuery) (*app.ResolveResult, error)
+	Resolve(context.Context, policy.ResolveQuery) (*policy.ResolveResult, error)
 }
 
 type Contract struct{ service resolver }
 
 func New(service resolver) *Contract {
 	// A nil service must stay absent so that Resolve refuses it.
-	if service == (*app.Service)(nil) {
+	if service == (*policy.Service)(nil) {
 		return &Contract{}
 	}
 	return &Contract{service: service}
@@ -56,13 +56,13 @@ func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
-	result, err := c.service.Resolve(ctx, app.ResolveQuery{Config: detached(in.Config, app.MaxPolicyBytes), Selection: detached(in.Selection, app.MaxSelectionBytes)})
+	result, err := c.service.Resolve(ctx, policy.ResolveQuery{Config: detached(in.Config, policy.MaxPolicyBytes), Selection: detached(in.Selection, policy.MaxSelectionBytes)})
 	if ctx.Err() != nil || err != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}
 	out := &Response{Status: string(result.Status)}
 	switch result.Status {
-	case app.Ready:
+	case policy.Ready:
 		if result.Selection == nil || len(result.ConfigSHA256) != 64 {
 			return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 		}
@@ -73,7 +73,7 @@ func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
 			out.Selection.Effort = &effort
 		}
 		out.ConfigSHA256 = result.ConfigSHA256
-	case app.ConfigMissing, app.ConfigInvalid, app.SelectionInvalid, app.HarnessMissing, app.HarnessUnsupported, app.ModelMissing, app.Unavailable:
+	case policy.ConfigMissing, policy.ConfigInvalid, policy.SelectionInvalid, policy.HarnessMissing, policy.HarnessUnsupported, policy.ModelMissing, policy.Unavailable:
 	default:
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}

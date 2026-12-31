@@ -3,7 +3,7 @@ package folder
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,7 +20,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.FolderResultRequest
 		return nil, err
 	}
 	defer done()
-	result, err := s.folders.Observe(call, service.ObserveQuery{Facts: s.admitted.Facts(), OperationID: in.GetOperationId()})
+	result, err := s.folders.Observe(call, folder.ObserveQuery{Facts: s.admitted.Facts(), OperationID: in.GetOperationId()})
 	if err != nil {
 		return nil, err
 	}

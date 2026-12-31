@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -25,7 +25,7 @@ var listing = invocation.Call[wire.FolderListRequest, *computerv1.FolderListAnsw
 
 // List names what one folder holds.
 func (s *Server) List(ctx context.Context, in *computerv1.FolderListRequest) (*computerv1.FolderListAnswer, error) {
-	result, err := s.folders.List(ctx, service.ListQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
+	result, err := s.folders.List(ctx, folder.ListQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()})
 	if err != nil {
 		return nil, err
 	}

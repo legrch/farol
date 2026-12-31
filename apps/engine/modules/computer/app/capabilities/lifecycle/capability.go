@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // patience is how long a preparation or a proof waits for the members to go.
@@ -26,7 +26,7 @@ type Capability struct {
 
 	// turn guards what follows: one value in it is the right to use it.
 	turn        chan struct{}
-	state       domain.State
+	state       lifecycle.State
 	interrupted bool
 	// stopped is closed by the next Stop of this owner and replaced.
 	stopped chan struct{}
@@ -43,7 +43,7 @@ var (
 func New(files repo.Lifecycle, history capability.ShellHistory) (*Capability, error) {
 	id, err := files.Identity()
 	if err != nil {
-		return nil, domain.Refused(err)
+		return nil, lifecycle.Refused(err)
 	}
 	return &Capability{files: files, history: history, id: id, turn: make(chan struct{}, 1), stopped: make(chan struct{})}, nil
 }
@@ -58,7 +58,7 @@ type member struct {
 	err    error
 }
 
-func (s *Capability) with(change func(*domain.State)) {
+func (s *Capability) with(change func(*lifecycle.State)) {
 	s.turn <- struct{}{}
 	defer func() { <-s.turn }()
 	change(&s.state)
@@ -67,15 +67,15 @@ func (s *Capability) with(change func(*domain.State)) {
 // outcome makes a failure unknown once a marker may have changed.
 func outcome(err error, wrote bool) error {
 	if wrote {
-		return domain.Doubtful(err)
+		return lifecycle.Doubtful(err)
 	}
-	return domain.Refused(err)
+	return lifecycle.Refused(err)
 }
 
 // released reports a lock that could not be given up.
 func released(err error, lock repo.LifetimeLock) error {
 	if failed := lock.Release(); failed != nil {
-		return domain.Doubtful(failed)
+		return lifecycle.Doubtful(failed)
 	}
 	return err
 }
@@ -87,7 +87,7 @@ func (s *Capability) inactive() error {
 	if err != nil {
 		return err
 	}
-	members, err := domain.Members(entries)
+	members, err := lifecycle.Members(entries)
 	if err != nil {
 		return err
 	}
@@ -97,7 +97,7 @@ func (s *Capability) inactive() error {
 			return err
 		}
 		if !there {
-			return domain.ErrMarker
+			return lifecycle.ErrMarker
 		}
 	}
 	return nil
@@ -108,7 +108,7 @@ func (s *Capability) settled() error {
 	if err != nil {
 		return err
 	}
-	return domain.Settled(entries)
+	return lifecycle.Settled(entries)
 }
 
 func (s *Capability) clean() error {
@@ -116,7 +116,7 @@ func (s *Capability) clean() error {
 	if err != nil {
 		return err
 	}
-	return domain.Clean(fenced)
+	return lifecycle.Clean(fenced)
 }
 
 // revoke ends every prepared contract. It runs with the lifetime held alone.
@@ -126,7 +126,7 @@ func (s *Capability) revoke(wrote *bool) error {
 	if err != nil {
 		return err
 	}
-	return domain.Revocations(entries, func(prepared, revoked string) error {
+	return lifecycle.Revocations(entries, func(prepared, revoked string) error {
 		if _, err := s.files.Revocable(prepared); err != nil {
 			return err
 		}
@@ -138,9 +138,9 @@ func (s *Capability) revoke(wrote *bool) error {
 
 // marked holds that a Stop closed admission.
 func (s *Capability) marked() error {
-	there, err := s.files.Marker(domain.Stopping)
+	there, err := s.files.Marker(lifecycle.Stopping)
 	if err == nil && !there {
-		err = domain.ErrStop
+		err = lifecycle.ErrStop
 	}
 	return err
 }
@@ -148,18 +148,18 @@ func (s *Capability) marked() error {
 func (s *Capability) leave(member *member, unresolved bool) error {
 	if !unresolved {
 		if err := s.files.Unmark(member.marker); err != nil {
-			return domain.Refused(err)
+			return lifecycle.Refused(err)
 		}
 	}
 	if err := s.files.Sync(); err != nil {
-		return domain.Doubtful(err)
+		return lifecycle.Doubtful(err)
 	}
 	return released(nil, member.lock)
 }
 
 // proof is the revision of this owner and the acknowledgement of its newest
 // Stop if it has one.
-func (s *Capability) proof(state *domain.State) capability.LaunchState {
+func (s *Capability) proof(state *lifecycle.State) capability.LaunchState {
 	result := capability.LaunchState{Revision: connector.StartRevision{Lifetime: s.id, Stop: state.Stops()}}
 	if confirmed, ok := state.Proof(); ok {
 		result.Proof = &capability.StopProof{Lifetime: s.id, Stop: confirmed.Stop, Preparation: confirmed.Preparation}
@@ -175,7 +175,7 @@ func (s *Capability) proven(ctx context.Context, wait time.Duration, current fun
 	}
 	lock, err := s.files.Lock(ctx, true, wait)
 	if err != nil {
-		return domain.Refused(err)
+		return lifecycle.Refused(err)
 	}
 	wrote := false
 	defer func() { err = released(err, lock) }()

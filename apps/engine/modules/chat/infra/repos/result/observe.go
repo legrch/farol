@@ -196,8 +196,8 @@ func (a *archiveDisk) record(ctx context.Context, key string) (*repo.ArchivedRep
 	if err != nil {
 		return nil, "", observed(err)
 	}
-	digest := sha256.Sum256(raw)
-	if !bytes.Equal(commit, []byte(hex.EncodeToString(digest[:]))) {
+	sum := sha256.Sum256(raw)
+	if !bytes.Equal(commit, []byte(hex.EncodeToString(sum[:]))) {
 		return nil, "", Refused
 	}
 	r, err := decodeResult(raw)
@@ -208,7 +208,7 @@ func (a *archiveDisk) record(ctx context.Context, key string) (*repo.ArchivedRep
 	if !utf8.Valid(q.Payload) {
 		return nil, q.Binding.OwnerID, nil
 	}
-	return &repo.ArchivedReply{Summary: repo.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: digest}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
+	return &repo.ArchivedReply{Summary: repo.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: sum}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
 }
 
 // A visitor streams qualified metadata to the retired namespace projection.

@@ -18,10 +18,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -36,7 +36,7 @@ func (c clock) Now() time.Time { return c.at }
 
 type observedWorkspace struct {
 	*filesystem.Workspace
-	access *accessrepo.Repository
+	grant  *access.Repository
 	revoke bool
 	race   bool
 }
@@ -49,7 +49,7 @@ func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*cli
 	out, err := w.Workspace.Read(ctx, r)
 	// Deterministic trusted test seam, after native IO and before disclosure.
 	if w.revoke {
-		w.access.RevokeParticipant("participant")
+		w.grant.RevokeParticipant("participant")
 	}
 	fmt.Fprintln(os.Stderr, "native-read")
 	return out, err
@@ -109,24 +109,24 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
-	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), access: access, revoke: *revoke, race: *race}
+	grants := access.New()
+	grants.PutApproval(approval)
+	grants.PutParticipant(*participant)
+	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), grant: grants, revoke: *revoke, race: *race}
 	current := admitted{authority.Binding{Identity: grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	route, err := execution.NewRoute(access, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
+	route, err := execution.NewRoute(grants, current, connector.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
 	if err != nil {
 		return err
 	}
 	registry := connect.NewServer()
-	workspacerpc.New().Register(registry)
-	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
+	workspace.New().Register(registry)
+	opened, err := rpc.Bind(registry, workspace.OuterName, computerv1connect.WorkspaceServiceReadProcedure)
 	if err != nil {
 		return err
 	}
-	read := workspacerpc.Read(opened)
+	read := workspace.Read(opened)
 	peer := wire.Context{ProfileId: "k1-disposable", BackendGeneration: "k1-incarnation"}
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(workspacerpc.RouteOf(route), peer)}})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "k1-test", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: map[string]envelope.Method{"computer.workspace.read": read(workspace.RouteOf(route), peer)}})
 	if err != nil {
 		return err
 	}

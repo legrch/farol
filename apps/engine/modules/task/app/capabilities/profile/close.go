@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -34,13 +34,13 @@ func (c *Capability) Close(ctx context.Context) error {
 	}
 	c.d.Closed.Store(true)
 	routes := append([]repo.SelectedJournal(nil), c.routes...)
-	clients := make([]clientport.ProfileClient, 0, len(c.clients))
+	clients := make([]client.ProfileClient, 0, len(c.clients))
 	var retiring []*retirement
-	for client, entry := range c.clients {
+	for c, entry := range c.clients {
 		if entry.retiring != nil {
 			retiring = append(retiring, entry.retiring)
 		} else {
-			clients = append(clients, client)
+			clients = append(clients, c)
 		}
 	}
 	failures := append([]error(nil), c.unclosed...)
@@ -48,8 +48,8 @@ func (c *Capability) Close(ctx context.Context) error {
 	for _, route := range routes {
 		route.Fence()
 	}
-	for _, client := range clients {
-		failures = append(failures, client.Close(ctx))
+	for _, c := range clients {
+		failures = append(failures, c.Close(ctx))
 	}
 	for _, end := range retiring {
 		<-end.done

@@ -4,24 +4,24 @@ import (
 	"context"
 	"errors"
 
-	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	peerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // The private interface permits labelled contract doubles in adapter tests.
 // Production construction accepts only the concrete published selected owner.
 type chatCurrent interface {
-	WithCurrent(context.Context, func(*chatct.TaskBinding) error) error
+	WithCurrent(context.Context, func(*admission.TaskBinding) error) error
 }
 
 type Chat struct{ current chatCurrent }
 
-var _ peerport.CurrentTaskAdmission = (*Chat)(nil)
+var _ peer.CurrentTaskAdmission = (*Chat)(nil)
 
 // NewChat takes the ordinary model turn's already selected owning handle.
 // It neither inspects nor creates admission; request IDs cannot select a route.
-func NewChat(current *chatct.Current) (*Chat, error) {
+func NewChat(current *admission.Current) (*Chat, error) {
 	if current == nil {
 		return nil, unavailable()
 	}
@@ -33,7 +33,7 @@ func (c *Chat) WithCurrent(ctx context.Context, inspect func(*authority.Binding)
 		return unavailable()
 	}
 	return inspectCurrent(ctx, inspect, func(project func(*authority.Binding) error) error {
-		return c.current.WithCurrent(ctx, func(binding *chatct.TaskBinding) error {
+		return c.current.WithCurrent(ctx, func(binding *admission.TaskBinding) error {
 			if binding == nil {
 				return project(nil)
 			}
@@ -48,7 +48,7 @@ func (c *Chat) WithCurrent(ctx context.Context, inspect func(*authority.Binding)
 }
 
 func chatFailure(err error) error {
-	var failure *chatct.Failure
+	var failure *admission.Failure
 	if errors.As(err, &failure) && failure != nil {
 		switch failure.Code {
 		case "CHAT_ADMISSION_MISMATCH":

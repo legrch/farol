@@ -3,7 +3,7 @@ package tunnel
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -21,7 +21,7 @@ func (s *Server) Probe(ctx context.Context, in *computerv1.TunnelProbe) (*comput
 	if in.ExpectedPath != nil || in.ExpectedSha256 != nil {
 		selection.Expected = &tunnel.Executable{Path: in.GetExpectedPath(), SHA256: in.GetExpectedSha256()}
 	}
-	probed, err := s.owner.Probe(ctx, service.ProbeCommand{
+	probed, err := s.owner.Probe(ctx, tunnelsvc.ProbeCommand{
 		Host: tunnel.Host{Root: at.GetRoot(), Home: at.GetHome(), Temp: at.GetTemp()}, Selection: selection})
 	if err != nil {
 		return nil, err

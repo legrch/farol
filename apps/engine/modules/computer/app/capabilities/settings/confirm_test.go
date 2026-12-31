@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -56,7 +56,7 @@ func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 }
 
 func TestConfirmationsWithoutAWriterRecordNothing(t *testing.T) {
-	(*app.Capability)(nil).Prepare(context.Background(), "1")
+	(*settings.Capability)(nil).Prepare(context.Background(), "1")
 	records, file := confirming(t, nil, time.Now)
 	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
 	if records.Prepare(context.Background(), generation) != nil {
@@ -94,10 +94,10 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 }
 
 // confirming is an owner over a saved tunnel that may record a call of ChatGPT.
-func confirming(t *testing.T, hold func(context.Context) (func(), bool), now func() time.Time) (*app.Capability, *memory) {
+func confirming(t *testing.T, hold func(context.Context) (func(), bool), now func() time.Time) (*settings.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" },
+	owner := settings.New(settings.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" },
 		HoldConfirmation: hold, Now: now})
 	owner.Initialize(t.Context(), false)
 	owner.Record(t.Context(), request.Tunnel("tunnel_fixture"))

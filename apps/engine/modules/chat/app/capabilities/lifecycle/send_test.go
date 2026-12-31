@@ -7,14 +7,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestLostOrCrossedSendReplyIsStickyUnknownAndNeverResent(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "binding", "unknown", "invalid"} {
 		t.Run(fault, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			h := admit(t, s, "1")
 			binding := prepared(t, s, h)
 			b.sendFault = fault
@@ -41,7 +41,7 @@ func TestLostOrCrossedSendReplyIsStickyUnknownAndNeverResent(t *testing.T) {
 }
 
 func TestKnownNotSentRetainsFailureRatherThanInferringAcceptance(t *testing.T) {
-	s, _, b, r := owner(t)
+	s, _, b, r := holder(t)
 	h := admit(t, s, "1")
 	prepared(t, s, h)
 	b.sendFault = "not-sent"
@@ -73,7 +73,7 @@ func TestAPageThatIsGoneBeforeTheSendLeavesTheIntentPending(t *testing.T) {
 				b.gone, last = wait, "dispatch"
 				err = c.Send(context.Background(), 100)
 			}
-			if !errors.Is(err, domainlifecycle.Unsettled) || string(j.writes[len(j.writes)-1].Entry.Kind) != last || r.calls != 0 || len(b.sent) != 0 {
+			if !errors.Is(err, lifecycle.Unsettled) || string(j.writes[len(j.writes)-1].Entry.Kind) != last || r.calls != 0 || len(b.sent) != 0 {
 				t.Fatal(err, j.writes[len(j.writes)-1].Entry.Kind, r.calls, len(b.sent))
 			}
 			if err := closes(s); err != nil {
@@ -108,7 +108,7 @@ func TestAPageThatIsGoneDuringTheSendWritesItAsUnknown(t *testing.T) {
 			if saved && (err != nil || closes(s) != nil) {
 				t.Fatal("a written outcome left a fault:", err)
 			}
-			if !saved && (err == nil || !errors.Is(closes(s), domainlifecycle.Unsettled)) {
+			if !saved && (err == nil || !errors.Is(closes(s), lifecycle.Unsettled)) {
 				t.Fatal("an unconfirmed write closes without a fault:", err)
 			}
 		})
@@ -121,7 +121,7 @@ func TestAMessageThatWasNotHandedOutIsSettledAsNotSent(t *testing.T) {
 		ctx := context.Background()
 		c, _ := createPrepared(t, s)
 		b.unsent = step
-		if err := c.Send(ctx, 100); !errors.Is(err, domainlifecycle.Unavailable) {
+		if err := c.Send(ctx, 100); !errors.Is(err, lifecycle.Unavailable) {
 			t.Fatal(step, err)
 		}
 		view := queueView(t, s, c)
@@ -155,13 +155,13 @@ func TestVerificationMismatchNeverCallsSend(t *testing.T) {
 			s, b, _, _ := conversationOwner(t)
 			c, _ := createPrepared(t, s)
 			b.verifyFault = fault
-			if err := c.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
+			if err := c.Send(context.Background(), 100); err != lifecycle.Unsettled {
 				t.Fatalf("send=%v", err)
 			}
 			if len(b.sent) != 0 || len(b.verifies) != 1 {
 				t.Fatal("verification failure sent")
 			}
-			if err := c.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
+			if err := c.Send(context.Background(), 100); err != lifecycle.Unsettled {
 				t.Fatal("unknown verification retried")
 			}
 			if len(b.verifies) != 1 || len(b.sent) != 0 {

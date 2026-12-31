@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -92,7 +92,7 @@ func (o *fixtureOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, erro
 }
 
 type fixtureClient struct {
-	clientport.ProfileClient
+	client.ProfileClient
 	f   *fixture
 	err error
 	// closes counts the calls; abandoned records one whose context was over.
@@ -135,7 +135,7 @@ type fixture struct {
 
 	// client construction
 	opened     []*fixtureClient
-	open       func(clientport.ProfileClient) (clientport.ProfileClient, error)
+	open       func(client.ProfileClient) (client.ProfileClient, error)
 	grant      func(context.Context, task.Binding) error
 	dispatch   func(context.Context, task.Intent) error
 	journalErr error
@@ -206,15 +206,15 @@ func (f *fixture) Close() error {
 	return f.journalErr
 }
 
-func (f *fixture) Open(_ clientport.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (f *fixture) Open(_ client.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
 	f.held()
 	f.grant, f.dispatch = grant, dispatch
-	client := &fixtureClient{f: f}
-	f.opened = append(f.opened, client)
+	c := &fixtureClient{f: f}
+	f.opened = append(f.opened, c)
 	if f.open != nil {
-		return f.open(client)
+		return f.open(c)
 	}
-	return client, nil
+	return c, nil
 }
 
 type fixtureAuthority struct {
@@ -264,10 +264,10 @@ func (f *fixture) dependencies() Dependencies {
 	return Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
-		Turns: buildFunc(func(route repo.SelectedJournal, over clientport.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+		Turns: buildFunc(func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 			return f.build(route, over, authority, effects)
 		}),
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
+		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} },
 		Missing: func(v any) bool {
 			value := reflect.ValueOf(v)
 			return v == nil || value.Kind() == reflect.Pointer && value.IsNil()
@@ -293,9 +293,9 @@ func (f *fixture) retained(t *testing.T) held {
 }
 
 // buildFunc stands for the turns of composition.
-type buildFunc func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
+type buildFunc func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
 
-func (b buildFunc) Build(route repo.SelectedJournal, over clientport.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b buildFunc) Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
@@ -303,7 +303,7 @@ func (b buildFunc) Build(route repo.SelectedJournal, over clientport.ProfileClie
 type handoffFixture struct {
 	*fixture
 	apply   func(context.Context, capability.HandoffEffect) (task.Receipt, error)
-	built   []clientport.ProfileClient
+	built   []client.ProfileClient
 	effects []bool
 	caller  error
 }
@@ -329,7 +329,7 @@ func newHandoffOver(t *testing.T, over *fixture) *handoffFixture {
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{State: task.Known}, nil
 	}
-	f.build = func(_ repo.SelectedJournal, over clientport.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.build = func(_ repo.SelectedJournal, over client.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
 		f.built, f.effects = append(f.built, over), append(f.effects, effects)
 		return handoffTurn{f: f}, nil
 	}

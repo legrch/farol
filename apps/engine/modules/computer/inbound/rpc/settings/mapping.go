@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"strings"
 
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -25,11 +25,11 @@ func asked(in *computerv1.SettingsDocumentChange) request.Asked {
 	return request.Asked{Kind: in.GetKind(), Now: in.GetNow(), Revision: in.Revision, Input: []byte(in.GetInput())}
 }
 
-var statuses = map[settingscap.Status]string{settingscap.Done: "done", settingscap.Refused: "refused", settingscap.Unknown: "unknown"}
+var statuses = map[settings.Status]string{settings.Done: "done", settings.Refused: "refused", settings.Unknown: "unknown"}
 
 // answered is one outcome with the document as it then stands.
-func answered(outcome settingscap.Outcome) *computerv1.SettingsAnswer {
-	state := state(settingscap.Shown{Document: outcome.Document, Steps: outcome.Steps, Folders: outcome.Folders, Sequence: outcome.Sequence, Error: outcome.Error,
+func answered(outcome settings.Outcome) *computerv1.SettingsAnswer {
+	state := state(settings.Shown{Document: outcome.Document, Steps: outcome.Steps, Folders: outcome.Folders, Sequence: outcome.Sequence, Error: outcome.Error,
 		Held: outcome.Held, Withheld: outcome.Withheld, Stays: outcome.Stays, Served: outcome.Served})
 	out := &computerv1.SettingsAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}
 	if outcome.SourceChanged {
@@ -46,7 +46,7 @@ func (s *Server) Shown(ctx context.Context) (*computerv1.SettingsState, error) {
 
 // state is one snapshot of the owner in the contract. One without a document names
 // why the settings cannot be shown.
-func state(shown settingscap.Shown) *computerv1.SettingsState {
+func state(shown settings.Shown) *computerv1.SettingsState {
 	state := &computerv1.SettingsState{Sequence: envelope.Decimal(shown.Sequence), Held: optional(shown.Held), Served: text(string(shown.Served.Kind))}
 	if shown.Stays != nil {
 		state.AccessStays = &computerv1.AccessStays{Allowed: shown.Stays.Allowed, Folder: shown.Stays.Folder}

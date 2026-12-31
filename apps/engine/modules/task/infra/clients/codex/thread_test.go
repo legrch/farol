@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestThreadRefusesAnother(t *testing.T) {
@@ -14,7 +14,7 @@ func TestThreadRefusesAnother(t *testing.T) {
 		"no folder": map[string]any{"id": "t", "projectId": "one"}, "nothing": nil} {
 		r := run(t, "")
 		r.said["thread/read"] = func(map[string]any) any { return result(map[string]any{"thread": thread}) }
-		if _, err := r.attach().Thread(context.Background(), "t"); refusal(err).Code != domain.ObservationRefused {
+		if _, err := r.attach().Thread(context.Background(), "t"); refusal(err).Code != codex.ObservationRefused {
 			t.Error(name, err)
 		}
 	}

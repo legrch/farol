@@ -6,8 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +20,7 @@ var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
 
 // refused is a start that admitted nothing.
 func refused(code string) error {
-	return &domain.Refusal{Code: code}
+	return &turn.Refusal{Code: code}
 }
 
 // unstarted refuses a start that ended before it began: nothing was admitted.
@@ -47,7 +47,7 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 	out, err := s.turns.Start(ctx, turnsvc.StartCommand{
 		OperationID: operation, SessionID: in.GetSessionId(), Prompt: in.GetPrompt(),
 		Policy: policy, Profiles: profiles,
-		Request:     domainselection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
+		Request:     selection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode},
 		Observation: approval.AccountObservation{State: o.GetState(), Source: o.GetSource(), PrincipalKey: o.GetPrincipalKey(), ObservedAtMillis: o.GetObservedAtMillis(), ExpiresAtMillis: o.GetExpiresAtMillis()},
 	})
 	if err != nil {
@@ -58,9 +58,9 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 
 // Started is a turn and the model it was made for, as a start answers them; boot
 // gives it to the read-only task, whose Send makes such a turn too.
-func Started(turn *chatv1.TurnHandle, capture domainselection.Capture) *chatv1.TurnStarted {
+func Started(running *chatv1.TurnHandle, capture selection.Capture) *chatv1.TurnStarted {
 	// The resolution is of the captured selection.
 	resolution := capture.Resolution
 	resolution.Resolved = capture.Selection
-	return &chatv1.TurnStarted{Handle: turn, Selection: selected(capture.Selection), Resolution: resolved(resolution), Required: controlled(capture.Required)}
+	return &chatv1.TurnStarted{Handle: running, Selection: selected(capture.Selection), Resolution: resolved(resolution), Required: controlled(capture.Required)}
 }

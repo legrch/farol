@@ -6,21 +6,21 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	computer "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/observation"
 )
 
 type contract interface {
-	Save(context.Context, computer.Request) (*computer.Response, error)
+	Save(context.Context, observation.Request) (*observation.Response, error)
 }
 
 type Peer struct{ computer contract }
 
-func New(owner *computer.Contract) *Peer {
+func New(owner *observation.Contract) *Peer {
 	return &Peer{computer: owner}
 }
 
 func (p *Peer) Save(ctx context.Context, seen peer.Observation) error {
-	answer, err := p.computer.Save(ctx, computer.Request{
+	answer, err := p.computer.Save(ctx, observation.Request{
 		State: seen.State, Code: seen.Code, Partition: seen.Partition, Updated: seen.Updated,
 	})
 	if err != nil {

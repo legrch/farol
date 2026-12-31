@@ -6,7 +6,7 @@ import (
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Publish attempts the original participant publication ONCE. Pending duplicate
@@ -58,7 +58,7 @@ func journalFailure(resume bool, result repo.ConnectorPublication, err error) er
 // unconfirmed marks a failure that follows an acknowledged or possibly
 // committed publication as unknown, whatever class its cause has.
 func unconfirmed(cause error) error {
-	return connectordomain.Unconfirmed(cause)
+	return connector.Unconfirmed(cause)
 }
 
 func (c *Capability) publish(ctx context.Context, resume bool) error {

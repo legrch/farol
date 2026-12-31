@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // Store is the profile's sole current Computer authority owner. The trusted
@@ -24,10 +24,10 @@ type Store struct {
 	clock            port.Clock
 	current          state
 	digest           [32]byte
-	journal          transition.Journal
+	journal          journal.Journal
 	journalPresent   bool
 	journalDigest    [32]byte
-	stops            transition.StopLedger
+	stops            journal.StopLedger
 	stopPresent      bool
 	stopLedgerDigest [32]byte
 	activeStopID     string // only a fresh confirmed first BeginStop can set it; never restored
@@ -165,7 +165,7 @@ func (s *Store) check(ctx context.Context) error {
 		// The refusal names a pending original Stop, so that who was refused
 		// need not ask afterwards, when the Stop may be over.
 		if s.stopPresent && s.stops.Pending() {
-			return refuse(transition.ErrStopPending)
+			return refuse(journal.ErrStopPending)
 		}
 		return unavailable()
 	}

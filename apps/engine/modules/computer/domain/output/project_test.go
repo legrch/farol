@@ -7,7 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func identity(value string) (string, error) { return value, nil }
@@ -15,7 +15,7 @@ func identity(value string) (string, error) { return value, nil }
 // measured stands for the adapter's codec where only an ordinary size matters.
 type measured struct{}
 
-func (measured) measure(details processdomain.AuditDetails) (int, error) {
+func (measured) measure(details process.AuditDetails) (int, error) {
 	encoded, err := json.Marshal(details)
 	return len(encoded), err
 }
@@ -23,7 +23,7 @@ func (measured) measure(details processdomain.AuditDetails) (int, error) {
 // sizes answers one size per measurement and repeats the last.
 type sizes []int
 
-func (s *sizes) measure(processdomain.AuditDetails) (int, error) {
+func (s *sizes) measure(process.AuditDetails) (int, error) {
 	next := (*s)[0]
 	if len(*s) > 1 {
 		*s = (*s)[1:]
@@ -34,7 +34,7 @@ func (s *sizes) measure(processdomain.AuditDetails) (int, error) {
 // unmeasured refuses to answer; its size alone would fit.
 type unmeasured struct{}
 
-func (unmeasured) measure(processdomain.AuditDetails) (int, error) {
+func (unmeasured) measure(process.AuditDetails) (int, error) {
 	return 0, errors.New("unmeasured")
 }
 
@@ -46,7 +46,7 @@ type captured struct {
 
 // projectAudit filters the command and then projects it with the streams, as a
 // start and then an end do.
-func projectAudit(in captured, filter Filter, codec Size) processdomain.AuditDetails {
+func projectAudit(in captured, filter Filter, codec Size) process.AuditDetails {
 	return Project(in.Capture, ProjectCommand(in.command, filter), filter, codec)
 }
 
@@ -142,18 +142,18 @@ func TestProjectionFilterFailureNeverReturnsInput(t *testing.T) {
 func TestProjectionBoundsTheMeasuredEntry(t *testing.T) {
 	const entryLimit = 12 * 1024
 	in := complete("pwd", "out", "err")
-	withheld := processdomain.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
-	command := processdomain.AuditExcerpt{State: "filtered", Text: "pwd"}
-	stdout, stderr := processdomain.AuditExcerpt{State: "filtered", Text: "out"}, processdomain.AuditExcerpt{State: "filtered", Text: "err"}
+	withheld := process.AuditExcerpt{State: "withheld", Reason: "entry_limit"}
+	command := process.AuditExcerpt{State: "filtered", Text: "pwd"}
+	stdout, stderr := process.AuditExcerpt{State: "filtered", Text: "out"}, process.AuditExcerpt{State: "filtered", Text: "err"}
 	for name, test := range map[string]struct {
 		codec Size
-		want  processdomain.AuditDetails
+		want  process.AuditDetails
 	}{
-		"at the limit":    {(&sizes{entryLimit}).measure, processdomain.AuditDetails{Command: command, Stdout: stdout, Stderr: stderr}},
-		"over once":       {(&sizes{entryLimit + 1, entryLimit}).measure, processdomain.AuditDetails{Command: command, Stdout: withheld, Stderr: withheld}},
-		"still over":      {(&sizes{entryLimit + 1}).measure, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
-		"unmeasurable":    {unmeasured{}.measure, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
-		"without a codec": {nil, processdomain.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"at the limit":    {(&sizes{entryLimit}).measure, process.AuditDetails{Command: command, Stdout: stdout, Stderr: stderr}},
+		"over once":       {(&sizes{entryLimit + 1, entryLimit}).measure, process.AuditDetails{Command: command, Stdout: withheld, Stderr: withheld}},
+		"still over":      {(&sizes{entryLimit + 1}).measure, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"unmeasurable":    {unmeasured{}.measure, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
+		"without a codec": {nil, process.AuditDetails{Command: withheld, Stdout: withheld, Stderr: withheld}},
 	} {
 		if got := projectAudit(in, identity, test.codec); got != test.want {
 			t.Fatalf("%s: %+v", name, got)

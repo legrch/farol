@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // ListQuery lists one directory of a verified folder.
@@ -36,11 +36,11 @@ func (s *Service) List(ctx context.Context, query ListQuery) (*ListResult, error
 		return failed
 	})
 	if err != nil {
-		return refuse(rules.Reads.Code(rules.Cause(err)))
+		return refuse(folder.Reads.Code(folder.Cause(err)))
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root.Path != w.Root || !shown || current.Computer.Generation != generation {
-		return refuse(rules.CodeRootChanged)
+		return refuse(folder.CodeRootChanged)
 	}
 	return &ListResult{Outcome: connector.Succeeded(), Entries: found.Entries, Truncated: found.Truncated}, nil
 }

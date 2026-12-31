@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -57,11 +57,11 @@ func TestProtectedStateNeedsCanonicalNumericIdentity(t *testing.T) {
 }
 
 func TestBashPinIsTheOnlyAcceptedShell(t *testing.T) {
-	pin := nativeprocess.ExecutablePin{Path: "/bin/bash", SHA256: strings.Repeat("a", 64)}
-	if got, ok := bash(nativeprocess.RootScopedPlatformSupport{Executables: []nativeprocess.ExecutablePin{{Path: "/usr/bin/git"}, pin}}); !ok || got != pin {
+	pin := processclient.ExecutablePin{Path: "/bin/bash", SHA256: strings.Repeat("a", 64)}
+	if got, ok := bash(processclient.RootScopedPlatformSupport{Executables: []processclient.ExecutablePin{{Path: "/usr/bin/git"}, pin}}); !ok || got != pin {
 		t.Fatal("bash pin not found", got, ok)
 	}
-	if _, ok := bash(nativeprocess.RootScopedPlatformSupport{Executables: []nativeprocess.ExecutablePin{{Path: "/bin/zsh"}}}); ok {
+	if _, ok := bash(processclient.RootScopedPlatformSupport{Executables: []processclient.ExecutablePin{{Path: "/bin/zsh"}}}); ok {
 		t.Fatal("another shell accepted")
 	}
 }
@@ -160,7 +160,7 @@ func TestCacheReleaseStaysInAssignedScratch(t *testing.T) {
 // watchdog, process, package or live connector is exercised.
 type neverQualified struct{}
 
-func (neverQualified) Qualify(context.Context, nativeprocess.Command) error {
+func (neverQualified) Qualify(context.Context, processclient.Command) error {
 	return errors.New("CPU fixture cannot launch")
 }
 
@@ -176,8 +176,8 @@ type selecting struct {
 	clock         *movedClock
 	allocations   int
 	preparations  int
-	command       nativeprocess.Command
-	policy        nativeprocess.SeatbeltSelection
+	command       processclient.Command
+	policy        processclient.SeatbeltSelection
 	invocation    process.Invocation
 	beforePrepare func()
 }
@@ -204,14 +204,14 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 	ceiling := approval.Clone()
 	s := &selecting{clock: clock, lease: &admitted{snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval},
 		deadline: clock.now.Add(10 * time.Minute), clock: clock, ceiling: &ceiling, reading: new(bool)}}
-	pin := func(path string) nativeprocess.ExecutablePin {
-		return nativeprocess.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
+	pin := func(path string) processclient.ExecutablePin {
+		return processclient.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}
-	f := &Factory{lifetime: context.Background(), clock: clock, valid: envelope.ValidID, protectedState: &nativeprocess.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
-		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: nativeprocess.RootScopedPlatformSupport{
+	f := &Factory{lifetime: context.Background(), clock: clock, valid: envelope.ValidID, protectedState: &processclient.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
+		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: processclient.RootScopedPlatformSupport{
 			Backend:   pin("/app/Farol.app/Contents/Resources/backend"),
-			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []nativeprocess.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
-			ProtectedBundle: &nativeprocess.ProtectedBundle{Path: "/app/Farol.app", Identity: authority.RootIdentity{Device: "1", Inode: "8"}},
+			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []processclient.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},
+			ProtectedBundle: &processclient.ProtectedBundle{Path: "/app/Farol.app", Identity: authority.RootIdentity{Device: "1", Inode: "8"}},
 		}}}
 	// Synthetic roots do not exist on disk; the live witness equals the saved pair.
 	f.rootIdentity = func(string) (authority.RootIdentity, error) {
@@ -228,7 +228,7 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 		s.allocations++
 		return Scratch{Path: "/private/tmp/farol-shell-cpu", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, nil
 	}
-	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
 		if *s.lease.reading {
 			t.Fatal("preparation inside a snapshot")
 		}
@@ -237,12 +237,12 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 		if s.beforePrepare != nil {
 			s.beforePrepare()
 		}
-		compiler, err := nativeprocess.NewSeatbelt(policy, neverQualified{})
+		compiler, err := processclient.NewSeatbelt(policy, neverQualified{})
 		if err != nil {
 			return nil, err
 		}
 		command.Environment = compiler.Environment(command.Write)
-		preparer, err := nativeprocess.NewPreparer(f.config.RuntimeID, command, compiler, f.clock)
+		preparer, err := processclient.NewPreparer(f.config.RuntimeID, command, compiler, f.clock)
 		if err != nil {
 			return nil, err
 		}
@@ -293,7 +293,7 @@ func TestConnectorShellFactoryUsesOriginalLeaseAndPolicy(t *testing.T) {
 	}
 	if f.command.Root != "/disposable" || f.command.Cwd != "/disposable/src" || f.command.RootIdentity != (authority.RootIdentity{Device: "1", Inode: "2"}) ||
 		f.command.Executable != "/bin/bash" || f.command.Environment != nil || f.policy.FilePolicy != authority.RootScopedFiles ||
-		f.policy.Network != authority.NoNetwork || f.policy.Git != nativeprocess.RootScopedGit || f.policy.Scratch != "/private/tmp/farol-shell-cpu" {
+		f.policy.Network != authority.NoNetwork || f.policy.Git != processclient.RootScopedGit || f.policy.Scratch != "/private/tmp/farol-shell-cpu" {
 		t.Fatal("crossed root-owned inputs")
 	}
 	if f.policy.ProtectedState == nil || *f.policy.ProtectedState != *f.factory.protectedState {
@@ -446,7 +446,7 @@ func TestConnectorShellPreparationSanitizesStepErrors(t *testing.T) {
 				if step == "scratch" {
 					f.factory.scratch = func(context.Context) (Scratch, error) { return Scratch{}, tc.err }
 				} else {
-					f.factory.prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, process.Invocation) (client.Selected, error) {
+					f.factory.prepare = func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Selected, error) {
 						f.preparations++
 						return nil, tc.err
 					}

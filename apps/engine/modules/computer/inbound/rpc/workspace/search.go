@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
@@ -17,7 +17,7 @@ import (
 
 var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse]{
 	name: "Search", invalid: "invalid_search_request", departed: "native-workspace", envelope: unnumbered,
-	refusal: func(request *wire.ComputerSearchRequest, decided *workspacedomain.Failure) any {
+	refusal: func(request *wire.ComputerSearchRequest, decided *workspace.Failure) any {
 		return wire.ComputerSearchRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: searchResult,
@@ -36,7 +36,7 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 	}
 	out, err := service.Search(ctx, workspacesvc.SearchQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath(), Pattern: in.GetPattern()})
 	if err != nil {
-		return nil, call.failed(workspacedomain.DisclosedSearch(err))
+		return nil, call.failed(workspace.DisclosedSearch(err))
 	}
 	if len(out.Matches) > 100 {
 		return nil, errInvalid

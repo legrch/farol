@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestOriginalEditAndSingleConsumedAttempt(t *testing.T) {
@@ -308,7 +308,7 @@ func TestRealEditValidationBeforeStorage(t *testing.T) {
 			}
 			r.Operation = e
 			if mode == "missing-edit" {
-				r.Operation = state.Edit{}
+				r.Operation = mutation.Edit{}
 			}
 			_, err := s.begin(context.Background(), selected(s, "op"), r)
 			requireError(t, err, errInvalid)
@@ -395,9 +395,9 @@ func TestDomainEditValidationStillEnforcesTextAndEditLimits(t *testing.T) {
 			case "invalid-utf8":
 				r.Operation.Edits[0].NewText = string([]byte{0xff})
 			case "too-many-edits":
-				r.Operation.Edits = make([]state.TextEdit, 257)
+				r.Operation.Edits = make([]mutation.TextEdit, 257)
 				for i := range r.Operation.Edits {
-					r.Operation.Edits[i] = state.TextEdit{OldText: "before", NewText: "after"}
+					r.Operation.Edits[i] = mutation.TextEdit{OldText: "before", NewText: "after"}
 				}
 			}
 			_, err := s.begin(context.Background(), selected(s, "op"), r)

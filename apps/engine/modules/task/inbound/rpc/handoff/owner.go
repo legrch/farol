@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -13,9 +13,9 @@ import (
 
 // Owned are the operations of the owner.
 type Owned interface {
-	List(context.Context, ownersvc.ListQuery) (*ownersvc.ListResult, error)
-	Release(context.Context, ownersvc.ReleaseCommand) (*ownersvc.ReleaseResult, error)
-	Stop(context.Context, ownersvc.StopCommand) (*ownersvc.StopResult, error)
+	List(context.Context, owner.ListQuery) (*owner.ListResult, error)
+	Release(context.Context, owner.ReleaseCommand) (*owner.ReleaseResult, error)
+	Stop(context.Context, owner.StopCommand) (*owner.StopResult, error)
 }
 
 // Owner holds the owner's operations.

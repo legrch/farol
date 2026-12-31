@@ -20,7 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 
@@ -36,8 +36,8 @@ type Config struct {
 // New prepares one command and starts nothing. The approval, scopes and
 // exclusions decide as in the Seatbelt compiler; what Landlock cannot express
 // is refused instead of being left out.
-func New(ctx context.Context, config Config, command nativeprocess.Command, selection nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
-	return prepare(ctx, config, command, selection, invocation, nativeprocess.LiveRootIdentity)
+func New(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+	return prepare(ctx, config, command, selection, invocation, processclient.LiveRootIdentity)
 }
 
 // discard removes the private directory of a start that ran nothing. A directory
@@ -50,7 +50,7 @@ func discard(scratch string, err error) {
 	_ = os.Remove(scratch)
 }
 
-func prepare(ctx context.Context, config Config, command nativeprocess.Command, selection nativeprocess.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected client.Selected, err error) {
+func prepare(ctx context.Context, config Config, command processclient.Command, selection processclient.SeatbeltSelection, invocation process.Invocation, identity func(string) (authority.RootIdentity, error)) (selected client.Selected, err error) {
 	defer func() {
 		if err != nil {
 			discard(selection.Scratch, err)
@@ -62,7 +62,7 @@ func prepare(ctx context.Context, config Config, command nativeprocess.Command, 
 	}
 	invocation = invocation.Clone()
 	command.Args, command.Input = invocation.Arguments, invocation.Input
-	command.Binding = &nativeprocess.InvocationBinding{RuntimeID: invocation.RuntimeID, SessionID: invocation.SessionID, ModelID: invocation.ModelID, AdmissionID: invocation.AdmissionID}
+	command.Binding = &processclient.InvocationBinding{RuntimeID: invocation.RuntimeID, SessionID: invocation.SessionID, ModelID: invocation.ModelID, AdmissionID: invocation.AdmissionID}
 	p := &policy{config: config, selection: selection, identities: map[string]authority.RootIdentity{}}
 	command.Environment = p.environment(command.Write)
 	if !validCommand(command) {
@@ -85,7 +85,7 @@ func prepare(ctx context.Context, config Config, command nativeprocess.Command, 
 	if err != nil {
 		return nil, err
 	}
-	command.Confinement = &nativeprocess.ConfinementBinding{ProfileSHA256: profile, MechanismSHA256: config.System.Engine.SHA256}
+	command.Confinement = &processclient.ConfinementBinding{ProfileSHA256: profile, MechanismSHA256: config.System.Engine.SHA256}
 	encoded, err := json.Marshal(command)
 	if err != nil {
 		return nil, refused(fence.Admission)
@@ -96,7 +96,7 @@ func prepare(ctx context.Context, config Config, command nativeprocess.Command, 
 
 type prepared struct {
 	policy     *policy
-	command    nativeprocess.Command
+	command    processclient.Command
 	invocation process.Invocation
 	seal       process.Seal
 	// start and tools are the fence's own, except in portable tests.
@@ -173,7 +173,7 @@ func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Chil
 	c := newChild("process-"+hex.EncodeToString(raw[:]), plan.Scratch.Path)
 	expected := p.policy.selection.ScratchIdentity
 	c.remove = func(path string) error {
-		current, err := nativeprocess.LiveRootIdentity(path)
+		current, err := processclient.LiveRootIdentity(path)
 		if err != nil || current != expected {
 			return os.ErrInvalid
 		}

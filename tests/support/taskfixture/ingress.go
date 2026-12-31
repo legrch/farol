@@ -23,7 +23,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -36,7 +36,7 @@ type TaskIngressTestRPC struct {
 type TaskIngressTestTurn struct{ ID, Status string }
 
 type TaskIngressTestPipe struct {
-	Selection           codexclient.Selection
+	Selection           codex.Selection
 	Mu                  sync.Mutex
 	Requests            []TaskIngressTestRPC
 	ReplyError          string
@@ -65,14 +65,14 @@ func (p *taskIngressTestProcess) Wait(ctx context.Context) error {
 	}
 }
 
-func (f *TaskIngressTestPipe) Verify(ctx context.Context, s codexclient.Selection) error {
+func (f *TaskIngressTestPipe) Verify(ctx context.Context, s codex.Selection) error {
 	if ctx.Err() != nil || s != f.Selection {
 		return task.ErrIdentity
 	}
 	return nil // A matching scripted value is not a native qualification.
 }
 
-func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codexclient.Selection) (codexclient.Process, error) {
+func (f *TaskIngressTestPipe) Launch(ctx context.Context, s codex.Selection) (codex.Process, error) {
 	if err := f.Verify(ctx, s); err != nil {
 		return nil, err
 	}
@@ -362,23 +362,23 @@ type TaskIngressTestFixture struct {
 	owner     *taskrepo.Owner
 	Route     *taskrepo.Route
 	Authority *TaskRuntimeTestAuthority
-	Client    *codexclient.Client
+	Client    *codex.Client
 	Pipe      *TaskIngressTestPipe
 }
 
-func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*codexclient.Selection)) *TaskIngressTestFixture {
+func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*codex.Selection)) *TaskIngressTestFixture {
 	t.Helper()
 	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	b := task.Binding{Provider: task.Codex, ProfileID: profile, HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "10", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "11", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "fixture-model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
-	selected := codexclient.Selection{Binding: b, ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/codex.sock", ExpectedCodexHome: "/fixture/provider-home", ScratchRoot: "/fixture/scratch", Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "never", GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
+	selected := codex.Selection{Binding: b, ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: strings.Repeat("b", 64), SocketPath: "/fixture/codex.sock", ExpectedCodexHome: "/fixture/provider-home", ScratchRoot: "/fixture/scratch", Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("c", 64), Sandbox: "workspace-write", ApprovalPolicy: "never", GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
 	for _, option := range options {
 		option(&selected)
 	}
 	pipe := &TaskIngressTestPipe{Selection: selected, DropTurn: drop}
 	a := &TaskRuntimeTestAuthority{Binding: b}
-	client, err := codexclient.New(codexclient.Options{Selection: selected, Boundary: pipe, Now: func() time.Time { return now.Add(time.Minute) }, Recheck: a.Recheck, RecheckDispatch: func(ctx context.Context, intent task.Intent) error {
+	client, err := codex.New(codex.Options{Selection: selected, Boundary: pipe, Now: func() time.Time { return now.Add(time.Minute) }, Recheck: a.Recheck, RecheckDispatch: func(ctx context.Context, intent task.Intent) error {
 		return a.Recheck(ctx, intent.Binding)
-	}, Followup: codexclient.FollowupQualification{Selection: selected, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}})
+	}, Followup: codex.FollowupQualification{Selection: selected, Witness: codex.FollowupSchemaWitness{Kind: codex.FollowupSchemaKind, Protocol: selected.Protocol, BaseSchemaSHA256: selected.SchemaSHA256, SchemaSHA256: strings.Repeat("d", 64)}}})
 	if err != nil {
 		t.Fatal(err)
 	}

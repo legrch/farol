@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -31,11 +31,11 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 		}
 		model = captured
 	}
-	account, original := cmd.Account, cmd.Original
-	if account == nil || account.Grant == nil || !id.Valid(account.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
+	principal, original := cmd.Account, cmd.Original
+	if principal == nil || principal.Grant == nil || !id.Valid(principal.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
 		return nil, errAuthorizationInvalid
 	}
-	return &sendGuard{account: *account, original: original, selected: cmd.Selected, model: model}, nil
+	return &sendGuard{account: *principal, original: original, selected: cmd.Selected, model: model}, nil
 }
 
 var (
@@ -70,7 +70,7 @@ func (c *sendGuard) Authorize(ctx context.Context, current capability.SendCurren
 	}
 	b := c.original
 	scope := conversation.AccountScope(b)
-	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval domainaccount.Approval) error {
+	return c.account.Grant.WithCurrent(ctx, scope, c.account.ApprovalID, observed, func(approval account.Approval) error {
 		if approval.PrincipalKey != c.selected {
 			return errSelectionCrossed
 		}

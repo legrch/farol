@@ -8,7 +8,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 const sourceLimit = 64 * 1024
@@ -59,14 +59,14 @@ func hasOpaqueEncoding(value string) bool {
 	return false
 }
 
-func empty(state, reason string) processdomain.AuditExcerpt {
-	return processdomain.AuditExcerpt{State: state, Reason: reason}
+func empty(state, reason string) process.AuditExcerpt {
+	return process.AuditExcerpt{State: state, Reason: reason}
 }
 
 // Source holds one complete field until the application runs its scalar filter.
 type Source struct {
 	value     string
-	rejection processdomain.AuditExcerpt
+	rejection process.AuditExcerpt
 }
 
 func Command(value string) Source {
@@ -98,7 +98,7 @@ func prepare(value string, command bool) Source {
 	return Source{value: value}
 }
 
-func (s Source) Rejection() processdomain.AuditExcerpt {
+func (s Source) Rejection() process.AuditExcerpt {
 	return s.rejection
 }
 
@@ -110,7 +110,7 @@ func (s Source) Masked() string {
 }
 
 // Filtered validates the entire result before shortening it at a rune boundary.
-func Filtered(filtered string) processdomain.AuditExcerpt {
+func Filtered(filtered string) process.AuditExcerpt {
 	if !utf8.ValidString(filtered) || len(filtered) > sourceLimit || sensitive.MatchString(filtered) || hasOpaqueEncoding(filtered) {
 		return empty("unavailable", "filter_failed")
 	}
@@ -120,13 +120,13 @@ func Filtered(filtered string) processdomain.AuditExcerpt {
 		}
 	}
 	if len(filtered) <= excerptLimit {
-		return processdomain.AuditExcerpt{State: "filtered", Text: filtered}
+		return process.AuditExcerpt{State: "filtered", Text: filtered}
 	}
 	end := excerptLimit
 	for end > 0 && !utf8.ValidString(filtered[:end]) {
 		end--
 	}
-	return processdomain.AuditExcerpt{State: "filtered-truncated", Text: filtered[:end]}
+	return process.AuditExcerpt{State: "filtered-truncated", Text: filtered[:end]}
 }
 
 // Capture describes how much of the original process output was collected.
@@ -147,7 +147,7 @@ func Fits(size int) bool {
 	return size <= entryLimit
 }
 
-func WithoutStreams(details processdomain.AuditDetails) processdomain.AuditDetails {
+func WithoutStreams(details process.AuditDetails) process.AuditDetails {
 	if details.Stdout.State == "filtered" || details.Stdout.State == "filtered-truncated" {
 		details.Stdout = empty("withheld", "entry_limit")
 	}
@@ -157,7 +157,7 @@ func WithoutStreams(details processdomain.AuditDetails) processdomain.AuditDetai
 	return details
 }
 
-func WithoutCommand(details processdomain.AuditDetails) processdomain.AuditDetails {
+func WithoutCommand(details process.AuditDetails) process.AuditDetails {
 	details.Command = empty("withheld", "entry_limit")
 	return details
 }

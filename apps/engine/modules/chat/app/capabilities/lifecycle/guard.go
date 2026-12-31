@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -25,14 +25,14 @@ type sendCurrent struct {
 
 func (c *sendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBinding) error) error {
 	if c == nil || c.owner == nil {
-		return domainlifecycle.Invalid
+		return lifecycle.Invalid
 	}
 	s := c.owner
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	c.authorized = nil
 	if ctx == nil || inspect == nil {
-		return domainlifecycle.Invalid
+		return lifecycle.Invalid
 	}
 	if err := c.check(ctx); err != nil {
 		return err
@@ -56,30 +56,30 @@ func (c *sendCurrent) WithCurrent(ctx context.Context, inspect func(turn.TurnBin
 // refer to the same original immutable dispatch; a snapshot never mints authority.
 func (c *sendCurrent) check(ctx context.Context) error {
 	if !c.active {
-		return domainlifecycle.Unavailable
+		return lifecycle.Unavailable
 	}
 	s, m := c.owner, c.mutation
 	if err := s.current(ctx, m); err != nil {
 		return err
 	}
 	if s.frozen {
-		return domainlifecycle.Frozen
+		return lifecycle.Frozen
 	}
 	if s.revision != c.revision || m.entry.Kind != journal.Dispatch || m.entry.Effect != "send" || m.handle.closed || m.handle.verification != c.request.Verification || browser.BindingOf(m.entry.After.Binding) != c.request.Binding || m.handle.digest != c.request.IntentDigest {
-		return domainlifecycle.Mismatch
+		return lifecycle.Mismatch
 	}
 	return nil
 }
 
 func (c *sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObservation, error) {
 	if c == nil || c.owner == nil {
-		return approval.AccountObservation{}, domainlifecycle.Invalid
+		return approval.AccountObservation{}, lifecycle.Invalid
 	}
 	c.owner.deps.Gate.Lock()
 	defer c.owner.deps.Gate.Unlock()
 	if ctx == nil {
 		c.authorized = nil
-		return approval.AccountObservation{}, domainlifecycle.Invalid
+		return approval.AccountObservation{}, lifecycle.Invalid
 	}
 	if err := c.check(ctx); err != nil {
 		c.authorized = nil
@@ -100,7 +100,7 @@ func (s *Capability) authorizeSend(ctx context.Context, m *mutation, request cli
 	// available for the original mutation even though new effects are frozen.
 	if s.frozen {
 		s.deps.Gate.Unlock()
-		return nil, domainlifecycle.Frozen
+		return nil, lifecycle.Frozen
 	}
 	authorizer := m.handle.sendAuthorization
 	if authorizer == nil {
@@ -120,10 +120,10 @@ func (s *Capability) authorizeSend(ctx context.Context, m *mutation, request cli
 		return nil, err
 	}
 	if s.frozen {
-		return nil, domainlifecycle.Frozen
+		return nil, lifecycle.Frozen
 	}
 	if current.authorized == nil {
-		return nil, domainlifecycle.Unavailable
+		return nil, lifecycle.Unavailable
 	}
 	return current.authorized, nil
 }

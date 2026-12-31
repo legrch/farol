@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -33,16 +33,16 @@ func (acknowledging) Status(context.Context) (repo.ApprovalStatus, error) {
 
 func (acknowledging) ApprovalDigest(authority.Approval) (string, error) { return "digest", nil }
 
-func root(t *testing.T, identity func() authority.PublicationIdentity) *app.Capability {
+func root(t *testing.T, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
 	return rooted(t, &sync.Mutex{}, identity)
 }
 
-func rooted(t *testing.T, effects app.Gate, identity func() authority.PublicationIdentity) *app.Capability {
+func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
 	refused := errors.New("root unavailable")
-	service, err := app.New(app.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(app.Gate, func() bool) (func(string) error, error) {
+	service, err := publicationcap.New(publicationcap.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
 		Store: acknowledging{}, Codec: acknowledging{}, Timers: clock.System{}, Identity: identity,
@@ -56,7 +56,7 @@ func rooted(t *testing.T, effects app.Gate, identity func() authority.Publicatio
 }
 
 // publish installs one publication at fence 3, not yet activated.
-func publish(t *testing.T, service *app.Capability) {
+func publish(t *testing.T, service *publicationcap.Capability) {
 	t.Helper()
 	ctx := context.Background()
 	for range 3 {
@@ -64,8 +64,8 @@ func publish(t *testing.T, service *app.Capability) {
 			t.Fatal(err)
 		}
 	}
-	prepare := func(context.Context) (*rules.Prepared, error) {
-		return &rules.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
+	prepare := func(context.Context) (*publication.Prepared, error) {
+		return &publication.Prepared{Task: "carried", Fence: "3", ExpectedRevision: "0"}, nil
 	}
 	if _, err := service.Publish(ctx, "publication", prepare); err != nil {
 		t.Fatal(err)
@@ -73,7 +73,7 @@ func publish(t *testing.T, service *app.Capability) {
 }
 
 // published is a root that carries one active publication at fence 3.
-func published(t *testing.T) (*app.Capability, *Contract) {
+func published(t *testing.T) (*publicationcap.Capability, *Contract) {
 	t.Helper()
 	service := root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })
 	publish(t, service)
@@ -97,7 +97,7 @@ func TestCurrentProjectsEveryFactOfTheRoot(t *testing.T) {
 	if got := current(t, c); got != (Current{Active: true, Published: true, Fence: "3", Revision: 3, Carried: "carried"}) {
 		t.Fatalf("published %+v", got)
 	}
-	absent := New(broken{calls: 1, held: rules.Current{Unknown: true, Exhausted: true, Revision: 3}})
+	absent := New(broken{calls: 1, held: publication.Current{Unknown: true, Exhausted: true, Revision: 3}})
 	if got := current(t, absent); got != (Current{Unknown: true, Exhausted: true, Revision: 3}) {
 		t.Fatalf("absent %+v", got)
 	}
@@ -157,12 +157,12 @@ func TestWithdrawalWaitsForTheInspectionAndTheNextCheckSeesIt(t *testing.T) {
 // broken is an owner that does not keep the one-callback promise.
 type broken struct {
 	calls  int
-	held   rules.Current
+	held   publication.Current
 	ignore bool
 	failed error
 }
 
-func (o broken) WithCurrent(_ context.Context, inspect func(rules.Current) error) error {
+func (o broken) WithCurrent(_ context.Context, inspect func(publication.Current) error) error {
 	for range o.calls {
 		if err := inspect(o.held); err != nil && !o.ignore {
 			return err
@@ -201,7 +201,7 @@ func TestOnlyOneAcceptedInspectionSucceeds(t *testing.T) {
 
 func TestAbsentOwnerAndInspectionAreRefused(t *testing.T) {
 	ctx := context.Background()
-	var typed *app.Capability
+	var typed *publicationcap.Capability
 	var missing *Contract
 	for name, c := range map[string]*Contract{"nil": New(nil), "typed nil": New(typed), "no contract": missing} {
 		if err := c.WithCurrent(ctx, func(Current) error { t.Fatal(name, "inspected"); return nil }); err != ErrUnavailable {
@@ -294,8 +294,8 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 		Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Minute)}
 	store := &renewed{}
 	refused := errors.New("root unavailable")
-	service, err := app.New(app.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(app.Gate, func() bool) (func(string) error, error) {
+	service, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
 		Store: store, Codec: store, Timers: clock.System{},
@@ -310,8 +310,8 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 	}
 	ctx := context.Background()
 	c := New(service)
-	prepare := func(context.Context) (*rules.Prepared, error) {
-		return &rules.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
+	prepare := func(context.Context) (*publication.Prepared, error) {
+		return &publication.Prepared{Approval: approval, Fence: "1", ExpectedRevision: "0", Renewable: true}, nil
 	}
 	if _, err := service.Withdraw(); err != nil {
 		t.Fatal(err)

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -114,11 +114,11 @@ func (a *memoryAttempt) release() error {
 
 // advance publishes the next stage as its producer does: a Terminated stage is
 // prepared and, its reply confirmed, finalized at once.
-func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
+func advance(ctx context.Context, store *Repository, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if r.Stage != handoff.Terminated {
-		return repo.Publish(ctx, expected, r)
+		return store.Publish(ctx, expected, r)
 	}
-	step, err := repo.Prepare(ctx, expected, r)
+	step, err := store.Prepare(ctx, expected, r)
 	if err != nil {
 		return nil, err
 	}
@@ -133,16 +133,16 @@ func recordFixture() handoff.Record {
 }
 
 func encode(r handoff.Record) ([]byte, error) {
-	return (&owner{}).encode(r)
+	return (&holder{}).encode(r)
 }
 
 func decode(raw []byte) (handoff.Record, error) {
-	return (&owner{}).decode(raw)
+	return (&holder{}).decode(raw)
 }
 
 func repoFixture(d *memoryDisk) *Repository {
 	b := recordFixture().Publication.Binding
-	return &Repository{owner: &owner{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
+	return &Repository{owner: &holder{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
 }
 func nextRecord(t *testing.T, r handoff.Record) handoff.Record {
 	t.Helper()
@@ -187,26 +187,26 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	t.Helper()
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
+	store := repoFixture(d)
 	b := r.Publication.Binding
-	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	store.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	original := journal.CopyRetirement(r.Receipt.Write)
 	head := &handoff.Head{}
 	for step := 0; step < 4; step++ {
 		previous := head.Digest
 		var err error
-		head, err = advance(ctx, repo, previous, r)
+		head, err = advance(ctx, store, previous, r)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// Every stage is decoded in a fresh fixture repository; no live owner is restored.
 		fresh := repoFixture(d)
-		fresh.owner.roots = repo.owner.roots
+		fresh.owner.roots = store.owner.roots
 		loaded, err := fresh.Load(ctx)
 		if err != nil || loaded.Digest != head.Digest || !journal.SameRetirement(loaded.Record.Receipt.Write, original) {
 			t.Fatal("cancelled receipt changed in persisted chain", err)
 		}
-		if _, err := repo.Publish(ctx, previous, r); !errors.Is(err, Refused) {
+		if _, err := store.Publish(ctx, previous, r); !errors.Is(err, Refused) {
 			t.Fatal("cancelled transition replayed", err)
 		}
 		if step < 3 {
@@ -226,15 +226,15 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	}
 }
 
-func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *handoff.Head {
+func publishRetirementHead(t *testing.T, store *Repository, record handoff.Record) *handoff.Head {
 	t.Helper()
 	ctx := context.Background()
-	head, err := repo.Load(ctx)
+	head, err := store.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for step := 0; step < 3; step++ {
-		head, err = advance(ctx, repo, head.Digest, record)
+		head, err = advance(ctx, store, head.Digest, record)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -269,7 +269,7 @@ func TestRootsOfTakesTheParentFromTheProfileAndTheOwnerFromChat(t *testing.T) {
 // The helpers below keep each operation's value shape for the cases and hold the
 // operation contract: a refusal has no result, anything else has one.
 
-func captured(s *policy.Capability, ctx context.Context, binding handoff.Binding, id string, origin repoport.CleanRetirement) (*handoff.Publication, error) {
+func captured(s *handoffcap.Capability, ctx context.Context, binding handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
 	out, err := s.Capture(ctx, binding, id, origin)
 	if (out == nil) == (err == nil) {
 		panic("capture result disagrees with its refusal")
@@ -277,7 +277,7 @@ func captured(s *policy.Capability, ctx context.Context, binding handoff.Binding
 	return out, err
 }
 
-func acked(s *policy.Capability, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
+func acked(s *handoffcap.Capability, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 	out, err := s.Acknowledge(ctx, ack)
 	if (out == [32]byte{}) == (err == nil) {
 		panic("acknowledgement result disagrees with its refusal")
@@ -287,8 +287,8 @@ func acked(s *policy.Capability, ctx context.Context, ack handoff.ACK) ([32]byte
 
 // observed records the terminal as the inspection service does, through the
 // handoff owner's recorder.
-func observed(store repoport.HandoffStore, ctx context.Context, terminal handoff.Terminal) error {
-	recorder, err := policy.Recorders{}.Open(store)
+func observed(store repo.HandoffStore, ctx context.Context, terminal handoff.Terminal) error {
+	recorder, err := handoffcap.Recorders{}.Open(store)
 	if err != nil {
 		return err
 	}
@@ -297,22 +297,22 @@ func observed(store repoport.HandoffStore, ctx context.Context, terminal handoff
 
 // consumption is what one successful open over the handoff leaves its journal.
 type consumption struct {
-	repoport.CleanRetirement
+	repo.CleanRetirement
 	scope   journal.Scope
-	History *policy.Origin
+	History *handoffcap.Origin
 }
 
 func (c *consumption) Scope() journal.Scope { return c.scope }
 
 func (c *consumption) Create(context.Context) error { panic("a consumption creates no journal") }
 
-func (c *consumption) Succeed(_ context.Context, scope journal.Scope, proof repoport.CleanRetirement) error {
+func (c *consumption) Succeed(_ context.Context, scope journal.Scope, proof repo.CleanRetirement) error {
 	c.scope, c.CleanRetirement = scope, proof
 	return nil
 }
 
 // consumeOnce opens the successor of the terminated handoff.
-func consumeOnce(s *policy.Capability, ctx context.Context, next handoff.Consumption) (*consumption, error) {
+func consumeOnce(s *handoffcap.Capability, ctx context.Context, next handoff.Consumption) (*consumption, error) {
 	out := &consumption{}
 	opened, err := s.Open(ctx, out, func() (string, error) { return next.AttemptID, nil },
 		handoff.Start{Mode: handoff.StoreOpen, Binding: next.NextBinding, PreviousHostDrainConfirmed: next.PreviousHostDrainConfirmed})
@@ -327,7 +327,7 @@ func consumeOnce(s *policy.Capability, ctx context.Context, next handoff.Consump
 }
 
 // retired returns the original proof only on success.
-func retired(s *lifecycle.Capability, ctx context.Context) (repoport.CleanRetirement, error) {
+func retired(s *lifecycle.Capability, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := s.Retire(ctx)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")

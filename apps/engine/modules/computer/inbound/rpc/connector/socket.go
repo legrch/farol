@@ -6,7 +6,7 @@ import (
 	"errors"
 	"maps"
 
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/socket"
@@ -108,7 +108,7 @@ type SocketMethods struct {
 }
 
 // ShellGroup exposes commands only when this slot selected a shell.
-func ShellGroup(selected computercapability.ShellSelection, group MethodGroup) MethodGroup {
+func ShellGroup(selected capability.ShellSelection, group MethodGroup) MethodGroup {
 	if selected == nil {
 		return nil
 	}

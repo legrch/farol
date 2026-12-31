@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -18,7 +18,7 @@ func TestListAnswersItsEntries(t *testing.T) {
 	owner.outcome, owner.entries = connector.Outcome{Status: connector.RecordRefused, Code: "WORKSPACE_READ_FAILED"}, nil
 	answers(t, call(t, methods, "computer.folder.list", "", body),
 		`{"status":"refused","code":"WORKSPACE_READ_FAILED","entries":[],"truncated":false}`)
-	want := service.ListQuery{WorkspaceID: "w", RelativePath: "."}
+	want := folder.ListQuery{WorkspaceID: "w", RelativePath: "."}
 	if !reflect.DeepEqual(owner.calls, []any{want, want}) || owner.reads != 0 {
 		t.Fatalf("%#v", owner.calls)
 	}

@@ -4,12 +4,12 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // turns is what Turns asks of the owner of the live turns.
 type turns interface {
-	Retain(string, domain.TurnBinding, capability.LiveConversation, func(context.Context) error) error
+	Retain(string, turn.TurnBinding, capability.LiveConversation, func(context.Context) error) error
 }
 
 // Turns reaches the one registry of live turns with the Handles of the Facade. It

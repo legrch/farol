@@ -28,7 +28,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Status is what became of one command.
@@ -128,7 +128,7 @@ func (s *Capability) unknown(ctx context.Context, code string) Outcome {
 
 // folderFacts is the desktop's admissions as the folders' owner asks them, now that
 // the change is made.
-func (s *Capability) folderFacts(connecting bool) rules.Facts {
+func (s *Capability) folderFacts(connecting bool) folder.Facts {
 	held := s.deps.Desktop.Facts()
-	return rules.Facts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
+	return folder.Facts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
 }

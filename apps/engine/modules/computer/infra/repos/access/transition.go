@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // transitionRestricted reports whether a pending Stop or a stored transition
@@ -22,8 +22,8 @@ func (s *Store) transitionRestricted() bool {
 	if !s.journalPresent {
 		return false
 	}
-	return s.journal.Unresolved() || slices.ContainsFunc(s.journal.Entries, func(e transition.Entry) bool {
-		return e.Phase == transition.Committed && e.DischargedBy == ""
+	return s.journal.Unresolved() || slices.ContainsFunc(s.journal.Entries, func(e journal.Entry) bool {
+		return e.Phase == journal.Committed && e.DischargedBy == ""
 	})
 }
 
@@ -86,13 +86,13 @@ func (s *Store) checkStorage(ctx context.Context) error {
 }
 
 // TransitionStatus is read-only custody, not a current grant or a caller ACK.
-func (s *Store) TransitionStatus(ctx context.Context) (transition.Custody, error) {
+func (s *Store) TransitionStatus(ctx context.Context) (journal.Custody, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
-		return transition.Custody{}, err
+		return journal.Custody{}, err
 	}
-	return transition.Custody{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
+	return journal.Custody{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
 }
 
 func (s *Store) restoreJournal() error {
@@ -105,7 +105,7 @@ func (s *Store) restoreJournal() error {
 		if marked {
 			return unavailable()
 		}
-		s.journal = transition.Journal{Entries: []transition.Entry{}}
+		s.journal = journal.Journal{Entries: []journal.Entry{}}
 		return nil // legacy: no continuity may be inferred from absence
 	}
 	if err != nil {

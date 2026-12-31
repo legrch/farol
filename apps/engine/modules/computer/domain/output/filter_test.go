@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestPreparation(t *testing.T) {
@@ -74,7 +74,7 @@ func TestEntryLimit(t *testing.T) {
 	if !Fits(12*1024) || Fits(12*1024+1) {
 		t.Fatal("incorrect measured size limit")
 	}
-	details := processdomain.AuditDetails{Command: Filtered("pwd"), Stdout: Filtered(strings.Repeat("y", excerptLimit+1)), Stderr: empty("withheld", "invalid_utf8")}
+	details := process.AuditDetails{Command: Filtered("pwd"), Stdout: Filtered(strings.Repeat("y", excerptLimit+1)), Stderr: empty("withheld", "invalid_utf8")}
 	withheld := empty("withheld", "entry_limit")
 	reduced := WithoutStreams(details)
 	if reduced.Command != details.Command || reduced.Stdout != withheld || reduced.Stderr != details.Stderr {

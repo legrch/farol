@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"golang.org/x/sys/unix"
 )
@@ -24,22 +24,22 @@ const chatGPTEntry = "50ab38ba21d0d9f8346f32f41848382f15b556190f3c7a07e885a4fb73
 // prove measures what the answer names: the socket of this user, and behind the
 // managed name an executable of the package folder that OpenAI signed, which is
 // the managed file or the program that its known entry script runs.
-func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAnswer) (domain.Server, error) {
-	mismatch := failure(domain.DaemonIdentityMismatch)
+func (d *Daemon) prove(ctx context.Context, home string, answer codex.DaemonAnswer) (codex.Server, error) {
+	mismatch := failure(codex.DaemonIdentityMismatch)
 	server, admitted := answer.Judge(home)
 	if !admitted {
-		return domain.Server{}, mismatch
+		return codex.Server{}, mismatch
 	}
 	owner := uint32(os.Getuid())
 	socket, err := d.sockets.find(server.Socket)
 	if err != nil {
-		return domain.Server{}, mismatch
+		return codex.Server{}, mismatch
 	}
 	server.ServerIdentity = socket.server()
 	// Codex names its current release through a link; what it leads to counts.
 	managed, err := filepath.EvalSymlinks(server.ManagedPath)
-	if err != nil || !strings.HasPrefix(managed, domain.DaemonPackage(home)+"/") {
-		return domain.Server{}, mismatch
+	if err != nil || !strings.HasPrefix(managed, codex.DaemonPackage(home)+"/") {
+		return codex.Server{}, mismatch
 	}
 	// admit is the stamp of a file that only this user may have written.
 	admit := func(path string) (gitMetadataStamp, bool) {
@@ -52,25 +52,25 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 	}
 	entry, admitted := admit(managed)
 	if !admitted {
-		return domain.Server{}, mismatch
+		return codex.Server{}, mismatch
 	}
 	program, err := serverProgram(ctx, home, managed, entry)
 	if err != nil {
-		return domain.Server{}, failure(unproven(ctx))
+		return codex.Server{}, failure(unproven(ctx))
 	}
 	stamp, admitted := admit(program)
 	if !admitted {
-		return domain.Server{}, mismatch
+		return codex.Server{}, mismatch
 	}
 	digest, err := d.proven(ctx, program, stamp)
 	if err != nil {
-		return domain.Server{}, err
+		return codex.Server{}, err
 	}
 	if after, err := stamped(program); err != nil || after != stamp {
-		return domain.Server{}, mismatch
+		return codex.Server{}, mismatch
 	}
 	if after, err := stamped(managed); err != nil || after != entry {
-		return domain.Server{}, mismatch
+		return codex.Server{}, mismatch
 	}
 	server.ManagedPath, server.ManagedDigest = program, digest
 	return server, nil
@@ -81,7 +81,7 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 // release, the program of that release which the script runs.
 func serverProgram(ctx context.Context, home, managed string, stamp gitMetadataStamp) (string, error) {
 	release := filepath.Dir(filepath.Dir(managed))
-	if managed != release+"/bin/codex" || filepath.Dir(release) != domain.DaemonPackage(home)+"/releases" || stamp.size > 4<<10 {
+	if managed != release+"/bin/codex" || filepath.Dir(release) != codex.DaemonPackage(home)+"/releases" || stamp.size > 4<<10 {
 		return managed, nil
 	}
 	value, err := measured(ctx, managed, stamp)
@@ -95,9 +95,9 @@ func serverProgram(ctx context.Context, home, managed string, stamp gitMetadataS
 // is not the file.
 func unproven(ctx context.Context) string {
 	if ctx.Err() != nil {
-		return domain.DaemonUnavailable
+		return codex.DaemonUnavailable
 	}
-	return domain.DaemonIdentityMismatch
+	return codex.DaemonIdentityMismatch
 }
 
 // proven is the digest of the file with that stamp, once OpenAI's signature on it
@@ -110,10 +110,10 @@ func (d *Daemon) proven(ctx context.Context, path string, stamp gitMetadataStamp
 	began := time.Now()
 	inspection := d.signatures.Inspect(ctx, path)
 	if inspection.Unfinished {
-		return "", failure(domain.DaemonUnavailable)
+		return "", failure(codex.DaemonUnavailable)
 	}
-	if domain.Classify(inspection) != domain.SignedByOpenAI {
-		return "", failure(domain.DaemonIdentityMismatch)
+	if codex.Classify(inspection) != codex.SignedByOpenAI {
+		return "", failure(codex.DaemonIdentityMismatch)
 	}
 	value, err := measured(ctx, path, stamp)
 	if err != nil {

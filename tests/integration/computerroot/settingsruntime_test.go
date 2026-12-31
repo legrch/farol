@@ -17,7 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -213,7 +213,7 @@ func saveWritable(t *testing.T, launch role.Launch, root, device, inode string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := settingsrepo.Open(launch.StateDirectory)
+	files, err := settings.Open(launch.StateDirectory)
 	if err != nil {
 		t.Fatal(err)
 	}

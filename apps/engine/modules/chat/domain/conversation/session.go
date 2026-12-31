@@ -3,7 +3,7 @@ package conversation
 import (
 	"time"
 
-	ledger "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 // View is what the owner is told about the conversation.
@@ -58,8 +58,8 @@ func Recover(record *Record, fixtureOrigin string) Saved {
 
 // Missed reports a possibly sent operation for which the saved address is
 // no longer evidence. It must be recorded as unresolved before admission.
-func (s Saved) Missed(held ledger.Record, found bool) bool {
-	return ledger.Unsettled(held, found) && (s.Record == nil || s.Record.OperationID != held.ID)
+func (s Saved) Missed(held operation.Record, found bool) bool {
+	return operation.Unsettled(held, found) && (s.Record == nil || s.Record.OperationID != held.ID)
 }
 
 // Address is the retained address a start opens, or empty for the home page.

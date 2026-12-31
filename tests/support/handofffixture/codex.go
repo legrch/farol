@@ -10,20 +10,20 @@ import (
 	"sync"
 	"sync/atomic"
 
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // NewCodex is a server with no turn yet.
 func NewCodex() *Codex {
-	return &Codex{turns: map[string]clientport.Observation{}, messages: map[string]string{}, sinks: map[string]func(task.ExecutionEvent) error{}}
+	return &Codex{turns: map[string]client.Observation{}, messages: map[string]string{}, sinks: map[string]func(task.ExecutionEvent) error{}}
 }
 
 // Codex is one server that outlives the clients and the engine.
 type Codex struct {
 	mu         sync.Mutex
 	Dispatched []task.Intent
-	turns      map[string]clientport.Observation
+	turns      map[string]client.Observation
 	// Order has the turns as they started, and messages the ID each opens with.
 	Order    []string
 	messages map[string]string
@@ -81,7 +81,7 @@ func (c *CodexClient) Supports(context.Context, task.Binding) (task.Capabilities
 // Dispatch records a thread before it starts a turn in it, and a control only
 // once it was taken, as the real one does. It asks before each write, and one that
 // it kept back is a refusal.
-func (c *CodexClient) Dispatch(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
+func (c *CodexClient) Dispatch(ctx context.Context, d client.Dispatch, record func(task.Reference) error) (task.Receipt, error) {
 	kept := func() (task.Receipt, error) {
 		c.Blocked.Store(true)
 		return task.Receipt{State: task.Rejected, Code: task.NotSent}, nil
@@ -148,12 +148,12 @@ func (c *CodexClient) Dispatch(ctx context.Context, d clientport.Dispatch, recor
 // Starts adds a running turn. The caller holds the lock.
 func (c *Codex) Starts(at task.Reference, messageID string) {
 	c.messages[at.TurnID] = messageID
-	c.turns[at.TurnID], c.Order = clientport.Observation{Reference: at, Lifecycle: task.Running}, append(c.Order, at.TurnID)
+	c.turns[at.TurnID], c.Order = client.Observation{Reference: at, Lifecycle: task.Running}, append(c.Order, at.TurnID)
 }
 
 // DispatchObserved is what the Task service calls on the real client too. A turn
 // that cannot deliver its events costs the client its connection.
-func (c *CodexClient) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *CodexClient) DispatchObserved(ctx context.Context, d client.Dispatch, record func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	receipt, err := c.Dispatch(ctx, d, record)
 	if err != nil || receipt.State != task.Known {
 		return receipt, err
@@ -180,18 +180,18 @@ func (c *CodexClient) DispatchObserved(ctx context.Context, d clientport.Dispatc
 	}
 	return receipt, nil
 }
-func (c *CodexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
+func (c *CodexClient) Observe(ctx context.Context, binding task.Binding, at task.Reference) (client.Observation, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || !at.Complete(task.Codex) {
-		return clientport.Observation{}, task.ErrIdentity
+		return client.Observation{}, task.ErrIdentity
 	}
 	if c.Hang != nil {
 		c.Hang <- struct{}{}
 		<-ctx.Done()
 	}
 	if c.ObserveFails || !c.connected(ctx) {
-		return clientport.Observation{}, task.ErrUnknown
+		return client.Observation{}, task.ErrUnknown
 	}
 	if c.Seen != nil {
 		c.Seen()

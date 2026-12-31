@@ -14,7 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -29,7 +29,7 @@ type Dependencies struct {
 	// Grants is the saved route, which a stored task is read and changed over first.
 	Grants    capability.HandoffGrants
 	Budget    capability.Budget
-	Revisions clientport.Revisions
+	Revisions client.Revisions
 	Clock     clock.Clock
 	// WithDeadline is context.WithDeadline, injected because this layer may not
 	// reach it.

@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 type DepartCommand struct {
@@ -20,9 +20,9 @@ func (c *Service) Depart(ctx context.Context, cmd DepartCommand) (*DepartResult,
 	defer c.deps.Gate.Unlock()
 	switch {
 	case c.member == nil || c.left:
-		return nil, domain.ErrUnjoined
+		return nil, lifecycle.ErrUnjoined
 	case c.calls > 0:
-		return nil, domain.ErrBusy
+		return nil, lifecycle.ErrBusy
 	}
 	c.left = true
 	if err := c.deps.Root.Leave(ctx, c.member, cmd.EffectsUnresolved); err != nil {

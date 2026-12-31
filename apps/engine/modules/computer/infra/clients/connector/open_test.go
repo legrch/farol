@@ -15,8 +15,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/ipc"
@@ -32,7 +32,7 @@ type peer struct {
 	conn net.Conn
 }
 
-func listen(t *testing.T) (net.Listener, domain.Endpoint) {
+func listen(t *testing.T) (net.Listener, connector.Endpoint) {
 	t.Helper()
 	path := filepath.Join(private(t, connectorParent, "farol-mcp-test-"), socketName)
 	listener, err := net.Listen("unix", path)
@@ -40,7 +40,7 @@ func listen(t *testing.T) (net.Listener, domain.Endpoint) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	return listener, domain.Endpoint{SocketPath: path, Token: secret, Binding: connectorwire.Binding{BuildID: "build", ProfileID: "profile",
+	return listener, connector.Endpoint{SocketPath: path, Token: secret, Binding: computerwire.Binding{BuildID: "build", ProfileID: "profile",
 		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}
 }
 
@@ -237,11 +237,11 @@ func TestOpenRefusesBeforeItConnects(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	for name, change := range map[string]func(*domain.Endpoint){
-		"token":    func(e *domain.Endpoint) { e.Token = "short" },
-		"relative": func(e *domain.Endpoint) { e.SocketPath = "computer.sock" },
-		"nul":      func(e *domain.Endpoint) { e.SocketPath = "/a\x00" },
-		"binding":  func(e *domain.Endpoint) { e.Binding.ProfileID = "" },
+	for name, change := range map[string]func(*connector.Endpoint){
+		"token":    func(e *connector.Endpoint) { e.Token = "short" },
+		"relative": func(e *connector.Endpoint) { e.SocketPath = "computer.sock" },
+		"nul":      func(e *connector.Endpoint) { e.SocketPath = "/a\x00" },
+		"binding":  func(e *connector.Endpoint) { e.Binding.ProfileID = "" },
 	} {
 		changed := endpoint
 		change(&changed)

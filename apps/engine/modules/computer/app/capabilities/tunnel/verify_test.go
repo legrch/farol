@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	infra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
+	tunnelclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 )
 
 func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
@@ -17,7 +17,7 @@ func TestTheClientOfAStartWaitsForItsAdapterAndItsHost(t *testing.T) {
 	built, known := 0, false
 	late := New(Dependencies{Build: func(host tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		built++
-		return infra.New(infra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp, Anchor: []string{"/no/anchor"}, Report: report})
+		return tunnelclient.New(tunnelclient.Config{Root: host.Root, Home: host.Home, Temp: host.Temp, Anchor: []string{"/no/anchor"}, Report: report})
 	}})
 	late.Place(private, named{home: private, temp: private, known: &known})
 	t.Cleanup(func() { _ = late.Shutdown(func() {}) })

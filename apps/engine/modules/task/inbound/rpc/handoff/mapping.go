@@ -4,7 +4,7 @@ import (
 	"cmp"
 	"strings"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 )
@@ -33,7 +33,7 @@ func receipt(r task.Receipt) *taskv1.HandoffReceipt {
 	return &taskv1.HandoffReceipt{State: string(r.State), Code: text(r.Code), Reference: reference(r.Reference), Lifecycle: optional(string(r.Lifecycle)), Result: text(r.Result), CancelRequested: r.CancelRequested}
 }
 
-func row(r handoffsvc.Row) *taskv1.HandoffRow {
+func row(r handoff.Row) *taskv1.HandoffRow {
 	return &taskv1.HandoffRow{TaskId: r.TaskID, DispatchId: optional(r.DispatchID), Lifecycle: string(r.Lifecycle), Pending: optional(string(r.Pending)),
 		CancelRequested: r.CancelRequested, Revision: r.Revision}
 }

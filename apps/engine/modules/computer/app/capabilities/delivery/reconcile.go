@@ -5,13 +5,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // observe never mints a permit or dispatches. Original generation is retained
 // across restart/current generation changes. A retained result is immutable.
 // Known durable ACK replays from memory without loading or saving again.
-func (s *owner) observe(ctx context.Context, pending delivery.Pending) (*state.Outcome, error) {
+func (s *owner) observe(ctx context.Context, pending delivery.Pending) (*mutation.Outcome, error) {
 	a, err := s.reconcile(ctx, pending)
 	if err != nil {
 		return nil, err

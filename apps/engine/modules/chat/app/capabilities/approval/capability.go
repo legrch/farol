@@ -12,15 +12,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 // Capability must be retained by pointer, never copied. All state is protected by
 // its dedicated injected Gate; no concrete synchronization belongs to app.
 type Capability struct {
 	scope    account.Scope
-	gate     domainowner.Gate
+	gate     owner.Gate
 	clock    client.AccountClock
 	revision uint64
 	current  *grant
@@ -28,9 +28,9 @@ type Capability struct {
 	lastNow  uint64
 }
 
-func New(scope account.Scope, gate domainowner.Gate, clock client.AccountClock) (*Capability, error) {
+func New(scope account.Scope, gate owner.Gate, clock client.AccountClock) (*Capability, error) {
 	if !validScope(scope) || gate == nil || clock == nil {
-		return nil, domainapproval.Invalid
+		return nil, approval.Invalid
 	}
 	return &Capability{scope: scope, gate: gate, clock: clock, usedIDs: make(map[string]struct{})}, nil
 }
@@ -45,40 +45,40 @@ type grant struct {
 func (g *grant) current(scope account.Scope, approvalID string) error {
 	s := g.owner
 	if s.current != g || s.revision != g.approval.Revision {
-		return domainapproval.Stale
+		return approval.Stale
 	}
 	if scope != s.scope || scope != g.approval.Scope || approvalID != g.approval.ApprovalID {
-		return domainapproval.Mismatch
+		return approval.Mismatch
 	}
 	return nil
 }
 
 func (s *Capability) ready(ctx context.Context) error {
 	if s == nil || s.gate == nil || s.clock == nil || s.usedIDs == nil || ctx == nil {
-		return domainapproval.Invalid
+		return approval.Invalid
 	}
 	if ctx.Err() != nil {
-		return domainapproval.Cancelled
+		return approval.Cancelled
 	}
 	return nil
 }
 
-const maxSafeMillis = domainapproval.MaxSafeMillis
+const maxSafeMillis = approval.MaxSafeMillis
 
 // fresh samples a high-water clock; subtraction is safe only after ordering and
 // safe-integer checks. Rollback is refused, including between callback samples.
 // Failed observations may advance the clock watermark, never approval state.
-func (s *Capability) fresh(observation domainapproval.AccountObservation) error {
-	if err := observation.Validate(domainapproval.Invalid); err != nil {
+func (s *Capability) fresh(observation approval.AccountObservation) error {
+	if err := observation.Validate(approval.Invalid); err != nil {
 		return err
 	}
 	now := s.clock.NowMillis()
 	if now == 0 || now > maxSafeMillis || now < s.lastNow {
-		return domainapproval.Stale
+		return approval.Stale
 	}
 	s.lastNow = now
 	if !observation.FreshAt(now) {
-		return domainapproval.Stale
+		return approval.Stale
 	}
 	return nil
 }

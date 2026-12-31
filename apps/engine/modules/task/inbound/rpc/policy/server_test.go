@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,9 +15,9 @@ import (
 )
 
 // composeService builds the real decoder, digester and service exactly as boot does.
-func composeService() (*app.Service, modelnative.JSONDecoder) {
-	decoder := modelnative.JSONDecoder{}
-	return app.New(decoder, modelnative.SHA256Digester{}, []string{"codex"}), decoder
+func composeService() (*policy.Service, policyclient.JSONDecoder) {
+	decoder := policyclient.JSONDecoder{}
+	return policy.New(decoder, policyclient.SHA256Digester{}, []string{"codex"}), decoder
 }
 
 // served are the methods over owner, opened as boot does.
@@ -37,7 +37,7 @@ func served(t *testing.T, owner Owner) map[string]envelope.Method {
 func registry(t *testing.T) map[string]envelope.Method {
 	t.Helper()
 	service, decoder := composeService()
-	return served(t, app.NewCatalogue(service, decoder))
+	return served(t, policy.NewCatalogue(service, decoder))
 }
 
 func TestModelMethodSetIsClosedAndConcurrent(t *testing.T) {
@@ -56,17 +56,17 @@ func TestModelMethodSetIsClosedAndConcurrent(t *testing.T) {
 // recorder counts the asks of an owner and answers each with what it holds.
 type recorder struct {
 	asked     int
-	resolved  *app.ResolveResult
-	described *app.DescribeResult
+	resolved  *policy.ResolveResult
+	described *policy.DescribeResult
 	fails     error
 }
 
-func (r *recorder) Resolve(context.Context, app.ResolveQuery) (*app.ResolveResult, error) {
+func (r *recorder) Resolve(context.Context, policy.ResolveQuery) (*policy.ResolveResult, error) {
 	r.asked++
 	return r.resolved, r.fails
 }
 
-func (r *recorder) Describe(context.Context, app.DescribeQuery) (*app.DescribeResult, error) {
+func (r *recorder) Describe(context.Context, policy.DescribeQuery) (*policy.DescribeResult, error) {
 	r.asked++
 	return r.described, r.fails
 }
@@ -101,7 +101,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 // A failure of the owner, or an answer that lacks what it promises, is the
 // method's own unavailability.
 func TestAFailureOfTheOwnerIsUnavailable(t *testing.T) {
-	ready := &app.ResolveResult{Status: app.Ready}
+	ready := &policy.ResolveResult{Status: policy.Ready}
 	for _, owner := range []*recorder{{fails: errors.New("lost")}, {resolved: ready}, {}} {
 		methods := served(t, owner)
 		for name := range bodies {

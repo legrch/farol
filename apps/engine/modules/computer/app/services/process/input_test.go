@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
 
@@ -32,7 +32,7 @@ func (p *pipeDouble) Input(context.Context, string, bool) error {
 
 // liveFull is a running full command of the harness's slot with an open input.
 // Its collector waits for the test.
-func liveFull(t *testing.T) (*connectorHarness, *commandcap.Attempt, *pipeDouble) {
+func liveFull(t *testing.T) (*connectorHarness, *command.Attempt, *pipeDouble) {
 	t.Helper()
 	h, p, pipe, _ := liveHeld(t, func(*connectorHarness) {})
 	return h, p, pipe
@@ -40,12 +40,12 @@ func liveFull(t *testing.T) (*connectorHarness, *commandcap.Attempt, *pipeDouble
 
 // liveHeld is liveFull with the verdict its collector waits for. arrange edits
 // the harness before the command is admitted, which keeps the journal it finds.
-func liveHeld(t *testing.T, arrange func(*connectorHarness)) (*connectorHarness, *commandcap.Attempt, *pipeDouble, chan error) {
+func liveHeld(t *testing.T, arrange func(*connectorHarness)) (*connectorHarness, *command.Attempt, *pipeDouble, chan error) {
 	t.Helper()
 	h := newConnectorHarness(t)
 	arrange(h)
 	commandfixture.FullGrant(h.owned.Lease.Execution)
-	h.owned.Launch.Sealed = processdomain.Seal{Digest: h.owned.Launch.Sealed.Digest, Full: true, Write: true, Cwd: "/outside"}
+	h.owned.Launch.Sealed = process.Seal{Digest: h.owned.Launch.Sealed.Digest, Full: true, Write: true, Cwd: "/outside"}
 	h.owned.Open(t)
 	f := h.owned
 	pipe := &pipeDouble{CompletionChild: f.Child}
@@ -110,7 +110,7 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 		h.d.Commands = commands
 		h.c = New(h.d)
 		entered, ack, stopped := make(chan struct{}), make(chan struct{}), make(chan struct{})
-		pipe.Mutate = func(_ int, o *processdomain.Observation) { o.Supervisor = processdomain.SupervisorExited }
+		pipe.Mutate = func(_ int, o *process.Observation) { o.Supervisor = process.SupervisorExited }
 		pipe.Stdout = []byte("kept")
 		pipe.delay = func() { close(entered); <-ack }
 		if lost {

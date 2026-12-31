@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // settledBytes is one record of a store held in memory.
@@ -100,12 +100,12 @@ func TestFreshProcessHistorySeparatesReservationExitAndCleanup(t *testing.T) {
 				raw, err = encodeProcess(value.Scope, value.Intent)
 			} else {
 				if kind == "group-only-terminal" {
-					value.Observation.Supervisor = processdomain.SupervisorExited
-					value.Observation.DescendantCleanup = processdomain.CleanupUnverified
+					value.Observation.Supervisor = process.SupervisorExited
+					value.Observation.DescendantCleanup = process.CleanupUnverified
 				}
 				if kind == "unconfirmed-terminal" || kind == "read-unconfirmed-terminal" {
-					value.Observation.Supervisor = processdomain.SupervisorExited
-					value.Observation.GroupCleanup, value.Observation.DescendantCleanup = processdomain.CleanupUnverified, processdomain.CleanupUnverified
+					value.Observation.Supervisor = process.SupervisorExited
+					value.Observation.GroupCleanup, value.Observation.DescendantCleanup = process.CleanupUnverified, process.CleanupUnverified
 				}
 				raw, chunks, err = encodeProcessTerminal(value)
 			}
@@ -196,11 +196,11 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 	if ctx == nil || ctx.Err() != nil {
 		return false, unavailable()
 	}
-	if len(entries) > limit || !domain.Identifier(selection.OwnerID, 160) || !domain.Identifier(selection.ProfileID, 160) || !domain.Identifier(selection.ComputerID, 160) {
+	if len(entries) > limit || !mutation.Identifier(selection.OwnerID, 160) || !mutation.Identifier(selection.ProfileID, 160) || !mutation.Identifier(selection.ComputerID, 160) {
 		return false, preservedRefusal()
 	}
 	unknownWrite := false
-	parents := map[string]domain.Identity{}
+	parents := map[string]mutation.Identity{}
 	seen := map[string]bool{}
 	expected := make([]legacyExpectedRecord, len(entries))
 	for n, entry := range entries {
@@ -220,7 +220,7 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 			return false, preservedRefusal()
 		}
 		expected[n] = legacyExpectedRecord{Key: entry.key}
-		var identity domain.Identity
+		var identity mutation.Identity
 		var retiredKey string
 		switch {
 		case header.Version == 2 && header.Kind == "workspace_owner_mutation", header.Version == 3 && header.Kind == "workspace_connector_mutation":
@@ -322,7 +322,7 @@ type legacyExpectedRecord struct {
 	Key string
 	// OutputParent binds a chunk to an independently selected process result.
 	OutputParent string `json:",omitempty"`
-	Identity     domain.Identity
+	Identity     mutation.Identity
 }
 
 func legacyQualifyOutputs(ctx context.Context, entries []settledBytes, expected []legacyExpectedRecord) error {

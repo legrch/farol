@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // StartCommand is the owner's start of the connector, or its repair. Launch is the
@@ -21,31 +21,31 @@ type StartCommand struct {
 
 // Start takes the connector over from the launch's own resume and runs one start
 // to its recorded end. A Stop withdraws it, and refuses it while under way.
-func (s *Capability) Start(ctx context.Context, command StartCommand) connectiondomain.Outcome {
+func (s *Capability) Start(ctx context.Context, command StartCommand) connection.Outcome {
 	mine, done, begins := s.begin(ctx, false)
 	if !begins {
-		return connectiondomain.Refused(connector.RefusedRunning)
+		return connection.Refused(connector.RefusedRunning)
 	}
 	out := s.start(mine, command, done)
 	return s.final(mine, out)
 }
 
-func (s *Capability) start(mine *begun, command StartCommand, done func()) connectiondomain.Outcome {
+func (s *Capability) start(mine *begun, command StartCommand, done func()) connection.Outcome {
 	defer done()
 	if command.ownerStops != nil && *command.ownerStops != mine.ownerStops {
-		return connectiondomain.Refused(connector.RefusedDisconnected)
+		return connection.Refused(connector.RefusedDisconnected)
 	}
 	s.overtake()
 	ctx := mine.ctx
 	if s.deps.Desktop.Facts().Closed {
-		return connectiondomain.Refused(connector.RefusedAuthority)
+		return connection.Refused(connector.RefusedAuthority)
 	}
 	if command.Resume {
 		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
-			return connectiondomain.Refused(refusal)
+			return connection.Refused(refusal)
 		}
 		if ctx.Err() != nil {
-			return connectiondomain.Refused(connector.RefusedDisconnected)
+			return connection.Refused(connector.RefusedDisconnected)
 		}
 		defer s.commanded(ctx)()
 		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
@@ -86,16 +86,16 @@ func (s *Capability) begin(ctx context.Context, connects bool) (*begun, func(), 
 // withheld withdraws the checks of the approved folders that are gone and answers
 // what keeps the start back: the withdrawal that is not settled, with its own
 // code, or a Stop or a Quit that began meanwhile.
-func (s *Capability) withheld(ctx context.Context) *connectiondomain.Outcome {
+func (s *Capability) withheld(ctx context.Context) *connection.Outcome {
 	folders := s.deps.Folders.Withdraw(ctx)
-	var held connectiondomain.Outcome
+	var held connection.Outcome
 	switch {
 	case folders.Status != Done:
-		held = connectiondomain.Outcome{Status: folders.Status, Code: folders.Code}
+		held = connection.Outcome{Status: folders.Status, Code: folders.Code}
 	case !folders.Settled:
-		held = connectiondomain.Outcome{Status: Unknown}
+		held = connection.Outcome{Status: Unknown}
 	case ctx.Err() != nil || s.deps.Desktop.Facts().Closed:
-		held = connectiondomain.Refused(connector.RefusedAuthority)
+		held = connection.Refused(connector.RefusedAuthority)
 	default:
 		return nil
 	}

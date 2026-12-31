@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -35,14 +35,14 @@ func sumOf(text string) string {
 func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 	settled := "settled"
 	for _, build := range []string{"build", escaped} {
-		binding := connectorwire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+		binding := computerwire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 		wireBinding := wire.ComputerConnectorBinding{BuildId: build, ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
 		for _, tc := range []struct {
-			receipt domain.CloseReceipt
+			receipt connector.CloseReceipt
 			reply   wire.ComputerConnectorClosed
 		}{
-			{domain.CloseReceipt{Binding: binding}, wire.ComputerConnectorClosed{Binding: wireBinding, Closed: true}},
-			{domain.CloseReceipt{Binding: binding, Recovery: settled}, wire.ComputerConnectorClosed{Recovery: &settled, Binding: wireBinding, Closed: true}},
+			{connector.CloseReceipt{Binding: binding}, wire.ComputerConnectorClosed{Binding: wireBinding, Closed: true}},
+			{connector.CloseReceipt{Binding: binding, Recovery: settled}, wire.ComputerConnectorClosed{Recovery: &settled, Binding: wireBinding, Closed: true}},
 		} {
 			want := text(t, tc.reply)
 			if got := text(t, closeOf(tc.receipt)); got != want {
@@ -54,7 +54,7 @@ func TestACloseIsDigestedAsTheWireSpellsIt(t *testing.T) {
 		}
 	}
 	reply := `{"recovery":"settled","binding":{"buildId":"build","profileId":"profile","backendGeneration":"backend","runtimeId":"runtime","connectorGeneration":"9007199254740993"},"closed":true}`
-	got, err := (Digest{}).CloseDigest(domain.CloseReceipt{Recovery: settled, Binding: connectorwire.Binding{BuildID: "build", ProfileID: "profile",
+	got, err := (Digest{}).CloseDigest(connector.CloseReceipt{Recovery: settled, Binding: computerwire.Binding{BuildID: "build", ProfileID: "profile",
 		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}})
 	if err != nil || got != sumOf(reply) {
 		t.Fatal(got, err)

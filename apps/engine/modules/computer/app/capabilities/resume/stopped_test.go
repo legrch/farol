@@ -3,7 +3,7 @@ package resume
 import (
 	"testing"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // The window does not say that Farol connects again while a check goes on under

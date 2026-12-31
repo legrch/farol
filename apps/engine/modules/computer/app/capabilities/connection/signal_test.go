@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
@@ -28,7 +28,7 @@ func TestTheHostsEventsReachBothOwnersAndOneCheckMoreIsOwed(t *testing.T) {
 	for {
 		select {
 		case w.times <- time.Time{}:
-		case w.reports <- []connectiondomain.Report{{Code: "x"}}:
+		case w.reports <- []connection.Report{{Code: "x"}}:
 			return
 		}
 	}
@@ -62,7 +62,7 @@ func TestEachWordOfTheHostHasItsOwnEffect(t *testing.T) {
 func TestTheLastRecoveriesAreKeptInTheirOrder(t *testing.T) {
 	w := &world{}
 	s := serve(t, w)
-	many := make([]connectiondomain.Report, maxReports+2)
+	many := make([]connection.Report, maxReports+2)
 	for i := range many {
 		many[i].Code = string(rune('a' + i))
 	}

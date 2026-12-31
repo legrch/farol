@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	source "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
 func TestRealContractClassifiesInvalidAndSentinelSeparately(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -55,8 +55,8 @@ func (m *memory) Room() error { return nil }
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
 // owned is the owner of the document that file holds, before it has read it.
-func owned(file *memory) *app.Capability {
-	return app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+func owned(file *memory) *settingscap.Capability {
+	return settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 }
 
 func TestEveryNeighbourShowsTheOwnersDocument(t *testing.T) {

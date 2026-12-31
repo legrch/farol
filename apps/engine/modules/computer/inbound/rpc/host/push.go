@@ -3,7 +3,7 @@ package host
 import (
 	"context"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -16,10 +16,10 @@ var pushing = invocation.Call[wire.ComputerDesktopFactsRequest, *computerv1.Desk
 
 // Push replaces the facts with the ones the desktop now measures.
 func (s *Server) Push(_ context.Context, in *computerv1.DesktopFactsRequest) (*computerv1.DesktopFactsResponse, error) {
-	snapshot := domain.Snapshot{Quit: in.GetQuit(),
+	snapshot := host.Snapshot{Quit: in.GetQuit(),
 		Configuring: in.GetConfiguring(), Fresh: in.GetFresh()}
 	if told := in.GetResources(); told != nil {
-		snapshot.Resources = &domain.Resources{Executable: told.GetExecutable(), Directory: told.GetDirectory(),
+		snapshot.Resources = &host.Resources{Executable: told.GetExecutable(), Directory: told.GetDirectory(),
 			Home: told.GetHome(), Temp: told.GetTemp(), Runtime: told.GetRuntime()}
 		if carried := told.GetClient(); carried != nil {
 			snapshot.Resources.Client = &tunnel.Executable{Path: carried.GetPath(), SHA256: carried.GetSha256()}

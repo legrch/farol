@@ -7,7 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	lifecycle "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -37,8 +37,8 @@ type Server struct {
 }
 
 // New returns the server over the owners.
-func New(lifetime Lifetime, fence Fence) *Server {
-	return &Server{lifetime: lifetime, fence: fence}
+func New(lifetime Lifetime, guard Fence) *Server {
+	return &Server{lifetime: lifetime, fence: guard}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

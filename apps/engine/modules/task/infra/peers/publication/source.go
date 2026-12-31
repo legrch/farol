@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 )
 
 // The answers of the source's owner.
@@ -18,7 +18,7 @@ const (
 // Resolver is the published owner of the saved source. It parses the saved facts
 // and derives eligibility and exact metadata.
 type Resolver interface {
-	Resolve(context.Context, sourcect.Request) (*sourcect.Response, error)
+	Resolve(context.Context, source.Request) (*source.Response, error)
 }
 
 // Sources derives the source of a publication from its saved facts.
@@ -32,7 +32,7 @@ func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64, j
 	if s.Owner == nil {
 		return nil, task.ErrUnavailable
 	}
-	result, err := s.Owner.Resolve(ctx, sourcect.Request{Settings: snapshot, NowMillis: nowMillis, JournalOnly: journalOnly})
+	result, err := s.Owner.Resolve(ctx, source.Request{Settings: snapshot, NowMillis: nowMillis, JournalOnly: journalOnly})
 	switch {
 	case err != nil || result == nil:
 		return nil, task.ErrUnavailable
@@ -44,7 +44,7 @@ func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64, j
 	return published(result.Source), nil
 }
 
-func published(x *sourcect.CodexSource) *publication.Source {
+func published(x *source.CodexSource) *publication.Source {
 	out := &publication.Source{
 		ProjectID: x.ProjectID, WorkspaceID: x.WorkspaceID, Project: task.Root(x.Project), Writer: task.Root(x.Writer),
 		ModelAlias: x.ModelAlias, Model: x.Model, ConfigDigest: x.ConfigDigest,

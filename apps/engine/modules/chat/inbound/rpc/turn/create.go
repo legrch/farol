@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -21,7 +21,7 @@ func (s *Server) Create(ctx context.Context, in *chatv1.TurnCreate) (*chatv1.Tur
 	if !envelope.ValidID(operation) {
 		return nil, capability.ErrOperationRefused
 	}
-	out, err := s.turns.Create(ctx, turnsvc.CreateCommand{OperationID: operation, SessionID: in.GetSessionId(), Previous: in.PreviousHandle, Prompt: in.GetPrompt(), Required: controls(in.GetRequired()), Selection: chosen(in.GetSelection()), Resolution: resolution(in.GetResolution())})
+	out, err := s.turns.Create(ctx, turn.CreateCommand{OperationID: operation, SessionID: in.GetSessionId(), Previous: in.PreviousHandle, Prompt: in.GetPrompt(), Required: controls(in.GetRequired()), Selection: chosen(in.GetSelection()), Resolution: resolution(in.GetResolution())})
 	if err != nil {
 		return nil, err
 	}

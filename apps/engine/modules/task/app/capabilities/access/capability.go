@@ -6,13 +6,13 @@ package access
 import (
 	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
 type Dependencies struct {
-	Origin codexdomain.ProfileOrigin
+	Origin codex.ProfileOrigin
 	// Work and Agents give the grant of a stored task by its own journal row.
 	Work   capability.AgentWork
 	Agents capability.AgentGrants
@@ -22,7 +22,7 @@ type Dependencies struct {
 type Capability struct{ d Dependencies }
 
 func New(d Dependencies) (*Capability, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Work == nil || d.Agents == nil || d.Clock == nil {
+	if d.Origin == (codex.ProfileOrigin{}) || d.Work == nil || d.Agents == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Capability{d: d}, nil

@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -33,11 +33,11 @@ func (*opening) ExecutionCeiling(context.Context) (*connector.ExecutionCeiling, 
 	return &connector.ExecutionCeiling{}, nil
 }
 func (*opening) Reconnect(context.Context) (*authority.Binding, error) { return nil, nil }
-func (*opening) SettingsCurrent(context.Context, connectorwire.Publication) error {
+func (*opening) SettingsCurrent(context.Context, wire.Publication) error {
 	return nil
 }
 func (*opening) RefreshApproval(context.Context) error { return nil }
-func (*opening) WithApproval(_ context.Context, _ connectorwire.Publication, inspect func(*authority.Approval) error) error {
+func (*opening) WithApproval(_ context.Context, _ wire.Publication, inspect func(*authority.Approval) error) error {
 	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1})
 }
 func (*opening) HoldPublication(run func() error) error { return run() }
@@ -55,7 +55,7 @@ func (*opening) ValidOpened(connector.Opened) bool     { return true }
 func (*opening) EncodeLaunch(connector.Opened, string) ([]byte, error) {
 	return nil, nil
 }
-func (*opening) Guard(connector.Host, connectorwire.Publication, uint64) (*Parts[methods], capability.ConnectorRevocation) {
+func (*opening) Guard(connector.Host, wire.Publication, uint64) (*Parts[methods], capability.ConnectorRevocation) {
 	return &Parts[methods]{}, revocation{}
 }
 func (o *opening) Owner(*Parts[methods], repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
@@ -65,7 +65,7 @@ func (o *opening) Route(_ *Parts[methods], slot *session.Slot[*Parts[methods]], 
 	o.slot = slot
 	return nil
 }
-func (o *opening) Start(_ context.Context, _ *Parts[methods], binding connectorwire.Binding) (client.ConnectorTransport, error) {
+func (o *opening) Start(_ context.Context, _ *Parts[methods], binding wire.Binding) (client.ConnectorTransport, error) {
 	return &endpoint{of: o, binding: binding}, nil
 }
 func (*opening) AttachRenewal(*Parts[methods])                {}
@@ -75,7 +75,7 @@ func (*opening) Renew(context.Context, *Parts[methods]) error { return nil }
 type endpoint struct {
 	client.ConnectorTransport
 	of      *opening
-	binding connectorwire.Binding
+	binding wire.Binding
 }
 
 func (e *endpoint) Endpoint() connector.Endpoint { return connector.Endpoint{Binding: e.binding} }

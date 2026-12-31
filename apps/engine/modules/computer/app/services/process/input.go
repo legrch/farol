@@ -5,7 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 type InputCommand struct {
@@ -22,7 +22,7 @@ type InputResult struct{ NextSequence uint32 }
 func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, error) {
 	c := on.c
 	if !c.slot(on.slot) || !c.valid(cmd.OperationID) || !c.valid(cmd.Handle) || !c.valid(cmd.InputOperationID) || cmd.InputOperationID == cmd.OperationID ||
-		cmd.Sequence == ^uint32(0) || len(cmd.Text) > processdomain.WindowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
+		cmd.Sequence == ^uint32(0) || len(cmd.Text) > process.WindowBytes || !utf8.ValidString(cmd.Text) || cmd.Text == "" && !cmd.Close {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	write, err := c.d.Commands.Write(capability.CommandWrite{OperationID: cmd.OperationID, Handle: cmd.Handle, ConnectionID: on.slot.ConnectionID(), Sequence: cmd.Sequence})

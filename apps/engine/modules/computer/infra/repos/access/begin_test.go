@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
@@ -25,7 +25,7 @@ func TestAFirstWriteKilledAfterItsWitnessIsFinished(t *testing.T) {
 		}
 		return raw
 	}
-	for name, journal := range map[string]struct {
+	for name, entry := range map[string]struct {
 		witnessed witnessed
 		bytes     func(*testing.T, stateFixture) []byte
 	}{"stop": {stopJournal, stops}} {
@@ -33,8 +33,8 @@ func TestAFirstWriteKilledAfterItsWitnessIsFinished(t *testing.T) {
 			t.Run(name+", "+left, func(t *testing.T) {
 				f := fixtureState(t)
 				approve(t, f)
-				w := journal.witnessed
-				raw := journal.bytes(t, f)
+				w := entry.witnessed
+				raw := entry.bytes(t, f)
 				if left == "cut short" {
 					raw = raw[:len(raw)/2]
 				}
@@ -80,12 +80,12 @@ func TestAFirstWriteKilledAfterItsWitnessIsFinished(t *testing.T) {
 
 // Bytes that could not have been a first write stand in for no lost journal.
 func TestOnlyAFirstWriteIsFinished(t *testing.T) {
-	for name, journal := range map[string]struct {
+	for name, entry := range map[string]struct {
 		witnessed witnessed
 		bytes     func(*testing.T, stateFixture) []byte
 	}{
 		"an empty stop ledger": {stopJournal, func(t *testing.T, _ stateFixture) []byte {
-			raw, err := encodeStopLedger(testBinding, stop.StopLedger{Entries: []stop.StopEntry{}})
+			raw, err := encodeStopLedger(testBinding, journal.StopLedger{Entries: []journal.StopEntry{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -94,7 +94,7 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 		"a stop past its admission": {stopJournal, func(t *testing.T, f stateFixture) []byte {
 			r := admittedStop(t, f, 1)
 			entry, _ := f.store.stops.Find(r.OperationID)
-			entry.Phase = stop.StopEffectIntent
+			entry.Phase = journal.StopEffectIntent
 			if err := f.store.AdvanceStop(context.Background(), r.OperationID, entry); err != nil {
 				t.Fatal(err)
 			}
@@ -112,8 +112,8 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := fixtureState(t)
 			approve(t, f)
-			w := journal.witnessed
-			raw := journal.bytes(t, f)
+			w := entry.witnessed
+			raw := entry.bytes(t, f)
 			if err := errors.Join(f.store.disk.mark(w), f.store.disk.stage(w.first(), raw), f.store.Close()); err != nil {
 				t.Fatal(err)
 			}
@@ -132,7 +132,7 @@ func TestOnlyAFirstWriteIsFinished(t *testing.T) {
 // good bytes: the answer is unknown, and the next opening names them.
 func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 	ctx := context.Background()
-	for name, journal := range map[string]struct {
+	for name, entry := range map[string]struct {
 		witnessed witnessed
 		write     func(stateFixture) error
 		stands    func(*Store) bool
@@ -153,7 +153,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 			t.Run(name+", "+point, func(t *testing.T) {
 				f := fixtureState(t)
 				approve(t, f)
-				w := journal.witnessed
+				w := entry.witnessed
 				blocked := filepath.Join(f.root, w.name)
 				// A rename that took effect and reported a failure all the same.
 				if point == "the witness's rename" {
@@ -175,10 +175,10 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 					}
 					return unix.Fsync(fd)
 				}
-				if err := journal.write(f); !OutcomeUnknown(err) {
+				if err := entry.write(f); !OutcomeUnknown(err) {
 					t.Fatal("not unknown", err)
 				}
-				if err := journal.write(f); err == nil {
+				if err := entry.write(f); err == nil {
 					t.Fatal("written again after an unknown outcome")
 				}
 				if _, err := os.Lstat(filepath.Join(f.root, w.first())); err != nil {
@@ -189,7 +189,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if s := restored(t, f); !journal.stands(s) {
+				if s := restored(t, f); !entry.stands(s) {
 					t.Fatal("the first write does not stand")
 				}
 			})

@@ -3,7 +3,7 @@ package read
 import (
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 func TestADiscardTakesTheIntentBackBeforeTheTask(t *testing.T) {
@@ -23,7 +23,7 @@ func TestAWithdrawalThatFailedIsAskedAgainUntilItIsKnown(t *testing.T) {
 	w := previewed(t)
 	w.fail["withdraw"] = errLost
 	for range 2 {
-		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != rules.ErrReview {
+		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != read.ErrReview {
 			t.Fatal(err)
 		}
 	}

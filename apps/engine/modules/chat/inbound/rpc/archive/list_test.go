@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -42,7 +42,7 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countingArchive{}
-	service, err := app.New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, app.Dependencies{Authority: a, Store: store})
+	service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, archive.Dependencies{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}

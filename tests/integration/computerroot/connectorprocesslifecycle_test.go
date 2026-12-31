@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -70,7 +70,7 @@ func awaitEnded(t *testing.T, ended <-chan error) (err error) {
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
 	var done <-chan struct{}
-	heldLedger(s.mutations(), func(held repo.LedgerHeld[*commandcap.Attempt]) {
+	heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
 		record, _ := readOperation(held, operation)
 		done = record.Process.CollectionDone()
 	})
@@ -123,7 +123,7 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
-	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); err != nil || out.State != processdomain.Terminal {
+	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); err != nil || out.State != process.Terminal {
 		t.Fatal("controlled terminal read failed", err)
 	}
 	if publisher.publishes != 0 || ledgerSettled(s.mutations(), start.OperationID) {
@@ -146,7 +146,7 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	if start != nil || err == nil || child.spawns != 1 {
 		t.Fatal("fixture did not lose original disclosure")
 	}
-	var failure *processdomain.Failure
+	var failure *process.Failure
 	if !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown {
 		t.Fatal("dispatched process was classified as refused", err)
 	}
@@ -269,7 +269,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	s, _, _, child, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, child)
 	var originalDone <-chan struct{}
-	heldLedger(s.mutations(), func(held repo.LedgerHeld[*commandcap.Attempt]) {
+	heldLedger(s.mutations(), func(held repo.LedgerHeld[*command.Attempt]) {
 		attempt, _ := held.Attempt(start.OperationID)
 		originalDone = attempt.CollectionDone()
 	})
@@ -292,7 +292,7 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	case <-time.After(ownerBound):
 		t.Fatal("original process collection did not complete")
 	}
-	heldLedger(s.mutations(), func(repo.LedgerHeld[*commandcap.Attempt]) {
+	heldLedger(s.mutations(), func(repo.LedgerHeld[*command.Attempt]) {
 		waited := make(chan struct{})
 		go func() {
 			defer close(waited)
@@ -342,7 +342,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				if publisher.publishes != 0 || ledgerSettled(s.mutations(), start.OperationId) || s.Commands().DrainProcesses(context.Background()) == nil {
 					t.Fatal("unknown cancel was upgraded by terminal output")
 				}
-			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processdomain.CancelStatusRequested || s.Commands().DrainProcesses(context.Background()) != nil {
+			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != process.CancelStatusRequested || s.Commands().DrainProcesses(context.Background()) != nil {
 				t.Fatal("known original cancel failed terminal retention")
 			}
 		})

@@ -14,7 +14,7 @@ import (
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	settingsdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -89,7 +89,7 @@ func pendEdit(t *testing.T, launch role.Launch) {
 	}
 	saved := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_ = saved.Initialize(context.Background(), false)
-	slot := saved.Slot(settingsdomain.Scope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID})
+	slot := saved.Slot(settings.Scope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID})
 	before, err := slot.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)

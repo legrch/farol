@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	native "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
 
 // ForGrant selects once, from the connector participant's effective commands.
@@ -129,7 +129,7 @@ func newestNodeBin(home string) string {
 
 // Resolve the login once. Finder can supply just the system directories.
 // Neither login files nor version managers run during discovery.
-func (a account) workspaceLogin(root, gitBin string) native.Login {
+func (a account) workspaceLogin(root, gitBin string) processclient.Login {
 	system := []string{"/usr/bin", "/bin", "/usr/sbin", "/sbin"}
 	var candidates []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {
@@ -160,7 +160,7 @@ func (a account) workspaceLogin(root, gitBin string) native.Login {
 			dirs = append(dirs, physical)
 		}
 	}
-	return native.Login{User: a.name, Shell: a.shell, Lang: os.Getenv("LANG"), Path: strings.Join(dirs, ":"),
+	return processclient.Login{User: a.name, Shell: a.shell, Lang: os.Getenv("LANG"), Path: strings.Join(dirs, ":"),
 		GoCache: os.Getenv("GOCACHE"), GoModCache: os.Getenv("GOMODCACHE"), NPMCache: os.Getenv("npm_config_cache")}
 }
 
@@ -213,7 +213,7 @@ func fullSelection(lifetime context.Context, clock port.Clock, lookup func(conte
 			// Leave parent components intact until the filesystem follows symlinks.
 			cwd = root + "/" + cwd
 		}
-		prepared, err := native.Full(lifetime, clock, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
+		prepared, err := processclient.Full(lifetime, clock, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
 		return prepared, nil, err
 	}
 }

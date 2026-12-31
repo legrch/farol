@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Begin admits one attempt on the shared operation ledger, and the root's claim
@@ -14,7 +14,7 @@ import (
 func (c *Capability) Begin(ctx context.Context, in capability.WriteAttempt) (capability.StartedWrite, error) {
 	view := c.view()
 	if view == nil {
-		return nil, state.InvalidRequest()
+		return nil, mutation.InvalidRequest()
 	}
 	operation := in.OperationID
 	attempt := &Attempt{workspace: in.Workspace, path: in.Path, generation: in.Generation}
@@ -25,7 +25,7 @@ func (c *Capability) Begin(ctx context.Context, in capability.WriteAttempt) (cap
 		}})
 	switch {
 	case decision != ledger.Admitted:
-		return nil, state.UnknownOutcome()
+		return nil, mutation.UnknownOutcome()
 	}
 	begun := &started{ledger: view, operation: operation, attempt: attempt}
 	if err != nil {

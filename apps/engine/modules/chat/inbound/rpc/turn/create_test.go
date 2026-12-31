@@ -7,9 +7,9 @@ import (
 	"math"
 	"testing"
 
-	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -28,7 +28,7 @@ func TestChatComputerIndependentConversationsDoNotReuseParticipant(t *testing.T)
 		participants[h.Binding.ParticipantId] = true
 		tasks[h.Binding.TaskId] = true
 	}
-	if f.physical.sends != 0 || len(f.journal.entries) != 10 {
+	if f.physical.sends != 0 || len(f.records.entries) != 10 {
 		t.Fatal("admission dispatched browser or lost journal")
 	}
 }
@@ -70,9 +70,9 @@ func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
 	if err := f.shared.Retain(ctx, previous.HandleId, contracted(binding), live, nil); err != nil {
 		t.Fatal("the overflow fixture was not retained")
 	}
-	writes := len(f.journal.entries)
+	writes := len(f.records.entries)
 	out, err := f.create(context.Background(), "overflow-follow", chatStartFollowInput(started, previous))
-	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes {
+	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.records.entries) != writes {
 		t.Fatal("generation overflow was admitted", out, err)
 	}
 }
@@ -86,9 +86,9 @@ func TestChatFollowRefusesAnotherSession(t *testing.T) {
 	next := chatInput(false)
 	next.PreviousHandle = &first.HandleId
 	next.SessionId = "another-session"
-	writes := len(f.journal.entries)
+	writes := len(f.records.entries)
 	out, err := f.create(context.Background(), "other-session-follow", next)
-	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.journal.entries) != writes || f.retained() != 1 {
+	if out != nil || err == nil || err.Error() != "chat_previous_handle_refused" || len(f.records.entries) != writes || f.retained() != 1 {
 		t.Fatal(out, err)
 	}
 }
@@ -99,7 +99,7 @@ type refusing struct {
 	cause error
 }
 
-func (r refusing) Create(ctx context.Context, in domainconversation.Input) (capability.LiveConversation, error) {
+func (r refusing) Create(ctx context.Context, in conversation.Input) (capability.LiveConversation, error) {
 	live, err := r.Conversations.Create(ctx, in)
 	if err != nil {
 		return nil, err
@@ -112,15 +112,15 @@ func (r refusing) Create(ctx context.Context, in domainconversation.Input) (capa
 func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
 	for name, cause := range map[string]error{"refusal": refused("chat_start_invalid"), "handle": capability.ErrHandleRefused} {
 		t.Run(name, func(t *testing.T) {
-			f := newChatFixture(t, func(parts *turncap.Dependencies) {
+			f := newChatFixture(t, func(parts *turn.Dependencies) {
 				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
 			})
 			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))
 			if out != nil || !errors.Is(err, cause) || f.retained() != 1 {
 				t.Fatal(out, err, f.retained())
 			}
-			writes := len(f.journal.entries)
-			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || err.Error() != "chat_ingress_refused" || f.retained() != 1 || len(f.journal.entries) != writes {
+			writes := len(f.records.entries)
+			if out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false)); out != nil || err == nil || err.Error() != "chat_ingress_refused" || f.retained() != 1 || len(f.records.entries) != writes {
 				t.Fatal("a spent operation admitted another turn", out, err)
 			}
 		})
@@ -155,7 +155,7 @@ func TestCreateAndStartRefuseAnUnusableOperation(t *testing.T) {
 	f := newChatStartFixture(t)
 	for name, body := range map[string]any{"create": chatInput(false), "start": chatStartInput()} {
 		out, err := f.call(t, "chat.conversation."+name, " ", body)
-		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || len(f.journal.entries) != 0 {
+		if out != nil || err == nil || err.Error() != "chat_ingress_refused" || len(f.records.entries) != 0 {
 			t.Fatal(name, out, err)
 		}
 	}

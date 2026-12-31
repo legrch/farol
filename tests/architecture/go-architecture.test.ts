@@ -1771,6 +1771,30 @@ const migratedFloor: Record<string, string[]> = {
   ],
   GO_TRANSPORT_ROOT: ["transport"],
   GO_INFRA_SHAPE: ["chat", "computer", "release", "task"],
+  GO_IMPORT_NAME: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "tests",
+    "transport",
+  ],
+  GO_IMPORT_HIDDEN: [
+    "boot",
+    "chat",
+    "cmd",
+    "command",
+    "gen",
+    "pkg",
+    "release",
+    "task",
+    "tests",
+    "transport",
+  ],
   GO_KERNEL_COPY: [
     "boot",
     "chat",
@@ -5256,6 +5280,21 @@ describe("ADR-0002 names of imported packages", () => {
     expect(listed("GO_IMPORT_NAME", files, blocking).violations).toHaveLength(
       1,
     );
+  });
+
+  it("judges every name of a package that is imported more than once", () => {
+    const turn = "task/domain/turn";
+    const wrong = [wanted(turn, "x", "turn")];
+    expect(names([turn, "x"], [turn, "_"])).toEqual(wrong);
+    expect(names([turn, "_"], [turn, "x"])).toEqual(wrong);
+    expect(names([turn, "x"], [turn])).toEqual(wrong);
+    expect(names([turn], [turn, "x"])).toEqual(wrong);
+    expect(names([turn], [turn, "_"])).toEqual([]);
+    expect(
+      listed("GO_IMPORT_HIDDEN", {
+        [user]: `${importing([turn, "x"], [turn, "_"])}\nfunc a(x int) {}\n`,
+      }).details,
+    ).toHaveLength(1);
   });
 
   it("names a variable that hides an imported package", () => {

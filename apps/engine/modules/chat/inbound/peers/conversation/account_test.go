@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 type accountClock struct{ now uint64 }
@@ -67,10 +67,10 @@ func TestAccountRefusalsAreKnown(t *testing.T) {
 	}
 	grant, err := account.Approve(ctx, "approval", 0, seen)
 	var refusal *AccountRefusal
-	if grant != nil || !errors.As(err, &refusal) || refusal.Error() != string(domainapproval.Stale) {
+	if grant != nil || !errors.As(err, &refusal) || refusal.Error() != string(approval.Stale) {
 		t.Fatal(grant, err)
 	}
-	if opened, err := NewAccount(AccountScope{}, &sync.Mutex{}, &accountClock{}); opened != nil || !errors.Is(err, domainapproval.Invalid) {
+	if opened, err := NewAccount(AccountScope{}, &sync.Mutex{}, &accountClock{}); opened != nil || !errors.Is(err, approval.Invalid) {
 		t.Fatal(opened, err)
 	}
 	var missing *Account
@@ -87,13 +87,13 @@ func TestZeroAccountAndGrantRefuse(t *testing.T) {
 	ctx := context.Background()
 	grant, err := (&Account{}).Approve(ctx, "approval", 0, AccountSnapshot{})
 	var refusal *AccountRefusal
-	if grant != nil || !errors.As(err, &refusal) || refusal.Code != string(domainapproval.Invalid) {
+	if grant != nil || !errors.As(err, &refusal) || refusal.Code != string(approval.Invalid) {
 		t.Fatal(grant, err)
 	}
-	if revision, err := (&Account{}).Revoke(ctx, 1); revision != 0 || !errors.Is(err, domainapproval.Invalid) {
+	if revision, err := (&Account{}).Revoke(ctx, 1); revision != 0 || !errors.Is(err, approval.Invalid) {
 		t.Fatal(revision, err)
 	}
-	if err := (&AccountGrant{}).WithCurrent(ctx, AccountScope{}, "approval", AccountSnapshot{}, func() error { return nil }); !errors.Is(err, domainapproval.Invalid) {
+	if err := (&AccountGrant{}).WithCurrent(ctx, AccountScope{}, "approval", AccountSnapshot{}, func() error { return nil }); !errors.Is(err, approval.Invalid) {
 		t.Fatal(err)
 	}
 }

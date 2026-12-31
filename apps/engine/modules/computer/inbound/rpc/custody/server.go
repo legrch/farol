@@ -13,7 +13,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -30,8 +30,8 @@ type Server struct {
 }
 
 // New returns the server over custody, whose answers carry what state reads.
-func New(custody *custody.Capability, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
-	return &Server{custody, state}
+func New(custodyCapability *custody.Capability, state func(context.Context) (*computerv1.SettingsState, error)) *Server {
+	return &Server{custodyCapability, state}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

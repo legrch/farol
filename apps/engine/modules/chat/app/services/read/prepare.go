@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -20,7 +20,7 @@ type PrepareCommand struct {
 	OperationID, ID, Shown string
 	SessionID, TurnID      string
 	Workspace, Label, Path string
-	Publication            rules.Publication
+	Publication            read.Publication
 	Digest                 string
 	Facts                  task.Facts
 }
@@ -47,7 +47,7 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	defer func() { s.parts.Previews.Release(held) }()
 	if held != nil && !held.Given {
 		if held.ID == cmd.Shown {
-			return nil, rules.ErrPending
+			return nil, read.ErrPending
 		}
 		if err := s.discard(ctx, held); err != nil {
 			return nil, err
@@ -58,9 +58,9 @@ func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 		SessionID: cmd.SessionID, TaskID: cmd.ID, TurnID: cmd.TurnID, Workspace: cmd.Workspace, Digest: cmd.Digest})
 	if err != nil {
 		if failure.Of(err) == failure.Refused {
-			return nil, rules.ErrNotAdmitted
+			return nil, read.ErrNotAdmitted
 		}
-		return nil, rules.ErrReview
+		return nil, read.ErrReview
 	}
 	next := &capability.Preview{ID: cmd.ID, Receipt: receipt}
 	result, err := s.fill(ctx, cmd, next)
@@ -89,7 +89,7 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability
 	if err != nil {
 		return nil, failure.New(failure.Refused, reason(err, unreadable))
 	}
-	prompt, err := rules.Compose(cmd.Label, cmd.Path, file.Text)
+	prompt, err := read.Compose(cmd.Label, cmd.Path, file.Text)
 	if err != nil {
 		return nil, err
 	}

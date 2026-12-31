@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // current validates under the selected owners and retains their locks through
@@ -37,13 +37,13 @@ func (s *engine) current(ctx context.Context, workspaceID, path string, expected
 			return reject(authority.Fail("COMPUTER_APPROVAL_NOT_FOUND", "computer-policy"))
 		}
 		now := s.clock.Now()
-		if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > state.MaxSafeInteger || !now.Before(s.deadline) {
+		if now.UnixMilli() <= 0 || uint64(now.UnixMilli()) > mutation.MaxSafeInteger || !now.Before(s.deadline) {
 			return reject(authority.Fail("AUTHORITY_EXPIRED", "task-grant"))
 		}
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		scope, ok := authority.FindScope(p.Grant, workspaceID)
 		approved, found := authority.FindApproved(a, workspaceID)
-		if !ok || !found || !authority.CanonicalPath(scope.Root) || !state.RelativePath(path) {
+		if !ok || !found || !authority.CanonicalPath(scope.Root) || !mutation.RelativePath(path) {
 			return reject(authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"))
 		}
 		absolute := strings.TrimSuffix(scope.Root, "/") + "/" + path

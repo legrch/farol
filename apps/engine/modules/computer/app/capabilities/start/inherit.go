@@ -1,6 +1,6 @@
 package start
 
-import connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 // Inherit counts the starts of a lost connector that the cores before this one
 // made with this core's own: the limit is one, whichever core made them. With

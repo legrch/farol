@@ -27,11 +27,11 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
-	registry "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
-	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -59,7 +59,7 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		return nil, err
 	}
 	methods["computer.launch.observe"] = asked["computer.launch.observe"]
-	session, ended := members(map[string]envelope.Method{"computer.workspace.read": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+	live, ended := members(map[string]envelope.Method{"computer.workspace.read": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		entries, err := os.OpenFile(filepath.Join(directory, Entries), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, err
@@ -70,8 +70,8 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		}
 		return envelope.Result(wire.Empty{}, nil)
 	}}})
-	join := session["computer.member.join"].Handle
-	session["computer.member.join"] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+	join := live["computer.member.join"].Handle
+	live["computer.member.join"] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ComputerMemberJoin
 		if !joinBody(r, &body) {
 			return envelope.InvalidRequest()
@@ -85,7 +85,7 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		}
 		return join(ctx, r)
 	}}
-	maps.Copy(methods, session)
+	maps.Copy(methods, live)
 	return ended, nil
 }
 
@@ -108,7 +108,7 @@ func lay(directory, left string) error {
 	if left == "" {
 		return nil
 	}
-	kept, err := store.New(store.Folder(directory), store.Defaults())
+	kept, err := sessionrepo.New(sessionrepo.Folder(directory), sessionrepo.Defaults())
 	if err != nil {
 		return err
 	}
@@ -120,12 +120,12 @@ func lay(directory, left string) error {
 	if err := kept.Save(ctx, session.New(binding), nil); err != nil || left == "settled" {
 		return err
 	}
-	layout := store.Layout{Root: filepath.Join(directory, "context-continuity")}
+	layout := sessionrepo.Layout{Root: filepath.Join(directory, "context-continuity")}
 	attempt := retained.Attempt(session.Attempt{
 		OperationID: "operation-left", Binding: binding,
 		Source: session.CanonicalHistory, SourceBoundary: "message-left", Phase: session.PossibleSend,
 	})
-	if err := retained.Write(store.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
+	if err := retained.Write(sessionrepo.Keyed(layout.Attempts(binding), "operation-left"), attempt); err != nil {
 		return err
 	}
 	// The fence takes the launch root, which a start of the product makes.

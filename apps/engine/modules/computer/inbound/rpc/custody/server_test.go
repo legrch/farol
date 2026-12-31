@@ -12,10 +12,10 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	capability "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -95,16 +95,16 @@ func route(t *testing.T) routed {
 }
 
 // over are the methods over records, opened as boot does.
-func over(t *testing.T, records *app.Capability) routed {
+func over(t *testing.T, records *settingscap.Capability) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
-	custody := capability.New(capability.Dependencies{
+	custodyHold := custody.New(custody.Dependencies{
 		Authority: owned, Records: records, Keys: keys,
 		Process: process{told}, Left: func(context.Context) error { return nil },
 	})
 	server := connect.NewServer()
-	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {
+	typed := New(custodyHold, func(context.Context) (*computerv1.SettingsState, error) {
 		*reads++
 		return &computerv1.SettingsState{Sequence: "1", Served: "none"}, *lost
 	})
@@ -170,11 +170,11 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (m *memory) Save(next *document.Object, documentFence repo.DocumentFence) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
-	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+	for _, check := range []func() error{documentFence.BeforeWrite, documentFence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
 				return false, err
@@ -195,10 +195,10 @@ func (m *memory) Room() error { return nil }
 // Approved says no approval was ever held: a first run.
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
-func records(t *testing.T) (*app.Capability, *memory) {
+func records(t *testing.T) (*settingscap.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
+	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")

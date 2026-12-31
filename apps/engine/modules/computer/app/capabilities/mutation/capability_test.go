@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Entirely injected policy, clock, journal and native observations. These tests
@@ -61,7 +61,7 @@ type testDigest struct{}
 func (testDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
 
 func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
-	v := in.Operation.(state.Write)
+	v := in.Operation.(mutation.Write)
 	if v.Content == "different" {
 		return strings.Repeat("b", 64), nil
 	}
@@ -69,14 +69,14 @@ func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
 }
 
 type testStore struct {
-	record                   *state.State
+	record                   *mutation.State
 	admissions, saves, loads int
 	admitHook                func()
 	admitErr, saveErr        error
 	lease                    *testLease
 }
 
-func (j *testStore) Admit(_ context.Context, record *state.State) (repo.MutationAdmission, error) {
+func (j *testStore) Admit(_ context.Context, record *mutation.State) (repo.MutationAdmission, error) {
 	if j.lease.inside {
 		panic("journal inside owner gate")
 	}
@@ -97,7 +97,7 @@ func (j *testStore) Admit(_ context.Context, record *state.State) (repo.Mutation
 	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: &out}, nil
 }
 
-func (j *testStore) Load(_ context.Context, _ state.Identity) (*state.State, error) {
+func (j *testStore) Load(_ context.Context, _ mutation.Identity) (*mutation.State, error) {
 	if j.lease.inside {
 		panic("load inside gate")
 	}
@@ -109,7 +109,7 @@ func (j *testStore) Load(_ context.Context, _ state.Identity) (*state.State, err
 	return &copy, nil
 }
 
-func (j *testStore) Save(_ context.Context, r *state.State) error {
+func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 	if j.lease.inside {
 		panic("save inside gate")
 	}
@@ -154,7 +154,7 @@ func over(journal repo.MutationRepository, native client.MutableWorkspace, diges
 		Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }})
 }
 
-func newForConnectorExecution(selected state.Selection, lease capability.Execution, journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*connectorService, error) {
+func newForConnectorExecution(selected mutation.Selection, lease capability.Execution, journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*connectorService, error) {
 	out, err := over(journal, native, digester, lock, clock).Attempt(selected, lease)
 	service, _ := out.(*connectorService)
 	return service, err
@@ -163,11 +163,11 @@ func newForConnectorExecution(selected state.Selection, lease capability.Executi
 // command is one requested edit of a workspace.
 type command struct {
 	WorkspaceID string
-	Operation   state.Operation
+	Operation   mutation.Operation
 }
 
 // execute runs a command on the connector's engine.
-func execute(ctx context.Context, s *connectorService, c command) (*state.ConnectorOutcome, error) {
+func execute(ctx context.Context, s *connectorService, c command) (*mutation.ConnectorOutcome, error) {
 	edit, err := folder.NewEdit(c.WorkspaceID, c.Operation)
 	if err != nil {
 		return nil, err

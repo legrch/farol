@@ -5,8 +5,8 @@ import (
 	"math"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -24,9 +24,9 @@ const codeInput = "SETTINGS_INPUT_INVALID"
 func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*computerv1.ResumeSignalled, error) {
 	// Each kind carries its own members and no other's.
 	if (in.GetKind() == "launch") != (in.Launch != nil) {
-		return signalled(connectiondomain.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
+		return signalled(connection.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
 	}
-	done := signalled(connectiondomain.Outcome{Status: connectioncap.Done}, "")
+	done := signalled(connection.Outcome{Status: connectioncap.Done}, "")
 	var err error
 	switch in.GetKind() {
 	case "launch":
@@ -47,7 +47,7 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 	case "answered":
 		s.owner.Commanded(ctx, true)
 	default:
-		return signalled(connectiondomain.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
+		return signalled(connection.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
 	}
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func restarted(told []*computerv1.ConnectorRestart) (taken connector.Restarts) {
 	return taken
 }
 
-func signalled(outcome connectiondomain.Outcome, run string) *computerv1.ResumeSignalled {
+func signalled(outcome connection.Outcome, run string) *computerv1.ResumeSignalled {
 	return &computerv1.ResumeSignalled{Status: statuses[outcome.Status], Code: optional(outcome.Code), Outcome: optional(run)}
 }
 

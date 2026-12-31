@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -405,7 +405,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				return nil
 			}
 			file.looked = func() { reads++ }
-			s := service.New(service.Dependencies{Authority: records, Records: records, Keys: keys, Process: records,
+			s := custody.New(custody.Dependencies{Authority: records, Records: records, Keys: keys, Process: records,
 				Left: func(context.Context) error { return nil }})
 			typed := connector.NewSecret(c.typed)
 			out := s.Change(context.Background(), capability.KeyRequest{TunnelID: tunnelAfter, Key: &typed})

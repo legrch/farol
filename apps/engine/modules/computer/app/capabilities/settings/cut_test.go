@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestReadAndCut(t *testing.T) {
@@ -19,7 +19,7 @@ func TestReadAndCut(t *testing.T) {
 	if cut = s.Cut(context.Background()); w.order() != "withdraw" || !w.fenced.Load() {
 		t.Fatal("one withdrawal")
 	}
-	if got := replace(t, s, Replacing{}); got.Publication != rules.DocumentUnknown {
+	if got := replace(t, s, Replacing{}); got.Publication != settings.DocumentUnknown {
 		t.Fatal(got.Publication)
 	}
 }
@@ -28,12 +28,12 @@ func TestReadAndCut(t *testing.T) {
 // failure requires is made all the same, once, with a time limit of its own.
 func TestAnEndedDeliveryStillWithdraws(t *testing.T) {
 	s, w := open(t, verified(t))
-	expected := slot(t, s)
+	expected := slotFor(t, s)
 	ctx, expire := context.WithCancel(context.Background())
 	defer expire()
 	w.on = map[string]func(){"saved": expire}
 	got := s.Replace(ctx, Replacing{Scope: scope, Expected: expected, Next: pending()})
-	if got.Publication != rules.DocumentUnknown {
+	if got.Publication != settings.DocumentUnknown {
 		t.Fatal(got)
 	}
 	if order := w.order(); order != "lease save withdraw release" || !w.bounded {

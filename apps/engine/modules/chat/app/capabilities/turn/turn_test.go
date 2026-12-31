@@ -15,13 +15,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/tests/support/memoryresults"
 )
@@ -38,11 +38,11 @@ type scriptedLive struct {
 	step func(ctx context.Context, call string)
 	sent int
 	// state is what WithConversation shows, under the conversation's own name.
-	state domainconversation.State
+	state conversation.State
 }
 
 func scriptedAdmission(binding turn.TurnBinding) *scriptedLive {
-	return &scriptedLive{state: domainconversation.State{Binding: binding}}
+	return &scriptedLive{state: conversation.State{Binding: binding}}
 }
 
 func (l *scriptedLive) Admission() (turn.TurnBinding, bool) { return l.state.Binding, true }
@@ -61,11 +61,11 @@ func (l *scriptedLive) Send(ctx context.Context, _ uint64) error {
 
 func (l *scriptedLive) Observe(ctx context.Context, _ uint64) error { return l.run(ctx, "observe") }
 
-func (l *scriptedLive) Result(ctx context.Context) (*domainconversation.Result, error) {
+func (l *scriptedLive) Result(ctx context.Context) (*conversation.Result, error) {
 	if err := l.run(ctx, "result"); err != nil {
 		return nil, err
 	}
-	return &domainconversation.Result{Binding: l.state.Binding, ResultID: l.name}, nil
+	return &conversation.Result{Binding: l.state.Binding, ResultID: l.name}, nil
 }
 
 func (l *scriptedLive) AcknowledgeResult(ctx context.Context, b turn.TurnBinding, _ string) error {
@@ -80,7 +80,7 @@ type scriptedChats struct {
 	live      capability.LiveConversation
 	err       error
 	calls     []string
-	inputs    []domainconversation.Input
+	inputs    []conversation.Input
 	previous  capability.LiveConversation
 	authorize capability.SendAuthorization
 	admitting func()
@@ -90,7 +90,7 @@ type scriptedChats struct {
 	preparing  func()
 }
 
-func (c *scriptedChats) admit(call string, input domainconversation.Input) (capability.LiveConversation, error) {
+func (c *scriptedChats) admit(call string, input conversation.Input) (capability.LiveConversation, error) {
 	c.calls = append(c.calls, call)
 	c.inputs = append(c.inputs, input)
 	if live, ok := c.live.(*scriptedLive); ok {
@@ -102,16 +102,16 @@ func (c *scriptedChats) admit(call string, input domainconversation.Input) (capa
 	return c.live, c.err
 }
 
-func (c *scriptedChats) Create(_ context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
+func (c *scriptedChats) Create(_ context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return c.admit("create", input)
 }
 
-func (c *scriptedChats) CreateAuthorized(_ context.Context, input domainconversation.Input, authorize capability.SendAuthorization) (capability.LiveConversation, error) {
+func (c *scriptedChats) CreateAuthorized(_ context.Context, input conversation.Input, authorize capability.SendAuthorization) (capability.LiveConversation, error) {
 	c.authorize = authorize
 	return c.admit("authorized", input)
 }
 
-func (c *scriptedChats) Follow(_ context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+func (c *scriptedChats) Follow(_ context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	c.previous = previous
 	return c.admit("follow", input)
 }
@@ -359,7 +359,7 @@ func (p *chatPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Rep
 
 type chatFixture struct {
 	service  *lifecycle.Capability
-	journal  *chatJournal
+	records  *chatJournal
 	physical *chatPhysical
 }
 
@@ -370,7 +370,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 	return newChatFixtureGate(t, ctx, &sync.Mutex{})
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -382,19 +382,19 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &chatJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	records := &chatJournal{}
+	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &chatFixture{service: service, journal: journal, physical: physical}
+	return &chatFixture{service: service, records: records, physical: physical}
 }
 
-func (f *chatFixture) follow(ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+func (f *chatFixture) follow(ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return f.service.Follow(ctx, previous, input)
 }
 
-func finishTurn(t *testing.T, h capability.LiveConversation) *domainconversation.Result {
+func finishTurn(t *testing.T, h capability.LiveConversation) *conversation.Result {
 	t.Helper()
 	ctx := context.Background()
 	for range 4 {
@@ -412,7 +412,7 @@ func finishTurn(t *testing.T, h capability.LiveConversation) *domainconversation
 	if err := h.Observe(ctx, 10000); err != nil {
 		t.Fatal("injected quiescence/settlement", err)
 	}
-	if err := h.WithConversation(ctx, func(s domainconversation.State) error {
+	if err := h.WithConversation(ctx, func(s conversation.State) error {
 		if !s.DeliveryAcknowledged || !s.LifecycleSettled || !s.Released || !s.FollowReady {
 			t.Fatal("Follow before actual ACK/settlement/release", s)
 		}
@@ -433,11 +433,11 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h capability.LiveConversati
 	if sends == 0 && (r.ProviderConversationID != "" || r.ProviderUserTurnID != "" || r.ProviderReplyID != "" || r.Text != "") {
 		t.Fatal("never-sent result invented provider output", r)
 	}
-	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
+	entries, prepares, observes := len(f.records.entries), f.physical.prepares, f.physical.observes
 	// This explicit prohibited replay probe must refuse locally, with no new
 	// verification, journal write or Exchange Send. It is not a provider retry.
 	err = h.Send(ctx, 10000)
-	if err == nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
+	if err == nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.records.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
 }

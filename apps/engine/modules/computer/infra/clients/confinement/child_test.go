@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 )
 
@@ -34,7 +34,7 @@ func fencedSpawn(t *testing.T, start func(context.Context, fence.Launch) (fenced
 	if err := os.Mkdir(s.Scratch, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	s.ScratchIdentity, _ = nativeprocess.LiveRootIdentity(s.Scratch)
+	s.ScratchIdentity, _ = processclient.LiveRootIdentity(s.Scratch)
 	selected, err := prepare(context.Background(), config, command, s, invocation, identity)
 	if err != nil {
 		t.Fatal(err)

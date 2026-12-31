@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // The start in the place of one that a lost core ran takes a restart, and every

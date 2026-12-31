@@ -17,7 +17,7 @@ import (
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"golang.org/x/sys/unix"
@@ -579,13 +579,13 @@ type storeLease struct{ *Store }
 func (storeLease) Binding() authority.Binding {
 	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "main", TurnID: "turn"}
 }
-func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Store, native client.Workspace) (*workspacesvc.ReadResult, error) {
+func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Store, native client.Workspace) (*workspace.ReadResult, error) {
 	t.Helper()
-	svc, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: f.clock}), storeLease{s})
+	svc, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: native, Clock: f.clock}), storeLease{s})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return svc.Read(ctx, workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
+	return svc.Read(ctx, workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
 }
 func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *testing.T) {
 	for _, kind := range []string{"unchanged", "approval-revoke", "participant-revoke", "generation", "expired", "cancelled"} {

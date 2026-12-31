@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // held is a world whose Stop and start only waited for an earlier client, which
@@ -78,7 +78,7 @@ func says(t *testing.T, s *Capability, want connector.EarlierClient) {
 	}
 }
 
-func stopBy(t *testing.T, s *Capability, by connectiondomain.Stopper) *StopResult {
+func stopBy(t *testing.T, s *Capability, by connection.Stopper) *StopResult {
 	t.Helper()
 	got := s.Stop(context.Background(), StopCommand{By: by})
 	return got
@@ -89,13 +89,13 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 	const hold, release = "resume stop", "resume stopped"
 	unknown := func(w *world) { w.document = unknownRuntime() }
 	for name, one := range map[string]struct {
-		by    connectiondomain.Stopper
+		by    connection.Stopper
 		world *world
 		then  []string
 	}{
 		// The owner's Stop is finished as the owner's own.
-		"the owner's":                         {connectiondomain.Owner, held(), []string{"lock", "lock", "lock", hold, owners, "record stop", release}},
-		"the owner's over an unknown runtime": {connectiondomain.Owner, held(unknown), []string{"lock", "lock", "lock", hold, owners, "settle", release}},
+		"the owner's":                         {connection.Owner, held(), []string{"lock", "lock", "lock", hold, owners, "record stop", release}},
+		"the owner's over an unknown runtime": {connection.Owner, held(unknown), []string{"lock", "lock", "lock", hold, owners, "settle", release}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := one.world
@@ -114,7 +114,7 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 			says(t, s, connector.EarlierClosed)
 			// Nothing is owed any more, and nothing was started.
 			w.stays(t, from, one.then...)
-			if one.by == connectiondomain.Owner {
+			if one.by == connection.Owner {
 				w.told(t, connector.StopSaved)
 			} else {
 				w.told(t, 0)
@@ -127,7 +127,7 @@ func TestAStopOverAnEarlierClientIsAskedAgain(t *testing.T) {
 // earlier run left, records the owner's wish at once, and is finished as his once
 // that client closed. One asked anew for him is his too.
 func TestTheOwnersStopOverALeftClientIsRecordedAtOnceAndFinished(t *testing.T) {
-	for name, by := range map[string]connectiondomain.Stopper{"asked": connectiondomain.Owner, "asked anew": connectiondomain.Renewed} {
+	for name, by := range map[string]connection.Stopper{"asked": connection.Owner, "asked anew": connection.Renewed} {
 		t.Run(name, func(t *testing.T) {
 			w := held(func(w *world) { w.left = true })
 			s := serve(t, w)
@@ -188,7 +188,7 @@ func TestAStartOverAnEarlierClientOwesOnlyTheSettling(t *testing.T) {
 func TestFarolAsksAboutAnEarlierClientTwentyTimes(t *testing.T) {
 	w := held()
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	from := len(w.noted())
 	asked := slices.Repeat([]string{"lock"}, maxAsks)
 	w.ticks(t, maxAsks-1)
@@ -217,26 +217,26 @@ func TestACommandOfTheOwnerCancelsWhatWasOwed(t *testing.T) {
 		}, ""},
 		"a Stop that fails otherwise": {func(t *testing.T, w *world, s *Capability) {
 			w.set(func() { w.stop = capability.ConnectionAnswer{Status: Unknown, Code: "U"} })
-			stopBy(t, s, connectiondomain.Owner)
+			stopBy(t, s, connection.Owner)
 		}, ""},
-		"Quit": {func(t *testing.T, _ *world, s *Capability) { stopBy(t, s, connectiondomain.Quit) }, ""},
+		"Quit": {func(t *testing.T, _ *world, s *Capability) { stopBy(t, s, connection.Quit) }, ""},
 		// The next Stop found it closed: nothing is owed, and it is said.
 		"a Stop that is done": {func(t *testing.T, w *world, s *Capability) {
 			w.set(func() { w.stop = done })
-			stopBy(t, s, connectiondomain.Owner)
+			stopBy(t, s, connection.Owner)
 		}, connector.EarlierClosed},
 		// Also after one in between that failed otherwise.
 		"a Stop that is done later": {func(t *testing.T, w *world, s *Capability) {
 			w.set(func() { w.stop = capability.ConnectionAnswer{Status: Unknown, Code: "U"} })
-			stopBy(t, s, connectiondomain.Owner)
+			stopBy(t, s, connection.Owner)
 			w.set(func() { w.stop = done })
-			stopBy(t, s, connectiondomain.Owner)
+			stopBy(t, s, connection.Owner)
 		}, connector.EarlierClosed},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := held()
 			s := serve(t, w)
-			stopBy(t, s, connectiondomain.Owner)
+			stopBy(t, s, connection.Owner)
 			one.command(t, w, s)
 			says(t, s, one.then)
 			w.set(func() { w.earlier = false })
@@ -252,7 +252,7 @@ func TestAStartBegunSinceEndsWhatWasOwed(t *testing.T) {
 		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(connector.RefusedAuthority)}
 	})
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	from := len(w.noted())
 	w.ticks(t, 1)
 	says(t, s, "")
@@ -266,7 +266,7 @@ func TestAnEarlierClientThatIsBackIsAskedAboutFurther(t *testing.T) {
 		w.again = w.stop
 	})
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	from := len(w.noted())
 	once := []string{"lock", "resume stop", "stop again owner=true since=7", "resume stopped"}
 	w.ticks(t, 1)
@@ -280,7 +280,7 @@ func TestAnEarlierClientThatIsBackIsAskedAboutFurther(t *testing.T) {
 func TestAPlainStopSaysNothingOfAnEarlierClient(t *testing.T) {
 	w := held(func(w *world) { w.stop = capability.ConnectionAnswer{Status: Done} })
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	says(t, s, "")
 }
 
@@ -292,7 +292,7 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 		w.halting, w.halted = make(chan struct{}), make(chan struct{})
 	})
 	s := serve(t, w)
-	repaired, stopped := make(chan connectiondomain.Outcome, 1), make(chan struct{})
+	repaired, stopped := make(chan connection.Outcome, 1), make(chan struct{})
 	go func() {
 		got := s.Start(context.Background(), StartCommand{Repair: true})
 		repaired <- got
@@ -300,7 +300,7 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 	<-w.starting
 	go func() {
 		defer close(stopped)
-		s.Stop(context.Background(), StopCommand{By: connectiondomain.Owner})
+		s.Stop(context.Background(), StopCommand{By: connection.Owner})
 	}()
 	<-w.halting
 	// The lower start has answered. The public result waits for this halt.
@@ -332,7 +332,7 @@ func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
 		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(connector.RefusedRunning)}
 	})
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	from := len(w.noted())
 	once := []string{"lock", "resume stop", "stop again owner=true since=7", "resume stopped"}
 	w.ticks(t, 2)
@@ -352,7 +352,7 @@ func TestNoResumeRunsBesideTheOwedStop(t *testing.T) {
 		}
 	}
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	w.set(func() { w.earlier = false })
 	from := len(w.noted())
 	w.ticks(t, 1)
@@ -390,7 +390,7 @@ func TestAStartOfFarolsOwnThatMetAnEarlierClientIsSettled(t *testing.T) {
 	// A command of the owner after it speaks for itself.
 	w, s = beside()
 	w.set(func() { w.waited, w.stop = 7, capability.ConnectionAnswer{Status: Done} })
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	w.stays(t, len(w.noted()))
 }
 
@@ -415,12 +415,12 @@ func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
 	done := capability.ConnectionAnswer{Status: Done}
 	waits := capability.ConnectionAnswer{Status: Unknown, Code: client.TunnelEarlierClient, Begun: 7}
 	for name, one := range map[string]struct {
-		by      connectiondomain.Stopper
+		by      connection.Stopper
 		quit    capability.ConnectionAnswer
 		records bool
 	}{
-		"the owner's, closed by then": {connectiondomain.Owner, done, true},
-		"the owner's, still held":     {connectiondomain.Owner, waits, false},
+		"the owner's, closed by then": {connection.Owner, done, true},
+		"the owner's, still held":     {connection.Owner, waits, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			w := held(func(w *world) { w.document = unknownRuntime() })
@@ -428,7 +428,7 @@ func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
 			stopBy(t, s, one.by)
 			w.set(func() { w.stop = one.quit })
 			from := len(w.noted())
-			stopBy(t, s, connectiondomain.Quit)
+			stopBy(t, s, connection.Quit)
 			asked := w.since(from)
 			if slices.Contains(asked, "settle") != one.records {
 				t.Fatal(asked)
@@ -442,7 +442,7 @@ func TestAQuitRecordsTheOwnersStopItStillOwes(t *testing.T) {
 func TestAnOwedStopThatIsNotSavedIsToldToTheResume(t *testing.T) {
 	w := held()
 	s := serve(t, w)
-	stopBy(t, s, connectiondomain.Owner)
+	stopBy(t, s, connection.Owner)
 	w.told(t, connector.StopUnsaved)
 	w.set(func() { w.earlier, w.stopped, w.record = false, Refused, 0 })
 	from := len(w.noted())

@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
 // ReadReceipt names one read intent that Computer admitted, exactly as it was
@@ -18,7 +18,7 @@ type ReadReceipt struct {
 // ReadAdmission asks for the intent of one preview over one folder.
 type ReadAdmission struct {
 	OperationID                          string
-	Publication                          domainread.Publication
+	Publication                          read.Publication
 	SessionID, TaskID, TurnID, Workspace string
 	Digest                               string
 }
@@ -38,8 +38,8 @@ type ReadIntents interface {
 	Read(ctx context.Context, receipt ReadReceipt, workspace, path string) (ReadFile, error)
 	Approve(ctx context.Context, operation string, receipt ReadReceipt, principal string, seen approval.AccountObservation) error
 	// Resolve asks choose at most once, for the approved account.
-	Resolve(ctx context.Context, operation string, receipt ReadReceipt, digest [32]byte, choose func(account string) (domainselection.Capture, error)) (domainselection.Capture, error)
+	Resolve(ctx context.Context, operation string, receipt ReadReceipt, digest [32]byte, choose func(account string) (selection.Capture, error)) (selection.Capture, error)
 	// Promote reports busy where Chat's writer held it off and nothing changed.
-	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture domainselection.Capture, prompt string) (turn domainread.Turn, busy bool, err error)
+	Promote(ctx context.Context, operation string, receipt ReadReceipt, capture selection.Capture, prompt string) (turn read.Turn, busy bool, err error)
 	Withdraw(ctx context.Context, operation string, receipt ReadReceipt) error
 }

@@ -3500,19 +3500,9 @@ function importReports(root, childWorktrees, report) {
     const imported = [];
     const outside = new Set();
     const known = new Map();
-    const seen = new Set();
-    // A package imported twice is judged once, by its last alias.
-    const given = new Map(
-      parsed.dependencies
-        .filter(({ aliased }) => aliased)
-        .map(({ specifier, alias }) => [specifier, alias]),
-    );
-    for (const dependency of parsed.dependencies) {
-      const { specifier } = dependency;
-      if (seen.has(specifier)) continue;
-      seen.add(specifier);
-      const aliased = given.has(specifier);
-      const alias = given.get(specifier) ?? dependency.alias;
+    // A package may be imported more than once: every name it is given is
+    // judged, and a blank import gives none.
+    for (const { specifier, alias, aliased } of parsed.dependencies) {
       if (aliased && alias === "_") continue;
       const own =
         specifier.startsWith(importedModules) &&
@@ -3536,12 +3526,15 @@ function importReports(root, childWorktrees, report) {
       }
       if (found !== ".") known.set(found, specifier);
     }
-    const names = importNames(imported, outside);
+    const first = new Map();
+    for (const each of imported)
+      if (!first.has(each.specifier)) first.set(each.specifier, each);
+    const names = importNames([...first.values()], outside);
     const uses = new Map();
     for (const name of names.values())
       uses.set(name, (uses.get(name) ?? 0) + 1);
     for (const each of imported) {
-      const name = names.get(each);
+      const name = names.get(first.get(each.specifier));
       // Two collisions of one file ask for the same name: its author chooses.
       if (uses.get(name) > 1) continue;
       if (each.found !== name)

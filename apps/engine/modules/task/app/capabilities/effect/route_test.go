@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -123,11 +123,11 @@ func TestATaskThatIsNotTheOwnersIsAbsent(t *testing.T) {
 
 func TestAStopWithoutARunningServerStartsNoneAndStoresNothing(t *testing.T) {
 	e, w, id := ready(t, task.Cancel)
-	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
 	stored := e.Bytes()
 	_, err := e.change(task.Cancel, id, "op", "stop")
-	var failure *codexdomain.Failure
-	if !errors.As(err, &failure) || failure.Code != codexdomain.DaemonUnavailable {
+	var failure *codex.Failure
+	if !errors.As(err, &failure) || failure.Code != codex.DaemonUnavailable {
 		t.Fatal(err)
 	}
 	if !slices.Equal(w.Begins, []bool{false}) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
@@ -162,7 +162,7 @@ func TestAStoredStopWhoseCodexIsGoneIsUnknown(t *testing.T) {
 	if _, err := e.change(task.Cancel, id, "op", "stop"); err != nil {
 		t.Fatal(err)
 	}
-	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
 	if _, err := e.change(task.Cancel, id, "op", "stop"); !errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 2 || w.Begins[len(w.Begins)-1] {
 		t.Fatal(err, w.Begins)
 	}

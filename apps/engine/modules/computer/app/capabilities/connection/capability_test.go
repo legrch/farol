@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -76,7 +76,7 @@ type world struct {
 	looking func()
 	// asked is what the resume was asked for last.
 	asked   capability.ConnectionLaunch
-	reports chan []connectiondomain.Report
+	reports chan []connection.Report
 	times   chan time.Time
 }
 
@@ -243,7 +243,7 @@ func (s starts) Stop(_ context.Context, asked capability.ConnectionStop) capabil
 	return capability.ConnectionStopped{ConnectionAnswer: s.stop, Left: s.left}
 }
 
-func (s starts) Observe(ctx context.Context) []connectiondomain.Report {
+func (s starts) Observe(ctx context.Context) []connection.Report {
 	select {
 	case reports := <-s.reports:
 		return reports
@@ -356,7 +356,7 @@ func serveWithResume(t *testing.T, w *world, owner capability.ConnectionResume) 
 	if w.document == nil {
 		w.document = first()
 	}
-	w.reports = make(chan []connectiondomain.Report)
+	w.reports = make(chan []connection.Report)
 	w.times = make(chan time.Time)
 	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: owner, Keys: w, Reservation: w, Slot: w, Folders: w,
 		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
@@ -420,7 +420,7 @@ func until(t *testing.T, s *Capability, want int) {
 }
 
 func TestGuideKeepsUnclassifiedConnectionAnswersUnknown(t *testing.T) {
-	if got := guideAnswer(connectiondomain.Outcome{}); got.Status != "unknown" {
+	if got := guideAnswer(connection.Outcome{}); got.Status != "unknown" {
 		t.Fatal(got)
 	}
 }

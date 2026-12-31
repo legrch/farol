@@ -100,8 +100,8 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	decide := func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
-	mutation := &fileAttempt{workspace: "work", path: "a", generation: 3}
-	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: mutation, Decide: decide}); refusal != ledger.Admitted || err != nil {
+	attempt := &fileAttempt{workspace: "work", path: "a", generation: 3}
+	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: attempt, Decide: decide}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	process := &processAttempt{generation: 4}
@@ -117,7 +117,7 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if len(*viewed) != 2 {
 		t.Fatal("views did not claim through the given claim", *viewed)
 	}
-	if m := recordOf(records, "mutation"); m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != mutation || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
+	if m := recordOf(records, "mutation"); m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != attempt || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
 		t.Fatalf("mutation record %#v", m)
 	}
 	if p := recordOf(records, "process"); p == nil || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {

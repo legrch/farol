@@ -4,14 +4,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Find is the operation as one look at the ledger answers it for the target.
 func (c *Capability) Find(operation, workspace, path string) (capability.FoundWrite, error) {
 	view := c.view()
 	if view == nil {
-		return nil, state.InvalidRequest()
+		return nil, mutation.InvalidRequest()
 	}
 	out := &found{ledger: view, operation: operation}
 	var refused error
@@ -27,9 +27,9 @@ func (c *Capability) Find(operation, workspace, path string) (capability.FoundWr
 			// The journal's record answers, as for a cold owner.
 			out.earlier = true
 		case original == nil || original.workspace != workspace || original.path != path:
-			refused = state.Bounded("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
+			refused = mutation.Bounded("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 		case held.Entry(operation).Phase == ledger.Pending:
-			refused = state.Bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
+			refused = mutation.Bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 		default:
 			out.engine, out.failure = original.engine, held.Failure(operation)
 		}

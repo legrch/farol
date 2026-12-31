@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -20,7 +20,7 @@ func TestAClientThatDoesNotCloseHoldsBackNoEffect(t *testing.T) {
 		f.opened[0].err = errors.New("does not close")
 		scope := f.scope(next)
 		scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
-		if _, err := f.run(t, scope, task.Continue); err != nil || len(f.opened) != 2 || f.built[1] != clientport.ProfileClient(f.opened[1]) {
+		if _, err := f.run(t, scope, task.Continue); err != nil || len(f.opened) != 2 || f.built[1] != client.ProfileClient(f.opened[1]) {
 			t.Fatal(next, "is held back", err)
 		}
 		if _, kept := f.profile.clients[f.opened[0]]; !kept {

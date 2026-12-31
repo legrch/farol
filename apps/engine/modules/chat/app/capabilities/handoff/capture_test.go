@@ -10,19 +10,18 @@ import (
 	"testing"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T) {
@@ -256,7 +255,7 @@ func TestNeverDispatchedRegistryCannotExceedLiveQueueCapacity(t *testing.T) {
 func TestActualLiveRetireCopiesBeforePersistence(t *testing.T) {
 	b := binding()
 	g := &trackingGate{}
-	actual, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecycle.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
+	actual, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, lifecyclecap.Dependencies{Gate: g, Journal: liveJournal{root: b.ChatRoot}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +470,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
 	results := &completedResults{root: bound.ChatRoot, records: make(map[string]repo.RetainRequest), publications: make(map[string]journal.ResultPublication)}
-	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	s, err := lifecyclecap.New(ctx, receipt(bound).Write.Scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -564,12 +563,12 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			b := binding()
 			g := &trackingGate{}
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}}
-			deps := lifecycle.Dependencies{Gate: g, Journal: j}
+			deps := lifecyclecap.Dependencies{Gate: g, Journal: j}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
-				deps.Codec, deps.ResultBytesLimit = codec.Codec{}, lifecycle.OutputBytesLimit
+				deps.Codec, deps.ResultBytesLimit = lifecyclerepo.Codec{}, lifecyclecap.OutputBytesLimit
 			}
-			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
+			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -582,14 +581,14 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			for _, id := range ids {
 				fixed.OperationID, fixed.TurnID = id, id
 				if name == "queued-cancel" {
-					i := domainconversation.Input{Binding: fixed, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "fixture"}
+					i := conversation.Input{Binding: fixed, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}, Required: selection.RequiredControls{Model: true}, Prompt: "fixture"}
 					c, err := createOn(actual, ctx, i)
 					if err != nil {
 						t.Fatal(err)
 					}
 					// An exact repeat of the admission answers the turn's handle.
-					target := domainconversation.Target{Mode: domainconversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
-					intended, err := codec.Codec{}.TurnIntent(fixed, target, i.Prompt)
+					target := conversation.Target{Mode: conversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
+					intended, err := lifecyclerepo.Codec{}.TurnIntent(fixed, target, i.Prompt)
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}
@@ -682,7 +681,7 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 			ctx := context.Background()
 			b := binding()
 			j := &withdrawalJournal{liveJournal: liveJournal{root: b.ChatRoot}, failRevision: revision}
-			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j})
+			actual, err := lifecyclecap.New(ctx, receipt(b).Write.Scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: j})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -694,7 +693,7 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 				t.Fatal("unknown withdrawal succeeded")
 			}
 			origin, err := retired(actual, ctx)
-			if origin != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+			if origin != nil || !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal("unknown minted origin", err)
 			}
 			m := &memoryStore{}

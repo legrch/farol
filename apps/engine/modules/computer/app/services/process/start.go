@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // StartCommand starts one connector shell command. It is the owner-bound path
@@ -17,7 +17,7 @@ import (
 // or replacement producer.
 type StartCommand struct {
 	OperationID, CallID string
-	Input               processdomain.ShellInput
+	Input               process.ShellInput
 	Full                bool
 }
 
@@ -96,7 +96,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	}
 	// Copy original provenance once and pass the identical value to both owners.
 	identity := c.d.Identity()
-	selected := processdomain.ConnectorScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID,
+	selected := process.ConnectorScope{ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID,
 		CallID: cmd.CallID, ComputerGeneration: generation, Generation: callGeneration}
 	reservation, err := started.Originate(selected)
 	if err != nil {
@@ -109,7 +109,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		err = refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
 	}
 	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
-		err = processdomain.Preparation(err, context.DeadlineExceeded, context.Canceled)
+		err = process.Preparation(err, context.DeadlineExceeded, context.Canceled)
 		started.Refuse(err)
 		return nil, err
 	}
@@ -171,8 +171,8 @@ func (c *Service) filter(ctx context.Context, value string) output.CommandExcerp
 	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
 	defer stop()
 	select {
-	case command := <-done:
-		return command
+	case finished := <-done:
+		return finished
 	case <-ctx.Done():
 		return output.CommandExcerpt{}
 	case <-timer:

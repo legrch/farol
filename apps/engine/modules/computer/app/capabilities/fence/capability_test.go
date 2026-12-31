@@ -14,8 +14,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 )
 
 var ctx = context.Background()
@@ -23,7 +23,7 @@ var ctx = context.Background()
 // faults is the real repo with one step that fails after doing its work, or
 // without doing it.
 type faults struct {
-	*files.Repo
+	*fencerepo.Repo
 	write, sync, release error
 	admission            error // answered by the release of an admission
 	removals             int   // how many removals succeed before one fails
@@ -40,7 +40,7 @@ type broken struct {
 
 func (b broken) Release() error { return errors.Join(b.FenceLock.Release(), b.err) }
 
-func (f *faults) Write(record domain.Record) error {
+func (f *faults) Write(record fence.Record) error {
 	if f.write != nil {
 		if f.writes--; f.writes < 0 {
 			return f.write
@@ -73,16 +73,16 @@ func fixture(t *testing.T) (*Capability, *faults, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, err := files.New(root)
+	real, err := fencerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := &faults{Repo: real, removals: 1000}
-	return New(repo, time.Now), repo, root
+	faulty := &faults{Repo: real, removals: 1000}
+	return New(faulty, time.Now), faulty, root
 }
 
 func raise(s *Capability, id, task string) error {
-	err := s.Raise(ctx, domain.Operation{ID: id, Task: task})
+	err := s.Raise(ctx, fence.Operation{ID: id, Task: task})
 	return err
 }
 
@@ -101,9 +101,9 @@ func admitted(t *testing.T, s *Capability) error {
 // Once a record was raised or removed, a later failure cannot answer that
 // nothing happened.
 func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
-	s, repo, _ := fixture(t)
+	s, store, _ := fixture(t)
 	raise := func(id string) {
-		if err := s.Raise(ctx, domain.Operation{ID: id, Task: "task"}); err != nil {
+		if err := s.Raise(ctx, fence.Operation{ID: id, Task: "task"}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,10 +114,10 @@ func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
 		}
 	}
 	raise("stale")
-	repo.removals = 0
-	err := s.Reconcile(ctx, []domain.Operation{{ID: "kept", Task: "task"}})
+	store.removals = 0
+	err := s.Reconcile(ctx, []fence.Operation{{ID: "kept", Task: "task"}})
 	unknown(err)
-	repo.removals, repo.closing = 10, errDisk
+	store.removals, store.closing = 10, errDisk
 	err = s.Lower(ctx, "stale")
 	unknown(err)
 	err = s.Release(ctx, "task")
@@ -137,8 +137,8 @@ func TestADroppedAdmissionStillHoldsTheFence(t *testing.T) {
 		runtime.GC()
 		time.Sleep(50 * time.Millisecond)
 	}
-	err := s.Raise(ctx, domain.Operation{ID: "op", Task: "task"})
-	if !errors.Is(err, domain.ErrBusy) {
+	err := s.Raise(ctx, fence.Operation{ID: "op", Task: "task"})
+	if !errors.Is(err, fence.ErrBusy) {
 		t.Fatal("the dropped admission gave the fence up", err)
 	}
 }
@@ -150,7 +150,7 @@ func TestATakerEndsTheCallsThatOnlyRead(t *testing.T) {
 		take func(*Capability) error
 		why  error
 	}{
-		"raise": {func(s *Capability) error { return raise(s, "1", "t") }, domain.ErrActive},
+		"raise": {func(s *Capability) error { return raise(s, "1", "t") }, fence.ErrActive},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _ := fixture(t)
@@ -194,7 +194,7 @@ func reading(t *testing.T, s *Capability) <-chan struct{} {
 
 func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 	s, _, _ := fixture(t)
-	open := s.clear(ctx, domain.ErrActive)
+	open := s.clear(ctx, fence.ErrActive)
 	admitted := reading(t, s)
 	select {
 	case <-admitted:
@@ -212,7 +212,7 @@ func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 	taker, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	s.clear(taker, domain.ErrActive)
+	s.clear(taker, fence.ErrActive)
 	<-reading(t, s)
 	if took := time.Since(began); took < 200*time.Millisecond || took > time.Second {
 		t.Fatal("admitted after", took)
@@ -227,7 +227,7 @@ func TestATakerDoesNotWaitForAReadThatStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "1", "task"); !errors.Is(err, domain.ErrBusy) {
+	if err := raise(s, "1", "task"); !errors.Is(err, fence.ErrBusy) {
 		t.Fatal(err)
 	}
 	if err := held.Release(); err != nil {
@@ -242,20 +242,20 @@ func TestMain(m *testing.M) {
 	if root == "" {
 		os.Exit(m.Run())
 	}
-	repo, err := files.New(root)
+	fileRepo, err := fencerepo.New(root)
 	if err != nil {
 		os.Exit(2)
 	}
-	owner := New(repo, time.Now)
+	owner := New(fileRepo, time.Now)
 	if role := os.Getenv("FENCE_HOLDER_ROLE"); role != "" {
-		os.Exit(hold(repo))
+		os.Exit(hold(fileRepo))
 	}
 	held, err := owner.Admit(ctx, nil)
 	if err != nil {
 		os.Exit(3)
 	}
 	// An earlier version marked its commands with this file.
-	if err := os.WriteFile(filepath.Join(root, domain.Directory, "shell-"+domain.Name("cmd")), []byte(`{"schema":1,"operationId":"cmd"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, fence.Directory, "shell-"+fence.Name("cmd")), []byte(`{"schema":1,"operationId":"cmd"}`), 0o600); err != nil {
 		os.Exit(4)
 	}
 	_, _ = os.Stdout.WriteString("held\n")
@@ -265,11 +265,11 @@ func TestMain(m *testing.M) {
 }
 
 // hold takes what a raise under way holds, and lives until killed.
-func hold(repo *files.Repo) int {
-	if _, err := repo.Mutation(ctx, 0); err != nil {
+func hold(fileRepo *fencerepo.Repo) int {
+	if _, err := fileRepo.Mutation(ctx, 0); err != nil {
 		return 3
 	}
-	if _, busy, err := repo.Admission(ctx, true); err != nil || busy {
+	if _, busy, err := fileRepo.Admission(ctx, true); err != nil || busy {
 		return 4
 	}
 	_, _ = os.Stdout.WriteString("held\n")

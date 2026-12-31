@@ -13,7 +13,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 func fixture(t *testing.T) *Repo {
@@ -44,7 +44,7 @@ func put(t *testing.T, path, text string, mode fs.FileMode) {
 
 func TestNewTakesAnAbsoluteRootAndTouchesNothing(t *testing.T) {
 	for _, root := range []string{"", "relative", "/a\x00b"} {
-		if _, err := New(root); !errors.Is(err, domain.ErrRoot) {
+		if _, err := New(root); !errors.Is(err, fence.ErrRoot) {
 			t.Errorf("%q: %v", root, err)
 		}
 	}
@@ -83,7 +83,7 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	if err != nil || !present || !slices.Equal(names, []string{"a", "b"}) {
 		t.Fatal(names, present, err)
 	}
-	if err := repo.Private("a"); !errors.Is(err, domain.ErrLock) {
+	if err := repo.Private("a"); !errors.Is(err, fence.ErrLock) {
 		t.Fatal(err)
 	}
 	if err := repo.Private("b"); err != nil {
@@ -123,14 +123,14 @@ func unclosable(r *Repo) error {
 // A change that reached the directory is unknown whatever fails after it, the
 // closing of the directory included: a caller cannot make it a refusal.
 func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
-	record := domain.Record{Operation: domain.Operation{ID: "op", Task: "task"}, RaisedAt: "2026-01-01T00:00:00.000Z"}
+	record := fence.Record{Operation: fence.Operation{ID: "op", Task: "task"}, RaisedAt: "2026-01-01T00:00:00.000Z"}
 	for name, test := range map[string]struct {
 		change func(*Repo) error
 		left   func(*Repo) string
 		gone   bool
 	}{
 		"write": {change: func(r *Repo) error { return r.Write(record) },
-			left: func(r *Repo) string { return domain.Name("op") }},
+			left: func(r *Repo) string { return fence.Name("op") }},
 		"rename": {change: func(r *Repo) error { return r.Rename("there", "moved") },
 			left: func(*Repo) string { return "moved" }},
 		"remove": {change: func(r *Repo) error {
@@ -148,7 +148,7 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 			}
 			put(t, filepath.Join(repo.directory, "there"), "x", 0o600)
 			failed := unclosable(repo)
-			if err := test.change(repo); !errors.Is(err, failed) || failure.Of(domain.Refused(err)) != failure.Unknown {
+			if err := test.change(repo); !errors.Is(err, failed) || failure.Of(fence.Refused(err)) != failure.Unknown {
 				t.Fatal(err)
 			}
 			_, err := os.Lstat(filepath.Join(repo.directory, test.left(repo)))

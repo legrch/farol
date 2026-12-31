@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 
-	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,7 +20,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*com
 	if resume && in.GetKind() != "start" {
 		return nil, invocation.ErrRequest
 	}
-	result := s.owner.Start(ctx, connectioncap.StartCommand{Repair: in.GetKind() == "repair", Launch: in.GetKind() == "launch", Resume: resume})
+	result := s.owner.Start(ctx, connection.StartCommand{Repair: in.GetKind() == "repair", Launch: in.GetKind() == "launch", Resume: resume})
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err

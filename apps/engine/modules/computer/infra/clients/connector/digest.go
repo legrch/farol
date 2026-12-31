@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Digest makes the digests of the connector's evidence and of a published
@@ -36,11 +36,11 @@ type closeRecord struct {
 
 // CloseDigest digests the receipt of one close: a receipt is of a close that
 // was made.
-func (Digest) CloseDigest(r domain.CloseReceipt) (string, error) {
+func (Digest) CloseDigest(r connector.CloseReceipt) (string, error) {
 	return digested(closeOf(r))
 }
 
-func closeOf(r domain.CloseReceipt) closeRecord {
+func closeOf(r connector.CloseReceipt) closeRecord {
 	return closeRecord{Recovery: r.Recovery, Binding: bindingRecord(r.Binding), Closed: true}
 }
 

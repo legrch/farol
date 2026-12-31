@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -24,13 +24,13 @@ type identity struct {
 	ParticipantID string `json:"participantId"`
 }
 type receipt struct {
-	Kind         string      `json:"kind"`
-	Operation    domain.Kind `json:"operation"`
-	RelativePath string      `json:"relativePath"`
-	Bytes        uint64      `json:"bytes"`
-	Replacements uint32      `json:"replacements"`
-	BeforeSHA256 *string     `json:"beforeSha256"`
-	AfterSHA256  string      `json:"afterSha256"`
+	Kind         string        `json:"kind"`
+	Operation    mutation.Kind `json:"operation"`
+	RelativePath string        `json:"relativePath"`
+	Bytes        uint64        `json:"bytes"`
+	Replacements uint32        `json:"replacements"`
+	BeforeSHA256 *string       `json:"beforeSha256"`
+	AfterSHA256  string        `json:"afterSha256"`
 }
 type outcome struct {
 	Receipt *receipt `json:"receipt,omitempty"`
@@ -38,11 +38,11 @@ type outcome struct {
 	Source  string   `json:"source,omitempty"`
 }
 type record struct {
-	Identity      identity     `json:"identity"`
-	WorkspaceID   string       `json:"workspaceId"`
-	RequestDigest string       `json:"requestDigest"`
-	Phase         domain.Phase `json:"phase"`
-	Outcome       *outcome     `json:"outcome"`
+	Identity      identity       `json:"identity"`
+	WorkspaceID   string         `json:"workspaceId"`
+	RequestDigest string         `json:"requestDigest"`
+	Phase         mutation.Phase `json:"phase"`
+	Outcome       *outcome       `json:"outcome"`
 }
 type envelope struct {
 	Version uint8  `json:"schemaVersion"`
@@ -60,13 +60,13 @@ type ownerIdentity struct {
 	ComputerID  string `json:"computerId"`
 }
 type ownerRecord struct {
-	Identity           ownerIdentity `json:"identity"`
-	ComputerGeneration uint64        `json:"computerGeneration"`
-	WorkspaceID        string        `json:"workspaceId"`
-	RelativePath       string        `json:"relativePath"`
-	RequestDigest      string        `json:"requestDigest"`
-	Phase              domain.Phase  `json:"phase"`
-	Outcome            *outcome      `json:"outcome"`
+	Identity           ownerIdentity  `json:"identity"`
+	ComputerGeneration uint64         `json:"computerGeneration"`
+	WorkspaceID        string         `json:"workspaceId"`
+	RelativePath       string         `json:"relativePath"`
+	RequestDigest      string         `json:"requestDigest"`
+	Phase              mutation.Phase `json:"phase"`
+	Outcome            *outcome       `json:"outcome"`
 }
 type ownerEnvelope struct {
 	Version uint8       `json:"schemaVersion"`
@@ -77,18 +77,18 @@ type ownerEnvelope struct {
 // Connector v3 shares this repository and its uncertainty fences. Original
 // execution IDs remain immutable record data; they cannot create another key.
 type connectorOrigin struct {
-	BuildID             string      `json:"buildId"`
-	BackendGeneration   string      `json:"backendGeneration"`
-	RuntimeID           string      `json:"runtimeId"`
-	ConnectorGeneration string      `json:"connectorGeneration"`
-	SessionID           string      `json:"sessionId"`
-	TaskID              string      `json:"taskId"`
-	ParticipantID       string      `json:"participantId"`
-	TurnID              string      `json:"turnId"`
-	CallID              string      `json:"callId"`
-	TaskEpoch           uint64      `json:"taskEpoch"`
-	Generation          uint64      `json:"generation"`
-	Operation           domain.Kind `json:"operation"`
+	BuildID             string        `json:"buildId"`
+	BackendGeneration   string        `json:"backendGeneration"`
+	RuntimeID           string        `json:"runtimeId"`
+	ConnectorGeneration string        `json:"connectorGeneration"`
+	SessionID           string        `json:"sessionId"`
+	TaskID              string        `json:"taskId"`
+	ParticipantID       string        `json:"participantId"`
+	TurnID              string        `json:"turnId"`
+	CallID              string        `json:"callId"`
+	TaskEpoch           uint64        `json:"taskEpoch"`
+	Generation          uint64        `json:"generation"`
+	Operation           mutation.Kind `json:"operation"`
 }
 type connectorRecord struct {
 	Identity           ownerIdentity   `json:"identity"`
@@ -97,7 +97,7 @@ type connectorRecord struct {
 	RelativePath       string          `json:"relativePath"`
 	Origin             connectorOrigin `json:"origin"`
 	RequestDigest      string          `json:"requestDigest"`
-	Phase              domain.Phase    `json:"phase"`
+	Phase              mutation.Phase  `json:"phase"`
 	Outcome            *outcome        `json:"outcome"`
 }
 type connectorEnvelope struct {
@@ -106,22 +106,22 @@ type connectorEnvelope struct {
 	Record  connectorRecord `json:"record"`
 }
 
-func toConnector(o domain.ConnectorOrigin) connectorOrigin {
+func toConnector(o mutation.ConnectorOrigin) connectorOrigin {
 	return connectorOrigin{o.BuildID, o.BackendGeneration, o.RuntimeID, strconv.FormatUint(o.ConnectorGeneration, 10), o.SessionID, o.TaskID, o.ParticipantID, o.TurnID, o.CallID, o.TaskEpoch, o.Generation, o.Operation}
 }
-func (o connectorOrigin) domain() domain.ConnectorOrigin {
+func (o connectorOrigin) domain() mutation.ConnectorOrigin {
 	generation, err := strconv.ParseUint(o.ConnectorGeneration, 10, 64)
 	if err != nil {
-		return domain.ConnectorOrigin{}
+		return mutation.ConnectorOrigin{}
 	}
-	return domain.ConnectorOrigin{BuildID: o.BuildID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: generation, SessionID: o.SessionID, TaskID: o.TaskID, ParticipantID: o.ParticipantID, TurnID: o.TurnID, CallID: o.CallID, TaskEpoch: o.TaskEpoch, Generation: o.Generation, Operation: o.Operation}
+	return mutation.ConnectorOrigin{BuildID: o.BuildID, BackendGeneration: o.BackendGeneration, RuntimeID: o.RuntimeID, ConnectorGeneration: generation, SessionID: o.SessionID, TaskID: o.TaskID, ParticipantID: o.ParticipantID, TurnID: o.TurnID, CallID: o.CallID, TaskEpoch: o.TaskEpoch, Generation: o.Generation, Operation: o.Operation}
 }
 
-func toIdentity(i domain.Identity) identity {
+func toIdentity(i mutation.Identity) identity {
 	return identity{i.OperationID, i.OwnerID, i.SessionID, i.TaskID, i.TaskEpoch, i.ParticipantID}
 }
-func (i identity) domain() domain.Identity {
-	return domain.Identity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID}
+func (i identity) domain() mutation.Identity {
+	return mutation.Identity{OperationID: i.OperationID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TaskEpoch: i.TaskEpoch, ParticipantID: i.ParticipantID}
 }
 
 // quoteJS is JSON.stringify of a string; an identity is valid UTF-8.
@@ -129,15 +129,15 @@ func quoteJS(text string) string {
 	return string(codec.Quote(nil, text))
 }
 
-func recordKey(i domain.Identity) (string, error) {
-	if !domain.ValidIdentity(i) {
+func recordKey(i mutation.Identity) (string, error) {
+	if !mutation.ValidIdentity(i) {
 		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	raw := "[" + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.SessionID) + "," + quoteJS(i.TaskID) + "," + strconv.FormatUint(i.TaskEpoch, 10) + "," + quoteJS(i.ParticipantID) + "]"
-	if i.Scope == domain.ScopeOwnerSettings {
+	if i.Scope == mutation.ScopeOwnerSettings {
 		raw = `["owner-settings-v2",` + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.ProfileID) + "," + quoteJS(i.ComputerID) + "]"
 	}
-	if i.Scope == domain.ScopeConnector {
+	if i.Scope == mutation.ScopeConnector {
 		raw = `["external-connector-v3",` + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.ProfileID) + "," + quoteJS(i.ComputerID) + "]"
 	}
 	return digest.Of([]byte(raw)) + ".json", nil
@@ -150,24 +150,24 @@ const notKeptCode = "WORKSPACE_METADATA_NOT_KEPT"
 // refuses to start over the record that has it, and a rollback lands on such a
 // release: so this one saves the refusal that release reads, while the answer
 // in memory keeps the exact code. The next release saves the code itself.
-func durable(state *domain.State) (*domain.State, error) {
+func durable(state *mutation.State) (*mutation.State, error) {
 	if state == nil || state.Failure() == nil || state.Failure().Code != notKeptCode {
 		return state, nil
 	}
 	refused := *state.Failure()
 	refused.Code = "WORKSPACE_PATH_REFUSED"
-	out, err := domain.Restore(state.Binding(), state.Phase(), nil, &refused)
+	out, err := mutation.Restore(state.Binding(), state.Phase(), nil, &refused)
 	if err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	return out, nil
 }
 
-func v1Failure(f domain.Failure) bool {
+func v1Failure(f mutation.Failure) bool {
 	if f.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {
 		return f.Source == "native-workspace" || f.Source == "operation-store"
 	}
-	code := domain.NativeCode(f.Code) && f.Code != notKeptCode
+	code := mutation.NativeCode(f.Code) && f.Code != notKeptCode
 	switch f.Code {
 	case "AUTHORITY_OWNER_MISMATCH", "AUTHORITY_TASK_MISMATCH", "AUTHORITY_COMPUTER_MISMATCH", "AUTHORITY_EXPIRED", "AUTHORITY_INFLATION_DENIED", "AUTHORITY_CAPABILITY_DENIED", "AUTHORITY_PATH_DENIED", "AUTHORITY_NETWORK_DENIED", "AUTHORITY_COMMAND_DENIED", "AUTHORITY_MUTATION_OWNERSHIP_DENIED":
 		code = true
@@ -179,12 +179,12 @@ func v1Failure(f domain.Failure) bool {
 	}
 	return code && source
 }
-func encode(state *domain.State) ([]byte, error) {
+func encode(state *mutation.State) ([]byte, error) {
 	if state == nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	b := state.Binding()
-	if _, err := domain.Restore(b, state.Phase(), state.Receipt(), state.Failure()); err != nil {
+	if _, err := mutation.Restore(b, state.Phase(), state.Receipt(), state.Failure()); err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	r := record{Identity: toIdentity(b.Identity), WorkspaceID: b.WorkspaceID, RequestDigest: b.RequestDigest, Phase: state.Phase()}
@@ -200,7 +200,7 @@ func encode(state *domain.State) ([]byte, error) {
 		r.Outcome = &outcome{Code: f.Code, Source: f.Source}
 	}
 	var value any = envelope{Version: 1, Kind: "workspace_mutation", Record: r}
-	if i := b.Identity; i.Scope == domain.ScopeOwnerSettings {
+	if i := b.Identity; i.Scope == mutation.ScopeOwnerSettings {
 		// Restore above enforces the bounded classified domain failure vocabulary
 		// for v2, including authority-store. No diagnostic field is persisted.
 		value = ownerEnvelope{Version: 2, Kind: "workspace_owner_mutation", Record: ownerRecord{
@@ -208,7 +208,7 @@ func encode(state *domain.State) ([]byte, error) {
 			ComputerGeneration: b.ComputerGeneration, WorkspaceID: b.WorkspaceID, RelativePath: b.RelativePath, RequestDigest: b.RequestDigest, Phase: r.Phase, Outcome: r.Outcome,
 		}}
 	}
-	if i := b.Identity; i.Scope == domain.ScopeConnector {
+	if i := b.Identity; i.Scope == mutation.ScopeConnector {
 		value = connectorEnvelope{Version: 3, Kind: "workspace_connector_mutation", Record: connectorRecord{
 			Identity:           ownerIdentity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID},
 			ComputerGeneration: b.ComputerGeneration, WorkspaceID: b.WorkspaceID, RelativePath: b.RelativePath, Origin: toConnector(b.Connector), RequestDigest: b.RequestDigest, Phase: r.Phase, Outcome: r.Outcome,
@@ -258,13 +258,13 @@ func declared(raw []byte) (uint8, string) {
 	}
 	return uint8(version), string(name)
 }
-func decode(raw []byte) (*domain.State, error) {
-	corrupt := func() (*domain.State, error) { return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT") }
+func decode(raw []byte) (*mutation.State, error) {
+	corrupt := func() (*mutation.State, error) { return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT") }
 	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) {
 		return corrupt()
 	}
-	var b domain.Binding
-	var phase domain.Phase
+	var b mutation.Binding
+	var phase mutation.Phase
 	var result *outcome
 	switch version, kind := declared(raw); {
 	case version == scratchVersion && kind == scratchKind:
@@ -275,41 +275,41 @@ func decode(raw []byte) (*domain.State, error) {
 			return corrupt()
 		}
 		r := e.Record
-		b = domain.Binding{Identity: r.Identity.domain(), WorkspaceID: r.WorkspaceID, RequestDigest: r.RequestDigest}
+		b = mutation.Binding{Identity: r.Identity.domain(), WorkspaceID: r.WorkspaceID, RequestDigest: r.RequestDigest}
 		phase, result = r.Phase, r.Outcome
 	case version == 2 && kind == "workspace_owner_mutation":
 		var e ownerEnvelope
-		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != domain.ScopeOwnerSettings {
+		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != mutation.ScopeOwnerSettings {
 			return corrupt()
 		}
 		r, i := e.Record, e.Record.Identity
-		b = domain.Binding{Identity: domain.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest}
+		b = mutation.Binding{Identity: mutation.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest}
 		phase, result = r.Phase, r.Outcome
 	case version == 3 && kind == "workspace_connector_mutation":
 		var e connectorEnvelope
-		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != domain.ScopeConnector {
+		if decodeStrict(raw, &e) != nil || e.Record.Identity.Scope != mutation.ScopeConnector {
 			return corrupt()
 		}
 		r, i := e.Record, e.Record.Identity
-		b = domain.Binding{Identity: domain.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, Connector: r.Origin.domain(), RequestDigest: r.RequestDigest}
+		b = mutation.Binding{Identity: mutation.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, Connector: r.Origin.domain(), RequestDigest: r.RequestDigest}
 		phase, result = r.Phase, r.Outcome
 	default:
 		return corrupt()
 	}
-	var rec *domain.Receipt
-	var f *domain.Failure
+	var rec *mutation.Receipt
+	var f *mutation.Failure
 	if result != nil {
 		if result.Receipt != nil {
 			v := result.Receipt
 			if v.Kind != "workspace.mutation" || result.Code != "" || result.Source != "" {
 				return corrupt()
 			}
-			rec = &domain.Receipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, BeforeSHA256: v.BeforeSHA256, AfterSHA256: v.AfterSHA256}
+			rec = &mutation.Receipt{Operation: v.Operation, RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, BeforeSHA256: v.BeforeSHA256, AfterSHA256: v.AfterSHA256}
 		} else {
-			f = &domain.Failure{Code: result.Code, Source: result.Source}
+			f = &mutation.Failure{Code: result.Code, Source: result.Source}
 		}
 	}
-	state, err := domain.Restore(b, phase, rec, f)
+	state, err := mutation.Restore(b, phase, rec, f)
 	if err != nil {
 		return corrupt()
 	}

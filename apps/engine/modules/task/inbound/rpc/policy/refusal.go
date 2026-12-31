@@ -3,7 +3,7 @@ package policy
 import (
 	"errors"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -17,5 +17,5 @@ func unresolved(error) (*envelope.Outcome, error) {
 
 // undescribed answers every failure of a description alike: nothing is shown.
 func undescribed(error) (*envelope.Outcome, error) {
-	return &envelope.Outcome{Status: "unavailable", Code: app.CatalogueUnavailable}, nil
+	return &envelope.Outcome{Status: "unavailable", Code: policy.CatalogueUnavailable}, nil
 }

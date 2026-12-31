@@ -6,7 +6,7 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -67,7 +67,7 @@ func state(seen tunnel.Snapshot) *computerv1.TunnelState {
 	return shown
 }
 
-func done(end *service.Done) *computerv1.TunnelDone {
+func done(end *tunnelsvc.Done) *computerv1.TunnelDone {
 	if end == nil {
 		return nil
 	}

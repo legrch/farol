@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Guard is the host guard of one connector slot: the negative authority its
@@ -24,8 +24,8 @@ type Guard struct {
 // NewGuard binds one slot's guard to this root: gate is the slot's own,
 // lifetime the backend's, and host, publication and fence are exactly what the
 // slot's Open selected.
-func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, publication wire.Publication, fence uint64) *Guard {
-	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: publication, fence: fence}
+func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, record wire.Publication, fence uint64) *Guard {
+	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: record, fence: fence}
 }
 
 // WithConnectorCurrent runs inspect once with whether the slot is current,
@@ -39,7 +39,7 @@ func (g *Guard) WithConnectorCurrent(ctx context.Context, host connector.Host, i
 	}
 	g.gate.Lock()
 	defer g.gate.Unlock()
-	return g.root.WithCurrent(context.Background(), func(held rules.Current) error {
+	return g.root.WithCurrent(context.Background(), func(held publication.Current) error {
 		current := !g.closed && ctx.Err() == nil && g.lifetime.Err() == nil && host == g.host &&
 			!held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision == g.fence &&
 			held.Known != nil && held.Known.Publication == g.publication

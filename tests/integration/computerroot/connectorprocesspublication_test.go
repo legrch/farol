@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Reuse the actual collector, connector admission and observation owners. The
@@ -18,7 +18,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	intent, scope := journal.intent, journal.scope
-	child.terminal, child.supervisor = true, processdomain.SupervisorExited
+	child.terminal, child.supervisor = true, process.SupervisorExited
 	// Replace the admitted connector after the original bytes were captured,
 	// while publication still has no ACK. Completion remains backend-owned.
 	publisher.after = func() {
@@ -36,8 +36,8 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	awaitProcessReleased(t, s, start.OperationID)
 	request := processWindow{Handle: start.Handle}
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, request)
-	if err != nil || out == nil || out.State != processdomain.Exited || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" ||
-		out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
+	if err != nil || out == nil || out.State != process.Exited || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" ||
+		out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || out.Observation.GroupCleanup != process.CleanupUnverified || out.Observation.DescendantCleanup != process.CleanupUnverified {
 		t.Fatal("admitted successor lost retained output or promoted cleanup", out, err)
 	}
 	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, request); out != nil || err == nil {
@@ -80,7 +80,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 			s.mutations().dependencies.Repository = publisher
 			start := startConnectorProcessFixture(t, s, child)
 			intent, scope := journal.intent, journal.scope
-			child.terminal, child.supervisor = true, processdomain.SupervisorExited
+			child.terminal, child.supervisor = true, process.SupervisorExited
 			guard := connectorSlotHandle(t, s).Attachment().Guard
 			publisher.after = func() {
 				switch change {

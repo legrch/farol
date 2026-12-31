@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -150,12 +150,12 @@ func TestAWaitingReadAnswersAStop(t *testing.T) {
 	expect(t, <-read(patient, ctx), `ok  {"stopping":true}`)
 
 	p, patient = member(time.Hour)
-	repo, err := markers.New(p.root)
+	repo, err := lifecyclerepo.New(p.root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	other := &product{root: p.root}
-	if other.lifetime, err = launch.New(repo, p.fence); err != nil {
+	if other.lifetime, err = lifecycle.New(repo, p.fence); err != nil {
 		t.Fatal(err)
 	}
 	waiting = read(patient, ctx)

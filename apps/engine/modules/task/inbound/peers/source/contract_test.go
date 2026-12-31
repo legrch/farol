@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 )
 
 type decoderFunc func([]byte) (client.TaskCurrentSettingsFacts, error)
@@ -23,8 +23,8 @@ type modelFunc func(context.Context, []byte) (capability.TaskSourceModelResoluti
 func (f modelFunc) ResolveTaskSourceModel(c context.Context, b []byte) (capability.TaskSourceModelResolution, error) {
 	return f(c, b)
 }
-func sentinelService(d decoderFunc) *app.Service {
-	return app.New(d, modelFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
+func sentinelService(d decoderFunc) *sourcesvc.Service {
+	return sourcesvc.New(d, modelFunc(func(context.Context, []byte) (capability.TaskSourceModelResolution, error) {
 		panic("sentinel must not resolve policy")
 	}))
 }
@@ -45,7 +45,7 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	})
 	c := New(sentinelService(d))
 	out, err := c.Resolve(ctx, req)
-	if err != nil || out == nil || out.Status != app.Absent || out.Source != nil {
+	if err != nil || out == nil || out.Status != sourcesvc.Absent || out.Source != nil {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if req.Settings[0] != '{' {
@@ -57,24 +57,24 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	}
 	var nilContract *Contract
 	out, err = nilContract.Resolve(ctx, req)
-	checkFailure(t, out, err, app.Unavailable)
+	checkFailure(t, out, err, sourcesvc.Unavailable)
 	out, err = New(nil).Resolve(ctx, req)
-	checkFailure(t, out, err, app.Unavailable)
+	checkFailure(t, out, err, sourcesvc.Unavailable)
 	out, err = c.Resolve(nil, req)
-	checkFailure(t, out, err, app.Unavailable)
+	checkFailure(t, out, err, sourcesvc.Unavailable)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	out, err = c.Resolve(canceled, req)
-	checkFailure(t, out, err, app.Unavailable)
-	out, err = c.Resolve(ctx, Request{Settings: []byte(strings.Repeat(" ", app.MaxSnapshotBytes+1))})
-	checkFailure(t, out, err, app.Invalid)
+	checkFailure(t, out, err, sourcesvc.Unavailable)
+	out, err = c.Resolve(ctx, Request{Settings: []byte(strings.Repeat(" ", sourcesvc.MaxSnapshotBytes+1))})
+	checkFailure(t, out, err, sourcesvc.Invalid)
 	out, err = c.Resolve(ctx, Request{Settings: req.Settings, NowMillis: 9007199254740992})
-	checkFailure(t, out, err, app.Invalid)
+	checkFailure(t, out, err, sourcesvc.Invalid)
 	broken := New(sentinelService(decoderFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
 		return client.TaskCurrentSettingsFacts{}, errors.New("invalid")
 	})))
 	out, err = broken.Resolve(ctx, req)
-	checkFailure(t, out, err, app.Invalid)
+	checkFailure(t, out, err, sourcesvc.Invalid)
 }
 
 func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
@@ -110,18 +110,18 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 }
 
 func TestContractRefusesTypedNilService(t *testing.T) {
-	var missing *app.Service
+	var missing *sourcesvc.Service
 	out, err := New(missing).Resolve(context.Background(), Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1})
-	checkFailure(t, out, err, app.Unavailable)
+	checkFailure(t, out, err, sourcesvc.Unavailable)
 }
 
-type resolved app.ResolveResult
+type resolved sourcesvc.ResolveResult
 
-func (r resolved) Resolve(context.Context, app.ResolveQuery) (*app.ResolveResult, error) {
-	out := app.ResolveResult(r)
+func (r resolved) Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error) {
+	out := sourcesvc.ResolveResult(r)
 	return &out, nil
 }
-func answered(t *testing.T, value app.ResolveResult) *Response {
+func answered(t *testing.T, value sourcesvc.ResolveResult) *Response {
 	t.Helper()
 	out, err := New(resolved(value)).Resolve(context.Background(), Request{})
 	if err != nil {
@@ -140,12 +140,12 @@ func TestResponseGoldenBytes(t *testing.T) {
 	short.Effort, short.Followup, short.ProjectBoundCreateStatus = nil, nil, false
 	for _, tc := range []struct {
 		name  string
-		value app.ResolveResult
+		value sourcesvc.ResolveResult
 		want  string
 	}{
-		{"SourceFull", app.ResolveResult{Status: app.Available, Source: &full}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true}}`},
-		{"SourceShort", app.ResolveResult{Status: app.Available, Source: &short}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
-		{"SourceAbsent", app.ResolveResult{Status: app.Absent}, `{"status":"absent"}`},
+		{"SourceFull", sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &full}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","effort":"high","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","followup":{"kind":"kind","protocol":"follow","baseSchemaSha256":"follow-base","schemaSha256":"schema"},"socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":true}}`},
+		{"SourceShort", sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &short}, `{"status":"available","source":{"projectId":"project","workspaceId":"writer","project":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"writer":{"path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","device":"1","inode":"18446744073709551615","gitCommonDirectory":"/fixture/git"},"modelAlias":"alias","model":"model","configDigest":"config","executablePath":"/fixture/bin","executableSha256":"executable","protocol":"protocol","baseSchemaSha256":"base","handoffSchemaSha256":"handoff","socketPath":"/fixture/socket","expectedCodexHome":"/fixture/home","sandbox":"workspace-write","approvalPolicy":"on-request","grantedAt":"2026-10-04T09:50:00.000Z","expiresAt":"2026-10-05T09:50:00.000Z","hostGeneration":"9007199254740993","computerGeneration":"11","grantHostGeneration":"7","grantComputerGeneration":"11","verifiedWorkspaceId":"writer","verifiedComputerGeneration":"11","access":"write","projectBoundCreateStatus":false}}`},
+		{"SourceAbsent", sourcesvc.ResolveResult{Status: sourcesvc.Absent}, `{"status":"absent"}`},
 	} {
 		got, err := json.Marshal(answered(t, tc.value))
 		if err != nil || string(got) != tc.want {

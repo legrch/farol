@@ -8,12 +8,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	contract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 )
 
 // Checker is Task's published check.
 type Checker interface {
-	Check(context.Context, contract.Request) (*contract.Response, error)
+	Check(context.Context, probe.Request) (*probe.Response, error)
 }
 
 // Codex checks one Codex file.
@@ -23,13 +23,13 @@ var _ peer.CodexProbe = Codex{}
 
 // Check has the picked file checked.
 func (c Codex) Check(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
-	asked := contract.Request{ExecutablePath: pick.Path}
+	asked := probe.Request{ExecutablePath: pick.Path}
 	if pick.Expected != nil {
-		asked.Expected = &contract.Expected{CanonicalPath: pick.Expected.ExecutablePath, SHA256: pick.Expected.ExecutableSHA256}
+		asked.Expected = &probe.Expected{CanonicalPath: pick.Expected.ExecutablePath, SHA256: pick.Expected.ExecutableSHA256}
 	}
 	result, err := c.Task.Check(ctx, asked)
 	if err != nil || result == nil {
-		var said *contract.Failure
+		var said *probe.Failure
 		_ = errors.As(err, &said)
 		return settings.Checked{}, nil, failure(said)
 	}
@@ -49,7 +49,7 @@ func (c Codex) Check(ctx context.Context, pick settings.CodexPick) (settings.Che
 }
 
 // failure keeps the closed codes and tells any other failure as a failed check.
-func failure(said *contract.Failure) error {
+func failure(said *probe.Failure) error {
 	if said == nil {
 		return &settings.CodexFailure{Code: settings.CodexFailed}
 	}
@@ -62,7 +62,7 @@ func failure(said *contract.Failure) error {
 	return &settings.CodexFailure{Code: settings.CodexFailed}
 }
 
-func control(in *contract.Control) *settings.Control {
+func control(in *probe.Control) *settings.Control {
 	if in == nil {
 		return nil
 	}

@@ -5,7 +5,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -13,7 +13,7 @@ import (
 )
 
 type Owner interface {
-	Rollback(context.Context, app.RollbackCommand) (*app.RollbackResult, error)
+	Rollback(context.Context, model.RollbackCommand) (*model.RollbackResult, error)
 }
 
 type Server struct{ owner Owner }

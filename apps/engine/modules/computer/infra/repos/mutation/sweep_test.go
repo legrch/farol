@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
@@ -25,7 +25,7 @@ const leftoverSuffix = ".tmp-0011223344556677"
 type killedStore struct {
 	root      Root
 	selection SettledSelection
-	prepared  *domain.State
+	prepared  *mutation.State
 	key       string
 	raw       []byte
 }
@@ -130,7 +130,7 @@ func (s *killedStore) refusesUnmoved(t *testing.T) {
 func (s *killedStore) unrepeated(t *testing.T, r *Repository) {
 	t.Helper()
 	admission, err := r.Admit(context.Background(), s.prepared)
-	if err != nil || admission.Status != "existing" || admission.Record.Phase() != domain.Prepared {
+	if err != nil || admission.Status != "existing" || admission.Record.Phase() != mutation.Prepared {
 		t.Fatalf("the operation was admitted again: %+v %v", admission, err)
 	}
 }
@@ -171,8 +171,8 @@ func gone(t *testing.T, path string) {
 func TestFreshStartMovesAnUnpublishedStageAside(t *testing.T) {
 	s := killed(t)
 	s.publish(t)
-	receipt := domain.Receipt{Operation: domain.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
-	completed, err := domain.Restore(s.prepared.Binding(), domain.Completed, &receipt, nil)
+	receipt := mutation.Receipt{Operation: mutation.WriteKind, RelativePath: "file.md", Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+	completed, err := mutation.Restore(s.prepared.Binding(), mutation.Completed, &receipt, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

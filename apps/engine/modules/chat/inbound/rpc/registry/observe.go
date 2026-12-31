@@ -3,7 +3,7 @@ package registry
 import (
 	"context"
 
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -26,8 +26,8 @@ func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chat
 
 // fact reads the one fact of a request; a request with none or with two has no
 // meaning.
-func fact(in *chatv1.RegistryObserve) (owner.ObserveCommand, bool) {
-	cmd := owner.ObserveCommand{ID: in.GetTaskId(), TurnID: in.GetTurnId()}
+func fact(in *chatv1.RegistryObserve) (registry.ObserveCommand, bool) {
+	cmd := registry.ObserveCommand{ID: in.GetTaskId(), TurnID: in.GetTurnId()}
 	facts := 0
 	if in.Window != nil {
 		opened := in.GetWindow() == "opened"
@@ -37,8 +37,8 @@ func fact(in *chatv1.RegistryObserve) (owner.ObserveCommand, bool) {
 		activity := conversation.Activity(in.GetActivity())
 		cmd.Activity, facts = &activity, facts+1
 	}
-	if conversation := in.GetConversation(); conversation != nil {
-		url := conversation.GetUrl()
+	if given := in.GetConversation(); given != nil {
+		url := given.GetUrl()
 		cmd.Conversation, facts = &url, facts+1
 	}
 	if report := in.GetContext(); report != nil {
@@ -50,9 +50,9 @@ func fact(in *chatv1.RegistryObserve) (owner.ObserveCommand, bool) {
 	return cmd, facts == 1
 }
 
-func continuity(context *chatv1.RegistryContext) *conversation.ContextSummary {
+func continuity(observed *chatv1.RegistryContext) *conversation.ContextSummary {
 	return &conversation.ContextSummary{
-		Presence: conversation.Reported, Epoch: context.GetEpoch(), Phase: conversation.ContextStage(context.GetPhase()),
-		Source: conversation.Source(context.GetSource()), Code: context.GetCode(),
+		Presence: conversation.Reported, Epoch: observed.GetEpoch(), Phase: conversation.ContextStage(observed.GetPhase()),
+		Source: conversation.Source(observed.GetSource()), Code: observed.GetCode(),
 	}
 }

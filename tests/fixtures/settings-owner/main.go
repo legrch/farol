@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 // alone is every owner around the document in a process that has none.
@@ -86,7 +86,7 @@ func change(ctx context.Context, root string, in asked) (answer, error) {
 	if err != nil {
 		return answer{Status: "refused", Code: "SETTINGS_INPUT_INVALID"}, nil
 	}
-	file, err := store.Open(root)
+	file, err := settingsrepo.Open(root)
 	if err != nil {
 		return answer{}, err
 	}
@@ -106,7 +106,7 @@ func serve(ctx context.Context, args []string, input io.Reader, output io.Writer
 		if _, err := os.Lstat(args[0]); errors.Is(err, os.ErrNotExist) {
 			return nil
 		}
-		file, err := store.Open(args[0])
+		file, err := settingsrepo.Open(args[0])
 		if err != nil {
 			return err
 		}

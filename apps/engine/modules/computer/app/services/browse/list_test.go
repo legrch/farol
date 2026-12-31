@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -27,7 +27,7 @@ func (p *settingsProbe) settings() *Service {
 		p.calls = append(p.calls, "list")
 		return list(ctx, r)
 	}
-	folders := browsecap.New(browsecap.Dependencies{
+	folders := browse.New(browse.Dependencies{
 		Native: func() client.Folders {
 			if p.native.calls < 0 {
 				return nil

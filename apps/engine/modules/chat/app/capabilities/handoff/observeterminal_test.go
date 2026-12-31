@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 func TestTerminalRejectsUnknownSignalForcedAndBeforeKnownACK(t *testing.T) {
@@ -91,7 +91,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 
 // cancellingGuard ends the call as soon as the store's work is prepared.
 type cancellingGuard struct {
-	domainowner.Gate
+	owner.Gate
 	cancel context.CancelFunc
 }
 

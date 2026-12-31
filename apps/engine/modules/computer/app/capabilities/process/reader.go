@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // observationGuard shares current READ policy between live and retained readers.
@@ -18,13 +18,13 @@ type observationGuard struct {
 	current   capability.ProcessReader
 	binding   authority.Binding
 	deadline  time.Time
-	connector processdomain.ReadScope
+	connector process.ReadScope
 	clock     port.Clock
 }
 
 // newGuard holds what was started under the scope started to the current READ
 // authority. It performs no owner or physical IO.
-func newGuard(started processdomain.ConnectorScope, full bool, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (observationGuard, error) {
+func newGuard(started process.ConnectorScope, full bool, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (observationGuard, error) {
 	var none observationGuard
 	if current == nil || workspace == nil && !full || clock == nil {
 		return none, fail("PROCESS_INPUT_INVALID", false)
@@ -48,7 +48,7 @@ func newGuard(started processdomain.ConnectorScope, full bool, current capabilit
 	return guard, nil
 }
 
-func withObservedWorkspace(ctx context.Context, workspace client.ObservationWorkspace, seal processdomain.Seal, current func(context.Context, func() error) error, disclose func() error) error {
+func withObservedWorkspace(ctx context.Context, workspace client.ObservationWorkspace, seal process.Seal, current func(context.Context, func() error) error, disclose func() error) error {
 	if seal.Full {
 		return current(ctx, disclose)
 	}
@@ -83,7 +83,7 @@ func (g observationGuard) selected(now time.Time) error {
 	return nil
 }
 
-func (g observationGuard) withAuthority(ctx context.Context, seal processdomain.Seal, disclose func() error) error {
+func (g observationGuard) withAuthority(ctx context.Context, seal process.Seal, disclose func() error) error {
 	if ctx.Err() != nil {
 		return fail("PROCESS_CANCELLED", false)
 	}
@@ -139,7 +139,7 @@ func (g observationGuard) withAuthority(ctx context.Context, seal processdomain.
 	})
 	if err != nil {
 		var known *authority.Failure
-		var local *processdomain.Failure
+		var local *process.Failure
 		if errors.As(err, &known) || errors.As(err, &local) {
 			return err
 		}

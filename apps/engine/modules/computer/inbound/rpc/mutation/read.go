@@ -3,8 +3,8 @@ package mutation
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -19,9 +19,9 @@ func (s *Server) Read(ctx context.Context, in *computerv1.ConnectorMutationRead)
 	if err := s.check(ctx, execution(in.GetExecution())); err != nil {
 		return nil, err
 	}
-	out, err := s.writes().Observe(ctx, service.ObserveQuery{OperationID: in.GetOperationId(),
-		Request: service.ConnectorObservation{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}})
-	var held *state.ConnectorOutcome
+	out, err := s.writes().Observe(ctx, mutationsvc.ObserveQuery{OperationID: in.GetOperationId(),
+		Request: mutationsvc.ConnectorObservation{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}})
+	var held *mutation.ConnectorOutcome
 	if out != nil {
 		held = out.Response
 	}

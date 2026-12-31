@@ -1,7 +1,7 @@
 package start
 
 import (
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // State answers from memory. It waits for nothing that is under way. A session

@@ -2,7 +2,7 @@ package capability
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
 // Preview is the one read-only task that may still be sent, or was.
@@ -21,7 +21,7 @@ type Preview struct {
 // PreviewApproval is one confirmation and what came of it.
 type PreviewApproval struct {
 	Principal string
-	Seen      domainapproval.AccountObservation
+	Seen      approval.AccountObservation
 	Err       error
 }
 

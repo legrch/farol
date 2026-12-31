@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -24,10 +24,10 @@ func (s *Capability) Admit(ctx context.Context, binding turn.TurnBinding, digest
 
 func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest string, conversation *liveConversation) (*handle, error) {
 	if s == nil || ctx == nil {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	if !binding.Named() || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
-		return nil, domainlifecycle.Mismatch
+		return nil, lifecycle.Mismatch
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
@@ -63,7 +63,7 @@ func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest
 		h.sendAuthorization = conversation.sendAuthorization
 		conversation.input.Prompt = ""
 		conversation.handle = h
-		h.unqueued = domainlifecycle.Busy
+		h.unqueued = lifecycle.Busy
 		h.output = output.New(OutputBytesLimit, conversation.target.PreviousUserTurnID, conversation.target.PreviousReplyID)
 		h.frames, err = stream.New(stream.ScopeOf(binding), stream.DefaultLimits())
 		if err != nil {

@@ -46,7 +46,7 @@ func TestProviderRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 	for _, withdrawn := range []string{"binding"} {
 		t.Run(withdrawn, func(t *testing.T) {
 			f := windowSetup(t, task.Codex, task.Create)
-			f.provider.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
+			f.vendor.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
 			f.journal.afterFinish = func() {
 				f.authority.denied = true
 			}

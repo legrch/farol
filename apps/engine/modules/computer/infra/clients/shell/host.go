@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/confinement"
-	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
+	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -41,17 +41,17 @@ func newFenced(ctx context.Context, config Config, clock port.Clock, state port.
 }
 
 func fencedFactory(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool, system fence.System) *Factory {
-	engine := nativeprocess.ExecutablePin(system.Engine)
+	engine := processclient.ExecutablePin(system.Engine)
 	// The engine is its own backend, supervisor and mechanism here.
-	config.Support = nativeprocess.RootScopedPlatformSupport{Backend: engine, Mechanism: engine}
+	config.Support = processclient.RootScopedPlatformSupport{Backend: engine, Mechanism: engine}
 	for _, tool := range system.Tools {
-		config.Support.Executables = append(config.Support.Executables, nativeprocess.ExecutablePin(tool))
+		config.Support.Executables = append(config.Support.Executables, processclient.ExecutablePin(tool))
 	}
-	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, scratch: newHostScratch, rootIdentity: nativeprocess.LiveRootIdentity,
-		protectedState: &nativeprocess.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}}
+	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, scratch: newHostScratch, rootIdentity: processclient.LiveRootIdentity,
+		protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}}
 	fenced := confinement.Config{RuntimeID: config.RuntimeID, System: system, Lifetime: ctx, Clock: clock}
 	fenced.System.Tools = slices.Clone(system.Tools)
-	f.prepare = func(ctx context.Context, command nativeprocess.Command, policy nativeprocess.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
+	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
 		return confinement.New(ctx, fenced, command, policy, invocation)
 	}
 	return f

@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
@@ -20,7 +20,7 @@ func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
 	if got := g.StopGuide(ctx); got.Status != "done" || got.StopNumber != before || g.OwnerStops() != before || !slices.Contains(w.noted(), "stop change") {
 		t.Fatal(got, w.noted())
 	}
-	if s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); g.OwnerStops() == before || g.ConfirmedStops() != g.OwnerStops() {
+	if s.Stop(ctx, StopCommand{By: connection.Owner}); g.OwnerStops() == before || g.ConfirmedStops() != g.OwnerStops() {
 		t.Fatal(g.OwnerStops(), g.ConfirmedStops())
 	}
 	// Even if an intervening Connect and another change reopened GivesBack,
@@ -42,7 +42,7 @@ func TestGuideDisconnectDuringStartWithdrawsIt(t *testing.T) {
 	result := make(chan capability.GuideOutcome, 1)
 	go func() { result <- g.StartGuide(ctx, before) }()
 	<-w.starting
-	s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
+	s.Stop(ctx, StopCommand{By: connection.Owner})
 	if got := <-result; got.Status != "refused" || g.OwnerStops() == before || g.ConfirmedStops() != before {
 		t.Fatal(got, g.OwnerStops(), g.ConfirmedStops())
 	}

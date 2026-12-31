@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -203,10 +203,10 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			expectUnavailable(t, h)
 			writes := j.count()
 			j.fault = ""
-			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, lifecycle.Unsettled) || j.count() != writes {
 				t.Fatal("unknown promotion retried", c, err)
 			}
-			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
+			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, lifecycle.Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
 				t.Fatal("unknown withdrawn", err)
 			}
 		})
@@ -221,10 +221,10 @@ func TestReadIntentPendingPromotionRefusesOtherMoves(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := promoteOn(s, context.Background(), h, input("1")); done <- err }()
 	<-entered
-	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domainlifecycle.Busy) {
+	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, lifecycle.Busy) {
 		t.Fatal("pending promotion replay", err)
 	}
-	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domainlifecycle.Busy) {
+	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, lifecycle.Busy) {
 		t.Fatal("pending withdrawal", err)
 	}
 	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, turn.Transition) {
@@ -289,7 +289,7 @@ func TestReadIntentSendValidatesPromotionSnapshotInsideStage(t *testing.T) {
 		_, prepareErr = prepareOn(s, context.Background(), 100)
 	}
 	view, err := sendOn(s, context.Background(), h, "crossed prompt", 100, "failure")
-	if promotionErr != nil || prepareErr != nil || !errors.Is(err, domainlifecycle.Mismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
+	if promotionErr != nil || prepareErr != nil || !errors.Is(err, lifecycle.Mismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
 		t.Fatal("Send missed promotion before protected stage", view, err, promotionErr, prepareErr)
 	}
 	if err := h.conversation.Send(context.Background(), 100); err != nil || len(b.sent) != 1 || b.sent[0].Prompt != i.Prompt || b.sent[0].IntentDigest != h.digest {
@@ -323,7 +323,7 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 		}()
 		close(start)
 		wg.Wait()
-		if promotionErr != nil || promoted == nil || (createErr == nil && created != promoted) || (createErr != nil && !errors.Is(createErr, domainlifecycle.Busy) && !errors.Is(createErr, turn.Conflict)) || sendErr == nil || len(b.sent) != 0 || j.count() != 2 {
+		if promotionErr != nil || promoted == nil || (createErr == nil && created != promoted) || (createErr != nil && !errors.Is(createErr, lifecycle.Busy) && !errors.Is(createErr, turn.Conflict)) || sendErr == nil || len(b.sent) != 0 || j.count() != 2 {
 			t.Fatal("concurrent promotion lost coherent owner", promotionErr, createErr, sendErr)
 		}
 	}

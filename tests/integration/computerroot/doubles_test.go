@@ -13,17 +13,17 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	mutation "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -35,7 +35,7 @@ import (
 // Only native publication/Store persistence is doubled. Derive/Create, the
 // actual repository snapshot, execution lease and workspace service all run.
 type chatComputerStore struct {
-	*accessrepo.Repository
+	*access.Repository
 	approval   authority.Approval
 	clock      *computerClockFixture
 	revision   uint64
@@ -48,8 +48,8 @@ type chatComputerStore struct {
 }
 
 // StopStatus models a fresh store with no outstanding original Stop custody.
-func (s *chatComputerStore) StopStatus(context.Context) (accessrepo.StopState, error) {
-	return accessrepo.StopState{}, nil
+func (s *chatComputerStore) StopStatus(context.Context) (access.StopState, error) {
+	return access.StopState{}, nil
 }
 
 // StopRestricted is the connector Close view of the same fresh Stop custody.
@@ -58,24 +58,24 @@ func (s *chatComputerStore) StopRestricted(ctx context.Context) (bool, error) {
 	return state.Restricted, err
 }
 
-func (s *chatComputerStore) Status(context.Context) (accessrepo.Status, error) {
+func (s *chatComputerStore) Status(context.Context) (access.Status, error) {
 	if hook := s.onStatus; hook != nil {
 		s.onStatus = nil
 		hook()
 	}
 	if s.fault == "status-after" && s.admits > 0 {
-		return accessrepo.Status{}, errors.New("controlled status unavailable")
+		return access.Status{}, errors.New("controlled status unavailable")
 	}
-	return accessrepo.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
+	return access.Status{Revision: s.revision, Generation: s.approval.Generation, ApprovalPresent: true}, nil
 }
 
 func (*chatComputerStore) UpdateApproval(context.Context, uint64, authority.Approval) error {
 	return errors.New("unexpected publication")
 }
 
-func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+func (s *chatComputerStore) WithOwnerApproval(_ context.Context, inspect func(access.Status, *authority.Approval) error) error {
 	a := s.approval.Clone()
-	return inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	return inspect(access.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
 }
 
 func (*chatComputerStore) UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error {
@@ -106,7 +106,7 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 	}
 	switch s.fault {
 	case "unknown":
-		return nil, &accessrepo.CommitFailure{Unknown: true}
+		return nil, &access.CommitFailure{Unknown: true}
 	case "nil":
 		return nil, nil
 	case "crossed":
@@ -120,29 +120,29 @@ func (s *chatComputerStore) Admit(ctx context.Context, revision uint64, in autho
 }
 
 // computerMutationDependencies is the write owners a test composes over.
-type computerMutationDependencies = computercapability.MutationOwners
+type computerMutationDependencies = capability.MutationOwners
 
 // unservedJournal holds what a journal double does not serve, one level below
 // what it does.
-type unservedJournal struct{ computerrepo.MutationJournal }
+type unservedJournal struct{ repo.MutationJournal }
 
 // emptyProcessJournal is a working journal that holds no process: it reserves
 // and publishes none, and has none to read.
 type emptyProcessJournal struct{}
 
-func (emptyProcessJournal) ConnectorProcessReservation(processdomain.ConnectorScope) (computerrepo.ProcessReservation, error) {
+func (emptyProcessJournal) ConnectorProcessReservation(process.ConnectorScope) (repo.ProcessReservation, error) {
 	return nil, errors.New("no reservation")
 }
 
-func (emptyProcessJournal) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+func (emptyProcessJournal) PublishProcessTerminal(context.Context, process.Completion) (string, error) {
 	return "", errors.New("no publication")
 }
 
-func (emptyProcessJournal) LoadProcessTerminal(context.Context, mutation.Identity) (*processdomain.Completion, error) {
+func (emptyProcessJournal) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
 	return nil, nil
 }
 
-func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 
@@ -156,29 +156,29 @@ type chatMutationJournal struct {
 	afterLoad             func()
 }
 
-func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (computerrepo.MutationAdmission, error) {
+func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (repo.MutationAdmission, error) {
 	j.admits++
 	if j.beforeAdmit != nil {
 		j.beforeAdmit()
 	}
 	if j.admitFault == "before" {
-		return computerrepo.MutationAdmission{}, errors.New("controlled uncertain admit")
+		return repo.MutationAdmission{}, errors.New("controlled uncertain admit")
 	}
 	key := input.Binding().Identity
 	if old, ok := j.records[key]; ok {
 		copy := old.Clone()
-		return computerrepo.MutationAdmission{Status: computerrepo.MutationExisting, Record: &copy}, nil
+		return repo.MutationAdmission{Status: repo.MutationExisting, Record: &copy}, nil
 	}
 	j.records[key] = input.Clone()
 	if j.admitFault == "after" {
-		return computerrepo.MutationAdmission{}, errors.New("controlled lost admit ACK")
+		return repo.MutationAdmission{}, errors.New("controlled lost admit ACK")
 	}
 	copy := input.Clone()
-	status := computerrepo.MutationAdmitted
+	status := repo.MutationAdmitted
 	if j.admitFault == "existing" {
-		status = computerrepo.MutationExisting
+		status = repo.MutationExisting
 	}
-	return computerrepo.MutationAdmission{Status: status, Record: &copy}, nil
+	return repo.MutationAdmission{Status: status, Record: &copy}, nil
 }
 
 func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) error {
@@ -219,10 +219,10 @@ type chatMutationNative struct {
 	files.Unasked
 	calls int
 	after func()
-	seen  computerclient.MutationRequest
+	seen  client.MutationRequest
 }
 
-func (n *chatMutationNative) Mutate(ctx context.Context, input computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
+func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*client.MutationReceipt, error) {
 	n.calls++
 	n.seen = input
 	if input.BeforePublish == nil {
@@ -231,7 +231,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerclient.Mu
 	if err := input.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	receipt := &computerclient.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
+	receipt := &client.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
 	var text string
 	switch value := input.Operation.(type) {
 	case mutation.Write:
@@ -340,7 +340,7 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 	approval := authority.Approval{OwnerID: s.ownerID, ComputerID: s.computerID, Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
+	store := &chatComputerStore{Repository: access.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	s.store = store
 	s.publish(wire.ComputerAuthorityPublication{StoreRevision: "1", PublishOperationId: "probe-publication"}, approval, false)
@@ -362,13 +362,13 @@ func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
 // admittingChat is a controlled Chat owner that admits every preview.
 type admittingChat struct{}
 
-func (admittingChat) Admit(context.Context, intent.Binding, string) (computerpeer.IntentOwner, error) {
+func (admittingChat) Admit(context.Context, intent.Binding, string) (peer.IntentOwner, error) {
 	return admittedOwner{}, nil
 }
 
-type admittedOwner struct{ computerpeer.IntentOwner }
+type admittedOwner struct{ peer.IntentOwner }
 
-func (admittedOwner) Current() (computerpeer.CurrentTaskAdmission, error) { return nil, nil }
+func (admittedOwner) Current() (peer.CurrentTaskAdmission, error) { return nil, nil }
 
 // Framed requests omit an absent operation ID.
 func taskWireOptional(value string) *string {
@@ -400,9 +400,9 @@ type taskWireTestPeer struct {
 	scope    wire.Context
 }
 
-func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *taskWireTestPeer {
+func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, caller wire.Context) *taskWireTestPeer {
 	t.Helper()
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: caller.ProfileId, Generation: caller.BackendGeneration, Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,8 +421,8 @@ func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method
 			t.Error("CPU framed server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: peer}
-	response := p.call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, peer.ProfileId))
+	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: caller}
+	response := p.call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, caller.ProfileId))
 	if response.Result == nil || response.Result.Status != "ok" {
 		t.Fatal("handshake", response)
 	}

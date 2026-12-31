@@ -10,16 +10,16 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainrecovery "github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 )
 
-func observation() domainrecovery.TerminalObservation {
-	return domainrecovery.TerminalObservation{HandoffID: "handoff", ReceiptDigest: strings.Repeat("ab", 32), AckDigest: strings.Repeat("cd", 32), BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", ExitCode: "0"}
+func observation() recovery.TerminalObservation {
+	return recovery.TerminalObservation{HandoffID: "handoff", ReceiptDigest: strings.Repeat("ab", 32), AckDigest: strings.Repeat("cd", 32), BackendGeneration: "generation", HostLifetimeID: "host", ChildLaunchID: "child", ExitCode: "0"}
 }
 
 // record runs Record with a reply that the harness logs as "ack".
-func (h *harness) recordTerminal(ctx context.Context, in domainrecovery.TerminalObservation, reply func(domainrecovery.Acknowledgement) error) error {
-	acknowledge := func(a domainrecovery.Acknowledgement) error {
+func (h *harness) recordTerminal(ctx context.Context, in recovery.TerminalObservation, reply func(recovery.Acknowledgement) error) error {
+	acknowledge := func(a recovery.Acknowledgement) error {
 		if err := h.record("ack"); err != nil {
 			return err
 		}
@@ -37,14 +37,14 @@ func (h *harness) recordTerminal(ctx context.Context, in domainrecovery.Terminal
 
 func TestRecordObservesTheTerminalThenRepliesWhileTheStoreIsOpen(t *testing.T) {
 	h := &harness{}
-	var reply domainrecovery.Acknowledgement
-	err := h.recordTerminal(context.Background(), observation(), func(a domainrecovery.Acknowledgement) error { reply = a; return nil })
+	var reply recovery.Acknowledgement
+	err := h.recordTerminal(context.Background(), observation(), func(a recovery.Acknowledgement) error { reply = a; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "finalize", "store close", "profile close")
 	in := observation()
-	if reply != (domainrecovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest}) {
+	if reply != (recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest}) {
 		t.Fatalf("reply %+v", reply)
 	}
 	got := h.terminals[0]
@@ -63,7 +63,7 @@ func TestRecordKeepsTheObservedStopFacts(t *testing.T) {
 	h := &harness{}
 	in := observation()
 	in.Forced, in.ExitCode, in.Signal = true, "", "SIGKILL"
-	if err := h.recordTerminal(context.Background(), in, func(domainrecovery.Acknowledgement) error { return nil }); err != nil {
+	if err := h.recordTerminal(context.Background(), in, func(recovery.Acknowledgement) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if got := h.terminals[0]; got.StopMode != handoff.ForcedStop || got.ExitCode != nil || got.Signal != "SIGKILL" {
@@ -75,18 +75,18 @@ func TestRecordKeepsTheObservedStopFacts(t *testing.T) {
 // malformed one is Invalid, observes nothing, replies nothing and is not
 // fenced.
 func TestRecordJudgesTheObservationAfterTheStoreOpened(t *testing.T) {
-	for name, change := range map[string]func(*domainrecovery.TerminalObservation){
-		"receipt-zero": func(o *domainrecovery.TerminalObservation) { o.ReceiptDigest = strings.Repeat("0", 64) },
-		"receipt-case": func(o *domainrecovery.TerminalObservation) { o.ReceiptDigest = strings.ToUpper(o.ReceiptDigest) },
-		"ack-short":    func(o *domainrecovery.TerminalObservation) { o.AckDigest = o.AckDigest[:62] },
-		"exit-zero":    func(o *domainrecovery.TerminalObservation) { o.ExitCode = "00" },
-		"exit-range":   func(o *domainrecovery.TerminalObservation) { o.ExitCode = "2147483648" },
+	for name, change := range map[string]func(*recovery.TerminalObservation){
+		"receipt-zero": func(o *recovery.TerminalObservation) { o.ReceiptDigest = strings.Repeat("0", 64) },
+		"receipt-case": func(o *recovery.TerminalObservation) { o.ReceiptDigest = strings.ToUpper(o.ReceiptDigest) },
+		"ack-short":    func(o *recovery.TerminalObservation) { o.AckDigest = o.AckDigest[:62] },
+		"exit-zero":    func(o *recovery.TerminalObservation) { o.ExitCode = "00" },
+		"exit-range":   func(o *recovery.TerminalObservation) { o.ExitCode = "2147483648" },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := &harness{}
 			in := observation()
 			change(&in)
-			if err := h.recordTerminal(context.Background(), in, func(domainrecovery.Acknowledgement) error { return nil }); !errors.Is(err, handoff.Invalid) {
+			if err := h.recordTerminal(context.Background(), in, func(recovery.Acknowledgement) error { return nil }); !errors.Is(err, handoff.Invalid) {
 				t.Fatal(err)
 			}
 			requireEvents(t, h, "qualify", "store", "recorder", "store close", "profile close")
@@ -98,14 +98,14 @@ func TestRecordFencesAFailedLateOrMissingReply(t *testing.T) {
 	lost := errors.New("lost reply")
 	for _, c := range []struct {
 		name  string
-		reply func(context.CancelFunc) func(domainrecovery.Acknowledgement) error
+		reply func(context.CancelFunc) func(recovery.Acknowledgement) error
 		want  []error
 	}{
-		{"failed", func(context.CancelFunc) func(domainrecovery.Acknowledgement) error {
-			return func(domainrecovery.Acknowledgement) error { return lost }
+		{"failed", func(context.CancelFunc) func(recovery.Acknowledgement) error {
+			return func(recovery.Acknowledgement) error { return lost }
 		}, []error{handoff.Unknown, lost}},
-		{"late", func(cancel context.CancelFunc) func(domainrecovery.Acknowledgement) error {
-			return func(domainrecovery.Acknowledgement) error { cancel(); return nil }
+		{"late", func(cancel context.CancelFunc) func(recovery.Acknowledgement) error {
+			return func(recovery.Acknowledgement) error { cancel(); return nil }
 		}, []error{handoff.Unknown, context.Canceled}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -162,7 +162,7 @@ func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
 				}
 				return c.now
 			}
-			err := h.recordTerminal(pending{context.Background(), deadline}, observation(), func(domainrecovery.Acknowledgement) error { return nil })
+			err := h.recordTerminal(pending{context.Background(), deadline}, observation(), func(recovery.Acknowledgement) error { return nil })
 			if c.late {
 				if !errors.Is(err, handoff.Unknown) {
 					t.Fatalf("late reply returned %v", err)
@@ -187,7 +187,7 @@ func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
 	h := &harness{}
 	service := h.service()
 	service.deps.Now = nil
-	result, err := For(service, func(domainrecovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{Profile: profile, Observation: observation()})
+	result, err := For(service, func(recovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{Profile: profile, Observation: observation()})
 	if result != nil || !errors.Is(err, handoff.Invalid) {
 		t.Fatal(result, err)
 	}
@@ -210,7 +210,7 @@ func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {
 	} {
 		t.Run(c.fail, func(t *testing.T) {
 			h := &harness{fail: map[string]error{c.fail: failure}}
-			if err := h.recordTerminal(context.Background(), observation(), func(domainrecovery.Acknowledgement) error { t.Fatal("refusal replied"); return nil }); !errors.Is(err, failure) {
+			if err := h.recordTerminal(context.Background(), observation(), func(recovery.Acknowledgement) error { t.Fatal("refusal replied"); return nil }); !errors.Is(err, failure) {
 				t.Fatal(err)
 			}
 			requireEvents(t, h, c.events...)
@@ -218,7 +218,7 @@ func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {
 	}
 	closeErr := errors.New("close")
 	h := &harness{fail: map[string]error{"store close": closeErr, "profile close": closeErr}}
-	if err := h.recordTerminal(context.Background(), observation(), func(domainrecovery.Acknowledgement) error { return nil }); !errors.Is(err, closeErr) {
+	if err := h.recordTerminal(context.Background(), observation(), func(recovery.Acknowledgement) error { return nil }); !errors.Is(err, closeErr) {
 		t.Fatal("close error lost", err)
 	}
 }
@@ -229,7 +229,7 @@ func TestRecordReturnsEachRefusalUnfenced(t *testing.T) {
 func TestRecordCompletesOnlyAConfirmedReply(t *testing.T) {
 	failure := errors.New("not completed")
 	h := &harness{fail: map[string]error{"finalize": failure}}
-	err := h.recordTerminal(context.Background(), observation(), func(domainrecovery.Acknowledgement) error { return nil })
+	err := h.recordTerminal(context.Background(), observation(), func(recovery.Acknowledgement) error { return nil })
 	if !errors.Is(err, handoff.Unknown) || !errors.Is(err, failure) {
 		t.Fatal("a failed completion was not unknown", err)
 	}

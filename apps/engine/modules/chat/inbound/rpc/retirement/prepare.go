@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/hex"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -16,7 +16,7 @@ var preparing = invocation.Call[wire.CoreRetirementPrepare, *chatv1.RetirementPr
 
 // Prepare retires this backend and answers with the publication of it.
 func (s *Server) Prepare(ctx context.Context, in *chatv1.RetirementPrepare) (*chatv1.RetirementPrepared, error) {
-	out, err := s.owner.Prepare(ctx, app.PrepareCommand{HandoffID: in.GetHandoffId()})
+	out, err := s.owner.Prepare(ctx, retirement.PrepareCommand{HandoffID: in.GetHandoffId()})
 	if err != nil {
 		return nil, err
 	}

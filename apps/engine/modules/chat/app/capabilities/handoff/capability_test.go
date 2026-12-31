@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -275,7 +275,7 @@ func (j *withdrawalJournal) Commit(_ context.Context, w repo.JournalWrite) (*rep
 	return &repo.JournalReceipt{Write: w}, nil
 }
 
-func (m *memoryStore) Guard() domainowner.Gate { return &m.guard }
+func (m *memoryStore) Guard() owner.Gate { return &m.guard }
 
 func Digest(r handoff.Record) ([32]byte, error) {
 	if err := r.Validate(); err != nil {
@@ -314,11 +314,11 @@ func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*
 	return s.PrepareNext(ctx, deadline)
 }
 
-func createOn(s *lifecycle.Capability, ctx context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 

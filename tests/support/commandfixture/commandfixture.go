@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Attempt is an attempt of the ledger double's kind.
@@ -87,7 +87,7 @@ type Reservation struct {
 	Err     error
 }
 
-func (r *Reservation) Reserve(_ context.Context, intent processdomain.Intent) (*repo.ProcessReceipt, error) {
+func (r *Reservation) Reserve(_ context.Context, intent process.Intent) (*repo.ProcessReceipt, error) {
 	if r.E.InCallback {
 		panic("journal under authority gate")
 	}
@@ -111,17 +111,17 @@ type TerminalChild struct {
 	Reads, Cancels int
 	PageBytes      int
 	Running        bool
-	Mutate         func(int, *processdomain.Observation)
+	Mutate         func(int, *process.Observation)
 }
 
 func (*TerminalChild) Handle() string { return "owned-child" }
 
 func (c *TerminalChild) Cancel(context.Context) (*client.CancelReceipt, error) {
 	c.Cancels++
-	return nil, &processdomain.NativeFailure{Unknown: true}
+	return nil, &process.NativeFailure{Unknown: true}
 }
 
-func (c *TerminalChild) Read(_ context.Context, w client.Window) (*processdomain.Observation, error) {
+func (c *TerminalChild) Read(_ context.Context, w client.Window) (*process.Observation, error) {
 	c.Reads++
 	limit := c.PageBytes
 	if limit == 0 {
@@ -135,14 +135,14 @@ func (c *TerminalChild) Read(_ context.Context, w client.Window) (*processdomain
 		return data[offset:end]
 	}
 	code := 4
-	out := &processdomain.Observation{Handle: c.Handle(), Root: processdomain.RootExited, Waited: true, ExitCode: &code,
-		GroupCleanup: processdomain.CleanupConfirmed, DescendantCleanup: processdomain.CleanupConfirmed, OutputDrained: true,
+	out := &process.Observation{Handle: c.Handle(), Root: process.RootExited, Waited: true, ExitCode: &code,
+		GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
 		Stdout: window(c.Stdout, w.StdoutOffset), Stderr: window(c.Stderr, w.StderrOffset),
 		StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset, StdoutBytes: uint64(len(c.Stdout)), StderrBytes: uint64(len(c.Stderr))}
 	out.StdoutNext, out.StderrNext = w.StdoutOffset+uint64(len(out.Stdout)), w.StderrOffset+uint64(len(out.Stderr))
 	if c.Running {
-		out.Root, out.Waited, out.ExitCode = processdomain.RootRunning, false, nil
-		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = processdomain.CleanupPending, processdomain.CleanupPending, false
+		out.Root, out.Waited, out.ExitCode = process.RootRunning, false, nil
+		out.GroupCleanup, out.DescendantCleanup, out.OutputDrained = process.CleanupPending, process.CleanupPending, false
 	}
 	if c.Mutate != nil {
 		c.Mutate(c.Reads, out)
@@ -161,7 +161,7 @@ type CompletionChild struct {
 	BeforeCancel func()
 	ReadError    error
 	NilRead      bool
-	CancelStatus processdomain.CancelStatus
+	CancelStatus process.CancelStatus
 	Gate         *sync.Mutex
 }
 
@@ -183,7 +183,7 @@ func (c *CompletionChild) WaitForCompletion(ctx context.Context) error {
 	return nil
 }
 
-func (c *CompletionChild) Read(ctx context.Context, w client.Window) (*processdomain.Observation, error) {
+func (c *CompletionChild) Read(ctx context.Context, w client.Window) (*process.Observation, error) {
 	c.OutsideGate()
 	if c.BeforeRead != nil {
 		c.BeforeRead()
@@ -205,7 +205,7 @@ func (c *CompletionChild) Cancel(context.Context) (*client.CancelReceipt, error)
 }
 
 type Launch struct {
-	Sealed processdomain.Seal
+	Sealed process.Seal
 	Child  client.Child
 	Calls  int
 	After  func()
@@ -214,7 +214,7 @@ type Launch struct {
 // MatchesPolicy finds the policy of every snapshot unchanged.
 func (*Launch) MatchesPolicy(port.AccessSnapshot) bool { return true }
 
-func (p *Launch) Seal() processdomain.Seal { return p.Sealed }
+func (p *Launch) Seal() process.Seal { return p.Sealed }
 
 func (p *Launch) Spawn(ctx context.Context, r client.Spawn) (client.Child, error) {
 	if err := r.Check(ctx); err != nil {
@@ -246,7 +246,7 @@ func (e *Lease) Deadline() time.Time {
 func (e *Lease) WithSnapshot(ctx context.Context, p string, inspect func(port.AccessSnapshot) error) error {
 	e.Accesses++
 	if e.Closed {
-		return &processdomain.Failure{Code: "PROCESS_ADMISSION_UNAVAILABLE"}
+		return &process.Failure{Code: "PROCESS_ADMISSION_UNAVAILABLE"}
 	}
 	return e.Execution.WithSnapshot(ctx, p, inspect)
 }
@@ -274,7 +274,7 @@ func (w *Workspace) ObserveWorkspace(context.Context) (*client.ObservedWorkspace
 	return &copy, nil
 }
 
-const WindowBytes = processdomain.WindowBytes
+const WindowBytes = process.WindowBytes
 
 type Owned struct {
 	S      capability.Process
@@ -306,11 +306,11 @@ func NewOwned(t *testing.T, stdout, stderr []byte, startChild bool) Owned {
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	e := &Execution{Bound: binding, Until: now.Add(15 * time.Second), P: participant, A: approval}
 	r := &Reservation{E: e, Status: repo.Reserved}
-	gate := &sync.Mutex{}
+	g := &sync.Mutex{}
 	child := &CompletionChild{TerminalChild: &TerminalChild{Stdout: stdout, Stderr: stderr},
-		Name: "owned-child", Gate: gate, CancelStatus: processdomain.CancelStatusRequested}
-	launch := &Launch{Sealed: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}, Child: child}
-	f := Owned{Child: child, Launch: launch, Lease: &Lease{Execution: e}, Clock: timing, R: r, Gate: gate}
+		Name: "owned-child", Gate: g, CancelStatus: process.CancelStatusRequested}
+	launch := &Launch{Sealed: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}, Child: child}
+	f := Owned{Child: child, Launch: launch, Lease: &Lease{Execution: e}, Clock: timing, R: r, Gate: g}
 	f.Open(t)
 	if startChild {
 		Start(t, f.S)
@@ -343,12 +343,12 @@ func Complete(t *testing.T, f Owned) {
 	}
 }
 
-func WorkspaceOf(seal processdomain.Seal, e *Execution) *Workspace {
+func WorkspaceOf(seal process.Seal, e *Execution) *Workspace {
 	return &Workspace{Value: &client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity}, E: e}
 }
 
-func Scope() processdomain.ConnectorScope {
-	return processdomain.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
+func Scope() process.ConnectorScope {
+	return process.ConnectorScope{ConnectionID: "configured", Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2},
 		OwnerID: "owner", ComputerID: "computer", CallID: "original-call", ComputerGeneration: 4, Generation: 7}
 }
 
@@ -367,7 +367,7 @@ func ReadAuthority(c *Clock, original *Execution) *Execution {
 
 func Unknown(t *testing.T, err error) {
 	t.Helper()
-	var failure *processdomain.Failure
+	var failure *process.Failure
 	if !errors.As(err, &failure) || !failure.Unknown {
 		t.Fatalf("not classified unknown: %v", err)
 	}
@@ -383,12 +383,12 @@ func FullGrant(e *Execution) {
 
 type Stored struct {
 	Journal
-	Result *processdomain.Completion
+	Result *process.Completion
 	Err    error
 	Loads  []mutation.Identity
 }
 
-func (s *Stored) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*processdomain.Completion, error) {
+func (s *Stored) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*process.Completion, error) {
 	s.Loads = append(s.Loads, id)
 	return s.Result, s.Err
 }
@@ -396,7 +396,7 @@ func (s *Stored) LoadProcessTerminal(_ context.Context, id mutation.Identity) (*
 // Measured stands for the adapter's codec where only an ordinary size matters.
 type Measured struct{}
 
-func (Measured) Size(details processdomain.AuditDetails) (int, error) {
+func (Measured) Size(details process.AuditDetails) (int, error) {
 	encoded, err := json.Marshal(details)
 	return len(encoded), err
 }
@@ -570,28 +570,28 @@ func (Timers) Ticker(time.Duration) (<-chan time.Time, func()) {
 // the reservation it was given, and publishes nothing.
 type Journal struct{ Reservation repo.ProcessReservation }
 
-func (j *Journal) ConnectorProcessReservation(processdomain.ConnectorScope) (repo.ProcessReservation, error) {
+func (j *Journal) ConnectorProcessReservation(process.ConnectorScope) (repo.ProcessReservation, error) {
 	if j.Reservation == nil {
 		return nil, errors.New("no reservation")
 	}
 	return j.Reservation, nil
 }
 
-func (j *Journal) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+func (j *Journal) PublishProcessTerminal(context.Context, process.Completion) (string, error) {
 	return "", errors.New("no publication")
 }
 
-func (j *Journal) LoadProcessTerminal(context.Context, mutation.Identity) (*processdomain.Completion, error) {
+func (j *Journal) LoadProcessTerminal(context.Context, mutation.Identity) (*process.Completion, error) {
 	return nil, nil
 }
 
-func (j *Journal) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+func (j *Journal) LoadProcessOutput(context.Context, mutation.Identity, string, []process.OutputChunk) ([][]byte, error) {
 	return nil, errors.New("no such output")
 }
 
-func FailureOf(t *testing.T, err error) *processdomain.Failure {
+func FailureOf(t *testing.T, err error) *process.Failure {
 	t.Helper()
-	var failure *processdomain.Failure
+	var failure *process.Failure
 	if !errors.As(err, &failure) {
 		t.Fatalf("not a process failure: %v", err)
 	}
@@ -607,7 +607,7 @@ type Publisher struct {
 	L         *atomic.Bool
 }
 
-func (p *Publisher) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+func (p *Publisher) PublishProcessTerminal(context.Context, process.Completion) (string, error) {
 	p.Publishes++
 	p.UnderGate = p.UnderGate || p.L.Load()
 	return p.Digest, p.Err

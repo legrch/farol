@@ -10,21 +10,21 @@ import (
 	"testing"
 	"time"
 
-	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // memory is the settings file in memory.
@@ -66,8 +66,8 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // the tunnel and the desktop, all answering at once unless a test says
 // otherwise; and the two real holds it is given.
 type outside struct {
-	reservation *reservationcap.Capability
-	slot        *slotcap.Capability
+	reservation *reservation.Capability
+	s           *slot.Capability
 
 	running, unresolved, stuck, pending, unsafe bool
 	binding                                     *wire.Binding
@@ -79,7 +79,7 @@ type outside struct {
 func (o *outside) hold(t *testing.T) {
 	t.Helper()
 	_, reserved := o.reservation.HoldStart(context.Background())
-	_, claimed := o.slot.Claim()
+	_, claimed := o.s.Claim()
 	if !reserved || !claimed {
 		t.Fatal("a hold was taken")
 	}
@@ -136,25 +136,25 @@ func (o *outside) Resources(context.Context) (client.TunnelResources, error) {
 	return client.TunnelResources{Executable: "/run", Directory: "/code"}, nil
 }
 
-type tunnel struct{ o *outside }
+type outsideTunnel struct{ o *outside }
 
-func (c tunnel) Probe(_ context.Context, selection tunneldomain.Selection) (*tunneldomain.Probed, error) {
-	return &tunneldomain.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
+func (c outsideTunnel) Probe(_ context.Context, selection tunnel.Selection) (*tunnel.Probed, error) {
+	return &tunnel.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
 }
-func (c tunnel) Verify(context.Context, tunneldomain.Executable) error {
+func (c outsideTunnel) Verify(context.Context, tunnel.Executable) error {
 	if c.o.unsafe {
 		return errors.New("TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
 	}
 	return nil
 }
-func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c outsideTunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	return errors.Join(configuration.Check(ctx), configuration.Confirm(ctx))
 }
-func (c tunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+func (c outsideTunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	return doctor.Check(ctx)
 }
-func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
-	if err := start.Confirm(ctx); err != nil {
+func (c outsideTunnel) Start(ctx context.Context, begin client.TunnelStart) (*client.TunnelStarted, error) {
+	if err := begin.Confirm(ctx); err != nil {
 		return nil, err
 	}
 	c.o.running = true
@@ -163,24 +163,24 @@ func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 	}
 	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 }
-func (c tunnel) Stop() error  { c.o.running = false; return nil }
-func (c tunnel) Closing(bool) {}
-func (c tunnel) State() tunneldomain.State {
-	return tunneldomain.State{Running: c.o.running, Unresolved: c.o.unresolved}
+func (c outsideTunnel) Stop() error  { c.o.running = false; return nil }
+func (c outsideTunnel) Closing(bool) {}
+func (c outsideTunnel) State() tunnel.State {
+	return tunnel.State{Running: c.o.running, Unresolved: c.o.unresolved}
 }
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (*startcap.Capability, *outside, *app.Capability) {
+func starts(t *testing.T) (*start.Capability, *outside, *settingscap.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
-	c, around := startsOver(records, reservationcap.New(reservationcap.Dependencies{}), slotcap.New(&sync.Mutex{}))
+	c, around := startsOver(records, reservation.New(reservation.Dependencies{}), slot.New(&sync.Mutex{}))
 	return c, around, records
 }
 
 // saved is the real settings owner over one of the desktop's rows, rewritten by
 // the test.
-func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
+func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capability {
 	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
@@ -200,20 +200,20 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
+	owner := settingscap.New(settingscap.Dependencies{Documents: file, History: file, NewID: func() string { return workspaceID }})
 	owner.Initialize(context.Background(), false)
 	return owner
 }
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records *app.Capability, holder *reservationcap.Capability, slot *slotcap.Capability) (*startcap.Capability, *outside) {
-	around := &outside{reservation: holder, slot: slot}
-	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
-		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
+func startsOver(records *settingscap.Capability, holder *reservation.Capability, s *slot.Capability) (*start.Capability, *outside) {
+	around := &outside{reservation: holder, s: s}
+	service := start.New(start.Dependencies{Records: records, Reservation: around.reservation, Slot: around.s,
+		Stops: around, Lifecycle: around, Session: around, Tunnel: outsideTunnel{around}, Samples: around,
 		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		NewID: func() string { return workspace },
+		NewID: func() string { return workspaceID },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
 	return service, around
 }
@@ -250,7 +250,7 @@ func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 
 func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	c, around, _ := starts(t)
-	if _, ok := around.slot.Claim(); !ok {
+	if _, ok := around.s.Claim(); !ok {
 		t.Fatal("the slot was taken")
 	}
 	answer := c.Start(context.Background(), capability.ConnectionStart{})

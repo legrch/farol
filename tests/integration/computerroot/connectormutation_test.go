@@ -11,10 +11,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -24,7 +24,7 @@ import (
 // The mutation family's former boot names, kept for these tests.
 type connectorMutationUnsettled = mutationsvc.Unsettled
 
-func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input state.Operation, out *state.ConnectorOutcome) (*wire.ComputerConnectorMutationResponse, error) {
+func connectorMutationWireResult(slot *connectorSlot, call, operation, workspace, path string, input mutation.Operation, out *mutation.ConnectorOutcome) (*wire.ComputerConnectorMutationResponse, error) {
 	result, err := mutationrpc.MutationResult(session.PortOf(slot, nil), call, operation, workspace, path, input, out)
 	if err != nil {
 		return nil, err
@@ -61,7 +61,7 @@ func unopenedConnectorMutationFixture(t *testing.T) (*computerConnector, *connec
 }
 
 func connectorWriteFixture() mutationsvc.ConnectorCommand {
-	return mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}
+	return mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}
 }
 
 // reconnectMutationFixture closes the endpoint's current slot and opens the
@@ -239,11 +239,11 @@ func TestConnectorMutationRootConcurrentDuplicateHasOneEffect(t *testing.T) {
 }
 
 type connectorColdLoadFixture struct {
-	computerrepo.MutationJournal
+	repo.MutationJournal
 	before func()
 }
 
-func (s *connectorColdLoadFixture) Load(ctx context.Context, id state.Identity) (*state.State, error) {
+func (s *connectorColdLoadFixture) Load(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 	if s.before != nil {
 		before := s.before
 		s.before = nil
@@ -376,7 +376,7 @@ func TestConnectorMutationLedgerCeilingIsUnknownBeforeClaim(t *testing.T) {
 
 // mutate and observeMutation drive one connector mutation through the
 // mutation service, as the desktop methods do.
-func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, command mutationsvc.ConnectorCommand) (*state.ConnectorOutcome, error) {
+func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, operation, call string, command mutationsvc.ConnectorCommand) (*mutation.ConnectorOutcome, error) {
 	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Mutate(ctx, mutationsvc.MutateCommand{OperationID: operation, CallID: call,
 		Request: command})
 	if err != nil {
@@ -385,7 +385,7 @@ func (s *computerConnector) mutate(ctx context.Context, slot *connectorSlot, ope
 	return out.Response, nil
 }
 
-func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*state.ConnectorOutcome, error) {
+func (s *computerConnector) observeMutation(ctx context.Context, slot *connectorSlot, operation string, request mutationsvc.ConnectorObservation) (*mutation.ConnectorOutcome, error) {
 	out, err := mutationsvc.For(s.Writes(), s.SlotPort(slot)).Observe(ctx, mutationsvc.ObserveQuery{OperationID: operation, Request: request})
 	if err != nil {
 		return nil, err

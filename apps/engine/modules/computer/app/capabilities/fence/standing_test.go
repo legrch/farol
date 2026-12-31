@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
 func (f *faults) Admission(ctx context.Context, exclusive bool) (repo.FenceLock, bool, error) {
@@ -42,7 +42,7 @@ func TestOnlyARecordStands(t *testing.T) {
 	if !standing() {
 		t.Fatal("a raised record")
 	}
-	if err := os.WriteFile(filepath.Join(root, domain.Directory, domain.Name("1")), []byte("torn"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, fence.Directory, fence.Name("1")), []byte("torn"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if !standing() {
@@ -54,16 +54,16 @@ func TestOnlyARecordStands(t *testing.T) {
 	if standing() {
 		t.Fatal("the lock the raise left")
 	}
-	if err := os.Remove(filepath.Join(root, domain.Directory, domain.Admission)); err != nil {
+	if err := os.Remove(filepath.Join(root, fence.Directory, fence.Admission)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(root, domain.Directory)); err != nil {
+	if err := os.Remove(filepath.Join(root, fence.Directory)); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(root, domain.Directory), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, fence.Directory), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Standing(ctx); !errors.Is(err, domain.ErrUnread) {
+	if _, err := s.Standing(ctx); !errors.Is(err, fence.ErrUnread) {
 		t.Fatal(err)
 	}
 }

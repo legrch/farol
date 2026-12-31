@@ -6,18 +6,18 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 type Confirmation struct {
-	Admission             intentdomain.Receipt
+	Admission             intent.Receipt
 	Observation           wire.BrowserAccountObservation
 	ConfirmedPrincipalKey string
 }
 
 type Selection struct {
-	Admission intentdomain.Receipt
+	Admission intent.Receipt
 	Policy    wire.ChatModelPolicy
 	Requested wire.ChatModelRequest
 	Profiles  []wire.ChatBrowserModelProfile
@@ -31,11 +31,11 @@ func Snapshot() bridge.AccountObservation {
 	return bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1, ExpiresAtMillis: 100}
 }
 
-func Account(a intentdomain.Receipt) Confirmation {
+func Account(a intent.Receipt) Confirmation {
 	return Confirmation{Admission: a, ConfirmedPrincipalKey: strings.Repeat("c", 64), Observation: wire.BrowserAccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: "1", ExpiresAtMillis: "100"}}
 }
 
-func Model(a intentdomain.Receipt) Selection {
+func Model(a intent.Receipt) Selection {
 	low, standard := "low", "standard"
 	return Selection{Admission: a,
 		Policy:    wire.ChatModelPolicy{DefaultHarness: "browser", Harnesses: []wire.ChatHarnessPolicy{{Name: "browser", DefaultModel: "chatgpt", Models: []wire.ChatConfiguredModel{{Alias: "chatgpt", Model: "controlled-model", DefaultEffort: &low}}}}},

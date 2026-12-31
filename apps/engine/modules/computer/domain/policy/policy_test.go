@@ -11,9 +11,9 @@ import (
 const saved = `{"revision":7,"computer":{"computerId":"computer","generation":3,"name":"Mac","commands":"none","workspaces":[]},"step":{"configured":false,"reachable":"unknown","verified":null,"needsAction":null,"unavailable":null,"outcomeUnknown":false},"connector":{"generation":1,"profile":"farol","tunnelId":null,"tunnelClient":null,"credential":"missing","runtime":null,"confirmed":null},"connect":{"visited":false,"skipped":false,"configured":false,"reachable":"unknown","needsAction":null,"unavailable":null,"outcomeUnknown":false}}`
 
 // ask runs one command over the facts of one revision, both as they are read.
-func ask(document, command string) (any, error) {
+func ask(documentText, command string) (any, error) {
 	var read facts
-	if err := strict([]byte(document), &read); err != nil {
+	if err := strict([]byte(documentText), &read); err != nil {
 		return nil, err
 	}
 	var asked change

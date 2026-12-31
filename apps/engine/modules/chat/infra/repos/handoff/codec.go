@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-func (s *owner) encode(r handoff.Record) ([]byte, error) {
+func (s *holder) encode(r handoff.Record) ([]byte, error) {
 	if r.Validate() != nil {
 		return nil, fail(Invalid, false)
 	}
@@ -24,7 +24,7 @@ func (s *owner) encode(r handoff.Record) ([]byte, error) {
 	}
 	return raw, nil
 }
-func (s *owner) decode(raw []byte) (handoff.Record, error) {
+func (s *holder) decode(raw []byte) (handoff.Record, error) {
 	if len(raw) == 0 || len(raw) > maxBytes || !utf8.Valid(raw) || !boundedDepth(raw) {
 		return handoff.Record{}, fail(Invalid, false)
 	}

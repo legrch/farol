@@ -8,7 +8,7 @@ import (
 	"context"
 	"errors"
 
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -17,8 +17,8 @@ import (
 // contract is Computer's published publication of one root. Its one value per
 // root is comparable and names that root.
 type contract interface {
-	Identity(context.Context) (publicationct.Identity, bool)
-	WithCurrent(context.Context, func(publicationct.Current) error) error
+	Identity(context.Context) (publication.Identity, bool)
+	WithCurrent(context.Context, func(publication.Current) error) error
 }
 
 // Publication is Task's view of one Computer publication. Every answer is read
@@ -54,7 +54,7 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 		return false
 	}
 	named := false
-	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
+	err := p.published.WithCurrent(ctx, func(held publication.Current) error {
 		current := Selected(held.Carried).Codex
 		if err := readable(held, current != nil); err != nil {
 			return err
@@ -67,7 +67,7 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 	return err == nil && named
 }
 
-func readable(held publicationct.Current, selected bool) error {
+func readable(held publication.Current, selected bool) error {
 	return task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
 		Selected: selected, Fence: held.Fence, Revision: held.Revision})
 }
@@ -83,7 +83,7 @@ func (p Publication) Current(ctx context.Context, hostID, scratch string) (codex
 	if p.published == nil || p.valid == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {
 		return none, task.ErrUnavailable
 	}
-	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
+	err := p.published.WithCurrent(ctx, func(held publication.Current) error {
 		carried := Selected(held.Carried)
 		selected := carried.Codex
 		if carried.Journal != nil && carried.Journal.State == codexclient.AuthorityJournal {
@@ -95,7 +95,7 @@ func (p Publication) Current(ctx context.Context, hostID, scratch string) (codex
 		snapshot = *selected
 		return nil
 	})
-	if errors.Is(err, publicationct.ErrUnavailable) {
+	if errors.Is(err, publication.ErrUnavailable) {
 		err = task.ErrUnavailable
 	}
 	if err != nil {

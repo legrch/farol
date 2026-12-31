@@ -7,23 +7,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-func (s *owner) bound(r handoff.Record) bool {
+func (s *holder) bound(r handoff.Record) bool {
 	b := r.Publication.Binding
 	return b.ProfileID == s.roots.ProfileID && b.ParentRoot == s.roots.Parent.Identity && b.ChatRoot == s.roots.Chat.Identity
 }
-func (s *owner) scan(ctx context.Context) (*handoff.Head, int, []handoff.Record, error) {
+func (s *holder) scan(ctx context.Context) (*handoff.Head, int, []handoff.Record, error) {
 	return s.scanEach(ctx, nil)
 }
 
 // scanEach shares the exact Load/Publish fences with read-only projections.
 // The visitor sees validated records, but its output cannot be exposed until
 // the complete chain, including the first missing step's inventory, is known.
-func (s *owner) scanEach(ctx context.Context, visit func(handoff.Record) error) (*handoff.Head, int, []handoff.Record, error) {
+func (s *holder) scanEach(ctx context.Context, visit func(handoff.Record) error) (*handoff.Head, int, []handoff.Record, error) {
 	return s.scanFrom(ctx, s.disk.read, visit)
 }
 
 // scanFrom is scanEach over the given step reader.
-func (s *owner) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(handoff.Record) error) (*handoff.Head, int, []handoff.Record, error) {
+func (s *holder) scanFrom(ctx context.Context, read func(context.Context, int) ([]byte, bool, error), visit func(handoff.Record) error) (*handoff.Head, int, []handoff.Record, error) {
 	head := &handoff.Head{}
 	history := []handoff.Record{}
 	for index := 1; index <= maxSteps+1; index++ {
@@ -101,6 +101,6 @@ func (r *Repository) Load(ctx context.Context) (*handoff.Head, error) {
 }
 
 // follows reports whether r may be the step after the validated prefix.
-func (s *owner) follows(head *handoff.Head, history []handoff.Record, r handoff.Record) bool {
+func (s *holder) follows(head *handoff.Head, history []handoff.Record, r handoff.Record) bool {
 	return s.bound(r) && r.ValidateTransition(head.Record, head.Digest) == nil && (head.EmptyRetirementChain || !crossesBuild(r)) && !reused(history, r)
 }

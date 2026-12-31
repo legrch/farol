@@ -18,13 +18,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	fence "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
-	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
 
 func (f *faults) Marker(name string) (bool, error) {
@@ -46,7 +46,7 @@ type noIdentity struct{ repo.Lifecycle }
 
 // faults is the real repo with failures and interruptions at chosen steps.
 type faults struct {
-	*markers.Repo
+	*lifecyclerepo.Repo
 	sync, unmark, release error
 	// Each runs once: before a mark, and before the lock is given up.
 	marking, releasing func(name string)
@@ -137,26 +137,26 @@ func fixture(t *testing.T) (*Capability, *faults, string) {
 // at is one more owner of a root.
 func at(t *testing.T, root string) (*Capability, *faults, string) {
 	t.Helper()
-	history, err := files.New(root)
+	history, err := fencerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, err := markers.New(root)
+	real, err := lifecyclerepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := &faults{Repo: real}
-	s, err := New(repo, fence.New(history, time.Now))
+	faulty := &faults{Repo: real}
+	s, err := New(faulty, fence.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, repo, root
+	return s, faulty, root
 }
 
 // current is the revision an asker that is up to date carries.
 func current(s *Capability) connector.StartRevision {
 	revision := connector.StartRevision{Lifetime: s.id}
-	s.with(func(state *domain.State) { revision.Stop = state.Stops() })
+	s.with(func(state *lifecycle.State) { revision.Stop = state.Stops() })
 	return revision
 }
 
@@ -230,15 +230,15 @@ func TestMain(m *testing.M) {
 
 // serve joins, and may fail to leave. It returns nothing that holds the member.
 func serve(root string, leave bool) int {
-	history, err := files.New(root)
+	history, err := fencerepo.New(root)
 	if err != nil {
 		return 2
 	}
-	repo, err := markers.New(root)
+	markerRepo, err := lifecyclerepo.New(root)
 	if err != nil {
 		return 2
 	}
-	faulty := &faults{Repo: repo}
+	faulty := &faults{Repo: markerRepo}
 	s, err := New(faulty, fence.New(history, time.Now))
 	if err != nil {
 		return 3

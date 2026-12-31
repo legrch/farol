@@ -1,6 +1,6 @@
 package policy
 
-import connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 type record func(connector.Settings, change) (connector.Delta, error)
 

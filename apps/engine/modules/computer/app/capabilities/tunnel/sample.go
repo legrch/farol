@@ -3,7 +3,7 @@ package tunnel
 import (
 	"context"
 
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Sample probes the running transport once and judges it as Check does. No sample

@@ -8,9 +8,9 @@ import (
 
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -24,12 +24,12 @@ func stopOwnerFixture(t *testing.T) (*computerConnector, *connectorJournalFixtur
 	owner := connectorSlotHandle(t, s).Attachment().Owner
 	reason := "owner_stop"
 	binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
-	closed, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorinfra.BindingToWire(binding), Reason: &reason})
+	closed, err := s.Close(context.Background(), "owner-stop", wire.ComputerConnectorClose{Binding: connectorclient.BindingToWire(binding), Reason: &reason})
 	if err != nil || closed == nil || closed.Recovery == nil || *closed.Recovery != "settled" {
 		t.Fatal("fixture did not close original", closed, err)
 	}
 	connectorEndpointOf(t, s).live = false
-	return s, j, in, wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, owner
+	return s, j, in, wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, owner
 }
 
 func TestOwnerStoppedHealthUsesOriginalRetiredOwnerWithoutEffects(t *testing.T) {
@@ -80,7 +80,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "pending-operation":
 				pendEdit(s.mutations(), "pending")
 			case "unknown-operation":
-				endEdit(s.mutations(), "unknown", ledgerdomain.Outcome{})
+				endEdit(s.mutations(), "unknown", ledger.Outcome{})
 			case "missing-ledger":
 				s.root.mutations = nil
 			case "cancelled":
@@ -109,7 +109,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 	s, _, _, _, _ := connectorMutationFixture(t)
 	binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 	var disposition string
-	if _, err := s.Service.Close(context.Background(), connectordomain.CloseCommand{OperationID: "foreign-stop", Binding: binding,
+	if _, err := s.Service.Close(context.Background(), connector.CloseCommand{OperationID: "foreign-stop", Binding: binding,
 		Ordinary: false, OwnerStop: true, OwnerID: "foreign", ComputerID: s.root.computerID}, func(recovery string) (string, error) {
 		disposition = recovery
 		return "digest", nil
@@ -119,7 +119,7 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 	if disposition == "settled" {
 		t.Fatal("an origin of another owner was settled")
 	}
-	out, err := healthCall(t, s, context.Background(), wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, "")
+	out, err := healthCall(t, s, context.Background(), wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, "")
 	healthRefused(t, out, err)
 }
 
@@ -129,7 +129,7 @@ func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {
 			s, _, _, _, _ := connectorMutationFixture(t)
 			binding := connectorEndpointOf(t, s).opened(t).Endpoint.Binding
 			reason := "owner_stop"
-			request := wire.ComputerConnectorClose{Binding: connectorinfra.BindingToWire(binding), Reason: &reason}
+			request := wire.ComputerConnectorClose{Binding: connectorclient.BindingToWire(binding), Reason: &reason}
 			switch mode {
 			case "generic":
 				request.Reason = nil
@@ -137,13 +137,13 @@ func TestGenericOrFailedCloseCannotProduceOwnerStoppedHealth(t *testing.T) {
 				connectorEndpointOf(t, s).fail = true
 			case "startup-unknown":
 				binding = mapping.BindingFromWire(connectorUncertain(t, s).Endpoint.Binding)
-				request.Binding = connectorinfra.BindingToWire(binding)
+				request.Binding = connectorclient.BindingToWire(binding)
 			}
 			_, err := s.Close(context.Background(), "close", request)
 			if (err != nil) != (mode != "generic") {
 				t.Fatal("unexpected Close result", err)
 			}
-			out, readErr := healthCall(t, s, context.Background(), wire.ComputerConnectorHealthRequest{Binding: connectorinfra.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, "")
+			out, readErr := healthCall(t, s, context.Background(), wire.ComputerConnectorHealthRequest{Binding: connectorclient.BindingToWire(binding), ExpectedInstanceId: binding.RuntimeID}, "")
 			healthRefused(t, out, readErr)
 		})
 	}

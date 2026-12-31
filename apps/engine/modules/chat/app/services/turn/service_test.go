@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -48,9 +48,9 @@ func (o *owner) Observe(_ context.Context, handle string, deadline uint64) error
 	return o.err
 }
 
-func (o *owner) Read(_ context.Context, handle string) (turn.TurnBinding, domainconversation.Result, error) {
+func (o *owner) Read(_ context.Context, handle string) (turn.TurnBinding, conversation.Result, error) {
 	o.ask("read", handle)
-	return binding, domainconversation.Result{ResultID: "result"}, o.err
+	return binding, conversation.Result{ResultID: "result"}, o.err
 }
 
 func (o *owner) ReadEvents(_ context.Context, handle string, after uint64) ([]stream.Frame, error) {
@@ -58,9 +58,9 @@ func (o *owner) ReadEvents(_ context.Context, handle string, after uint64) ([]st
 	return []stream.Frame{{Sequence: 8}}, o.err
 }
 
-func (o *owner) State(_ context.Context, handle string) (turn.TurnBinding, domainconversation.State, error) {
+func (o *owner) State(_ context.Context, handle string) (turn.TurnBinding, conversation.State, error) {
 	o.ask("state", handle)
-	return binding, domainconversation.State{Phase: "queued"}, o.err
+	return binding, conversation.State{Phase: "queued"}, o.err
 }
 
 func (o *owner) Acknowledge(_ context.Context, handle, result string) error {

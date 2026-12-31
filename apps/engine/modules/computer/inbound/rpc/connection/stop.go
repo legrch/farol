@@ -6,7 +6,7 @@ import (
 	"time"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -19,15 +19,15 @@ var stopping = invocation.Call[wire.ComputerConnectorStop, *computerv1.Connector
 // Stop stops the connector. An owner's Stop of the folder flow stops it as a
 // change.
 func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*computerv1.ConnectorStopped, error) {
-	by := connectiondomain.Stopper(in.GetKind())
-	if by != connectiondomain.Owner && by != connectiondomain.Quit && by != "renewed" {
+	by := connection.Stopper(in.GetKind())
+	if by != connection.Owner && by != connection.Quit && by != "renewed" {
 		return nil, invocation.ErrRequest
 	}
 	if in.GetResume() {
-		if by != connectiondomain.Owner {
+		if by != connection.Owner {
 			return nil, invocation.ErrRequest
 		}
-		by = connectiondomain.Change
+		by = connection.Change
 	}
 	bounded := ctx
 	if in.DeadlineMillis != nil {

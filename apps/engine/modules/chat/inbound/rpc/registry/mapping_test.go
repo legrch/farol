@@ -5,13 +5,13 @@ import (
 	"strings"
 	"testing"
 
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
 func TestAHalfSurrogateLeavesAsAReplacementAndNothingAbsentIsSent(t *testing.T) {
-	message := state(owner.State{Revision: 1, Tasks: []owner.Task{{Live: conversation.Live{
+	message := state(registry.State{Revision: 1, Tasks: []registry.Task{{Live: conversation.Live{
 		ID: "t", SessionID: "t", TurnID: "u", Label: "cut \xed\xa0\xbd", Lifecycle: conversation.Idle,
 		Agent:   conversation.AgentSummary{Presence: conversation.Cleared},
 		Context: conversation.ContextSummary{Presence: conversation.Cleared},

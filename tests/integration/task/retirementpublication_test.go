@@ -22,7 +22,7 @@ func TestRetirementPublicationCannotReopenThroughFreshWithdrawal(t *testing.T) {
 	if err != nil {
 		t.Fatal("negative pump withdrawal refused", err)
 	}
-	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.approval, Facts: p.sourceFacts(t, &p.metadata)})
+	result, err := p.ingress.Publish(context.Background(), "late-settings-publication", publishing{withdrawn: *d, SettingsRevision: "2", Approval: p.grant, Facts: p.sourceFacts(t, &p.metadata)})
 	if result != nil || err == nil || p.store.updates != before || p.store.revision != revision || p.ingress.rootState().Active() {
 		t.Fatal("retired owner accepted publication or changed persisted approval", result, err)
 	}
@@ -53,7 +53,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 	p.ingress.store = store
 	published := make(chan error, 1)
 	go func() {
-		_, err := p.ingress.Publish(context.Background(), "original-publication", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.approval})
+		_, err := p.ingress.Publish(context.Background(), "original-publication", publishing{withdrawn: *d, SettingsRevision: "1", Approval: p.grant})
 		published <- err
 	}()
 	<-store.entered
@@ -80,7 +80,7 @@ func TestRetirementPublicationJoinsOriginalInflightBeforeFreezing(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := p.ingress.Publish(context.Background(), "late-publication", publishing{withdrawn: *latest, SettingsRevision: "2", Approval: p.approval}); err == nil || p.store.updates != 1 {
+	if _, err := p.ingress.Publish(context.Background(), "late-publication", publishing{withdrawn: *latest, SettingsRevision: "2", Approval: p.grant}); err == nil || p.store.updates != 1 {
 		t.Fatal("publication reopened after drain", err)
 	}
 }
@@ -123,7 +123,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 		t.Fatal("negative withdrawal after retirement", err)
 	}
 	claims, updates, admits := operationClaims(p.ingress), p.store.updates, p.store.admits
-	if _, err := p.ingress.Publish(ctx, "publish-retired", publishing{withdrawn: *d, SettingsRevision: "9", Approval: p.approval}); err == nil {
+	if _, err := p.ingress.Publish(ctx, "publish-retired", publishing{withdrawn: *d, SettingsRevision: "9", Approval: p.grant}); err == nil {
 		t.Fatal("retired Publish")
 	}
 	if _, err := p.ingress.Admit(ctx, "admit-retired", readIntentAdmission{Publication: *receipt, SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}); err == nil {

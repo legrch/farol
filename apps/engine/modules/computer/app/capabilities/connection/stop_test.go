@@ -6,62 +6,61 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func TestEachStopRecordsWhatItsAskerOwes(t *testing.T) {
 	done := capability.ConnectionAnswer{Status: Done}
 	for name, row := range map[string]struct {
-		by     connectiondomain.Stopper
+		by     connection.Stopper
 		world  *world
 		status Status
 		code   string
 		calls  []string
 	}{
-		"owner": {connectiondomain.Owner, &world{stop: done, stopped: Done}, Done, "",
+		"owner": {connection.Owner, &world{stop: done, stopped: Done}, Done, "",
 			[]string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
-		"quit": {connectiondomain.Quit, &world{stop: done}, Done, "", []string{"resume close", "closed", "stop"}},
-		"unconfirmed": {connectiondomain.Owner, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}}, Unknown, "U",
+		"quit": {connection.Quit, &world{stop: done}, Done, "", []string{"resume close", "closed", "stop"}},
+		"unconfirmed": {connection.Owner, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}}, Unknown, "U",
 			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
-		"unconfirmed for a client that was left": {connectiondomain.Owner,
+		"unconfirmed for a client that was left": {connection.Owner,
 			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, left: true, stopped: Done}, Unknown, "U",
 			[]string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
-		"renewed": {connectiondomain.Renewed, &world{stop: done, stopped: Done}, Done, "",
+		"renewed": {connection.Renewed, &world{stop: done, stopped: Done}, Done, "",
 			[]string{"resume stop", "stopping", "stop renewed", "record stop", "resume stopped"}},
-		"renewed for a client that was left": {connectiondomain.Renewed,
+		"renewed for a client that was left": {connection.Renewed,
 			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, left: true, stopped: Done}, Unknown, "U",
 			[]string{"resume stop", "stopping", "stop renewed", "record stop", "resume stopped"}},
-		"the folder flow's, over a connector that ran": {connectiondomain.Change,
+		"the folder flow's, over a connector that ran": {connection.Change,
 			&world{stop: done, stopped: Done, state: connector.Process{Running: true}}, Done, "",
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "resume stopped"}},
-		"the folder flow's, over a client that died": {connectiondomain.Change,
+		"the folder flow's, over a client that died": {connection.Change,
 			&world{stop: done, stopped: Done, state: connector.Process{Session: connector.Session{Open: true}}}, Done, "",
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "resume stopped"}},
-		"the folder flow's, over a recovery": {connectiondomain.Change,
+		"the folder flow's, over a recovery": {connection.Change,
 			&world{stop: done, stopped: Done, state: connector.Process{Starting: true, Recovering: true}}, Done, "",
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "resume stopped"}},
-		"the folder flow's, over a resume": {connectiondomain.Change, &world{stop: done, stopped: Done, restoring: true}, Done, "",
+		"the folder flow's, over a resume": {connection.Change, &world{stop: done, stopped: Done, restoring: true}, Done, "",
 			[]string{"resume stop", "stopping", "stop change", "ended", "record stop", "resume stopped"}},
-		"the folder flow's, over none": {connectiondomain.Change, &world{stop: done, stopped: Done}, Done, "",
+		"the folder flow's, over none": {connection.Change, &world{stop: done, stopped: Done}, Done, "",
 			[]string{"resume stop", "stopping", "stop change", "record stop", "resume stopped"}},
-		"the folder flow's, unconfirmed": {connectiondomain.Change, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"},
+		"the folder flow's, unconfirmed": {connection.Change, &world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"},
 			state: connector.Process{Running: true}}, Unknown, "U",
 			[]string{"resume stop", "stopping", "stop change", "resume stopped"}},
-		"owner stop not recorded": {connectiondomain.Owner, &world{stop: done, stopped: Refused}, Unknown, "CONNECTOR_STOP_UNCONFIRMED",
+		"owner stop not recorded": {connection.Owner, &world{stop: done, stopped: Refused}, Unknown, "CONNECTOR_STOP_UNCONFIRMED",
 			[]string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
-		"over a runtime of unknown outcome, ended": {connectiondomain.Owner, &world{stop: done, stopped: Done, document: unknownRuntime()}, Done, "",
+		"over a runtime of unknown outcome, ended": {connection.Owner, &world{stop: done, stopped: Done, document: unknownRuntime()}, Done, "",
 			[]string{"resume stop", "stopping", "stop owner", "settle", "resume stopped"}},
-		"over a runtime of unknown outcome, not settled": {connectiondomain.Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()},
+		"over a runtime of unknown outcome, not settled": {connection.Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()},
 			Unknown, "CONNECTOR_STOP_UNCONFIRMED", []string{"resume stop", "stopping", "stop owner", "settle", "resume stopped"}},
-		"over an unconfirmed stop of a runtime of unknown outcome": {connectiondomain.Owner,
+		"over an unconfirmed stop of a runtime of unknown outcome": {connection.Owner,
 			&world{stop: capability.ConnectionAnswer{Status: Unknown, Code: "U"}, document: unknownRuntime()}, Unknown, "U",
 			[]string{"resume stop", "stopping", "stop owner", "resume stopped"}},
-		"over an effect without a known end": {connectiondomain.Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
+		"over an effect without a known end": {connection.Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
 			document: unknownRuntime(), state: connector.Process{Unresolved: true}},
 			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
-		"over an unknown outcome that no end settles": {connectiondomain.Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
+		"over an unknown outcome that no end settles": {connection.Owner, &world{stop: done, stopped: Refused, unsaved: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
 			Unknown, "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", []string{"resume stop", "stopping", "stop owner", "record stop", "resume stopped"}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -87,21 +86,21 @@ func unknownRuntime() *document.Object {
 func TestTheResumeIsToldWhatTheSettingsTookOfTheOwnersStop(t *testing.T) {
 	done, unknown := capability.ConnectionAnswer{Status: Done}, capability.ConnectionAnswer{Status: Unknown, Code: "U"}
 	for name, row := range map[string]struct {
-		by    connectiondomain.Stopper
+		by    connection.Stopper
 		world *world
 		want  connector.StopRecord
 	}{
-		"saved":                                  {connectiondomain.Owner, &world{stop: done, stopped: Done}, connector.StopSaved},
-		"not saved":                              {connectiondomain.Owner, &world{stop: done, stopped: Refused}, connector.StopUnsaved},
-		"perhaps saved":                          {connectiondomain.Owner, &world{stop: done, stopped: Unknown}, connector.StopUnsaved},
-		"renewed, not saved":                     {connectiondomain.Renewed, &world{stop: done, stopped: Refused}, connector.StopUnsaved},
-		"not settled":                            {connectiondomain.Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()}, connector.StopUnsaved},
-		"unconfirmed":                            {connectiondomain.Owner, &world{stop: unknown, stopped: Done}, connector.StopUnsaved},
-		"over a client that was left":            {connectiondomain.Owner, &world{stop: unknown, left: true, stopped: Done}, connector.StopSaved},
-		"over a client that was left, not saved": {connectiondomain.Owner, &world{stop: unknown, left: true, stopped: Refused}, connector.StopUnsaved},
-		"refused":                                {connectiondomain.Owner, &world{stop: capability.ConnectionAnswer{Status: Refused, Code: "R"}}, connector.StopRefused},
-		"the folder flow's":                      {connectiondomain.Change, &world{stop: done, stopped: Done}, 0},
-		"the folder flow's, unsaved":             {connectiondomain.Change, &world{stop: done, stopped: Refused}, 0},
+		"saved":                                  {connection.Owner, &world{stop: done, stopped: Done}, connector.StopSaved},
+		"not saved":                              {connection.Owner, &world{stop: done, stopped: Refused}, connector.StopUnsaved},
+		"perhaps saved":                          {connection.Owner, &world{stop: done, stopped: Unknown}, connector.StopUnsaved},
+		"renewed, not saved":                     {connection.Renewed, &world{stop: done, stopped: Refused}, connector.StopUnsaved},
+		"not settled":                            {connection.Owner, &world{stop: done, stopped: Refused, document: unknownRuntime()}, connector.StopUnsaved},
+		"unconfirmed":                            {connection.Owner, &world{stop: unknown, stopped: Done}, connector.StopUnsaved},
+		"over a client that was left":            {connection.Owner, &world{stop: unknown, left: true, stopped: Done}, connector.StopSaved},
+		"over a client that was left, not saved": {connection.Owner, &world{stop: unknown, left: true, stopped: Refused}, connector.StopUnsaved},
+		"refused":                                {connection.Owner, &world{stop: capability.ConnectionAnswer{Status: Refused, Code: "R"}}, connector.StopRefused},
+		"the folder flow's":                      {connection.Change, &world{stop: done, stopped: Done}, 0},
+		"the folder flow's, unsaved":             {connection.Change, &world{stop: done, stopped: Refused}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s := serve(t, row.world)
@@ -151,7 +150,7 @@ func checkVerdict(t *testing.T, code string, status Status, gone bool, order str
 	}
 	s := serve(t, w)
 	stop := func() {
-		got := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner})
+		got := s.Stop(t.Context(), StopCommand{By: connection.Owner})
 		if (got.Status == Done) != (order != "unconfirmed") {
 			t.Fatal(order, got)
 		}
@@ -159,7 +158,7 @@ func checkVerdict(t *testing.T, code string, status Status, gone bool, order str
 	if order == "earlier" {
 		stop()
 	}
-	ended := make(chan connectiondomain.Outcome, 1)
+	ended := make(chan connection.Outcome, 1)
 	go func() { got := s.Start(t.Context(), StartCommand{}); ended <- got }()
 	if overlap {
 		<-w.starting
@@ -191,13 +190,13 @@ func TestNewestRegisteredStopDecides(t *testing.T) {
 			late: &capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"},
 			stop: capability.ConnectionAnswer{Status: newest}, stopped: Done}
 		s := serve(t, w)
-		ended := make(chan connectiondomain.Outcome, 1)
+		ended := make(chan connection.Outcome, 1)
 		go func() { got := s.Start(t.Context(), StartCommand{}); ended <- got }()
 		<-w.starting
 		first := make(chan *StopResult, 1)
-		go func() { got := s.Stop(t.Context(), StopCommand{By: connectiondomain.Change}); first <- got }()
+		go func() { got := s.Stop(t.Context(), StopCommand{By: connection.Change}); first <- got }()
 		<-w.halting
-		second := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner})
+		second := s.Stop(t.Context(), StopCommand{By: connection.Owner})
 		if second.Status != newest {
 			t.Fatal(second)
 		}
@@ -222,13 +221,13 @@ func TestStopDeadlineReleasesStartWithoutConfirmingHalt(t *testing.T) {
 		late: &capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_START_FAILED"},
 		stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
 	s := serve(t, w)
-	ended := make(chan connectiondomain.Outcome, 1)
+	ended := make(chan connection.Outcome, 1)
 	go func() { got := s.Start(t.Context(), StartCommand{Repair: true}); ended <- got }()
 	<-w.starting
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stopped := make(chan *StopResult, 1)
-	go func() { got := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); stopped <- got }()
+	go func() { got := s.Stop(ctx, StopCommand{By: connection.Owner}); stopped <- got }()
 	<-w.halting
 	cancel()
 	got := <-ended
@@ -246,10 +245,10 @@ func TestUnpublishedRuntimeSurvivesRecordedStop(t *testing.T) {
 		late: &capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN", Attempt: attempt},
 		stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
 	s := serve(t, w)
-	ended := make(chan connectiondomain.Outcome, 1)
+	ended := make(chan connection.Outcome, 1)
 	go func() { got := s.Start(t.Context(), StartCommand{}); ended <- got }()
 	<-w.starting
-	stop := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner})
+	stop := s.Stop(t.Context(), StopCommand{By: connection.Owner})
 	if stop.Status != Done {
 		t.Fatal(stop)
 	}

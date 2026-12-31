@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -23,7 +23,7 @@ func TestTheHandoffsSlotWritesOnlyWithAWriterAndReadsOnlyWhileApproved(t *testin
 	in.store.PutApproval(approval)
 	in.publish = in.held.approve(approval)
 	var slot capability.HandoffSlot
-	in.handoff = func(lent capability.HandoffSlot) *handoffsvc.Service {
+	in.handoff = func(lent capability.HandoffSlot) *handoff.Service {
 		slot = lent
 		return nil
 	}

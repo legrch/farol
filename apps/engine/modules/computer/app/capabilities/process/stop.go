@@ -3,12 +3,12 @@ package process
 import (
 	"context"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Stop controls only the retained selected child. It does not renew expired
 // admission, expose output, infer completion, or select a PID after reconnect.
-func (s *live) Stop(ctx context.Context, requested string) (processdomain.CancelStatus, error) {
+func (s *live) Stop(ctx context.Context, requested string) (process.CancelStatus, error) {
 	if ctx == nil {
 		return "", fail("PROCESS_INPUT_INVALID", false)
 	}
@@ -42,7 +42,7 @@ func (s *live) Stop(ctx context.Context, requested string) (processdomain.Cancel
 	s.gate.Unlock()
 	receipt, err := child.Cancel(ctx)
 	if err != nil || receipt == nil || receipt.Handle != handle ||
-		!(receipt.Status == processdomain.CancelStatusRequested || receipt.Status == processdomain.CancelStatusAlreadyTerminal || receipt.Status == processdomain.CancelStatusUnknown) {
+		!(receipt.Status == process.CancelStatusRequested || receipt.Status == process.CancelStatusAlreadyTerminal || receipt.Status == process.CancelStatusUnknown) {
 		s.gate.Lock()
 		s.uncertain = true
 		s.cancelFailure = fail("PROCESS_CANCEL_UNKNOWN", true)
@@ -55,7 +55,7 @@ func (s *live) Stop(ctx context.Context, requested string) (processdomain.Cancel
 	// and group/cohort observation. Stop itself never publishes terminal state.
 	s.gate.Lock()
 	s.cancellation = &saved
-	if saved.Status == processdomain.CancelStatusUnknown {
+	if saved.Status == process.CancelStatusUnknown {
 		s.uncertain = true
 	}
 	s.gate.Unlock()

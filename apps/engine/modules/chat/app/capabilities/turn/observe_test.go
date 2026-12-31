@@ -8,8 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
 func TestAnObservationThatReadNothingIsNoFailure(t *testing.T) {
@@ -49,7 +49,7 @@ func TestTheSendersStepsReadWhereTheTurnStands(t *testing.T) {
 	ask := func() error {
 		return r.Observe(ctx, handle, 10)
 	}
-	for _, at := range []domainconversation.State{
+	for _, at := range []conversation.State{
 		{Phase: "cancelled", HasResult: true, Unsent: true},
 		{Phase: "delivered", HasResult: true, Released: true},
 		{Phase: "unknown", HasResult: true},
@@ -355,7 +355,7 @@ func TestNoStepHoldsTheGate(t *testing.T) {
 	turns := &page{next: "turn"}
 	service := sender(t, turns)
 	free := func() {
-		for _, gate := range []domainowner.Gate{service.parts.Pages, service.parts.Gate} {
+		for _, gate := range []owner.Gate{service.parts.Pages, service.parts.Gate} {
 			gate.Lock()
 			gate.Unlock() //nolint:staticcheck // it only has to be free
 		}

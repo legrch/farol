@@ -7,8 +7,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	workspaceapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -46,7 +46,7 @@ func RouteFailure(err error) error {
 	if !errors.As(err, &failure) || failure == nil {
 		return err
 	}
-	return &workspacedomain.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
+	return &workspace.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
 }
 
 // RouteOf serves the workspace over route.
@@ -78,8 +78,8 @@ func RouteOf(route *execution.Capability) Route {
 
 // ReadOver reads one file over the selected route, for a caller in this process.
 // It passes the same admission as the read method.
-func ReadOver(selected func() (*execution.Capability, error)) func(context.Context, workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
-	return func(ctx context.Context, in workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
+func ReadOver(selected func() (*execution.Capability, error)) func(context.Context, workspaceapi.ReadRequest) (*workspaceapi.ReadResponse, error) {
+	return func(ctx context.Context, in workspaceapi.ReadRequest) (*workspaceapi.ReadResponse, error) {
 		route, err := selected()
 		if err != nil {
 			return nil, published(RouteFailure(err))
@@ -89,7 +89,7 @@ func ReadOver(selected func() (*execution.Capability, error)) func(context.Conte
 		if err != nil {
 			return nil, published(err)
 		}
-		out, err := workspacect.New(service).Read(ctx, in)
+		out, err := workspaceapi.New(service).Read(ctx, in)
 		if err != nil {
 			return nil, published(err)
 		}
@@ -100,11 +100,11 @@ func ReadOver(selected func() (*execution.Capability, error)) func(context.Conte
 // published is a refusal as the module publishes it to a neighbor. Any other
 // error stays itself.
 func published(err error) error {
-	var decided *workspacedomain.Failure
+	var decided *workspace.Failure
 	if !errors.As(err, &decided) || decided == nil {
 		return err
 	}
-	return &workspacect.Failure{Code: decided.Code, Source: decided.Source, Retry: decided.Retry, Excluded: decided.Excluded}
+	return &workspaceapi.Failure{Code: decided.Code, Source: decided.Source, Retry: decided.Retry, Excluded: decided.Excluded}
 }
 
 // identified is what every request of a method names about its caller.
@@ -180,7 +180,7 @@ func Selected(peer wire.Context, typed Typed, selected func() (*execution.Capabi
 			route, err := selected()
 			if err != nil {
 				err = RouteFailure(err)
-				var failure *workspacedomain.Failure
+				var failure *workspace.Failure
 				if errors.As(err, &failure) {
 					return &envelope.Outcome{Status: "unavailable", Code: failure.Code}, nil
 				}

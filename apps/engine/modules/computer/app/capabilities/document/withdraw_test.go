@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -141,7 +141,7 @@ func TestDocumentsRefuseAPublication(t *testing.T) {
 			t.Fatal(name, done, err, len(d.facts), d.claimed)
 		}
 	}
-	if rules.Unknown().Error() != "COMPUTER_PUBLICATION_UNKNOWN" {
-		t.Fatal(rules.Unknown())
+	if publication.Unknown().Error() != "COMPUTER_PUBLICATION_UNKNOWN" {
+		t.Fatal(publication.Unknown())
 	}
 }

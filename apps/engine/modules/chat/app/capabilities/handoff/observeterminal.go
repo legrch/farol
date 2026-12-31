@@ -5,13 +5,13 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
 // ObserveTerminal is the trusted host's observation of its exact child. It
 // keeps the attempt open while the host confirms the reply. The host may need
 // the capability's guard, so only store operations run under it.
-func (s *Capability) ObserveTerminal(ctx context.Context, terminal domainhandoff.Terminal, confirm func(context.Context) error) (err error) {
+func (s *Capability) ObserveTerminal(ctx context.Context, terminal handoff.Terminal, confirm func(context.Context) error) (err error) {
 	p, err := s.prepare(ctx, terminal)
 	if err != nil {
 		return err
@@ -20,11 +20,11 @@ func (s *Capability) ObserveTerminal(ctx context.Context, terminal domainhandoff
 	cleanup := context.WithoutCancel(ctx)
 	defer func() {
 		if p.step != nil {
-			err = errors.Join(domainhandoff.Unknown, err, p.abandon(cleanup))
+			err = errors.Join(handoff.Unknown, err, p.abandon(cleanup))
 		}
 	}()
 	if confirm == nil {
-		return domainhandoff.Invalid
+		return handoff.Invalid
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -38,9 +38,9 @@ func (s *Capability) ObserveTerminal(ctx context.Context, terminal domainhandoff
 	return err
 }
 
-func (s *Capability) prepare(ctx context.Context, t domainhandoff.Terminal) (*preparation, error) {
+func (s *Capability) prepare(ctx context.Context, t handoff.Terminal) (*preparation, error) {
 	if s == nil || s.guard == nil {
-		return nil, domainhandoff.Invalid
+		return nil, handoff.Invalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -59,13 +59,13 @@ func (s *Capability) prepare(ctx context.Context, t domainhandoff.Terminal) (*pr
 	if err != nil {
 		return nil, err
 	}
-	step, err := s.store.Prepare(ctx, h.Digest, domainhandoff.CopyRecord(r))
+	step, err := s.store.Prepare(ctx, h.Digest, handoff.CopyRecord(r))
 	if err != nil || ctx.Err() != nil || step == nil {
 		s.markUnknown(ctx)
 		if step != nil {
 			_ = step.Abandon(context.WithoutCancel(ctx))
 		}
-		return nil, domainhandoff.Unknown
+		return nil, handoff.Unknown
 	}
 	return &preparation{service: s, step: step, head: h, record: r, want: want}, nil
 }
@@ -75,19 +75,19 @@ func (s *Capability) prepare(ctx context.Context, t domainhandoff.Terminal) (*pr
 type preparation struct {
 	service *Capability
 	step    repo.HandoffPreparation
-	head    *domainhandoff.Head
-	record  domainhandoff.Record
+	head    *handoff.Head
+	record  handoff.Record
 	want    [32]byte
 }
 
-func (p *preparation) finalize(ctx context.Context) (*domainhandoff.Head, error) {
+func (p *preparation) finalize(ctx context.Context) (*handoff.Head, error) {
 	s := p.service
 	s.guard.Lock()
 	defer s.guard.Unlock()
 	// A cancelled completion is not refused: the store and confirm judge it,
 	// so it is unknown and fenced like any other failed reply.
 	if s.uncertain {
-		return nil, domainhandoff.Unknown
+		return nil, handoff.Unknown
 	}
 	// A failed completion already fences the store. Never settle it twice.
 	step := p.step

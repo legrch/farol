@@ -7,10 +7,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
@@ -37,16 +37,16 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 		t.Fatal("empty parts")
 	}
 	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
-		f.writer = writecap.Writer{Joined: tc.joined}
+		f.writer = write.Writer{Joined: tc.joined}
 		if tc.records {
-			f.writer.Records = &struct{ writecap.Records }{}
+			f.writer.Records = &struct{ write.Records }{}
 		}
 		if home.Writes() != (tc.records && tc.joined) {
 			t.Fatal("writes", tc)
 		}
 	}
-	foreign, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, connectorwire.Publication{}, 1)
-	own, _ := c.Guard(connector.Host{}, connectorwire.Publication{}, 1)
+	foreign, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, wire.Publication{}, 1)
+	own, _ := c.Guard(connector.Host{}, wire.Publication{}, 1)
 	parts.Guard = foreign.Guard
 	if !home.Guarded(parts) || home.Joins(parts) {
 		t.Fatal("guard of another root")

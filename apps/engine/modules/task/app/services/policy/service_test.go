@@ -7,13 +7,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
+	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 )
 
-func modelPolicy() *modelapp.Service {
-	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+func modelPolicy() *policy.Service {
+	return policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
 }
 
 // lateCancel is live for the first observation only.
@@ -31,10 +31,10 @@ func (c *lateCancel) Err() error {
 }
 
 func TestModelsMapsTheCodexSelection(t *testing.T) {
-	policy := modelPolicy()
-	resolver := modelapp.Models{Policy: policy}
+	rules := modelPolicy()
+	resolver := policy.Models{Policy: rules}
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
-	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
+	identity, err := rules.Identity(context.Background(), policy.IdentityQuery{Config: config})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,14 +51,14 @@ func TestModelsMapsTheCodexSelection(t *testing.T) {
 }
 
 func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
-	resolver := modelapp.Models{Policy: modelPolicy()}
+	resolver := policy.Models{Policy: modelPolicy()}
 	for name, call := range map[string]func() (capability.TaskSourceModelResolution, error){
 		"nil context": func() (capability.TaskSourceModelResolution, error) { return resolver.ResolveTaskSourceModel(nil, nil) },
 		"late cancel": func() (capability.TaskSourceModelResolution, error) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, nil)
 		},
 		"absent owner": func() (capability.TaskSourceModelResolution, error) {
-			return modelapp.Models{}.ResolveTaskSourceModel(context.Background(), nil)
+			return policy.Models{}.ResolveTaskSourceModel(context.Background(), nil)
 		},
 	} {
 		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
@@ -68,10 +68,10 @@ func TestModelsRefusesWithoutALiveOwner(t *testing.T) {
 }
 
 func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
-	policy := modelPolicy()
-	resolver := modelapp.Models{Policy: policy}
+	rules := modelPolicy()
+	resolver := policy.Models{Policy: rules}
 	config := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model","defaultEffort":"high"}}}}}`)
-	identity, err := policy.Identity(context.Background(), modelapp.IdentityQuery{Config: config})
+	identity, err := rules.Identity(context.Background(), policy.IdentityQuery{Config: config})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 			return resolver.ResolveTaskSourceModel(&lateCancel{Context: context.Background()}, config)
 		},
 		"absent owner": func() (capability.TaskSourceModelResolution, error) {
-			return modelapp.Models{}.ResolveTaskSourceModel(context.Background(), config)
+			return policy.Models{}.ResolveTaskSourceModel(context.Background(), config)
 		},
 	} {
 		if got, err := call(); !errors.Is(err, task.ErrUnavailable) || got != (capability.TaskSourceModelResolution{}) {
@@ -103,18 +103,18 @@ func TestTaskSourceModelResolverMapsTheCodexSelection(t *testing.T) {
 }
 
 func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
-	service := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	service := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
 	valid := []byte(`{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"fixture-model"}}}}}`)
-	digest, err := service.Identity(context.Background(), modelapp.IdentityQuery{Config: valid})
+	digest, err := service.Identity(context.Background(), policy.IdentityQuery{Config: valid})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if digest.Status != modelapp.Ready || digest.ConfigSHA256 == "" {
+	if digest.Status != policy.Ready || digest.ConfigSHA256 == "" {
 		t.Fatalf("fixture policy is not ready: %#v", digest)
 	}
 	cases := []struct {
 		name    string
-		service *modelapp.Service
+		service *policy.Service
 		raw     []byte
 		want    capability.TaskSettingsPolicyIdentity
 		wantErr bool
@@ -126,7 +126,7 @@ func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got, err := modelapp.Identities{Policy: c.service}.IdentifyTaskPolicy(c.raw)
+			got, err := policy.Identities{Policy: c.service}.IdentifyTaskPolicy(c.raw)
 			if (err != nil) != c.wantErr || got != c.want {
 				t.Fatalf("identity = %#v, %v; want %#v, error %v", got, err, c.want, c.wantErr)
 			}
@@ -138,7 +138,7 @@ func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 }
 
 func TestAgentModelsAnswerAsEffectiveDoes(t *testing.T) {
-	models := modelapp.AgentModels{Policy: modelPolicy()}
+	models := policy.AgentModels{Policy: modelPolicy()}
 	got, err := models.Effective(context.Background(), nil, runtimeModels())
 	if err != nil || got.Model != "marked-model" || got.ModelAlias != "default" {
 		t.Fatal(got, err)
@@ -146,18 +146,18 @@ func TestAgentModelsAnswerAsEffectiveDoes(t *testing.T) {
 	if _, err := models.Effective(context.Background(), []byte("{"), runtimeModels()); !errors.Is(err, task.ErrAgentModel) {
 		t.Fatal(err)
 	}
-	if _, err := (modelapp.AgentModels{}).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, task.ErrUnavailable) {
+	if _, err := (policy.AgentModels{}).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, task.ErrUnavailable) {
 		t.Fatal(err)
 	}
 }
 
 func TestOnlyCodexIsAProvider(t *testing.T) {
-	first := modelapp.Providers()
+	first := policy.Providers()
 	if !slices.Equal(first, []string{"codex"}) {
 		t.Fatal(first)
 	}
 	first[0] = "crossed"
-	if got := modelapp.Providers(); got[0] != "codex" {
+	if got := policy.Providers(); got[0] != "codex" {
 		t.Fatal("the list is shared", got)
 	}
 }

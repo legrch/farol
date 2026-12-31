@@ -6,7 +6,7 @@ import (
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
@@ -78,9 +78,9 @@ func effect(in *computerv1.AuthorityChange) request.Effect {
 			Runtime: verify.GetRuntime(), Revision: verify.ExpectedRevision}
 	}
 	if codex := in.GetCodex(); codex != nil {
-		out.Codex = &domain.CodexChoice{Path: codex.GetPath()}
+		out.Codex = &settings.CodexChoice{Path: codex.GetPath()}
 		if expected := codex.GetExpected(); expected != nil {
-			out.Codex.Expected = &domain.Codex{ExecutablePath: expected.GetCanonicalPath(), ExecutableSHA256: expected.GetSha256()}
+			out.Codex.Expected = &settings.Codex{ExecutablePath: expected.GetCanonicalPath(), ExecutableSHA256: expected.GetSha256()}
 		}
 	}
 	return out

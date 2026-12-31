@@ -14,12 +14,12 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 func TestJoinRefusesBeforeItMarks(t *testing.T) {
 	s, repo, _ := fixture(t)
-	for digest, want := range map[string]error{"x": domain.ErrDigest, a: domain.ErrPrepared} {
+	for digest, want := range map[string]error{"x": lifecycle.ErrDigest, a: lifecycle.ErrPrepared} {
 		if _, err := s.Join(ctx, digest); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Fatal(digest, err)
 		}
@@ -83,7 +83,7 @@ func markersOf(t *testing.T, repo *faults) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return slices.DeleteFunc(entries, func(name string) bool { return name == domain.Lock })
+	return slices.DeleteFunc(entries, func(name string) bool { return name == lifecycle.Lock })
 }
 
 // A preparation and a join on a full disk publish nothing that would later close
@@ -108,7 +108,7 @@ func TestAPreparationAndAJoinOnAFullDiskPublishNothing(t *testing.T) {
 	if !errors.Is(err, syscall.EFBIG) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
-	if left := markersOf(t, repo); !slices.Equal(left, []string{domain.Prepared(a)}) {
+	if left := markersOf(t, repo); !slices.Equal(left, []string{lifecycle.Prepared(a)}) {
 		t.Fatal("left of a join that failed", left)
 	}
 	next, _, _ := at(t, root)
@@ -125,10 +125,10 @@ func TestAPreparationAndAJoinOnAFullDiskPublishNothing(t *testing.T) {
 	if !errors.Is(err, syscall.EFBIG) {
 		t.Fatal(err)
 	}
-	if left := markersOf(t, repo); !slices.Equal(left, []string{domain.Prepared(a), domain.Revoked(a)}) {
+	if left := markersOf(t, repo); !slices.Equal(left, []string{lifecycle.Prepared(a), lifecycle.Revoked(a)}) {
 		t.Fatal("left of a preparation that failed", left)
 	}
-	if _, err := s.Join(ctx, a); !errors.Is(err, domain.ErrRevoked) {
+	if _, err := s.Join(ctx, a); !errors.Is(err, lifecycle.ErrRevoked) {
 		t.Fatal("a cut revocation admitted", err)
 	}
 	next, _, _ = at(t, root)
@@ -149,22 +149,22 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 		if err := prepare(s, b); err != nil {
 			t.Fatal(err)
 		}
-		for name, held := range map[string]string{domain.Revoked(b): domain.Content, domain.Prepared(a): content} {
-			if err := os.WriteFile(filepath.Join(root, domain.Directory, name), []byte(held), 0o600); err != nil {
+		for name, held := range map[string]string{lifecycle.Revoked(b): lifecycle.Content, lifecycle.Prepared(a): content} {
+			if err := os.WriteFile(filepath.Join(root, lifecycle.Directory, name), []byte(held), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.Join(ctx, a); !errors.Is(err, domain.ErrMarker) {
+		if _, err := s.Join(ctx, a); !errors.Is(err, lifecycle.ErrMarker) {
 			t.Fatalf("%q admitted: %v", content, err)
 		}
 		next, _, _ := at(t, root)
 		if err := freshStart(next); err != nil {
 			t.Fatalf("%q closes the start: %v", content, err)
 		}
-		if !slices.Contains(markersOf(t, repo), domain.Revoked(a)) {
+		if !slices.Contains(markersOf(t, repo), lifecycle.Revoked(a)) {
 			t.Fatal(content, "is not revoked", markersOf(t, repo))
 		}
-		if _, err := next.Join(ctx, a); !errors.Is(err, domain.ErrMarker) {
+		if _, err := next.Join(ctx, a); !errors.Is(err, lifecycle.ErrMarker) {
 			t.Fatalf("%q admitted: %v", content, err)
 		}
 		if err := prepare(next, strings.Repeat("c", 64)); err != nil {
@@ -175,11 +175,11 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 			t.Fatal(content, err)
 		}
 		// Only a beginning of the content is what a writer left.
-		if err := os.WriteFile(filepath.Join(root, domain.Directory, domain.Prepared(a)), []byte("2"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(root, lifecycle.Directory, lifecycle.Prepared(a)), []byte("2"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		last, _, _ := at(t, root)
-		if err := freshStart(last); !errors.Is(err, domain.ErrMarker) {
+		if err := freshStart(last); !errors.Is(err, lifecycle.ErrMarker) {
 			t.Fatal("a foreign preparation was taken", err)
 		}
 	}

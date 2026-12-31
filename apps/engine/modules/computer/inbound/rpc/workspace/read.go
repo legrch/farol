@@ -5,7 +5,7 @@ import (
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -31,7 +31,7 @@ func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv
 	}
 	out, err := service.Read(ctx, readQuery(in))
 	if err != nil {
-		if refused := call.classified(workspacedomain.Disclosed(err)); refused != nil {
+		if refused := call.classified(workspace.Disclosed(err)); refused != nil {
 			return nil, refused
 		}
 		return nil, call.refuse("WORKSPACE_HELPER_FAILED", "contract")
@@ -79,7 +79,7 @@ func readResult(out *computerv1.ReadResponse) wire.ComputerReadResponse {
 
 // readRefusal shows the stage and the reason of a refused path only as the safe
 // pair the module published.
-func readRefusal(request *wire.ComputerReadRequest, decided *workspacedomain.Failure) any {
+func readRefusal(request *wire.ComputerReadRequest, decided *workspace.Failure) any {
 	shown := wire.ComputerReadRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	if decided.Code == "WORKSPACE_PATH_REFUSED" && decided.Source == "native-workspace" && authority.SafeWorkspaceReadDiagnostic(decided.Stage, decided.Reason) {
 		shown.Stage, shown.Reason = &decided.Stage, &decided.Reason

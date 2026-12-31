@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -159,11 +159,11 @@ func TestComposingTheServiceReadsAndWritesNothing(t *testing.T) {
 type Setup struct{ Recovery *connector.KeyRecovery }
 
 func asked(tunnelID string, key *connector.Secret, setup *Setup) capability.KeyRequest {
-	request := capability.KeyRequest{TunnelID: tunnelID, Key: key}
+	keyRequest := capability.KeyRequest{TunnelID: tunnelID, Key: key}
 	if setup != nil {
-		request.Named, request.Recovery = true, setup.Recovery
+		keyRequest.Named, keyRequest.Recovery = true, setup.Recovery
 	}
-	return request
+	return keyRequest
 }
 
 func configure(t *testing.T, s *Capability, key string, setup *Setup) capability.KeyAnswer {

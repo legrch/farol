@@ -4,18 +4,18 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
 // Join admits one process that serves a prepared contract, before it serves
 // anything. It holds the shared lifetime until it leaves or dies.
 func (s *Capability) Join(ctx context.Context, digest string) (capability.LaunchMember, error) {
-	if !domain.Digest(digest) {
-		return nil, domain.ErrDigest
+	if !lifecycle.Digest(digest) {
+		return nil, lifecycle.ErrDigest
 	}
 	lock, err := s.files.Lock(ctx, false, 0)
 	if err != nil {
-		return nil, domain.Refused(err)
+		return nil, lifecycle.Refused(err)
 	}
 	marker, wrote, err := s.join(digest)
 	if err != nil {
@@ -25,27 +25,27 @@ func (s *Capability) Join(ctx context.Context, digest string) (capability.Launch
 }
 
 func (s *Capability) join(digest string) (string, bool, error) {
-	prepared, err := s.files.Marker(domain.Prepared(digest))
+	prepared, err := s.files.Marker(lifecycle.Prepared(digest))
 	if err != nil {
 		return "", false, err
 	}
 	if !prepared {
-		return "", false, domain.ErrPrepared
+		return "", false, lifecycle.ErrPrepared
 	}
-	for _, name := range []string{domain.Stopping, domain.Revoked(digest)} {
+	for _, name := range []string{lifecycle.Stopping, lifecycle.Revoked(digest)} {
 		closed, err := s.files.Marker(name)
 		if err != nil {
 			return "", false, err
 		}
 		if closed {
-			return "", false, domain.ErrRevoked
+			return "", false, lifecycle.ErrRevoked
 		}
 	}
 	id, err := s.files.Identity()
 	if err != nil {
 		return "", false, err
 	}
-	marker := domain.Instance(id)
+	marker := lifecycle.Instance(id)
 	created, err := s.files.Mark(marker)
 	return marker, created, err
 }

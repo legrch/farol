@@ -3,14 +3,14 @@ package mutation
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Attempt implements capability.MutationEngine. It uses the existing selected lease and mutation engine.
 // It neither mints a lease nor constructs a repository or a second operation key.
 // Original host/call fields must come from trusted composition, never the body.
-func (c *Capability) Attempt(selected state.Selection, lease capability.Execution) (capability.MutationAttempt, error) {
-	if !selected.Valid() || selected.ComputerGeneration > state.MaxSafeInteger || !selected.Origin.Valid() || lease == nil {
+func (c *Capability) Attempt(selected mutation.Selection, lease capability.Execution) (capability.MutationAttempt, error) {
+	if !selected.Valid() || selected.ComputerGeneration > mutation.MaxSafeInteger || !selected.Origin.Valid() || lease == nil {
 		return nil, invalid()
 	}
 	b, o := lease.Binding(), selected.Origin

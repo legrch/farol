@@ -14,11 +14,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/invocation"
@@ -28,23 +28,23 @@ import (
 var ownerMethods = []string{"task.owner.list", "task.owner.release", "task.owner.stop"}
 
 // selected is a launch with a Codex host slot.
-func selected(t *testing.T, launch nativeLaunch) nativeLaunch {
+func selected(t *testing.T, started nativeLaunch) nativeLaunch {
 	t.Helper()
-	temporary := filepath.Join(launch.Profile.Root, "tmp")
+	temporary := filepath.Join(started.Profile.Root, "tmp")
 	if err := os.Mkdir(temporary, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	launch.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: temporary}
-	return launch
+	started.CodexRead = &launch.Read{HostID: "codex", TrustedTemp: temporary}
+	return started
 }
 
 // A launch that selected a Codex host slot adds the owner's methods to the host
 // pipe and no method of the connector.
 func TestACodexSlotAddsTheOwnersMethodsAndNoneOfTheConnector(t *testing.T) {
 	want := slices.Sorted(slices.Values(slices.Concat(retiringMethods, ownerMethods)))
-	launch := stateful(t, launchFixture(t, true))
-	launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "host-1", "child-1", true
-	if got, _ := registeredMethods(t, selected(t, launch)); !slices.Equal(got, want) {
+	started := stateful(t, launchFixture(t, true))
+	started.HostLifetimeID, started.ChildLaunchID, started.SettingsMutations = "host-1", "child-1", true
+	if got, _ := registeredMethods(t, selected(t, started)); !slices.Equal(got, want) {
 		t.Fatal("registered", got)
 	}
 }
@@ -52,21 +52,21 @@ func TestACodexSlotAddsTheOwnersMethodsAndNoneOfTheConnector(t *testing.T) {
 // Composing the handoff of a launch starts and writes nothing: the account's
 // home, the scratch parent and the agents' work folder stay as they were.
 func TestComposingTheHandoffStartsNothing(t *testing.T) {
-	launch := stateful(t, launchFixture(t, false))
-	launch.Home = filepath.Join(launch.Profile.Root, "account")
-	if err := os.Mkdir(launch.Home, 0o700); err != nil {
+	started := stateful(t, launchFixture(t, false))
+	started.Home = filepath.Join(started.Profile.Root, "account")
+	if err := os.Mkdir(started.Home, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	launch = selected(t, launch)
-	if names, _ := registeredMethods(t, launch); !slices.Contains(names, "task.owner.list") {
+	started = selected(t, started)
+	if names, _ := registeredMethods(t, started); !slices.Contains(names, "task.owner.list") {
 		t.Fatal("no handoff was composed")
 	}
-	for _, folder := range []string{launch.Home, launch.CodexRead.TrustedTemp} {
+	for _, folder := range []string{started.Home, started.CodexRead.TrustedTemp} {
 		if entries, err := os.ReadDir(folder); err != nil || len(entries) != 0 {
 			t.Fatal(folder, entries, err)
 		}
 	}
-	if _, err := os.Lstat(filepath.Join(launch.StateDirectory, "codex-agent")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(started.StateDirectory, "codex-agent")); !os.IsNotExist(err) {
 		t.Fatal("the agents' work folder", err)
 	}
 }
@@ -74,13 +74,13 @@ func TestComposingTheHandoffStartsNothing(t *testing.T) {
 // The owner lists and stops on the host pipe in a launch that granted the
 // connector nothing, and a retirement ends what only the owner opened.
 func TestTheOwnersCallsNeedNoRightAndEndWithTheRun(t *testing.T) {
-	launch := role.First(t)
-	temporary := filepath.Join(launch.Profile.Root, "tmp")
+	started := role.First(t)
+	temporary := filepath.Join(started.Profile.Root, "tmp")
 	if err := os.Mkdir(temporary, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	launch.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: temporary}
-	runtime := role.Start(t, launch, role.Generation)
+	started.CodexRead = &launch.Read{HostID: "codex", TrustedTemp: temporary}
+	runtime := role.Start(t, started, role.Generation)
 	if out := runtime.Call(t, "task.owner.list", "", struct{}{}); out.Status != "ok" || string(out.Data) != `{"rows":[]}` {
 		t.Fatal("list", out.Status, out.Code, string(out.Data))
 	}
@@ -111,7 +111,7 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 		"control":       {task.HandoffRights{See: true, Control: true}, append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			methods, err := invocation.Open(bind.Handoff(handoffsvc.New(unasked(c.rights))))
+			methods, err := invocation.Open(bind.Handoff(handoff.New(unasked(c.rights))))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -124,18 +124,18 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 
 // unasked is a whole composition of the handoff's service that nothing is asked
 // of: its methods are registered and never called.
-func unasked(rights task.HandoffRights) handoffsvc.Dependencies {
+func unasked(rights task.HandoffRights) handoff.Dependencies {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Time{}, nil, task.ErrUnavailable
 	}
-	return handoffsvc.Dependencies{Rights: rights,
+	return handoff.Dependencies{Rights: rights,
 		Run:       struct{ capability.HandoffRun }{},
 		Grants:    struct{ capability.HandoffGrants }{},
 		Budget:    struct{ capability.Budget }{},
-		Revisions: struct{ clientport.Revisions }{},
+		Revisions: struct{ client.Revisions }{},
 		Clock:     systemclock.System{}, WithDeadline: context.WithDeadline,
 		Slot: capability.HandoffSlot{Read: lease, Write: lease,
-			Project:   func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable },
+			Project:   func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrUnavailable },
 			Published: func(context.Context) error { return nil },
 			Stopped:   func(context.Context) func(context.Context) bool { return nil }}}
 }

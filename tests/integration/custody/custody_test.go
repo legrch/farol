@@ -19,18 +19,18 @@ import (
 	"strings"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -82,8 +82,8 @@ type desktop struct {
 	t              *testing.T
 	root           string
 	setup          setup
-	owner          *owner.Capability
-	service        *service.Capability
+	owner          *settingscap.Capability
+	service        *custody.Capability
 	step           row
 	events         []string
 	save, readback bool
@@ -105,7 +105,7 @@ func (d *desktop) path(parts ...string) string {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*store.File
+	*settingsrepo.File
 	d *desktop
 }
 
@@ -155,7 +155,7 @@ func (r records) Record(ctx context.Context, change request.Change) connector.Re
 
 // keys is the real key file with what a row did beside its replacement.
 type keys struct {
-	*files.File
+	*custodyrepo.File
 	d *desktop
 }
 
@@ -219,7 +219,7 @@ func (d *desktop) write() {
 			writer.Rule, writer.SkipUnchanged = ruled(d.t, w.C), strings.Contains(w.C, `"kind":"commands"`)
 		}
 		result := d.owner.Change(context.Background(), writer)
-		if result.Status != owner.Done {
+		if result.Status != settingscap.Done {
 			d.t.Fatal("the other write was not made", result.Code)
 		}
 	}
@@ -243,14 +243,14 @@ func ruled(t *testing.T, command string) settings.Change {
 var buildID = strings.Repeat("a", 64)
 
 func (d *desktop) start() {
-	file, err := store.Open(d.path("state"))
+	file, err := settingsrepo.Open(d.path("state"))
 	must(d.t, err)
-	key, err := files.Open(d.path("private"))
+	key, err := custodyrepo.Open(d.path("private"))
 	must(d.t, err)
-	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return attempt }})
+	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string { return attempt }})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
-	d.service = service.New(service.Dependencies{
+	d.service = custody.New(custody.Dependencies{
 		Authority: d,
 		Records:   records{d.owner, d}, Keys: keys{key, d},
 		Process: d, Left: d.left,
@@ -464,7 +464,7 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 		Input: []byte(`{"openAtLaunch":"activity","sidebarDefault":"rail","activityDetail":"technical"}`)})
 	close(resume)
 	got := <-result
-	if edited.Status != owner.Done || edited.Document.Count("revision") == current.Count("revision") {
+	if edited.Status != settingscap.Done || edited.Document.Count("revision") == current.Count("revision") {
 		t.Fatal("the record did not move", edited.Status, edited.Code)
 	}
 	if got.Status != connector.RecordRefused || slices.Contains(d.events, "key:store") || !slices.Contains(d.events, "begin") {

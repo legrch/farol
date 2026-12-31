@@ -5,7 +5,7 @@ package approval
 import (
 	"context"
 
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -13,7 +13,7 @@ import (
 
 // Grant maps the published approval value for value, order and duplicates
 // included.
-func Grant(in approvalct.Response) publication.Grant {
+func Grant(in approval.Response) publication.Grant {
 	out := publication.Grant{FullShell: in.FullShell, JournalOnly: in.JournalOnly, Generation: in.Generation, ExpiresAt: in.ExpiresAt, Excluded: append([]string(nil), in.Excluded...)}
 	for _, w := range in.Workspaces {
 		out.Workspaces = append(out.Workspaces, publication.GrantWorkspace{WorkspaceID: w.WorkspaceID, Root: w.Root, Access: w.Access, GitCommonDirectory: w.GitCommonDirectory, HistoryApproved: w.HistoryApproved})
@@ -29,9 +29,9 @@ func Grant(in approvalct.Response) publication.Grant {
 // admitted for reading under any command mode and control over it needs full
 // commands, and a folder that the participant may not read is refused as that
 // folder alone.
-func Project(c approvalct.Contract) capability.ProjectAccess {
+func Project(c approval.Contract) capability.ProjectAccess {
 	return func(ctx context.Context, q publication.AgentProject) (bool, error) {
-		d, err := c.Current(ctx, approvalct.Request{OwnerID: q.OwnerID, WorkspaceID: q.WorkspaceID, Root: q.Root})
+		d, err := c.Current(ctx, approval.Request{OwnerID: q.OwnerID, WorkspaceID: q.WorkspaceID, Root: q.Root})
 		access := publication.AgentAccess{Commands: d.Commands, Allowed: d.Allowed, Read: d.Read, Write: d.Write, Excluded: d.Excluded, Stored: d.Stored}
 		unnamed := d.GitCommonDirectory == ""
 		switch {

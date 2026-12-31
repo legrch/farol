@@ -3,7 +3,7 @@ package host
 import (
 	"testing"
 
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 )
 
@@ -14,10 +14,10 @@ func TestAdmissionsReadCurrentFactsBeforeTheSlot(t *testing.T) {
 		c.Push(1, host.Snapshot{})
 		return true
 	})
-	if got := ask(); got != (rules.Facts{Closed: true, Connecting: true}) {
+	if got := ask(); got != (folder.Facts{Closed: true, Connecting: true}) {
 		t.Fatal("stale admissions", got)
 	}
-	if got := ask(); got != (rules.Facts{Closed: false, Connecting: true}) {
+	if got := ask(); got != (folder.Facts{Closed: false, Connecting: true}) {
 		t.Fatal("the facts are not read at each asking", got)
 	}
 }

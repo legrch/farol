@@ -4,19 +4,19 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/drain"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
-	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -45,27 +45,27 @@ func (r *container) ending() *drain.Capability {
 		},
 		Guide: drain.Guide{
 			Seal: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guidesvc.Service) error {
-					_, err := s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
+				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guide.Service) error {
+					_, err := s.Close(ctx, guide.CloseCommand{SealOnly: true})
 					return err
 				})()
 			},
 			Close: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guidesvc.Service) error {
-					_, err := s.Close(ctx, guidesvc.CloseCommand{})
+				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guide.Service) error {
+					_, err := s.Close(ctx, guide.CloseCommand{})
 					return err
 				})()
 			},
 		},
 		Connection: drain.Connection{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.connection, func(s *connectioncap.Capability) error { return s.Close(ctx) })()
+			return desktoplifetime.Owned(computers.connection, func(s *connection.Capability) error { return s.Close(ctx) })()
 		}},
 		Settings: drain.Settings{
 			StopOwnWork: func(ctx context.Context) error {
-				return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error { return s.StopOwnWork(ctx) })()
+				return desktoplifetime.Owned(computers.settings, func(s *settings.Capability) error { return s.StopOwnWork(ctx) })()
 			},
 			Retire: func(context.Context) error {
-				return desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)()
+				return desktoplifetime.Owned(computers.settings, (*settings.Capability).Retire)()
 			},
 		},
 		Publication: drain.Publication{
@@ -85,7 +85,7 @@ func (r *container) ending() *drain.Capability {
 		}},
 		Chat: drain.Chat{
 			Freeze: func(ctx context.Context) error {
-				return desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error { return s.FreezeAdmissions(ctx) })()
+				return desktoplifetime.Owned(chats.lifecycle, func(s *lifecycle.Capability) error { return s.FreezeAdmissions(ctx) })()
 			},
 			Retire: func(ctx context.Context) (repo.CleanRetirement, error) { return chats.lifecycle.Retire(ctx) },
 		},
@@ -102,24 +102,24 @@ func (r *container) ending() *drain.Capability {
 		}},
 		Results: drain.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*result.Native).Close)() }},
 		Journal: drain.Journal{Close: func(context.Context) error {
-			return desktoplifetime.Owned(chats.journal, (*chatrepo.Repository).Close)()
+			return desktoplifetime.Owned(chats.records, (*lifecyclerepo.Repository).Close)()
 		}},
 		Tunnel: drain.Tunnel{Close: func(ctx context.Context) error {
-			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnelsvc.Service) error {
-				_, err := s.Close(ctx, tunnelsvc.CloseCommand{})
+			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnel.Service) error {
+				_, err := s.Close(ctx, tunnel.CloseCommand{})
 				return err
 			})()
 		}},
 		Store: drain.Store{Close: func(context.Context) error {
-			return desktoplifetime.Owned(computers.store, (*accessrepo.Store).Close)()
+			return desktoplifetime.Owned(computers.store, (*access.Store).Close)()
 		}},
 		Claims: drain.Claims{
 			Handoff: func(context.Context) error {
-				return desktoplifetime.Owned(chats.handoffRepo, (*handoffrepo.Repository).Close)()
+				return desktoplifetime.Owned(chats.handoffRepo, (*handoff.Repository).Close)()
 			},
 			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*fresh.Session).Close)() },
 			Mutations: func(context.Context) error {
-				return desktoplifetime.Owned(computers.mutationStore, (*mutationrepo.Repository).Close)()
+				return desktoplifetime.Owned(computers.mutationStore, (*mutation.Repository).Close)()
 			},
 		},
 		Profile: drain.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},

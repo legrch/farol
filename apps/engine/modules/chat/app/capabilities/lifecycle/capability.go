@@ -12,13 +12,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type Dependencies struct {
-	Gate    domainowner.Gate
+	Gate    owner.Gate
 	Journal repo.Journal
 	// Browser is optional for admission-only assembly. Any browser assembly also
 	// requires Results, so an effective Send never lacks terminal retention.
@@ -57,13 +57,13 @@ var (
 // and real ports. A refused/unknown claim is not retried and returns no owner.
 func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Capability, error) {
 	if ctx == nil || deps.Gate == nil || deps.Journal == nil {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	if ctx.Err() != nil {
-		return nil, domainlifecycle.Cancelled
+		return nil, lifecycle.Cancelled
 	}
 	if (deps.Browser != nil && (deps.Results == nil || deps.Codec == nil)) || (deps.Results != nil && deps.ResultBytesLimit < 1) {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	if err != nil {
@@ -71,10 +71,10 @@ func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Capabili
 	}
 	head, err := deps.Journal.OpenFresh(ctx, scope)
 	if err != nil || head == nil || head.Scope != scope || head.Revision != 0 {
-		return nil, domainlifecycle.Unsettled
+		return nil, lifecycle.Unsettled
 	}
 	if ctx.Err() != nil {
-		return nil, domainlifecycle.Cancelled
+		return nil, lifecycle.Cancelled
 	}
 	return &Capability{scope: scope, root: head.Root, deps: deps, queue: queue, handles: make(map[string]*handle), usedVerifications: make(map[string]bool), providerOwners: make(map[string]turn.TurnBinding)}, nil
 }
@@ -90,35 +90,35 @@ func (s *Capability) available(ctx context.Context) error {
 		return err
 	}
 	if s.frozen {
-		return domainlifecycle.Frozen
+		return lifecycle.Frozen
 	}
 	return nil
 }
 
 func (s *Capability) settlementAvailable(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
+		return lifecycle.Cancelled
 	}
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
 		s.unknown = true
-		return domainlifecycle.Unsettled
+		return lifecycle.Unsettled
 	}
 	if s.pending != nil || s.retiring {
-		return domainlifecycle.Busy
+		return lifecycle.Busy
 	}
 	if s.retired != nil {
-		return domainlifecycle.Frozen
+		return lifecycle.Frozen
 	}
 	return nil
 }
 
 func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
 	if s.deps.Codec == nil {
-		return "", domainlifecycle.Unavailable
+		return "", lifecycle.Unavailable
 	}
 	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
 	if err != nil {
-		return "", domainlifecycle.Invalid
+		return "", lifecycle.Invalid
 	}
 	return hexdigest.Of(bytes), nil
 }

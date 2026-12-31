@@ -9,8 +9,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -74,10 +74,10 @@ func TestShapes(t *testing.T) {
 var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: "profile", BackendGeneration: "backend", RuntimeId: "runtime", ConnectorGeneration: "9007199254740993"}
 
 // codecOpened is a report the wire schema accepts.
-func codecOpened() domain.Opened {
-	return domain.Opened{
-		Endpoint: domain.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
-		Execution: connectorwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
+func codecOpened() connector.Opened {
+	return connector.Opened{
+		Endpoint: connector.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
+		Execution: computerwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
 			TurnID: "turn", Generation: "3"},
 		AdmissionOperationID: "admission", Commands: "workspace",
 	}
@@ -110,7 +110,7 @@ func TestCodecValidatesTheHostEdgeShapes(t *testing.T) {
 			t.Fatalf("a connection with commands %q was refused", level)
 		}
 	}
-	if codec.ValidOpened(domain.Opened{}) || codec.ValidEndpoint(domain.Endpoint{}) {
+	if codec.ValidOpened(connector.Opened{}) || codec.ValidEndpoint(connector.Endpoint{}) {
 		t.Fatal("an empty shape passed the schema")
 	}
 }
@@ -162,9 +162,9 @@ func roundTrip[W, D any](t *testing.T, name string, from func(W) D, to func(D) W
 	if got := to(from(original)); !reflect.DeepEqual(got, original) {
 		t.Fatalf("%s: wire to domain to wire changed the value; differing fields: %v", name, differing(got, original))
 	}
-	domain := filled[D]()
-	if got := from(to(domain)); !reflect.DeepEqual(got, domain) {
-		t.Fatalf("%s: domain to wire to domain changed the value; differing fields: %v", name, differing(got, domain))
+	sample := filled[D]()
+	if got := from(to(sample)); !reflect.DeepEqual(got, sample) {
+		t.Fatalf("%s: domain to wire to domain changed the value; differing fields: %v", name, differing(got, sample))
 	}
 	if leafCount(reflect.TypeFor[W]()) != leafCount(reflect.TypeFor[D]()) {
 		t.Fatalf("%s: wire and domain carry a different number of fields", name)
@@ -192,16 +192,16 @@ func TestIdentityMappersKeepOptionalFieldsAbsent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			original := filled[wire.ComputerConnectorOpened]()
 			tc.mask(&original)
-			domain := mapping.OpenedFromWire(original)
-			if (domain.LaunchFile == nil) != (original.LaunchFile == nil) || (domain.LaunchSHA256 == nil) != (original.LaunchSha256 == nil) {
+			decoded := mapping.OpenedFromWire(original)
+			if (decoded.LaunchFile == nil) != (original.LaunchFile == nil) || (decoded.LaunchSHA256 == nil) != (original.LaunchSha256 == nil) {
 				t.Fatal("wire to domain changed which optional fields are present")
 			}
-			back := OpenedToWire(domain)
+			back := OpenedToWire(decoded)
 			if !reflect.DeepEqual(back, original) {
 				t.Fatalf("round trip changed the value; differing fields: %v", differing(back, original))
 			}
 			// Mapped values own their storage: a later change to one side never reaches the other.
-			if back.LaunchFile != nil && (back.LaunchFile == original.LaunchFile || domain.LaunchFile == original.LaunchFile) {
+			if back.LaunchFile != nil && (back.LaunchFile == original.LaunchFile || decoded.LaunchFile == original.LaunchFile) {
 				t.Fatal("mapped launch file shares storage with its source")
 			}
 		})

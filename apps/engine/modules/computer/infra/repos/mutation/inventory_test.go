@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
@@ -270,8 +270,8 @@ func buildSettledHistory(t *testing.T, records int) (SettledSelection, []settled
 		case 1:
 			b := prepared.Binding()
 			b.Identity.OperationID = fmt.Sprintf("settled-write-%d", n)
-			receipt := domain.Receipt{Operation: domain.WriteKind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
-			state, err := domain.Restore(b, domain.Completed, &receipt, nil)
+			receipt := mutation.Receipt{Operation: mutation.WriteKind, RelativePath: b.RelativePath, Bytes: 12, AfterSHA256: strings.Repeat("b", 64)}
+			state, err := mutation.Restore(b, mutation.Completed, &receipt, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -564,7 +564,7 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationAdmitted {
 		t.Fatal("first admission", err)
 	}
-	unknown, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
+	unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -589,10 +589,10 @@ func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
 	}
 	defer reopened.Close()
 	loaded, err := reopened.Load(context.Background(), b.Identity)
-	if err != nil || loaded == nil || loaded.Phase() != domain.OutcomeUnknown || *loaded.Failure() != *unknown.Failure() {
+	if err != nil || loaded == nil || loaded.Phase() != mutation.OutcomeUnknown || *loaded.Failure() != *unknown.Failure() {
 		t.Fatal("unknown facts lost after reopen", err)
 	}
-	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationExisting || admission.Record.Phase() != domain.OutcomeUnknown {
+	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationExisting || admission.Record.Phase() != mutation.OutcomeUnknown {
 		t.Fatal("original operation was readmitted", err)
 	}
 	after, err := os.ReadFile(path)

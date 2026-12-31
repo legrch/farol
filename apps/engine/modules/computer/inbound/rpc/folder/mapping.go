@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/exchange"
 	"github.com/legrch/farol/pkg/invocation"
@@ -34,7 +34,7 @@ func (s *Server) answered(ctx context.Context, outcome connector.Outcome) (*comp
 	return &computerv1.FolderAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}, nil
 }
 
-func (s *Server) previewed(ctx context.Context, outcome connector.Outcome, found *rules.Preview) (*computerv1.FolderPreviewAnswer, error) {
+func (s *Server) previewed(ctx context.Context, outcome connector.Outcome, found *folder.Preview) (*computerv1.FolderPreviewAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func (s *Server) previewed(ctx context.Context, outcome connector.Outcome, found
 	return out, nil
 }
 
-func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *rules.Mutation) (*computerv1.FolderMutationAnswer, error) {
+func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutation *folder.Mutation) (*computerv1.FolderMutationAnswer, error) {
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err

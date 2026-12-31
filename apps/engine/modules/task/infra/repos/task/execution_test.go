@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
 
 func retainedEvent(t task.Task, n uint64) task.ExecutionEvent {
@@ -188,7 +188,7 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 func observed(ctx context.Context, journal interface {
 	Read(context.Context, string) (*repo.Snapshot, error)
 	Observe(context.Context, repo.Snapshot, task.Task) error
-}, provider interface {
+}, p interface {
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 }, id string) (task.Task, error) {
 	before, err := journal.Read(ctx, id)
@@ -199,7 +199,7 @@ func observed(ctx context.Context, journal interface {
 	if !current.CanObserve(before.Pending) {
 		return current, nil
 	}
-	seen, err := provider.Observe(ctx, current.Binding, current.Reference)
+	seen, err := p.Observe(ctx, current.Binding, current.Reference)
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -211,13 +211,13 @@ func observed(ctx context.Context, journal interface {
 }
 
 // turnOver is the effect turn of the route, as composition builds one.
-func turnOver(t *testing.T, route *Route, authority peer.Authority, provider client.Provider) capability.HandoffTurn {
+func turnOver(t *testing.T, route *Route, authority peer.Authority, p client.Provider) capability.HandoffTurn {
 	t.Helper()
-	turns, err := turn.New(providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turn.New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		t.Fatal(err)
 	}
-	built, err := turns.Build(route, asClient{provider: provider}, authority, true)
+	built, err := turns.Build(route, asClient{p: p}, authority, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,19 +228,19 @@ func turnOver(t *testing.T, route *Route, authority peer.Authority, provider cli
 // else of it.
 type asClient struct {
 	client.ProfileClient
-	provider client.Provider
+	p client.Provider
 }
 
 func (c asClient) Supports(ctx context.Context, b task.Binding) (task.Capabilities, error) {
-	return c.provider.Supports(ctx, b)
+	return c.p.Supports(ctx, b)
 }
 
 func (c asClient) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, record func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	return c.provider.DispatchObserved(ctx, d, progress, record)
+	return c.p.DispatchObserved(ctx, d, progress, record)
 }
 
 func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference) (client.Observation, error) {
-	return c.provider.Observe(ctx, b, at)
+	return c.p.Observe(ctx, b, at)
 }
 
 func createEffect(message string) capability.HandoffEffect {

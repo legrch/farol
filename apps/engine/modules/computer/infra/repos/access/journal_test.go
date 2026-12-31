@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
@@ -37,23 +37,23 @@ func TestContinuityWALRemovalCorruptionCannotResumeLegacyApproval(t *testing.T) 
 func TestJournalDocumentGoldenBytes(t *testing.T) {
 	const one, two = `{"schema":1,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"11111111-1111-4111-8111-111111111111","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"host"},"phase":"committed","native":{"effectId":"native","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawIntent":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawAck":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsIntent":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsAck":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishIntent":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishAck":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeIntent":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeAck":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"certificate":{"kind":"committed","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","settings":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publication":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cleanup":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}]}` + "\n", `{"schema":2,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"11111111-1111-4111-8111-111111111111","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"host"},"phase":"committed","native":{"effectId":"native","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawIntent":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"withdrawAck":{"effectId":"withdraw","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsIntent":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"settingsAck":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishIntent":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publishAck":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeIntent":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"closeAck":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"certificate":{"kind":"committed","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","settings":{"effectId":"settings","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"publication":{"effectId":"publish","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"cleanup":{"effectId":"close","digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},{"request":{"operationId":"22222222-2222-4222-8222-222222222222","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","consentDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","expectedRevision":"18446744073709551615","expectedGeneration":"2","bootUuid":"33333333-3333-4333-8333-333333333333","hostLifetimeId":"host"},"parent":{"parentOperationId":"44444444-4444-4444-8444-444444444444","certificateDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","mode":"legacy-confirm","childIntentDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","fullRequestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","settingsRevision":"18446744073709551615","settingsGeneration":"2","settingsDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"phase":"intent","native":{"effectId":"","digest":""},"withdrawIntent":{"effectId":"","digest":""},"withdrawAck":{"effectId":"","digest":""},"settingsIntent":{"effectId":"","digest":""},"settingsAck":{"effectId":"","digest":""},"publishIntent":{"effectId":"","digest":""},"publishAck":{"effectId":"","digest":""},"closeIntent":{"effectId":"","digest":""},"closeAck":{"effectId":"","digest":""}}]}` + "\n"
 	digest := strings.Repeat("a", 64)
-	receipt := func(effect string) transition.Receipt { return transition.Receipt{EffectID: effect, Digest: digest} }
-	request := transition.Request{OperationID: "11111111-1111-4111-8111-111111111111", RequestDigest: digest, ConsentDigest: strings.Repeat("b", 64),
+	receipt := func(effect string) journal.Receipt { return journal.Receipt{EffectID: effect, Digest: digest} }
+	request := journal.Request{OperationID: "11111111-1111-4111-8111-111111111111", RequestDigest: digest, ConsentDigest: strings.Repeat("b", 64),
 		ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID, WorkspaceID: "work", Root: "/Users/a<b>&c\u2028ж",
 		ExpectedRevision: "18446744073709551615", ExpectedGeneration: "2", BootUUID: "33333333-3333-4333-8333-333333333333", HostLifetimeID: "host"}
-	committed := transition.Entry{Request: request, Phase: transition.Committed, Native: receipt("native"), Withdraw: receipt("withdraw"), WithdrawAck: receipt("withdraw"),
+	committed := journal.Entry{Request: request, Phase: journal.Committed, Native: receipt("native"), Withdraw: receipt("withdraw"), WithdrawAck: receipt("withdraw"),
 		Settings: receipt("settings"), SettingsAck: receipt("settings"), Publication: receipt("publish"), PublicationAck: receipt("publish"), Cleanup: receipt("close"), CleanupAck: receipt("close"),
-		Certificate: &transition.Certificate{Kind: transition.Committed, RequestDigest: digest, ConsentDigest: request.ConsentDigest, Settings: receipt("settings"), Publication: receipt("publish"), Cleanup: receipt("close")}}
+		Certificate: &journal.Certificate{Kind: journal.Committed, RequestDigest: digest, ConsentDigest: request.ConsentDigest, Settings: receipt("settings"), Publication: receipt("publish"), Cleanup: receipt("close")}}
 	child := request
 	child.OperationID = "22222222-2222-4222-8222-222222222222"
-	link := transition.AdmissionLink{ParentOperationID: "44444444-4444-4444-8444-444444444444", CertificateDigest: digest, Mode: "legacy-confirm", ChildIntentDigest: digest,
+	link := journal.AdmissionLink{ParentOperationID: "44444444-4444-4444-8444-444444444444", CertificateDigest: digest, Mode: "legacy-confirm", ChildIntentDigest: digest,
 		FullRequestDigest: digest, SettingsRevision: child.ExpectedRevision, SettingsGeneration: child.ExpectedGeneration, SettingsDigest: digest}
 	for name, tc := range map[string]struct {
-		value transition.Journal
+		value journal.Journal
 		want  string
 	}{
-		"DocOne": {transition.Journal{Entries: []transition.Entry{committed}}, one},
-		"DocTwo": {transition.Journal{Entries: []transition.Entry{committed, {Request: child, Parent: &link, Phase: transition.Intent}}}, two},
+		"DocOne": {journal.Journal{Entries: []journal.Entry{committed}}, one},
+		"DocTwo": {journal.Journal{Entries: []journal.Entry{committed, {Request: child, Parent: &link, Phase: journal.Intent}}}, two},
 	} {
 		got, err := encodeJournal(testBinding, tc.value)
 		if err != nil || string(got) != tc.want {
@@ -111,26 +111,26 @@ func openLaid(t *testing.T, f stateFixture, name string) *Store {
 var storedJournals = []struct {
 	name       string
 	restricted bool
-	phases     []transition.Phase
+	phases     []journal.Phase
 }{
-	{"intent", true, []transition.Phase{transition.Intent}},
-	{"prepared", true, []transition.Phase{transition.Prepared}},
-	{"withdraw-intent", true, []transition.Phase{transition.WithdrawIntent}},
-	{"withdraw-ack", true, []transition.Phase{transition.WithdrawAcknowledged}},
-	{"settings-intent", true, []transition.Phase{transition.SettingsIntent}},
-	{"settings-ack", true, []transition.Phase{transition.SettingsAcknowledged}},
-	{"publish-intent", true, []transition.Phase{transition.PublishIntent}},
-	{"publish-ack", true, []transition.Phase{transition.PublishAcknowledged}},
-	{"close-intent", true, []transition.Phase{transition.CloseIntent}},
-	{"close-ack", true, []transition.Phase{transition.CloseAcknowledged}},
-	{"committed", true, []transition.Phase{transition.Committed}},
-	{"refused-intent", false, []transition.Phase{transition.Refused}},
-	{"refused-prepared", false, []transition.Phase{transition.Refused}},
-	{"recovery-pending", true, []transition.Phase{transition.Intent, transition.Intent}},
-	{"discharged", true, []transition.Phase{transition.Intent, transition.Committed}},
-	{"linked", true, []transition.Phase{transition.Intent}},
-	{"linked-refused", false, []transition.Phase{transition.Refused}},
-	{"linked-committed", true, []transition.Phase{transition.Committed, transition.Committed}},
+	{"intent", true, []journal.Phase{journal.Intent}},
+	{"prepared", true, []journal.Phase{journal.Prepared}},
+	{"withdraw-intent", true, []journal.Phase{journal.WithdrawIntent}},
+	{"withdraw-ack", true, []journal.Phase{journal.WithdrawAcknowledged}},
+	{"settings-intent", true, []journal.Phase{journal.SettingsIntent}},
+	{"settings-ack", true, []journal.Phase{journal.SettingsAcknowledged}},
+	{"publish-intent", true, []journal.Phase{journal.PublishIntent}},
+	{"publish-ack", true, []journal.Phase{journal.PublishAcknowledged}},
+	{"close-intent", true, []journal.Phase{journal.CloseIntent}},
+	{"close-ack", true, []journal.Phase{journal.CloseAcknowledged}},
+	{"committed", true, []journal.Phase{journal.Committed}},
+	{"refused-intent", false, []journal.Phase{journal.Refused}},
+	{"refused-prepared", false, []journal.Phase{journal.Refused}},
+	{"recovery-pending", true, []journal.Phase{journal.Intent, journal.Intent}},
+	{"discharged", true, []journal.Phase{journal.Intent, journal.Committed}},
+	{"linked", true, []journal.Phase{journal.Intent}},
+	{"linked-refused", false, []journal.Phase{journal.Refused}},
+	{"linked-committed", true, []journal.Phase{journal.Committed, journal.Committed}},
 }
 
 // A start reads a stored journal, restricts as it says, leaves its bytes and
@@ -153,7 +153,7 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 				if err != nil || !state.Present || state.Restricted != row.restricted || state.Delivery != "not_recorded" {
 					t.Fatal(state, err)
 				}
-				phases := []transition.Phase{}
+				phases := []journal.Phase{}
 				for _, entry := range state.Journal.Entries {
 					phases = append(phases, entry.Phase)
 				}
@@ -181,7 +181,7 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 					if err := s.WithOwnerApproval(ctx, func(Status, *authority.Approval) error { t.Fatal("exposed"); return nil }); err == nil {
 						t.Fatal("protected read under a restriction")
 					}
-					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, transition.ErrStopPending) || first {
+					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, journal.ErrStopPending) || first {
 						t.Fatal("Stop admitted under a restriction", err)
 					}
 				}

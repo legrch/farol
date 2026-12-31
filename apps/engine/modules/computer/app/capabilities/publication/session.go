@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Session is the root's publication as the connector session asks for it: the
@@ -33,13 +33,13 @@ func (s Session[A]) HoldPublication(run func() error) error {
 }
 
 // SettingsCurrent refuses a publication without current Settings authority.
-func (s Session[A]) SettingsCurrent(ctx context.Context, publication wire.Publication) error {
-	if _, err := s.Authority(ctx, publication); err != nil {
+func (s Session[A]) SettingsCurrent(ctx context.Context, record wire.Publication) error {
+	if _, err := s.Authority(ctx, record); err != nil {
 		return err
 	}
 	// A historical lease alone cannot authorize a refresh.
-	return s.Publications.WithCurrent(ctx, func(held rules.Current) error {
-		if !held.Matches(publication) || ctx.Err() != nil {
+	return s.Publications.WithCurrent(ctx, func(held publication.Current) error {
+		if !held.Matches(record) || ctx.Err() != nil {
 			return s.Publications.unavailable()
 		}
 		return nil
@@ -48,8 +48,8 @@ func (s Session[A]) SettingsCurrent(ctx context.Context, publication wire.Public
 
 // WithApproval inspects the approval behind the current Settings publication
 // under its hold.
-func (s Session[A]) WithApproval(ctx context.Context, publication wire.Publication, inspect func(*authority.Approval) error) error {
-	current, err := s.Authority(ctx, publication)
+func (s Session[A]) WithApproval(ctx context.Context, record wire.Publication, inspect func(*authority.Approval) error) error {
+	current, err := s.Authority(ctx, record)
 	if err != nil {
 		return err
 	}

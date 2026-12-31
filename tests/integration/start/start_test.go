@@ -22,22 +22,22 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
+	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
 
 const (
@@ -93,7 +93,7 @@ var narrowed = map[string]string{
 var alike = map[string]string{"is quit during configure": "is cancelled during configure"}
 
 // Closing changes nothing, and the rows do not list it.
-func (tunnel) Closing(bool) {}
+func (desktopTunnel) Closing(bool) {}
 
 // sends are the calls after which a command may no longer answer refused.
 var sends = []string{"begin-stop", "close-session", "open", "prepare", "configure", "doctor", "start"}
@@ -113,8 +113,8 @@ type desktop struct {
 	t          *testing.T
 	root       string
 	row        row
-	owner      *owner.Capability
-	service    *service.Capability
+	owner      *settingscap.Capability
+	service    *start.Capability
 	events     []string
 	ids        int
 
@@ -164,7 +164,7 @@ func (d *desktop) meanwhile(event string) {
 		general, _ := value.(*document.Object)
 		result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(general)})
 		must(d.t, err)
-		if result.Status != owner.Done {
+		if result.Status != settingscap.Done {
 			d.t.Fatal("the other write was not made", result.Code)
 		}
 	}
@@ -179,7 +179,7 @@ func (d *desktop) port(event string) error {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*store.File
+	*settingsrepo.File
 	d *desktop
 }
 
@@ -339,10 +339,10 @@ func (d *desktop) ConfirmStop(_ context.Context, seen connector.StartRevision) e
 
 type session struct{ d *desktop }
 
-func (s session) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
+func (s session) Open(_ context.Context, asked capability.OpenRequest) (capability.Opened, error) {
 	d := s.d
-	detail := request.IntentDigest[:16]
-	if request.RecoveryFrom != nil {
+	detail := asked.IntentDigest[:16]
+	if asked.RecoveryFrom != nil {
 		detail += "/from"
 	}
 	switch how := d.note("open", detail); how {
@@ -355,7 +355,7 @@ func (s session) Open(_ context.Context, request capability.OpenRequest) (capabi
 		return capability.Opened{}, &connector.OpenError{Code: how}
 	}
 	d.binding = &wire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
-		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+		RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/controlled/launch/computer-go-launch.json", LaunchSHA256: buildID}, nil
 }
 
@@ -394,9 +394,9 @@ func (s session) Close(context.Context, capability.CloseOrder) (connector.Closur
 
 // The tunnel client.
 
-type tunnel struct{ d *desktop }
+type desktopTunnel struct{ d *desktop }
 
-func (c tunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
+func (c desktopTunnel) Probe(context.Context, tunnel.Selection) (*tunnel.Probed, error) {
 	switch how := c.d.note("probe", ""); how {
 	case "":
 	case "then-running":
@@ -404,10 +404,10 @@ func (c tunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Pr
 	default:
 		return nil, failure.New(failure.Refused, how)
 	}
-	return &tunneldomain.Probed{Executable: tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
+	return &tunnel.Probed{Executable: tunnel.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
 }
 
-func (c tunnel) Verify(context.Context, tunneldomain.Executable) error {
+func (c desktopTunnel) Verify(context.Context, tunnel.Executable) error {
 	if how := c.d.note("verify", ""); how != "" {
 		return failure.New(failure.Refused, how)
 	}
@@ -421,7 +421,7 @@ var (
 	errInterrupted = failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")
 )
 
-func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c desktopTunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	switch c.d.note("configure", "") {
 	case "unknown":
 		return errLost
@@ -434,16 +434,16 @@ func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfig
 	return nil
 }
 
-func (c tunnel) Doctor(context.Context, client.TunnelDoctor) error { return c.d.port("doctor") }
+func (c desktopTunnel) Doctor(context.Context, client.TunnelDoctor) error { return c.d.port("doctor") }
 
 // Start asks as the tunnel owner does: Confirm before the attempt, Check while
 // it waits.
-func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+func (c desktopTunnel) Start(ctx context.Context, asked client.TunnelStart) (*client.TunnelStarted, error) {
 	d := c.d
-	if start.Confirm(ctx) != nil {
+	if asked.Confirm(ctx) != nil {
 		return nil, errWithdrawn
 	}
-	how := d.note("start", fmt.Sprintf("%d/%d", start.ConnectorGeneration, start.ComputerGeneration))
+	how := d.note("start", fmt.Sprintf("%d/%d", asked.ConnectorGeneration, asked.ComputerGeneration))
 	if how == "refused" {
 		return nil, errRefused
 	}
@@ -455,13 +455,13 @@ func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 		outcome = client.TunnelUnknown
 	}
 	d.running = outcome != client.TunnelUnreachable
-	if start.Check(ctx) != nil {
+	if asked.Check(ctx) != nil {
 		return nil, errInterrupted
 	}
 	return &client.TunnelStarted{Outcome: outcome, RuntimeGeneration: started}, nil
 }
 
-func (c tunnel) Stop() error {
+func (c desktopTunnel) Stop() error {
 	err := c.d.port("tunnel-stop")
 	if err == nil {
 		c.d.running = false
@@ -469,8 +469,8 @@ func (c tunnel) Stop() error {
 	return err
 }
 
-func (c tunnel) State() tunneldomain.State {
-	return tunneldomain.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
+func (c desktopTunnel) State() tunnel.State {
+	return tunnel.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
 }
 
 // The key file and the desktop's own facts.
@@ -515,20 +515,20 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d := &desktop{t: t, root: root, row: script,
 		closed: script.Setup.Closed, running: script.Setup.Running,
 		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
-	file, err := store.Open(root)
+	file, err := settingsrepo.Open(root)
 	must(t, err)
-	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: d.id})
+	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: d.id})
 	_ = d.owner.Initialize(context.Background(), script.Setup.FreshStart)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, now)
 	must(t, err)
 	d.ids = 0
-	d.service = service.New(service.Dependencies{
+	d.service = start.New(start.Dependencies{
 		Records:     records{d.owner, d},
-		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
+		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: desktopTunnel{d},
 		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
-		Shipped: func() *tunneldomain.Executable {
-			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
+		Shipped: func() *tunnel.Executable {
+			return &tunnel.Executable{Path: shipped, SHA256: shippedSHA}
 		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
 		Samples: d, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },

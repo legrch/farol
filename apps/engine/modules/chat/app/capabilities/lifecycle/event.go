@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -17,13 +17,13 @@ func (c *liveConversation) Events(ctx context.Context, after uint64) ([]stream.F
 
 func (c *liveConversation) events(ctx context.Context, after uint64) ([]stream.Frame, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return nil, domainlifecycle.Invalid
+		return nil, lifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return nil, domainlifecycle.Mismatch
+		return nil, lifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err

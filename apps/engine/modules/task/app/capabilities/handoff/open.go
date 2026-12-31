@@ -2,7 +2,7 @@ package handoff
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,7 +24,7 @@ func (c *Capability) build(open func(launched func()) (capability.HandoffParts, 
 
 // whole says that no part is missing.
 func whole(p capability.HandoffParts) bool {
-	return p.Origin != (codexdomain.ProfileOrigin{}) && p.Journal != nil && p.Lifetime != nil && p.Access != nil && p.Observation != nil && p.Effects != nil
+	return p.Origin != (codex.ProfileOrigin{}) && p.Journal != nil && p.Lifetime != nil && p.Access != nil && p.Observation != nil && p.Effects != nil
 }
 
 // failed is why an opening gives a call nothing to run on, nil where it does.

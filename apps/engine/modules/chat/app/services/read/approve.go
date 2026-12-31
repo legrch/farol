@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 // ApproveCommand is the owner's explicit confirmation of the account the page
@@ -13,7 +13,7 @@ import (
 type ApproveCommand struct {
 	OperationID, ID string
 	PrincipalKey    string
-	Seen            domainapproval.AccountObservation
+	Seen            approval.AccountObservation
 }
 
 // ApproveResult reports the known confirmation.
@@ -28,7 +28,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	}
 	defer func() { s.parts.Previews.Release(held) }()
 	if held == nil || held.ID != cmd.ID || held.Given || held.Kept {
-		return nil, rules.ErrAccount
+		return nil, read.ErrAccount
 	}
 	if held.Approval == nil {
 		next := &capability.PreviewApproval{Principal: cmd.PrincipalKey, Seen: cmd.Seen}
@@ -36,7 +36,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		held.Approval = next
 	}
 	if held.Approval.Principal != cmd.PrincipalKey || held.Approval.Seen != cmd.Seen {
-		return nil, rules.ErrAccount
+		return nil, read.ErrAccount
 	}
 	if held.Approval.Err != nil {
 		return nil, held.Approval.Err

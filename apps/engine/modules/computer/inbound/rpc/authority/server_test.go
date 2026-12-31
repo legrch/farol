@@ -15,10 +15,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -29,10 +29,10 @@ import (
 // recorder answers every command and notes what it was asked.
 type recorder struct {
 	applied  []authoritycap.ApplyCommand
-	acquired []service.AcquireCommand
-	released []service.ReleaseCommand
+	acquired []authority.AcquireCommand
+	released []authority.ReleaseCommand
 	change   authoritycap.ApplyResult
-	hold     service.AcquireResult
+	hold     authority.AcquireResult
 	fails    error
 	// during runs while the owner has a command.
 	during func()
@@ -53,14 +53,14 @@ func (r *recorder) Apply(_ context.Context, command authoritycap.ApplyCommand) (
 	return &r.change, r.answered()
 }
 
-func (r *recorder) Acquire(_ context.Context, command service.AcquireCommand) (*service.AcquireResult, error) {
+func (r *recorder) Acquire(_ context.Context, command authority.AcquireCommand) (*authority.AcquireResult, error) {
 	r.acquired = append(r.acquired, command)
 	return &r.hold, r.answered()
 }
 
-func (r *recorder) Release(_ context.Context, command service.ReleaseCommand) (*service.ReleaseResult, error) {
+func (r *recorder) Release(_ context.Context, command authority.ReleaseCommand) (*authority.ReleaseResult, error) {
 	r.released = append(r.released, command)
-	return &service.ReleaseResult{}, r.answered()
+	return &authority.ReleaseResult{}, r.answered()
 }
 
 func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error) {
@@ -90,7 +90,7 @@ func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 
 // answering is a recorder whose answers have the shapes of the wire.
 func answering() *recorder {
-	return &recorder{change: authoritycap.ApplyResult{Status: authoritycap.Done}, hold: service.AcquireResult{Status: authoritycap.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
+	return &recorder{change: authoritycap.ApplyResult{Status: authoritycap.Done}, hold: authority.AcquireResult{Status: authoritycap.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
 }
 
 const (
@@ -222,10 +222,10 @@ func (still) Facts() host.Facts        { return host.Facts{} }
 func (still) State() connector.Process { return connector.Process{} }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
-func holds(slot *slotcap.Capability) (*service.Service, *reservation.Capability) {
+func holds(targetSlot *slot.Capability) (*authority.Service, *reservation.Capability) {
 	ids := 0
-	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot})
-	return service.New(service.Dependencies{Desktop: still{}, Slot: slot,
+	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: targetSlot})
+	return authority.New(authority.Dependencies{Desktop: still{}, Slot: targetSlot,
 		AfterFunc: context.AfterFunc,
 		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }}), held
 }
@@ -238,19 +238,19 @@ func reserved(t *testing.T, held *reservation.Capability) bool {
 // A hold whose answer is lost is known by nobody: it is given back at once, over a
 // connection that stays, and what became of the call is not known by it.
 func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
-	slot, lost := slotcap.New(&sync.Mutex{}), errors.New("lost")
-	owner, held := holds(slot)
+	targetSlot, lost := slot.New(&sync.Mutex{}), errors.New("lost")
+	owner, held := holds(targetSlot)
 	taken := 0
 	methods := opened(t, new(recorder), owner, func(context.Context) (*computerv1.SettingsState, error) {
-		if reserved(t, held) || slot.Busy() {
+		if reserved(t, held) || targetSlot.Busy() {
 			taken++
 		}
 		return nil, lost
 	})
 	for i, kind := range []string{"check"} {
 		out, err := methods[holdName].Handle(t.Context(), envelope.Request{OperationID: kind, Body: json.RawMessage(`{"kind":"` + kind + `"}`)})
-		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, held) || slot.Busy() {
-			t.Fatal(kind, out, err, taken, reserved(t, held), slot.Busy())
+		if out != nil || !errors.Is(err, lost) || taken != i+1 || reserved(t, held) || targetSlot.Busy() {
+			t.Fatal(kind, out, err, taken, reserved(t, held), targetSlot.Busy())
 		}
 		if again := call(t, t.Context(), methods, holdName, kind, `{"kind":"`+kind+`"}`); again.Status != "unknown" || again.Code != codeRepeated {
 			t.Fatal(kind, again)
@@ -262,8 +262,8 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 // a stranger's name does, and is not told, and it ends with its own.
 func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		slot := slotcap.New(&sync.Mutex{})
-		owner, reservation := holds(slot)
+		targetSlot := slot.New(&sync.Mutex{})
+		owner, heldReservation := holds(targetSlot)
 		methods := opened(t, new(recorder), owner, new(recorder).state)
 		connection, end := context.WithCancel(t.Context())
 		other, leave := context.WithCancel(t.Context())
@@ -271,8 +271,8 @@ func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 		answers(t, call(t, connection, methods, holdName, "two", `{"kind":"check"}`), `{"status":"done","id":"hold-1",`+shownState+`}`)
 		held := func(check bool) {
 			t.Helper()
-			if synctest.Wait(); reserved(t, reservation) || slot.Busy() != check {
-				t.Fatal(reserved(t, reservation), slot.Busy())
+			if synctest.Wait(); reserved(t, heldReservation) || targetSlot.Busy() != check {
+				t.Fatal(reserved(t, heldReservation), targetSlot.Busy())
 			}
 		}
 		held(true)

@@ -3,7 +3,7 @@ package connection
 import (
 	"time"
 
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // supervisionPeriod is the time between two checks of a running transport.
@@ -77,7 +77,7 @@ func (s *Capability) check() {
 		s.checks--
 		for _, report := range reports {
 			s.reported++
-			s.reports = append(s.reports, connectiondomain.Reported{Sequence: s.reported, Report: report})
+			s.reports = append(s.reports, connection.Reported{Sequence: s.reported, Report: report})
 		}
 		s.reports = s.reports[max(len(s.reports)-maxReports, 0):]
 		s.mu.unlock()

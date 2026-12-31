@@ -31,14 +31,14 @@ func TestChatStateSeparatesResultDeliveryAndRelease(t *testing.T) {
 	}
 	check := func() {
 		t.Helper()
-		writes, prepares := len(f.journal.entries), f.physical.prepares
+		writes, prepares := len(f.records.entries), f.physical.prepares
 		sends, observations := f.physical.sends, f.physical.observes
 		for range 2 {
 			if got := f.state(t, want.Handle); got != want {
 				t.Fatalf("state = %+v, want %+v", got, want)
 			}
 		}
-		if len(f.journal.entries) != writes || f.physical.prepares != prepares ||
+		if len(f.records.entries) != writes || f.physical.prepares != prepares ||
 			f.physical.sends != sends || f.physical.observes != observations {
 			t.Fatal("reading state wrote to the journal or advanced the browser")
 		}

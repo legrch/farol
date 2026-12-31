@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // SearchQuery searches a verified folder.
@@ -14,7 +14,7 @@ type SearchQuery struct{ WorkspaceID, RelativePath, Pattern string }
 // SearchResult is the bounded matches.
 type SearchResult struct {
 	connector.Outcome
-	Matches                    []rules.Match
+	Matches                    []folder.Match
 	ResultLimited, ScanLimited bool
 }
 
@@ -36,11 +36,11 @@ func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult,
 		return failed
 	})
 	if err != nil {
-		return refuse(rules.Reads.Code(rules.Disclosed(err)))
+		return refuse(folder.Reads.Code(folder.Disclosed(err)))
 	}
 	current, shown := s.state(ctx)
 	if found == nil || found.Root.Path != w.Root || !shown || current.Computer.Generation != generation {
-		return refuse(rules.CodeRootChanged)
+		return refuse(folder.CodeRootChanged)
 	}
 	return &SearchResult{Outcome: connector.Succeeded(), Matches: found.Matches, ResultLimited: found.ResultLimited, ScanLimited: found.ScanLimited}, nil
 }

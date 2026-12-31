@@ -5,11 +5,11 @@ import (
 	"context"
 	"slices"
 
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 )
 
@@ -18,8 +18,8 @@ import (
 // Publish. The Computer active bit and the journal and
 // publication revisions are not its identity.
 type Selection struct {
-	Codex   *codexclient.AuthoritySnapshot
-	Journal *codexclient.AuthoritySnapshot
+	Codex   *codex.AuthoritySnapshot
+	Journal *codex.AuthoritySnapshot
 	// Agent is what the publication says to agents, nil where its facts say
 	// nothing of Task.
 	Agent *agentSaved
@@ -45,36 +45,36 @@ type Carrier struct {
 
 // Carry joins the publication's facts under the grant of the approval published
 // with them. A refusal carries nothing; nil facts carry an empty selection.
-func (c Carrier) Carry(ctx context.Context, facts *sourcect.Facts, approval approvalct.Response) (any, error) {
-	joined, err := c.Join.Joined(ctx, said(facts), approvalpeer.Grant(approval))
+func (c Carrier) Carry(ctx context.Context, facts *source.Facts, granted approval.Response) (any, error) {
+	joined, err := c.Join.Joined(ctx, said(facts), approvalpeer.Grant(granted))
 	if err != nil {
 		return nil, err
 	}
 	var agent *agentSaved
 	if facts != nil {
-		agent = &agentSaved{settings: slices.Clone(facts.Settings), grant: approvalpeer.Grant(approval)}
+		agent = &agentSaved{settings: slices.Clone(facts.Settings), grant: approvalpeer.Grant(granted)}
 	}
 	if joined != nil && joined.JournalOnly {
-		return &Selection{Journal: codexclient.Published(joined), Agent: agent}, nil
+		return &Selection{Journal: codex.Published(joined), Agent: agent}, nil
 	}
-	return &Selection{Codex: codexclient.Published(joined), Agent: agent}, nil
+	return &Selection{Codex: codex.Published(joined), Agent: agent}, nil
 }
 
-func said(facts *sourcect.Facts) *publication.Facts {
+func said(facts *source.Facts) *publication.Facts {
 	if facts == nil {
 		return nil
 	}
 	return &publication.Facts{Snapshot: facts.Settings, NowMillis: facts.NowMillis, Controls: controls(facts.Controls)}
 }
 
-func controls(in *sourcect.Controls) *publication.Controls {
+func controls(in *source.Controls) *publication.Controls {
 	if in == nil {
 		return nil
 	}
 	return &publication.Controls{ExecutableSHA256: in.ExecutableSHA256, Message: control(in.Message), Interrupt: control(in.Interrupt), MessageLacking: in.MessageLacking}
 }
 
-func control(in *sourcect.Control) *publication.Control {
+func control(in *source.Control) *publication.Control {
 	if in == nil {
 		return nil
 	}

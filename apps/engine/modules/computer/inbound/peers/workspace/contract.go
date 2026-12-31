@@ -5,12 +5,12 @@ package workspace
 import (
 	"context"
 
-	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 )
 
 // workspaces is what this contract asks of the workspace service.
 type workspaces interface {
-	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	Read(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
 }
 
 type Contract struct{ service workspaces }

@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	guide "github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T) {
@@ -39,7 +39,7 @@ func TestAMovedApprovalIsWithdrawnBeforeTheWriteAndPublishedAfterIt(t *testing.T
 
 // behind holds a measurement that no publication has carried.
 func behind(s *Capability, digest string) {
-	s.measured.enabled, s.measured.held = true, &rules.Controls{ExecutableSHA256: digest}
+	s.measured.enabled, s.measured.held = true, &settings.Controls{ExecutableSHA256: digest}
 }
 
 // A measurement the served publication lacks travels with the change that states
@@ -99,21 +99,21 @@ func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 	s, w := open(t, verified(t))
 	w.publish, w.restricted = errStop, true
 	got := s.Publish(t.Context(), Left{})
-	if got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != rules.ServedNone {
+	if got.Status != Refused || got.Code != codeAuthority || got.Served.Kind != settings.ServedNone {
 		t.Fatalf("%+v", got)
 	}
 	// Only the exclusion moves here. A desktop edit also withdraws the
 	// folder check, leaving no approval for the replacement below.
 	outcome(t, change(t, s, request.Change{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
-	if replaced := replace(t, s, Replacing{Expected: slot(t, s), Next: pending(), Invalidate: true}); replaced.Publication != rules.DocumentUnknown {
+	if replaced := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true}); replaced.Publication != settings.DocumentUnknown {
 		t.Fatal(replaced.Publication)
 	}
-	slot(t, s)
+	slotFor(t, s)
 	if w.fenced.Load() {
 		t.Fatal("a refused publication fenced the writer")
 	}
 	w.publish, w.restricted = nil, false
-	if got := s.Publish(t.Context(), Left{}); got.Status != Done || got.Served.Kind == rules.ServedNone {
+	if got := s.Publish(t.Context(), Left{}); got.Status != Done || got.Served.Kind == settings.ServedNone {
 		t.Fatalf("%+v", got)
 	}
 	// An end nobody knows is still in doubt, whatever restricts.
@@ -185,19 +185,19 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 		run    func(*testing.T, *Capability, *world)
 	}{
 		"a replacement the file refused": {false, func(t *testing.T, s *Capability, w *world) {
-			expected := slot(t, s)
+			expected := slotFor(t, s)
 			w.save = errPort
-			if got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != rules.DocumentNotWritten {
+			if got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != settings.DocumentNotWritten {
 				t.Error(got.Publication)
 			}
 		}},
 		"a replacement whose caller left": {false, func(t *testing.T, s *Capability, w *world) {
-			expected := slot(t, s)
+			expected := slotFor(t, s)
 			ctx, leave := context.WithCancel(context.Background())
 			shown := w.on["withdraw"]
 			w.on["withdraw"] = func() { shown(); leave() }
 			got := s.Replace(ctx, Replacing{Scope: scope, Expected: expected, Next: pending(), Invalidate: true})
-			if got.Publication != rules.DocumentNotWritten {
+			if got.Publication != settings.DocumentNotWritten {
 				t.Error(got)
 			}
 		}},
@@ -267,8 +267,8 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 			Current: func() bool { return true },
 			Admit:   func(context.Context, journal.StopSettingsPlan) error { return nil },
 		}
-		result := writer.Stop(ctx, rules.Selection{EffectID: "e", ExpectedRevision: d.Count("revision"), ExpectedDigest: rules.DocumentDigest(d),
-			ComputerGeneration: d.Count("computer.generation"), ConnectorGeneration: 1, ConsentDigest: rules.ConsentDigest(d)})
+		result := writer.Stop(ctx, settings.Selection{EffectID: "e", ExpectedRevision: d.Count("revision"), ExpectedDigest: settings.DocumentDigest(d),
+			ComputerGeneration: d.Count("computer.generation"), ConnectorGeneration: 1, ConsentDigest: settings.ConsentDigest(d)})
 		return *result
 	}
 	for name, row := range map[string]struct {
@@ -305,11 +305,11 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 			return result.Status == "ok"
 		}, false},
 		"delivery write": {func(t *testing.T, s *Capability, w *world) bool {
-			expected, err := rules.Project(w.file, scope)
+			expected, err := settings.Project(w.file, scope)
 			if err != nil {
 				t.Fatal(err)
 			}
-			return replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}).Publication == rules.DocumentCommitted
+			return replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}).Publication == settings.DocumentCommitted
 		}, true},
 	} {
 		for _, readable := range []bool{true, false} {
@@ -470,7 +470,7 @@ func TestAnApprovalLeftByAFailedReadbackIsPublishedByTheNextRead(t *testing.T) {
 			}}
 			got := restore(t, s, h)
 			outcome(t, got, Done, "")
-			if w.order() != "withdraw publish" || !excludes(w.published) || !w.served || got.Served.Kind != rules.ServedGranted ||
+			if w.order() != "withdraw publish" || !excludes(w.published) || !w.served || got.Served.Kind != settings.ServedGranted ||
 				got.Sequence <= before.Sequence || !excludes(got.Document) {
 				t.Fatalf("%+v", got)
 			}
@@ -637,19 +637,19 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 			outcome(t, change(t, s, excluding("/a/b")), Unknown, "SETTINGS_WRITE_FAILED")
 		},
 		"a replacement the file refused": func(t *testing.T, s *Capability, w *world) {
-			expected := slot(t, s)
+			expected := slotFor(t, s)
 			w.save, w.moved = errPort, true
-			if got := replace(t, s, Replacing{Expected: expected, Next: pending()}); got.Publication != rules.DocumentNotWritten {
+			if got := replace(t, s, Replacing{Expected: expected, Next: pending()}); got.Publication != settings.DocumentNotWritten {
 				t.Fatal(got.Publication)
 			}
 		},
 		"a replacement whose caller left": func(t *testing.T, s *Capability, w *world) {
-			expected := slot(t, s)
+			expected := slotFor(t, s)
 			ctx, leave := context.WithCancel(context.Background())
 			w.moved = true
 			w.on = map[string]func(){"withdraw": leave}
 			got := s.Replace(ctx, Replacing{Scope: scope, Expected: expected, Next: pending()})
-			if got.Publication != rules.DocumentNotWritten {
+			if got.Publication != settings.DocumentNotWritten {
 				t.Fatal(got)
 			}
 		},
@@ -712,12 +712,12 @@ var readOnly = requested("access", `{"workspaceId":"`+folderID+`","access":"read
 func failedCheck(t *testing.T, s *Capability) connector.Recorded {
 	t.Helper()
 	records := s
-	state, err := rules.Read(records.Current(t.Context()))
+	state, err := settings.Read(records.Current(t.Context()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	folder := state.Folder(folderID)
-	return records.Record(t.Context(), request.Checked(rules.CheckCommand{WorkspaceID: folderID, ExpectedGeneration: state.Computer.Generation,
+	return records.Record(t.Context(), request.Checked(settings.CheckCommand{WorkspaceID: folderID, ExpectedGeneration: state.Computer.Generation,
 		Expected: state.Evidence(folder), RootIdentity: *folder.RootIdentity, BuildID: hex("c"), At: "2026-10-04T10:00:00.000Z"}))
 }
 
@@ -728,12 +728,12 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 	applied := func(kind, input string) func(*testing.T, *Capability) connector.Recorded {
 		return func(t *testing.T, s *Capability) connector.Recorded {
 			t.Helper()
-			request := authority.Change{Kind: kind, Input: []byte(input)}
+			change := authority.Change{Kind: kind, Input: []byte(input)}
 			if kind == "commands" {
 				shown := s.Snapshot(t.Context())
-				request.CommandGeneration = new(shown.Document.Count("computer.commandGeneration"))
+				change.CommandGeneration = new(shown.Document.Count("computer.commandGeneration"))
 			}
-			apply, err := (commanding{s}).Applied(request)
+			apply, err := (commanding{s}).Applied(change)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -762,7 +762,7 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		"commands off":     {verified(t), applied("commands", `{"commands":"none"}`), false},
 		"Tasks off":        {routed, applied("clearCodexRoute", "{}"), true},
 		"another route": {routed, func(t *testing.T, s *Capability) connector.Recorded {
-			return change(t, s, request.Change{Edit: rules.Routed(route(t, "2"))}).recorded()
+			return change(t, s, request.Change{Edit: settings.Routed(route(t, "2"))}).recorded()
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -893,8 +893,8 @@ func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
 			}
 		}, "withdraw save"},
 		"an edit delivery": {func(t *testing.T, s *Capability) {
-			got := replace(t, s, Replacing{Expected: slot(t, s), Next: pending(), Invalidate: true})
-			if got.Publication != rules.DocumentCommitted {
+			got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
+			if got.Publication != settings.DocumentCommitted {
 				t.Fatal(got.Publication)
 			}
 		}, "lease withdraw save"},
@@ -956,14 +956,14 @@ func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	refusedPublication := func() {
 		t.Helper()
 		got := s.Publish(t.Context(), Left{})
-		if got.Status != Refused || got.Code != codeAuthority || got.Document == nil || got.Served.Kind != rules.ServedNone {
+		if got.Status != Refused || got.Code != codeAuthority || got.Document == nil || got.Served.Kind != settings.ServedNone {
 			t.Fatalf("%+v", got)
 		}
 	}
 	refusedPublication()
 	outcome(t, change(t, s, excluding("/a/b")), Refused, "SETTINGS_WRITE_FAILED")
-	got := replace(t, s, Replacing{Expected: slot(t, s), Next: pending(), Invalidate: true})
-	if got.Publication != rules.DocumentNotWritten {
+	got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
+	if got.Publication != settings.DocumentNotWritten {
 		t.Fatal(got.Publication)
 	}
 	refusedPublication()
@@ -986,8 +986,8 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 			outcome(t, change(t, s, excluding("/a/b")), Refused, "SETTINGS_WRITE_FAILED")
 		},
 		"an edit delivery": func(t *testing.T, s *Capability) {
-			got := replace(t, s, Replacing{Expected: slot(t, s), Next: pending(), Invalidate: true})
-			if got.Publication != rules.DocumentNotWritten {
+			got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
+			if got.Publication != settings.DocumentNotWritten {
 				t.Fatal(got.Publication)
 			}
 		},
@@ -1067,7 +1067,7 @@ func TestAReductionIsSavedWhileAStopRestricts(t *testing.T) {
 		held, _ := d.List("computer.workspaces")[0].(*document.Object)
 		return held.Text("access")
 	}
-	if got.Status != Done || got.Served.Kind != rules.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
+	if got.Status != Done || got.Served.Kind != settings.ServedNone || folder(w.file) != "read" || w.served || w.fenced.Load() {
 		t.Fatal(got, w.order())
 	}
 	got = s.Change(marked, widening())
@@ -1198,8 +1198,8 @@ func TestAWriteThatTakesNothingIsNotSavedOverAFailedWithdrawal(t *testing.T) {
 }
 
 // codexAt is a check of the Codex file at path, as the owner's choice saves it.
-func codexAt(path string) rules.Change {
-	return rules.RecordHost(rules.Host{ExecutablePath: path, ExecutableSHA256: strings.Repeat("a", 64), Version: "1.2.3",
+func codexAt(path string) settings.Change {
+	return settings.RecordHost(settings.Host{ExecutablePath: path, ExecutableSHA256: strings.Repeat("a", 64), Version: "1.2.3",
 		Protocol: "codex-app-server/v2", SchemaSHA256: strings.Repeat("b", 64), BuildID: strings.Repeat("c", 64)},
 		"2026-10-04T09:00:00.000Z")
 }
@@ -1451,8 +1451,8 @@ func TestPublicationKeepsAccessOffForAnUnreadableEntryOrOverflow(t *testing.T) {
 
 func TestRecoveryRetainsTheUnreachedGuideStepAfterARename(t *testing.T) {
 	stale := request.Operation{ID: "guide", Engine: 1, Sent: 1,
-		Guide:   &guide.Request{OperationID: "guide", WorkspaceID: folderID, Generation: 1, Access: "read", Commands: "none"},
-		Receipt: &request.Receipt{Answered: 2, Status: "done", Guide: &guide.Answer{OperationID: "guide", State: "changed", Step: "access"}}}
+		Guide:   &access.Request{OperationID: "guide", WorkspaceID: folderID, Generation: 1, Access: "read", Commands: "none"},
+		Receipt: &request.Receipt{Answered: 2, Status: "done", Guide: &access.Answer{OperationID: "guide", State: "changed", Step: "access"}}}
 	rename := request.Operation{ID: "rename", Engine: 1, Sent: 3,
 		Effect:  request.Effect{Command: `{"kind":"computer.rename","name":"desk"}`, Change: &authority.Change{Kind: "rename", Input: []byte(`{"name":"desk"}`)}},
 		Receipt: &request.Receipt{Answered: 4, Status: "done", Withheld: new(false)}}
@@ -1473,7 +1473,7 @@ func TestRecoveryOnlyLowersCommands(t *testing.T) {
 			t.Run(via+"/"+saved, func(t *testing.T) {
 				op := request.Operation{ID: "lost", Engine: 1, Sent: 1}
 				if via == "guide" {
-					op.Guide = &guide.Request{OperationID: "lost", WorkspaceID: folderID, Commands: "verification", PreviousCommands: "workspace"}
+					op.Guide = &access.Request{OperationID: "lost", WorkspaceID: folderID, Commands: "verification", PreviousCommands: "workspace"}
 				} else {
 					op.Effect = request.Effect{Command: `{"kind":"computer.update-commands","commands":"verification"}`, Change: &authority.Change{Kind: "commands", Input: []byte(`{"commands":"verification"}`)}}
 				}
@@ -1489,8 +1489,8 @@ func TestRecoveryOnlyLowersCommands(t *testing.T) {
 
 func TestKeepAfterEngineLossSettlesAConcurrentWithdrawal(t *testing.T) {
 	withdraw := request.Operation{ID: "guide", Engine: 1, Sent: 1,
-		Guide:   &guide.Request{OperationID: "guide", WorkspaceID: folderID, Commands: "none"},
-		Receipt: &request.Receipt{Status: "done", Answered: 66, Guide: &guide.Answer{OperationID: "guide", State: "unknown", Step: "stop"}}}
+		Guide:   &access.Request{OperationID: "guide", WorkspaceID: folderID, Commands: "none"},
+		Receipt: &request.Receipt{Status: "done", Answered: 66, Guide: &access.Answer{OperationID: "guide", State: "unknown", Step: "stop"}}}
 	keep := request.Operation{ID: "keep", Engine: 1, Sent: 64,
 		Effect:  request.Effect{Command: `{"kind":"computer.keep-settings"}`, Change: &authority.Change{Kind: "keep", Input: []byte("{}")}},
 		Receipt: &request.Receipt{Status: "done", Answered: 65, Withheld: new(false)}}
@@ -1520,8 +1520,8 @@ func TestKeepAfterEngineLossSettlesAConcurrentWithdrawal(t *testing.T) {
 
 func TestGrantOnlyUnsettledAdmissionAcrossReplacements(t *testing.T) {
 	op := request.Operation{ID: "operation", Engine: 1, Sent: 1,
-		Guide:   &guide.Request{OperationID: "operation", WorkspaceID: folderID, Access: "write", Commands: "workspace", PreviousCommands: "none", GitHistoryApproved: new(true)},
-		Receipt: &request.Receipt{Status: "done", Answered: 2, Guide: &guide.Answer{OperationID: "operation", WorkspaceID: folderID, State: "unknown", Code: "SETTINGS_WRITE_FAILED"}}}
+		Guide:   &access.Request{OperationID: "operation", WorkspaceID: folderID, Access: "write", Commands: "workspace", PreviousCommands: "none", GitHistoryApproved: new(true)},
+		Receipt: &request.Receipt{Status: "done", Answered: 2, Guide: &access.Answer{OperationID: "operation", WorkspaceID: folderID, State: "unknown", Code: "SETTINGS_WRITE_FAILED"}}}
 	s, w := open(t, verified(t))
 	s.deps.Publication = func(context.Context) (func(), string) { return nil, codeAuthority }
 	first := s.Publish(t.Context(), Left{Operations: []request.Operation{op}})

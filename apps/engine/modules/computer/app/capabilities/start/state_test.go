@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -126,7 +126,7 @@ func (t quietTunnel) State() tunnel.State { return t.state }
 
 func TestStateTellsAnEndedClientFromItsOwnedGroup(t *testing.T) {
 	for _, exit := range []*tunnel.Exit{nil, {}, {Exited: true}} {
-		s := New(Dependencies{Slot: slotcap.New(&sync.Mutex{}), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})
+		s := New(Dependencies{Slot: slot.New(&sync.Mutex{}), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})
 		if got := s.State(); !got.Running || got.Ended != (exit != nil) {
 			t.Fatalf("%+v: %+v", exit, got)
 		}

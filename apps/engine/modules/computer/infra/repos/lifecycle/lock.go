@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -54,13 +54,13 @@ func (r *Repo) Lock(ctx context.Context, exclusive bool, wait time.Duration) (re
 			return &lease{fd: fd}, nil
 		}
 		if !errors.Is(err, unix.EWOULDBLOCK) || !time.Now().Before(deadline) {
-			return nil, domain.Unverified(err)
+			return nil, lifecycle.Unverified(err)
 		}
 		timer := time.NewTimer(between)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return nil, domain.Unverified(ctx.Err())
+			return nil, lifecycle.Unverified(ctx.Err())
 		case <-timer.C:
 		}
 	}
@@ -70,7 +70,7 @@ func (r *Repo) Lock(ctx context.Context, exclusive bool, wait time.Duration) (re
 func (r *Repo) take(how int) (locked int, err error) {
 	locked = -1
 	err = r.in(unix.O_NOFOLLOW, func(dir int) error {
-		fd, err := unix.Openat(dir, domain.Lock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
+		fd, err := unix.Openat(dir, lifecycle.Lock, unix.O_RDWR|unix.O_CREAT|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0o600)
 		if err != nil {
 			return err
 		}
@@ -79,7 +79,7 @@ func (r *Repo) take(how int) (locked int, err error) {
 		}
 		info, err := descriptor.Stat(fd)
 		if err != nil || !descriptor.Plain(info) {
-			return errors.Join(domain.ErrLock, err, unix.Close(fd))
+			return errors.Join(lifecycle.ErrLock, err, unix.Close(fd))
 		}
 		locked = fd
 		return nil

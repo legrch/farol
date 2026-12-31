@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -135,7 +135,7 @@ func readCases() map[string]readCase {
 		"admission unknown":                     {body: wholeBody, admissions: 1, answer: plain, admit: func() error { return errors.New("no answer") }},
 		"admission fails in another vocabulary": {body: wholeBody, admissions: 1, answer: plain, admit: func() error { return failure.New(failure.Refused, "elsewhere") }},
 		"admission that may be repeated": {body: wholeBody, admissions: 1, answer: plain, admit: func() error {
-			return &workspacedomain.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
+			return &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
 		}},
 		"admission outside the wire": {body: wholeBody, admissions: 1, answer: plain, admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source")},
 	}
@@ -254,10 +254,10 @@ func TestReadRefusesACallWithoutItsCaller(t *testing.T) {
 	}
 }
 
-func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
+func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *access.Repository, wire.ComputerReadRequest) {
 	t.Helper()
-	contract, native, access, body := readContractFixture(t, lease...)
-	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, access, body
+	contract, native, store, body := readContractFixture(t, lease...)
+	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, store, body
 }
 
 func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
@@ -288,13 +288,13 @@ func TestReadRefusalPreservesOwnerSourceAndRetry(t *testing.T) {
 			if mode == "owner" {
 				lease = append(lease, func(b *authority.Binding) { b.OwnerID = "other" })
 			}
-			method, native, access, body := readFixture(t, lease...)
+			method, native, store, body := readFixture(t, lease...)
 			code, source := "COMPUTER_PATH_INVALID", "task-grant"
 			switch mode {
 			case "escape":
 				body.RelativePath = "../private"
 			case "revoked":
-				access.RevokeParticipant("participant")
+				store.RevokeParticipant("participant")
 				code, source = "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store"
 			case "owner":
 				code, source = "AUTHORITY_OWNER_MISMATCH", "task-grant"
@@ -490,7 +490,7 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 				resolve = func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 					calls++
 					if mode == "refused" {
-						return nil, &workspacedomain.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
+						return nil, &workspace.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "never"}
 					}
 					if mode == "unknown" {
 						return nil, original
@@ -524,8 +524,8 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 }
 
 func TestOperationReadSelectedOwnerRefusalNeverReissuesContract(t *testing.T) {
-	contract, native, access, body := readContractFixture(t)
-	access.RevokeParticipant("participant")
+	contract, native, grant, body := readContractFixture(t)
+	grant.RevokeParticipant("participant")
 	calls := 0
 	method := open(t)(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		calls++

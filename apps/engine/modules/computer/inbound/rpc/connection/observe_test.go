@@ -8,8 +8,8 @@ import (
 	"time"
 
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/pkg/exchange"
 )
@@ -28,10 +28,10 @@ func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
 		Folder: "waiting", Earlier: "closing",
 		Process: connector.Process{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
 			Runtime: "runtime", Session: connector.Session{Binding: bound, Ended: connector.EndedByOwner}, Restarts: connector.Restarts{5}},
-		Reports: []connectiondomain.Reported{
-			{Sequence: 1, Report: connectiondomain.Report{Binding: bound, ComputerGeneration: 2,
+		Reports: []connection.Reported{
+			{Sequence: 1, Report: connection.Report{Binding: bound, ComputerGeneration: 2,
 				ConnectorGeneration: 18446744073709551615, Code: "CODE", Disposition: "disposition"}},
-			{Sequence: 2, Report: connectiondomain.Report{Binding: bound, Code: "CODE"}},
+			{Sequence: 2, Report: connection.Report{Binding: bound, Code: "CODE"}},
 		}}
 	answers(t, call(t, methods, observation, "", observed()), `{"sequence":"7","running":true,"unresolved":true,"starting":true,`+
 		`"busy":true,"reserved":true,"restoring":true,"runtimeGeneration":"runtime","session":{`+named+`,"open":false,"ended":"owner"},`+
@@ -60,7 +60,7 @@ func TestAnObservationWaitsUntilItsDeadline(t *testing.T) {
 }
 
 func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
-	owner := &recorder{step: "repair", outcome: connectiondomain.Outcome{Status: connectioncap.Refused}}
+	owner := &recorder{step: "repair", outcome: connection.Outcome{Status: connectioncap.Refused}}
 	methods := served(t, owner)
 	observe := func(outcome string) {
 		t.Helper()
@@ -83,7 +83,7 @@ func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
 	owner.watched.Outcome = owner.outcome.Status
 	owner.watched.Sequence++
 	observe("refused")
-	owner.outcome = connectiondomain.Outcome{Status: connectioncap.Done}
+	owner.outcome = connection.Outcome{Status: connectioncap.Done}
 	if halted := call(t, methods, stop, "disconnect", `{"kind":"owner"}`); halted.Status != "ok" {
 		t.Fatal(halted.Status)
 	}

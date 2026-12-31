@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"golang.org/x/sys/unix"
 )
 
@@ -80,7 +80,7 @@ func TestSearchNativeCountsWhatItPassesOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := folderdomain.Unshown{Links: 1, HardLinks: 2, Special: 1, Unnamed: 1, TooLarge: 1, NotText: 2}
+	want := folder.Unshown{Links: 1, HardLinks: 2, Special: 1, Unnamed: 1, TooLarge: 1, NotText: 2}
 	if len(out.Matches) != 1 || !out.ScanLimited || out.Unshown != want {
 		t.Fatalf("passed over: %d matches, %+v", len(out.Matches), out.Unshown)
 	}
@@ -161,20 +161,20 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		change func(*testing.T, client.Descriptor)
 		want   string
 		// counted is what the answer still says it passed over.
-		counted folderdomain.Unshown
+		counted folder.Unshown
 	}{
-		{"file rewritten", 1, func(t *testing.T, d client.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md", folderdomain.Unshown{Links: 1, NotText: 1}},
+		{"file rewritten", 1, func(t *testing.T, d client.Descriptor) { put(t, d, "a.md", []byte("hit, rewritten")) }, "logs/first.md,logs/second.md,z.md", folder.Unshown{Links: 1, NotText: 1}},
 		{"entry removed", 2, func(t *testing.T, d client.Descriptor) {
 			if err := os.Remove(filepath.Join(d.Root, "logs/second.md")); err != nil {
 				t.Fatal(err)
 			}
-		}, "a.md,z.md", folderdomain.Unshown{}},
-		{"entry added", 3, func(t *testing.T, d client.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md", folderdomain.Unshown{}},
+		}, "a.md,z.md", folder.Unshown{}},
+		{"entry added", 3, func(t *testing.T, d client.Descriptor) { put(t, d, "logs/new.md", []byte("hit")) }, "a.md,z.md", folder.Unshown{}},
 		{"directory replaced", 2, func(t *testing.T, d client.Descriptor) {
 			if err := os.Rename(filepath.Join(d.Root, "logs"), filepath.Join(t.TempDir(), "old")); err != nil {
 				t.Skip("the temporary directories are not on one volume")
 			}
-		}, "", folderdomain.Unshown{}},
+		}, "", folder.Unshown{}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			d, w := tree(t)
@@ -210,7 +210,7 @@ func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 		put(t, d, "logs/first.md", []byte(strings.Repeat("hit\n", searchMatches+20)))
 		onRead(w, 2, func() { put(t, d, "logs/new.md", []byte("hit")) })
 		out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: ".", Pattern: "hit"})
-		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited || out.Unshown != (folderdomain.Unshown{}) {
+		if err != nil || found(out) != "a.md,z.md" || !out.ScanLimited || out.ResultLimited || out.Unshown != (folder.Unshown{}) {
 			t.Fatalf("dropped matches: %+v %v", out, err)
 		}
 	})

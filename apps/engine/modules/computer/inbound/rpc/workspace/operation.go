@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktopenvelope "github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -40,7 +40,7 @@ type operation[Body any, Out proto.Message] struct {
 	// the request as the body itself would be. Nil checks nothing.
 	envelope func(desktopenvelope.Request, wire.Context) error
 	// refusal is a refusal as the wire spells it.
-	refusal func(*Body, *workspacedomain.Failure) any
+	refusal func(*Body, *workspace.Failure) any
 	// result is an answer as the wire spells it.
 	result func(Out) (any, error)
 }

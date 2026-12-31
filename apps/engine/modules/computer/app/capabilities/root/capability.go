@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -42,7 +42,7 @@ type Dependencies[M any] struct {
 	// Claim consumes one ingress operation ID in the root's one claim set.
 	Claim func(string) error
 	// Edits is the root's writer of the edits as it is now.
-	Edits func() writecap.Writer
+	Edits func() write.Writer
 	// Gate makes one new lock.
 	Gate func() publication.Gate
 	// Sessions is the session of the one slot, nil before it is composed.

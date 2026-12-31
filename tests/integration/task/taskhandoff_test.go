@@ -18,13 +18,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -38,9 +38,9 @@ type taskHandoffFixture struct {
 
 // handoffBuild stands for the turns of composition, so that a test can wrap the
 // client of each.
-type handoffBuild func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capability.HandoffTurn, error)
+type handoffBuild func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
 
-func (b handoffBuild) Build(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b handoffBuild) Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
@@ -86,11 +86,11 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 	} else {
 		effect.DispatchID = "create"
 	}
-	grant, turn := f.grant, f.scope(1)
+	grant, turnID := f.grant, f.scope(1)
 	if action == task.Continue {
-		turn = f.scope(2) // A follow-up is its own turn.
+		turnID = f.scope(2) // A follow-up is its own turn.
 	}
-	return f.profile.Dispatch(ctx, capability.HandoffScope{Turn: turn, Grant: &grant}, effect)
+	return f.profile.Dispatch(ctx, capability.HandoffScope{Turn: turnID, Grant: &grant}, effect)
 }
 
 // keptBack requires that the stored operation says nothing of it was sent.
@@ -201,12 +201,12 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 	t.Helper()
 	grant := f.grant
-	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turnID capability.HandoffTurn, route repo.SelectedJournal) error {
 		before, err := route.Read(ctx, "task")
 		if err != nil {
 			return err
 		}
-		seen, err := turn.Observe(ctx, before.Task.Binding, at)
+		seen, err := turnID.Observe(ctx, before.Task.Binding, at)
 		if err != nil {
 			return err
 		}
@@ -297,7 +297,7 @@ type taskHandoffBoundary struct{}
 // of them is called under the profile lock.
 type taskHandoffOrder struct {
 	repo.AdmissionJournal
-	peerport.Authority
+	peer.Authority
 	t      *testing.T
 	f      *taskHandoffFixture
 	calls  []string
@@ -485,14 +485,14 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	if receipt, err := f.send(t, ctx, task.Create, "create"); err != nil || receipt.State != task.Known {
 		t.Fatal(receipt, err)
 	}
-	client, reference := f.profile.original, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
-	if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
+	c, reference := f.profile.original, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+	if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
 		t.Fatal("connected original not observable", err)
 	}
 	original := errors.New("controlled-journal-close-unknown")
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.profile.journal.Retire = func() error {
-		if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
+		if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
 			t.Error("journal closed before its client")
 		}
 		if err := f.route(t, f.scope(1)).WithCurrent(ctx, func(*task.CurrentBinding) error { return nil }); err == nil {
@@ -528,7 +528,7 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 // taskHandoffProvider replaces the qualification or the dispatch of the concrete
 // client the handoff composes its turn over.
 type taskHandoffProvider struct {
-	clientport.ProfileClient
+	client.ProfileClient
 	// support runs first and names the context the concrete client qualifies in.
 	support func(context.Context) (context.Context, error)
 	// qualify is told of each entry of Supports, and returns what is told of its
@@ -551,7 +551,7 @@ func (p taskHandoffProvider) Supports(ctx context.Context, b task.Binding) (capa
 	return p.ProfileClient.Supports(ctx, b)
 }
 
-func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d client.Dispatch, progress func(task.Reference) error, event func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if p.dispatch != nil {
 		return p.dispatch(ctx, progress)
 	}
@@ -560,7 +560,7 @@ func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d clientport.
 
 func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 	build := f.profile.build
-	f.profile.build = func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.profile.build = func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 		wrapped.ProfileClient = over
 		return build(route, wrapped, authority, effects)
 	}
@@ -719,7 +719,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			settlement := time.Now().Add(20 * time.Second).Truncate(time.Millisecond)
 			expiry := &taskHandoffExpiry{end: settlement.Add(-2 * time.Second), over: make(chan struct{})}
 			budgets := budget.New(expiry.now, expiry.within)
-			limited, err := turn.New(providerclient.NewProgress, budgets)
+			limited, err := turn.New(provider.NewProgress, budgets)
 			if err != nil {
 				t.Fatal(err)
 			}

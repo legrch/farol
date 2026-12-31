@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 // launch is one admissible participant publication.
@@ -28,7 +28,7 @@ func launch() repo.ConnectorLaunch {
 func TestOwnerIsBuiltOverTheGuardOfTheSlot(t *testing.T) {
 	f := newFixture(t)
 	c := New(f.dependencies())
-	parts, _ := c.Guard(connector.Host{}, connectorwire.Publication{}, 1)
+	parts, _ := c.Guard(connector.Host{}, wire.Publication{}, 1)
 	if owner, err := c.Owner(parts, repo.ConnectorLaunch{}); owner != nil || err == nil || parts.Owner != nil {
 		t.Fatal("a refused launch wrote an owner", owner, err, parts.Owner)
 	}

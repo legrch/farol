@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -32,7 +32,7 @@ type Step struct {
 	Kind, WorkspaceID, Value, CheckID       string
 	Generation, Revision, CommandGeneration *uint64
 	// Binding is supplied only by the verification that first bound the folder.
-	Binding *rules.Binding
+	Binding *folder.Binding
 }
 
 // CommitsFull marks the write of Full. Its result alone settles the choice.
@@ -93,7 +93,7 @@ func folders(d *document.Object) []*document.Object {
 	return out
 }
 
-func folder(d *document.Object, id string) *document.Object {
+func settingsFolder(d *document.Object, id string) *document.Object {
 	for _, w := range folders(d) {
 		if w.Text("workspaceId") == id {
 			return w
@@ -112,7 +112,7 @@ func (req Request) Valid() bool {
 	}
 	return (req.Continues == "" || req.Continues == "addition" || req.Continues == "removal") &&
 		(req.PreviousRuntime == "" || req.Continues != "") && req.WorkspaceID != "" &&
-		(req.Access == "" || rules.ValidAccess(authority.Access(req.Access))) &&
+		(req.Access == "" || folder.ValidAccess(authority.Access(req.Access))) &&
 		(req.Commands == "" || authority.Commands(req.Commands).Valid()) &&
 		(req.FilePolicy == "" || req.FilePolicy == string(authority.RootScopedFiles))
 }
@@ -132,7 +132,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if d == nil {
 		return nil, "unknown"
 	}
-	target := folder(d, req.WorkspaceID)
+	target := settingsFolder(d, req.WorkspaceID)
 	ids := []string{}
 	list := folders(d)
 	for _, w := range list {

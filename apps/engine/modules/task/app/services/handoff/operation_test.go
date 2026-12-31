@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -54,7 +54,7 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 	e = e.restart()
 	e.Codex.Down = true
 	checks := 0
-	e.Project = func(_ context.Context, q projectdomain.AgentProject) (bool, error) {
+	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
 		checks++
 		if q.OwnerID != "owner" || q.Root != e.Grant.Selection.Binding().Writer.Path || q.Sandbox != "workspace-write" {
 			t.Fatal(q)

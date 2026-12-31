@@ -17,7 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -61,8 +61,8 @@ var _ capability.FolderJournal = Journal{}
 // Read answers the record of one edit, nil where there is none: the desktop
 // wrote a record before it ran an edit, so no record means the edit was never
 // admitted. Whatever cannot be read safely is an error.
-func (j Journal) Read(ctx context.Context, held rules.Pending) (*capability.FolderRecorded, error) {
-	if ctx.Err() != nil || !filepath.IsAbs(j.Root) || !rules.Identifier(held.OperationID) || held.ComputerGeneration == 0 {
+func (j Journal) Read(ctx context.Context, held folder.Pending) (*capability.FolderRecorded, error) {
+	if ctx.Err() != nil || !filepath.IsAbs(j.Root) || !folder.Identifier(held.OperationID) || held.ComputerGeneration == 0 {
 		return nil, unreadable
 	}
 	records := filepath.Join(j.Root, "mutations")
@@ -232,7 +232,7 @@ func whole(raw json.RawMessage, most uint64) (uint64, bool) {
 
 func digestOf(raw json.RawMessage) (string, bool) {
 	found, ok := text(raw)
-	return found, ok && rules.Digest(found)
+	return found, ok && folder.Digest(found)
 }
 
 func oneOf(raw json.RawMessage, allowed []string) (string, bool) {
@@ -263,7 +263,7 @@ var (
 
 // decode reads one record as strictly as the desktop did and checks that it is
 // of this edit.
-func decode(raw []byte, held rules.Pending) (*capability.FolderRecorded, error) {
+func decode(raw []byte, held folder.Pending) (*capability.FolderRecorded, error) {
 	envelope, ok := object(raw, "schemaVersion", "kind", "record")
 	if !ok {
 		return nil, unreadable
@@ -304,7 +304,7 @@ func decode(raw []byte, held rules.Pending) (*capability.FolderRecorded, error) 
 	case "failed", "outcome_unknown":
 		codes, sources := mutationCodes, failureSources
 		if phase == "outcome_unknown" {
-			codes, sources = []string{rules.CodeMutationUnknown}, storeSources
+			codes, sources = []string{folder.CodeMutationUnknown}, storeSources
 		}
 		outcome, ok := object(record["outcome"], "code", "source")
 		if !ok {
@@ -322,7 +322,7 @@ func decode(raw []byte, held rules.Pending) (*capability.FolderRecorded, error) 
 }
 
 // receipt is what a completed record says it wrote.
-func receipt(raw json.RawMessage) (*rules.Written, bool) {
+func receipt(raw json.RawMessage) (*folder.Written, bool) {
 	outcome, ok := object(raw, "receipt")
 	if !ok {
 		return nil, false
@@ -348,6 +348,6 @@ func receipt(raw json.RawMessage) (*rules.Written, bool) {
 	if !kinded || !operated || !placed || !sized || !replaced || !digested {
 		return nil, false
 	}
-	return &rules.Written{RelativePath: relative, Operation: operation, Bytes: size, Replacements: uint32(replacements),
+	return &folder.Written{RelativePath: relative, Operation: operation, Bytes: size, Replacements: uint32(replacements),
 		BeforeSHA256: before, AfterSHA256: after}, true
 }

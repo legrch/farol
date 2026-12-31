@@ -6,15 +6,15 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type unavailableBoundary struct{}
 
 // ServerOf measures no server here.
-func ServerOf(string) domain.ServerIdentity {
-	return domain.ServerIdentity{}
+func ServerOf(string) codex.ServerIdentity {
+	return codex.ServerIdentity{}
 }
 
 func NativeBoundary() Boundary {
@@ -67,7 +67,7 @@ func NewRouteConnections(string) *Connections {
 }
 
 func (*Connections) Attach(context.Context, client.CodexHost) (client.CodexConnection, error) {
-	return nil, &domain.Failure{Code: domain.RouteUnavailable}
+	return nil, &codex.Failure{Code: codex.RouteUnavailable}
 }
 
 // Daemon asks nothing here.
@@ -77,12 +77,12 @@ func NewDaemon(string, string, client.Signatures) *Daemon {
 	return &Daemon{}
 }
 
-func (*Daemon) Ensure(context.Context, client.CodexHost) (domain.Server, error) {
-	return domain.Server{}, &domain.Failure{Code: domain.DaemonUnavailable}
+func (*Daemon) Ensure(context.Context, client.CodexHost) (codex.Server, error) {
+	return codex.Server{}, &codex.Failure{Code: codex.DaemonUnavailable}
 }
 
-func (*Daemon) Find(context.Context, client.CodexHost) (domain.Server, bool, error) {
-	return domain.Server{}, false, &domain.Failure{Code: domain.DaemonUnavailable}
+func (*Daemon) Find(context.Context, client.CodexHost) (codex.Server, bool, error) {
+	return codex.Server{}, false, &codex.Failure{Code: codex.DaemonUnavailable}
 }
 
 func (*Daemon) Close(context.Context) error {

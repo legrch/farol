@@ -13,7 +13,7 @@ func text(held string) string {
 	return strings.ToValidUTF8(held, "\uFFFD")
 }
 
-func publication(in *computerv1.AuthorityPublication) wire.Publication {
+func recordOf(in *computerv1.AuthorityPublication) wire.Publication {
 	return wire.Publication{Fence: in.GetFence(), StoreRevision: in.GetStoreRevision(), SettingsRevision: in.GetSettingsRevision(),
 		Generation: in.GetGeneration(), ApprovalDigest: in.GetApprovalDigest(), PublishOperationID: in.GetPublishOperationId()}
 }

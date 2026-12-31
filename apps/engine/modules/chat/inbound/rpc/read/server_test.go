@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -23,48 +23,48 @@ const id = "0f8b6c52-3a1d-4e7b-9c14-2d5a8f6b1e90"
 
 // owned records the command it was given and answers with err or its result.
 type owned struct {
-	valid    func(domainselection.Capture) bool
+	valid    func(selection.Capture) bool
 	said     any
 	err      error
-	prepared service.PrepareResult
-	sent     service.SubmitResult
+	prepared read.PrepareResult
+	sent     read.SubmitResult
 }
 
-func (o *owned) Prepare(_ context.Context, cmd service.PrepareCommand) (*service.PrepareResult, error) {
+func (o *owned) Prepare(_ context.Context, cmd read.PrepareCommand) (*read.PrepareResult, error) {
 	o.said = cmd
 	return &o.prepared, o.err
 }
-func (o *owned) Approve(_ context.Context, cmd service.ApproveCommand) (*service.ApproveResult, error) {
+func (o *owned) Approve(_ context.Context, cmd read.ApproveCommand) (*read.ApproveResult, error) {
 	o.said = cmd
-	return &service.ApproveResult{}, o.err
+	return &read.ApproveResult{}, o.err
 }
-func (o *owned) Discard(_ context.Context, cmd service.DiscardCommand) (*service.DiscardResult, error) {
+func (o *owned) Discard(_ context.Context, cmd read.DiscardCommand) (*read.DiscardResult, error) {
 	o.said = cmd
-	return &service.DiscardResult{}, o.err
+	return &read.DiscardResult{}, o.err
 }
-func (o *owned) For(valid func(domainselection.Capture) bool) service.Submitter {
+func (o *owned) For(valid func(selection.Capture) bool) read.Submitter {
 	o.valid = valid
 	return o
 }
 
-func (o *owned) Submit(_ context.Context, cmd service.SubmitCommand) (*service.SubmitResult, error) {
+func (o *owned) Submit(_ context.Context, cmd read.SubmitCommand) (*read.SubmitResult, error) {
 	o.said = cmd
 	return &o.sent, o.err
 }
 
 var mapping = Mapping{
-	Prepare: func(in *chatv1.TaskFacts, cmd *service.PrepareCommand) {
+	Prepare: func(in *chatv1.TaskFacts, cmd *read.PrepareCommand) {
 		cmd.Facts = task.Facts{Build: in.GetBuildId()}
 	},
-	Submit: func(in *chatv1.TaskFacts, cmd *service.SubmitCommand) { cmd.Facts = task.Facts{Build: in.GetBuildId()} },
-	Configure: func(in *chatv1.ReadSubmit, cmd *service.SubmitCommand) error {
+	Submit: func(in *chatv1.TaskFacts, cmd *read.SubmitCommand) { cmd.Facts = task.Facts{Build: in.GetBuildId()} },
+	Configure: func(in *chatv1.ReadSubmit, cmd *read.SubmitCommand) error {
 		if len(in.GetPolicy().GetHarnesses()) == 0 {
 			return errors.New("no harness")
 		}
-		cmd.Policy = domainselection.TaskPolicy{DefaultHarness: in.GetPolicy().GetDefaultHarness()}
+		cmd.Policy = selection.TaskPolicy{DefaultHarness: in.GetPolicy().GetDefaultHarness()}
 		return nil
 	},
-	Started: func(turn *chatv1.TurnHandle, c domainselection.Capture) *chatv1.TurnStarted {
+	Started: func(turn *chatv1.TurnHandle, c selection.Capture) *chatv1.TurnStarted {
 		s := c.Selection
 		selected := &chatv1.TurnSelection{Provider: s.Provider, Alias: s.Alias, AccountId: s.AccountID, ModelId: s.ModelID, Effort: s.Effort, Mode: s.Mode}
 		return &chatv1.TurnStarted{Handle: turn, Selection: selected, Required: &chatv1.TurnControls{},

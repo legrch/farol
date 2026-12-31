@@ -6,19 +6,19 @@ import (
 	"encoding/hex"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // A valid stored exit remains separate from the positive owned-group witness.
-func processTerminalGroupConfirmed(result *processdomain.Completion) bool {
-	return result != nil && result.Observation.GroupCleanup == processdomain.CleanupConfirmed
+func processTerminalGroupConfirmed(result *process.Completion) bool {
+	return result != nil && result.Observation.GroupCleanup == process.CleanupConfirmed
 }
 
 // PublishProcessTerminal shares the existing repository's storage, lock, fence
 // and Close lifetime. It never admits, spawns, renews or repairs an operation.
 // The returned digest acknowledges only a known durable complete final readback.
-func (r *Repository) PublishProcessTerminal(ctx context.Context, result processdomain.Completion) (string, error) {
+func (r *Repository) PublishProcessTerminal(ctx context.Context, result process.Completion) (string, error) {
 	if !result.Valid() {
 		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
@@ -116,8 +116,8 @@ func (r *Repository) processPublicationUnknown() (string, error) {
 // LoadProcessTerminal is read-only. Nil means qualified missing or a valid v4
 // reservation. Root must apply current READ owner/profile/computer/workspace
 // authority before disclosure. A saved result is never authority to restart.
-func (r *Repository) LoadProcessTerminal(ctx context.Context, id domain.Identity) (*processdomain.Completion, error) {
-	if id.Scope != domain.ScopeConnector {
+func (r *Repository) LoadProcessTerminal(ctx context.Context, id mutation.Identity) (*process.Completion, error) {
+	if id.Scope != mutation.ScopeConnector {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	key, err := recordKey(id)
@@ -158,7 +158,7 @@ func (r *Repository) LoadProcessTerminal(ctx context.Context, id domain.Identity
 
 // Caller holds r.mu. Every read is bounded and guarded; corruption never means
 // absence. This helper neither writes nor clears the writer's sticky fence.
-func (r *Repository) readProcessTerminal(ctx context.Context, key string, id domain.Identity, raw []byte) (*processdomain.Completion, error) {
+func (r *Repository) readProcessTerminal(ctx context.Context, key string, id mutation.Identity, raw []byte) (*process.Completion, error) {
 	v, e, err := decodeProcessTerminal(raw)
 	if err != nil {
 		return nil, err
@@ -197,8 +197,8 @@ func (r *Repository) readProcessTerminal(ctx context.Context, key string, id dom
 // the digest of every chunk, which prove what it returns: it writes nothing and
 // confirms no publication, so a writer fenced by an unrelated uncertain write
 // still answers, and the fence stays. A cold read is LoadProcessTerminal.
-func (r *Repository) LoadProcessOutput(ctx context.Context, id domain.Identity, publication string, chunks []processdomain.OutputChunk) ([][]byte, error) {
-	if id.Scope != domain.ScopeConnector {
+func (r *Repository) LoadProcessOutput(ctx context.Context, id mutation.Identity, publication string, chunks []process.OutputChunk) ([][]byte, error) {
+	if id.Scope != mutation.ScopeConnector {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
 	key, err := recordKey(id)

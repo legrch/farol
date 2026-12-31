@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // The connector mutation operations: Mutate and Observe of the workspace
@@ -67,6 +67,6 @@ func (c *Service) ready() (capability.MutationEngine, bool) {
 }
 
 // settled is a durable terminal result.
-func settled(out *state.ConnectorOutcome, err error) bool {
+func settled(out *mutation.ConnectorOutcome, err error) bool {
 	return err == nil && out != nil && out.Publication == "durable" && (out.Phase == "completed" || out.Phase == "failed")
 }

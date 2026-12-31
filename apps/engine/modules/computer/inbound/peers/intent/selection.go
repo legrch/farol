@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -51,7 +51,7 @@ func (c *Contract) Resolve(ctx context.Context, request ResolveRequest) (*Resolv
 	}
 	resolver := c.owner.For(func() (peer.IntentCatalogue, error) { return catalogue(request.Select), nil },
 		func(intent.Capture) bool { return true })
-	out, err := resolver.Resolve(ctx, app.ResolveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt), Digest: request.Digest})
+	out, err := resolver.Resolve(ctx, intentsvc.ResolveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt), Digest: request.Digest})
 	if err != nil {
 		return nil, classified(err)
 	}

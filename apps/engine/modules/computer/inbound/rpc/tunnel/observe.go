@@ -3,7 +3,7 @@ package tunnel
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,7 +20,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.TunnelObserve) (*co
 	if in.Ready != nil {
 		return s.check(ctx, in.GetReady())
 	}
-	seen, err := s.owner.Observe(ctx, service.ObserveQuery{Next: in.GetNext(), Health: in.GetHealth(), Polling: in.GetPolling()})
+	seen, err := s.owner.Observe(ctx, tunnel.ObserveQuery{Next: in.GetNext(), Health: in.GetHealth(), Polling: in.GetPolling()})
 	if err != nil {
 		return nil, err
 	}

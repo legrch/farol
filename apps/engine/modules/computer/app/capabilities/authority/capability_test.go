@@ -14,15 +14,15 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -140,10 +140,10 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	return ledger, w.reached("status")
 }
 
-func (w *world) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
-	w.stopped = request
-	request.RuntimeID, request.BackendGeneration, request.BuildID = "runtime", "backend", strings.Repeat("a", 64)
-	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, w.reached("admit")
+func (w *world) Begin(_ context.Context, stopRequest journal.StopRequest) (journal.StopEntry, bool, error) {
+	w.stopped = stopRequest
+	stopRequest.RuntimeID, stopRequest.BackendGeneration, stopRequest.BuildID = "runtime", "backend", strings.Repeat("a", 64)
+	return journal.StopEntry{Request: stopRequest, Phase: journal.StopEffectIntent}, true, w.reached("admit")
 }
 
 func (w *world) Advance(
@@ -242,7 +242,7 @@ func (w *world) Facts() host.Facts {
 type wishes struct {
 	changes   []request.Change
 	announced []string
-	facts     []rules.Facts
+	facts     []folder.Facts
 	added     []authority.Addition
 	verified  []authority.Verification
 	// marked are the calls that carried the owner's mark.
@@ -279,13 +279,13 @@ func (w *wishes) SaveRoute(context.Context, *document.Object, uint64, string) co
 	panic("a command of the owner saves no route")
 }
 
-func (w *wishes) Add(ctx context.Context, facts rules.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
+func (w *wishes) Add(ctx context.Context, facts folder.Facts, asked authority.Addition) (capability.AuthorityAdded, error) {
 	w.note(ctx, "add")
 	w.facts, w.added = append(w.facts, facts), append(w.added, asked)
 	return capability.AuthorityAdded{Recorded: connector.Recorded{Status: connector.RecordDone}, WorkspaceID: "folder", Revision: 7}, w.fails
 }
 
-func (w *wishes) Verify(ctx context.Context, facts rules.Facts, asked authority.Verification) (connector.AuthorityVerified, error) {
+func (w *wishes) Verify(ctx context.Context, facts folder.Facts, asked authority.Verification) (connector.AuthorityVerified, error) {
 	w.note(ctx, "verify")
 	w.facts, w.verified = append(w.facts, facts), append(w.verified, asked)
 	return connector.AuthorityVerified{Recorded: connector.Recorded{Status: connector.RecordDone}, WritableByOthers: true, Drift: "same"}, w.fails
@@ -299,11 +299,11 @@ func open(t *testing.T) (*Capability, *world) {
 	t.Helper()
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
-	slot := worldSlot{w, slotcap.New(&sync.Mutex{})}
+	targetSlot := worldSlot{w, slot.New(&sync.Mutex{})}
 	return New(Dependencies{
-		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: slot, Stops: w, Starts: w, Records: w}),
+		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: targetSlot, Stops: w, Starts: w, Records: w}),
 		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
-		Folders: w, Codex: &program{w: w}, Slot: slot,
+		Folders: w, Codex: &program{w: w}, Slot: targetSlot,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },
 		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },

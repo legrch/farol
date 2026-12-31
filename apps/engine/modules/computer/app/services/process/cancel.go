@@ -3,7 +3,7 @@ package process
 import (
 	"context"
 
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // CancelCommand cancels the original attempt OperationID through its handle
@@ -13,7 +13,7 @@ type CancelCommand struct {
 }
 
 // CancelResult is the cancellation acknowledgement.
-type CancelResult struct{ Status processdomain.CancelStatus }
+type CancelResult struct{ Status process.CancelStatus }
 
 // Cancel is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control
@@ -63,12 +63,12 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	// dispatches work.
 	out, err := control.Stop(ctx, handle)
 	if err != nil {
-		if failure, ok := processdomain.Refused(err).(*processdomain.Failure); ok && !failure.Unknown {
+		if failure, ok := process.Refused(err).(*process.Failure); ok && !failure.Unknown {
 			control.End(false)
 			return nil, failure
 		}
 	}
-	unknown := err != nil || out == processdomain.CancelStatusUnknown || ctx.Err() != nil
+	unknown := err != nil || out == process.CancelStatusUnknown || ctx.Err() != nil
 	if !unknown {
 		// A late withdrawal cannot disclose an ACK as a current success. The
 		// attempted cleanup stays consumed; another current read cannot reset

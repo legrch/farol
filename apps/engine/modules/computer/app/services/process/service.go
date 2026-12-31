@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
-	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Dependencies are the ports of the connector process operations. Without the
@@ -28,7 +28,7 @@ type Dependencies struct {
 	Claim func(string) error
 	// Observe selects the fixed physical workspace observer of an original
 	// seal, for a cold read.
-	Observe func(processdomain.Seal) (client.ObservationWorkspace, error)
+	Observe func(process.Seal) (client.ObservationWorkspace, error)
 	// Filter projects audit text; nil makes audit text unavailable.
 	Filter output.Filter
 	Timers client.Timers
@@ -72,15 +72,15 @@ func (c *Service) valid(id string) bool {
 }
 
 func identifier(v string) bool {
-	return processdomain.Identifier(v)
+	return process.Identifier(v)
 }
 
 func refuse(code string) error {
-	return &processdomain.Failure{Code: code}
+	return &process.Failure{Code: code}
 }
 
 func uncertain() error {
-	return &processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
 // lease admits one READ lease on the slot's route.
@@ -105,7 +105,7 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	identity := c.d.Identity()
-	return &readLease{Execution: lease, scope: processdomain.ReadScope{
+	return &readLease{Execution: lease, scope: process.ReadScope{
 		ConnectionID: on.slot.ConnectionID(), Host: on.slot.Host(), OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}}, nil
 }
 
@@ -115,11 +115,11 @@ func (on Slotted) lease(ctx context.Context) (*readLease, error) {
 // deadlock.
 type readLease struct {
 	capability.Execution
-	scope processdomain.ReadScope
+	scope process.ReadScope
 }
 
 // ConnectorScope is the lease's immutable read scope.
-func (l *readLease) ConnectorScope() processdomain.ReadScope { return l.scope }
+func (l *readLease) ConnectorScope() process.ReadScope { return l.scope }
 
 // fullAccess checks this slot's current authority, independent of the original
 // execution. Full covers every folder. No Workspace command uses this shortcut.

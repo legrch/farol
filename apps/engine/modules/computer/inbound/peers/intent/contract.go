@@ -15,9 +15,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // errAbsent refuses a call to a contract without its service.
@@ -26,11 +26,11 @@ var errAbsent = failure.New(failure.Refused, "COMPUTER_ADMISSION_REFUSED")
 // owner is what this contract asks of the read intent service.
 type owner interface {
 	Available() bool
-	Admit(context.Context, app.AdmitCommand) (*app.AdmitResult, error)
-	Approve(context.Context, app.ApproveCommand) (*app.ApproveResult, error)
-	For(func() (peer.IntentCatalogue, error), func(domain.Capture) bool) app.Resolver
-	Promote(context.Context, app.PromoteCommand) (*app.PromoteResult, error)
-	Withdraw(context.Context, app.WithdrawCommand) (*app.WithdrawResult, error)
+	Admit(context.Context, intentsvc.AdmitCommand) (*intentsvc.AdmitResult, error)
+	Approve(context.Context, intentsvc.ApproveCommand) (*intentsvc.ApproveResult, error)
+	For(func() (peer.IntentCatalogue, error), func(intent.Capture) bool) intentsvc.Resolver
+	Promote(context.Context, intentsvc.PromoteCommand) (*intentsvc.PromoteResult, error)
+	Withdraw(context.Context, intentsvc.WithdrawCommand) (*intentsvc.WithdrawResult, error)
 }
 
 // Contract is the read intents of one launch root.
@@ -71,7 +71,7 @@ func (c *Contract) Admit(ctx context.Context, request AdmitRequest) (*AdmitRespo
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Admit(ctx, app.AdmitCommand{OperationID: request.OperationID, Publication: wire.Publication(request.Publication),
+	out, err := c.owner.Admit(ctx, intentsvc.AdmitCommand{OperationID: request.OperationID, Publication: wire.Publication(request.Publication),
 		SessionID: request.SessionID, TaskID: request.TaskID, TurnID: request.TurnID, WorkspaceIDs: []string{request.WorkspaceID}, Digest: request.Digest})
 	if err != nil {
 		return nil, classified(err)
@@ -95,8 +95,8 @@ func (c *Contract) Approve(ctx context.Context, request ApproveRequest) (*Approv
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	_, err := c.owner.Approve(ctx, app.ApproveCommand{OperationID: request.OperationID, Receipt: domain.Receipt(request.Receipt),
-		Approval: app.Approval{ConfirmedPrincipalKey: request.ConfirmedPrincipalKey, State: request.State, Source: request.Source, PrincipalKey: request.PrincipalKey,
+	_, err := c.owner.Approve(ctx, intentsvc.ApproveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
+		Approval: intentsvc.Approval{ConfirmedPrincipalKey: request.ConfirmedPrincipalKey, State: request.State, Source: request.Source, PrincipalKey: request.PrincipalKey,
 			ObservedAtMillis: strconv.FormatUint(request.ObservedAtMillis, 10), ExpiresAtMillis: strconv.FormatUint(request.ExpiresAtMillis, 10)}})
 	if err != nil {
 		return nil, classified(err)
@@ -118,7 +118,7 @@ func (c *Contract) Withdraw(ctx context.Context, request WithdrawRequest) (*With
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	if _, err := c.owner.Withdraw(ctx, app.WithdrawCommand{OperationID: request.OperationID, Receipt: domain.Receipt(request.Receipt)}); err != nil {
+	if _, err := c.owner.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt)}); err != nil {
 		return nil, err
 	}
 	return &WithdrawResponse{}, nil
@@ -126,7 +126,7 @@ func (c *Contract) Withdraw(ctx context.Context, request WithdrawRequest) (*With
 
 // classified names a known refusal by its kind and keeps every other error.
 func classified(err error) error {
-	var refusal domain.Refusal
+	var refusal intent.Refusal
 	if errors.As(err, &refusal) {
 		return failure.Wrap(failure.Refused, refusal.Error(), err)
 	}

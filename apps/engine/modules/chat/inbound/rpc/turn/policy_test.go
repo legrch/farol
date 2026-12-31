@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -126,7 +126,7 @@ func TestConfigureReadOnlyAppliesAnAdmittedQuestion(t *testing.T) {
 	if err := contract(map[string]any{"policy": source.Policy, "profiles": source.Profiles}, in); err != nil {
 		t.Fatal(err)
 	}
-	var cmd readsvc.SubmitCommand
+	var cmd read.SubmitCommand
 	if err := ConfigureRead(in, &cmd); err != nil {
 		t.Fatal(err)
 	}

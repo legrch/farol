@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	stop "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
 )
 
@@ -20,42 +20,42 @@ func TestStopFullKnownPhaseHistoryRestoresAndAllowsOrdinaryNextParent(t *testing
 	ctx := context.Background()
 	r := admittedStop(t, f, 1)
 	entry, _ := f.store.stops.Find(r.OperationID)
-	advance := func(phase stop.StopPhase) {
+	advance := func(phase journal.StopPhase) {
 		t.Helper()
 		entry.Phase = phase
 		if err := f.store.AdvanceStop(ctx, r.OperationID, entry); err != nil {
 			t.Fatal(phase, err)
 		}
 	}
-	advance(stop.StopEffectIntent)
-	entry.Closure = &stop.StopClosure{
+	advance(journal.StopEffectIntent)
+	entry.Closure = &journal.StopClosure{
 		EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration,
 		RuntimeID: r.RuntimeID, LifecycleID: "33333333-3333-4333-8333-333333333333",
 		StopRevision: "1", PreparationRevision: "0",
 		ClosureOperationID: "44444444-4444-4444-8444-444444444444",
 		ClosureDigest:      strings.Repeat("f", 64),
 	}
-	advance(stop.StopAcknowledged)
-	entry.SettingsIntent = &stop.StopSettingsPlan{
+	advance(journal.StopAcknowledged)
+	entry.SettingsIntent = &journal.StopSettingsPlan{
 		EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision,
 		ExpectedDigest: r.SettingsDigest, NextRevision: "2", NextDigest: strings.Repeat("1", 64),
 		ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration,
 		ConsentDigest: r.ConsentDigest,
 	}
-	advance(stop.StoppedSettingsIntent)
-	entry.SettingsAck = &stop.StopSettingsReceipt{
+	advance(journal.StoppedSettingsIntent)
+	entry.SettingsAck = &journal.StopSettingsReceipt{
 		EffectID: r.SettingsEffectID, Revision: "2",
 		DocumentDigest: strings.Repeat("1", 64), ComputerGeneration: r.ComputerGeneration,
 		ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest,
 	}
-	advance(stop.StoppedSettingsAcknowledged)
-	advance(stop.StopCleanupIntent)
-	entry.CleanupAck = &stop.StopCleanupReceipt{
+	advance(journal.StoppedSettingsAcknowledged)
+	advance(journal.StopCleanupIntent)
+	entry.CleanupAck = &journal.StopCleanupReceipt{
 		EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration,
 		RuntimeID: r.RuntimeID, Digest: strings.Repeat("2", 64),
 	}
-	advance(stop.StopCleanupAcknowledged)
-	advance(stop.StopComplete)
+	advance(journal.StopCleanupAcknowledged)
+	advance(journal.StopComplete)
 	if f.store.activeStopID != "" {
 		t.Fatal("known complete chain retained native Stop advancement rights")
 	}
@@ -78,7 +78,7 @@ func TestStopFullKnownPhaseHistoryRestoresAndAllowsOrdinaryNextParent(t *testing
 	reopened := restored(t, f)
 	s, err = reopened.StopStatus(ctx)
 	if err != nil || reopened.activeStopID != "" || !s.Restricted || len(s.Ledger.Entries) != 2 ||
-		s.Ledger.Entries[0].Phase != stop.StopComplete || s.Ledger.Entries[1].Phase != stop.StopAdmissionIntent {
+		s.Ledger.Entries[0].Phase != journal.StopComplete || s.Ledger.Entries[1].Phase != journal.StopAdmissionIntent {
 		t.Fatal("reopen lost terminal history or pending next operation", err)
 	}
 }
@@ -160,7 +160,7 @@ func TestStopLateContextCancellationAfterDurableAdmissionNeverGivesDispatch(t *t
 		return nil
 	}
 	_, allowed, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1))
-	if allowed || f.store.activeStopID != "" || !errors.Is(err, stop.ErrStopUnknown) || syncs < 2 {
+	if allowed || f.store.activeStopID != "" || !errors.Is(err, journal.ErrStopUnknown) || syncs < 2 {
 		t.Fatal("late cancellation returned an original Stop effect permit", err)
 	}
 	if _, _, err := f.store.BeginStop(context.Background(), stopStoreRequest(f, 1)); err == nil {
@@ -168,7 +168,7 @@ func TestStopLateContextCancellationAfterDurableAdmissionNeverGivesDispatch(t *t
 	}
 	reopened := restored(t, f)
 	status, err := reopened.StopStatus(context.Background())
-	if err != nil || !status.Restricted || status.Ledger.Entries[0].Phase != stop.StopAdmissionIntent {
+	if err != nil || !status.Restricted || status.Ledger.Entries[0].Phase != journal.StopAdmissionIntent {
 		t.Fatal("late cancelled admission lost restrictive custody", err)
 	}
 }
@@ -176,11 +176,11 @@ func TestStopLateContextCancellationAfterDurableAdmissionNeverGivesDispatch(t *t
 func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	f := fixtureState(t)
 	next := stopStoreRequest(f, 31)
-	history := stop.StopLedger{Entries: []stop.StopEntry{}}
+	history := journal.StopLedger{Entries: []journal.StopEntry{}}
 	for n := 1; n <= 26; n++ {
 		r := stopStoreRequest(f, n)
 		r.Root = "/a"
-		history.Entries = append(history.Entries, stop.StopEntry{Request: r, Phase: stop.StopRefusedBeforeDispatch, Refusal: "cancelled_before_dispatch"})
+		history.Entries = append(history.Entries, journal.StopEntry{Request: r, Phase: journal.StopRefusedBeforeDispatch, Refusal: "cancelled_before_dispatch"})
 	}
 	withAdmission, _, err := history.Begin(next)
 	if err != nil {
@@ -227,12 +227,12 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 	}
 	withIntent := withAdmission.Clone()
 	last := &withIntent.Entries[len(withIntent.Entries)-1]
-	last.Phase = stop.StopEffectIntent
+	last.Phase = journal.StopEffectIntent
 	if _, err := encodeStopLedger(testBinding, withIntent); err != nil {
 		t.Fatal("Stop intent should fit", err)
 	}
-	last.Phase = stop.StopAcknowledged
-	last.Closure = &stop.StopClosure{EffectID: next.StopEffectID, BackendGeneration: next.BackendGeneration, RuntimeID: next.RuntimeID, LifecycleID: next.BootUUID, StopRevision: "1", PreparationRevision: "0", ClosureOperationID: next.BootUUID, ClosureDigest: strings.Repeat("f", 64)}
+	last.Phase = journal.StopAcknowledged
+	last.Closure = &journal.StopClosure{EffectID: next.StopEffectID, BackendGeneration: next.BackendGeneration, RuntimeID: next.RuntimeID, LifecycleID: next.BootUUID, StopRevision: "1", PreparationRevision: "0", ClosureOperationID: next.BootUUID, ClosureDigest: strings.Repeat("f", 64)}
 	if !withIntent.Valid() {
 		t.Fatal("invalid closure fixture")
 	}
@@ -272,18 +272,18 @@ func TestStopAdmissionReservesCompletionBeforePublishing(t *testing.T) {
 func TestStopLedgerDocumentGoldenBytes(t *testing.T) {
 	const want = `{"schema":1,"profileId":"disposable-profile","ownerId":"owner","computerId":"computer","entries":[{"request":{"operationId":"00000000-0000-4000-8000-000000000011","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commandKind":"computer.update-access","commandDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","purpose":"workspace-change","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","expectedRevision":"1","computerGeneration":"3","connectorGeneration":"2","settingsDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","bootUuid":"22222222-2222-4222-8222-222222222222","hostLifetimeId":"host","backendGeneration":"backend","runtimeId":"runtime","buildId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","stopEffectId":"00000000-0000-4000-8000-000000000012","settingsEffectId":"00000000-0000-4000-8000-000000000013","cleanupEffectId":"00000000-0000-4000-8000-000000000014"},"phase":"prerequisite_complete","closure":{"effectId":"00000000-0000-4000-8000-000000000012","backendGeneration":"backend","runtimeId":"runtime","lifecycleId":"22222222-2222-4222-8222-222222222222","stopRevision":"18446744073709551615","preparationRevision":"0","closureOperationId":"22222222-2222-4222-8222-222222222222","closureDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"settingsIntent":{"effectId":"00000000-0000-4000-8000-000000000013","expectedRevision":"1","expectedDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","nextRevision":"2","nextDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"settingsAck":{"effectId":"00000000-0000-4000-8000-000000000013","revision":"2","documentDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"cleanupAck":{"effectId":"00000000-0000-4000-8000-000000000014","backendGeneration":"backend","runtimeId":"runtime","digest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"}},{"request":{"operationId":"00000000-0000-4000-8000-000000000021","requestDigest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","commandKind":"computer.update-access","commandDigest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","purpose":"workspace-change","profileId":"disposable-profile","ownerId":"owner","computerId":"computer","workspaceId":"work","root":"/Users/a\u003cb\u003e\u0026c\u2028ж","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","expectedRevision":"1","computerGeneration":"3","connectorGeneration":"2","settingsDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","bootUuid":"22222222-2222-4222-8222-222222222222","hostLifetimeId":"host","backendGeneration":"backend","runtimeId":"runtime","buildId":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","stopEffectId":"00000000-0000-4000-8000-000000000022","settingsEffectId":"00000000-0000-4000-8000-000000000023","cleanupEffectId":"00000000-0000-4000-8000-000000000024"},"phase":"unresolved","closure":{"effectId":"00000000-0000-4000-8000-000000000022","backendGeneration":"backend","runtimeId":"runtime","lifecycleId":"22222222-2222-4222-8222-222222222222","stopRevision":"18446744073709551615","preparationRevision":"0","closureOperationId":"22222222-2222-4222-8222-222222222222","closureDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"},"settingsIntent":{"effectId":"00000000-0000-4000-8000-000000000023","expectedRevision":"1","expectedDigest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","nextRevision":"2","nextDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"settingsAck":{"effectId":"00000000-0000-4000-8000-000000000023","revision":"2","documentDigest":"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff","computerGeneration":"3","connectorGeneration":"2","consentDigest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"unresolvedAt":"settings_ack","uncertainty":"cleanup_unconfirmed"}]}` + "\n"
 	fixture := stateFixture{workspace: "/Users/a<b>&c\u2028ж"}
-	entry := func(n int) stop.StopEntry {
+	entry := func(n int) journal.StopEntry {
 		r := stopStoreRequest(fixture, n)
 		digest := strings.Repeat("f", 64)
-		return stop.StopEntry{Request: r, Phase: stop.StopComplete,
-			Closure:        &stop.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: r.BootUUID, StopRevision: "18446744073709551615", PreparationRevision: "0", ClosureOperationID: r.BootUUID, ClosureDigest: digest},
-			SettingsIntent: &stop.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: "2", NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
-			SettingsAck:    &stop.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: "2", DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
-			CleanupAck:     &stop.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}}
+		return journal.StopEntry{Request: r, Phase: journal.StopComplete,
+			Closure:        &journal.StopClosure{EffectID: r.StopEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, LifecycleID: r.BootUUID, StopRevision: "18446744073709551615", PreparationRevision: "0", ClosureOperationID: r.BootUUID, ClosureDigest: digest},
+			SettingsIntent: &journal.StopSettingsPlan{EffectID: r.SettingsEffectID, ExpectedRevision: r.ExpectedRevision, ExpectedDigest: r.SettingsDigest, NextRevision: "2", NextDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
+			SettingsAck:    &journal.StopSettingsReceipt{EffectID: r.SettingsEffectID, Revision: "2", DocumentDigest: digest, ComputerGeneration: r.ComputerGeneration, ConnectorGeneration: r.ConnectorGeneration, ConsentDigest: r.ConsentDigest},
+			CleanupAck:     &journal.StopCleanupReceipt{EffectID: r.CleanupEffectID, BackendGeneration: r.BackendGeneration, RuntimeID: r.RuntimeID, Digest: digest}}
 	}
 	unresolved := entry(2)
-	unresolved.Phase, unresolved.UnresolvedAt, unresolved.Uncertainty, unresolved.CleanupAck = stop.StopUnresolved, stop.StoppedSettingsAcknowledged, "cleanup_unconfirmed", nil
-	value := stop.StopLedger{Entries: []stop.StopEntry{entry(1), unresolved}}
+	unresolved.Phase, unresolved.UnresolvedAt, unresolved.Uncertainty, unresolved.CleanupAck = journal.StopUnresolved, journal.StoppedSettingsAcknowledged, "cleanup_unconfirmed", nil
+	value := journal.StopLedger{Entries: []journal.StopEntry{entry(1), unresolved}}
 	got, err := encodeStopLedger(testBinding, value)
 	if err != nil || string(got) != want {
 		t.Errorf("changed bytes: DocStop %q %v", got, err)

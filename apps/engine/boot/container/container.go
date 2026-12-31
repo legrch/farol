@@ -2,8 +2,8 @@ package container
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
-	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
+	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/assembly"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
@@ -26,12 +26,12 @@ type container struct {
 }
 
 // required checks the owners of this launch before it can serve.
-func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]) error {
+func (r *container) required(launch computerlaunch.Launch[*tasklaunch.Read, *shell.Config]) error {
 	needs := launch.Required()
 	return assembly.Require(
 		assembly.Part{Name: "a qualified profile", Present: r.profile != nil},
 		assembly.Part{Name: "an access store", Present: r.computer().store != nil},
-		assembly.Part{Name: "a Chat journal", Present: r.chat().journal != nil},
+		assembly.Part{Name: "a Chat journal", Present: r.chat().records != nil},
 		assembly.Part{Name: "a browser exchange", Present: r.chat().browser != nil},
 		assembly.Part{Name: "a result store", Present: r.chat().results != nil},
 		assembly.Part{Name: "a Chat lifecycle", Present: r.chat().lifecycle != nil},

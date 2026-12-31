@@ -295,7 +295,7 @@ func (s *Capability) stopUnproven(ctx context.Context) Outcome {
 func (s *Capability) unsaved(ctx context.Context, command *document.Object) bool {
 	id, named := command.Member("workspaceId")
 	saved := s.deps.Records.Current(ctx)
-	return named && saved != nil && folder(saved, id) == nil
+	return named && saved != nil && drainedFolder(saved, id) == nil
 }
 
 // unsettled reports a connector effect without a known end, or a saved outcome

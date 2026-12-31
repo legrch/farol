@@ -24,30 +24,30 @@ import (
 
 	"github.com/legrch/netgex/rpc"
 
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	accesscap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
-	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	taskpublication "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -69,8 +69,8 @@ type host struct {
 	// binding is the saved route's, of the project that is asked of it now.
 	binding task.Binding
 
-	approval  authority.Approval
-	published publicationct.Current
+	grant     authority.Approval
+	published publicationapi.Current
 	absent    bool
 
 	// excluded takes the folder from the participant, at once or after so many
@@ -85,15 +85,15 @@ type host struct {
 
 func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.AgentResult, error) {
 	h.answers++
-	participant, approval := h.participant()
+	participant, grant := h.participant()
 	if h.excluded || h.after != 0 && h.answers > h.after {
 		participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: q.Root}}
 	}
-	stored := access.New()
+	stored := accessrepo.New()
 	stored.PutParticipant(participant)
-	stored.PutApproval(approval)
-	turn := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
+	stored.PutApproval(grant)
+	asked := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
+	service, err := execution.New(stored, asked, h, connector.ExecutionCeiling{Participant: participant, Approval: grant})
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.Ag
 }
 
 func (h *host) participant() (authority.Participant, authority.Approval) {
-	a := h.approval.Clone()
+	a := h.grant.Clone()
 	grant, err := authority.Derive(a, authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1},
 		AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
 		Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: h.workspace, Mode: authority.Subtree, Access: authority.WriteAccess}},
@@ -128,26 +128,26 @@ func (c hostTurn) WithCurrent(_ context.Context, inspect func(*authority.Binding
 }
 
 // publish says to agents what the approval is now.
-func (h *host) publish(approval authority.Approval) {
+func (h *host) publish(grant authority.Approval) {
 	h.t.Helper()
-	carried, err := publicationpeer.Carrier{Join: unjoined{}}.Carry(context.Background(), &sourcect.Facts{Settings: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"4","route":null,"host":null},` +
-		`"computer":{"computerId":"computer","generation":"1","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}, approvalct.Project(approval))
+	carried, err := publicationpeer.Carrier{Join: unjoined{}}.Carry(context.Background(), &source.Facts{Settings: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"4","route":null,"host":null},` +
+		`"computer":{"computerId":"computer","generation":"1","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}, approval.Project(grant))
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.published = publicationct.Current{Published: true, Fence: "3", Revision: 3, ExpiresAt: approval.ExpiresAt, Carried: carried}
+	h.published = publicationapi.Current{Published: true, Fence: "3", Revision: 3, ExpiresAt: grant.ExpiresAt, Carried: carried}
 }
 
-func (h *host) Identity(context.Context) (publicationct.Identity, bool) {
-	return publicationct.Identity{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}, !h.absent
+func (h *host) Identity(context.Context) (publicationapi.Identity, bool) {
+	return publicationapi.Identity{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}, !h.absent
 }
 
-func (h *host) WithCurrent(_ context.Context, inspect func(publicationct.Current) error) error {
+func (h *host) WithCurrent(_ context.Context, inspect func(publicationapi.Current) error) error {
 	return inspect(h.published)
 }
 
-func (h *host) origin() codexdomain.ProfileOrigin {
-	return codexdomain.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
+func (h *host) origin() codex.ProfileOrigin {
+	return codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
 }
 
 func (h *host) Current(context.Context) (*capability.HandoffGrant, error) {
@@ -159,11 +159,11 @@ func (h *host) Resolve(context.Context, task.Selection) (task.Binding, error) { 
 func (h *host) Recheck(context.Context, task.Binding) error                   { return nil }
 func (h *host) Head(context.Context, task.Root) (string, error)               { return revision, nil }
 func (h *host) Now() time.Time                                                { return time.Now() }
-func (h *host) Stored(context.Context, task.Binding, bool) (taskpublication.Candidate, error) {
-	return taskpublication.Candidate{}, task.ErrUnavailable
+func (h *host) Stored(context.Context, task.Binding, bool) (publication.Candidate, error) {
+	return publication.Candidate{}, task.ErrUnavailable
 }
 func (h *host) Projects(context.Context) (capability.Projects, error) {
-	var listed []taskpublication.Candidate
+	var listed []publication.Candidate
 	for _, project := range []string{"one", "two"} {
 		listed = append(listed, handofffixture.Candidate(h.bound(project), 1, time.Now().Add(time.Hour)))
 	}
@@ -182,7 +182,7 @@ type listing struct {
 	h *host
 }
 
-func (l listing) Execute(ctx context.Context, candidate taskpublication.Candidate) (*capability.HandoffGrant, error) {
+func (l listing) Execute(ctx context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
 	grant, err := l.h.Current(ctx)
 	if err == nil {
 		grant.Selection, grant.ApprovalPolicy = routed{candidate.Binding}, "never"
@@ -190,7 +190,7 @@ func (l listing) Execute(ctx context.Context, candidate taskpublication.Candidat
 	return grant, err
 }
 
-func (h *host) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+func (h *host) Open(_ client.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
 	return &answering{dispatch: dispatch}, nil
 }
 
@@ -201,7 +201,7 @@ func (routed) Follows() bool           { return true }
 
 // answering is a Codex that never answers the start in the project "two".
 type answering struct {
-	clientport.ProfileClient
+	client.ProfileClient
 	dispatch func(context.Context, task.Intent) error
 }
 
@@ -210,7 +210,7 @@ func (*answering) Close(context.Context) error { return nil }
 func (*answering) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
-func (c *answering) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+func (c *answering) DispatchObserved(ctx context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
 	if err := c.dispatch(ctx, d.Intent); err != nil {
 		return task.Receipt{}, err
 	}
@@ -221,8 +221,8 @@ func (c *answering) DispatchObserved(ctx context.Context, d clientport.Dispatch,
 	at.TurnID = "turn-" + d.Intent.OperationID
 	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running}, record(at)
 }
-func (*answering) Observe(_ context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
-	return clientport.Observation{Reference: at, Lifecycle: task.Completed, Result: "done"}, nil
+func (*answering) Observe(_ context.Context, _ task.Binding, at task.Reference) (client.Observation, error) {
+	return client.Observation{Reference: at, Lifecycle: task.Completed, Result: "done"}, nil
 }
 func (*answering) NewTurn(context.Context, task.Binding, task.Reference, string) (string, bool, error) {
 	return "", false, nil
@@ -230,7 +230,7 @@ func (*answering) NewTurn(context.Context, task.Binding, task.Reference, string)
 
 type unjoined struct{}
 
-func (unjoined) Joined(context.Context, *taskpublication.Facts, taskpublication.Grant) (*taskpublication.Publication, error) {
+func (unjoined) Joined(context.Context, *publication.Facts, publication.Grant) (*publication.Publication, error) {
 	return nil, nil
 }
 
@@ -283,14 +283,14 @@ func hosted(t *testing.T) *host {
 	h := &host{t: t, workspace: base + "/work", roots: map[string]task.Root{}, tasks: map[string]string{}}
 	for _, project := range []string{"one", "two"} {
 		repository(t, h.workspace+"/"+project)
-		if h.roots[project], err = (codex.Folders{}).Repository(context.Background(), h.workspace+"/"+project); err != nil {
+		if h.roots[project], err = (codexclient.Folders{}).Repository(context.Background(), h.workspace+"/"+project); err != nil {
 			t.Fatal(err)
 		}
 	}
-	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Commands: authority.FullCommands, Network: authority.ApprovedNetwork,
+	h.grant = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Commands: authority.FullCommands, Network: authority.ApprovedNetwork,
 		ExpiresAt: time.Now().Add(time.Hour), Capabilities: []authority.Capability{authority.Read, authority.Write, authority.Shell},
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: h.workspace, Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}}
-	h.publish(h.approval)
+	h.publish(h.grant)
 
 	journalRoot := base + "/journal"
 	if err := os.Mkdir(journalRoot, 0o700); err != nil {
@@ -306,19 +306,19 @@ func hosted(t *testing.T) *host {
 	}
 	journal := &taskrepo.Profile{Journal: stored, Retire: stored.Close}
 	limits := budget.New(time.Now, context.WithDeadline)
-	turns, err := turncap.New(providerclient.NewProgress, limits)
+	turns, err := turn.New(provider.NewProgress, limits)
 	if err != nil {
 		t.Fatal(err)
 	}
-	lifetime, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+	lifetime, err := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound: func() bool { return true }, Journal: journal, Clients: h, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns,
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
+		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	agents := &publicationpeer.AgentGrants{Agents: publicationpeer.Agents{Publication: publicationpeer.New(h, func(string) bool { return true }), Settings: settings.JSONDecoder{}, Now: time.Now},
 		HostID: "host", Now: time.Now}
-	may, err := accesscap.New(accesscap.Dependencies{Origin: h.origin(), Work: h, Agents: listing{agents, h}, Clock: h})
+	may, err := access.New(access.Dependencies{Origin: h.origin(), Work: h, Agents: listing{agents, h}, Clock: h})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,13 +343,13 @@ func hosted(t *testing.T) *host {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
-	connector := handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
-		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
+	current := handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approval.New(h)), Read: lease, Write: lease,
 			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
 		h.binding = h.bound(project)
-		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: handofffixture.ProjectID(h.binding),
+		made, err := current.Create(context.Background(), handoff.CreateCommand{OperationID: "create-" + project, ProjectID: handofffixture.ProjectID(h.binding),
 			ExpectedRevision: revision, Message: "do the work", DeadlineMillis: deadlineMillis()})
 		if err != nil {
 			t.Fatal(project, err)
@@ -358,7 +358,7 @@ func hosted(t *testing.T) *host {
 	}
 
 	server := connect.NewServer()
-	handoffrpc.New(connector).Register(server)
+	handoffrpc.New(current).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
 		taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure, taskv1connect.HandoffServiceOperationProcedure)
 	if err != nil {
@@ -438,10 +438,10 @@ func TestARefusedTaskReadsAsOneThatNeverWas(t *testing.T) {
 			return func() { h.excluded = false }
 		},
 		"not published before the read": func(string) func() {
-			gone := h.approval
+			gone := h.grant
 			gone.Workspaces = nil
 			h.publish(gone)
-			return func() { h.publish(h.approval) }
+			return func() { h.publish(h.grant) }
 		},
 		"excluded during the read": func(string) func() {
 			h.after = 1

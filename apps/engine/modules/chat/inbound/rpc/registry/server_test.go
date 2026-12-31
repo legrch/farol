@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
-	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -43,12 +43,12 @@ func (silent) Println(...any) {}
 // lease of a temporary state directory.
 type host struct {
 	t       *testing.T
-	service *owner.Service
+	service *registry.Service
 	methods map[string]envelope.Method
 }
 
 // methods opens the server as boot does.
-func methods(t *testing.T, service *owner.Service) map[string]envelope.Method {
+func methods(t *testing.T, service *registry.Service) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
 	New(service).Register(server)
@@ -68,7 +68,7 @@ func methods(t *testing.T, service *owner.Service) map[string]envelope.Method {
 // stop ends the service, as the end of the run does.
 func (h host) stop() {
 	h.t.Helper()
-	if _, err := h.service.Close(context.Background(), owner.CloseCommand{}); err != nil {
+	if _, err := h.service.Close(context.Background(), registry.CloseCommand{}); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -88,7 +88,7 @@ func serveWith(t *testing.T, directory string, newID func() (string, error)) hos
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := owner.New(owner.Dependencies{
+	service := registry.New(registry.Dependencies{
 		Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: newID, Log: silent{},
 		Gate: &sync.Mutex{},
 	})
@@ -184,7 +184,7 @@ func (h host) admit() string {
 
 // first is the task that the requests of these tests call "t": the first one
 // that is held, "t" and "turn" where there is none.
-func (h host) first() (id, turn string) {
+func (h host) first() (known, turn string) {
 	h.t.Helper()
 	var state wire.TaskRegistryState
 	if out := h.send("task.registry.read", `{}`); out.Status == "ok" {
@@ -202,15 +202,15 @@ func (h host) first() (id, turn string) {
 // admission.
 func (h host) of(body string) string {
 	h.t.Helper()
-	id, turn := h.first()
-	return strings.Replace(body, `"taskId":"t"`, `"taskId":"`+id+`","turnId":"`+turn+`"`, 1)
+	known, turn := h.first()
+	return strings.Replace(body, `"taskId":"t"`, `"taskId":"`+known+`","turnId":"`+turn+`"`, 1)
 }
 
 // named is a command about "t", which names a task without its admission.
 func (h host) named(body string) string {
 	h.t.Helper()
-	id, _ := h.first()
-	return strings.Replace(body, `"task":"t"`, `"task":"`+id+`"`, 1)
+	known, _ := h.first()
+	return strings.Replace(body, `"task":"t"`, `"task":"`+known+`"`, 1)
 }
 
 // valid is one acceptable request of every method, those about a task before of

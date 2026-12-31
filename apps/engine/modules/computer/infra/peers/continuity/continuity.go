@@ -5,24 +5,24 @@ package continuity
 import (
 	"context"
 
-	chat "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // contract is the published Chat surface this peer uses.
 type contract interface {
-	Conclusion(context.Context, chat.ConclusionRequest) (*chat.ConclusionResponse, error)
+	Conclusion(context.Context, continuity.ConclusionRequest) (*continuity.ConclusionResponse, error)
 }
 
 type Peer struct{ chat contract }
 
-func New(owner *chat.Contract) *Peer {
+func New(owner *continuity.Contract) *Peer {
 	return &Peer{chat: owner}
 }
 
 // Fence is nil while nothing is concluded, which refuses a start.
 func (p *Peer) Fence() *connector.FenceRecovery {
-	concluded, err := p.chat.Conclusion(context.Background(), chat.ConclusionRequest{})
+	concluded, err := p.chat.Conclusion(context.Background(), continuity.ConclusionRequest{})
 	if err != nil || !concluded.Concluded {
 		return nil
 	}

@@ -179,7 +179,7 @@ type peer struct {
 	send      io.Writer
 	responses chan wire.Response
 	pending   map[string]wire.Response
-	context   *wire.Context
+	ctx       *wire.Context
 	count     int
 }
 
@@ -210,7 +210,7 @@ func (p *peer) start(method string, body any, operation string) string {
 	id := "desktop-call:c0000000-0000-4000-8000-000000000001:" + strconv.Itoa(p.count)
 	raw, err := json.Marshal(body)
 	must(p.t, err)
-	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: p.context, Body: raw}}
+	request := wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: wire.Call{Context: p.ctx, Body: raw}}
 	if operation != "" {
 		request.Params.OperationId = &operation
 	}
@@ -430,7 +430,7 @@ func (e *engine) hello(t *testing.T) {
 
 func (e *engine) greeted(t *testing.T, hello wire.Outcome) {
 	t.Helper()
-	e.context = &hello.Context
+	e.ctx = &hello.Context
 	e.identity = data[wire.Identity](t, "Identity", hello)
 }
 
@@ -440,7 +440,7 @@ func (e *engine) greeted(t *testing.T, hello wire.Outcome) {
 func (e *engine) stop(t *testing.T) {
 	t.Helper()
 	e.peer.t = t
-	handoff := "handoff-" + e.context.BackendGeneration
+	handoff := "handoff-" + e.ctx.BackendGeneration
 	prepared := data[wire.CoreRetirementPrepared](t, "CoreRetirementPrepared",
 		e.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: handoff}, "retire-"+handoff))
 	e.leave(t, prepared)
@@ -465,14 +465,14 @@ func (e *engine) leave(t *testing.T, prepared wire.CoreRetirementPrepared) {
 func (e *engine) record(t *testing.T, acknowledged wire.CoreRetirementAcknowledged) {
 	t.Helper()
 	observation, err := json.Marshal(wire.CoreTerminalObservation{HandoffId: acknowledged.HandoffId, ReceiptDigest: acknowledged.ReceiptDigest,
-		AckDigest: acknowledged.AckDigest, BackendGeneration: e.context.BackendGeneration, HostLifetimeId: e.lifetime, ChildLaunchId: e.lifetime + "-1", ExitCode: "0"})
+		AckDigest: acknowledged.AckDigest, BackendGeneration: e.ctx.BackendGeneration, HostLifetimeId: e.lifetime, ChildLaunchId: e.lifetime + "-1", ExitCode: "0"})
 	must(t, err)
 	receive, confirm, err := os.Pipe()
 	must(t, err)
 	defer confirm.Close()
-	context, cancel := context.WithTimeout(context.Background(), answerBound)
+	ctx, cancel := context.WithTimeout(context.Background(), answerBound)
 	defer cancel()
-	command := exec.CommandContext(context, binary, "record-native-terminal", "--profile", profileID, "--profile-root", e.fx.profile,
+	command := exec.CommandContext(ctx, binary, "record-native-terminal", "--profile", profileID, "--profile-root", e.fx.profile,
 		"--profile-device", strconv.FormatUint(e.fx.device, 10), "--profile-inode", strconv.FormatUint(e.fx.inode, 10), "--receipt-fd=3")
 	command.Env = e.command.Env
 	command.Stdin = bytes.NewReader(observation)
@@ -690,7 +690,7 @@ func (e *engine) attaches() (*connector, string) {
 	must(e.t, stream.SetDeadline(time.Time{}))
 	c := &connector{peer: newPeer(e.t, stream, stream), opened: opened, folder: e.fx.folder, stream: stream}
 	shake := c.ok("core.handshake", wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: binding.BuildId, ProfileId: binding.ProfileId}, "")
-	c.context = &shake.Context
+	c.ctx = &shake.Context
 	c.identity = data[wire.Identity](e.t, "Identity", shake)
 	// Nothing is served before the connection has joined.
 	if code := c.refused("computer.workspace.catalogue", c.target(nil), ""); code != "COMPUTER_MCP_MEMBER_UNJOINED" {

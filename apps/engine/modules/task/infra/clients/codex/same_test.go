@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 func TestSameSeesWhatWasReplaced(t *testing.T) {
 	r := run(t, "")
 	attached := r.attach()
 	_ = r.listener.Close()
-	if err := attached.Same(context.Background()); refusal(err).Code != domain.SocketNotFound {
+	if err := attached.Same(context.Background()); refusal(err).Code != codex.SocketNotFound {
 		t.Error("no socket: ", err)
 	}
 	// Another file is there first, so that the inode is not given out again.
@@ -23,7 +23,7 @@ func TestSameSeesWhatWasReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.listen()
-	if err := attached.Same(context.Background()); refusal(err).Code != domain.SocketInvalid {
+	if err := attached.Same(context.Background()); refusal(err).Code != codex.SocketInvalid {
 		t.Error("another socket: ", err)
 	}
 
@@ -36,7 +36,7 @@ func TestSameSeesWhatWasReplaced(t *testing.T) {
 	if err := os.WriteFile(r.host.Executable, raw, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := attached.Same(context.Background()); refusal(err).Code != domain.RouteUnavailable {
+	if err := attached.Same(context.Background()); refusal(err).Code != codex.RouteUnavailable {
 		t.Error("another executable: ", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())

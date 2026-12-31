@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 )
 
 const dead = "0f8fad5b-d9cb-469f-a165-70867728950e"
@@ -113,9 +113,9 @@ func TestInterruptedStage(t *testing.T) {
 		leave(t, old)
 		calls := 0
 		atPublish(f, func(string) { calls++ })
-		service := app.New(f)
+		service := model.New(f)
 		for range 2 {
-			got, err := service.Rollback(t.Context(), app.RollbackCommand{})
+			got, err := service.Rollback(t.Context(), model.RollbackCommand{})
 			if err != nil || got.Status != "unknown" || got.Code != "MODEL_CONFIG_ROLLBACK_UNKNOWN" || got.Block || got.Selection {
 				t.Fatal(suffix, got, err)
 			}

@@ -6,17 +6,17 @@ import (
 	"strings"
 	"testing"
 
-	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
-var transitionIntent = transition.Request{
+var transitionIntent = journal.Request{
 	OperationID:   "11111111-1111-4111-8111-111111111111",
 	RequestDigest: strings.Repeat("a", 64), ConsentDigest: strings.Repeat("b", 64),
 	ProfileID: testBinding.ProfileID, OwnerID: testBinding.OwnerID, ComputerID: testBinding.ComputerID,
 	WorkspaceID: "workspace", Root: "/Users/example", ExpectedRevision: "4", ExpectedGeneration: "3",
 	BootUUID: "33333333-3333-4333-8333-333333333333", HostLifetimeID: "host-lifetime",
 }
-var transitionProof = transition.Receipt{EffectID: "native-1", Digest: strings.Repeat("c", 64)}
+var transitionProof = journal.Receipt{EffectID: "native-1", Digest: strings.Repeat("c", 64)}
 
 func TestNoStoredTransitionRestrictsNothing(t *testing.T) {
 	f := fixtureState(t)
@@ -27,24 +27,24 @@ func TestNoStoredTransitionRestrictsNothing(t *testing.T) {
 
 // linkTransition lays the child that names a finished Stop as its parent, as an
 // earlier version stored it, waiting or refused, and opens the Store again.
-func linkTransition(t *testing.T, f stateFixture, child transition.Request, parentID string, phase transition.Phase) (*Store, transition.AdmissionLink) {
+func linkTransition(t *testing.T, f stateFixture, child journal.Request, parentID string, phase journal.Phase) (*Store, journal.AdmissionLink) {
 	t.Helper()
 	parent, found := f.store.stops.Find(parentID)
 	if !found {
 		t.Fatal("no such Stop", parentID)
 	}
-	link := transition.AdmissionLink{
+	link := journal.AdmissionLink{
 		ParentOperationID: parentID, CertificateDigest: strings.Repeat("9", 64),
 		Mode: parent.Request.ChildMode, ChildIntentDigest: parent.Request.ChildIntentDigest,
 		FullRequestDigest: child.RequestDigest, SettingsRevision: parent.SettingsAck.Revision,
 		SettingsGeneration: parent.SettingsAck.ComputerGeneration, SettingsDigest: parent.SettingsAck.DocumentDigest,
 	}
-	entry := transition.Entry{Request: child, Parent: &link, Phase: phase}
-	if phase == transition.Refused {
+	entry := journal.Entry{Request: child, Parent: &link, Phase: phase}
+	if phase == journal.Refused {
 		entry.CleanupAck = transitionProof
-		entry.Certificate = &transition.Certificate{Kind: phase, RequestDigest: child.RequestDigest, ConsentDigest: child.ConsentDigest, Cleanup: transitionProof}
+		entry.Certificate = &journal.Certificate{Kind: phase, RequestDigest: child.RequestDigest, ConsentDigest: child.ConsentDigest, Cleanup: transitionProof}
 	}
-	raw, err := encodeJournal(f.store.binding, transition.Journal{Entries: []transition.Entry{entry}})
+	raw, err := encodeJournal(f.store.binding, journal.Journal{Entries: []journal.Entry{entry}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestContinuityRestartLostAckCannotAdmitSecondWithIdenticalProtectedBytes(t 
 	revision, protected := f.store.current.Revision, f.store.digest
 	reopened := openLaid(t, f, "withdraw-intent")
 	observed, err := reopened.TransitionStatus(ctx)
-	if err != nil || !observed.Restricted || observed.Delivery != "not_recorded" || observed.Journal.Entries[0].Phase != transition.WithdrawIntent {
+	if err != nil || !observed.Restricted || observed.Delivery != "not_recorded" || observed.Journal.Entries[0].Phase != journal.WithdrawIntent {
 		t.Fatal("lost original receipt", err)
 	}
 	if reopened.current.Revision != revision || reopened.digest != protected {
@@ -78,7 +78,7 @@ func TestContinuityRestartLostAckCannotAdmitSecondWithIdenticalProtectedBytes(t 
 }
 
 func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
-	check := func(value transition.Journal) {
+	check := func(value journal.Journal) {
 		t.Helper()
 		for _, field := range []string{"withdraw", "settings", "publication", "cleanup"} {
 			bad := value.Clone()

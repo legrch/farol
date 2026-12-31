@@ -3,7 +3,7 @@ package boot
 import (
 	"io"
 
-	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	"github.com/legrch/netgex/command"
 )
 
@@ -26,5 +26,5 @@ func New() (*App, error) {
 // stdout. Anything else answers with the usage line and writes nothing to
 // stdout.
 func (a *App) Run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	return launchcommand.Dispatch(a.commands, args, in, out, diagnostics)
+	return launch.Dispatch(a.commands, args, in, out, diagnostics)
 }

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -34,7 +34,7 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	current := execution(in.GetExecution())
 	operation := invocation.Operation(ctx)
 	start := s.commands().ForStart(func(ctx context.Context) error { return s.check(ctx, current) })
-	out, err := start.Start(ctx, service.StartCommand{
+	out, err := start.Start(ctx, processsvc.StartCommand{
 		OperationID: operation, CallID: in.GetCallId(), Input: request, Full: in.GetAccess() == "full",
 	})
 	if err != nil {

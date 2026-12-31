@@ -19,15 +19,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/id"
 )
@@ -63,7 +63,7 @@ type Engine struct {
 	T         *testing.T
 	Root      taskrepo.FilesystemRoot
 	Store     *taskrepo.Filesystem
-	Lifetime  *profilecap.Capability
+	Lifetime  *profile.Capability
 	Codex     *Codex
 	Grant     capability.HandoffGrant
 	Published error
@@ -86,7 +86,7 @@ type Engine struct {
 	// Granting answers a grant of work on a project, where it is set.
 	Granting error
 	// origin is that of the lifetime, whatever a test does to the grant.
-	origin codexdomain.ProfileOrigin
+	origin codex.ProfileOrigin
 
 	Records *Records
 	Served  *Served
@@ -119,10 +119,10 @@ func (e *Engine) Head(context.Context, task.Root) (string, error) {
 	return e.Revision, nil
 }
 func (e *Engine) Now() time.Time { return time.Unix(1000, 0) }
-func (e *Engine) Open(selected clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	client := &CodexClient{Codex: e.Codex, binding: selected.Binding(), dispatch: dispatch}
-	e.Clients = append(e.Clients, client)
-	return client, nil
+func (e *Engine) Open(selected client.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (client.ProfileClient, error) {
+	c := &CodexClient{Codex: e.Codex, binding: selected.Binding(), dispatch: dispatch}
+	e.Clients = append(e.Clients, c)
+	return c, nil
 }
 
 // The agents of these tests hold no Codex. They list the projects of Listed,
@@ -185,8 +185,8 @@ func (e *Engine) listed(binding task.Binding) publication.Candidate {
 
 // Candidate is a listed project of the binding.
 func Candidate(binding task.Binding, generation uint64, expires time.Time) publication.Candidate {
-	proof := codexdomain.Witness{BaseSchemaSHA256: "base", SchemaSHA256: "schema"}
-	return publication.Candidate{Binding: binding, Program: codexdomain.Probed{SchemaSHA256: "schema", Handoff: codexdomain.Witness{SchemaSHA256: "base"},
+	proof := codex.Witness{BaseSchemaSHA256: "base", SchemaSHA256: "schema"}
+	return publication.Candidate{Binding: binding, Program: codex.Probed{SchemaSHA256: "schema", Handoff: codex.Witness{SchemaSHA256: "base"},
 		Message: proof}, ComputerGeneration: generation, ExpiresAt: expires}
 }
 
@@ -235,7 +235,7 @@ func (l Listing) Recheck(_ context.Context, binding task.Binding) error {
 // is still the one published, and for its exact binding.
 type Approval struct {
 	e        *Engine
-	selected clientport.ProfileSelection
+	selected client.ProfileSelection
 	// routed is the saved route's, which ends with its publication.
 	routed bool
 }
@@ -270,7 +270,7 @@ func (p Proofless) Recheck(_ context.Context, binding task.Binding) error {
 // Turns is what composition hands the lifetime.
 func Turns(t *testing.T) *turn.Capability {
 	t.Helper()
-	made, err := turn.New(providerclient.NewProgress, Deadlines())
+	made, err := turn.New(provider.NewProgress, Deadlines())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +284,7 @@ func Deadlines() *budget.Capability { return budget.New(time.Now, context.WithDe
 func Grant() capability.HandoffGrant {
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
 	return capability.HandoffGrant{
-		Origin:    codexdomain.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
+		Origin:    codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"},
 		Selection: Selection{Bound: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}},
 		Sandbox:   "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Unix(2000, 0), See: true, Control: true,
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
@@ -319,9 +319,9 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 	}
 	next := &Engine{T: e.T, Root: e.Root, Store: store, Codex: e.Codex, Grant: g, Revision: Head, origin: g.Origin}
 	journal := &taskrepo.Profile{Journal: store, Retire: store.Close}
-	next.Lifetime, err = profilecap.New(profilecap.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
+	next.Lifetime, err = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
 		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: Turns(e.T),
-		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
+		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	if err != nil {
 		e.T.Fatal(err)
 	}

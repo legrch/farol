@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
@@ -142,7 +142,7 @@ func saveReadable(t *testing.T, launch role.Launch, root, device, inode string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := settingsrepo.Open(launch.StateDirectory)
+	files, err := settings.Open(launch.StateDirectory)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +249,7 @@ func (r *reader) idle() {
 }
 
 func account() wire.BrowserAccountObservation {
-	seen := readintent.Account(intentdomain.Receipt{}).Observation
+	seen := readintent.Account(intent.Receipt{}).Observation
 	seen.ObservedAtMillis, seen.ExpiresAtMillis = envelope.Decimal(uint64(time.Now().UnixMilli())), soon(30*time.Second)
 	return seen
 }
@@ -331,14 +331,14 @@ func (r *reader) preparation(task, operation string) wire.ChatReadonlyPrepared {
 func (r *reader) approve() {
 	r.t.Helper()
 	r.await(r.send("chat.readonly.approve", "readonly-approve", wire.ChatReadonlyApprove{OperationId: readOnlyTask,
-		ConfirmedPrincipalKey: readintent.Account(intentdomain.Receipt{}).ConfirmedPrincipalKey, Observation: account()}))
+		ConfirmedPrincipalKey: readintent.Account(intent.Receipt{}).ConfirmedPrincipalKey, Observation: account()}))
 }
 
 // submit asks for the Send of the preview, of the given runtime model when one
 // is named.
 func (r *reader) submit(operation, runtimeModel string) string {
 	r.t.Helper()
-	in := readintent.Model(intentdomain.Receipt{})
+	in := readintent.Model(intent.Receipt{})
 	if runtimeModel != "" {
 		in.Profiles[0].RuntimeModel = runtimeModel
 	}
@@ -404,7 +404,7 @@ func TestAReadOnlyTaskIsSentOnceOverTheRealOwners(t *testing.T) {
 		t.Fatal(r.sends, r.written("promote-conversation"), r.written("dispatch"))
 	}
 	// The turn is the admission's own, and its message has the text Go read.
-	wanted, err := rules.Compose("Work", "note.md", "test")
+	wanted, err := read.Compose("Work", "note.md", "test")
 	if err != nil || got.Started.Handle.Binding.OperationId != "readonly-prepare" || r.prompt != wanted.Text {
 		t.Fatal(got.Started.Handle.Binding.OperationId, r.prompt, err)
 	}

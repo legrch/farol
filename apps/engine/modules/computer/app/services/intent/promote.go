@@ -7,18 +7,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
 // PromoteCommand is the explicit Send of a preview.
 type PromoteCommand struct {
 	OperationID string
-	Receipt     intentdomain.Receipt
-	Promotion   intentdomain.Promotion
+	Receipt     intent.Receipt
+	Promotion   intent.Promotion
 }
 
 // PromoteResult names the retained turn.
-type PromoteResult struct{ Handle intentdomain.Handle }
+type PromoteResult struct{ Handle intent.Handle }
 
 // Promote turns the preview into its turn, once, with the resolved selection of
 // the approved account. An exact replay returns the retained turn.
@@ -45,13 +45,13 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return &PromoteResult{Handle: *c.promoted}, nil
 	}
 	if c.withdrawn {
-		return nil, intentdomain.Refusal("read_intent_withdrawn")
+		return nil, intent.Refusal("read_intent_withdrawn")
 	}
 	if c.account == nil {
-		return nil, intentdomain.Refusal("read_intent_account_not_approved")
+		return nil, intent.Refusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {
-		return nil, intentdomain.Refusal("read_intent_selection_not_owned")
+		return nil, intent.Refusal("read_intent_selection_not_owned")
 	}
 	if err = s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
@@ -65,7 +65,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	}
 	turn, err := c.owner.Promote(ctx, in, c.authorize)
 	// A refusal captured nothing: the preview may still be promoted.
-	var refused intentdomain.Refusal
+	var refused intent.Refusal
 	if errors.As(err, &refused) {
 		return nil, refused
 	}

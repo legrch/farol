@@ -9,15 +9,15 @@ import (
 	"sync"
 	"testing"
 
-	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -104,7 +104,7 @@ func admissionWrite(t *testing.T) repo.JournalWrite {
 	}
 	return repo.JournalWrite{Scope: scope, Revision: 1, Entry: repo.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: s}}
 }
-func fresh(t *testing.T) (*Repository, *physicalFixture) {
+func initial(t *testing.T) (*Repository, *physicalFixture) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -118,7 +118,7 @@ func fresh(t *testing.T) (*Repository, *physicalFixture) {
 	return r, p
 }
 func TestExactKnownCASAndRepositoryCopiesHaveOneOwner(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	copy := *r
 	w := admissionWrite(t)
 	receipt, err := copy.Commit(context.Background(), w)
@@ -155,13 +155,13 @@ func TestExistingClaimBlocksAllNewIncarnationsIncludingEmptyAndUnknown(t *testin
 	}
 }
 func TestScopeChangeCannotClaimOrCommitAnotherBackend(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	other := scope
 	other.BackendGeneration = "new-backend"
 	if _, err := r.OpenFresh(context.Background(), other); !errors.Is(err, Refused) || p.creates != 1 {
 		t.Fatal("rebound scope", err)
 	}
-	r, p = fresh(t)
+	r, p = initial(t)
 	w := admissionWrite(t)
 	w.Scope = other
 	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
@@ -170,7 +170,7 @@ func TestScopeChangeCannotClaimOrCommitAnotherBackend(t *testing.T) {
 }
 func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 	for _, cancelled := range []bool{false, true} {
-		r, p := fresh(t)
+		r, p := initial(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		if cancelled {
@@ -197,12 +197,12 @@ func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 	}
 }
 func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	p.raw = append(p.raw, ' ')
 	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Unavailable) || p.replaces != 0 {
 		t.Fatal("external replacement accepted", err)
 	}
-	r, p = fresh(t)
+	r, p = initial(t)
 	r.owner.limits.Records = 1
 	w := admissionWrite(t)
 	if _, err := r.Commit(context.Background(), w); err != nil {
@@ -215,14 +215,14 @@ func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 	if _, err := r.Commit(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("record budget evicted evidence", err)
 	}
-	r, p = fresh(t)
+	r, p = initial(t)
 	r.owner.limits.Bytes = len(p.raw)
 	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("byte budget violated", err)
 	}
 }
 func TestCloseDoesNotMaskUnknownDescriptorCleanup(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	p.closeFault = true
 	if err := r.Close(); !errors.Is(err, Unavailable) {
 		t.Fatal(err)
@@ -238,13 +238,13 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := app.New(context.Background(), scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}
 		h, err := admitOn(s, context.Background(), binding(), digest)
 		if lost {
-			if h != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+			if h != nil || !errors.Is(err, lifecycle.Unsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
 			}
 			continue
@@ -252,11 +252,11 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil || h == nil {
 			t.Fatal(h, err)
 		}
-		projection, err := admissioncap.New(h)
+		projection, err := admission.New(h)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err = projection.WithCurrent(context.Background(), func(b *admissioncap.TaskBinding) error {
+		if err = projection.WithCurrent(context.Background(), func(b *admission.TaskBinding) error {
 			if b == nil || b.TaskEpoch != 7 {
 				t.Fatal("not actual current")
 			}
@@ -267,7 +267,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err = withdrawOn(s, context.Background(), h); err != nil {
 			t.Fatal(err)
 		}
-		if err = projection.WithCurrent(context.Background(), func(b *admissioncap.TaskBinding) error {
+		if err = projection.WithCurrent(context.Background(), func(b *admission.TaskBinding) error {
 			if b != nil {
 				t.Fatal("terminal still current")
 			}
@@ -353,7 +353,7 @@ func exactPublication() journal.ResultPublication {
 // exposing a second way to drive a live turn.
 func storedCall(t *testing.T, unresolved bool) (*Repository, *physicalFixture) {
 	t.Helper()
-	r, p := fresh(t)
+	r, p := initial(t)
 	q, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 		func(w *repo.JournalWrite) { w.Entry.Binding.ParticipantID = "bad id" },
 		func(w *repo.JournalWrite) { w.Entry.After.Phase = turn.Running },
 	} {
-		r, p := fresh(t)
+		r, p := initial(t)
 		w := admissionWrite(t)
 		mutate(&w)
 		if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
@@ -443,7 +443,7 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 }
 
 func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	bad := admissionWrite(t)
 	bad.Revision = 2
 	firstErr := func() error { _, err := r.Commit(context.Background(), bad); return err }()
@@ -454,7 +454,7 @@ func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
 	}
 }
 
-func admitOn(s *app.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
 	return s.Admit(ctx, b, digest)
 }
 
@@ -472,9 +472,9 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 	return reply, err
 }
 
-var pagesOf = map[*app.Capability]*pages{}
+var pagesOf = map[*lifecyclecap.Capability]*pages{}
 
-func prepareOn(s *app.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
@@ -482,16 +482,16 @@ func prepareOn(s *app.Capability, ctx context.Context, deadline uint64) (*browse
 	return &page, nil
 }
 
-func createOn(s *app.Capability, ctx context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *app.Capability, ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 
 // promoteOn stages and confirms as a consumer with no check of its own left.
-func promoteOn(s *app.Capability, ctx context.Context, h capability.ReadTurn, input domainconversation.Input) (capability.LiveConversation, error) {
+func promoteOn(s *lifecyclecap.Capability, ctx context.Context, h capability.ReadTurn, input conversation.Input) (capability.LiveConversation, error) {
 	staged, err := h.Stage(ctx, input, func(ctx context.Context, current capability.SendCurrent) error {
 		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 	})
@@ -504,11 +504,11 @@ func promoteOn(s *app.Capability, ctx context.Context, h capability.ReadTurn, in
 	return staged, nil
 }
 
-func withdrawOn(_ *app.Capability, ctx context.Context, h capability.ReadTurn) error {
+func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capability.ReadTurn) error {
 	return h.Withdraw(ctx)
 }
 
-func freezeOn(s *app.Capability, ctx context.Context) error {
+func freezeOn(s *lifecyclecap.Capability, ctx context.Context) error {
 	return s.FreezeAdmissions(ctx)
 }
 
