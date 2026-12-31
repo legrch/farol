@@ -2645,6 +2645,17 @@ describe("ADR-0002 migration rules", () => {
     // Another source of numbers, another mask and random bytes alone are none.
     expect(details(file, uuid('"math/rand/v2"', "0x40"))).toEqual([]);
     expect(details(file, uuid('"crypto/rand"', "0x400"))).toEqual([]);
+    // The mask on another value than byte 6 of the random bytes is a flag.
+    for (const flag of ["flags |= 0x40", "other[6] |= 0x40", "id[5] |= 0x40"])
+      expect(
+        details(
+          file,
+          source(
+            '"crypto/rand"',
+            `var id, other [16]byte\nvar flags byte\nrand.Read(id[:])\n${flag}\nreturn string(id[:])`,
+          ),
+        ),
+      ).toEqual([]);
 
     const imports = '"crypto/sha256"\n"encoding/hex"';
     const spelled = source(
@@ -2672,8 +2683,24 @@ describe("ADR-0002 migration rules", () => {
       "sum := sha256.Sum256(data)\nkeep(sum)\nreturn hex.EncodeToString(sum[:])",
       "sum := sha256.Sum256(data)\nreturn hex.EncodeToString(sum[:12])",
       "sum := sha256.New()\nsum.Write(data)\nreturn hex.EncodeToString(sum.Sum(nil))",
+      // A key of a map is the digest itself, also where a type is left out.
+      "sum := sha256.Sum256(data)\nreturn map[[32]byte]string{sum: hex.EncodeToString(sum[:])}[sum]",
+      "sum := sha256.Sum256(data)\nkeep(map[[32]byte]string{sum: hex.EncodeToString(sum[:])})",
+      "sum := sha256.Sum256(data)\nkeep(map[[32]byte]pkg.Row{sum: {Sum: hex.EncodeToString(sum[:])}})",
     ])
       expect(details(file, source(imports, body))).toEqual([]);
+    // Two variables of one name are two digests: a raw one hides no other.
+    const raw = "sum := sha256.Sum256(data)\nkeep(sum)";
+    const text = "sum := sha256.Sum256(data)\nkeep(hex.EncodeToString(sum[:]))";
+    for (const body of [
+      `if len(data) > 1 {\n${raw}\n} else {\n${text}\n}`,
+      `if len(data) > 1 {\n${text}\n} else {\n${raw}\n}`,
+      `${raw}\nfunc() {\n${text}\n}()`,
+      `${text}\n{\n${raw}\n}`,
+    ])
+      expect(details(file, source(imports, `${body}\nreturn ""`))).toEqual([
+        refused,
+      ]);
     // The owners, a test, a generated file and a pinned one are not judged.
     const both = source(
       `"crypto/rand"\n${imports}`,

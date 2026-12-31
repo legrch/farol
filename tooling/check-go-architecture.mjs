@@ -1778,26 +1778,59 @@ const calls = (tokens, k, alias, name) =>
   tokens[k + 2]?.value === name &&
   tokens[k + 3]?.value === "(";
 
-// A random UUID made by hand: random bytes of crypto/rand and the version mask
-// 0x40, which lexes as the digit and an identifier.
+// A random UUID made by hand: a buffer filled by crypto/rand whose byte 6 takes
+// the version mask 0x40, which lexes as the digit and an identifier. Another
+// use of the mask beside random bytes is none.
 function identityByHand(tokens, [start, end], random) {
-  let read = false;
-  let mask = false;
-  for (let k = start; k < end; k++) {
-    read ||= calls(tokens, k, random, "Read");
-    mask ||=
-      tokens[k].value === "0" && /^[xX]_?40$/u.test(tokens[k + 1]?.value);
-  }
-  return read && mask;
+  const at = (k) => tokens[k]?.value;
+  const filled = new Set();
+  for (let k = start; k < end; k++)
+    if (calls(tokens, k, random, "Read"))
+      for (let n = k + 4; n < end && at(n) !== ")"; n++)
+        if (tokens[n].kind === "identifier") filled.add(at(n));
+  const masked = (k) => {
+    for (let n = k; n < end && tokens[n].line === tokens[k].line; n++)
+      if (at(n) === "0" && /^[xX]_?40$/u.test(at(n + 1))) return true;
+    return false;
+  };
+  for (let k = start; k < end; k++)
+    if (
+      filled.has(at(k)) &&
+      at(k + 1) === "[" &&
+      at(k + 2) === "6" &&
+      at(k + 3) === "]" &&
+      masked(k)
+    )
+      return true;
+  return false;
 }
 
-// The digests of a body that are only ever spelled: every use of the name is
-// hex.EncodeToString(<name>[:]). A key of a composite literal and a field of
-// another value are no use of it.
+// Whether the composite literal around a token is of a named type, whose keys
+// are its fields. A key of a map, or of a literal without a type, is a value.
+function fieldLabel(tokens, k) {
+  let depth = 0;
+  let open = k - 1;
+  for (; open >= 0; open--) {
+    const { value } = tokens[open];
+    if (["}", ")", "]"].includes(value)) depth++;
+    else if (["{", "(", "["].includes(value) && depth-- === 0) break;
+  }
+  if (tokens[open]?.value !== "{" || tokens[open - 1]?.kind !== "identifier")
+    return false;
+  let type = open - 1;
+  while (tokens[type - 1]?.value === ".") type -= 2;
+  // The element type of a map, a slice or an array ends in "]" before it.
+  return !["]", "*"].includes(tokens[type - 1]?.value);
+}
+
+// The digests of a body that are only ever spelled: every use of the variable is
+// hex.EncodeToString(<name>[:]). A field of another value and its label in a
+// composite literal are no use of it. Two variables of one name are judged apart.
 function digestsByHand(tokens, [start, end], sum, hex) {
   const at = (k) => tokens[k]?.value;
+  const declared = (k) => at(k + 1) === ":" && at(k + 2) === "=";
   const assigned = (k) => {
-    const equals = at(k + 1) === ":" ? k + 2 : k + 1;
+    const equals = declared(k) ? k + 2 : k + 1;
     return at(equals) === "=" && calls(tokens, equals + 1, sum, "Sum256");
   };
   const spelled = (k) =>
@@ -1806,22 +1839,42 @@ function digestsByHand(tokens, [start, end], sum, hex) {
     at(k + 2) === ":" &&
     at(k + 3) === "]" &&
     at(k + 4) === ")";
-  const key = (k) =>
-    ["{", ","].includes(at(k - 1)) && at(k + 1) === ":" && at(k + 2) !== "=";
-  const names = new Set();
-  for (let k = start; k < end; k++)
-    if (tokens[k].kind === "identifier" && at(k - 1) !== "." && assigned(k))
-      names.add(at(k));
-  return [...names].filter((name) => {
-    let spellings = 0;
-    for (let k = start; k < end; k++) {
-      if (at(k) !== name || at(k - 1) === "." || assigned(k) || key(k))
-        continue;
-      if (!spelled(k)) return false;
-      spellings++;
-    }
-    return spellings > 0;
-  });
+  const label = (k) =>
+    ["{", ","].includes(at(k - 1)) &&
+    at(k + 1) === ":" &&
+    !declared(k) &&
+    fieldLabel(tokens, k);
+  // The variables in scope, innermost last: each block opens a scope, and a use
+  // belongs to the last declaration of its name. What is declared elsewhere, as
+  // a parameter or by var, stands for the whole body.
+  const variables = [];
+  const scopes = [new Map()];
+  const found = (name) => {
+    for (const scope of scopes.toReversed())
+      if (scope.has(name)) return scope.get(name);
+    return add(scopes[0], name);
+  };
+  const add = (scope, name) => {
+    const variable = { name, digest: false, raw: false, spellings: 0 };
+    variables.push(variable);
+    scope.set(name, variable);
+    return variable;
+  };
+  for (let k = start; k < end; k++) {
+    if (at(k) === "{") scopes.push(new Map());
+    else if (at(k) === "}" && scopes.length > 1) scopes.pop();
+    if (tokens[k].kind !== "identifier" || at(k - 1) === "." || label(k))
+      continue;
+    const scope = scopes.at(-1);
+    const variable =
+      declared(k) && !scope.has(at(k)) ? add(scope, at(k)) : found(at(k));
+    if (assigned(k)) variable.digest = true;
+    else if (spelled(k)) variable.spellings++;
+    else if (!declared(k)) variable.raw = true;
+  }
+  return variables
+    .filter(({ digest, raw, spellings }) => digest && !raw && spellings > 0)
+    .map(({ name }) => name);
 }
 
 function handCopyReports(row, file, tokens, functions, dependencies) {
