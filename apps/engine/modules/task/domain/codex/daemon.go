@@ -39,11 +39,15 @@ const DaemonOutput = 64 << 10
 
 // DaemonPackage is the folder of that home in which Codex keeps the server it
 // runs.
-func DaemonPackage(home string) string { return home + "/packages/app-server-daemon" }
+func DaemonPackage(home string) string {
+	return home + "/packages/app-server-daemon"
+}
 
 // DaemonManaged is the name under which that folder holds the server's current
 // release.
-func DaemonManaged(home string) string { return DaemonPackage(home) + "/current/bin/codex" }
+func DaemonManaged(home string) string {
+	return DaemonPackage(home) + "/current/bin/codex"
+}
 
 // DaemonAnswer is what a daemon command said of the server, not yet judged.
 type DaemonAnswer struct{ members map[string]json.RawMessage }

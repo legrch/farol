@@ -20,7 +20,9 @@ import (
 type Server struct{ tasks *owner.Service }
 
 // New returns the server over tasks.
-func New(tasks *owner.Service) *Server { return &Server{tasks} }
+func New(tasks *owner.Service) *Server {
+	return &Server{tasks}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -50,4 +52,6 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 }
 
 // ended answers a call that ended before the owner was asked: nothing was done.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

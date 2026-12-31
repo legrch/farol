@@ -36,8 +36,12 @@ func unread(err error) (*envelope.Outcome, error) {
 
 // uncreated is the answer of an admission that failed. It stays unknown, whatever
 // the failure says of itself: the turn may exist.
-func uncreated(err error) (*envelope.Outcome, error) { return nil, err }
+func uncreated(err error) (*envelope.Outcome, error) {
+	return nil, err
+}
 
 // ended answers a call that ended before the owner was asked. Nothing is said of
 // what was done: the desktop reads it as unknown.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

@@ -20,4 +20,6 @@ func ValidateValue(shape string, value any) error {
 
 // Decimal renders v as the canonical base-10 string of the wire "decimal"
 // kind, which carries 64-bit counters that a JSON number cannot hold exactly.
-func Decimal(v uint64) string { return strconv.FormatUint(v, 10) }
+func Decimal(v uint64) string {
+	return strconv.FormatUint(v, 10)
+}

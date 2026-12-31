@@ -32,13 +32,17 @@ type Capability struct{ d Dependencies }
 var _ capability.ProcessEngine = (*Capability)(nil)
 
 // New returns the engine over d.
-func New(d Dependencies) *Capability { return &Capability{d: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{d: d}
+}
 
 func fail(code string, unknown bool) error {
 	return &processdomain.Failure{Code: code, Unknown: unknown}
 }
 
-func identifier(v string) bool { return processdomain.Identifier(v) }
+func identifier(v string) bool {
+	return processdomain.Identifier(v)
+}
 
 func boundary(err error) error {
 	var native *processdomain.NativeFailure

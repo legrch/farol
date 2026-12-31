@@ -62,5 +62,10 @@ func (s *Service) Rollback(ctx context.Context, _ RollbackCommand) (*RollbackRes
 const rollbackFailed = "MODEL_CONFIG_ROLLBACK_FAILED"
 const rollbackUnknown = "MODEL_CONFIG_ROLLBACK_UNKNOWN"
 
-func refusal(code string) *RollbackResult { return &RollbackResult{Status: "refused", Code: code} }
-func uncertain() *RollbackResult          { return &RollbackResult{Status: "unknown", Code: rollbackUnknown} }
+func refusal(code string) *RollbackResult {
+	return &RollbackResult{Status: "refused", Code: code}
+}
+
+func uncertain() *RollbackResult {
+	return &RollbackResult{Status: "unknown", Code: rollbackUnknown}
+}

@@ -32,7 +32,9 @@ func (r RequiredControls) Valid(s Selection) bool {
 	return r.Model && (!r.Mode || s.Mode != "") && (s.Mode == "" || r.Mode) && r.Connector == s.ToolsEnabled
 }
 
-func (f ControlFact) Known() bool { return f.Source == FactPublicControl }
+func (f ControlFact) Known() bool {
+	return f.Source == FactPublicControl
+}
 
 func (f ControlFact) Valid() bool {
 	if f.Source == "" || f.Source == FactUnknown {

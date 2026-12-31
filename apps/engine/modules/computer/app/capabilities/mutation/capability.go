@@ -77,7 +77,9 @@ func (r *Dependencies) Ready() bool {
 }
 
 // Serves reports that this is exactly the root id names.
-func (r *Dependencies) Serves(id RootID) bool { return id != (RootID{}) && r.ID == id }
+func (r *Dependencies) Serves(id RootID) bool {
+	return id != (RootID{}) && r.ID == id
+}
 
 // Held is the identity and the clock the root holds now. An owner that lost its
 // root has neither.
@@ -97,11 +99,17 @@ var (
 )
 
 // New returns the engine over d.
-func New(d Dependencies) *Capability { return &Capability{d: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{d: d}
+}
 
-func (c *Capability) clock() port.Clock { return cmp.Or(c.d.Clock(), c.d.Fallback) }
+func (c *Capability) clock() port.Clock {
+	return cmp.Or(c.d.Clock(), c.d.Fallback)
+}
 
-func invalid() error { return authority.Fail("COMPUTER_INVALID_REQUEST", "contract") }
+func invalid() error {
+	return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
+}
 
 func storeUnavailable() error {
 	return authority.Fail("COMPUTER_MUTATION_STORE_UNAVAILABLE", "operation-store")

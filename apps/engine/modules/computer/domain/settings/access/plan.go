@@ -36,7 +36,9 @@ type Step struct {
 }
 
 // CommitsFull marks the write of Full. Its result alone settles the choice.
-func (s Step) CommitsFull() bool { return s.Kind == "commands" && s.Value == "full" }
+func (s Step) CommitsFull() bool {
+	return s.Kind == "commands" && s.Value == "full"
+}
 
 // Plan advances only after the caller acknowledges the effect and supplies its
 // saved result. A settings revision alone says nothing about a folder grant.
@@ -170,7 +172,9 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 
 // Owe takes up a permission to resume that the plan's own stop gained. Only
 // Full does: its write withdraws the checks of a runtime that was not ready too.
-func (p *Plan) Owe() { p.owed = p.owed || p.request.Commands == "full" }
+func (p *Plan) Owe() {
+	p.owed = p.owed || p.request.Commands == "full"
+}
 
 // FolderSet describes the current publication candidates. Add checks the
 // length of the entire saved list, including folders without an identity.

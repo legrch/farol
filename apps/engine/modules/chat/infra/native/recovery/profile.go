@@ -28,4 +28,6 @@ func (q qualified) Roots() (recovery.RecoveryRoot, recovery.RecoveryRoot, error)
 	return recovery.RecoveryRoot(computer), recovery.RecoveryRoot(chat), err
 }
 
-func (q qualified) Close() error { return q.q.Close() }
+func (q qualified) Close() error {
+	return q.q.Close()
+}

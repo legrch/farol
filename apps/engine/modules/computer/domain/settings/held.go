@@ -29,7 +29,9 @@ func (r Reduction) Over(next *document.Object) (*document.Object, error) {
 }
 
 // None reports that nothing is held.
-func (h HeldAccess) None() bool { return !h.Unknown && len(h.Reductions) == 0 }
+func (h HeldAccess) None() bool {
+	return !h.Unknown && len(h.Reductions) == 0
+}
 
 // Same reports that both hold the same, in whatever order.
 func (h HeldAccess) Same(other HeldAccess) bool {

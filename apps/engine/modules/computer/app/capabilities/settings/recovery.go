@@ -60,7 +60,9 @@ func asOwner(ctx context.Context) context.Context {
 	return context.WithValue(ctx, capability.ByOwner{}, true)
 }
 
-func byOwner(ctx context.Context) bool { return ctx.Value(capability.ByOwner{}) != nil }
+func byOwner(ctx context.Context) bool {
+	return ctx.Value(capability.ByOwner{}) != nil
+}
 
 // confirms reports a write of the owner while an approval is unpublished: it
 // publishes also where it changes nothing served.

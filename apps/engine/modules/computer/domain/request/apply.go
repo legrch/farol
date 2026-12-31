@@ -68,7 +68,9 @@ func (c Change) Recordable() bool {
 }
 
 // Formed reports a change of one rule or one edit.
-func (c Change) Formed() bool { return (c.Rule == nil) != (c.Edit == nil) }
+func (c Change) Formed() bool {
+	return (c.Rule == nil) != (c.Edit == nil)
+}
 
 // Decided is the rule or the edit: what is announced and written.
 func (c Change) Decided() settings.Change {

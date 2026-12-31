@@ -34,7 +34,9 @@ type Read struct {
 	Handoff task.HandoffRights
 }
 
-func (r Read) Valid() bool { return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp) }
+func (r Read) Valid() bool {
+	return r.HostID == "codex" && profile.ValidPath(r.TrustedTemp)
+}
 
 // Decode takes the two flags as one optional pair, each given exactly once to a
 // native backend. Values alone do not qualify the native host, schema,

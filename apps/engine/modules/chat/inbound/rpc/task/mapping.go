@@ -31,9 +31,13 @@ func facts(in *chatv1.TaskFacts) task.Facts {
 }
 
 // PrepareRead and SubmitRead apply the same desktop facts to both read commands.
-func PrepareRead(in *chatv1.TaskFacts, cmd *readsvc.PrepareCommand) { cmd.Facts = facts(in) }
+func PrepareRead(in *chatv1.TaskFacts, cmd *readsvc.PrepareCommand) {
+	cmd.Facts = facts(in)
+}
 
-func SubmitRead(in *chatv1.TaskFacts, cmd *readsvc.SubmitCommand) { cmd.Facts = facts(in) }
+func SubmitRead(in *chatv1.TaskFacts, cmd *readsvc.SubmitCommand) {
+	cmd.Facts = facts(in)
+}
 
 func files(held []task.File) []*chatv1.TaskFile {
 	out := make([]*chatv1.TaskFile, 0, len(held))

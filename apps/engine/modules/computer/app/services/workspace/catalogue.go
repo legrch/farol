@@ -82,7 +82,9 @@ func (s leased) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResu
 type CatalogueRefusal struct{ Code, Source, Stage, Reason string }
 
 // Refused reports whether the entry carries a refusal instead of a verified root.
-func (r CatalogueRefusal) Refused() bool { return r.Code != "" }
+func (r CatalogueRefusal) Refused() bool {
+	return r.Code != ""
+}
 
 // CatalogueEntry is comparable so the two passes can be checked for equality.
 // A refused entry carries only the workspace ID and its refusal: no root was

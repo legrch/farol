@@ -9,7 +9,9 @@ import (
 // Refusal is a known refusal: the settings are unchanged.
 type Refusal string
 
-func (r Refusal) Error() string { return string(r) }
+func (r Refusal) Error() string {
+	return string(r)
+}
 
 const (
 	InputInvalid  Refusal = "SETTINGS_INPUT_INVALID"

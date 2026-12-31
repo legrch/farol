@@ -67,7 +67,9 @@ func (s *Supervisor) awaitLeft(ctx context.Context) error {
 }
 
 // Left asks that question alone and stops nothing.
-func (s *Supervisor) Left(ctx context.Context) error { return s.awaitLeft(ctx) }
+func (s *Supervisor) Left(ctx context.Context) error {
+	return s.awaitLeft(ctx)
+}
 
 // Held says that a client, or what it started, holds the lock under root. It
 // asks once, waits for nothing and signals nothing. Where it cannot be asked the

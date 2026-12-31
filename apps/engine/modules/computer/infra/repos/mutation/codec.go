@@ -126,7 +126,10 @@ func (i identity) domain() domain.Identity {
 }
 
 // quoteJS is JSON.stringify of a string; an identity is valid UTF-8.
-func quoteJS(text string) string { return string(codec.Quote(nil, text)) }
+func quoteJS(text string) string {
+	return string(codec.Quote(nil, text))
+}
+
 func recordKey(i domain.Identity) (string, error) {
 	if !domain.ValidIdentity(i) {
 		return "", failure("WORKSPACE_MUTATION_STATE_INVALID")

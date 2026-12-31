@@ -43,7 +43,9 @@ type Dependencies struct {
 type Service struct{ d Dependencies }
 
 // New returns the operations over d.
-func New(d Dependencies) *Service { return &Service{d: d} }
+func New(d Dependencies) *Service {
+	return &Service{d: d}
+}
 
 // Slotted is the operations on one live slot. It is made for one request and
 // never stored: the slot and the shell are what composition serves, never what a
@@ -65,13 +67,21 @@ func (c *Service) slot(slot capability.Slot) bool {
 	return c != nil && c.d.Commands != nil && c.d.Commands.Ready() && slot != nil && slot.Ready() && identifier(slot.ConnectionID()) && slot.Host().ProfileID == c.d.Identity().ProfileID
 }
 
-func (c *Service) valid(id string) bool { return c != nil && c.d.Valid != nil && c.d.Valid(id) }
+func (c *Service) valid(id string) bool {
+	return c != nil && c.d.Valid != nil && c.d.Valid(id)
+}
 
-func identifier(v string) bool { return processdomain.Identifier(v) }
+func identifier(v string) bool {
+	return processdomain.Identifier(v)
+}
 
-func refuse(code string) error { return &processdomain.Failure{Code: code} }
+func refuse(code string) error {
+	return &processdomain.Failure{Code: code}
+}
 
-func uncertain() error { return &processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true} }
+func uncertain() error {
+	return &processdomain.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+}
 
 // lease admits one READ lease on the slot's route.
 func (on Slotted) lease(ctx context.Context) (*readLease, error) {

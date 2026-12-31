@@ -63,9 +63,13 @@ func (s *Capability) kept(ctx context.Context) (context.Context, context.CancelF
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // Capability is the one owner of what was picked, added and measured.
 type Capability struct {
@@ -116,7 +120,9 @@ var (
 
 // unread reports a failure that judges nothing about the folder: not measured is
 // not gone.
-func unread(err error) bool { return errors.Is(err, errLate) || errors.Is(err, errNotRead) }
+func unread(err error) bool {
+	return errors.Is(err, errLate) || errors.Is(err, errNotRead)
+}
 
 // reading is one read at a saved root, made beside its command. A call on a
 // volume that hangs cannot be cancelled: its goroutine is left to wait, and what

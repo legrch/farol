@@ -98,7 +98,9 @@ func (h halting) unconfirmed() connector.Refusal {
 
 // earlierClient says that err is the tunnel owner's word for a client it does
 // not own, which holds the lock.
-func earlierClient(err error) bool { return err != nil && code(err) == client.TunnelEarlierClient }
+func earlierClient(err error) bool {
+	return err != nil && code(err) == client.TunnelEarlierClient
+}
 
 // ended is what a halt which asked something came to.
 func ended(stopped bool) halting {

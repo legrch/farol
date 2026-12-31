@@ -50,7 +50,9 @@ type owner interface {
 // its pointer names the root.
 type Contract struct{ owner owner }
 
-func New(service owner) *Contract { return &Contract{service} }
+func New(service owner) *Contract {
+	return &Contract{service}
+}
 
 // Identity is whom the root serves, asked of the root each time. An absent
 // owner serves nobody.

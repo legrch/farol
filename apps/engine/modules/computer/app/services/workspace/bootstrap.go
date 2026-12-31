@@ -137,7 +137,9 @@ func (MissingInstruction) instruction() {}
 
 func (UnavailableInstruction) instruction() {}
 
-func witnessed(r Root) bool { return r.Path != "" && r.Device != "" && r.Inode != "" }
+func witnessed(r Root) bool {
+	return r.Path != "" && r.Device != "" && r.Inode != ""
+}
 
 func validRead(out *ReadResult) bool {
 	if out == nil || out.Page != nil || !utf8.ValidString(out.Text) || len(out.Text) > 256*1024 || out.Bytes > 256*1024 || out.Bytes != uint64(len(out.Text)) && out.Bytes != uint64(len(out.Text))+3 || len(out.SHA256) != 64 {

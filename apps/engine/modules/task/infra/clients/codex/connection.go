@@ -42,7 +42,9 @@ func NewConnections(scratchRoot string) *Connections {
 		bounds: connectionBounds{call: callBudget, exited: 250 * time.Millisecond, ended: 1500 * time.Millisecond, killed: time.Second}}
 }
 
-func failure(code string) error { return &domain.Failure{Code: code} }
+func failure(code string) error {
+	return &domain.Failure{Code: code}
+}
 
 // socket is the verified control socket of that path, or why there is none.
 func (c *Connections) socket(path string) (controlSocket, error) {

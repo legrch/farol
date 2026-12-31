@@ -18,7 +18,9 @@ type Owner interface {
 
 type Server struct{ owner Owner }
 
-func New(owner Owner) *Server { return &Server{owner} }
+func New(owner Owner) *Server {
+	return &Server{owner}
+}
 
 func (s *Server) Register(server *connect.Server) {
 	taskv1connect.RegisterModelServiceHandler(server, s)
@@ -30,4 +32,6 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 	})
 }
 
-func unanswered(err error) (*envelope.Outcome, error) { return nil, err }
+func unanswered(err error) (*envelope.Outcome, error) {
+	return nil, err
+}

@@ -227,7 +227,9 @@ func cloneDescriptor(d store.Descriptor) store.Descriptor {
 	return d
 }
 
-func contractInvalid(code string) error { return authority.Fail(code, "contract") }
+func contractInvalid(code string) error {
+	return authority.Fail(code, "contract")
+}
 
 func nativeReadFailure(err error) error {
 	out := nativeFailure(err).(*authority.Failure)

@@ -165,7 +165,9 @@ func admissions(facts func() host.Facts, busy func() bool) func() rules.Facts {
 }
 
 // launchFacts is what this process knows of the desktop as a launch asks it.
-func (a *authorityArea) launchFacts() rules.Facts { return admissions(a.facts.Facts, a.slot.Busy)() }
+func (a *authorityArea) launchFacts() rules.Facts {
+	return admissions(a.facts.Facts, a.slot.Busy)()
+}
 
 // codexCheck checks a Codex, one that the owner picked or the chosen one, in
 // folders of its own below the folder of the state directory that the desktop's own

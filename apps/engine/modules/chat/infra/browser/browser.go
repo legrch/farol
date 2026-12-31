@@ -19,7 +19,9 @@ import (
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid   Code = "CHAT_BROWSER_BRIDGE_INVALID"
@@ -30,7 +32,9 @@ const (
 
 // Is makes Expired also client.ErrNotHandedOut: call gives it only while no
 // Exchange was invoked. What follows an Exchange is Unsettled.
-func (c Code) Is(target error) bool { return c == Expired && target == client.ErrNotHandedOut }
+func (c Code) Is(target error) bool {
+	return c == Expired && target == client.ErrNotHandedOut
+}
 
 const MaxPromptBytes = 8192
 

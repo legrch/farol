@@ -10,7 +10,9 @@ const socketParent = "/private/tmp"
 // macOS protects /private/tmp itself; the listener qualifies its own root below.
 func qualifiedSocketParent() bool { return true }
 
-func systemPeer(fd int) (uint32, bool) { return peerUser(fd, unix.GetsockoptXucred) }
+func systemPeer(fd int) (uint32, bool) {
+	return peerUser(fd, unix.GetsockoptXucred)
+}
 
 // peerUser names the user at the other end of fd. A failed read or an unknown
 // credential layout names none.

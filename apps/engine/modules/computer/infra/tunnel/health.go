@@ -78,7 +78,10 @@ func readHealth(ctx context.Context, base string) *connection.Sample {
 // the same; only booleans tell them apart, through has.
 type fields map[string]any
 
-func (f fields) has(name string) bool { _, ok := f[name]; return ok }
+func (f fields) has(name string) bool {
+	_, ok := f[name]
+	return ok
+}
 
 func (f fields) object(name string) fields {
 	value, _ := f[name].(map[string]any)

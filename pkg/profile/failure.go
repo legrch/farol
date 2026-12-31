@@ -5,7 +5,9 @@ import "errors"
 // Code is the classified, path-free outcome of a profile qualification.
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid        Code = "PROFILE_BINDING_INVALID"
@@ -29,7 +31,10 @@ const (
 // is nonretryable; changing roots, recovering state or reopening is not licensed.
 type Failure struct{ Code Code }
 
-func (f *Failure) Error() string { return string(f.Code) }
+func (f *Failure) Error() string {
+	return string(f.Code)
+}
+
 func (f *Failure) Unwrap() error { return f.Code }
 func (f *Failure) Retry() string { return "never" }
 func (f *Failure) OutcomeUnknown() bool {
@@ -37,7 +42,9 @@ func (f *Failure) OutcomeUnknown() bool {
 }
 
 // Fail returns the classified failure for code.
-func Fail(code Code) error { return &Failure{Code: code} }
+func Fail(code Code) error {
+	return &Failure{Code: code}
+}
 
 func classify(err error) error {
 	var failure *Failure

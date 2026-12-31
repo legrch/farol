@@ -13,10 +13,14 @@ func Revised(before *document.Object) (*document.Object, error) {
 
 // Withdrawable reports settings that name a verified folder without a bound
 // identity, or keep a Task source that outlived its host.
-func Withdrawable(d *document.Object) bool { return unbound(d) != d || source(d) != d }
+func Withdrawable(d *document.Object) bool {
+	return unbound(d) != d || source(d) != d
+}
 
 // Withdrawn is what such settings read as when the withdrawal cannot be saved.
-func Withdrawn(d *document.Object) *document.Object { return source(unbound(d)) }
+func Withdrawn(d *document.Object) *document.Object {
+	return source(unbound(d))
+}
 
 // Floor is the host generation below which a Task source a withdrawal dropped
 // stays dropped. One already held is never lowered.

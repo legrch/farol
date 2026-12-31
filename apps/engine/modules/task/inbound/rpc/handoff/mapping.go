@@ -10,7 +10,9 @@ import (
 )
 
 // text is a string that Codex or the file system gave, as a message can carry it.
-func text(value string) string { return strings.ToValidUTF8(value, "\uFFFD") }
+func text(value string) string {
+	return strings.ToValidUTF8(value, "\uFFFD")
+}
 
 func optional(value string) *string {
 	if value == "" {

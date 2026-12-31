@@ -15,10 +15,28 @@ type Opened struct {
 }
 
 // Opening and admitting a state directory's profile have no producer here.
-func Open(string, string) (Opened, error) { return Opened{}, Fail(Unsupported) }
-func Admit(Binding) error                 { return Fail(Unsupported) }
-func AdmitHome(string) error              { return Fail(Unsupported) }
-func RefuseNewer(string) error            { return Fail(Unsupported) }
-func ValidNewID(string) bool              { return false }
-func Recorded(string) string              { return "" }
-func NewID() string                       { return "" }
+func Open(string, string) (Opened, error) {
+	return Opened{}, Fail(Unsupported)
+}
+
+func Admit(Binding) error {
+	return Fail(Unsupported)
+}
+
+func AdmitHome(string) error {
+	return Fail(Unsupported)
+}
+
+func RefuseNewer(string) error {
+	return Fail(Unsupported)
+}
+
+func ValidNewID(string) bool {
+	return false
+}
+
+func Recorded(string) string {
+	return ""
+}
+
+func NewID() string { return "" }

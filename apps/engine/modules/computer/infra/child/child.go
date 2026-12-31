@@ -172,7 +172,9 @@ func (e *engine) CloseInput() {
 }
 
 // Kill ends exactly this process: once it was reaped, nothing is signalled.
-func (e *engine) Kill() { _ = e.command.Process.Kill() }
+func (e *engine) Kill() {
+	_ = e.command.Process.Kill()
+}
 
 // Greet makes the handshake of this build.
 func (e *engine) Greet(ctx context.Context) (client.EngineIdentity, error) {

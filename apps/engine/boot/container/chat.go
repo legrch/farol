@@ -80,7 +80,9 @@ type chatOwners struct {
 }
 
 // chat is Chat's owners.
-func (r *container) chat() *chatOwners { return &r.chats }
+func (r *container) chat() *chatOwners {
+	return &r.chats
+}
 
 // ChatIngress is one Chat owner's live turns as composition reaches them: the one
 // service of them and the published turns over it. Peer, Owner and Facade are what

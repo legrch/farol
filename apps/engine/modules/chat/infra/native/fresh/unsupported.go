@@ -22,7 +22,9 @@ func Acquire(context.Context, profile.Root, string) (*Session, error) {
 }
 
 // Root is empty: there is no session.
-func (*Session) Root() profile.Root { return profile.Root{} }
+func (*Session) Root() profile.Root {
+	return profile.Root{}
+}
 
 // Verify never confirms a claim.
 func (*Session) Verify() error { return errUnsupported }

@@ -105,14 +105,22 @@ func Name(operation string) string {
 }
 
 // History is the name a marker is preserved under.
-func History(marker string) string { return "unresolved-" + marker }
+func History(marker string) string {
+	return "unresolved-" + marker
+}
 
 // Recorded reports whether an entry is a record.
-func Recorded(name string) bool { return record.MatchString(name) }
+func Recorded(name string) bool {
+	return record.MatchString(name)
+}
 
 // Marked reports whether an entry is a shell marker.
-func Marked(name string) bool { return marker.MatchString(name) }
+func Marked(name string) bool {
+	return marker.MatchString(name)
+}
 
 // Preserved reports whether an entry is preserved shell history. It fences
 // nothing and is never removed.
-func Preserved(name string) bool { return history.MatchString(name) }
+func Preserved(name string) bool {
+	return history.MatchString(name)
+}

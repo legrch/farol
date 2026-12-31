@@ -44,7 +44,9 @@ type limited struct {
 	cause error
 }
 
-func (e *limited) Error() string { return e.cause.Error() }
+func (e *limited) Error() string {
+	return e.cause.Error()
+}
 
 func (e *limited) Unwrap() error { return e.cause }
 

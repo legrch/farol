@@ -55,8 +55,14 @@ type fileVersion struct {
 	size, mtime, ctime int64
 }
 
-func (v fileVersion) inode(w fileVersion) bool { return v.dev == w.dev && v.ino == w.ino }
-func (v fileVersion) regular() bool            { return v.mode&unix.S_IFMT == unix.S_IFREG && v.links == 1 }
+func (v fileVersion) inode(w fileVersion) bool {
+	return v.dev == w.dev && v.ino == w.ino
+}
+
+func (v fileVersion) regular() bool {
+	return v.mode&unix.S_IFMT == unix.S_IFREG && v.links == 1
+}
+
 func (v fileVersion) candidate(w fileVersion) bool {
 	return v.inode(w) && v.mode == w.mode && v.size == w.size && v.mtime == w.mtime && v.uid == w.uid
 }
@@ -103,7 +109,10 @@ func checkMutation(ctx context.Context, request store.MutationRequest, walk *mut
 	return walk.check()
 }
 
-func mutationError(code string) error { return refusal("WORKSPACE_" + code) }
+func mutationError(code string) error {
+	return refusal("WORKSPACE_" + code)
+}
+
 func expectedHash(op mutation.Operation) *string {
 	switch v := op.(type) {
 	case mutation.Write:

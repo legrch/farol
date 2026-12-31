@@ -26,4 +26,6 @@ type Dependencies struct {
 type Service struct{ d Dependencies }
 
 // New returns the listing over d.
-func New(d Dependencies) *Service { return &Service{d: d} }
+func New(d Dependencies) *Service {
+	return &Service{d: d}
+}

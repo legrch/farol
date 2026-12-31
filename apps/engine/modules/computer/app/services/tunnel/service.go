@@ -51,11 +51,17 @@ func New(deps Dependencies) *Service {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
-func (s *Service) reported(report tunnel.Report) { s.queue.push(item{report: &report}) }
+func (s *Service) reported(report tunnel.Report) {
+	s.queue.push(item{report: &report})
+}
 
 // end is what one longer call came to.
 type end string

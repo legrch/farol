@@ -13,7 +13,9 @@ import (
 type Unsupported struct{}
 
 // New is that answer.
-func New() Unsupported { return Unsupported{} }
+func New() Unsupported {
+	return Unsupported{}
+}
 
 // Inspect runs nothing.
 func (Unsupported) Inspect(context.Context, string) codex.Inspection {

@@ -30,7 +30,9 @@ func (f Fence) Inactive(revision uint64) bool {
 }
 
 // Bar blocks readers before a withdrawal waits for admission.
-func (f *Fence) Bar() { f.Withdrawing, f.withdrawingAt = true, f.Revision }
+func (f *Fence) Bar() {
+	f.Withdrawing, f.withdrawingAt = true, f.Revision
+}
 
 // Published clears the bar only for a later publication.
 func (f *Fence) Published(revision uint64) {

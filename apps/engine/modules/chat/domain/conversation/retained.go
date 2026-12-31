@@ -114,4 +114,6 @@ func Address(text string) (string, bool) {
 }
 
 // The blanks that TypeScript trims: Go counts U+0085 among them and not U+FEFF.
-func blank(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
+func blank(r rune) bool {
+	return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r)
+}

@@ -24,7 +24,9 @@ type Peer struct{ computer contract }
 
 var _ client.ContextFences = (*Peer)(nil)
 
-func New(owner *computer.Contract) *Peer { return &Peer{computer: owner} }
+func New(owner *computer.Contract) *Peer {
+	return &Peer{computer: owner}
+}
 
 func (p *Peer) Raise(ctx context.Context, operation, task string) error {
 	_, err := p.computer.Raise(ctx, computer.RaiseRequest{Phase: computer.Phase{OperationID: operation, TaskID: task}})

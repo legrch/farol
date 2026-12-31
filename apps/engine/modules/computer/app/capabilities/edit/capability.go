@@ -41,16 +41,22 @@ type Capability struct{ d Dependencies }
 var _ capability.SettingsEdits = (*Capability)(nil)
 
 // New returns the owner over d.
-func New(d Dependencies) *Capability { return &Capability{d: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{d: d}
+}
 
 // open reports a call that may be judged at all.
 func (e *Capability) open(ctx context.Context) bool {
 	return e.d.Ledger != nil && e.d.Renew != nil && e.d.Engine != nil && e.d.Sizes != nil && e.d.Valid != nil && ctx != nil && ctx.Err() == nil
 }
 
-func invalid() error { return authority.Fail("COMPUTER_INVALID_REQUEST", "contract") }
+func invalid() error {
+	return authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
+}
 
-func bounded(text string, least, most int) bool { return len(text) >= least && len(text) <= most }
+func bounded(text string, least, most int) bool {
+	return len(text) >= least && len(text) <= most
+}
 
 // disclosed is the answer of the engine only when it is the exact one asked for.
 func disclosed(asked mutation.Asked, out *mutation.Outcome, err error) (*mutation.Outcome, error) {

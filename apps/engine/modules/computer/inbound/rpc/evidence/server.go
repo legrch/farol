@@ -34,7 +34,9 @@ func Where(composed bool, server func() *Server) *Server {
 type Server struct{ publisher Publisher }
 
 // New returns the server over publisher.
-func New(publisher Publisher) *Server { return &Server{publisher} }
+func New(publisher Publisher) *Server {
+	return &Server{publisher}
+}
 
 // Register puts the method on server. That publishes none: boot lists the
 // procedures it opens. A nil Server registers too, for those procedures are

@@ -32,12 +32,29 @@ var errUnsafe = failure.New(failure.Refused, "CONNECTOR_RUNTIME_UNSAFE")
 
 var loopbackURL = regexp.MustCompile(`^(?i:http)://127\.0\.0\.1:([0-9]+)/?$`)
 
-func profileRoot(root string) string   { return filepath.Join(root, "profiles") }
-func stateRoot(root string) string     { return filepath.Join(root, "state") }
-func runtimeRoot(root string) string   { return filepath.Join(root, "runtime") }
-func healthURLFile(root string) string { return filepath.Join(runtimeRoot(root), "health.url") }
-func pidFile(root string) string       { return filepath.Join(runtimeRoot(root), "tunnel-client.pid") }
-func lockFile(root string) string      { return filepath.Join(root, "client.lock") }
+func profileRoot(root string) string {
+	return filepath.Join(root, "profiles")
+}
+
+func stateRoot(root string) string {
+	return filepath.Join(root, "state")
+}
+
+func runtimeRoot(root string) string {
+	return filepath.Join(root, "runtime")
+}
+
+func healthURLFile(root string) string {
+	return filepath.Join(runtimeRoot(root), "health.url")
+}
+
+func pidFile(root string) string {
+	return filepath.Join(runtimeRoot(root), "tunnel-client.pid")
+}
+
+func lockFile(root string) string {
+	return filepath.Join(root, "client.lock")
+}
 
 // tryLock locks the file without waiting. While another holds it there is no
 // file and no failure.

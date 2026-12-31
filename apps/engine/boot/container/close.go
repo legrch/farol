@@ -28,7 +28,9 @@ import (
 // Previous-session successors retain their receipt/ACK/terminal requirements.
 // Fresh admission qualifies new owners separately and never reopens this session.
 // The order spans Task, Computer and Chat, so it stays with the runtime.
-func (r *container) Close() error { return desktoplifetime.Owned(r, (*container).release)() }
+func (r *container) Close() error {
+	return desktoplifetime.Owned(r, (*container).release)()
+}
 
 func (r *container) release() error {
 	chats, computers := r.chat(), r.computer()

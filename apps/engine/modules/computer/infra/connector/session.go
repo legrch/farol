@@ -122,7 +122,9 @@ type reply struct {
 	err    error
 }
 
-func (s *session) Capabilities() []string { return slices.Clone(s.capabilities) }
+func (s *session) Capabilities() []string {
+	return slices.Clone(s.capabilities)
+}
 
 func (s *session) Done() <-chan struct{} { return s.done }
 

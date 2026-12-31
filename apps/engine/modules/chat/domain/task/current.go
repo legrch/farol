@@ -20,7 +20,9 @@ type Verdict struct {
 }
 
 // Refused is the verdict that keeps or drops a preview for a failure.
-func Refused(why *failure.Error, drop bool) Verdict { return Verdict{Code: why.Code(), Drop: drop} }
+func Refused(why *failure.Error, drop bool) Verdict {
+	return Verdict{Code: why.Code(), Drop: drop}
+}
 
 // Current compares the facts with what was held when the preview was made. The
 // copies of an attachment task are judged apart, where they are read.

@@ -162,7 +162,10 @@ func (d *disk) check() error {
 	}
 	return nil
 }
-func stepName(index int, kind string) string { return fmt.Sprintf("chat-handoff-%04d.%s", index, kind) }
+
+func stepName(index int, kind string) string {
+	return fmt.Sprintf("chat-handoff-%04d.%s", index, kind)
+}
 
 func (d *disk) close() error {
 	if d.closed {

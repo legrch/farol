@@ -77,8 +77,14 @@ func validPolicy(p client.TaskModelPolicy) bool {
 	return true
 }
 
-func optional(v *string, valid func(string) bool) bool { return v == nil || valid(*v) }
-func lowerDigit(c byte) bool                           { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
+func optional(v *string, valid func(string) bool) bool {
+	return v == nil || valid(*v)
+}
+
+func lowerDigit(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+}
+
 func taskName(s string) bool {
 	if len(s) < 1 || len(s) > 80 || s[0] < 'a' || s[0] > 'z' {
 		return false

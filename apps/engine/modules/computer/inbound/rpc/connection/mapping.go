@@ -14,7 +14,9 @@ import (
 var statuses = map[connectioncap.Status]string{connectioncap.Done: "done", connectioncap.Refused: "refused", connectioncap.Unknown: "unknown"}
 
 // text is a string of a file or a process as a message holds it.
-func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
+func text(held string) string {
+	return strings.ToValidUTF8(held, "\uFFFD")
+}
 
 func stopSettles(out connectiondomain.Outcome) *bool {
 	if !out.StopSettles || out.Status != connectioncap.Unknown {

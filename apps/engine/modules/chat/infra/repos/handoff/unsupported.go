@@ -6,4 +6,6 @@ import (
 	"context"
 )
 
-func openDisk(context.Context, Roots) (storage, error) { return nil, fail(Unavailable, false) }
+func openDisk(context.Context, Roots) (storage, error) {
+	return nil, fail(Unavailable, false)
+}

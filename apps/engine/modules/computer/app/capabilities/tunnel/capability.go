@@ -72,9 +72,13 @@ func New(deps Dependencies) *Capability {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // held is the owner, nil before one is built.
 func (c *Capability) held() client.Tunnel {

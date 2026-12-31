@@ -271,7 +271,9 @@ func Written(rows []Entry, last Held) [][]byte {
 }
 
 // identical reports the very same bytes: an entry is never empty.
-func identical(a, b []byte) bool { return &a[0] == &b[0] }
+func identical(a, b []byte) bool {
+	return &a[0] == &b[0]
+}
 
 // Alike reports that a reader of one read would be told nothing by the other.
 func Alike(a, b Held) bool {

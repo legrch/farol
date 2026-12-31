@@ -18,7 +18,9 @@ func qualifiedSocketParent() bool {
 	return err == nil && stickyRoot(info)
 }
 
-func systemPeer(fd int) (uint32, bool) { return peerUser(fd, getsockopt) }
+func systemPeer(fd int) (uint32, bool) {
+	return peerUser(fd, getsockopt)
+}
 
 // getsockopt keeps the length the kernel answered with, which x/sys drops.
 func getsockopt(fd, level, opt int, value *unix.Ucred, size *uint32) error {

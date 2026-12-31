@@ -43,9 +43,13 @@ func openFolder(path string) (folder, error) {
 	return directoryHandle{directory, path}, nil
 }
 
-func unreadable(cause error) error { return errors.Join(repo.ErrRegistryUnreadable, cause) }
+func unreadable(cause error) error {
+	return errors.Join(repo.ErrRegistryUnreadable, cause)
+}
 
-func (d directoryHandle) descriptor() int { return int(d.directory.Fd()) }
+func (d directoryHandle) descriptor() int {
+	return int(d.directory.Fd())
+}
 
 // lock is a kernel lock on the open directory itself. Closing it, or the end of
 // the process, gives it up; a child process does not inherit the descriptor.
@@ -148,8 +152,14 @@ func (d directoryHandle) rename(from, to string) error {
 	return unix.Renameat(d.descriptor(), from, d.descriptor(), to)
 }
 
-func (d directoryHandle) remove(name string) error { return unix.Unlinkat(d.descriptor(), name, 0) }
+func (d directoryHandle) remove(name string) error {
+	return unix.Unlinkat(d.descriptor(), name, 0)
+}
 
-func (d directoryHandle) sync() error { return d.directory.Sync() }
+func (d directoryHandle) sync() error {
+	return d.directory.Sync()
+}
 
-func (d directoryHandle) close() error { return d.directory.Close() }
+func (d directoryHandle) close() error {
+	return d.directory.Close()
+}

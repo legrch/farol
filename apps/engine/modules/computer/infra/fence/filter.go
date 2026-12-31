@@ -189,7 +189,9 @@ func program(architecture string, signals bool) ([]instruction, error) {
 	return b.out, nil
 }
 
-func answer(action uint32) instruction { return instruction{bpfReturn, 0, 0, action} }
+func answer(action uint32) instruction {
+	return instruction{bpfReturn, 0, 0, action}
+}
 
 // argument loads the low word of one argument. Every argument compared here is
 // a C int, whose high word the kernel ignores too.
@@ -203,7 +205,9 @@ type builder struct {
 	missing string
 }
 
-func (b *builder) add(instructions ...instruction) { b.out = append(b.out, instructions...) }
+func (b *builder) add(instructions ...instruction) {
+	b.out = append(b.out, instructions...)
+}
 
 // call runs block when the current call is name. The block has to answer: the
 // call number is no longer loaded after it.

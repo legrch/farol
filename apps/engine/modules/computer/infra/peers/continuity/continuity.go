@@ -16,7 +16,9 @@ type contract interface {
 
 type Peer struct{ chat contract }
 
-func New(owner *chat.Contract) *Peer { return &Peer{chat: owner} }
+func New(owner *chat.Contract) *Peer {
+	return &Peer{chat: owner}
+}
 
 // Fence is nil while nothing is concluded, which refuses a start.
 func (p *Peer) Fence() *connector.FenceRecovery {

@@ -37,7 +37,11 @@ type planRecord struct {
 	Outcome                                                     *PlanOutcome `json:",omitempty"`
 }
 
-func planHash(raw []byte) string { v := sha256.Sum256(raw); return hex.EncodeToString(v[:]) }
+func planHash(raw []byte) string {
+	v := sha256.Sum256(raw)
+	return hex.EncodeToString(v[:])
+}
+
 func validPlan(v planRecord, value record) bool {
 	return v.Source.Scope == value.Scope && v.Source.Revision <= uint64(len(value.Writes)) && hexdigest.Valid(v.Source.PublicationDigest) && hexdigest.Valid(v.OperationDigest) && hexdigest.Valid(v.BindingDigest) && hexdigest.Valid(v.IntentDigest) && hexdigest.Valid(v.WitnessDigest) && (v.Outcome == nil || validPlanOutcome(*v.Outcome))
 }

@@ -42,8 +42,13 @@ type Capability struct {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
-func (g gate) unlock() { <-g }
+func (g gate) lock() {
+	g <- struct{}{}
+}
+
+func (g gate) unlock() {
+	<-g
+}
 
 // New is inert. lifetime is the engine's: a preparation ends with it.
 func New(lifetime context.Context, d Dependencies) (*Capability, error) {

@@ -137,8 +137,15 @@ func decimal(s string) bool {
 func validReceipt(r Receipt) bool {
 	return identity.MatchString(r.EffectID) && digest.Valid(r.Digest)
 }
-func emptyReceipt(r Receipt) bool { return r.EffectID == "" && r.Digest == "" }
-func terminal(p Phase) bool       { return p == Committed || p == Refused }
+
+func emptyReceipt(r Receipt) bool {
+	return r.EffectID == "" && r.Digest == ""
+}
+
+func terminal(p Phase) bool {
+	return p == Committed || p == Refused
+}
+
 func (j Journal) Find(id string) (Entry, bool) {
 	for _, e := range j.Entries {
 		if e.Request.OperationID == id {

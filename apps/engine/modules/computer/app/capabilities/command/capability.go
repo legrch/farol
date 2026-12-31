@@ -93,7 +93,9 @@ var (
 )
 
 // New returns the attempts over d.
-func New(d Dependencies) *Capability { return &Capability{d: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{d: d}
+}
 
 // call is one read of the ledger. What a public method answers keeps it for its
 // life, so that the ledger which was judged is the one that is asked.
@@ -123,10 +125,18 @@ func (r *Capability) read() (*call, error) {
 }
 
 // ready reports that the call holds a ledger and a journal.
-func (c *call) ready() bool { return c.d.Ledger != nil && c.d.Journal != nil }
+func (c *call) ready() bool {
+	return c.d.Ledger != nil && c.d.Journal != nil
+}
 
-func (c *call) valid(id string) bool { return c.d.Valid != nil && c.d.Valid(id) }
+func (c *call) valid(id string) bool {
+	return c.d.Valid != nil && c.d.Valid(id)
+}
 
-func refuse(code string) error { return &process.Failure{Code: code} }
+func refuse(code string) error {
+	return &process.Failure{Code: code}
+}
 
-func uncertain() error { return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true} }
+func uncertain() error {
+	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
+}

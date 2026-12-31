@@ -16,7 +16,9 @@ type native struct{ profile.Native }
 
 var _ System = native{}
 
-func nativeSystem() System { return native{} }
+func nativeSystem() System {
+	return native{}
+}
 
 func (native) Name() (string, error) {
 	name, err := descriptor.Name("farol-codex-read-", 16, "")

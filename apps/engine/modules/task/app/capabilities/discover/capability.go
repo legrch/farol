@@ -41,8 +41,13 @@ type Dependencies struct {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock()   { g <- struct{}{} }
-func (g gate) unlock() { <-g }
+func (g gate) lock() {
+	g <- struct{}{}
+}
+
+func (g gate) unlock() {
+	<-g
+}
 
 // measurement is one file as it was judged: its canonical path and its identity,
 // which holds the digest of its bytes.

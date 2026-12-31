@@ -96,9 +96,13 @@ const (
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // run is one turn of the queue. work is given the owner's Stops counted as the
 // turn began, before anything was asked: one taken since refuses its start.
@@ -292,7 +296,9 @@ func await(ctx context.Context, turn *run) (outcome, error) {
 	}
 }
 
-func (s *Capability) current() *document.Object { return s.deps.Records.Current(s.ctx) }
+func (s *Capability) current() *document.Object {
+	return s.deps.Records.Current(s.ctx)
+}
 
 // succeeded reports a command that did what it was asked.
 func succeeded(status connector.RecordStatus, code string) bool {

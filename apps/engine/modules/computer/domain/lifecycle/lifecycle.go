@@ -97,7 +97,9 @@ var (
 
 // Closes reports whether the marker of that name only closes admission: the
 // Stop, or the revocation of one launch contract.
-func Closes(name string) bool { return name == Stopping || strings.HasPrefix(name, "revoked-") }
+func Closes(name string) bool {
+	return name == Stopping || strings.HasPrefix(name, "revoked-")
+}
 
 // Stands reports whether a marker file of that name holding content stands. A
 // write that was cut short, as by a full disk or a kill, left a beginning of the
@@ -119,19 +121,29 @@ func Stands(name, content string) bool {
 // Revocable reports whether a preparation's marker holding content can be
 // revoked: a whole one, or the beginning that a cut write of an older version
 // left, which would otherwise refuse every later start.
-func Revocable(content string) bool { return strings.HasPrefix(Content, content) }
+func Revocable(content string) bool {
+	return strings.HasPrefix(Content, content)
+}
 
 // Digest reports whether s names one launch contract.
-func Digest(s string) bool { return hexdigest.Valid(s) }
+func Digest(s string) bool {
+	return hexdigest.Valid(s)
+}
 
 // Prepared is the marker that admits members of one launch contract.
-func Prepared(digest string) string { return "prepared-" + digest }
+func Prepared(digest string) string {
+	return "prepared-" + digest
+}
 
 // Revoked is the marker that ends one launch contract for good.
-func Revoked(digest string) string { return "revoked-" + digest }
+func Revoked(digest string) string {
+	return "revoked-" + digest
+}
 
 // Instance is the marker of one member.
-func Instance(id string) string { return "active-" + id }
+func Instance(id string) string {
+	return "active-" + id
+}
 
 // Revocations answers the markers that revoke every prepared contract among the
 // entries, and the entries they revoke. An entry that only looks prepared is

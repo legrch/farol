@@ -53,8 +53,13 @@ type CommitFailure struct {
 	cause   error
 }
 
-func (e *CommitFailure) Error() string { return unavailable().Error() }
-func (e *CommitFailure) Unwrap() error { return errors.Join(unavailable(), e.cause) }
+func (e *CommitFailure) Error() string {
+	return unavailable().Error()
+}
+
+func (e *CommitFailure) Unwrap() error {
+	return errors.Join(unavailable(), e.cause)
+}
 
 // Kind is Unknown for a possibly published update, so it is never reported as a
 // refusal, and Refused otherwise to keep the wire status refused with

@@ -31,10 +31,14 @@ type Writer struct {
 
 // Editing reports that the connector has an edit ledger. A foreign ledger
 // still has to refuse edits that arrive on its route.
-func (w Writer) Editing() bool { return w.Records != nil }
+func (w Writer) Editing() bool {
+	return w.Records != nil
+}
 
 // Serves reports whether this root can use the ledger.
-func (w Writer) Serves() bool { return w.Editing() && w.Joined }
+func (w Writer) Serves() bool {
+	return w.Editing() && w.Joined
+}
 
 // WriterOf is a mutation owner as the composing root reads it: its records,
 // whether it serves that root, its engine and its digester. The zero records stay
@@ -63,7 +67,9 @@ type Attempt struct {
 }
 
 // Earlier reports that the journal held the operation before this attempt.
-func (a *Attempt) Earlier() bool { return a != nil && a.repeat }
+func (a *Attempt) Earlier() bool {
+	return a != nil && a.repeat
+}
 
 // Workspace and Path are the attempt's target; Generation is the Computer
 // generation it was admitted under.
@@ -75,7 +81,9 @@ func (a *Attempt) Generation() uint64 { return a.generation }
 
 // Unran reports an attempt that ended without ever having an engine, so the
 // journal holds nothing of it.
-func (a *Attempt) Unran() bool { return a != nil && a.engine == nil }
+func (a *Attempt) Unran() bool {
+	return a != nil && a.engine == nil
+}
 
 // Dependencies are what the attempts and the home of one root's edits are made
 // of. A function is read when it is called.
@@ -95,7 +103,9 @@ var (
 )
 
 // New returns the attempts over d.
-func New(d Dependencies) *Capability { return &Capability{d: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{d: d}
+}
 
 func (c *Capability) writer() Writer {
 	if c.d.Writer == nil {

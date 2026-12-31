@@ -177,13 +177,19 @@ func (o *Object) Without(path string) *Object {
 
 // Same reports that two values are written alike, which is how the desktop
 // compared them.
-func Same(a, b any) bool { return string(Compact(a)) == string(Compact(b)) }
+func Same(a, b any) bool {
+	return string(Compact(a)) == string(Compact(b))
+}
 
 // Compact writes a value as JSON.stringify(value) does.
-func Compact(value any) []byte { return appendValue(nil, value, "", "") }
+func Compact(value any) []byte {
+	return appendValue(nil, value, "", "")
+}
 
 // Indented writes a value as JSON.stringify(value, null, 2) does.
-func Indented(value any) []byte { return appendValue(nil, value, "  ", "") }
+func Indented(value any) []byte {
+	return appendValue(nil, value, "  ", "")
+}
 
 func appendValue(out []byte, value any, step, indent string) []byte {
 	switch typed := value.(type) {

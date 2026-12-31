@@ -8,10 +8,16 @@ package publication
 type Fixture struct{ s *Capability }
 
 // FixtureOf returns the test seam of s.
-func FixtureOf(s *Capability) Fixture { return Fixture{s: s} }
+func FixtureOf(s *Capability) Fixture {
+	return Fixture{s: s}
+}
 
 // GuardGate is the gate of one slot's guard.
-func (f Fixture) GuardGate(g *Guard) Gate { return g.gate }
+func (f Fixture) GuardGate(g *Guard) Gate {
+	return g.gate
+}
 
 // SetRevision sets the fence revision.
-func (f Fixture) SetRevision(revision uint64) { f.s.activation.Revision = revision }
+func (f Fixture) SetRevision(revision uint64) {
+	f.s.activation.Revision = revision
+}

@@ -11,7 +11,9 @@ func (e *failure) Error() string { return e.Code }
 // Refused says that a composition failure is a plain refusal, so that nothing of
 // it is left in doubt. Whoever composes over this package asks it by that name
 // without importing it.
-func (e *failure) Refused() bool { return e.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN" }
+func (e *failure) Refused() bool {
+	return e.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN"
+}
 
 // RuntimeFailure is the composition refusal of a Task error.
 func RuntimeFailure(err error) error {
@@ -30,4 +32,6 @@ func RuntimeFailure(err error) error {
 }
 
 // Refuse is the composition refusal of a public code.
-func Refuse(code string) error { return &failure{code} }
+func Refuse(code string) error {
+	return &failure{code}
+}

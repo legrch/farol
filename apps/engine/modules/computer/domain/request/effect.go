@@ -64,7 +64,9 @@ func approves(command *document.Object, asked authority.Addition) bool {
 }
 
 // right is the access an approval gives: reading, where none is named.
-func right(access string) string { return cmp.Or(access, string(authority.ReadAccess)) }
+func right(access string) string {
+	return cmp.Or(access, string(authority.ReadAccess))
+}
 
 // verifies reports a verification of the folder that the command names, over the
 // revision it names and no other. A command that confirms a saved mark is none:

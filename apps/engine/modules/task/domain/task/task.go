@@ -54,7 +54,11 @@ func (b Binding) Same(other Binding) bool {
 func root(r Root) bool {
 	return Text(r.Path, 4096) && Text(r.Device, 64) && Text(r.Inode, 64) && Text(r.GitCommonDirectory, 4096)
 }
-func ID(s string) bool { return Text(s, 128) && !strings.ContainsAny(s, "\r\n\t") }
+
+func ID(s string) bool {
+	return Text(s, 128) && !strings.ContainsAny(s, "\r\n\t")
+}
+
 func Text(s string, limit int) bool {
 	return s != "" && len(s) <= limit && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 }

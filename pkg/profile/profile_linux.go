@@ -39,4 +39,6 @@ func (Native) PhysicalPath(fd int) (string, error) {
 	return spelled, nil
 }
 
-func flush(fd int) error { return unix.Fsync(fd) }
+func flush(fd int) error {
+	return unix.Fsync(fd)
+}

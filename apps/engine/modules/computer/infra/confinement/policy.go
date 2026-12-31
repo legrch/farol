@@ -256,7 +256,9 @@ func identifier(value string) bool {
 	})
 }
 
-func within(root, path string) bool { return path == root || strings.HasPrefix(path, root+"/") }
+func within(root, path string) bool {
+	return path == root || strings.HasPrefix(path, root+"/")
+}
 
 func overlap(a, b string) bool {
 	return authority.ComparableWithin(a, b) || authority.ComparableWithin(b, a)

@@ -26,7 +26,9 @@ const codeRepeated = "computer_desktop_repeated"
 type Server struct{ owner *app.Capability }
 
 // New returns the server over owner.
-func New(owner *app.Capability) *Server { return &Server{owner} }
+func New(owner *app.Capability) *Server {
+	return &Server{owner}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

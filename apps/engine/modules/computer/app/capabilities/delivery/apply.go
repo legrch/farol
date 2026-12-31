@@ -87,7 +87,9 @@ func (d *Capability) send(ctx context.Context, edit capability.FolderEdit, publi
 // edit may have run, so whatever the cause it is never a refusal.
 type unsettled struct{ cause error }
 
-func (e *unsettled) Error() string { return e.cause.Error() }
+func (e *unsettled) Error() string {
+	return e.cause.Error()
+}
 
 func (e *unsettled) Unwrap() error { return e.cause }
 
@@ -96,6 +98,8 @@ func (e *unsettled) Unwrap() error { return e.cause }
 // sent, and the next call reads again.
 type unread struct{ cause error }
 
-func (e *unread) Error() string { return e.cause.Error() }
+func (e *unread) Error() string {
+	return e.cause.Error()
+}
 
 func (e *unread) Unwrap() error { return e.cause }

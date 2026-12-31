@@ -18,7 +18,9 @@ func AwaitPredecessor(ctx context.Context, until time.Time) context.Context {
 }
 
 // Held says that a lock was refused because another process holds it.
-func Held(err error) bool { return errors.Is(err, syscall.EWOULDBLOCK) }
+func Held(err error) bool {
+	return errors.Is(err, syscall.EWOULDBLOCK)
+}
 
 // HeldBy names the holder in a refusal that another's lock caused, and leaves
 // every other error as it is.

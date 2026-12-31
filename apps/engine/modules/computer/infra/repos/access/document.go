@@ -85,7 +85,10 @@ type participantValue struct {
 	Revoked             bool                `json:"revoked"`
 }
 
-func decimal(v uint64) string { return strconv.FormatUint(v, 10) }
+func decimal(v uint64) string {
+	return strconv.FormatUint(v, 10)
+}
+
 func counter(v string) (uint64, error) {
 	n, err := strconv.ParseUint(v, 10, 64)
 	if err != nil || decimal(n) != v {

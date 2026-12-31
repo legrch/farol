@@ -23,7 +23,9 @@ type connection struct {
 	state chan *ledger[start]
 }
 
-func pair(key string, value any) document.Pair { return document.Pair{Key: key, Value: value} }
+func pair(key string, value any) document.Pair {
+	return document.Pair{Key: key, Value: value}
+}
 
 // valid asks the wire about a value.
 func (r *connection) valid(name string, value any) bool {

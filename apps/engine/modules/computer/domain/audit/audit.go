@@ -123,4 +123,6 @@ func Marshal(value any) []byte {
 }
 
 // Line is the stored line of entry, its newline included.
-func Line(entry Entry) []byte { return append(Marshal(entry), '\n') }
+func Line(entry Entry) []byte {
+	return append(Marshal(entry), '\n')
+}

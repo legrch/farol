@@ -39,7 +39,9 @@ var (
 )
 
 // New returns the reading over d.
-func New(d Dependencies) *Capability { return &Capability{d: d} }
+func New(d Dependencies) *Capability {
+	return &Capability{d: d}
+}
 
 // reading is what one call reads with: its lease, the workspace on the disk and
 // the clock. CurrentOwnerApproval owns synchronization; its callback is
@@ -320,7 +322,9 @@ func (s *reading) withCurrent(ctx context.Context, inspect func(authority.Approv
 	return nil
 }
 
-func malformed() error { return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace") }
+func malformed() error {
+	return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
+}
 
 func active(ctx context.Context, now time.Time) error {
 	if ctx == nil || ctx.Err() != nil {

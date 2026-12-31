@@ -9,7 +9,9 @@ import (
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_ADMISSION_INVALID"

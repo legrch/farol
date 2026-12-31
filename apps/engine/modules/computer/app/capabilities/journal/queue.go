@@ -72,7 +72,9 @@ func (q *queue) put(record entry, ends bool) {
 	q.bytes += record.bytes
 }
 
-func (q *queue) waits() bool { return len(q.entries) > 0 || q.changed }
+func (q *queue) waits() bool {
+	return len(q.entries) > 0 || q.changed
+}
 
 // next is how many records the next batch has.
 func (q *queue) next() int {
@@ -94,7 +96,9 @@ func (q *queue) drop(count int) {
 	q.entries = slices.Delete(q.entries, 0, count)
 }
 
-func (q *queue) failed() int { return q.counts.failures + q.unkept }
+func (q *queue) failed() int {
+	return q.counts.failures + q.unkept
+}
 
 // record puts one record in the queue and has it sent.
 func (j *journal) record(value *document.Object, ends bool) {

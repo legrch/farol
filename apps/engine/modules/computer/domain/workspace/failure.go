@@ -14,7 +14,9 @@ type Failure struct {
 	Excluded bool
 }
 
-func (f *Failure) Error() string { return f.Code + " (" + f.Source + ")" }
+func (f *Failure) Error() string {
+	return f.Code + " (" + f.Source + ")"
+}
 
 // Unavailable is the boundary failure for an authority store that cannot
 // answer. It names no native cause and never authorizes a retry.

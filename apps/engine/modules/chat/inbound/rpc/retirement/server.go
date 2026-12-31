@@ -24,7 +24,9 @@ type Retirement interface {
 type Server struct{ owner Retirement }
 
 // New returns the server over owner.
-func New(owner Retirement) *Server { return &Server{owner} }
+func New(owner Retirement) *Server {
+	return &Server{owner}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -43,4 +45,6 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // ended answers a call that ended before the owner was asked. The caller may
 // have asked before, so nothing is said of what was done.
-func ended[Body any](*Body) error { return domainhandoff.Unknown }
+func ended[Body any](*Body) error {
+	return domainhandoff.Unknown
+}

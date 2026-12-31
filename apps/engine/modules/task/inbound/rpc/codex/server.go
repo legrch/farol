@@ -23,7 +23,9 @@ type Discovery interface {
 type Server struct{ discovery Discovery }
 
 // New returns the server over discovery.
-func New(discovery Discovery) *Server { return &Server{discovery} }
+func New(discovery Discovery) *Server {
+	return &Server{discovery}
+}
 
 // Register puts the method on server. That publishes nothing: boot lists the
 // procedures it opens.

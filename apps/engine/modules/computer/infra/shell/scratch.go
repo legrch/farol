@@ -16,7 +16,9 @@ import (
 // seals it into the reservation. Root exit alone never authorizes
 // cleanup. Only the assigned cache directories can be reclaimed after the
 // supervisor and original group settle. The scratch itself remains.
-func newScratch(ctx context.Context) (Scratch, error) { return scratchIn(ctx, "/private/tmp") }
+func newScratch(ctx context.Context) (Scratch, error) {
+	return scratchIn(ctx, "/private/tmp")
+}
 
 func scratchIn(ctx context.Context, parent string) (Scratch, error) {
 	if ctx == nil || ctx.Err() != nil {

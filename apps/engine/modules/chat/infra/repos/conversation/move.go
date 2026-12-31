@@ -22,8 +22,13 @@ const (
 	untoldEnd   = ".untold.json"
 )
 
-func asideName(number int) string  { return asidePrefix + strconv.Itoa(number) + ".json" }
-func untoldName(number int) string { return asidePrefix + strconv.Itoa(number) + untoldEnd }
+func asideName(number int) string {
+	return asidePrefix + strconv.Itoa(number) + ".json"
+}
+
+func untoldName(number int) string {
+	return asidePrefix + strconv.Itoa(number) + untoldEnd
+}
 
 // SetAside moves whatever is at the record's name to the first free number
 // beside it, under its untold name, and syncs the directory. The entry itself

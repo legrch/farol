@@ -2,4 +2,6 @@
 
 package boot
 
-func readKernelBootUUID() (string, error) { return "", ErrUnavailable }
+func readKernelBootUUID() (string, error) {
+	return "", ErrUnavailable
+}

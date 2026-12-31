@@ -63,7 +63,9 @@ func (r *reader) next() (line []byte, long *scan, err error) {
 }
 
 // more reports that another whole line is here already.
-func (r *reader) more() bool { return bytes.IndexByte(r.rest, '\n') >= 0 }
+func (r *reader) more() bool {
+	return bytes.IndexByte(r.rest, '\n') >= 0
+}
 
 // maximumToken bounds the names and the ID that a scan holds.
 const maximumToken = 256

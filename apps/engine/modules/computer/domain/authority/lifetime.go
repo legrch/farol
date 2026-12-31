@@ -81,15 +81,24 @@ func Lease(p Participant, a Approval, now time.Time, lifetime time.Duration) (*E
 	p.Grant.ExpiresAt = deadline
 	return &ExecutionLease{participant: p, deadline: deadline}, nil
 }
-func (l ExecutionLease) Deadline() time.Time      { return l.deadline }
-func (l ExecutionLease) Participant() Participant { return l.participant.Clone() }
+func (l ExecutionLease) Deadline() time.Time { return l.deadline }
+
+func (l ExecutionLease) Participant() Participant {
+	return l.participant.Clone()
+}
+
 func (l ExecutionLease) Check(now time.Time) error {
 	if now.UnixMilli() <= 0 || now.UnixMilli() > 9007199254740991 || !now.Before(l.deadline) {
 		return fail("AUTHORITY_EXPIRED", TaskGrantSource)
 	}
 	return nil
 }
-func (p Participant) Clone() Participant { p.Grant = p.Grant.Clone(); return p }
+
+func (p Participant) Clone() Participant {
+	p.Grant = p.Grant.Clone()
+	return p
+}
+
 func (a Approval) Clone() Approval {
 	a.Workspaces = slices.Clone(a.Workspaces)
 	for i := range a.Workspaces {

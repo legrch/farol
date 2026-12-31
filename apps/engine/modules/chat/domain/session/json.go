@@ -16,7 +16,9 @@ import (
 // Encode spells a value as JSON.stringify(value) does. It writes what codec.Parse
 // yields; anything else must be refused with Representable first, since Encode
 // spells it as null or as text that reads back differently.
-func Encode(value any) []byte { return appendValue(nil, value) }
+func Encode(value any) []byte {
+	return appendValue(nil, value)
+}
 
 func appendValue(out []byte, value any) []byte {
 	switch v := value.(type) {
@@ -73,7 +75,9 @@ const nesting = 10000
 // Representable reports whether value is the ordered JSON representation that
 // codec.Parse yields, at every depth and nested no deeper than it is read, so that
 // Encode neither loses nor changes any of it. It ends on a cycle too.
-func Representable(value any) bool { return representable(value, 0) }
+func Representable(value any) bool {
+	return representable(value, 0)
+}
 
 func representable(value any, depth int) bool {
 	switch v := value.(type) {
@@ -217,7 +221,9 @@ func space(r rune) bool {
 	return false
 }
 
-func trim(s string) string { return strings.TrimFunc(s, space) }
+func trim(s string) string {
+	return strings.TrimFunc(s, space)
+}
 
 // The strict record schemas of the context store, as far as both the rules
 // here and the record codec read them.

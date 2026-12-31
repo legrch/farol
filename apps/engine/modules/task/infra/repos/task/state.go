@@ -111,7 +111,11 @@ func filesystemDecode(data []byte) (*filesystemImage, error) {
 	}
 	return &envelope.Image, nil
 }
-func filesystemText(s string) bool { return s == "" || task.Text(s, 65536) }
+
+func filesystemText(s string) bool {
+	return s == "" || task.Text(s, 65536)
+}
+
 func filesystemAdmission(a task.ExecutionAdmission, id string) bool {
 	if a == (task.ExecutionAdmission{}) {
 		return true

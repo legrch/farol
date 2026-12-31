@@ -6,4 +6,6 @@ package intent
 // other error of a read intent leaves its outcome unknown.
 type Refusal string
 
-func (r Refusal) Error() string { return string(r) }
+func (r Refusal) Error() string {
+	return string(r)
+}

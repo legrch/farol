@@ -22,9 +22,13 @@ func (p *Profile) Owner(taskID string) (repo.ProfileOwner, error) {
 	return profileOwner{owner}, nil
 }
 
-func (p *Profile) Unreadable() bool { return p.Journal.Unreadable() }
+func (p *Profile) Unreadable() bool {
+	return p.Journal.Unreadable()
+}
 
-func (p *Profile) Fenced() bool { return p.Journal.Fenced() }
+func (p *Profile) Fenced() bool {
+	return p.Journal.Fenced()
+}
 
 func (p *Profile) List(ctx context.Context) ([]repo.ProfileTask, error) {
 	return p.Journal.List(ctx)

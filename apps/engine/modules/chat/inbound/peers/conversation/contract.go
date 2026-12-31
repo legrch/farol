@@ -73,7 +73,10 @@ type Handle struct {
 
 // New captures the owner. An absent owner, also a nil pointer in the port,
 // refuses every operation itself.
-func New(service conversations) *Facade { return &Facade{service: service} }
+func New(service conversations) *Facade {
+	return &Facade{service: service}
+}
+
 func toInput(i Input) domainconversation.Input {
 	return domainconversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
 }

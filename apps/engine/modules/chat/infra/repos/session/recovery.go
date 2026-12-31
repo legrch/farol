@@ -18,7 +18,9 @@ type Recovery struct{ directory string }
 var _ repo.ContextRecoveries = Recovery{}
 
 // NewRecovery keeps the record in the profile's state directory.
-func NewRecovery(directory string) Recovery { return Recovery{directory: directory} }
+func NewRecovery(directory string) Recovery {
+	return Recovery{directory: directory}
+}
 
 // PutRecovery replaces the record of the start before.
 func (r Recovery) PutRecovery(_ context.Context, recovery repo.Recovery) error {

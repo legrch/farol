@@ -47,7 +47,9 @@ func (c *Capability) Lookup(ctx context.Context, query audit.LookupQuery, author
 }
 
 // only is an answer that holds its status alone.
-func only(value string) (status, stage, reason string, err error) { return value, "", "", nil }
+func only(value string) (status, stage, reason string, err error) {
+	return value, "", "", nil
+}
 
 // incomplete reports a view that cannot prove that a record is the only one or
 // that there is none.

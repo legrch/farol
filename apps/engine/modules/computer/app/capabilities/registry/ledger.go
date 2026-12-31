@@ -16,7 +16,9 @@ type ledger[T any] struct {
 	order []string
 }
 
-func (l *ledger[T]) get(id string) *T { return l.held[id] }
+func (l *ledger[T]) get(id string) *T {
+	return l.held[id]
+}
 
 // add remembers a value for an ID that has none.
 func (l *ledger[T]) add(id string, value *T) *T {

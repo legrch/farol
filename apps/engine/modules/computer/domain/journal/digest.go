@@ -13,7 +13,9 @@ import (
 // desktop parsed it, its members in the order it holds them.
 
 // CommandDigest identifies the owner's command.
-func CommandDigest(command *document.Object) string { return hashed(document.Compact(command)) }
+func CommandDigest(command *document.Object) string {
+	return hashed(document.Compact(command))
+}
 
 // RequestDigest binds the command to the revision and generations of the
 // settings it was admitted over.

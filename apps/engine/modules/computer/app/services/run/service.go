@@ -43,7 +43,9 @@ type Dependencies struct {
 type Service struct{ deps Dependencies }
 
 // New returns the service over its ports.
-func New(deps Dependencies) *Service { return &Service{deps: deps} }
+func New(deps Dependencies) *Service {
+	return &Service{deps: deps}
+}
 
 // Host starts the engines of one caller, whose diagnostics go to one writer.
 type Host struct {
@@ -70,4 +72,6 @@ type Session struct {
 }
 
 // Over is closed when the engine's process left.
-func (s *Session) Over() <-chan struct{} { return s.engine.Exited() }
+func (s *Session) Over() <-chan struct{} {
+	return s.engine.Exited()
+}

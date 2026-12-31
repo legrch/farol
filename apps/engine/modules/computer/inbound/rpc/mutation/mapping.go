@@ -27,7 +27,9 @@ func executionMessage(held connectorwire.Execution) *computerv1.ConnectorExecuti
 }
 
 // text is a string of the ledger as a message holds it.
-func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
+func text(held string) string {
+	return strings.ToValidUTF8(held, "\uFFFD")
+}
 
 // target is the operation's relative path and kind.
 func target(op state.Operation) (string, state.Kind) {

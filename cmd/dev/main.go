@@ -173,7 +173,9 @@ func parseRequest(data []byte) (request, error) {
 	return q, nil
 }
 
-func (q request) expected() identity { return identity{PID: q.PID, UID: q.UID, Token: q.Token} }
+func (q request) expected() identity {
+	return identity{PID: q.PID, UID: q.UID, Token: q.Token}
+}
 
 // The launcher selects the physically canonical owned writer root. These lexical
 // checks permit only its Electron binary and matching built Dev entrypoint;
@@ -298,9 +300,13 @@ func parseProcCommand(raw []byte, q request) (response, bool) {
 	return response{Status: "present", Executable: executable, AppPath: app, ProfilePath: strings.TrimPrefix(profile, "--farol-dev-user-data-dir=")}, true
 }
 
-func validPID(pid int) bool { return pid > 0 && pid <= maxPID }
+func validPID(pid int) bool {
+	return pid > 0 && pid <= maxPID
+}
 
-func validSignal(signal string) bool { return signal == "SIGTERM" || signal == "SIGKILL" }
+func validSignal(signal string) bool {
+	return signal == "SIGTERM" || signal == "SIGKILL"
+}
 
 func validBootToken(boot string) bool {
 	if len(boot) != 36 {

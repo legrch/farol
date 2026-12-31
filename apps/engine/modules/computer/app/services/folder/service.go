@@ -55,9 +55,13 @@ func (s *Service) kept(ctx context.Context) (context.Context, context.CancelFunc
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // Service is the one owner of the guarded edit and of what is read for it.
 type Service struct {
@@ -105,7 +109,9 @@ func (s *Service) verified(ctx context.Context, workspaceID string) (snapshot.Wo
 }
 
 // busy reports an edit under way. It is called with mu held.
-func (s *Service) busy(facts rules.Facts) bool { return s.editing || facts.Editing }
+func (s *Service) busy(facts rules.Facts) bool {
+	return s.editing || facts.Editing
+}
 
 // pending is the undelivered edit of the document, false without one.
 func (s *Service) pending(ctx context.Context) (rules.Pending, bool) {

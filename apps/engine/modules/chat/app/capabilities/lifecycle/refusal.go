@@ -10,7 +10,9 @@ import (
 // The methods of the port name the failures that lose nothing in the port's
 // words.
 
-func busy(err error) error { return known(err, domainlifecycle.Busy, capability.ErrBusy) }
+func busy(err error) error {
+	return known(err, domainlifecycle.Busy, capability.ErrBusy)
+}
 
 // known makes err also the port's sentinel when it is code, and leaves every
 // other error as it is.
@@ -27,4 +29,6 @@ type classified struct {
 	sentinel error
 }
 
-func (c classified) Unwrap() []error { return []error{c.sentinel, c.error} }
+func (c classified) Unwrap() []error {
+	return []error{c.sentinel, c.error}
+}

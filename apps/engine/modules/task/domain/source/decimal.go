@@ -84,4 +84,7 @@ func generation(s string) (int64, bool) {
 	return n, e == nil && n > 0 && n <= MaxSafe
 }
 
-func positive(v any) (int64, bool) { n, ok := safeNumber(v); return n, ok && n > 0 }
+func positive(v any) (int64, bool) {
+	n, ok := safeNumber(v)
+	return n, ok && n > 0
+}

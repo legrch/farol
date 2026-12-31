@@ -10,8 +10,13 @@ import (
 
 type storeFailure struct{ cause error }
 
-func (e *storeFailure) Error() string { return unavailable().Error() }
-func (e *storeFailure) Unwrap() error { return errors.Join(unavailable(), e.cause) }
+func (e *storeFailure) Error() string {
+	return unavailable().Error()
+}
+
+func (e *storeFailure) Unwrap() error {
+	return errors.Join(unavailable(), e.cause)
+}
 
 // Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
 func (e *storeFailure) Kind() kernel.Kind {

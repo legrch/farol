@@ -180,10 +180,14 @@ func (c *Call[R]) Wait() (R, error) {
 }
 
 // Err reports whether the call context has ended.
-func (c *Call[R]) Err() error { return c.ctx.Err() }
+func (c *Call[R]) Err() error {
+	return c.ctx.Err()
+}
 
 // Done is closed when the call context ends.
-func (c *Call[R]) Done() <-chan struct{} { return c.ctx.Done() }
+func (c *Call[R]) Done() <-chan struct{} {
+	return c.ctx.Done()
+}
 
 // lapsed reports why the call can no longer be answered. The absolute deadline
 // is compared with the clock because its timer may not have fired yet.
@@ -202,7 +206,9 @@ func (c *Call[R]) lapsed() error {
 
 // Release removes the call from the queue. Its ID is never reissued, so a late
 // reply is refused.
-func (c *Call[R]) Release() { c.settle(false) }
+func (c *Call[R]) Release() {
+	c.settle(false)
+}
 
 // Withdraw removes the call if no poll was ever given its command, and reports
 // that. It is decided under the lock that delivers, so after true no poll can be
@@ -226,7 +232,9 @@ func (c *Call[R]) Withdraw() bool {
 // Fence removes the call and fences the queue in one step, so no other call
 // can take its slot first. A fenced queue refuses every later call, poll,
 // completion and quiescence for its whole lifetime.
-func (c *Call[R]) Fence() { c.settle(true) }
+func (c *Call[R]) Fence() {
+	c.settle(true)
+}
 
 func (c *Call[R]) settle(fence bool) {
 	q := c.queue

@@ -12,7 +12,9 @@ import (
 // Other systems have no private record directory, so nothing is saved there.
 type system struct{}
 
-func native() system { return system{} }
+func native() system {
+	return system{}
+}
 
 // Load reads nothing on this system and says so, rather than finding none.
 func (*Repository) Load(context.Context) (*conversation.Record, error) {
@@ -30,7 +32,9 @@ func (*Repository) SetAside(context.Context) repo.SavedConversationWrite {
 }
 
 // Untold finds nothing set aside on this system.
-func (*Repository) Untold(context.Context) (bool, error) { return false, nil }
+func (*Repository) Untold(context.Context) (bool, error) {
+	return false, nil
+}
 
 // Told renames nothing on this system.
 func (*Repository) Told(context.Context) repo.SavedConversationWrite {

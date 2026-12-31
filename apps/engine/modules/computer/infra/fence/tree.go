@@ -42,7 +42,9 @@ type tree struct {
 }
 
 // end notes the end of the command.
-func (t *tree) end() { t.exited, t.alone = true, !t.stopping }
+func (t *tree) end() {
+	t.exited, t.alone = true, !t.stopping
+}
 
 // stop begins the one stop; a second request joins it. It answers false where
 // the command had ended by itself: what it left is ended without a stop.

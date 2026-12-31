@@ -30,9 +30,13 @@ var _ repo.HeldMark = Mark{}
 
 // Held is the mark beside this document. Fence does not close it: a writer that
 // is lost still says what it could not save.
-func (f *File) Held() Mark { return Mark{f} }
+func (f *File) Held() Mark {
+	return Mark{f}
+}
 
-func (m Mark) path() string { return filepath.Join(m.beside.root, heldName) }
+func (m Mark) path() string {
+	return filepath.Join(m.beside.root, heldName)
+}
 
 // Read answers nothing held only where there is no mark, or one that says so.
 func (m Mark) Read() settings.HeldAccess {

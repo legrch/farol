@@ -24,7 +24,9 @@ var _ Folders = (*service.Service)(nil)
 type Server struct{ folders Folders }
 
 // New returns the server over folders.
-func New(folders Folders) *Server { return &Server{folders: folders} }
+func New(folders Folders) *Server {
+	return &Server{folders: folders}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.

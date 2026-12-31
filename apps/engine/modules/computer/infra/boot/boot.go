@@ -24,7 +24,10 @@ func canonical(raw string) (string, error) {
 
 type Reader struct{}
 
-func New() *Reader { return &Reader{} }
+func New() *Reader {
+	return &Reader{}
+}
+
 func (*Reader) Current(ctx context.Context) (string, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return "", ErrUnavailable

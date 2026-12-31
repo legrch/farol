@@ -9,7 +9,9 @@ import (
 )
 
 // text is a text that a message may hold.
-func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
+func text(held string) string {
+	return strings.ToValidUTF8(held, "\uFFFD")
+}
 
 func publication(in *computerv1.AuthorityPublication) wire.Publication {
 	return wire.Publication{Fence: in.GetFence(), StoreRevision: in.GetStoreRevision(), SettingsRevision: in.GetSettingsRevision(),

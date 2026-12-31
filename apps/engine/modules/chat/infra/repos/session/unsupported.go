@@ -23,17 +23,43 @@ type Stored struct {
 // Disk has no adapter here: nothing is read or written.
 type Disk struct{}
 
-func (Disk) Read(string, Class) (Stored, bool, error) { return Stored{}, false, errUnsupported }
+func (Disk) Read(string, Class) (Stored, bool, error) {
+	return Stored{}, false, errUnsupported
+}
+
 func (Disk) Hold(context.Context, string, time.Duration) (func(), error) {
 	return nil, errUnsupported
 }
-func (Disk) Directory(string) error                            { return errUnsupported }
-func (Disk) Replace(string, Class, []byte, func() error) error { return errUnsupported }
-func (Disk) Create(string, Class, []byte, func() error) error  { return errUnsupported }
-func (Disk) Resync(string) error                               { return errUnsupported }
-func (Disk) Durable(string) error                              { return errUnsupported }
-func (Disk) sync(string) error                                 { return errUnsupported }
-func (Disk) Private(string, Code) (bool, error)                { return false, errUnsupported }
+
+func (Disk) Directory(string) error {
+	return errUnsupported
+}
+
+func (Disk) Replace(string, Class, []byte, func() error) error {
+	return errUnsupported
+}
+
+func (Disk) Create(string, Class, []byte, func() error) error {
+	return errUnsupported
+}
+
+func (Disk) Resync(string) error {
+	return errUnsupported
+}
+
+func (Disk) Durable(string) error {
+	return errUnsupported
+}
+
+func (Disk) sync(string) error {
+	return errUnsupported
+}
+
+func (Disk) Private(string, Code) (bool, error) {
+	return false, errUnsupported
+}
 
 // alive cannot prove a process dead here.
-func alive(int64) bool { return true }
+func alive(int64) bool {
+	return true
+}

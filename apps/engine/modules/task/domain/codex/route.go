@@ -58,7 +58,9 @@ const (
 )
 
 // RefuseRoute is the refusal of a route by one of its checks.
-func RefuseRoute(check string) *Failure { return &Failure{Code: RouteRefused, Detail: check} }
+func RefuseRoute(check string) *Failure {
+	return &Failure{Code: RouteRefused, Detail: check}
+}
 
 // ControlSocket is where the Codex of that home listens for its proxies.
 func ControlSocket(home string) string {
@@ -85,7 +87,9 @@ func (c Choice) Valid() bool {
 }
 
 // SavedProject reports a project identifier that a saved route may carry.
-func SavedProject(id string) bool { return uuid.V4(id) }
+func SavedProject(id string) bool {
+	return uuid.V4(id)
+}
 
 // Project is one project as Codex lists it.
 type Project struct {

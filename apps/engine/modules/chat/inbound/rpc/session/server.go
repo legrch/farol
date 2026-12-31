@@ -25,7 +25,9 @@ type Owner interface {
 type Server struct{ owner Owner }
 
 // New returns the server over owner.
-func New(owner Owner) *Server { return &Server{owner} }
+func New(owner Owner) *Server {
+	return &Server{owner}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -52,4 +54,6 @@ func Admitted(owner Owner, closed func() bool) func() bool {
 }
 
 // ended answers a call whose caller left before the session was asked.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

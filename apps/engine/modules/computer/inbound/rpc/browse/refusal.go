@@ -41,4 +41,6 @@ func refused(code string) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the root was asked. Whether the root is
 // known was not asked either, so the outcome is not known.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

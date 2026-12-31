@@ -42,7 +42,9 @@ type directory struct {
 	identity unix.Stat_t
 }
 
-func (d directory) descriptor() int { return int(d.file.Fd()) }
+func (d directory) descriptor() int {
+	return int(d.file.Fd())
+}
 
 // current reports whether the path still names the opened directory.
 func (d directory) current() bool {

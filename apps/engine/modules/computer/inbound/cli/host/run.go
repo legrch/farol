@@ -166,7 +166,9 @@ type asked struct {
 	count int
 }
 
-func (o *asked) String() string { return strconv.FormatBool(o.value) }
+func (o *asked) String() string {
+	return strconv.FormatBool(o.value)
+}
 
 func (o *asked) Set(value string) (err error) {
 	o.count++

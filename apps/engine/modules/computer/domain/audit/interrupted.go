@@ -28,9 +28,13 @@ func NoticeID(key string) string {
 }
 
 // Noticed reports that a notice of any command is among entries.
-func Noticed(entries []Entry) bool { return slices.ContainsFunc(entries, isNotice) }
+func Noticed(entries []Entry) bool {
+	return slices.ContainsFunc(entries, isNotice)
+}
 
-func isNotice(entry Entry) bool { return entry.Code != nil && *entry.Code == interrupted }
+func isNotice(entry Entry) bool {
+	return entry.Code != nil && *entry.Code == interrupted
+}
 
 // Unnoticed is the identity of every notice that entries lack, the newest command
 // first. Commands tells when each one began, by its key.

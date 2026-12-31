@@ -57,7 +57,9 @@ func is(accept func(any) bool) check {
 }
 
 // anything keeps a section no schema types, as it came.
-func anything(value any, present bool) (any, bool, bool) { return value, present, true }
+func anything(value any, present bool) (any, bool, bool) {
+	return value, present, true
+}
 
 func nullable(inner check) check {
 	return func(value any, present bool) (any, bool, bool) {
@@ -89,7 +91,9 @@ func otherwise(fallback func() any, inner check) check {
 
 func null() any { return nil }
 
-func boolean() check { return is(func(v any) bool { _, ok := v.(bool); return ok }) }
+func boolean() check {
+	return is(func(v any) bool { _, ok := v.(bool); return ok })
+}
 
 func text(accept func(string) bool) check {
 	return is(func(v any) bool { s, ok := v.(string); return ok && accept(s) })
@@ -157,7 +161,9 @@ func positive() check {
 	})
 }
 
-func exactly(want any) check { return is(func(v any) bool { return v == want }) }
+func exactly(want any) check {
+	return is(func(v any) bool { return v == want })
+}
 
 func array(high int, item check) check {
 	return func(value any, present bool) (any, bool, bool) {

@@ -171,4 +171,7 @@ func (d *disk) read() (raw []byte, err error) {
 	}
 	return raw, nil
 }
-func digest(raw []byte) [32]byte { return sha256.Sum256(raw) }
+
+func digest(raw []byte) [32]byte {
+	return sha256.Sum256(raw)
+}

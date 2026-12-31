@@ -13,7 +13,9 @@ import (
 type Client struct{}
 
 // New is inert.
-func New(string) *Client { return &Client{} }
+func New(string) *Client {
+	return &Client{}
+}
 
 // Probe runs nothing.
 func (*Client) Probe(context.Context, codex.Selected) (codex.Probed, error) {

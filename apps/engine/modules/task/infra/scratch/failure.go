@@ -9,7 +9,9 @@ import (
 // Code is the path-free classification of a scratch refusal or failure.
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid      Code = "TASK_READ_SCRATCH_INVALID"
@@ -27,15 +29,21 @@ const (
 // original descriptor release only; it never licenses another close or cleanup.
 type Failure struct{ Code Code }
 
-func (f *Failure) Error() string { return string(f.Code) }
+func (f *Failure) Error() string {
+	return string(f.Code)
+}
 
 func (f *Failure) Unwrap() error { return f.Code }
 
 func (f *Failure) Retry() string { return "never" }
 
-func (f *Failure) OutcomeUnknown() bool { return f.Code == CloseUnknown }
+func (f *Failure) OutcomeUnknown() bool {
+	return f.Code == CloseUnknown
+}
 
-func fail(c Code) error { return &Failure{Code: c} }
+func fail(c Code) error {
+	return &Failure{Code: c}
+}
 
 func classify(err error) error {
 	var own *Failure

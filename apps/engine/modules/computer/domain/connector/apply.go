@@ -31,7 +31,9 @@ func erasesUnknown(before, after Settings, proven bool) bool {
 type Next[T any] struct{ Value *T }
 
 // MarshalJSON writes the new value itself, null when the field is cleared.
-func (n Next[T]) MarshalJSON() ([]byte, error) { return json.Marshal(n.Value) }
+func (n Next[T]) MarshalJSON() ([]byte, error) {
+	return json.Marshal(n.Value)
+}
 
 // ConnectorDelta holds the connector fields that change. A nil field keeps the
 // saved value.
@@ -54,7 +56,9 @@ type Delta struct {
 }
 
 // Unchanged reports that nothing is to be written.
-func (d Delta) Unchanged() bool { return d == Delta{} }
+func (d Delta) Unchanged() bool {
+	return d == Delta{}
+}
 
 // diff names what differs between two values of the settings facts. The rules
 // never change the Computer facts.
@@ -130,7 +134,9 @@ func invalidate(settings Settings) Settings {
 
 // Invalidate is what a write of settings must withdraw: live records the
 // Computer or connector generation left behind.
-func Invalidate(settings Settings) Delta { return diff(settings, invalidate(settings)) }
+func Invalidate(settings Settings) Delta {
+	return diff(settings, invalidate(settings))
+}
 
 // Pending is the Connect step a saved runtime is left with when it moves to
 // another generation without its live proofs.

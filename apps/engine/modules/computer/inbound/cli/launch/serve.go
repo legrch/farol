@@ -276,4 +276,6 @@ func (o *once) Set(value string) error {
 	return nil
 }
 
-func (o once) optional() bool { return o.count == 0 || o.count == 1 && o.value != "" }
+func (o once) optional() bool {
+	return o.count == 0 || o.count == 1 && o.value != ""
+}

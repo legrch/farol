@@ -6,7 +6,9 @@ import "context"
 // register. Merge never lets a later set replace an earlier handler.
 type MethodConflictError struct{ Name string }
 
-func (e *MethodConflictError) Error() string { return "desktop method registered twice: " + e.Name }
+func (e *MethodConflictError) Error() string {
+	return "desktop method registered twice: " + e.Name
+}
 
 // Merge unions method sets into a new map. A name that appears in more than one
 // set (or twice in the same call) refuses the whole merge: a silently replaced

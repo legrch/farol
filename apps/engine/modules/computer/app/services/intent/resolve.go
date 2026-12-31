@@ -94,7 +94,9 @@ type resolution struct {
 type Previews struct{ *Service }
 
 // Available reports whether this root has an intent owner.
-func (p Previews) Available() bool { return p.Service != nil }
+func (p Previews) Available() bool {
+	return p.Service != nil
+}
 
 // For binds the catalogue supplier and check to one resolution.
 // Both run under the effects gate.

@@ -230,7 +230,10 @@ func listen(ctx context.Context, endpoint Endpoint, published Published, methods
 }
 
 // Address is where the listener serves, and the token it asks for.
-func (s *Listener) Address() (path, token string) { return s.config.path, s.config.token }
+func (s *Listener) Address() (path, token string) {
+	return s.config.path, s.config.token
+}
+
 func safeRoot(path string, info os.FileInfo) bool {
 	if info == nil || !info.IsDir() || info.Mode().Perm() != 0700 {
 		return false

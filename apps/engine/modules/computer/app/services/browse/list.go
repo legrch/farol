@@ -53,4 +53,6 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 // known. It does not unwrap, so nobody takes its cause for one of the root.
 type Unread struct{ Cause error }
 
-func (u *Unread) Error() string { return "the folder was not read: " + u.Cause.Error() }
+func (u *Unread) Error() string {
+	return "the folder was not read: " + u.Cause.Error()
+}

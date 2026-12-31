@@ -9,7 +9,9 @@ type observer interface {
 
 type Contract struct{ owner observer }
 
-func New(owner observer) *Contract { return &Contract{owner: owner} }
+func New(owner observer) *Contract {
+	return &Contract{owner: owner}
+}
 
 type ObserveRequest struct{}
 

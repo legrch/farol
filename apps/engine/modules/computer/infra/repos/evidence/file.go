@@ -41,13 +41,19 @@ type File struct {
 
 var _ repo.Evidence = File{}
 
-func unsafe() error { return failure.New(failure.Refused, codeUnsafe) }
+func unsafe() error {
+	return failure.New(failure.Refused, codeUnsafe)
+}
 
 // unchanged is a failure before the rename: the target is as it was.
-func unchanged() error { return failure.New(failure.Refused, codeFailed) }
+func unchanged() error {
+	return failure.New(failure.Refused, codeFailed)
+}
 
 // uncertain is a failure from the rename on.
-func uncertain() error { return failure.New(failure.Unknown, codeUnknown) }
+func uncertain() error {
+	return failure.New(failure.Unknown, codeUnknown)
+}
 
 func (f File) at(name string) error {
 	if f.step == nil {

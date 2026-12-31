@@ -250,11 +250,15 @@ type Failed func(error) (*envelope.Outcome, error)
 
 // Read serves a call without effect: a request with an operation ID is refused
 // as an invalid one.
-func (c Call[Body, Out]) Read(failed Failed) Served { return c.served(false, failed) }
+func (c Call[Body, Out]) Read(failed Failed) Served {
+	return c.served(false, failed)
+}
 
 // Effect serves a call that may change something and must name its operation.
 // Nothing here deduplicates that name: the desktop resends no call.
-func (c Call[Body, Out]) Effect(failed Failed) Served { return c.served(true, failed) }
+func (c Call[Body, Out]) Effect(failed Failed) Served {
+	return c.served(true, failed)
+}
 
 type receipt struct {
 	digest  [sha256.Size]byte

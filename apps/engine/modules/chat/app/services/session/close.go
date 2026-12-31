@@ -26,7 +26,9 @@ func (s *Service) Close(ctx context.Context, cmd CloseCommand) (*CloseResult, er
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Refused     Code = "FRESH_SESSION_CLOSE_REFUSED"

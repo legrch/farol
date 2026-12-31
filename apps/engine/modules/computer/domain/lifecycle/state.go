@@ -51,7 +51,9 @@ func (s *State) Publish() {
 }
 
 // Superseded reports whether a Stop arrived since the preparation was admitted.
-func (s *State) Superseded(admitted int) bool { return s.stops != admitted }
+func (s *State) Superseded(admitted int) bool {
+	return s.stops != admitted
+}
 
 // Stop counts a Stop and forgets a confirmation.
 func (s *State) Stop() {
@@ -82,7 +84,9 @@ func (s *State) Fresh() {
 }
 
 // Stale withdraws Fresh after a start that failed.
-func (s *State) Stale() { s.fresh = nil }
+func (s *State) Stale() {
+	s.fresh = nil
+}
 
 // Unconfirmed reports whether a Stop marker stands for a Stop nobody here has
 // confirmed or passed.
@@ -98,4 +102,6 @@ func (s *State) Proof() (Confirmed, bool) {
 	return s.Observed(), true
 }
 
-func matches(value *int, stops int) bool { return value != nil && *value == stops }
+func matches(value *int, stops int) bool {
+	return value != nil && *value == stops
+}

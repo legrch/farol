@@ -38,8 +38,13 @@ type Filesystem struct {
 	fenced, unreadable atomic.Bool
 }
 
-func (j *Filesystem) Fenced() bool     { return j.fenced.Load() }
-func (j *Filesystem) Unreadable() bool { return j.unreadable.Load() }
+func (j *Filesystem) Fenced() bool {
+	return j.fenced.Load()
+}
+
+func (j *Filesystem) Unreadable() bool {
+	return j.unreadable.Load()
+}
 
 func (j *Filesystem) damaged() (*filesystemImage, error) {
 	j.fenced.Store(true)

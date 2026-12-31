@@ -75,11 +75,15 @@ func (f *Fence) Claim(operation string) error {
 
 // Settle moves a Pending identifier to Settled. Any other identifier is left
 // as it is: Absent stays Absent, and Settled or Unknown never change.
-func (f *Fence) Settle(operation string) { f.move(operation, Settled) }
+func (f *Fence) Settle(operation string) {
+	f.move(operation, Settled)
+}
 
 // Unknown moves a Pending identifier to Unknown. Any other identifier is left
 // as it is: Absent stays Absent, and Settled or Unknown never change.
-func (f *Fence) Unknown(operation string) { f.move(operation, Unknown) }
+func (f *Fence) Unknown(operation string) {
+	f.move(operation, Unknown)
+}
 
 func (f *Fence) move(operation string, to State) {
 	if !id.Valid(operation) {
@@ -100,4 +104,6 @@ func (f *Fence) State(operation string) State {
 }
 
 // Len reports how many identifiers were ever claimed.
-func (f *Fence) Len() int { return len(f.states) }
+func (f *Fence) Len() int {
+	return len(f.states)
+}

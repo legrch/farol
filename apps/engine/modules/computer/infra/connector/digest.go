@@ -37,7 +37,9 @@ type closeRecord struct {
 
 // CloseDigest digests the receipt of one close: a receipt is of a close that
 // was made.
-func (Digest) CloseDigest(r domain.CloseReceipt) (string, error) { return digested(closeOf(r)) }
+func (Digest) CloseDigest(r domain.CloseReceipt) (string, error) {
+	return digested(closeOf(r))
+}
 
 func closeOf(r domain.CloseReceipt) closeRecord {
 	return closeRecord{Recovery: r.Recovery, Binding: bindingRecord(r.Binding), Closed: true}

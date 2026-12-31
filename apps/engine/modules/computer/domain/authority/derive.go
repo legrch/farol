@@ -28,7 +28,9 @@ func capabilitiesInclude(parent, child []Capability) bool {
 
 var commandOrder = []Commands{NoCommands, VerificationCommands, WorkspaceCommands, FullCommands}
 
-func (c Commands) Valid() bool { return slices.Contains(commandOrder, c) }
+func (c Commands) Valid() bool {
+	return slices.Contains(commandOrder, c)
+}
 
 // Includes rejects unknown choices on either side of the grant.
 func (c Commands) Includes(child Commands) bool {

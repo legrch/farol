@@ -174,16 +174,24 @@ type Outcome struct {
 }
 
 // Succeeded answers a command that did what was asked.
-func Succeeded() Outcome { return Outcome{Status: RecordDone} }
+func Succeeded() Outcome {
+	return Outcome{Status: RecordDone}
+}
 
 // Declined answers a command that provably wrote and sent nothing.
-func Declined(code string) Outcome { return Outcome{Status: RecordRefused, Code: code} }
+func Declined(code string) Outcome {
+	return Outcome{Status: RecordRefused, Code: code}
+}
 
 // Uncertain answers a command whose effect is not known.
-func Uncertain(code string) Outcome { return Outcome{Status: RecordUnknown, Code: code} }
+func Uncertain(code string) Outcome {
+	return Outcome{Status: RecordUnknown, Code: code}
+}
 
 // Outcome is the writer's own answer as a command's.
-func (r Recorded) Outcome() Outcome { return Outcome{Status: r.Status, Code: r.Code} }
+func (r Recorded) Outcome() Outcome {
+	return Outcome{Status: r.Status, Code: r.Code}
+}
 
 // AuthorityVerified is what a verification found beside its answer.
 type AuthorityVerified struct {

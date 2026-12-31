@@ -81,7 +81,9 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 	return result, nil
 }
 
-func fail(code string) (*ResolveResult, error) { return nil, &Failure{Code: code} }
+func fail(code string) (*ResolveResult, error) {
+	return nil, &Failure{Code: code}
+}
 
 type Failure struct{ Code string }
 

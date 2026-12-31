@@ -7,7 +7,9 @@ import (
 
 // Deadline reports the bound to whatever sizes a wait from it, as a
 // WithTimeout child does; no refresh owner reads it today.
-func (b *bounded) Deadline() (time.Time, bool) { return b.until, true }
+func (b *bounded) Deadline() (time.Time, bool) {
+	return b.until, true
+}
 
 // bounded is a context that ends with its parent or after its bound,
 // whichever comes first, as context.WithTimeout does, but measured by the

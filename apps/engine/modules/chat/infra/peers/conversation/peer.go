@@ -19,7 +19,9 @@ var _ peer.ConversationSettings = (*Peer)(nil)
 
 var errMissing = errors.New("missing ChatGPT outcome")
 
-func New(owner *computer.Contract) *Peer { return &Peer{computer: owner} }
+func New(owner *computer.Contract) *Peer {
+	return &Peer{computer: owner}
+}
 
 func (p *Peer) Observe(ctx context.Context) (bool, <-chan struct{}, error) {
 	got, err := p.computer.Observe(ctx, computer.ObserveRequest{})

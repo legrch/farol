@@ -28,4 +28,6 @@ func operationRecord(name string) bool {
 	return keyed(name) || (ok && epoch != "" && strings.Trim(epoch, "0123456789") == "")
 }
 
-func epochName(epoch int64) string { return strconv.FormatInt(epoch, 10) + ".json" }
+func epochName(epoch int64) string {
+	return strconv.FormatInt(epoch, 10) + ".json"
+}

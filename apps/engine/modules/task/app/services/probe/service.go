@@ -11,4 +11,6 @@ type Dependencies struct{ Probe client.CodexPick }
 type Service struct{ d Dependencies }
 
 // New is inert.
-func New(d Dependencies) *Service { return &Service{d} }
+func New(d Dependencies) *Service {
+	return &Service{d}
+}

@@ -68,7 +68,9 @@ func pointer[From, To any](p *From, convert func(From) To) *To {
 	return &v
 }
 
-func same(v string) string { return v }
+func same(v string) string {
+	return v
+}
 
 // Codec is the host-edge shapes of an Open. LifecycleRoot reports whether a
 // lifecycle root is a valid profile path, a rule composition owns.
@@ -77,7 +79,9 @@ type Codec struct{ LifecycleRoot func(string) bool }
 var _ client.ConnectorCodec = Codec{}
 
 // ValidLifecycleRoot applies the composed profile path rule.
-func (c Codec) ValidLifecycleRoot(path string) bool { return c.LifecycleRoot(path) }
+func (c Codec) ValidLifecycleRoot(path string) bool {
+	return c.LifecycleRoot(path)
+}
 
 // ValidEndpoint reports whether the endpoint passes the wire schema.
 func (Codec) ValidEndpoint(endpoint domain.Endpoint) bool {
@@ -113,4 +117,6 @@ func (Codec) EncodeLaunch(opened domain.Opened, lifecycleRoot string) ([]byte, e
 type Shapes struct{}
 
 // Valid says whether a JSON value has the named form.
-func (Shapes) Valid(name string, raw []byte) bool { return wire.Validate(name, raw) == nil }
+func (Shapes) Valid(name string, raw []byte) bool {
+	return wire.Validate(name, raw) == nil
+}

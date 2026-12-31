@@ -17,10 +17,14 @@ var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
 }
 
 // refused is a start that admitted nothing.
-func refused(code string) error { return &turnsvc.Refusal{Code: code} }
+func refused(code string) error {
+	return &turnsvc.Refusal{Code: code}
+}
 
 // unstarted refuses a start that ended before it began: nothing was admitted.
-func unstarted(*wire.ChatStart) error { return refused("chat_start_invalid") }
+func unstarted(*wire.ChatStart) error {
+	return refused("chat_start_invalid")
+}
 
 // Start admits the first turn for an account observation. The trusted host calls
 // it only after the owner explicitly confirms its retained account observation.

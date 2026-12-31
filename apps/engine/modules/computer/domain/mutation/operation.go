@@ -45,18 +45,30 @@ type Edit struct {
 // change the staged inode or directory outside the owner gate.
 type Remove struct{ RelativePath, ExpectedSHA256 string }
 
-func (Write) operation()          {}
-func (Edit) operation()           {}
-func (Remove) operation()         {}
-func (Write) Kind() Kind          { return WriteKind }
-func (Edit) Kind() Kind           { return EditKind }
-func (Remove) Kind() Kind         { return RemoveKind }
-func (v Write) Path() string      { return v.RelativePath }
-func (v Edit) Path() string       { return v.RelativePath }
-func (v Remove) Path() string     { return v.RelativePath }
-func (v Write) Clone() Operation  { v.ExpectedSHA256 = cloneHash(v.ExpectedSHA256); return v }
-func (v Edit) Clone() Operation   { v.Edits = slices.Clone(v.Edits); return v }
-func (v Remove) Clone() Operation { return v }
+func (Write) operation()      {}
+func (Edit) operation()       {}
+func (Remove) operation()     {}
+func (Write) Kind() Kind      { return WriteKind }
+func (Edit) Kind() Kind       { return EditKind }
+func (Remove) Kind() Kind     { return RemoveKind }
+func (v Write) Path() string  { return v.RelativePath }
+func (v Edit) Path() string   { return v.RelativePath }
+func (v Remove) Path() string { return v.RelativePath }
+
+func (v Write) Clone() Operation {
+	v.ExpectedSHA256 = cloneHash(v.ExpectedSHA256)
+	return v
+}
+
+func (v Edit) Clone() Operation {
+	v.Edits = slices.Clone(v.Edits)
+	return v
+}
+
+func (v Remove) Clone() Operation {
+	return v
+}
+
 func cloneHash(v *string) *string {
 	if v == nil {
 		return nil
@@ -96,7 +108,11 @@ func RelativePath(v string) bool {
 	}
 	return true
 }
-func SHA256(v string) bool { return hexdigest.Valid(v) }
+
+func SHA256(v string) bool {
+	return hexdigest.Valid(v)
+}
+
 func inputText(v string) bool {
 	if !utf8.ValidString(v) || strings.ContainsRune(v, 0) {
 		return false
@@ -183,4 +199,7 @@ func checkVersion(op Operation, observed *string) error {
 	}
 	return nil
 }
-func sameHash(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+
+func sameHash(a, b *string) bool {
+	return a == nil && b == nil || a != nil && b != nil && *a == *b
+}

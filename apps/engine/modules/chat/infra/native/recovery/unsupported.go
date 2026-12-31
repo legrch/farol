@@ -9,4 +9,6 @@ import (
 
 // RefusePending refuses every profile: the pending intent cannot be proven
 // absent on this platform.
-func RefusePending(profile.Binding) error { return handoff.Refused }
+func RefusePending(profile.Binding) error {
+	return handoff.Refused
+}

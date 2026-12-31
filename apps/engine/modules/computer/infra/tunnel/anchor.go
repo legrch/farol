@@ -19,7 +19,9 @@ import (
 var executable = sync.OnceValues(os.Executable)
 
 // Executable returns the cached engine path and its original lookup error.
-func Executable() (string, error) { return executable() }
+func Executable() (string, error) {
+	return executable()
+}
 
 // Program leaves the program empty on lookup failure so the start refuses it.
 func Program() string {

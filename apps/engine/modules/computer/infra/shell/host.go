@@ -57,4 +57,6 @@ func fencedFactory(ctx context.Context, config Config, clock port.Clock, state p
 	return f
 }
 
-func newHostScratch(ctx context.Context) (Scratch, error) { return scratchIn(ctx, "/tmp") }
+func newHostScratch(ctx context.Context) (Scratch, error) {
+	return scratchIn(ctx, "/tmp")
+}

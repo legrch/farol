@@ -12,9 +12,15 @@ import (
 // missing is what a path leads to where there is nothing, which is not null.
 type missing struct{}
 
-func record(value any) map[string]any { object, _ := value.(map[string]any); return object }
+func record(value any) map[string]any {
+	object, _ := value.(map[string]any)
+	return object
+}
 
-func list(value any) []any { items, _ := value.([]any); return items }
+func list(value any) []any {
+	items, _ := value.([]any)
+	return items
+}
 
 func child(value any, keys ...string) any {
 	for _, key := range keys {
@@ -27,9 +33,13 @@ func child(value any, keys ...string) any {
 	return value
 }
 
-func present(value any) bool { return value != any(missing{}) }
+func present(value any) bool {
+	return value != any(missing{})
+}
 
-func includes(value any, text string) bool { return slices.Contains(list(value), any(text)) }
+func includes(value any, text string) bool {
+	return slices.Contains(list(value), any(text))
+}
 
 func required(schema any, names ...string) bool {
 	for _, name := range names {

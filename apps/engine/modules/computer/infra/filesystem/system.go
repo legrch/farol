@@ -21,14 +21,21 @@ var (
 // the descriptor kit supplies the platform-specific renames.
 type nativeMutation struct{}
 
-func nativeMutationFS() mutationFS { return nativeMutation{} }
+func nativeMutationFS() mutationFS {
+	return nativeMutation{}
+}
+
 func (nativeMutation) root() (int, error) {
 	return unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 }
 func (nativeMutation) open(parent int, name string, flags int, mode uint32) (int, error) {
 	return unix.Openat(parent, name, flags, mode)
 }
-func (nativeMutation) close(fd int) { _ = unix.Close(fd) }
+
+func (nativeMutation) close(fd int) {
+	_ = unix.Close(fd)
+}
+
 func (nativeMutation) stat(fd int) (fileVersion, error) {
 	var s unix.Stat_t
 	err := unix.Fstat(fd, &s)
@@ -75,8 +82,15 @@ func (nativeMutation) write(fd int, data []byte) error {
 	}
 	return nil
 }
-func (nativeMutation) chmod(fd int, mode uint32) error { return unix.Fchmod(fd, mode) }
-func (nativeMutation) sync(fd int) error               { return unix.Fsync(fd) }
+
+func (nativeMutation) chmod(fd int, mode uint32) error {
+	return unix.Fchmod(fd, mode)
+}
+
+func (nativeMutation) sync(fd int) error {
+	return unix.Fsync(fd)
+}
+
 func (nativeMutation) mkdir(parent int, name string, mode uint32) error {
 	return unix.Mkdirat(parent, name, mode)
 }
@@ -96,7 +110,11 @@ func (nativeMutation) unlink(parent int, name string, directory bool) error {
 	}
 	return unix.Unlinkat(parent, name, flags)
 }
-func (nativeMutation) uid() uint32 { return uint32(os.Getuid()) }
+
+func (nativeMutation) uid() uint32 {
+	return uint32(os.Getuid())
+}
+
 func (nativeMutation) name() (string, error) {
 	var data [16]byte
 	if _, err := rand.Read(data[:]); err != nil {

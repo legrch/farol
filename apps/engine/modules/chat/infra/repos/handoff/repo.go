@@ -47,7 +47,9 @@ func RootsOf(binding profile.Binding, chat profile.Root) Roots {
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_HANDOFF_STORE_INVALID"
@@ -62,9 +64,15 @@ type Failure struct {
 	OutcomeUnknown bool
 }
 
-func (f *Failure) Error() string      { return string(f.Code) }
-func (f *Failure) Unwrap() error      { return f.Code }
-func fail(c Code, unknown bool) error { return &Failure{Code: c, OutcomeUnknown: unknown} }
+func (f *Failure) Error() string {
+	return string(f.Code)
+}
+
+func (f *Failure) Unwrap() error { return f.Code }
+
+func fail(c Code, unknown bool) error {
+	return &Failure{Code: c, OutcomeUnknown: unknown}
+}
 
 // storage is private for CPU-only failure fixtures. No public injectable native
 // constructor exists. Attempt/commit files are immutable and never removed.

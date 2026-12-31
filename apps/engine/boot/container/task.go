@@ -61,7 +61,9 @@ type taskOwners struct {
 }
 
 // task is Task's owners.
-func (r *container) task() *taskOwners { return &r.tasks }
+func (r *container) task() *taskOwners {
+	return &r.tasks
+}
 
 // ServeMethods is the part of the serve registry that needs no native runtime, so
 // a launch-less serve has it too: Task's model policy, model catalogue and search

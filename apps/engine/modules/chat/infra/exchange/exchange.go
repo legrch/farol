@@ -39,8 +39,11 @@ const attachWindow = 2 * time.Second
 // no effect.
 type unsent struct{ error }
 
-func (e unsent) Unwrap() error      { return e.error }
-func (unsent) Is(target error) bool { return target == client.ErrNotHandedOut }
+func (e unsent) Unwrap() error { return e.error }
+
+func (unsent) Is(target error) bool {
+	return target == client.ErrNotHandedOut
+}
 
 // Config is one backend's exchange as composition builds it.
 type Config struct {
@@ -108,7 +111,9 @@ func (b *Exchange) Disconnect() {
 }
 
 // gone reports that the pipe ended while the runtime goes on.
-func (b *Exchange) gone() bool { return b.pipe.Err() != nil && b.ctx.Err() == nil }
+func (b *Exchange) gone() bool {
+	return b.pipe.Err() != nil && b.ctx.Err() == nil
+}
 
 // QuiescePolling is transport shutdown after the actual Chat owner retires.
 // It wakes an idle reciprocal poll without closing the pipe needed for the
@@ -122,7 +127,9 @@ func (b *Exchange) QuiescePolling() error {
 }
 
 // State observes the underlying queue. It grants no custody of any call.
-func (b *Exchange) State() exchange.State { return b.queue.State() }
+func (b *Exchange) State() exchange.State {
+	return b.queue.State()
+}
 
 // Exchange hands command out at most once and waits for its answer. An error that
 // is client.ErrNotHandedOut proves that no poll was given the command; after any

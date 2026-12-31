@@ -31,9 +31,13 @@ func (a Admission) Acquire(ctx context.Context) (client.Hold, bool, error) {
 
 type admitted struct{ held *lease.Held }
 
-func (a admitted) Verify() error { return published(a.held.Verify()) }
+func (a admitted) Verify() error {
+	return published(a.held.Verify())
+}
 
-func (a admitted) Release() error { return published(a.held.Release()) }
+func (a admitted) Release() error {
+	return published(a.held.Release())
+}
 
 // published adds the port's value to a failure; a cancellation stays itself.
 func published(err error) error {

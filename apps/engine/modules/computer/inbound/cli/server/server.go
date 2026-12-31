@@ -244,9 +244,13 @@ func (s *server) broken() {
 	s.trouble()
 }
 
-func (s *server) trouble() { s.say(wordsTrouble) }
+func (s *server) trouble() {
+	s.say(wordsTrouble)
+}
 
-func (s *server) say(words string) { _, _ = io.WriteString(s.diagnostics, words) }
+func (s *server) say(words string) {
+	_, _ = io.WriteString(s.diagnostics, words)
+}
 
 func failed(id string, code int, words, data string) string {
 	if data != "" {

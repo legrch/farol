@@ -106,14 +106,18 @@ func unproven(err error) error {
 }
 
 // unknown reports whether err leaves open that a record was written.
-func unknown(err error) bool { return err != nil && failure.Of(err) == failure.Unknown }
+func unknown(err error) bool {
+	return err != nil && failure.Of(err) == failure.Unknown
+}
 
 // failureOf is an unproven failure named by code that keeps its cause.
 func failureOf(code Code, cause error) error {
 	return failure.Wrap(failure.Unknown, string(code), cause)
 }
 
-func begin(ctx context.Context) error { return refused(ctx.Err()) }
+func begin(ctx context.Context) error {
+	return refused(ctx.Err())
+}
 
 func (s *Store) owner(binding session.Binding) func() {
 	return locked(filepath.Join(s.layout.Task(binding), ".context-owner"), s.contended)
@@ -156,7 +160,9 @@ func (s *Store) settled(path string) error {
 
 // resynced proves a record that an earlier write left; settled is for the one
 // this call wrote.
-func (s *Store) resynced(path string) error { return unproven(s.disk.Resync(path)) }
+func (s *Store) resynced(path string) error {
+	return unproven(s.disk.Resync(path))
+}
 
 // remove deletes a record and makes that durable. There being none is done.
 func (s *Store) remove(path string) error {

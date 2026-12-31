@@ -94,9 +94,13 @@ type Dependencies struct {
 // gate is a lock held by filling it.
 type gate chan struct{}
 
-func (g gate) lock() { g <- struct{}{} }
+func (g gate) lock() {
+	g <- struct{}{}
+}
 
-func (g gate) unlock() { <-g }
+func (g gate) unlock() {
+	<-g
+}
 
 // Capability is the one owner of the commands of the connection.
 type Capability struct {
@@ -189,7 +193,10 @@ func refusalOf(err error) string {
 
 // withdraw ends every start of the owner under way. After a Stop of his own none
 // of them is his last word any more. The caller holds mu.
-func (s *Capability) withdraw(owners bool) { s.withdrawExcept(owners, nil) }
+func (s *Capability) withdraw(owners bool) {
+	s.withdrawExcept(owners, nil)
+}
+
 func (s *Capability) withdrawExcept(owners bool, keep *begun) {
 	for start := range s.starts {
 		if start == keep {

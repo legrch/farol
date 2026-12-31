@@ -31,4 +31,6 @@ func (r retaining) Retain(handle string, binding turn.TurnBinding, live capabili
 type retaining struct{ s *Service }
 
 // For binds the retaining of live objects to s.
-func For(s *Service) retaining { return retaining{s: s} }
+func For(s *Service) retaining {
+	return retaining{s: s}
+}

@@ -112,4 +112,6 @@ func shellVerified(computer snapshot.Computer, readiness snapshot.Readiness, wor
 		folder.Checked(workspace, computer.Generation, verified.BuildID)
 }
 
-func stated(value *bool) bool { return value != nil && *value }
+func stated(value *bool) bool {
+	return value != nil && *value
+}

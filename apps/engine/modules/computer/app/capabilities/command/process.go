@@ -72,7 +72,9 @@ func original(held repo.LedgerHeld[*Attempt], operation string) (*Attempt, bool)
 // Read accessors; the caller holds the ledger Gate.
 
 // Earlier reports that the journal held the operation before this attempt.
-func (p *Attempt) Earlier() bool { return p != nil && p.earlier }
+func (p *Attempt) Earlier() bool {
+	return p != nil && p.earlier
+}
 
 // Generation is the Computer generation the attempt was admitted under.
 func (p *Attempt) Generation() uint64 { return p.generation }
@@ -90,7 +92,9 @@ func (p *Attempt) Publication() string { return p.execution.Publication }
 func (p *Attempt) Result() *process.Completion { return p.execution.Result }
 
 // hasService reports that the attempt's engine was constructed.
-func (p *Attempt) hasService() bool { return p.service != nil || p.released != nil }
+func (p *Attempt) hasService() bool {
+	return p.service != nil || p.released != nil
+}
 
 // Process is the attempt as the ledger's rules read it. Settlement is
 // qualified retained state, never a lack of telemetry.

@@ -69,7 +69,9 @@ func inspectPlatform(fd int, s *unix.Stat_t) (platformMetadata, error) {
 }
 
 // An access list names users and groups by identifier, never the owning group.
-func groupNamed(keptMetadata) bool { return false }
+func groupNamed(keptMetadata) bool {
+	return false
+}
 
 // deniesDelete reports an entry that forbids removing the file: a replacement
 // removes it.
@@ -109,7 +111,9 @@ func sealPlatform(fd int, kept keptMetadata) error {
 // private takes off a stage directory the list its parent passed down: a file
 // staged in it would inherit that list, and another account could read the new
 // content, or the list could stand in the way of the copies.
-func (nativeMutation) private(fd int) error { return setAccessList(fd, nil) }
+func (nativeMutation) private(fd int) error {
+	return setAccessList(fd, nil)
+}
 
 // setAccessList makes the list of fd the wanted one, nil for none.
 func setAccessList(fd int, wanted []byte) error {

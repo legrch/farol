@@ -39,8 +39,13 @@ func New(id string, kind operation.Kind) (Task, error) {
 	return Task{question: q, Kind: kind}, nil
 }
 
-func (t Task) ID() string { return t.question.OperationID() }
-func (t Task) Sent() bool { return t.question.Sent() }
+func (t Task) ID() string {
+	return t.question.OperationID()
+}
+
+func (t Task) Sent() bool {
+	return t.question.Sent()
+}
 
 // Preview fixes the copies and the lifetime when staging finishes.
 func (t Task) Preview(files []File, at time.Time) Task {
@@ -49,7 +54,9 @@ func (t Task) Preview(files []File, at time.Time) Task {
 	return t
 }
 
-func (t Task) Files() []File { return slices.Clone(t.files) }
+func (t Task) Files() []File {
+	return slices.Clone(t.files)
+}
 
 // Dispatch is a candidate until the ledger grants the one send.
 func (t Task) Dispatch(id string) (Task, error) {
@@ -87,7 +94,9 @@ func (t Task) Expired(at time.Time) bool {
 // the machine sleeps, so it alone would let a preview of noon be sent in the
 // evening; the wall one can be set back, so it alone would let one be sent for
 // ever.
-func passed(monotonic, wall time.Duration) bool { return monotonic <= 0 || wall <= 0 }
+func passed(monotonic, wall time.Duration) bool {
+	return monotonic <= 0 || wall <= 0
+}
 
 // Facts are what only the desktop knows when it asks: its build and what the
 // saved settings say now. Settings is nil while they cannot be read.

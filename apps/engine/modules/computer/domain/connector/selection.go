@@ -55,4 +55,6 @@ func (c Connector) SelectedApp() (string, bool) {
 }
 
 // ValidDigest reports a SHA-256 in lowercase hexadecimal.
-func ValidDigest(value string) bool { return digest.Valid(value) }
+func ValidDigest(value string) bool {
+	return digest.Valid(value)
+}

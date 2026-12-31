@@ -19,13 +19,28 @@ const maxRecordBytes = 64 * 1024
 // fences this retained writer; a different constructor is not recovery authority.
 type Failure struct{ Code string }
 
-func (e *Failure) Error() string        { return e.Code }
-func (e *Failure) Retry() string        { return "never" }
-func (e *Failure) OutcomeUnknown() bool { return e.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" }
-func failure(code string) error         { return &Failure{Code: code} }
-func settledRefusal() error             { return failure("COMPUTER_MUTATION_STORE_NOT_SETTLED") }
-func unavailable() error                { return failure("COMPUTER_MUTATION_STORE_UNAVAILABLE") }
-func unknown() error                    { return failure("WORKSPACE_MUTATION_OUTCOME_UNKNOWN") }
+func (e *Failure) Error() string { return e.Code }
+func (e *Failure) Retry() string { return "never" }
+
+func (e *Failure) OutcomeUnknown() bool {
+	return e.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"
+}
+
+func failure(code string) error {
+	return &Failure{Code: code}
+}
+
+func settledRefusal() error {
+	return failure("COMPUTER_MUTATION_STORE_NOT_SETTLED")
+}
+
+func unavailable() error {
+	return failure("COMPUTER_MUTATION_STORE_UNAVAILABLE")
+}
+
+func unknown() error {
+	return failure("WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+}
 
 var errExists = errors.New("mutation target already exists")
 
@@ -52,7 +67,10 @@ type Repository struct {
 
 var _ repo.MutationJournal = (*Repository)(nil)
 
-func newRepository(d storage) *Repository { return &Repository{disk: d} }
+func newRepository(d storage) *Repository {
+	return &Repository{disk: d}
+}
+
 func (r *Repository) ready(ctx context.Context) error {
 	if r != nil && r.disk != nil && !r.closed && r.fenced {
 		return unknown()

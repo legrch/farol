@@ -45,9 +45,13 @@ func Open(root string) (*File, error) {
 }
 
 // Fence refuses every later write.
-func (f *File) Fence() { f.unknown.Store(true) }
+func (f *File) Fence() {
+	f.unknown.Store(true)
+}
 
-func (f *File) path() string { return filepath.Join(f.root, name) }
+func (f *File) path() string {
+	return filepath.Join(f.root, name)
+}
 
 func stat(info os.FileInfo) *syscall.Stat_t {
 	held, _ := info.Sys().(*syscall.Stat_t)
@@ -60,7 +64,9 @@ func owned(info os.FileInfo) bool {
 }
 
 // permissions are the mode bits with set-ID and sticky.
-func permissions(info os.FileInfo) uint32 { return uint32(stat(info).Mode) & 0o7777 }
+func permissions(info os.FileInfo) uint32 {
+	return uint32(stat(info).Mode) & 0o7777
+}
 
 // private is a regular file with one name that only its owner can reach.
 func private(info os.FileInfo) bool {

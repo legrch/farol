@@ -182,12 +182,18 @@ func (d Disk) finish(path string, class Class) error {
 	return nil
 }
 
-func temporaryPrefix(path string) string { return "." + filepath.Base(path) + ".tmp-" }
+func temporaryPrefix(path string) string {
+	return "." + filepath.Base(path) + ".tmp-"
+}
 
-func (d Disk) sync(directory string) error { return d.syncStep("directory", directory) }
+func (d Disk) sync(directory string) error {
+	return d.syncStep("directory", directory)
+}
 
 // Durable makes the names in directory durable.
-func (d Disk) Durable(directory string) error { return d.syncStep("parent", directory) }
+func (d Disk) Durable(directory string) error {
+	return d.syncStep("parent", directory)
+}
 
 func (d Disk) syncStep(step, directory string) error {
 	return d.step(step, func() error { return durable.Directory(directory) })

@@ -12,7 +12,9 @@ import (
 
 type code string
 
-func (c code) Error() string { return string(c) }
+func (c code) Error() string {
+	return string(c)
+}
 
 const (
 	configInvalid      code = "CHAT_MODEL_CONFIG_INVALID"
@@ -162,14 +164,21 @@ func validProfile(p domainselection.BrowserProfile) bool {
 	return defaultSupported
 }
 
-func optional(value *string, valid func(string) bool) bool { return value == nil || valid(*value) }
+func optional(value *string, valid func(string) bool) bool {
+	return value == nil || valid(*value)
+}
+
 func fallback(value *string, otherwise string) string {
 	if value != nil {
 		return *value
 	}
 	return otherwise
 }
-func lowerDigit(c byte) bool { return c >= 'a' && c <= 'z' || c >= '0' && c <= '9' }
+
+func lowerDigit(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= '0' && c <= '9'
+}
+
 func taskName(s string) bool {
 	if len(s) < 1 || len(s) > 80 || s[0] < 'a' || s[0] > 'z' {
 		return false
@@ -208,5 +217,11 @@ func runtimeModel(s string) bool {
 	}
 	return true
 }
-func profileMode(s string) bool   { return s == "" || requestedMode(s) }
-func requestedMode(s string) bool { return s == "standard" || s == "pro" }
+
+func profileMode(s string) bool {
+	return s == "" || requestedMode(s)
+}
+
+func requestedMode(s string) bool {
+	return s == "standard" || s == "pro"
+}

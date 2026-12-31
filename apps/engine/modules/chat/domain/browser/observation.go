@@ -16,7 +16,9 @@ const MaxObservePageBytes = 256 * 1024
 
 type ObserveCode string
 
-func (c ObserveCode) Error() string { return string(c) }
+func (c ObserveCode) Error() string {
+	return string(c)
+}
 
 const (
 	ObserveInvalid     ObserveCode = "CHAT_OBSERVE_INVALID"
@@ -135,4 +137,6 @@ func classifiedObserveCode(value string) bool {
 	return true
 }
 
-func optionalObservationID(value string) bool { return value == "" || opaque.Valid(value) }
+func optionalObservationID(value string) bool {
+	return value == "" || opaque.Valid(value)
+}

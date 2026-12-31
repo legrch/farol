@@ -11,7 +11,9 @@ import (
 
 type Code string
 
-func (c Code) Error() string { return string(c) }
+func (c Code) Error() string {
+	return string(c)
+}
 
 const (
 	Invalid     Code = "CHAT_INVALID"
@@ -298,7 +300,9 @@ func (t Turn) Bind(r Reservation, d Document) (Turn, error) {
 	return t, nil
 }
 
-func (t Turn) matches(b Binding) bool { return t.bound && t.binding == b }
+func (t Turn) matches(b Binding) bool {
+	return t.bound && t.binding == b
+}
 
 // Dispatch records the one Send intent. Even a lost native reply cannot undo it.
 func (t Turn) Dispatch(b Binding) (Turn, error) {

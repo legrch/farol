@@ -31,7 +31,9 @@ var (
 type Publication struct{ held func() Held }
 
 // NewPublication adapts the Store held returns.
-func NewPublication(held func() Held) Publication { return Publication{held: held} }
+func NewPublication(held func() Held) Publication {
+	return Publication{held: held}
+}
 
 func approvalStatus(status Status) repo.ApprovalStatus {
 	return repo.ApprovalStatus{Revision: status.Revision, Generation: status.Generation, ApprovalPresent: status.ApprovalPresent}
@@ -70,4 +72,6 @@ func (p Publication) UpdateApprovalWithPublication(ctx context.Context, revision
 }
 
 // OutcomeUnknown reports a Store error whose effect may have happened.
-func (p Publication) OutcomeUnknown(err error) bool { return OutcomeUnknown(err) }
+func (p Publication) OutcomeUnknown(err error) bool {
+	return OutcomeUnknown(err)
+}

@@ -59,7 +59,9 @@ func (p Pipes) Stopped(confirmed bool) {
 }
 
 // Retired confirms the stop only when every owner released successfully.
-func (p Pipes) Retired(closed error) { p.Stopped(closed == nil) }
+func (p Pipes) Retired(closed error) {
+	p.Stopped(closed == nil)
+}
 
 // HostMethods gives the host its own writable method set even without a log.
 func (p Pipes) HostMethods() map[string]envelope.Method {

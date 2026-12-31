@@ -19,16 +19,32 @@ type Repository struct{}
 var _ repo.Audit = (*Repository)(nil)
 
 // New returns a repository that stores nothing.
-func New(string, audit.Limits, func() time.Time) *Repository { return &Repository{} }
+func New(string, audit.Limits, func() time.Time) *Repository {
+	return &Repository{}
+}
 
-func (*Repository) Append([]audit.Entry) error { return errUnsupported }
-func (*Repository) Prune() error               { return errUnsupported }
+func (*Repository) Append([]audit.Entry) error {
+	return errUnsupported
+}
+
+func (*Repository) Prune() error { return errUnsupported }
 func (*Repository) Read([]audit.Label, ...string) audit.Read {
 	return audit.Read{Incomplete: true}
 }
-func (*Repository) Mark(...string) (string, bool)             { return "", false }
-func (*Repository) Labels() []audit.Label                     { return nil }
-func (*Repository) SaveLabels([]audit.Label) error            { return errUnsupported }
-func (*Repository) SaveCounters(string, audit.Counters) error { return errUnsupported }
-func (*Repository) Writer() string                            { return "" }
-func (*Repository) NewID() string                             { return "" }
+
+func (*Repository) Mark(...string) (string, bool) {
+	return "", false
+}
+
+func (*Repository) Labels() []audit.Label { return nil }
+
+func (*Repository) SaveLabels([]audit.Label) error {
+	return errUnsupported
+}
+
+func (*Repository) SaveCounters(string, audit.Counters) error {
+	return errUnsupported
+}
+
+func (*Repository) Writer() string { return "" }
+func (*Repository) NewID() string  { return "" }

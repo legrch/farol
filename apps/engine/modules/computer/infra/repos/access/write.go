@@ -93,8 +93,13 @@ func (d *disk) create(raw []byte) error {
 // publication or an error after it.
 type publicationRefusal struct{ cause error }
 
-func (e *publicationRefusal) Error() string { return unavailable().Error() }
-func (e *publicationRefusal) Unwrap() error { return errors.Join(unavailable(), e.cause) }
+func (e *publicationRefusal) Error() string {
+	return unavailable().Error()
+}
+
+func (e *publicationRefusal) Unwrap() error {
+	return errors.Join(unavailable(), e.cause)
+}
 
 // Kind is Refused to keep the wire status refused with COMPUTER_AUTHORITY_STORE_UNAVAILABLE; changing it to Unavailable is a separate error-migration decision.
 func (e *publicationRefusal) Kind() kernel.Kind {

@@ -22,7 +22,9 @@ type Owned interface {
 type Owner struct{ owned Owned }
 
 // NewOwner returns the owner's server over owned.
-func NewOwner(owned Owned) *Owner { return &Owner{owned} }
+func NewOwner(owned Owned) *Owner {
+	return &Owner{owned}
+}
 
 // Register puts the owner's methods on server.
 func (o *Owner) Register(server *connect.Server) {

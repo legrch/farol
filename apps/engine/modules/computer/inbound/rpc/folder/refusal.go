@@ -25,4 +25,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the owner was asked. An effect's
 // operation ID is spent by then, so what became of it is not known by it.
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}

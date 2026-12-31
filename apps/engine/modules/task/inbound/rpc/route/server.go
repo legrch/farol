@@ -29,7 +29,9 @@ type Owner interface {
 type Server struct{ routes Owner }
 
 // New returns the server over routes.
-func New(routes Owner) *Server { return &Server{routes} }
+func New(routes Owner) *Server {
+	return &Server{routes}
+}
 
 // Register puts the methods on server. That publishes none: boot lists the
 // procedures it opens.
@@ -48,9 +50,13 @@ func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]
 }
 
 // unanswered passes every failure on: what the call did is then not known.
-func unanswered(err error) (*envelope.Outcome, error) { return nil, err }
+func unanswered(err error) (*envelope.Outcome, error) {
+	return nil, err
+}
 
-func ended[Body any](*Body) error { return context.Canceled }
+func ended[Body any](*Body) error {
+	return context.Canceled
+}
 
 var names = map[app.Status]string{app.Done: "done", app.Refused: "refused", app.Unknown: "unknown"}
 

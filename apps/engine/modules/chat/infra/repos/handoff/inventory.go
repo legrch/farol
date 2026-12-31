@@ -92,7 +92,10 @@ func (d *disk) unresolved() bool {
 }
 
 // fenced reports the durable unknown fence, which no owner ever removes.
-func (d *disk) fenced() bool { return d.named(unknownName) }
+func (d *disk) fenced() bool {
+	return d.named(unknownName)
+}
+
 func (d *disk) named(name string) bool {
 	var meta unix.Stat_t
 	return unix.Fstatat(d.dir, name, &meta, unix.AT_SYMLINK_NOFOLLOW) == nil

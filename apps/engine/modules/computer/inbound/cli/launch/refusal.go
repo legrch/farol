@@ -33,7 +33,10 @@ type openingFailure struct {
 	code  string
 }
 
-func (e *openingFailure) Error() string { return e.cause.Error() }
+func (e *openingFailure) Error() string {
+	return e.cause.Error()
+}
+
 func (e *openingFailure) Unwrap() error { return e.cause }
 
 func (e *openingFailure) Kind() failure.Kind {

@@ -23,7 +23,9 @@ type Workspace struct {
 }
 
 // New requires the trusted host home; it is never selected by a tool request.
-func New(homeDirectory string) *Workspace { return &Workspace{homeDirectory: homeDirectory} }
+func New(homeDirectory string) *Workspace {
+	return &Workspace{homeDirectory: homeDirectory}
+}
 
 // NewWithFilePolicy is selected by trusted composition after the owner accepts
 // the policy meaning. A tool request cannot choose this constructor. RootScoped

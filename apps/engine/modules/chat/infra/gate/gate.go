@@ -5,6 +5,14 @@ import "sync"
 
 type Mutex struct{ mu sync.Mutex }
 
-func New() *Mutex        { return &Mutex{} }
-func (g *Mutex) Lock()   { g.mu.Lock() }
-func (g *Mutex) Unlock() { g.mu.Unlock() }
+func New() *Mutex {
+	return &Mutex{}
+}
+
+func (g *Mutex) Lock() {
+	g.mu.Lock()
+}
+
+func (g *Mutex) Unlock() {
+	g.mu.Unlock()
+}

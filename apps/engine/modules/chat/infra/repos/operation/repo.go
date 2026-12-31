@@ -85,7 +85,9 @@ func New(state string) (*Repository, error) {
 }
 
 // directory is where the journal is.
-func (r *Repository) directory() string { return filepath.Join(r.state, sharedDirectory) }
+func (r *Repository) directory() string {
+	return filepath.Join(r.state, sharedDirectory)
+}
 
 // hold opens the directory of the journal.
 func (r *Repository) hold(ctx context.Context) (folder, error) {
@@ -160,6 +162,10 @@ func unreadable(cause error) error {
 	return errors.Join(repo.ErrOperationUnreadable, cause)
 }
 
-func unsaved(cause error) error { return errors.Join(repo.ErrOperationUnsaved, cause) }
+func unsaved(cause error) error {
+	return errors.Join(repo.ErrOperationUnsaved, cause)
+}
 
-func unknown(cause error) error { return errors.Join(repo.ErrOperationUnknown, cause) }
+func unknown(cause error) error {
+	return errors.Join(repo.ErrOperationUnknown, cause)
+}

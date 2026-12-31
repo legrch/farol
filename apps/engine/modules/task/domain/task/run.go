@@ -15,7 +15,10 @@ const (
 func (l Lifecycle) Terminal() bool {
 	return l == Completed || l == Failed || l == Interrupted || l == NeedsInput
 }
-func (l Lifecycle) Valid() bool { return l == Unknown || l == Running || l == Refused || l.Terminal() }
+
+func (l Lifecycle) Valid() bool {
+	return l == Unknown || l == Running || l == Refused || l.Terminal()
+}
 
 // Run belongs to its enclosing Task. DispatchID is the launch operation ID.
 // The journal embeds the current run inline and retains earlier launch receipts.
@@ -32,7 +35,9 @@ func (t Run) CanContinue() bool {
 	return t.Lifecycle == Completed || t.Lifecycle == Failed || t.Lifecycle == Interrupted
 }
 
-func (t Run) CanObserve(pending string) bool { return pending == "" && t.Lifecycle == Running }
+func (t Run) CanObserve(pending string) bool {
+	return pending == "" && t.Lifecycle == Running
+}
 
 func (t Task) Observe(ref Reference, state Lifecycle, result string) (Task, error) {
 	if t.Lifecycle != Running || ref != t.Reference || !state.Valid() || state == Unknown || state == Refused || !validResult(result) {

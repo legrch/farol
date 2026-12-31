@@ -145,14 +145,31 @@ func PortOf[A any](slot *Slot[A], home *SlotHome[A]) SlotPort[A] {
 }
 
 // ConnectionID comes from the trusted Settings generation of this Open.
-func (p SlotPort[A]) ConnectionID() string { return p.slot.host.ConnectionID() }
+func (p SlotPort[A]) ConnectionID() string {
+	return p.slot.host.ConnectionID()
+}
 
-func (p SlotPort[A]) Host() connector.Host          { return p.slot.Host() }
-func (p SlotPort[A]) Publication() wire.Publication { return p.slot.Publication() }
-func (p SlotPort[A]) Execution() wire.Execution     { return p.slot.Execution() }
-func (p SlotPort[A]) Binding() wire.Binding         { return p.slot.Binding() }
-func (p SlotPort[A]) Commands() authority.Commands  { return p.slot.opened.Commands }
-func (p SlotPort[A]) Sealed() authority.Approval    { return p.home.Sealed(p.slot.Attachment()) }
+func (p SlotPort[A]) Host() connector.Host {
+	return p.slot.Host()
+}
+
+func (p SlotPort[A]) Publication() wire.Publication {
+	return p.slot.Publication()
+}
+
+func (p SlotPort[A]) Execution() wire.Execution {
+	return p.slot.Execution()
+}
+
+func (p SlotPort[A]) Binding() wire.Binding {
+	return p.slot.Binding()
+}
+
+func (p SlotPort[A]) Commands() authority.Commands { return p.slot.opened.Commands }
+
+func (p SlotPort[A]) Sealed() authority.Approval {
+	return p.home.Sealed(p.slot.Attachment())
+}
 
 // Routed reports a slot of a root whose route can admit.
 func (p SlotPort[A]) Routed() bool {
