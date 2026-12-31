@@ -3959,6 +3959,10 @@ func (f *Failure) Error() string { return f.Code }
       ],
       [
         `${at}/turn/turn.go`,
+        "Failure is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${at}/turn/turn.go`,
         "ErrAlone is an error of the domain: it stands in domain/errors.go",
       ],
       [
@@ -3968,6 +3972,21 @@ func (f *Failure) Error() string { return f.Code }
       [
         `${at}/turn/turn.go`,
         "ErrTyped is an error of the domain: it stands in domain/errors.go",
+      ],
+    ]);
+    // The Shell package pins the names of this one folder.
+    const failure =
+      'type Failure struct{}\nfunc (*Failure) Error() string { return "" }\n';
+    const domain = "apps/engine/modules/computer/domain";
+    expect(
+      found({
+        [`${domain}/process/refusal.go`]: `package process\n${failure}`,
+        [`${domain}/folder/refusal.go`]: `package folder\n${failure}`,
+      }),
+    ).toEqual([
+      [
+        `${domain}/folder/refusal.go`,
+        "Failure is an error of the domain: it stands in domain/errors.go",
       ],
     ]);
   });

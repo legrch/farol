@@ -1787,18 +1787,23 @@ function domainErrorReports(row, file, tokens, dependencies) {
         row(`errors.go imports no package of a module: ${specifier}`);
     return;
   }
-  // A code that is an error by itself: a string type with the method Error. An
-  // error with fields belongs to its entity.
-  const strings = new Set();
-  for (let k = 0; k + 2 < tokens.length; k++)
-    if (tokens[k].value === "type" && tokens[k + 2].value === "string")
-      strings.add(tokens[k + 1].value);
-  for (let k = 0; k + 4 < tokens.length; k++) {
+  // A type that is an error: any type with the method `Error() string`. The
+  // types of computer/domain/process stay there: the Shell package pins their
+  // names.
+  const named = /\/modules\/computer\/domain\/process\/[^/]+$/u.test(file)
+    ? 0
+    : tokens.length;
+  for (let k = 0; k + 4 < named; k++) {
     if (tokens[k].value !== "func" || tokens[k + 1].value !== "(") continue;
-    const end = tokens[k + 3].value === ")" ? k + 3 : k + 4;
-    const type = tokens[end - 1].value;
-    if (tokens[end + 1]?.value === "Error" && strings.has(type))
-      row(`${type} is an error of the domain: it stands in domain/errors.go`);
+    // The bracket that closes the receiver: a pointer receiver has one token
+    // more than a value receiver.
+    let end = k + 2;
+    while (end < tokens.length && tokens[end].value !== ")") end++;
+    const method = [1, 2, 3, 4].map((step) => tokens[end + step]?.value);
+    if (method.join(" ") === "Error ( ) string")
+      row(
+        `${tokens[end - 1].value} is an error of the domain: it stands in domain/errors.go`,
+      );
   }
   const makers = new Set(["errors.New", "fmt.Errorf", "failure.New"]);
   let depth = 0;
