@@ -70,7 +70,7 @@ func walk(state string) (int, error) {
 
 // errUnsynced is a new record directory whose name in the state directory is
 // not proven durable.
-var errUnsynced = errors.New("CHATGPT_CONVERSATION_STATE_UNSYNCED")
+var errUnsynced = errors.New("the saved conversation directory is not synced")
 
 // create makes the state directory and the record directory below it. A record
 // directory that it made is synced into the state directory, or taken away again.
