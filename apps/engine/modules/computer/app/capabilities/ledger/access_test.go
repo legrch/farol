@@ -106,7 +106,8 @@ func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
 	if refusal != ledger.Admitted || err != nil || len(h.claimed) != 1 || h.claimed[0] != "op" {
 		t.Fatal(refusal, err, h.claimed)
 	}
-	r := LedgerFixtureOf(h.ledger).Records()["op"]
+	var r *carrier
+	under(h.ledger, func() { r = h.ledger.records["op"] })
 	if r == nil || r.a != a || !r.pending {
 		t.Fatal("record not inserted pending with its attempt", r)
 	}
@@ -125,7 +126,9 @@ func TestViewAdmitRefusalInsertsAndClaimsNothing(t *testing.T) {
 			t.Fatal(refusal, got, err)
 		}
 	}
-	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
+	var records int
+	under(h.ledger, func() { records = len(h.ledger.records) })
+	if records != 0 || len(h.claimed) != 0 {
 		t.Fatal("a refusal inserted or claimed")
 	}
 }
@@ -135,7 +138,8 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 	if got, err := h.admit(t, "op", &attempt{}, ledger.Admitted); got != ledger.Admitted || err != nil {
 		t.Fatal(got, err)
 	}
-	before := LedgerFixtureOf(h.ledger).Records()["op"]
+	var before *carrier
+	under(h.ledger, func() { before = h.ledger.records["op"] })
 	claims := len(h.claimed)
 	admit := func(name string, cmd repo.LedgerAdmission[*attempt]) {
 		t.Helper()
@@ -160,9 +164,11 @@ func TestViewAdmitPanicsOnAMalformedAdmissionAndLeavesTheLedger(t *testing.T) {
 		return ledger.Admitted
 	}})
 	admit("no decide", repo.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{}})
-	records := LedgerFixtureOf(h.ledger).Records()
-	if len(records) != 1 || records["op"] != before || len(h.claimed) != claims {
-		t.Fatal("a malformed admission changed the ledger or claimed", len(records), len(h.claimed))
+	var records int
+	var kept *carrier
+	under(h.ledger, func() { records, kept = len(h.ledger.records), h.ledger.records["op"] })
+	if records != 1 || kept != before || len(h.claimed) != claims {
+		t.Fatal("a malformed admission changed the ledger or claimed", records, len(h.claimed))
 	}
 	// The Gate is free: a panicking admission released nothing it held.
 	h.view.With(func(repo.LedgerHeld[*attempt]) {})
@@ -180,7 +186,9 @@ func TestViewAdmitReleasesTheGateWhenDecidePanics(t *testing.T) {
 		_, _ = h.view.Admit(context.Background(), repo.LedgerAdmission[*attempt]{OperationID: "op", Attempt: &attempt{},
 			Decide: func(repo.LedgerHeld[*attempt]) ledger.Refusal { panic(decidePanic) }})
 	}()
-	if len(LedgerFixtureOf(h.ledger).Records()) != 0 || len(h.claimed) != 0 {
+	var records int
+	under(h.ledger, func() { records = len(h.ledger.records) })
+	if records != 0 || len(h.claimed) != 0 {
 		t.Fatal("a panicking Decide inserted or claimed")
 	}
 	done := make(chan struct{})
@@ -199,7 +207,9 @@ func TestViewAdmitReturnsAClaimRefusalWithThePendingRecord(t *testing.T) {
 	if refusal != ledger.Admitted || !errors.Is(err, errUnavailable) {
 		t.Fatal(refusal, err)
 	}
-	if r := LedgerFixtureOf(h.ledger).Records()["op"]; r == nil || !r.pending {
+	var r *carrier
+	under(h.ledger, func() { r = h.ledger.records["op"] })
+	if r == nil || !r.pending {
 		t.Fatal("a refused claim did not leave the record pending for its caller")
 	}
 }
@@ -207,11 +217,12 @@ func TestViewAdmitReturnsAClaimRefusalWithThePendingRecord(t *testing.T) {
 func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 	h := newViewHarness(t)
 	a, b := &attempt{id: "a"}, &attempt{id: "b"}
-	records := LedgerFixtureOf(h.ledger).Records()
-	records["a"] = &carrier{record: &record{pending: true}, a: a}
-	records["b"] = &carrier{record: &record{settled: true}, a: b}
-	records["plain"] = &carrier{record: &record{pending: true}}
-	records["nil"] = nil
+	under(h.ledger, func() {
+		h.ledger.records["a"] = &carrier{record: &record{pending: true}, a: a}
+		h.ledger.records["b"] = &carrier{record: &record{settled: true}, a: b}
+		h.ledger.records["plain"] = &carrier{record: &record{pending: true}}
+		h.ledger.records["nil"] = nil
+	})
 	failure := errors.New("lost")
 	calls := 0
 	h.view.With(func(held repo.LedgerHeld[*attempt]) {
@@ -256,7 +267,9 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 			t.Error("entries", entries)
 		}
 	})
-	if calls != 1 || !LedgerFixtureOf(h.ledger).State().Draining || h.gate.held.Load() {
+	var draining bool
+	under(h.ledger, func() { draining = h.ledger.state.Draining })
+	if calls != 1 || !draining || h.gate.held.Load() {
 		t.Fatal("With did not run once and release the gate")
 	}
 }

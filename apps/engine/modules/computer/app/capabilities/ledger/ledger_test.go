@@ -157,11 +157,21 @@ func TestNewLedgerRequiresEveryPort(t *testing.T) {
 	}
 }
 
+// under runs fn with the gate of l held, so that a test reads and sets the
+// ledger's own state under the lock that guards it.
+func under[P recorded[P]](l *book[P], fn func()) {
+	l.gate.Lock()
+	defer l.gate.Unlock()
+	fn()
+}
+
 // A key holding no record reads as Missing, never as the record's own entry.
 func TestLedgerEntriesReadMissingRecords(t *testing.T) {
 	h := newHarness(t)
-	LedgerFixtureOf(h.ledger).Records()["missing"] = nil
-	LedgerFixtureOf(h.ledger).Records()["pending"] = &record{pending: true}
+	under(h.ledger, func() {
+		h.ledger.records["missing"] = nil
+		h.ledger.records["pending"] = &record{pending: true}
+	})
 	var missing, pending int
 	h.gate.Lock()
 	h.ledger.entries(func(e ledger.Entry) bool {

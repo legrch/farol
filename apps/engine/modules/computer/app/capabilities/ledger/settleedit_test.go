@@ -25,7 +25,7 @@ func TestSettleSettingsEditSettlesOnlyTheObservedEditUnderTheGate(t *testing.T) 
 		t.Run(test.name, func(t *testing.T) {
 			h, l := newEditedLedger(t)
 			if test.record != nil {
-				LedgerFixtureOf(l).Records()["op"] = test.record
+				under(l, func() { l.records["op"] = test.record })
 			}
 			settled, err := l.settleSettingsEdit("op", test.edit, func(r *edited) {
 				if !h.gate.held.Load() || r != test.record {

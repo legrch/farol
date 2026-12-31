@@ -52,7 +52,7 @@ func TestReadSettingsEditReadsOnlyTheReadableEditUnderTheGate(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			h, l := newEditedLedger(t)
 			if test.record != nil {
-				LedgerFixtureOf(l).Records()["op"] = test.record
+				under(l, func() { l.records["op"] = test.record })
 			}
 			reads := 0
 			found, read, err := l.readSettingsEdit("op", want, func(r *edited) {

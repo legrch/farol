@@ -18,7 +18,7 @@ func TestAdmitSettingsEditInsertsThenClaimsOutsideLedgerGate(t *testing.T) {
 		if h.gate.held.Load() {
 			t.Error("claim under the ledger gate")
 		}
-		seen = LedgerFixtureOf(h.ledger).Records()["op"] == r && r.pending
+		under(h.ledger, func() { seen = h.ledger.records["op"] == r && r.pending })
 	}
 	refusal, admission, err := h.ledger.admitSettingsEdit(context.Background(), "op", r)
 	if err != nil || refusal != ledger.Admitted || admission == nil || !seen {
@@ -74,7 +74,9 @@ func TestAdmitSettingsEditNeverRetriesUnsettledOutcome(t *testing.T) {
 	if err != nil || again != ledger.Exists || retry != nil {
 		t.Fatal("unknown outcome was retried", again, err)
 	}
-	if LedgerFixtureOf(h.ledger).Records()["op"] != r || r.pending || r.settled || r.failure != lost || len(h.asked) != 1 {
+	var kept *record
+	under(h.ledger, func() { kept = h.ledger.records["op"] })
+	if kept != r || r.pending || r.settled || r.failure != lost || len(h.asked) != 1 {
 		t.Fatal("repeat changed the unknown record", r)
 	}
 }

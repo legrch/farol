@@ -13,8 +13,8 @@ func TestCheckSettingsEdit(t *testing.T) {
 		want    ledger.Refusal
 	}{
 		"admits":   {func(*harness) {}, ledger.Admitted},
-		"frozen":   {func(h *harness) { LedgerFixtureOf(h.ledger).State().Frozen = true }, ledger.Admitted},
-		"reserved": {func(h *harness) { LedgerFixtureOf(h.ledger).State().Reserved = true }, ledger.Reserved},
+		"frozen":   {func(h *harness) { under(h.ledger, func() { h.ledger.state.Frozen = true }) }, ledger.Admitted},
+		"reserved": {func(h *harness) { under(h.ledger, func() { h.ledger.state.Reserved = true }) }, ledger.Reserved},
 	} {
 		h := newHarness(t)
 		test.arrange(h)
