@@ -53,8 +53,9 @@ func load(r *Repository, ctx context.Context) (conversation.Stored, bool, error)
 // profile is a repository over a directory that does not exist yet.
 func profile(t *testing.T) (*Repository, string) {
 	t.Helper()
-	directory := filepath.Join(t.TempDir(), "farol-state", "live-tasks")
-	r, err := New(directory)
+	state := filepath.Join(t.TempDir(), "farol-state")
+	directory := filepath.Join(state, "live-tasks")
+	r, err := New(state)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +299,7 @@ func locked(r *Repository, busy int, err error) (asked, closed *int) {
 
 func TestTheDirectoryHasOneOwnerAtATime(t *testing.T) {
 	first, target := profile(t)
-	second, err := New(filepath.Dir(target))
+	second, err := New(filepath.Dir(filepath.Dir(target)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,5 +379,19 @@ func TestAnOwnerWhoseDirectoryIsNoLongerNamedSavesNothing(t *testing.T) {
 				t.Fatal(names(t, target))
 			}
 		})
+	}
+}
+
+func TestNewKeepsTheFileInItsLiveTasksFolder(t *testing.T) {
+	state := t.TempDir()
+	repository, err := New(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(state, "live-tasks"); repository.directory != want {
+		t.Fatalf("directory = %q, want %q", repository.directory, want)
+	}
+	if _, err := New("live-tasks"); err == nil {
+		t.Fatal("a relative state directory was accepted")
 	}
 }

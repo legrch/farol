@@ -216,3 +216,9 @@ func TestOnlyAnIdentifiedEditIsLookedFor(t *testing.T) {
 		}
 	}
 }
+
+func TestNewNamesTheWorkspaceMutationsFolder(t *testing.T) {
+	if got, want := New("/state").Root, filepath.Join("/state", "workspace-mutations"); got != want {
+		t.Fatalf("Root = %q, want %q", got, want)
+	}
+}

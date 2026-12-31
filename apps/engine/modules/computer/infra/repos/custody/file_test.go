@@ -582,3 +582,9 @@ func TestTheOpenedKeyFileIsCheckedAgain(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderSitsBesideTheStateDirectory(t *testing.T) {
+	if got, want := Folder("/profile/state"), filepath.Join("/profile", "farol-private", "secure-mcp-connector"); got != want {
+		t.Fatalf("Folder = %q, want %q", got, want)
+	}
+}

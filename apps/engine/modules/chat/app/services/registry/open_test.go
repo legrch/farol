@@ -241,7 +241,7 @@ func reconciliationUnsaved(t *testing.T, name string, task conversation.Tab, set
 // as a run composes it.
 func composed(t *testing.T, directory string) (*Service, Dependencies) {
 	t.Helper()
-	repository, err := registryrepo.New(filepath.Join(directory, "live-tasks"))
+	repository, err := registryrepo.New(directory)
 	if err != nil {
 		t.Fatal(err)
 	}

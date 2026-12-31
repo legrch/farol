@@ -108,7 +108,7 @@ func lay(directory, left string) error {
 	if left == "" {
 		return nil
 	}
-	kept, err := store.New(filepath.Join(directory, "context-continuity"), store.Defaults())
+	kept, err := store.New(store.Folder(directory), store.Defaults())
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func live(directory string, contexts *continuity.Capability) (*registry.Service,
 	if directory == "" {
 		return registry.New(parts), nil
 	}
-	repository, err := registryrepo.New(filepath.Join(directory, "live-tasks"))
+	repository, err := registryrepo.New(directory)
 	if err != nil {
 		return nil, err
 	}

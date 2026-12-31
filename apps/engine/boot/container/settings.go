@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -64,7 +63,7 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessE
 	parts := auditcap.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return a.owned.computer().mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
-		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
+		parts.Repository = auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)
 		return nil
 	})
 	return operations.New(lifetime, operations.Dependencies{Log: auditcap.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}, Now: time.Now,
@@ -150,7 +149,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 // private beside the state directory, as the desktop laid it out; no request
 // names it. Nothing is read or written here.
 func (r *container) startCustody(area *settingsArea, directory string) error {
-	keys, err := custodyrepo.Open(filepath.Join(filepath.Dir(directory), "farol-private", "secure-mcp-connector"))
+	keys, err := custodyrepo.Open(custodyrepo.Folder(directory))
 	if err != nil {
 		return err
 	}
@@ -264,7 +263,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	owners.commands = foldersvc.New(foldersvc.Dependencies{
 		Records: records, Browser: browser, Edits: r.computer().settingsDelivery, Folders: owners.folders,
 		// The desktop's own journal of the edits it admitted before this core did.
-		Journal: folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
+		Journal: folderrepo.New(directory),
 		Now:     time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
 	})
 	area.launch.Model(func(build, home string) {

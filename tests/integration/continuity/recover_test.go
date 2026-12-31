@@ -74,7 +74,7 @@ func boot(t *testing.T, root string, fences func(string) (turnport.ContextFences
 	if err != nil {
 		t.Fatal(err)
 	}
-	repository, err := registryrepo.New(filepath.Join(root, "live-tasks"))
+	repository, err := registryrepo.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}

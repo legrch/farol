@@ -523,7 +523,7 @@ func TestAKilledSaveLeavesOneWholeFile(t *testing.T) {
 					t.Fatal(err)
 				}
 				child := exec.Command(os.Args[0], "-test.run=^TestSaveUntilKilled$")
-				child.Env = append(os.Environ(), killDirectory+"="+filepath.Dir(target), killPoint+"="+when+" "+step)
+				child.Env = append(os.Environ(), killDirectory+"="+filepath.Dir(filepath.Dir(target)), killPoint+"="+when+" "+step)
 				output, err := child.CombinedOutput()
 				var exit *exec.ExitError
 				if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
@@ -598,7 +598,7 @@ func TestClosingWaitsForTheRunningSave(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	// Nobody else gets the directory meanwhile.
-	other, err := New(filepath.Dir(target))
+	other, err := New(filepath.Dir(filepath.Dir(target)))
 	must(t, err)
 	if _, busy, err := other.Own(background); !busy || err != nil {
 		t.Fatal(busy, err)

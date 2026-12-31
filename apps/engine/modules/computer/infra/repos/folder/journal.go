@@ -40,6 +40,14 @@ const (
 
 var unreadable = errors.New("historical mutation journal cannot be read")
 
+// folderName is the folder under the state directory that holds the journal.
+const folderName = "workspace-mutations"
+
+// New names the journal of the state directory: its workspace-mutations folder.
+func New(state string) Journal {
+	return Journal{Root: filepath.Join(state, folderName)}
+}
+
 // Journal reads the mutation journal the desktop wrote itself, at Root. It
 // creates, repairs and removes nothing.
 type Journal struct {

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"maps"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -81,7 +80,7 @@ func serve(t *testing.T, directory string) host {
 
 func serveWith(t *testing.T, directory string, newID func() (string, error)) host {
 	t.Helper()
-	repository, err := registryrepo.New(filepath.Join(directory, "live-tasks"))
+	repository, err := registryrepo.New(directory)
 	if err != nil {
 		t.Fatal(err)
 	}

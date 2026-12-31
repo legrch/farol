@@ -3,7 +3,6 @@ package container
 import (
 	"context"
 	"log"
-	"path/filepath"
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
@@ -270,7 +269,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 	var recovery *continuity.Capability
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
-		store, err := contextrepo.New(filepath.Join(directory, "context-continuity"), contextrepo.Defaults())
+		store, err := contextrepo.New(contextrepo.Folder(directory), contextrepo.Defaults())
 		if err != nil {
 			return err
 		}
@@ -337,7 +336,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Capability) (*registry.Service, error) {
 	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
 	err := state(func(directory string) (err error) {
-		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
+		parts.Repository, err = registryrepo.New(directory)
 		if err != nil {
 			return err
 		}

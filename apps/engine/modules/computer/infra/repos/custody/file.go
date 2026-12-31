@@ -46,6 +46,17 @@ type File struct {
 
 var _ repo.CredentialFile = (*File)(nil)
 
+// The folder of the key sits beside the state directory, not under it.
+const (
+	privateName = "farol-private"
+	folderName  = "secure-mcp-connector"
+)
+
+// Folder is the folder of the key beside the state directory.
+func Folder(state string) string {
+	return filepath.Join(filepath.Dir(state), privateName, folderName)
+}
+
 // Open names the folder of the key. Nothing is read or written yet.
 func Open(root string) (*File, error) {
 	if !filepath.IsAbs(root) {
