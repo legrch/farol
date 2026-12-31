@@ -34,9 +34,9 @@ func carriedFor(t *testing.T, snapshot []byte, granted approvalct.Response) *scr
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, _ := selected()
-	source.current.Carried, source.current.ExpiresAt = carried, granted.ExpiresAt
-	return source
+	given, _ := selected()
+	given.current.Carried, given.current.ExpiresAt = carried, granted.ExpiresAt
+	return given
 }
 
 func agentApproval() approvalct.Response {
@@ -45,22 +45,22 @@ func agentApproval() approvalct.Response {
 		Excluded:   []string{"other"}}
 }
 
-func agents(source *scripted) Agents {
-	return Agents{Publication: New(source, admitted), Settings: settings.JSONDecoder{},
+func agents(carried *scripted) Agents {
+	return Agents{Publication: New(carried, admitted), Settings: settings.JSONDecoder{},
 		Now: func() time.Time { return time.Unix(1000, 0) }}
 }
 
 func TestFactsNeedNoRoute(t *testing.T) {
-	source := carriedFor(t, agentSettings(`{"a":1}`, agentHost), agentApproval())
-	got, err := agents(source).Facts(context.Background())
+	carried := carriedFor(t, agentSettings(`{"a":1}`, agentHost), agentApproval())
+	got, err := agents(carried).Facts(context.Background())
 	want := publication.AgentFacts{Grant: publication.Grant{FullShell: true, Generation: 9, ExpiresAt: time.Unix(1900000000, 0),
 		Workspaces: []publication.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}}, Excluded: []string{"other"}},
 		HostGeneration: 4, Host: codex.Expected{Path: "/opt/codex", SHA256: "digest"}, Policy: []byte(`{"a":1}`)}
-	if err != nil || !reflect.DeepEqual(got, want) || source.visits != 1 {
-		t.Fatal(got, err, source.visits)
+	if err != nil || !reflect.DeepEqual(got, want) || carried.visits != 1 {
+		t.Fatal(got, err, carried.visits)
 	}
 	// The route's own read still has nothing to answer.
-	if _, err := New(source, admitted).Current(context.Background(), "host", "/private/scratch"); err != task.ErrUnavailable {
+	if _, err := New(carried, admitted).Current(context.Background(), "host", "/private/scratch"); err != task.ErrUnavailable {
 		t.Fatal("a route was invented", err)
 	}
 }
@@ -94,20 +94,20 @@ func TestFactsAreTheCallersOwnCopies(t *testing.T) {
 // The expiry is that of the live publication, which a renewal moves at the same
 // generation; what was published with the settings is not asked.
 func TestFactsCarryTheLiveExpiry(t *testing.T) {
-	source := carriedFor(t, agentSettings("null", "null"), agentApproval())
-	source.current.ExpiresAt = time.Unix(2000, 0)
-	got, err := agents(source).Facts(context.Background())
+	carried := carriedFor(t, agentSettings("null", "null"), agentApproval())
+	carried.current.ExpiresAt = time.Unix(2000, 0)
+	got, err := agents(carried).Facts(context.Background())
 	if err != nil || !got.Grant.ExpiresAt.Equal(time.Unix(2000, 0)) {
 		t.Fatal(got, err)
 	}
 }
 
 func TestFactsRefuseAnExpiredApprovalUntilItIsRenewed(t *testing.T) {
-	source := carriedFor(t, agentSettings("null", "null"), agentApproval())
-	reader := agents(source)
+	carried := carriedFor(t, agentSettings("null", "null"), agentApproval())
+	reader := agents(carried)
 	now := time.Unix(1000, 0)
 	reader.Now = func() time.Time { return now }
-	source.current.ExpiresAt = time.Unix(2000, 0)
+	carried.current.ExpiresAt = time.Unix(2000, 0)
 	for _, step := range []struct {
 		at, expires int64
 		want        error
@@ -115,7 +115,7 @@ func TestFactsRefuseAnExpiredApprovalUntilItIsRenewed(t *testing.T) {
 		{1999, 2000, nil}, {2000, 2000, task.ErrUnavailable}, {2001, 2000, task.ErrUnavailable},
 		{2001, 3000, nil}, {3000, 3000, task.ErrUnavailable},
 	} {
-		now, source.current.ExpiresAt = time.Unix(step.at, 0), time.Unix(step.expires, 0)
+		now, carried.current.ExpiresAt = time.Unix(step.at, 0), time.Unix(step.expires, 0)
 		got, err := reader.Facts(context.Background())
 		if err != step.want || err == nil && (got.Grant.Generation != 9 || got.Grant.ExpiresAt.Unix() != step.expires) {
 			t.Fatal(step, got, err)
@@ -147,9 +147,9 @@ func TestFactsRefuseEachUnreadableVisit(t *testing.T) {
 		"absent":      {func(s *scripted) { s.absent = true }, task.ErrUnavailable},
 		"other owner": {func(s *scripted) { s.visited = func() { s.identity.OwnerID = "other" } }, task.ErrIdentity},
 	} {
-		source := carriedFor(t, agentSettings("null", "null"), agentApproval())
-		c.change(source)
-		if got, err := agents(source).Facts(context.Background()); err != c.want || !reflect.DeepEqual(got, publication.AgentFacts{}) {
+		carried := carriedFor(t, agentSettings("null", "null"), agentApproval())
+		c.change(carried)
+		if got, err := agents(carried).Facts(context.Background()); err != c.want || !reflect.DeepEqual(got, publication.AgentFacts{}) {
 			t.Error(name, got, err)
 		}
 	}

@@ -789,11 +789,11 @@ type fencedHost struct {
 
 func (h *fencedHost) Start(ctx context.Context, engine ExecutablePin, directory string, check func() error) (watchdogProcess, watchdogChannel, error) {
 	h.engine = engine
-	process, channel, err := startWatchdog(ctx, engine.Path, directory, check)
+	started, channel, err := startWatchdog(ctx, engine.Path, directory, check)
 	if channel != nil {
 		channel = &fencedChannel{channel, h}
 	}
-	return process, channel, err
+	return started, channel, err
 }
 
 type fencedChannel struct {

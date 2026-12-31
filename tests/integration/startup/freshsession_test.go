@@ -36,8 +36,8 @@ import (
 func abandonedRun(t *testing.T) role.Launch {
 	t.Helper()
 	role.Native(t)
-	launch := role.Mutable(t, role.First(t))
-	workspace := filepath.Join(launch.Profile.Root, "workspace")
+	abandoned := role.Mutable(t, role.First(t))
+	workspace := filepath.Join(abandoned.Profile.Root, "workspace")
 	if err := os.Mkdir(workspace, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -46,10 +46,10 @@ func abandonedRun(t *testing.T) role.Launch {
 			t.Fatal(err)
 		}
 	}
-	if err := role.Start(t, launch, role.Generation).Close(); err != nil {
+	if err := role.Start(t, abandoned, role.Generation).Close(); err != nil {
 		t.Fatal(err)
 	}
-	computer := filepath.Join(launch.Profile.Root, "computer")
+	computer := filepath.Join(abandoned.Profile.Root, "computer")
 	var root unix.Stat_t
 	if err := unix.Lstat(computer, &root); err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func abandonedRun(t *testing.T) role.Launch {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "unknown-write", OwnerID: launch.OwnerID, ProfileID: launch.Profile.ProfileID, ComputerID: launch.ComputerID},
+	prepared, err := mutation.NewPrepared(mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "unknown-write", OwnerID: abandoned.OwnerID, ProfileID: abandoned.Profile.ProfileID, ComputerID: abandoned.ComputerID},
 		ComputerGeneration: 1, WorkspaceID: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", RequestDigest: strings.Repeat("a", 64)})
 	if err != nil {
 		t.Fatal(err)
@@ -74,18 +74,18 @@ func abandonedRun(t *testing.T) role.Launch {
 	if err := errors.Join(records.Save(ctx, unknown), records.Close()); err != nil {
 		t.Fatal(err)
 	}
-	launch.StoreMode, launch.SettingsMutations = "open", false
-	launch.HostLifetimeID, launch.ChildLaunchID = "recovery-host", "recovery-child"
-	return launch
+	abandoned.StoreMode, abandoned.SettingsMutations = "open", false
+	abandoned.HostLifetimeID, abandoned.ChildLaunchID = "recovery-host", "recovery-child"
+	return abandoned
 }
 
 // retained is every file the runs before left in the profile, by content,
 // identity and change time. A read may update the access time.
-func retained(t *testing.T, launch role.Launch) map[string]string {
+func retained(t *testing.T, abandoned role.Launch) map[string]string {
 	t.Helper()
 	out := map[string]string{}
 	for _, name := range []string{"chat", "task", filepath.Join("computer", "mutations"), "workspace"} {
-		err := filepath.WalkDir(filepath.Join(launch.Profile.Root, name), func(path string, entry os.DirEntry, err error) error {
+		err := filepath.WalkDir(filepath.Join(abandoned.Profile.Root, name), func(path string, entry os.DirEntry, err error) error {
 			if name == "workspace" && errors.Is(err, os.ErrNotExist) {
 				out[name] = "absent"
 				return nil
@@ -105,7 +105,7 @@ func retained(t *testing.T, launch role.Launch) map[string]string {
 			if err := unix.Lstat(path, &at); err != nil {
 				return err
 			}
-			out[strings.TrimPrefix(path, launch.Profile.Root)] = fmt.Sprintf("%o:%d:%d:%d:%d:%d:%d:%v:%v:%s", at.Mode, at.Dev, at.Ino, at.Uid, at.Gid, at.Nlink, at.Size, at.Mtim, at.Ctim, data)
+			out[strings.TrimPrefix(path, abandoned.Profile.Root)] = fmt.Sprintf("%o:%d:%d:%d:%d:%d:%d:%v:%v:%s", at.Mode, at.Dev, at.Ino, at.Uid, at.Gid, at.Nlink, at.Size, at.Mtim, at.Ctim, data)
 			return nil
 		})
 		if err != nil {
@@ -118,9 +118,9 @@ func retained(t *testing.T, launch role.Launch) map[string]string {
 // A signed-out packaged host still waits for the next settings state. Fresh
 // drain must end that wait before the host closes the inherited pipe.
 func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
-	launch := role.Stateful(t, abandonedRun(t))
-	launch.StartupMode, launch.SettingsMutations = "fresh", true
-	r := role.Start(t, launch, "fresh-idle-settings")
+	abandoned := role.Stateful(t, abandonedRun(t))
+	abandoned.StartupMode, abandoned.SettingsMutations = "fresh", true
+	r := role.Start(t, abandoned, "fresh-idle-settings")
 	// wait asks for a settings state later than any.
 	wait := func(within time.Duration) (*envelope.Outcome, error) {
 		return r.Ask(context.Background(), "computer.settings.document.next", "", map[string]string{"after": "18446744073709551615", "deadlineMillis": fmt.Sprint(time.Now().Add(within).UnixMilli())})
@@ -153,16 +153,16 @@ func TestFreshSessionEndsTheDocumentWaitBeforeDrainReply(t *testing.T) {
 // Disposable native stores only, with no Electron, provider, Shell, process
 // cleanup or real-profile admission. Existing UNKNOWN bytes remain historical.
 func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
-	launch := abandonedRun(t)
-	before := retained(t, launch)
-	launch.StartupMode = "fresh"
+	abandoned := abandonedRun(t)
+	before := retained(t, abandoned)
+	abandoned.StartupMode = "fresh"
 	var earlier []string
 	for _, gen := range []string{"fresh-a", "fresh-b"} {
-		r, err := role.Open(context.Background(), launch, gen)
+		r, err := role.Open(context.Background(), abandoned, gen)
 		if err != nil {
 			t.Fatal(err)
 		}
-		claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+		claim := filepath.Join(abandoned.Profile.Root, "chat", "fresh-session.claim")
 		if claimUnlocked(t, claim) {
 			t.Fatal("running session holds no claim")
 		}
@@ -174,7 +174,7 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 				t.Fatal("fresh run without settings mutations offers", name)
 			}
 		}
-		sessions, err := filepath.Glob(filepath.Join(launch.Profile.Root, "chat", "fresh-*", "chat", "*"))
+		sessions, err := filepath.Glob(filepath.Join(abandoned.Profile.Root, "chat", "fresh-*", "chat", "*"))
 		if err != nil || !slices.ContainsFunc(sessions, func(file string) bool { return !slices.Contains(earlier, file) }) {
 			t.Fatal("Chat state was not opened under the new session root", sessions, err)
 		}
@@ -191,7 +191,7 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		if !claimUnlocked(t, claim) {
 			t.Fatal("closed runtime retained the claim")
 		}
-		after := retained(t, launch)
+		after := retained(t, abandoned)
 		for key, value := range before {
 			if after[key] != value {
 				t.Fatalf("historical state changed: %s", key)
@@ -199,8 +199,8 @@ func TestFreshSessionRetainsHistoryWithoutPreviousRetirement(t *testing.T) {
 		}
 	}
 	// The ordinary consumed-journal path still refuses missing previous drain.
-	launch.StartupMode = "normal"
-	if r, err := role.Open(context.Background(), launch, "ordinary-unconfirmed"); r != nil || err == nil {
+	abandoned.StartupMode = "normal"
+	if r, err := role.Open(context.Background(), abandoned, "ordinary-unconfirmed"); r != nil || err == nil {
 		if r != nil {
 			_ = r.Close()
 		}
@@ -223,10 +223,10 @@ func claimUnlocked(t *testing.T, path string) bool {
 // member that stays refuses it with the profile untouched, and one that is just
 // leaving is waited for.
 func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
-	launch := abandonedRun(t)
-	launch.StartupMode = "fresh"
-	launch = role.Stateful(t, launch)
-	root := filepath.Join(launch.StateDirectory, "secure-mcp-connector", "computer-authority")
+	abandoned := abandonedRun(t)
+	abandoned.StartupMode = "fresh"
+	abandoned = role.Stateful(t, abandoned)
+	root := filepath.Join(abandoned.StateDirectory, "secure-mcp-connector", "computer-authority")
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -238,16 +238,16 @@ func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := retained(t, launch)
-	if r, err := role.Open(context.Background(), launch, "beside-a-member"); r != nil || err == nil {
+	before := retained(t, abandoned)
+	if r, err := role.Open(context.Background(), abandoned, "beside-a-member"); r != nil || err == nil {
 		t.Fatal("started beside a living member", err)
 	}
-	if after := retained(t, launch); !maps.Equal(before, after) {
+	if after := retained(t, abandoned); !maps.Equal(before, after) {
 		t.Fatal("a refused start created something")
 	}
 	released := make(chan error, 1)
 	time.AfterFunc(300*time.Millisecond, func() { released <- member.Release() })
-	r, err := role.Open(context.Background(), launch, "after-a-member")
+	r, err := role.Open(context.Background(), abandoned, "after-a-member")
 	if err != nil {
 		t.Fatal("a member that was leaving failed the start", err)
 	}
@@ -257,34 +257,34 @@ func TestFreshSessionTakesTheLaunchRootBeforeItCreatesAnything(t *testing.T) {
 }
 
 func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
-	launch := abandonedRun(t)
-	before := retained(t, launch)
-	launch.StartupMode = "fresh"
-	first, err := role.Open(context.Background(), launch, "abandoned-session")
+	given := abandonedRun(t)
+	before := retained(t, given)
+	given.StartupMode = "fresh"
+	first, err := role.Open(context.Background(), given, "abandoned-session")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = first.Close(); err != nil {
 		t.Fatal(err)
 	}
-	abandoned := retained(t, launch)
-	if repeated, err := role.Open(context.Background(), launch, "abandoned-session"); repeated != nil || err == nil {
+	abandoned := retained(t, given)
+	if repeated, err := role.Open(context.Background(), given, "abandoned-session"); repeated != nil || err == nil {
 		if repeated != nil {
 			_ = repeated.Close()
 		}
 		t.Fatal("same generation was reopened")
 	}
-	if !maps.Equal(abandoned, retained(t, launch)) {
+	if !maps.Equal(abandoned, retained(t, given)) {
 		t.Fatal("a refused start changed the abandoned generation")
 	}
-	next, err := role.Open(context.Background(), launch, "independent-session")
+	next, err := role.Open(context.Background(), given, "independent-session")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err = next.Close(); err != nil {
 		t.Fatal(err)
 	}
-	after := retained(t, launch)
+	after := retained(t, given)
 	for key, value := range before {
 		if after[key] != value {
 			t.Fatal("original history changed", key)
@@ -296,7 +296,7 @@ func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
 	if _, stood := abandoned[session+"/chat/chat-lifecycle.json"]; !stood {
 		t.Fatal("the abandoned generation left no journal")
 	}
-	if _, err := os.Lstat(launch.Profile.Root + session); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(given.Profile.Root + session); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("the folder of the abandoned generation stayed", err)
 	}
 	for key, value := range abandoned {
@@ -313,19 +313,19 @@ func TestFreshSessionAbandonedGenerationIsNeverReopened(t *testing.T) {
 
 func TestFreshSessionRefusesCurrentOwner(t *testing.T) {
 	role.Native(t)
-	launch := role.Mutable(t, role.First(t))
-	role.Start(t, launch, role.Generation)
-	before := retained(t, launch)
-	launch.StoreMode = "open"
-	launch.StartupMode = "fresh"
-	launch.SettingsMutations = false
-	if r, err := role.Open(context.Background(), launch, "competing"); r != nil || err == nil {
+	abandoned := role.Mutable(t, role.First(t))
+	role.Start(t, abandoned, role.Generation)
+	before := retained(t, abandoned)
+	abandoned.StoreMode = "open"
+	abandoned.StartupMode = "fresh"
+	abandoned.SettingsMutations = false
+	if r, err := role.Open(context.Background(), abandoned, "competing"); r != nil || err == nil {
 		if r != nil {
 			_ = r.Close()
 		}
 		t.Fatal("active owner admitted")
 	}
-	after := retained(t, launch)
+	after := retained(t, abandoned)
 	for key, value := range before {
 		if after[key] != value {
 			t.Fatal("conflict mutated historical state", key)
@@ -336,8 +336,8 @@ func TestFreshSessionRefusesCurrentOwner(t *testing.T) {
 func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
 	for _, kind := range []string{"partial", "mode", "symlink", "root-mode"} {
 		t.Run(kind, func(t *testing.T) {
-			launch := abandonedRun(t)
-			root := filepath.Join(launch.Profile.Root, "chat")
+			abandoned := abandonedRun(t)
+			root := filepath.Join(abandoned.Profile.Root, "chat")
 			claim := filepath.Join(root, "chat-lifecycle.claim")
 			switch kind {
 			case "partial":
@@ -362,10 +362,10 @@ func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
 			}
 			var before map[string]string
 			if kind != "symlink" {
-				before = retained(t, launch)
+				before = retained(t, abandoned)
 			}
-			launch.StartupMode = "fresh"
-			if r, err := role.Open(context.Background(), launch, "unsafe-original"); r != nil || err == nil {
+			abandoned.StartupMode = "fresh"
+			if r, err := role.Open(context.Background(), abandoned, "unsafe-original"); r != nil || err == nil {
 				if r != nil {
 					_ = r.Close()
 				}
@@ -376,7 +376,7 @@ func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
 					t.Fatal("symlink was repaired", target, err)
 				}
 			} else {
-				after := retained(t, launch)
+				after := retained(t, abandoned)
 				for key, value := range before {
 					if after[key] != value {
 						t.Fatal("unsafe historical bytes changed", key)
@@ -395,16 +395,16 @@ func TestFreshSessionRefusesUnsafeOrPartialOriginalClaims(t *testing.T) {
 // claim, which is stricter than the opaque identifier rule of the kernel.
 func TestFreshAdmissionRejectsNonWireGenerationBeforeClaim(t *testing.T) {
 	for _, generation := range []string{"", "a b", `a"b`, "-a", "é", strings.Repeat("a", 121)} {
-		launch := abandonedRun(t)
-		launch.StartupMode = "fresh"
-		r, err := role.Open(context.Background(), launch, generation)
+		abandoned := abandonedRun(t)
+		abandoned.StartupMode = "fresh"
+		r, err := role.Open(context.Background(), abandoned, generation)
 		if r != nil || err == nil || err.Error() != profile.Fail(profile.Invalid).Error() {
 			if r != nil {
 				_ = r.Close()
 			}
 			t.Fatal("non-wire generation admitted", generation, err)
 		}
-		if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(abandoned.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
 			t.Fatal("non-wire generation reached the claim", err)
 		}
 	}
@@ -418,24 +418,24 @@ func TestFreshAdmissionRejectsContradictionsWithoutChangingHistory(t *testing.T)
 		"codex-read":     func(l *role.Launch) { l.CodexRead = &tasklaunch.Read{} },
 	} {
 		t.Run(name, func(t *testing.T) {
-			launch := abandonedRun(t)
-			before := retained(t, launch)
-			launch.StartupMode = "fresh"
-			change(&launch)
-			r, err := role.Open(context.Background(), launch, "contradictory-fresh")
+			abandoned := abandonedRun(t)
+			before := retained(t, abandoned)
+			abandoned.StartupMode = "fresh"
+			change(&abandoned)
+			r, err := role.Open(context.Background(), abandoned, "contradictory-fresh")
 			if r != nil || err == nil {
 				if r != nil {
 					_ = r.Close()
 				}
 				t.Fatal("contradictory fresh selection admitted")
 			}
-			after := retained(t, launch)
+			after := retained(t, abandoned)
 			for key, value := range before {
 				if after[key] != value {
 					t.Fatal("refused selection changed historical state", key)
 				}
 			}
-			if _, err := os.Lstat(filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
+			if _, err := os.Lstat(filepath.Join(abandoned.Profile.Root, "chat", "fresh-session.claim")); !os.IsNotExist(err) {
 				t.Fatal("contradictory selection reached fresh claim creation", err)
 			}
 		})
@@ -496,25 +496,25 @@ func TestNativeFreshSessionWithALostClaimIsNotReportedDrained(t *testing.T) {
 		"during the drain": {during: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			launch := role.Stateful(t, abandonedRun(t))
-			launch.StartupMode, launch.SettingsMutations = "fresh", true
-			runtime, err := role.Open(context.Background(), launch, "fresh-lost-claim")
+			abandoned := role.Stateful(t, abandonedRun(t))
+			abandoned.StartupMode, abandoned.SettingsMutations = "fresh", true
+			runtime, err := role.Open(context.Background(), abandoned, "fresh-lost-claim")
 			if err != nil {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { _ = runtime.Close() })
-			claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+			claim := filepath.Join(abandoned.Profile.Root, "chat", "fresh-session.claim")
 			lose := func() {
 				if err := os.Rename(claim, claim+".retained"); err != nil {
 					t.Error(err)
 				}
 			}
-			journals, err := filepath.Glob(filepath.Join(launch.Profile.Root, "chat", "fresh-*", "chat", "chat-lifecycle.json"))
+			journals, err := filepath.Glob(filepath.Join(abandoned.Profile.Root, "chat", "fresh-*", "chat", "chat-lifecycle.json"))
 			if err != nil || len(journals) == 0 {
 				t.Fatal("the session's journal", journals, err)
 			}
-			before := retained(t, launch)
-			probe := role.NewProbe(t, launch.Profile.Root)
+			before := retained(t, abandoned)
+			probe := role.NewProbe(t, abandoned.Profile.Root)
 			if row.during {
 				probe.On, probe.Act = "settings freeze", lose
 			} else {
@@ -526,9 +526,9 @@ func TestNativeFreshSessionWithALostClaimIsNotReportedDrained(t *testing.T) {
 			}
 			// The drain that had begun ran to its end.
 			if row.during {
-				after := retained(t, launch)
+				after := retained(t, abandoned)
 				if !slices.ContainsFunc(journals, func(file string) bool {
-					key := strings.TrimPrefix(file, launch.Profile.Root)
+					key := strings.TrimPrefix(file, abandoned.Profile.Root)
 					return after[key] != before[key]
 				}) {
 					t.Fatal("the drain did not retire the journal")

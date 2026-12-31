@@ -58,19 +58,19 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	return composeTimedConnector(ctx, root, journal, clock, systemclock.System{}, start, originalStop, restriction)
+func composeConnector(ctx context.Context, composed *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+	return composeTimedConnector(ctx, composed, journal, clock, systemclock.System{}, start, originalStop, restriction)
 }
 
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
-func composeTimedConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	opened, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
+func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
+	opened, err := container.ComputerConnector(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
 		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
-	return &computerConnector{Connector: opened, root: root}, nil
+	return &computerConnector{Connector: opened, root: composed}, nil
 }
 
 // hold holds the connector's one admission until the release.
@@ -422,8 +422,8 @@ func (e *connectorEndpointFixture) keep(t *testing.T, s *computerConnector, in w
 // one the published launch carried.
 func (e *connectorEndpointFixture) openUncertain(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *wire.ComputerConnectorOpened {
 	t.Helper()
-	root := "/private/tmp/lifecycle"
-	in.LifecycleRoot = &root
+	composed := "/private/tmp/lifecycle"
+	in.LifecycleRoot = &composed
 	e.publishErr = errors.New("publication acknowledgement lost")
 	defer func() { e.publishErr = nil }()
 	if out, err := s.Open(context.Background(), operation, in); out != nil || !hasCode(err, "COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN") {
@@ -565,8 +565,8 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	root := "/private/tmp/lifecycle"
-	in.LifecycleRoot = &root
+	composed := "/private/tmp/lifecycle"
+	in.LifecycleRoot = &composed
 	var readers *connectorUnadmittedReaders
 	endpoint.afterPublish = func(published []byte) {
 		readers = startConnectorUnadmittedReaders(published, func(published []byte) {
@@ -591,8 +591,8 @@ func TestComputerConnectorOpenTailDoesNotRaceUnadmittedMutationReads(t *testing.
 func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 	for _, lost := range []bool{false, true} {
 		s, _, _, endpoint, input := newConnectorFixture(t)
-		root := "/private/tmp/lifecycle"
-		input.LifecycleRoot = &root
+		composed := "/private/tmp/lifecycle"
+		input.LifecycleRoot = &composed
 		if lost {
 			endpoint.publishErr = errors.New("publication acknowledgement lost")
 		}
@@ -621,7 +621,7 @@ func TestComputerConnectorPublishesExactLaunchBeforeHostReply(t *testing.T) {
 			Opened        wire.ComputerConnectorOpened `json:"opened"`
 			LifecycleRoot string                       `json:"lifecycleRoot"`
 		}
-		if json.Unmarshal(endpoint.published, &contract) != nil || contract.Schema != "farol-go-connector/1" || contract.LifecycleRoot != root || contract.Opened.Endpoint != out.Endpoint || contract.Opened.Execution != out.Execution || contract.Opened.LaunchFile != nil {
+		if json.Unmarshal(endpoint.published, &contract) != nil || contract.Schema != "farol-go-connector/1" || contract.LifecycleRoot != composed || contract.Opened.Endpoint != out.Endpoint || contract.Opened.Execution != out.Execution || contract.Opened.LaunchFile != nil {
 			t.Fatal("crossed private launch envelope")
 		}
 	}
@@ -670,13 +670,13 @@ func newTimedConnectorFixture(t *testing.T, timers computerclient.Timers) (*comp
 
 func composeConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock, timers computerclient.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
-	root, store, native, request := settingsFixture(t)
+	composed, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
 	j := &connectorJournalFixture{settingsStoreFixture: store}
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := composeTimedConnector(ctx, root, j, clocked(store.clock), timers, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
+	s, err := composeTimedConnector(ctx, composed, j, clocked(store.clock), timers, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods

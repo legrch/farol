@@ -284,7 +284,7 @@ func running(t *testing.T) *engine {
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Clock: e.publication, WithDeadline: context.WithDeadline,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
-			lifetime, err := e.shared.Open()
+			span, err := e.shared.Open()
 			if err != nil {
 				return none, err
 			}
@@ -292,14 +292,14 @@ func running(t *testing.T) *engine {
 			if err != nil {
 				return none, err
 			}
-			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Grants: e.publication, Clock: e.publication})
+			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Grants: e.publication, Clock: e.publication})
 			if err != nil {
 				return none, err
 			}
-			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Observation: looks,
+			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched,
 				Projects: e.publication})
-			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime,
+			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: span,
 				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})
 	e.methods = methods(handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Run: e.run, Grants: e.publication, Revisions: e.publication, Budget: deadlines(),
@@ -484,7 +484,7 @@ func TestAChangeSendsNothingWhileAStopStandsAgainstItsConnection(t *testing.T) {
 
 func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	e := running(t)
-	known, publication, shared, run, methods := e.known, e.publication, e.shared, e.run, e.methods
+	known, published, shared, run, methods := e.known, e.publication, e.shared, e.run, e.methods
 
 	var catalogued wire.TaskHandoffCatalogue
 	call(t, methods, "task.handoff.catalogue", "", struct{}{}, &catalogued)
@@ -548,7 +548,7 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 	if err := run.Retire(context.Background()); err != nil || e.opens != 1 {
 		t.Fatal(err, e.opens)
 	}
-	for _, c := range publication.clients {
+	for _, c := range published.clients {
 		if c.closed.Load() == 0 {
 			t.Fatal("a client outlived the run")
 		}

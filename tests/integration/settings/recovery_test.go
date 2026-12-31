@@ -252,11 +252,11 @@ func compose(t *testing.T) *composed {
 		Native: func() bool { return true }})
 	must(t, err)
 	d := &desktop{t: t}
-	var reservation struct{ *reservationcap.Capability }
+	var booking struct{ *reservationcap.Capability }
 	c.owner = settingscap.New(settingscap.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
-		Hold:        func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
-		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
+		Hold:        func(ctx context.Context) (func(), bool) { return booking.HoldSettled(ctx) },
+		Publication: func(ctx context.Context) (func(), string) { return booking.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	c.owner.Initialize(ctx, false)
 	c.owner.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
@@ -290,12 +290,12 @@ func compose(t *testing.T) *composed {
 	c.browser = browsecap.New(browsecap.Dependencies{Publication: c.root,
 		Native: func() computerclient.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
 	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
-		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
+		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &booking, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.AuthorityRecords = c.owner
-	reservation.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
-	c.reservation = reservation.Capability
-	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
+	booking.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
+	c.reservation = booking.Capability
+	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: booking.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	lease := invocation.Claims()
@@ -307,7 +307,7 @@ func compose(t *testing.T) *composed {
 		Records: c.owner, Now: time.Now, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   c.authority,
-		Authority: reservation.Capability,
+		Authority: booking.Capability,
 		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
 	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
 

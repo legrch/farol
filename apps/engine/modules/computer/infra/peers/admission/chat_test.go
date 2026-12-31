@@ -95,7 +95,7 @@ func selected() authority.Binding {
 		SessionID: "authority-session", TaskID: "selected-task", TaskEpoch: 9007199254740993},
 		ParticipantID: "participant", TurnID: "selected-turn"}
 }
-func peer() peerFixture {
+func selectedPeer() peerFixture {
 	b := selected()
 	current := chatct.TaskBinding{OwnerID: b.OwnerID, SessionID: b.SessionID,
 		TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
@@ -114,7 +114,7 @@ func requireFailure(t *testing.T, err error, code, source string) {
 }
 
 func TestPublishedBindingCopiesEveryFieldUnderTheSelectedGate(t *testing.T) {
-	f := peer()
+	f := selectedPeer()
 	for range 2 {
 		err := f.peer.WithCurrent(context.Background(), func(b *authority.Binding) error {
 			if f.owner.mutex().TryLock() {
@@ -137,7 +137,7 @@ func TestPublishedBindingCopiesEveryFieldUnderTheSelectedGate(t *testing.T) {
 }
 
 func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
-	f := peer()
+	f := selectedPeer()
 	if err := f.peer.WithCurrent(context.Background(), func(b *authority.Binding) error {
 		if b == nil {
 			t.Fatal("missing first fixture binding")
@@ -165,7 +165,7 @@ func TestKnownAbsenceAndUnsettledOwnerNeverReusePreviousPositive(t *testing.T) {
 func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 	for _, failure := range []string{"mismatch", "unsettled", "cancelled", "raw", "future"} {
 		t.Run(failure, func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			code, source := "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store"
 			err := errors.New("private owner persistence diagnostic")
 			switch failure {
@@ -190,7 +190,7 @@ func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 func TestConsumerRejectionsRemainOriginalIncludingUnknown(t *testing.T) {
 	for _, absent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("absent=%v", absent), func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			if absent {
 				f.owner.absent()
 			}
@@ -210,7 +210,7 @@ func TestConsumerRejectionsRemainOriginalIncludingUnknown(t *testing.T) {
 func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T) {
 	for _, calls := range []int{0, 2} {
 		t.Run(fmt.Sprintf("calls=%d", calls), func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			f.owner.protocol(calls, true)
 			inspected := 0
 			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {
@@ -223,7 +223,7 @@ func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T)
 		})
 	}
 	t.Run("late owner failure", func(t *testing.T) {
-		f := peer()
+		f := selectedPeer()
 		f.owner.after(errors.New("private post-inspection failure"))
 		requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {
 			return nil
@@ -234,7 +234,7 @@ func TestBrokenProtocolOrFailureAfterInspectionCannotBecomeSuccess(t *testing.T)
 func TestCancellationAndInvalidInspectionNeverAdmit(t *testing.T) {
 	for _, stage := range []string{"before", "at owner entry", "after inspection"} {
 		t.Run(stage, func(t *testing.T) {
-			f := peer()
+			f := selectedPeer()
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if stage == "before" {
@@ -255,7 +255,7 @@ func TestCancellationAndInvalidInspectionNeverAdmit(t *testing.T) {
 			}
 		})
 	}
-	f := peer()
+	f := selectedPeer()
 	requireFailure(t, f.peer.WithCurrent(nil, func(*authority.Binding) error {
 		t.Fatal("nil context inspected")
 		return nil
@@ -371,7 +371,7 @@ type readFixture struct {
 
 func readonly(t *testing.T, operation string) readFixture {
 	t.Helper()
-	f := peer()
+	f := selectedPeer()
 	clock := &controlledClock{now: time.UnixMilli(1700000000000)}
 	b := selected()
 	approval := authority.Approval{OwnerID: b.OwnerID, ComputerID: "computer", Generation: 3,
@@ -403,7 +403,7 @@ func readonly(t *testing.T, operation string) readFixture {
 			t.Fatal("owner entered before Computer snapshot gate")
 		}
 	})
-	execution, err := executionsvc.New(access, f.peer, clock, connectordomain.ExecutionCeiling{
+	leased, err := executionsvc.New(access, f.peer, clock, connectordomain.ExecutionCeiling{
 		Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
@@ -415,7 +415,7 @@ func readonly(t *testing.T, operation string) readFixture {
 	if operation == "read" {
 		capability = authority.Read
 	}
-	lease, err := execution.Admit(context.Background(), capability)
+	lease, err := leased.Admit(context.Background(), capability)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +427,7 @@ func readonly(t *testing.T, operation string) readFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return readFixture{f, access, clock, execution, lease.(*executionsvc.Lease), native, service}
+	return readFixture{f, access, clock, leased, lease.(*executionsvc.Lease), native, service}
 }
 func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 	t.Helper()

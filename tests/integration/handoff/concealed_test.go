@@ -92,8 +92,8 @@ func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.Ag
 	stored := access.New()
 	stored.PutParticipant(participant)
 	stored.PutApproval(grant)
-	turn := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: grant})
+	asked := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
+	service, err := execution.New(stored, asked, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: grant})
 	if err != nil {
 		return nil, err
 	}

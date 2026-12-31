@@ -59,10 +59,10 @@ type peer struct {
 type thread struct {
 	id, projectID, cwd, model string
 
-	turns []*turn
+	turns []*servedTurn
 }
 
-type turn struct {
+type servedTurn struct {
 	id, status, final string
 	// clientID is what the sender of the first input called it, and named that of
 	// each later one that was given a name.
@@ -310,7 +310,7 @@ func (s *appServer) answer(method string, params map[string]any) (map[string]any
 		if active != nil {
 			return nil, errors.New("a turn is active")
 		}
-		started := &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params), clientID: text("clientUserMessageId")}
+		started := &servedTurn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: inputs(params), clientID: text("clientUserMessageId")}
 		found.turns = append(found.turns, started)
 		return map[string]any{"turn": started.describe()}, nil
 	case "turn/steer":
@@ -412,14 +412,14 @@ func (s *appServer) find(id string) *thread {
 	return nil
 }
 
-func (t *thread) active() *turn {
+func (t *thread) active() *servedTurn {
 	if n := len(t.turns); n > 0 && t.turns[n-1].status == "inProgress" {
 		return t.turns[n-1]
 	}
 	return nil
 }
 
-func (t *turn) describe() map[string]any { return map[string]any{"id": t.id, "status": t.status} }
+func (t *servedTurn) describe() map[string]any { return map[string]any{"id": t.id, "status": t.status} }
 
 // The script. Every control acts on the server only: no engine takes part.
 
@@ -472,7 +472,7 @@ func (s *appServer) startByHand(t *testing.T, threadID, text string) {
 	if found == nil || found.active() != nil {
 		t.Fatal("no idle thread to type into", threadID)
 	}
-	found.turns = append(found.turns, &turn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
+	found.turns = append(found.turns, &servedTurn{id: found.id + "-turn-" + strconv.Itoa(len(found.turns)+1), status: "inProgress", inputs: []string{text}, clientID: "codex-window-message"})
 }
 
 // work has the active turn of a thread report one successful command and one
@@ -542,7 +542,7 @@ func (s *appServer) interrupt(t *testing.T, threadID string) {
 func (s *appServer) end(t *testing.T, threadID, status, final string) {
 	t.Helper()
 	s.mu.Lock()
-	var active *turn
+	var active *servedTurn
 	if found := s.find(threadID); found != nil {
 		active = found.active()
 	}
@@ -560,7 +560,7 @@ func (s *appServer) end(t *testing.T, threadID, status, final string) {
 func (s *appServer) askApproval(t *testing.T, threadID string) {
 	t.Helper()
 	s.mu.Lock()
-	var active *turn
+	var active *servedTurn
 	if found := s.find(threadID); found != nil {
 		active = found.active()
 	}
@@ -626,7 +626,7 @@ func (s *appServer) repeated() (again []string) {
 }
 
 // turns copies the turns of one thread, oldest first.
-func (s *appServer) turns(threadID string) (out []turn) {
+func (s *appServer) turns(threadID string) (out []servedTurn) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if found := s.find(threadID); found != nil {

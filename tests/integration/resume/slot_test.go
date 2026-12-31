@@ -44,13 +44,13 @@ type checked struct {
 }
 
 // checks are the real owners of the verifications over one slot.
-func checks(t *testing.T, slot *slotcap.Capability) []checked {
+func checks(t *testing.T, tried *slotcap.Capability) []checked {
 	t.Helper()
 	ctx := context.Background()
 	return []checked{
 		{"the folder verification", "CONNECTOR_STOP_REQUIRED", func(during func()) string {
 			_, a, _ := checking(t)
-			a.slot = slot
+			a.slot = tried
 			folders, _ := foldersOver(a)
 			a.reading = during
 			// The owner's click carries no connector fact of its own.

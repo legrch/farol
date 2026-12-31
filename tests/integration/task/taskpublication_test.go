@@ -112,13 +112,13 @@ func (f fixtureTaskSource) Resolve(context.Context, sourcect.Request) (*sourcect
 }
 
 // sourceAnswer is the owner's answer over a copy of a source.
-func sourceAnswer(source *sourcect.CodexSource) *sourcect.Response {
+func sourceAnswer(metadata *sourcect.CodexSource) *sourcect.Response {
 	answer := &sourcect.Response{Status: "absent"}
-	if source != nil {
+	if metadata != nil {
 		answer.Status = "available"
 	}
-	if source != nil {
-		copied := *source
+	if metadata != nil {
+		copied := *metadata
 		if copied.Effort != nil {
 			copied.Effort = new(*copied.Effort)
 		}
@@ -132,14 +132,14 @@ func sourceAnswer(source *sourcect.CodexSource) *sourcect.Response {
 
 // derivedPublication is what a publication carries of a source under one
 // approval.
-func derivedPublication(p *taskPublicationFixture, source *sourcect.CodexSource, grant authority.Approval) (*pub.Publication, error) {
-	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(source)}}
+func derivedPublication(p *taskPublicationFixture, metadata *sourcect.CodexSource, grant authority.Approval) (*pub.Publication, error) {
+	owner := publicationpeer.Sources{Owner: fixtureTaskSource{sourceAnswer(metadata)}}
 	return publicationapp.New(owner, p.ingress.peer.ProfileId).Joined(context.Background(), &pub.Facts{Snapshot: []byte("{}")}, publishedGrant(grant))
 }
 
-func (p *taskPublicationFixture) sourceFacts(t *testing.T, source *sourcect.CodexSource) *computerpeer.DocumentFacts {
+func (p *taskPublicationFixture) sourceFacts(t *testing.T, metadata *sourcect.CodexSource) *computerpeer.DocumentFacts {
 	t.Helper()
-	p.ingress.taskCurrentSource = fixtureTaskSource{sourceAnswer(source)}
+	p.ingress.taskCurrentSource = fixtureTaskSource{sourceAnswer(metadata)}
 	return &computerpeer.DocumentFacts{Snapshot: []byte("{}")}
 }
 
@@ -812,9 +812,9 @@ func TestPublicationRefusesAtEachPreparationStep(t *testing.T) {
 			r.Facts.NowMillis = 9007199254740992
 		}, want: task.ErrUnavailable},
 		"codex selection": {edit: func(t *testing.T, p *taskPublicationFixture, r *publishing) {
-			source := p.metadata
-			source.VerifiedWorkspaceID = "other"
-			r.Facts = p.sourceFacts(t, &source)
+			metadata := p.metadata
+			metadata.VerifiedWorkspaceID = "other"
+			r.Facts = p.sourceFacts(t, &metadata)
 		}, want: task.ErrUnavailable, resolved: true},
 	} {
 		t.Run(name, func(t *testing.T) {

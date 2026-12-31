@@ -136,24 +136,24 @@ func (o *outside) Resources(context.Context) (client.TunnelResources, error) {
 	return client.TunnelResources{Executable: "/run", Directory: "/code"}, nil
 }
 
-type tunnel struct{ o *outside }
+type outsideTunnel struct{ o *outside }
 
-func (c tunnel) Probe(_ context.Context, selection tunneldomain.Selection) (*tunneldomain.Probed, error) {
+func (c outsideTunnel) Probe(_ context.Context, selection tunneldomain.Selection) (*tunneldomain.Probed, error) {
 	return &tunneldomain.Probed{Executable: *selection.Expected, Version: "1.2.3"}, nil
 }
-func (c tunnel) Verify(context.Context, tunneldomain.Executable) error {
+func (c outsideTunnel) Verify(context.Context, tunneldomain.Executable) error {
 	if c.o.unsafe {
 		return errors.New("TUNNEL_CLIENT_EXECUTABLE_UNSAFE")
 	}
 	return nil
 }
-func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c outsideTunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	return errors.Join(configuration.Check(ctx), configuration.Confirm(ctx))
 }
-func (c tunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
+func (c outsideTunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	return doctor.Check(ctx)
 }
-func (c tunnel) Start(ctx context.Context, begin client.TunnelStart) (*client.TunnelStarted, error) {
+func (c outsideTunnel) Start(ctx context.Context, begin client.TunnelStart) (*client.TunnelStarted, error) {
 	if err := begin.Confirm(ctx); err != nil {
 		return nil, err
 	}
@@ -163,9 +163,9 @@ func (c tunnel) Start(ctx context.Context, begin client.TunnelStart) (*client.Tu
 	}
 	return &client.TunnelStarted{Outcome: client.TunnelReady, RuntimeGeneration: strings.Repeat("f", 64)}, nil
 }
-func (c tunnel) Stop() error  { c.o.running = false; return nil }
-func (c tunnel) Closing(bool) {}
-func (c tunnel) State() tunneldomain.State {
+func (c outsideTunnel) Stop() error  { c.o.running = false; return nil }
+func (c outsideTunnel) Closing(bool) {}
+func (c outsideTunnel) State() tunneldomain.State {
 	return tunneldomain.State{Running: c.o.running, Unresolved: c.o.unresolved}
 }
 
@@ -210,7 +210,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
 func startsOver(records *app.Capability, holder *reservationcap.Capability, s *slotcap.Capability) (*startcap.Capability, *outside) {
 	around := &outside{reservation: holder, s: s}
 	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.s,
-		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
+		Stops: around, Lifecycle: around, Session: around, Tunnel: outsideTunnel{around}, Samples: around,
 		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspaceID },
