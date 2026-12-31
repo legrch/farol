@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
@@ -19,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 // All tests in this file are cheap storage-protocol fixtures, NOT native FS,
@@ -238,7 +238,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r})
+		s, err := app.New(context.Background(), scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}

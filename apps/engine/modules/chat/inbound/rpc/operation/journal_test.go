@@ -3,6 +3,7 @@ package operation
 import (
 	"context"
 	"reflect"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -11,7 +12,6 @@ import (
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 func TestCancelledReadReturnsNoOperation(t *testing.T) {
@@ -19,7 +19,7 @@ func TestCancelledReadReturnsNoOperation(t *testing.T) {
 	cancel()
 	held := new(unused)
 	svc, err := chatoperation.New(chatoperation.Dependencies{
-		Gate: gate.New(), Records: held, Lease: held, Clock: held, Log: held,
+		Gate: &sync.Mutex{}, Records: held, Lease: held, Clock: held, Log: held,
 		SaveObservation: func(context.Context, peer.Observation) error { t.Fatal("unexpected observation"); return nil },
 	})
 	if err != nil {

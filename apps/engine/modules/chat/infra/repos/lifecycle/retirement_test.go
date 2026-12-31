@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
@@ -12,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 // These use the actual Chat owner/adapter with CPU storage fixtures only. The
@@ -48,7 +48,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *app.
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +114,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: newRepo})
+	newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: &sync.Mutex{}, Journal: newRepo})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +245,7 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.replaceFault = true
-	if newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: newRepo}); newOwner != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: &sync.Mutex{}, Journal: newRepo}); newOwner != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("uncertain empty publication became live", newOwner, err)
 	}
 	if err := newRepo.Close(); err != nil {
@@ -294,7 +294,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 	limits := Limits{Bytes: 1024 * 1024, Records: 3}
 	p := &physicalFixture{claim: true, leased: true}
 	r := newOwner("profile", limits, &fixtureStorage{root: p}, fixtureRoot)
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestExactRootPublicationAndIncarnationTombstonesRemainRequired(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err = app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: r})
+		s, err = app.New(context.Background(), next, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}

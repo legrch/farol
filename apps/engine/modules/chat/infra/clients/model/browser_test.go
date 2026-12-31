@@ -13,7 +13,6 @@ import (
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	modelruntime "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
@@ -49,7 +48,7 @@ func existingOwners(t *testing.T) fixture {
 	}
 	c := &clock{now: 100}
 	scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-	owner, err := approval.New(scope, gate.New(), c)
+	owner, err := approval.New(scope, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)
 	}

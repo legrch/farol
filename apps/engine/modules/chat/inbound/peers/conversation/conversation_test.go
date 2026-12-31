@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
@@ -18,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	retained "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/tests/support/memoryresults"
@@ -64,7 +64,7 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journ
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

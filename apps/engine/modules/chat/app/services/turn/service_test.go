@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 // A missing dependency would only show at the first admission, after its operation
@@ -283,7 +282,7 @@ func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
 func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (*client.ApprovedAccount, *approval.Capability, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
-	owner, err := approval.New(scope, &gate.Mutex{}, clock)
+	owner, err := approval.New(scope, &sync.Mutex{}, clock)
 	if err != nil {
 		t.Fatal("account approval service", err)
 	}

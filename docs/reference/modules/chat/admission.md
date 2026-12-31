@@ -71,7 +71,7 @@ and positive lifecycle settlement evidence.
 ## Required owner and persistence sequencing
 
 The concrete application owner is the only writer of its live admission registry
-and queue. `infra/gate.Mutex` supplies dedicated injected serialization; pure
+and queue. A standard `sync.Mutex` supplies dedicated injected serialization; pure
 app and domain import no locks, filesystem or native adapters. The
 consumer-owned `repo.Journal` describes a fresh exclusive journal claim and
 atomic CAS append of content-free transitions. `store.DurableResults` keeps

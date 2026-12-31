@@ -6,13 +6,13 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 )
 
@@ -293,7 +293,7 @@ func TestAStartThatCannotTakeTheLeaseKeepsAPreview(t *testing.T) {
 			before := d.file()
 			records, err := operationrepo.New(d.state)
 			must(t, err)
-			s, err := New(Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: records, Lease: held, Clock: d.clock, Log: d.log})
+			s, err := New(Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: d.clock, Log: d.log})
 			must(t, err)
 			result, err := s.Recover(background, RecoverCommand{Fresh: fresh})
 			if result != nil || !errors.Is(err, errExcluded) || failure.Of(err) != failure.Refused {

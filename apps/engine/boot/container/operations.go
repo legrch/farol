@@ -2,6 +2,7 @@ package container
 
 import (
 	"log"
+	"sync"
 
 	chatpreview "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
@@ -12,7 +13,6 @@ import (
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	chatlease "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
@@ -57,7 +57,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 			return err
 		}
 		deps := chatsaved.Dependencies{
-			Gate: gate.New(), Records: records,
+			Gate: &sync.Mutex{}, Records: records,
 			Clock: turnclock.System{}, Log: log.Default(),
 			Previews: previews,
 			Settings: conversationpeer.New(conversationct.New(r.computer().settings)),
@@ -78,7 +78,7 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 		if err != nil {
 			return err
 		}
-		deps := chattask.Dependencies{Gate: gate.New(), Files: copies, Clock: turnclock.System{}, Log: log.Default()}
+		deps := chattask.Dependencies{Gate: &sync.Mutex{}, Files: copies, Clock: turnclock.System{}, Log: log.Default()}
 		operationrpc.ConnectTask(&deps, ledger, saved)
 		owned, err = chattask.New(deps)
 		return err
@@ -101,7 +101,7 @@ func chatOperations(state func(func(string) error) error, buildID string, settin
 		}
 		owned, err = chatoperation.New(chatoperation.Dependencies{
 			SaveObservation: observationpeer.New(observationct.New(settings)).Save,
-			Gate:            gate.New(), Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
+			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
 		return err
 	})
@@ -117,7 +117,7 @@ func (r *container) openOperations(state func(func(string) error) error, buildID
 		return err
 	}
 	// The saved conversation and the read-only task share this one preview.
-	previews := chatpreview.New(gate.New())
+	previews := chatpreview.New(&sync.Mutex{})
 	r.chat().savedChat, err = r.savedChatOwner(state, previews)
 	if err != nil {
 		return err

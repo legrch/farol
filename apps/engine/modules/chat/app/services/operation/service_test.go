@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 )
 
@@ -125,7 +124,7 @@ func (d *disk) process() (*Service, *store) {
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(d.t, err)
 	kept := &store{Operations: records}
-	s, err := New(Dependencies{SaveObservation: d.save, Gate: gate.New(), Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
+	s, err := New(Dependencies{SaveObservation: d.save, Gate: &sync.Mutex{}, Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
 	must(d.t, err)
 	return s, kept
 }
@@ -327,7 +326,7 @@ func TestEveryPortIsRequired(t *testing.T) {
 	d := profile(t)
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(t, err)
-	full := Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
+	full := Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
 	for i, parts := range []Dependencies{full, full, full, full, full, full} {
 		switch i {
 		case 0:
@@ -523,7 +522,7 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		records, err := operationrepo.New(d.state)
 		must(t, err)
 		kept := &store{Operations: records}
-		s, err := New(Dependencies{SaveObservation: savedObservation, Gate: gate.New(), Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
+		s, err := New(Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
 		must(t, err)
 		_, err = s.Recover(background, RecoverCommand{})
 		must(t, err)

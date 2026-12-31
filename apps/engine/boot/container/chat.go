@@ -36,7 +36,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -182,7 +181,7 @@ func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
 func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*chatlifecycle.Capability, error) {
-	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: a.owned.chat().journal, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
+	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().journal, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 }
 
 // conversations are the live turns over the started lifecycle.
@@ -200,7 +199,7 @@ func (a *chatArea) openHistory() error {
 	return handoff.SelectHistory(handoff.HistorySelection{
 		Retiring: owned.chat().retirement != nil, Fresh: owned.fresh != nil, StoreMode: handoff.StoreMode(a.launch.StoreMode),
 		Authority: func() (err error) {
-			owned.chat().historyAuthority, err = chathistory.New(a.lifetime, capability.HistoryReadScope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration, OwnerID: a.launch.OwnerID}, gate.New(), func() error {
+			owned.chat().historyAuthority, err = chathistory.New(a.lifetime, capability.HistoryReadScope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration, OwnerID: a.launch.OwnerID}, &sync.Mutex{}, func() error {
 				_, _, err := qualified.Roots()
 				return err
 			})
@@ -234,9 +233,9 @@ func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner str
 		Conversations: chat,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.New(intent.SHA256{}),
-		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
+		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
-		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New(),
+		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	})
 	if err != nil {
 		return nil, err
@@ -247,7 +246,7 @@ func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner str
 
 // IntentChat is one Chat facade as the read intents promote into it.
 func IntentChat(facade *conversation.Facade, retain intentpeer.Retain) *intentpeer.Chat {
-	return intentpeer.New(facade, retain, func() conversation.AccountGate { return gate.New() })
+	return intentpeer.New(facade, retain, func() conversation.AccountGate { return &sync.Mutex{} })
 }
 
 // ShareChat installs the one Chat facade and turn registry the read intents

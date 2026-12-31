@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissioncontract "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 // These are injected port fixtures around the REAL owner and Mutex gate. They
@@ -227,7 +226,7 @@ func route(n string) turn.TurnBinding {
 func owner(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Lifecycle{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +349,7 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	j := &journalFixture{}
-	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: gate.New()}, {Gate: gate.New(), Journal: j, Results: &resultFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}}, {Gate: gate.New(), Journal: j, Browser: &browserFixture{}, Results: &resultFixture{}, ResultBytesLimit: 1024}} {
+	for _, deps := range []Dependencies{{}, {Journal: j}, {Gate: &sync.Mutex{}}, {Gate: &sync.Mutex{}, Journal: j, Results: &resultFixture{}}, {Gate: &sync.Mutex{}, Journal: j, Browser: &browserFixture{}}, {Gate: &sync.Mutex{}, Journal: j, Browser: &browserFixture{}, Results: &resultFixture{}, ResultBytesLimit: 1024}} {
 		if s, err := New(context.Background(), scope, deps); s != nil || !errors.Is(err, domainlifecycle.Invalid) {
 			t.Fatal(s, err)
 		}
@@ -358,19 +357,19 @@ func TestConstructorAndMissingCapabilitiesFailClosed(t *testing.T) {
 	if j.opened {
 		t.Fatal("invalid constructor claimed journal")
 	}
-	if s, err := New(nil, scope, Dependencies{Gate: gate.New(), Journal: j}); s != nil || !errors.Is(err, domainlifecycle.Invalid) {
+	if s, err := New(nil, scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, domainlifecycle.Invalid) {
 		t.Fatal(s, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if s, err := New(ctx, scope, Dependencies{Gate: gate.New(), Journal: j}); s != nil || !errors.Is(err, domainlifecycle.Cancelled) || j.opened {
+	if s, err := New(ctx, scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); s != nil || !errors.Is(err, domainlifecycle.Cancelled) || j.opened {
 		t.Fatal(s, err)
 	}
-	s, err := New(context.Background(), scope, Dependencies{Gate: gate.New(), Journal: j})
+	s, err := New(context.Background(), scope, Dependencies{Gate: &sync.Mutex{}, Journal: j})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := New(context.Background(), scope, Dependencies{Gate: gate.New(), Journal: j}); again != nil || !errors.Is(err, domainlifecycle.Unsettled) {
+	if again, err := New(context.Background(), scope, Dependencies{Gate: &sync.Mutex{}, Journal: j}); again != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("duplicate journal owner", again, err)
 	}
 	binding := route("1")
@@ -398,7 +397,7 @@ func TestFreshJournalClaimCannotBeReplacedByCacheOrUnknownReply(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "scope", "revision"} {
 		t.Run(fault, func(t *testing.T) {
 			j := &journalFixture{openFault: fault}
-			s, err := New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: gate.New(), Journal: j})
+			s, err := New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j})
 			if s != nil || !errors.Is(err, domainlifecycle.Unsettled) || !j.opened || j.count() != 0 {
 				t.Fatal("unsafe owner from claim", s, err)
 			}
