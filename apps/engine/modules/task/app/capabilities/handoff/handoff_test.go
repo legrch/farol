@@ -18,8 +18,8 @@ func (wall) Now() time.Time { return time.Now() }
 // unopened opens a lifetime without ports, over which nothing is served.
 func unopened(func()) (capability.HandoffParts, error) { return capability.HandoffParts{}, nil }
 
-func parts() Dependencies {
-	return Dependencies{Rights: task.HandoffRights{See: true}, Open: unopened, Clock: wall{}, WithDeadline: context.WithDeadline,
+func parts() Deps {
+	return Deps{Rights: task.HandoffRights{See: true}, Open: unopened, Clock: wall{}, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Lifetime: func(context.Context, func(context.Context) bool) error { return nil }}
 }

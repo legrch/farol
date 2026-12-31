@@ -24,7 +24,7 @@ type record struct {
 
 func over(t *testing.T, held *record) *Service {
 	t.Helper()
-	s, err := New(Dependencies{Saved: held})
+	s, err := New(Deps{Saved: held})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func (r *record) Retain(_ context.Context, id string, outcome conversation.Outco
 }
 
 func TestTheSavedConversationIsRequired(t *testing.T) {
-	if s, err := New(Dependencies{}); s != nil || !errors.Is(err, errDependencies) {
+	if s, err := New(Deps{}); s != nil || !errors.Is(err, errDependencies) {
 		t.Fatal(s, err)
 	}
 }

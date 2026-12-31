@@ -10,7 +10,7 @@ import (
 func TestTheOwnerBuiltReportsToWhoListens(t *testing.T) {
 	var reported func(tunnel.Report)
 	var taken []tunnel.Report
-	c := New(Dependencies{Build: func(_ tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+	c := New(Deps{Build: func(_ tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		reported = report
 		return &owner{}, nil
 	}})

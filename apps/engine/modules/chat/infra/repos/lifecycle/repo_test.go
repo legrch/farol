@@ -238,7 +238,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}

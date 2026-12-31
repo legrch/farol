@@ -63,7 +63,7 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

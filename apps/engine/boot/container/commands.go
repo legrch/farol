@@ -26,36 +26,36 @@ import (
 )
 
 // ChatInspection wires the terminal recorder for the running build.
-func ChatInspection(buildID string) inspectioncli.Dependencies {
-	service := inspection.New(inspection.Dependencies{Profiles: recovery.Profiles{}, Stores: recovery.Stores{}, Recorders: handoff.Recorders{}, BuildID: buildID, Now: time.Now})
-	dependencies := inspectioncli.Dependencies{Now: time.Now}
+func ChatInspection(buildID string) inspectioncli.Deps {
+	service := inspection.New(inspection.Deps{Profiles: recovery.Profiles{}, Stores: recovery.Stores{}, Recorders: handoff.Recorders{}, BuildID: buildID, Now: time.Now})
+	dependencies := inspectioncli.Deps{Now: time.Now}
 	dependencies.Bind(service)
 	return dependencies
 }
 
 // SupportReport is the role of the one-shot report, for a computer whose core
 // does not run: it opens no log, no settings and no state.
-func SupportReport() evidencecli.Dependencies {
-	publisher := evidence.New(evidence.Dependencies{Log: evidence.Unread{}, Settings: evidence.Unread{},
+func SupportReport() evidencecli.Deps {
+	publisher := evidence.New(evidence.Deps{Log: evidence.Unread{}, Settings: evidence.Unread{},
 		Files: evidencerepo.File{}, Timers: systemclock.System{}})
-	return evidencecli.Dependencies{Export: evidencerpc.Export(publisher)}
+	return evidencecli.Deps{Export: evidencerpc.Export(publisher)}
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this
 // binary as its child under the build that runs it.
 func ComputerHost(buildID string) *run.Service {
-	return run.New(run.Dependencies{Engines: child.Entry{BuildID: buildID}, Programs: tunnel.Programs{}, Timers: systemclock.System{}, Now: time.Now})
+	return run.New(run.Deps{Engines: child.Entry{BuildID: buildID}, Programs: tunnel.Programs{}, Timers: systemclock.System{}, Now: time.Now})
 }
 
 // ComputerServer is the role of the command that serves the Computer tools to a
 // client of the Model Context Protocol.
 func ComputerServer() (*dispatch.Capability, error) {
 	clock, ids := systemclock.System{}, connector.IDs{}
-	journals := journal.New(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
-	tools := registry.New(registry.Dependencies{Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
-	return dispatch.New(dispatch.Dependencies{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
+	journals := journal.New(journal.Deps{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
+	tools := registry.New(registry.Deps{Shapes: connector.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})
+	return dispatch.New(dispatch.Deps{Entry: connector.Entry{Timers: clock}, Tools: tools, Timers: clock, WithTimeout: context.WithTimeout})
 }
 
-func ReleaseLauncher() launcher.Dependencies {
-	return launcher.Dependencies{Executable: os.Executable, Launch: desktop.Run}
+func ReleaseLauncher() launcher.Deps {
+	return launcher.Deps{Executable: os.Executable, Launch: desktop.Run}
 }

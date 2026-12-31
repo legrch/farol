@@ -29,9 +29,9 @@ import (
 
 // WriteOwner gives the writes of one root their owner, with this process's locks
 // and identifiers.
-func WriteOwner(base mutation.Dependencies, grant func(string) error, claims *claim.Capability) (*owner.Capability, error) {
+func WriteOwner(base mutation.Deps, grant func(string) error, claims *claim.Capability) (*owner.Capability, error) {
 	base.Gate = func() gate.Gate { return &sync.Mutex{} }
-	return owner.New(owner.Dependencies{Root: base, Claim: grant, Claims: claims, Valid: envelope.ValidID, NewID: envelope.NewID})
+	return owner.New(owner.Deps{Root: base, Claim: grant, Claims: claims, Valid: envelope.ValidID, NewID: envelope.NewID})
 }
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
@@ -48,7 +48,7 @@ func handoffGroup(transfer func(taskport.HandoffSlot) *handoff.Service, parts *r
 // after the connector.
 func (o *computerOwners) supportOver(log computerport.RetainedLog) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
-		return evidencerpc.New(evidence.New(evidence.Dependencies{Log: log,
+		return evidencerpc.New(evidence.New(evidence.Deps{Log: log,
 			Settings: o.settings, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
 	}
 }

@@ -17,10 +17,10 @@ import (
 // constructed. Service holds no state of its own, and composition may build a
 // Service per call.
 
-// Dependencies are the ports of the connector mutation operations. A function is
+// Deps are the ports of the connector mutation operations. A function is
 // read at the call. A missing Writes, Identity, Clock, Engine or Valid makes
 // every operation refuse.
-type Dependencies struct {
+type Deps struct {
 	// Writes are the attempts on the root's operation ledger.
 	Writes capability.Writes
 	// Identity is the root's identity.
@@ -37,10 +37,10 @@ type Dependencies struct {
 }
 
 // Service is the connector mutation operations over one root's ledger.
-type Service struct{ d Dependencies }
+type Service struct{ d Deps }
 
 // New returns the operations over d.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	return &Service{d: d}
 }
 

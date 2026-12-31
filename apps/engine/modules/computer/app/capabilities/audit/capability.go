@@ -21,9 +21,9 @@ import (
 // nothing was read or written.
 var errUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
 
-// Dependencies are the capability's ports. Repository is nil where this launch
+// Deps are the capability's ports. Repository is nil where this launch
 // has no operations directory, and Ends nil where no process can be observed.
-type Dependencies struct {
+type Deps struct {
 	Repository repo.Audit
 	Ends       peer.ProcessEnds
 	Clock      clockport.Clock
@@ -40,7 +40,7 @@ var _ capability.AuditLog = (*Capability)(nil)
 
 // Capability owns the log of one backend lifetime.
 type Capability struct {
-	Dependencies
+	Deps
 
 	// Guarded by Gate. labels is nil until the owner's workspaces are told.
 	labels []audit.Label
@@ -68,8 +68,8 @@ type Capability struct {
 }
 
 // New composes the capability; it touches nothing until it is called.
-func New(d Dependencies) *Capability {
-	return &Capability{Dependencies: d, unknown: map[audit.Process]bool{}, observer: audit.NewObserver(d.Generation)}
+func New(d Deps) *Capability {
+	return &Capability{Deps: d, unknown: map[audit.Process]bool{}, observer: audit.NewObserver(d.Generation)}
 }
 
 func (c *Capability) open() error {

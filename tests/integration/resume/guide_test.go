@@ -55,7 +55,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					return settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Exclude(s, workspaceID, paths) })
 				}
 				change(exclude([]string{a.root + "/private"}))
-				auth := authority.New(authority.Dependencies{
+				auth := authority.New(authority.Deps{
 					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 					Folders:   folders.Folders,
 					Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
@@ -69,7 +69,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				}}
 				build := strings.Repeat("a", 64)
 				n := 0
-				s := guide.New(guide.Dependencies{Settings: a.owner, Authority: hook, Folder: folders.Folders,
+				s := guide.New(guide.Deps{Settings: a.owner, Authority: hook, Folder: folders.Folders,
 					Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build, NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 				d := a.Current(ctx)
 				req := access.Request{OperationID: "guide", WorkspaceID: workspaceID, FolderIDs: []string{workspaceID}, Generation: d.Count("computer.generation"),
@@ -122,14 +122,14 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	folders, a, _ := checking(t)
 	ctx := t.Context()
-	auth := authority.New(authority.Dependencies{
+	auth := authority.New(authority.Deps{
 		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 		Folders:   folders.Folders,
 		Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
-	s := guide.New(guide.Dependencies{Settings: a.owner, Authority: auth,
+	s := guide.New(guide.Deps{Settings: a.owner, Authority: auth,
 		Folder: folders.Folders, Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
 		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 	d := a.Current(ctx)

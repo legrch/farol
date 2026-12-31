@@ -18,7 +18,7 @@ import (
 // test that changes the journal or a dependency reads again.
 type harness struct {
 	l       *commandfixture.Ledger[*Attempt]
-	d       Dependencies
+	d       Deps
 	journal repo.ProcessJournal
 	c       *call
 	owned   commandfixture.Owned
@@ -32,7 +32,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{l: l, journal: &commandfixture.Journal{}, owned: owned,
 		slot: &commandfixture.Slot{Id: 1, Served: commandfixture.Scope().Host, Live: true, Lease: commandfixture.ReadAuthority(owned.Clock, owned.Lease.Execution)}}
 	records := &rootRecords{view: l}
-	h.d = Dependencies{Writer: func() Writer { return WriterOf(records, h.journal) },
+	h.d = Deps{Writer: func() Writer { return WriterOf(records, h.journal) },
 		Identity: func() client.ConnectorIdentity {
 			return client.ConnectorIdentity{OwnerID: "owner", ComputerID: "computer", ProfileID: "profile"}
 		},

@@ -15,9 +15,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Dependencies are the ports of the connector process operations. Without the
+// Deps are the ports of the connector process operations. Without the
 // Commands, or while they are not ready, every operation refuses.
-type Dependencies struct {
+type Deps struct {
 	// Commands are the attempts on the root's operation ledger.
 	Commands capability.Commands
 	// Engine is the engine of each command.
@@ -40,10 +40,10 @@ type Dependencies struct {
 }
 
 // Service is the connector process operations over one root's commands.
-type Service struct{ d Dependencies }
+type Service struct{ d Deps }
 
 // New returns the operations over d.
-func New(d Dependencies) *Service {
+func New(d Deps) *Service {
 	return &Service{d: d}
 }
 

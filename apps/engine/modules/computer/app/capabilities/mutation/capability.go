@@ -32,11 +32,11 @@ func RootOf[R any](root *R) RootID {
 	return RootID{root}
 }
 
-// Dependencies are what one root supplies its mutation owner, and what the
+// Deps are what one root supplies its mutation owner, and what the
 // engine of one edit is made of. A function is read when it is called, so the
 // identity, approval and clock are the ones the root holds then. The engine
 // itself asks for neither ID nor Renew.
-type Dependencies struct {
+type Deps struct {
 	ID RootID
 	// Identity is the root's identity, which the settings edits are made under.
 	Identity func() authority.PublicationIdentity
@@ -55,7 +55,7 @@ type Dependencies struct {
 
 // Complete refuses a root without its own identity, without a function its
 // owner calls later or without one of the write owners.
-func (r *Dependencies) Complete(valid func(string) bool) error {
+func (r *Deps) Complete(valid func(string) bool) error {
 	if r.ID == (RootID{}) || r.Identity == nil || r.Renew == nil || r.Authority == nil || r.Clock == nil || r.Fallback == nil || r.Gate == nil || !r.Ready() {
 		return storeUnavailable()
 	}
@@ -67,18 +67,18 @@ func (r *Dependencies) Complete(valid func(string) bool) error {
 
 // Ready reports every write owner. The ledger reads this with its lock held, so
 // it takes no lock of the root.
-func (r *Dependencies) Ready() bool {
+func (r *Deps) Ready() bool {
 	return r.Writes.Repository != nil && r.Writes.Native != nil && r.Writes.Digester != nil
 }
 
 // Serves reports that this is exactly the root id names.
-func (r *Dependencies) Serves(id RootID) bool {
+func (r *Deps) Serves(id RootID) bool {
 	return id != (RootID{}) && r.ID == id
 }
 
 // Held is the identity and the clock the root holds now. An owner that lost its
 // root has neither.
-func (r *Dependencies) Held() (authority.PublicationIdentity, port.Clock) {
+func (r *Deps) Held() (authority.PublicationIdentity, port.Clock) {
 	if r.ID == (RootID{}) {
 		return authority.PublicationIdentity{}, nil
 	}
@@ -86,7 +86,7 @@ func (r *Dependencies) Held() (authority.PublicationIdentity, port.Clock) {
 }
 
 // Capability is the engine of one edit over the owners of one root.
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
 var (
 	_ capability.MutationEngine = (*Capability)(nil)
@@ -94,7 +94,7 @@ var (
 )
 
 // New returns the engine over d.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 

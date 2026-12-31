@@ -564,7 +564,7 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	o := &owned{}
 	var ended []bool
-	s := &Capability{deps: Dependencies{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}}
+	s := &Capability{deps: Deps{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}}
 	lost := errors.New("unconfirmed")
 	for _, row := range []struct {
 		asked bool
@@ -616,7 +616,7 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			seen[at] = ok
 		}
 		o := &owned{did: true, idling: func() { check("stop") }}
-		changes := New(Dependencies{Reservation: reservation.New(reservation.Dependencies{}), Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
+		changes := New(Deps{Reservation: reservation.New(reservation.Deps{}), Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
 			Starts: o, Session: o, Slot: targetSlot, Ended: func(bool) {}})
 		result, err := (Writer{Authority: changes,
 			Apply: func(context.Context) (connector.Recorded, error) {
@@ -637,7 +637,7 @@ func TestAHaltIsConfirmedOrAnError(t *testing.T) {
 	lost := errors.New("unconfirmed")
 	o := &owned{halted: want, err: lost}
 	ended := 0
-	s := &Capability{deps: Dependencies{Starts: o, Ended: func(live bool) {
+	s := &Capability{deps: Deps{Starts: o, Ended: func(live bool) {
 		if live {
 			ended++
 		}

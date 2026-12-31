@@ -183,7 +183,7 @@ func composed(t *testing.T) *around {
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", named)
 	}
 	a := &around{racing: &racing{}}
-	a.saved = settingscap.New(settingscap.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
+	a.saved = settingscap.New(settingscap.Deps{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
 		Publication: func(ctx context.Context) (func(), string) {
 			return a.reservation.HoldPublication(ctx)
 		}})
@@ -192,13 +192,13 @@ func composed(t *testing.T) *around {
 
 	world, s, lifecycle := a.racing, slot.New(&sync.Mutex{}), launchRoot(t, root)
 	racer := racingTunnel{world}
-	a.reservation = reservation.New(reservation.Dependencies{Desktop: world, Slot: s, Stops: idleJournal{}, Starts: &a.stops,
+	a.reservation = reservation.New(reservation.Deps{Desktop: world, Slot: s, Stops: idleJournal{}, Starts: &a.stops,
 		Records: a.saved})
-	a.changes = authoritycap.New(authoritycap.Dependencies{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
+	a.changes = authoritycap.New(authoritycap.Deps{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
 		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: s, Ended: func(bool) {},
 		Desktop: world, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = a.saved
-	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: s,
+	a.stops.Capability = start.New(start.Deps{Records: a.records, Reservation: a.reservation, Slot: s,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: racer, Keys: world, Desktop: world, Recovery: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
 	return a

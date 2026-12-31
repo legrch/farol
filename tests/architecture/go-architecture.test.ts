@@ -2958,6 +2958,18 @@ describe("ADR-0002 migration rules", () => {
     );
   });
 
+  it("GO_GENERIC_NAME names what a constructor needs Deps", () => {
+    const file = `${turn}/turn.go`;
+    denied(
+      check({ [file]: "package turn\n\ntype Dependencies struct{}\n" }),
+      "GO_GENERIC_NAME",
+      file,
+    );
+    expect(
+      check({ [file]: "package turn\n\ntype Deps struct{}\n" }).status,
+    ).toBe(0);
+  });
+
   it("GO_TEST_ORPHAN pairs tests with sources, platform suffix included", () => {
     expect(
       reportsOf(
@@ -4768,7 +4780,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     ["a domain type", "type StartResult struct{ Turn turn.Turn }", turn],
     [
       "a port given to the constructor",
-      "type Dependencies struct{ Claim repo.Claim }\ntype Service struct{ claim repo.Claim }\nfunc New(Dependencies) *Service { return nil }",
+      "type Deps struct{ Claim repo.Claim }\ntype Service struct{ claim repo.Claim }\nfunc New(Deps) *Service { return nil }",
       repo,
     ],
     [

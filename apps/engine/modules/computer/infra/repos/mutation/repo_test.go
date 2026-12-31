@@ -470,7 +470,7 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 	native := &cpuNative{lease: lease}
 	selected := mutation.Selection{Owner: mutation.Owner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
 		Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", CallID: "call", Generation: 90, Operation: mutation.WriteKind}}
-	engine := mutationcap.New(mutationcap.Dependencies{Writes: capability.MutationOwners{Repository: struct {
+	engine := mutationcap.New(mutationcap.Deps{Writes: capability.MutationOwners{Repository: struct {
 		repo.MutationRepository
 		repo.ProcessJournal
 	}{MutationRepository: r}, Native: native, Digester: filesystem.Digester{}},

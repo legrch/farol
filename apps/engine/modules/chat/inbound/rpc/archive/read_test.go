@@ -22,7 +22,7 @@ func TestArchiveIngressPreservesEmptyMultilineAndMaximumStoredText(t *testing.T)
 			summary := repo.ArchiveSummary{Key: strings.Repeat("a", 64), Digest: digest, ProfileID: "profile", OwnerID: "owner", BackendGeneration: "original", OperationID: "original-operation", ResultID: "stored-result", RecordedOutcome: "completed", Bytes: len(text)}
 			store := &archiveStoreFixture{reply: &repo.ArchivedReply{Summary: summary, Text: text}}
 			a := &authority{}
-			service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
+			service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Deps{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}

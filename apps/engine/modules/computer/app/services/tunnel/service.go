@@ -18,8 +18,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-// Dependencies are the owners around the desktop's calls.
-type Dependencies struct {
+// Deps are the owners around the desktop's calls.
+type Deps struct {
 	Tunnel capability.TunnelOwner
 	// Timers bound the wait for the next item of the queue.
 	Timers client.Timers
@@ -27,7 +27,7 @@ type Dependencies struct {
 
 // Service holds the jobs and the queue of one backend's desktop.
 type Service struct {
-	deps   Dependencies
+	deps   Deps
 	queue  *queue
 	stop   context.Context
 	cancel context.CancelFunc
@@ -41,7 +41,7 @@ type Service struct {
 }
 
 // New serves the desktop over the tunnel's owner, whose reports it queues.
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	stop, cancel := context.WithCancel(context.Background())
 	s := &Service{deps: deps, queue: newQueue(deps.Timers), stop: stop, cancel: cancel, mutex: make(gate, 1)}
 	deps.Tunnel.Listen(s.reported)

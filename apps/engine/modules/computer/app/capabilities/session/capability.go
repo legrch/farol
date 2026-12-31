@@ -36,12 +36,12 @@ type Root[A any] interface {
 	WithdrawConnector(ctx context.Context, participantID string) error
 }
 
-// Dependencies are the Capability's ports. Lifetime is the backend lifetime and
+// Deps are the Capability's ports. Lifetime is the backend lifetime and
 // Cancel ends it; Unavailable builds the refusal every operation returns.
 // A nil OriginalStop or Restriction refuses the Close that needs it. The
 // remaining ports serve Open; Timers paces the slot's renewal and Journal
 // reads the retained participant's liveness.
-type Dependencies[A any] struct {
+type Deps[A any] struct {
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
 	Admission    capability.Admission
@@ -109,7 +109,7 @@ var _ capability.StartSessions = (*Capability[struct{}])(nil)
 var errDependencies = errors.New("session: missing dependency")
 
 // New returns the Capability over its ports.
-func New[A any](d Dependencies[A]) (*Capability[A], error) {
+func New[A any](d Deps[A]) (*Capability[A], error) {
 	if d.Lifetime == nil || d.Cancel == nil || d.Admission == nil || d.Clock == nil || d.Timers == nil || d.Root == nil || d.Unavailable == nil ||
 		d.Settings == nil || d.Gate == nil || d.Home == nil || d.IDs == nil || d.Codec == nil || d.Parts == nil || d.Journal == nil || d.Observer == nil {
 		return nil, errDependencies

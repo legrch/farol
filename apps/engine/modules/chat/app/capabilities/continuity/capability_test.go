@@ -48,7 +48,7 @@ func completed() session.SummaryReceipt {
 
 // launch is the continuity of one launch over doubles that keep nothing, where
 // deps names none.
-func launch(deps Dependencies) *Capability {
+func launch(deps Deps) *Capability {
 	if deps.Store == nil {
 		deps.Store = newMemory()
 	}
@@ -117,7 +117,7 @@ func TestNoFenceComesDownBeforeTheRecoveryConcluded(t *testing.T) {
 			}
 			during, tasks := 0, c.tasks
 			tasks.during = func() { down(); during = len(records.lowered) + len(records.released) }
-			r = launch(Dependencies{Tasks: tasks, Fences: records})
+			r = launch(Deps{Tasks: tasks, Fences: records})
 			down()
 			if len(records.lowered)+len(records.released) != 0 {
 				t.Fatal("before it ran")

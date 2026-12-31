@@ -84,7 +84,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, os.WriteFile(filepath.Join(config, "config.json"), startingFile(t, "ready"), 0o600))
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	saved := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return liveEdit }})
+	saved := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return liveEdit }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
 	slots := saved.Slot(settings.Scope{ProfileID: liveProfile, OwnerID: "owner-desktop"})
@@ -98,14 +98,14 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	held, err := access.Create(state, access.Binding{ProfileID: liveProfile, OwnerID: "owner-desktop", ComputerID: computer}, access.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
-	claims, err := claim.New(claim.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
+	claims, err := claim.New(claim.Deps{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
 		Unavailable: workspace.Unavailable})
 	must(t, err)
 	c := func(operation string) error {
 		_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: operation})
 		return err
 	}
-	root, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	root, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return c, nil
@@ -124,7 +124,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	native := filesystem.New(house)
 	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
 	must(t, err)
-	mutations, err := container.WriteOwner(mutation.Dependencies{ID: mutation.RootOf(&struct{ int }{}), Identity: identity,
+	mutations, err := container.WriteOwner(mutation.Deps{ID: mutation.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
 			return root.Refresh(ctx)
 		},
@@ -150,7 +150,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	edits, err := mutations.Delivery(slots, published)
 	must(t, err)
 
-	browser := browse.New(browse.Dependencies{Publication: published, Native: func() client.Folders { return native },
+	browser := browse.New(browse.Deps{Publication: published, Native: func() client.Folders { return native },
 		Clock: func() port.Clock { return access.Clock{} }})
 	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})

@@ -20,8 +20,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// Dependencies are a Service's ports.
-type Dependencies struct {
+// Deps are a Service's ports.
+type Deps struct {
 	// Repository and Lease are both absent in a run that has no state directory.
 	Repository repo.Registry
 	Lease      client.Lease
@@ -40,7 +40,7 @@ type Dependencies struct {
 
 // Service owns the live tasks of one run. Its gate guards all of its fields.
 type Service struct {
-	parts Dependencies
+	parts Deps
 	// held is the ownership of the stored tasks, from Open to Close.
 	held  repo.Owned
 	state conversation.Registry
@@ -64,7 +64,7 @@ type issued struct {
 }
 
 // New is inert.
-func New(parts Dependencies) *Service {
+func New(parts Deps) *Service {
 	return &Service{parts: parts, tickets: map[string]issued{}, contexts: newContextWork()}
 }
 

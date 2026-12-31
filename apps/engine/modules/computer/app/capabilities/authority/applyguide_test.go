@@ -56,7 +56,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 
 func TestGuideReportsOnlyObservedDrift(t *testing.T) {
 	var lines []string
-	g := New(Dependencies{Observed: func(line string) { lines = append(lines, line) }})
+	g := New(Deps{Observed: func(line string) { lines = append(lines, line) }})
 	g.report("same")
 	g.report("device-renumbered")
 	g.report("different-object")

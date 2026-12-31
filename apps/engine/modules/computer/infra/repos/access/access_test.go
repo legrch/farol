@@ -151,7 +151,7 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					t.Fatal(err)
 				}
 				native := &nativePublicationBoundary{producer: producer, store: f.store, t: t, waitBeforeNext: kind == "parents"}
-				engine := mutationcap.New(mutationcap.Dependencies{
+				engine := mutationcap.New(mutationcap.Deps{
 					Writes: capability.MutationOwners{Repository: struct {
 						repo.MutationRepository
 						repo.ProcessJournal

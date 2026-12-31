@@ -54,7 +54,7 @@ type leasedReads interface {
 
 func leased(t *testing.T, grants *access.Repository, native client.Workspace, at clock) leasedReads {
 	t.Helper()
-	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{grants})
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: at}), admittedLease{grants})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -28,9 +28,9 @@ const (
 // nothing is offered.
 var ErrUnbounded = failure.New(failure.Unavailable, "CODEX_HOST_DISCOVERY_FAILED")
 
-// Dependencies are a Capability's ports. WithTimeout is the context function of
+// Deps are a Capability's ports. WithTimeout is the context function of
 // that name, injected because this layer may not reach it.
-type Dependencies struct {
+type Deps struct {
 	Places      codex.Places
 	Files       client.Executables
 	Signatures  client.Signatures
@@ -59,7 +59,7 @@ type measurement struct {
 // Capability keeps no search: each call looks again. It remembers the reads that
 // still run and, for the engine's life, the proofs that qualified.
 type Capability struct {
-	d  Dependencies
+	d  Deps
 	mu gate
 	// reads are all that still run, true once their search stopped waiting.
 	reads map[*begun]bool
@@ -69,6 +69,6 @@ type Capability struct {
 }
 
 // New is inert.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d, mu: make(gate, 1), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
 }

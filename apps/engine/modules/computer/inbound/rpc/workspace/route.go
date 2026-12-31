@@ -51,10 +51,10 @@ func RouteFailure(err error) error {
 
 // RouteOf serves the workspace over route.
 func RouteOf(route *execution.Capability) Route {
-	var parts workspacesvc.Dependencies
+	var parts workspacesvc.Deps
 	// A route that was not built selects nothing, so its parts are never read.
 	if route != nil {
-		parts = workspacesvc.Dependencies{Workspace: route.Workspace, Clock: route.Clock}
+		parts = workspacesvc.Deps{Workspace: route.Workspace, Clock: route.Clock}
 	}
 	service := workspacesvc.New(parts)
 	return Route{take: func(ctx context.Context, expected authority.Binding, kind authority.Capability) (workspaces, error) {

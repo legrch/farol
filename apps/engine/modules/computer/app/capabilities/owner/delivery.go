@@ -14,7 +14,7 @@ import (
 func (o *Capability) Delivery(store repo.DeliveryStore, publication capability.FolderPublication) (*deliverycap.Capability, error) {
 	o = o.own()
 	id, clock := o.Held()
-	return deliverycap.New(deliverycap.DeliveryDependencies{
+	return deliverycap.New(deliverycap.DeliveryDeps{
 		Identity: delivery.IdentityOf(id),
 		Gate:     o.locks(),
 		Store:    store, Outcomes: o.Edits(), Publication: publication, Clock: clock, NewID: o.newID})

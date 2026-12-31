@@ -482,7 +482,7 @@ func serviceFixture(t *testing.T) (*lifecyclecap.Capability, *exchangeFixture, *
 func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecyclecap.Capability, conversation.Input) {
 	t.Helper()
 	routes := &pages{Browser: b}
-	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,7 +22,7 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 		store.sessions[bound] = session.New(bound)
 		var swept []session.Inventory
 		var asked []session.Binding
-		r := launch(Dependencies{Store: store, Tasks: stored{swept: &swept, bound: &asked}, Fences: up})
+		r := launch(Deps{Store: store, Tasks: stored{swept: &swept, bound: &asked}, Fences: up})
 		first, err := r.Recover(context.Background(), []string{"task"}, true)
 		shows := map[string]conversation.ContextSummary{"task": {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}}
 		if err != nil || !first.Restored || !reflect.DeepEqual(first.Shown, shows) {
@@ -44,7 +44,7 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 func TestACutOffRecoveryConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
 	var swept []session.Inventory
-	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: cutting{&fences{standing: true}, cut}})
+	r := launch(Deps{Tasks: stored{swept: &swept}, Fences: cutting{&fences{standing: true}, cut}})
 	for range 2 {
 		if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
 			t.Fatal(got, err)
@@ -59,7 +59,7 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 	ctx, cut := context.WithCancel(context.Background())
 	records := &fences{during: cut}
 	var swept []session.Inventory
-	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: records})
+	r := launch(Deps{Tasks: stored{swept: &swept}, Fences: records})
 	if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
 	}
@@ -86,7 +86,7 @@ func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	store.sessions[odd] = session.Session{Binding: odd, Epoch: -1, Phase: session.Active}
 	var swept []session.Inventory
 	var deleted []string
-	tabs := launch(Dependencies{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
+	tabs := launch(Deps{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
 	got, err := tabs.Recover(context.Background(), []string{"task", "odd"}, true)
 	want := map[string]conversation.ContextSummary{
 		"task": {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
@@ -105,7 +105,7 @@ func TestRestoreAndDelete(t *testing.T) {
 	store.sessions[binding] = session.New(binding)
 	f, deleted, gone := &fences{}, []string{}, []string{}
 	tasks := stored{deleted: &deleted, gone: &gone}
-	c := launch(Dependencies{Store: store, Tasks: tasks, Fences: f})
+	c := launch(Deps{Store: store, Tasks: tasks, Fences: f})
 	c.follow = true // as after a recovery
 	restore := func(loaded bool) (map[string]conversation.ContextSummary, session.Fence) {
 		t.Helper()
@@ -151,7 +151,7 @@ func TestACutOffRestoreRecordsNothing(t *testing.T) {
 		} else {
 			fenced = cutting{f, end}
 		}
-		c := launch(Dependencies{Store: store, Fences: fenced, Records: written})
+		c := launch(Deps{Store: store, Fences: fenced, Records: written})
 		got, fence, err := c.restore(ctx, []string{"task"}, false)
 		if got != nil || fence != (session.Fence{}) || err != context.Canceled || len(f.raised) != 0 || written.count != 0 {
 			t.Fatal(during, got, err, f.raised, written.count)
@@ -331,7 +331,7 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 				// restore is one process; ended says it did not return.
 				restore := func() (fence session.Fence, ended bool) {
 					t.Helper()
-					recovery := New(Dependencies{Store: w.store, Tasks: w.disk, Traces: w.disk, Fences: w.disk, Records: w.disk,
+					recovery := New(Deps{Store: w.store, Tasks: w.disk, Traces: w.disk, Fences: w.disk, Records: w.disk,
 						Clock: &outside{}, IDs: &outside{}})
 					defer func() {
 						if recover() != nil {

@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Dependencies are the ports of one profile lifetime. Origin is that lifetime's.
-type Dependencies struct {
+// Deps are the ports of one profile lifetime. Origin is that lifetime's.
+type Deps struct {
 	Origin   codex.ProfileOrigin
 	Journal  repo.ProfileJournal
 	Lifetime capability.Profile
@@ -32,9 +32,9 @@ type Dependencies struct {
 	Launched func()
 }
 
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
-func New(d Dependencies) (*Capability, error) {
+func New(d Deps) (*Capability, error) {
 	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
 		return nil, task.ErrUnavailable
 	}

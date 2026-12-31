@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Dependencies are the registry's ports, all of them required.
-type Dependencies struct {
+// Deps are the registry's ports, all of them required.
+type Deps struct {
 	Shapes   client.Shapes
 	IDs      client.IDs
 	Timers   client.Timers
@@ -20,9 +20,9 @@ type Dependencies struct {
 }
 
 // Capability opens a registry for each connection.
-type Capability struct{ dependencies Dependencies }
+type Capability struct{ dependencies Deps }
 
 // New returns the entry over its dependencies.
-func New(dependencies Dependencies) *Capability {
+func New(dependencies Deps) *Capability {
 	return &Capability{dependencies: dependencies}
 }

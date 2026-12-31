@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Dependencies are what a journal needs. All are required.
-type Dependencies struct {
+// Deps are what a journal needs. All are required.
+type Deps struct {
 	IDs    client.IDs
 	Timers client.Timers
 	Clock  clock.Clock
@@ -24,9 +24,9 @@ type Dependencies struct {
 }
 
 // Capability opens a journal for each connection.
-type Capability struct{ dependencies Dependencies }
+type Capability struct{ dependencies Deps }
 
 // New returns the entry over its dependencies.
-func New(dependencies Dependencies) *Capability {
+func New(dependencies Deps) *Capability {
 	return &Capability{dependencies: dependencies}
 }

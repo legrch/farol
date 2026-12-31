@@ -744,7 +744,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := claim.New(claim.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	claims, err := claim.New(claim.Deps{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

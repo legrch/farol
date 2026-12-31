@@ -423,7 +423,7 @@ func readonly(t *testing.T, operation string) readFixture {
 		t.Fatal("lease lost fixed budget or selected binding")
 	}
 	native := &workspaceFixture{t: t, access: access, owner: f.owner}
-	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: clock}), lease)
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: clock}), lease)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -56,8 +56,8 @@ type spy struct {
 	serveErr error
 }
 
-func (s *spy) dependencies() Dependencies[occurrences, *occurrences, *readSelection, *shellSelection] {
-	return Dependencies[occurrences, *occurrences, *readSelection, *shellSelection]{
+func (s *spy) dependencies() Deps[occurrences, *occurrences, *readSelection, *shellSelection] {
+	return Deps[occurrences, *occurrences, *readSelection, *shellSelection]{
 		DecodeRead: func(host, temp occurrences, native bool) (*readSelection, error) {
 			s.host, s.temp, s.native = host, temp, native
 			return s.read, s.readErr

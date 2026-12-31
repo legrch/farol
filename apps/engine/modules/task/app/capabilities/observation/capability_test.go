@@ -58,19 +58,19 @@ func unfinished(t *testing.T, e *engine) bool {
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := handofffixture.Start(t)
-	whole := observation.Dependencies{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Grants: e.Saved, Clock: e}
+	whole := observation.Deps{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Grants: e.Saved, Clock: e}
 	if c, err := observation.New(whole); c == nil || err != nil {
 		t.Fatal(c, err)
 	}
-	for name, missing := range map[string]func(*observation.Dependencies){
-		"origin": func(d *observation.Dependencies) {
+	for name, missing := range map[string]func(*observation.Deps){
+		"origin": func(d *observation.Deps) {
 			d.Origin.OwnerID, d.Origin.ProfileID, d.Origin.BackendGeneration = "", "", ""
 		},
-		"journal":  func(d *observation.Dependencies) { d.Journal = nil },
-		"lifetime": func(d *observation.Dependencies) { d.Lifetime = nil },
-		"access":   func(d *observation.Dependencies) { d.Access = nil },
-		"grants":   func(d *observation.Dependencies) { d.Grants = nil },
-		"clock":    func(d *observation.Dependencies) { d.Clock = nil },
+		"journal":  func(d *observation.Deps) { d.Journal = nil },
+		"lifetime": func(d *observation.Deps) { d.Lifetime = nil },
+		"access":   func(d *observation.Deps) { d.Access = nil },
+		"grants":   func(d *observation.Deps) { d.Grants = nil },
+		"clock":    func(d *observation.Deps) { d.Clock = nil },
 	} {
 		d := whole
 		missing(&d)

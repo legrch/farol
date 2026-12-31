@@ -43,7 +43,7 @@ func (*journal) NewID() string                             { return "99999999-00
 // record of the stop.
 func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	store, timers := &journal{}, &fake.Timers{}
-	log := operations.New(t.Context(), operations.Dependencies{Timers: timers, Gate: &sync.Mutex{}, Now: time.Now, Stored: true, Log: auditcap.New(auditcap.Dependencies{
+	log := operations.New(t.Context(), operations.Deps{Timers: timers, Gate: &sync.Mutex{}, Now: time.Now, Stored: true, Log: auditcap.New(auditcap.Deps{
 		Repository: store, Clock: fake.Clock{At: time.UnixMilli(1_790_000_000_000)}, Limits: audit.Kept, Gate: &sync.Mutex{}})})
 	pipes, err := bind.OperationsLog(log)
 	if err != nil {

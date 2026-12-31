@@ -11,7 +11,7 @@ import (
 // The open session comes before the last closed one, which keeps why it ended.
 func TestTheLastSessionIsTheOpenOrTheClosedOne(t *testing.T) {
 	open, closed := wire.Binding{RuntimeID: "open"}, wire.Binding{RuntimeID: "closed"}
-	s := New(Dependencies{State: &sync.Mutex{}})
+	s := New(Deps{State: &sync.Mutex{}})
 	if last := s.Last(); last != (connector.Session{}) {
 		t.Fatal(last)
 	}

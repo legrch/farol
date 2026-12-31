@@ -246,7 +246,7 @@ func (f *watchdogFixture) start(t *testing.T) string {
 
 // engine is the engine of the one command.
 func (f *watchdogFixture) engine() capability.ProcessEngine {
-	return processcap.New(processcap.Dependencies{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
+	return processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
 }
 
 // scope is the provenance of the one command, on the computer of its snapshot.

@@ -25,8 +25,8 @@ func (c failureCode) Error() string {
 // errNoStore: the launch has no state directory, so no context store.
 var errNoStore = failure.New(failure.Unavailable, "TASK_STATE_UNAVAILABLE")
 
-// Dependencies are what the continuity of one launch needs of the outside.
-type Dependencies struct {
+// Deps are what the continuity of one launch needs of the outside.
+type Deps struct {
 	Store repo.ContextStore
 	// Tasks and Fences serve a start and the close of a task.
 	Tasks  repo.ContextTasks
@@ -42,7 +42,7 @@ type Dependencies struct {
 // Capability is the continuity of one launch. A nil one is of a launch that has
 // no store: it recovers nothing and concludes nothing.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 
 	// turn is held over the one recovery and over each removal: a recovery that
 	// read a context before its removal would raise a fence nobody lowers.
@@ -58,7 +58,7 @@ type Capability struct {
 }
 
 // New recovers contexts where the fence records ask for it.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, turn: make(chan struct{}, 1), concluded: make(chan struct{})}
 }
 

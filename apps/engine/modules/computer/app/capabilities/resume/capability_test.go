@@ -131,7 +131,7 @@ type timerWait struct {
 func compose(t *testing.T, held *document.Object) *world {
 	w := &world{t: t, held: held, taken: map[string]bool{}, inode: "98",
 		recorded: connector.RecordDone, withdraw: connector.RecordDone}
-	w.service = New(Dependencies{Now: func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
+	w.service = New(Deps{Now: func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
 		Records: w, Checks: w, Connector: w, Folders: w, Desktop: w, Changed: w.Changed,
 		Authority: &hold{w, "authority"}, Slot: &hold{w, "slot"}, Timers: w, BuildID: build})
 	t.Cleanup(w.close)

@@ -150,7 +150,7 @@ type records struct {
 
 // over is the capability over one fixture's owners.
 func over(journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) *Capability {
-	return New(Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: journal}, Native: native, Digester: digester},
+	return New(Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: journal}, Native: native, Digester: digester},
 		Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }})
 }
 
@@ -193,7 +193,7 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 	name, clock := "first", port.Clock(nil)
 	refused := errors.New("refused")
 	gates := 0
-	c := New(Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: ownerDigest{}},
+	c := New(Deps{Writes: capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: ownerDigest{}},
 		Gate: func() gate.Gate { gates++; return &sync.Mutex{} },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
@@ -228,8 +228,8 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 type composingRoot struct{ name string }
 
 // completeRoot is one complete root: its identity and the write owners.
-func completeRoot() Dependencies {
-	return Dependencies{ID: RootOf(&composingRoot{"root"}),
+func completeRoot() Deps {
+	return Deps{ID: RootOf(&composingRoot{"root"}),
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
@@ -244,28 +244,28 @@ func completeRoot() Dependencies {
 func named(id string) bool { return id != "" }
 
 func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
-	identity := func(profile, owner, computer string) func(*Dependencies) {
-		return func(r *Dependencies) {
+	identity := func(profile, owner, computer string) func(*Deps) {
+		return func(r *Deps) {
 			r.Identity = func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{ProfileID: profile, OwnerID: owner, ComputerID: computer}
 			}
 		}
 	}
-	for name, edit := range map[string]func(*Dependencies){
-		"root":       func(r *Dependencies) { r.ID = RootID{} },
-		"typed nil":  func(r *Dependencies) { r.ID = RootOf((*composingRoot)(nil)) },
-		"identity":   func(r *Dependencies) { r.Identity = nil },
-		"renew":      func(r *Dependencies) { r.Renew = nil },
-		"authority":  func(r *Dependencies) { r.Authority = nil },
-		"clock":      func(r *Dependencies) { r.Clock = nil },
-		"fallback":   func(r *Dependencies) { r.Fallback = nil },
-		"gate":       func(r *Dependencies) { r.Gate = nil },
+	for name, edit := range map[string]func(*Deps){
+		"root":       func(r *Deps) { r.ID = RootID{} },
+		"typed nil":  func(r *Deps) { r.ID = RootOf((*composingRoot)(nil)) },
+		"identity":   func(r *Deps) { r.Identity = nil },
+		"renew":      func(r *Deps) { r.Renew = nil },
+		"authority":  func(r *Deps) { r.Authority = nil },
+		"clock":      func(r *Deps) { r.Clock = nil },
+		"fallback":   func(r *Deps) { r.Fallback = nil },
+		"gate":       func(r *Deps) { r.Gate = nil },
 		"profile":    identity("", "owner", "computer"),
 		"owner":      identity("profile", "", "computer"),
 		"computer":   identity("profile", "owner", ""),
-		"repository": func(r *Dependencies) { r.Writes.Repository = nil },
-		"native":     func(r *Dependencies) { r.Writes.Native = nil },
-		"digester":   func(r *Dependencies) { r.Writes.Digester = nil },
+		"repository": func(r *Deps) { r.Writes.Repository = nil },
+		"native":     func(r *Deps) { r.Writes.Native = nil },
+		"digester":   func(r *Deps) { r.Writes.Digester = nil },
 	} {
 		r := completeRoot()
 		edit(&r)
@@ -277,10 +277,10 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	if err := r.Complete(named); err != nil || !r.Ready() {
 		t.Fatal("a complete root was refused", err)
 	}
-	for name, edit := range map[string]func(*Dependencies){
-		"repository": func(r *Dependencies) { r.Writes.Repository = nil },
-		"native":     func(r *Dependencies) { r.Writes.Native = nil },
-		"digester":   func(r *Dependencies) { r.Writes.Digester = nil },
+	for name, edit := range map[string]func(*Deps){
+		"repository": func(r *Deps) { r.Writes.Repository = nil },
+		"native":     func(r *Deps) { r.Writes.Native = nil },
+		"digester":   func(r *Deps) { r.Writes.Digester = nil },
 	} {
 		r := completeRoot()
 		edit(&r)
@@ -298,7 +298,7 @@ func TestRootServesOnlyItself(t *testing.T) {
 	if !r.Serves(RootOf(own)) || r.Serves(RootOf(&composingRoot{"root"})) || r.Serves(RootID{}) || r.Serves(RootOf((*composingRoot)(nil))) {
 		t.Fatal("another root was served")
 	}
-	if (&Dependencies{}).Serves(RootID{}) {
+	if (&Deps{}).Serves(RootID{}) {
 		t.Fatal("no root was served")
 	}
 }
@@ -321,7 +321,7 @@ func TestRootIsReadWhenCalled(t *testing.T) {
 
 // An owner that lost its root has no identity or clock.
 func TestRootlessOwnerHoldsNothing(t *testing.T) {
-	r := Dependencies{Writes: completeRoot().Writes}
+	r := Deps{Writes: completeRoot().Writes}
 	if id, clock := r.Held(); !reflect.DeepEqual(id, authority.PublicationIdentity{}) || clock != nil {
 		t.Fatal(id, clock)
 	}

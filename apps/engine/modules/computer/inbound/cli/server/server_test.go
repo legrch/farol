@@ -114,7 +114,7 @@ func newEngine() *engine {
 }
 
 func (e *engine) run(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
-	opener, err := dispatch.New(dispatch.Dependencies{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
+	opener, err := dispatch.New(dispatch.Deps{Entry: e, Tools: tools{engine: e}, Timers: clock.System{}, WithTimeout: context.WithTimeout})
 	if err != nil {
 		panic(err)
 	}

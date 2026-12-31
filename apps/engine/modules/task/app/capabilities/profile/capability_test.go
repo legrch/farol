@@ -260,8 +260,8 @@ func newFixture(t *testing.T) *fixture {
 	return f
 }
 
-func (f *fixture) dependencies() Dependencies {
-	return Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+func (f *fixture) dependencies() Deps {
+	return Deps{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
 		Turns: buildFunc(func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
@@ -405,7 +405,7 @@ func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
 	f := newFixture(t)
 	turns, flags := f.dependencies(), f.dependencies()
 	turns.Turns, flags.NewFlag = nil, nil
-	for name, d := range map[string]Dependencies{"nothing": {}, "turns": turns, "flags": flags} {
+	for name, d := range map[string]Deps{"nothing": {}, "turns": turns, "flags": flags} {
 		if made, err := New(d); made != nil || err != task.ErrUnavailable {
 			t.Fatal(name, made, err)
 		}

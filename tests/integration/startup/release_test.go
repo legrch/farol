@@ -38,10 +38,10 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 	for name, ended := range map[string]error{"ended": nil, "not known to have ended": unconfirmed} {
 		t.Run(name, func(t *testing.T) {
 			launch := role.First(t)
-			c := tunnelcap.New(tunnelcap.Dependencies{Build: func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error) {
+			c := tunnelcap.New(tunnelcap.Deps{Build: func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error) {
 				return endingTunnel{outcome: ended}, nil
 			}})
-			service := tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: c, Timers: clock.System{}})
+			service := tunnelsvc.New(tunnelsvc.Deps{Tunnel: c, Timers: clock.System{}})
 			runtime, err := container.NewNativeRuntime(context.Background(), launch, role.Generation, boot.BuildID, c, service)
 			if err != nil {
 				t.Fatal(err)

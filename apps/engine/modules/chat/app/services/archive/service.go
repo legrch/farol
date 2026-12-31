@@ -27,19 +27,19 @@ const (
 
 const Observation = "stored_unconfirmed"
 
-type Dependencies struct {
+type Deps struct {
 	Authority capability.HistoryReadAuthority
 	Store     repo.StoredReplyArchive
 }
 
 type Service struct {
 	scope journal.Scope
-	deps  Dependencies
+	deps  Deps
 }
 
 // New performs no archive IO. A busy/corrupt/large old result namespace cannot
 // prevent the independent Settings/read composition from starting.
-func New(scope journal.Scope, deps Dependencies) (*Service, error) {
+func New(scope journal.Scope, deps Deps) (*Service, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil || deps.Store == nil {
 		return nil, Invalid
 	}

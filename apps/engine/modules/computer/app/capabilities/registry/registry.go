@@ -9,7 +9,7 @@ import (
 
 // connection is the tools of one connection. It is safe for concurrent use.
 type connection struct {
-	deps    Dependencies
+	deps    Deps
 	session capability.ToolSession
 	journal client.MemberJournal
 	offer   catalogue.Offer

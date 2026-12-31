@@ -41,7 +41,7 @@ func root(t *testing.T, identity func() authority.PublicationIdentity) *publicat
 func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority.PublicationIdentity) *publicationcap.Capability {
 	t.Helper()
 	refused := errors.New("root unavailable")
-	service, err := publicationcap.New(publicationcap.Dependencies{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := publicationcap.New(publicationcap.Deps{Effects: effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
@@ -294,7 +294,7 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 		Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Minute)}
 	store := &renewed{}
 	refused := errors.New("root unavailable")
-	service, err := publicationcap.New(publicationcap.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+	service, err := publicationcap.New(publicationcap.Deps{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},

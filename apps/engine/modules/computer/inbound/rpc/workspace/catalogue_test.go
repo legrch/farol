@@ -427,7 +427,7 @@ func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire
 
 // A service without a lease refuses: valid correlation on the wire makes none.
 func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
-	_, unleased := workspace.For(workspace.New(workspace.Dependencies{}), nil)
+	_, unleased := workspace.For(workspace.New(workspace.Deps{}), nil)
 	for _, found := range discoveries(t) {
 		calls := 0
 		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).

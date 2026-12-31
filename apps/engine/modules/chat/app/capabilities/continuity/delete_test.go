@@ -15,7 +15,7 @@ func TestDelete(t *testing.T) {
 	store.sessions[binding] = session.New(binding)
 	f, deleted := &fences{}, []string{}
 	tasks := stored{deleted: &deleted}
-	c := launch(Dependencies{Store: store, Tasks: tasks, Fences: f})
+	c := launch(Deps{Store: store, Tasks: tasks, Fences: f})
 	c.follow = true // as after a recovery
 	checkDelete(t, c, store, f, tasks, &deleted)
 }
@@ -45,7 +45,7 @@ func checkDelete(t *testing.T, c *Capability, store *memory, f *fences, tasks st
 
 func TestForgetRemovesUnderTheStoredModel(t *testing.T) {
 	var removed []session.Binding
-	c := launch(Dependencies{Tasks: stored{removed: &removed}})
+	c := launch(Deps{Tasks: stored{removed: &removed}})
 	if err := c.Delete(context.Background(), "task"); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestForgetRemovesUnderTheStoredModel(t *testing.T) {
 func TestARemovalWaitsForTheRecoveryUnderWay(t *testing.T) {
 	reading, finish := make(chan struct{}), make(chan struct{})
 	var deleted []string
-	r := launch(Dependencies{Tasks: stored{deleted: &deleted, during: func() { close(reading); <-finish }},
+	r := launch(Deps{Tasks: stored{deleted: &deleted, during: func() { close(reading); <-finish }},
 		Fences: &fences{standing: true}})
 	ran := make(chan error, 1)
 	go func() {

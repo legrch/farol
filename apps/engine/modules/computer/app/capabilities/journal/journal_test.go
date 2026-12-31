@@ -99,7 +99,7 @@ var bound = wire.Binding{BuildID: "build", RuntimeID: "runtime", BackendGenerati
 func opened(t *testing.T, o *owner) (*journal, *fake.Timers, *names) {
 	t.Helper()
 	timers, ids := &fake.Timers{}, &names{}
-	entry := New(Dependencies{IDs: ids, Timers: timers, Clock: fake.Clock{At: began}, WithTimeout: context.WithTimeout})
+	entry := New(Deps{IDs: ids, Timers: timers, Clock: fake.Clock{At: began}, WithTimeout: context.WithTimeout})
 	j, err := entry.Open(context.Background(), o, bound)
 	if err != nil {
 		t.Fatal(err)

@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
-// Dependencies are the owners the report is read from and the file it goes to.
-type Dependencies struct {
+// Deps are the owners the report is read from and the file it goes to.
+type Deps struct {
 	Log      capability.RetainedLog
 	Settings peer.EvidenceSettings
 	Files    repo.Evidence
@@ -21,12 +21,12 @@ type Dependencies struct {
 
 // Service publishes support reports.
 type Service struct {
-	Dependencies
+	Deps
 	// writing holds one place for each publication under way.
 	writing chan struct{}
 }
 
 // New composes the service; it touches nothing until it is called.
-func New(d Dependencies) *Service {
-	return &Service{Dependencies: d, writing: make(chan struct{}, stalledLimit)}
+func New(d Deps) *Service {
+	return &Service{Deps: d, writing: make(chan struct{}, stalledLimit)}
 }

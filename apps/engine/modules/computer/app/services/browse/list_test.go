@@ -27,7 +27,7 @@ func (p *settingsProbe) settings() *Service {
 		p.calls = append(p.calls, "list")
 		return list(ctx, r)
 	}
-	folders := browse.New(browse.Dependencies{
+	folders := browse.New(browse.Deps{
 		Native: func() client.Folders {
 			if p.native.calls < 0 {
 				return nil
@@ -35,7 +35,7 @@ func (p *settingsProbe) settings() *Service {
 			return p.native
 		},
 		Clock: func() port.Clock { return p.clock }})
-	return New(Dependencies{Folders: folders,
+	return New(Deps{Folders: folders,
 		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew },
 		Lease: func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
 			p.calls = append(p.calls, "lease "+publication.PublishOperationID)

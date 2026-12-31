@@ -8,7 +8,7 @@ import (
 
 func TestOnlyTheOwnLedgerIsComposed(t *testing.T) {
 	writer := Writer{}
-	c := New(Dependencies{Writer: func() Writer { return writer }})
+	c := New(Deps{Writer: func() Writer { return writer }})
 	for _, tc := range []struct{ records, joined bool }{{false, false}, {false, true}, {true, false}, {true, true}} {
 		writer = Writer{Joined: tc.joined}
 		if tc.records {

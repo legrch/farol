@@ -69,7 +69,7 @@ func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPublisher) *Service {
 	t.Helper()
 	var retirement *Service
-	retirement = New(Dependencies{Gate: &c.gate, Owner: owner, Binding: binding(),
+	retirement = New(Deps{Gate: &c.gate, Owner: owner, Binding: binding(),
 		Freeze: func(context.Context) (repo.CleanRetirement, error) {
 			c.freezes++
 			if !retirement.attempted || !c.gate.inside {

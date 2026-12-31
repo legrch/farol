@@ -179,7 +179,7 @@ func kept(t *testing.T, root string) *sessionrepo.Store {
 func begun(t *testing.T, root string, remaining int) (*product, *continuity.Capability) {
 	t.Helper()
 	p := &product{Store: kept(t, root), t: t, root: root, remaining: remaining}
-	c := continuity.New(continuity.Dependencies{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
+	c := continuity.New(continuity.Deps{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
 		Records: sessionrepo.NewRecovery(root)})
 	return p, c
 }

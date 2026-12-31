@@ -48,7 +48,7 @@ func searchFixture(t *testing.T) (leased, *authorities, *approvals, *searchNativ
 	a.a.Capabilities = append(a.a.Capabilities, authority.Search)
 	search := &searchNative{native: n}
 	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s, err := For(New(Dependencies{Workspace: search, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
+	s, err := For(New(Deps{Workspace: search, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +214,7 @@ func (a *searchExecutionLease) WithSnapshot(ctx context.Context, id string, insp
 func TestSearchServiceInvalidatedExecutionLeaseRefusesFinalBytes(t *testing.T) {
 	s, p, a, n, c, r := searchFixture(t)
 	lease := &searchExecutionLease{selectedAccess: selectedAccess{access: access{p: p, a: a}, binding: s.selected}}
-	bound, err := For(New(Dependencies{Workspace: n, Clock: c}), lease)
+	bound, err := For(New(Deps{Workspace: n, Clock: c}), lease)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func searchContractFixture(t *testing.T) (leased, *searchContractNative, *search
 	}
 	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
 	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	service, err := For(New(Dependencies{Workspace: n, Clock: fake.Clock{At: now}}), access)
+	service, err := For(New(Deps{Workspace: n, Clock: fake.Clock{At: now}}), access)
 	if err != nil {
 		t.Fatal(err)
 	}

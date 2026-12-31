@@ -17,7 +17,7 @@ type launches struct {
 
 func TestTheLaunchCarriesTheBoundDiagnostics(t *testing.T) {
 	engine, diagnostics := &launches{scripted: newScripted()}, &bytes.Buffer{}
-	service := New(Dependencies{Engines: engine, Timers: &fake.Timers{}})
+	service := New(Deps{Engines: engine, Timers: &fake.Timers{}})
 	if _, err := For(service, diagnostics).Start(context.Background(), StartCommand{StateDirectory: "/state", Home: "/home"}); err != nil {
 		t.Fatal(err)
 	}

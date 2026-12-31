@@ -70,7 +70,7 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := over(ledger.Dependencies{
+	service, err := over(ledger.Deps{
 		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.System{}, Log: silent{},
 	})
 	if err != nil {
@@ -242,7 +242,7 @@ type ask struct {
 func (a ask) run(t *testing.T) recorded {
 	t.Helper()
 	held := a.ledger
-	service, err := over(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+	service, err := over(ledger.Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -394,7 +394,7 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 	} {
 		for _, before := range []bool{false, true} {
 			held := journals{}
-			service, err := over(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+			service, err := over(ledger.Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -428,10 +428,10 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 func savedObservation(context.Context, peer.Observation) error { return nil }
 
 // over is the service as boot builds it, over the ledger of these ports.
-func over(parts ledger.Dependencies) (*operationsvc.Service, error) {
+func over(parts ledger.Deps) (*operationsvc.Service, error) {
 	journal, err := ledger.New(parts)
 	if err != nil {
 		return nil, err
 	}
-	return operationsvc.New(operationsvc.Dependencies{Ledger: journal})
+	return operationsvc.New(operationsvc.Deps{Ledger: journal})
 }

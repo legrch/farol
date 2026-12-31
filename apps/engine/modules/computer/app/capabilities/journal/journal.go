@@ -19,7 +19,7 @@ const (
 
 // journal is the log of one connection. It is safe for concurrent use.
 type journal struct {
-	deps    Dependencies
+	deps    Deps
 	member  client.Member
 	binding wire.Binding
 	// writer names this process in the log.

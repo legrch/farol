@@ -14,9 +14,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Dependencies are a Capability's ports and names. WithTimeout is the context
+// Deps are a Capability's ports and names. WithTimeout is the context
 // function of that name, injected because this layer may not reach it.
-type Dependencies struct {
+type Deps struct {
 	Publication             capability.AgentPublication
 	Hosts                   capability.CodexSelector
 	Daemon                  client.CodexDaemon
@@ -30,7 +30,7 @@ type Dependencies struct {
 // Capability shares one preparation of the agent's Codex among its callers, and
 // beside it one reach.
 type Capability struct {
-	d Dependencies
+	d Deps
 	// life ends with Close, and the flight with it.
 	life context.Context
 	end  context.CancelFunc
@@ -51,7 +51,7 @@ func (g gate) unlock() {
 }
 
 // New is inert. lifetime is the engine's: a preparation ends with it.
-func New(lifetime context.Context, d Dependencies) (*Capability, error) {
+func New(lifetime context.Context, d Deps) (*Capability, error) {
 	if lifetime == nil || d.Publication == nil || d.Hosts == nil || d.Daemon == nil || d.Connections == nil || d.Folders == nil ||
 		d.Models == nil || d.ProfileID == "" || d.HostID == "" || d.Home == "" || d.WithTimeout == nil {
 		return nil, task.ErrUnavailable

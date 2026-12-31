@@ -200,7 +200,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		reader, err := history.New(history.Dependencies{Origin: successor.History,
+		reader, err := history.New(history.Deps{Origin: successor.History,
 			Authority: compatibilityHistoryAuthority{capability.HistoryReadScope{ProfileID: successor.Scope().ProfileID, BackendGeneration: successor.Scope().BackendGeneration, OwnerID: "owner"}},
 			Results:   compatibilityHistoryResults{}, ResultBytesLimit: 8192,
 		})

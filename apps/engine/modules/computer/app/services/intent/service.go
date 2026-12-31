@@ -29,13 +29,13 @@ var (
 	errNotOwned    = errors.New("read_intent_not_owned")
 )
 
-// Dependencies are the Service's ports. Effects and State are the root's own
+// Deps are the Service's ports. Effects and State are the root's own
 // gates, Root its publication state and Claim its one claim set. Identity is
 // read when used. Clock times the derived grant; Approvals gives the clock of an
 // account approval, read when one is made. Issue builds the authority of one
 // Send. Route selects the route of one admission; it is called once, before the
 // admission commits.
-type Dependencies struct {
+type Deps struct {
 	// Effects and State are each one non-recursive lock.
 	Effects, State gate.Gate
 	Root           capability.IntentRoot
@@ -54,7 +54,7 @@ type Dependencies struct {
 
 // Service is the read intent owner.
 type Service struct {
-	deps Dependencies
+	deps Deps
 	// Guarded by Effects. chat admits previews of a Chat composition; shared is
 	// the Chat owner that also promotes them and serves their follow-ups, and
 	// admits once installed.
@@ -103,7 +103,7 @@ var errDependencies = errors.New("intent: missing dependency")
 
 // New returns an owner without previews and without a Chat owner: it refuses
 // every operation until Attach.
-func New(d Dependencies) (*Service, error) {
+func New(d Deps) (*Service, error) {
 	if d.Effects == nil || d.State == nil || d.Root == nil || d.Claim == nil || d.ClaimAdmission == nil || d.Store == nil || d.Identity == nil ||
 		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
 		return nil, errDependencies

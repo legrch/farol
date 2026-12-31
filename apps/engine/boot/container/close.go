@@ -31,7 +31,7 @@ func (r *container) Close() error {
 // its owner when it is called, for owners are made after some steps are named.
 func (r *container) ending() *drain.Capability {
 	chats, computers, tasks := r.chat(), r.computer(), r.task()
-	return drain.New(drain.Dependencies{
+	return drain.New(drain.Deps{
 		Once:        func(release func() error) error { return r.lifetime.Close(release) },
 		WithTimeout: context.WithTimeout,
 		Stopped: func(closed error) {

@@ -7,7 +7,7 @@ import (
 
 func TestStatusReportsTheInterruptedCommandWhenItIsAsked(t *testing.T) {
 	interrupted := false
-	s := New(Dependencies{Interrupted: func() bool { return interrupted }})
+	s := New(Deps{Interrupted: func() bool { return interrupted }})
 	for _, want := range []bool{false, true} {
 		interrupted = want
 		out, err := s.Status(context.Background(), StatusQuery{})

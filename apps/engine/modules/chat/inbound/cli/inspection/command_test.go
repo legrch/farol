@@ -7,8 +7,8 @@ import (
 
 const build = "build-1"
 
-func dependencies() Dependencies {
-	return Dependencies{Now: time.Now}
+func dependencies() Deps {
+	return Deps{Now: time.Now}
 }
 
 // writer records every Write call of a command's one output line and answers

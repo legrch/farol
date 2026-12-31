@@ -13,8 +13,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-// Dependencies are what one start reads its earlier answers from.
-type Dependencies struct {
+// Deps are what one start reads its earlier answers from.
+type Deps struct {
 	// Scope is the backend of a start without a predecessor; NewEmpty reads it,
 	// New takes the origin's own.
 	Scope     journal.Scope
@@ -28,12 +28,12 @@ type Dependencies struct {
 // Service reads the answers that earlier generations left.
 type Service struct {
 	scope journal.Scope
-	deps  Dependencies
+	deps  Deps
 }
 
 // New returns the reader of a consumed predecessor. An absent origin is
 // refused, never read as the empty history.
-func New(deps Dependencies) (*Service, error) {
+func New(deps Deps) (*Service, error) {
 	if deps.Origin == nil || deps.Origin.Anchor().HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
 		return nil, handoff.Invalid
 	}
@@ -44,12 +44,12 @@ func New(deps Dependencies) (*Service, error) {
 // storage or be upgraded to a successor reader. An open failure must never fall
 // back to this constructor. Current-lifetime answers remain live conversation
 // results; this catalogue contains consumed ancestors only.
-func NewEmpty(deps Dependencies) (*Service, error) {
+func NewEmpty(deps Deps) (*Service, error) {
 	scope := deps.Scope
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || deps.Authority == nil {
 		return nil, handoff.Invalid
 	}
-	return &Service{scope: scope, deps: Dependencies{Authority: deps.Authority}}, nil
+	return &Service{scope: scope, deps: Deps{Authority: deps.Authority}}, nil
 }
 
 func (r *Service) admit(ctx context.Context) (capability.HistoryReadLease, capability.HistoryReadScope, error) {

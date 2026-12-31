@@ -35,7 +35,7 @@ func TestACancelledReadReturnsNoOperation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	held := new(unused)
-	c, err := New(Dependencies{
+	c, err := New(Deps{
 		Gate: &sync.Mutex{}, Records: held, Lease: held, Clock: held, Log: held,
 		SaveObservation: func(context.Context, peer.Observation) error { t.Fatal("unexpected observation"); return nil },
 	})

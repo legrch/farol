@@ -67,7 +67,7 @@ func TestTheRestOfAMethodStays(t *testing.T) {
 }
 
 func TestAConnectionWithoutAServerServesNothing(t *testing.T) {
-	methods, end := Sessions(func() *lifecycle.Service { return lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}}) },
+	methods, end := Sessions(func() *lifecycle.Service { return lifecycle.New(lifecycle.Deps{Gate: &sync.Mutex{}}) },
 		func(Membership) (map[string]envelope.Method, error) { return nil, errDisk })(map[string]envelope.Method{"computer.workspace.read": {}})
 	end()
 	if len(methods) != 0 {

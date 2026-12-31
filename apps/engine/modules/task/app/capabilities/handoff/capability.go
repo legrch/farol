@@ -41,8 +41,8 @@ func (s Step) run(ctx context.Context) error {
 	return s(ctx)
 }
 
-// Dependencies are what one engine run composes the handoff from.
-type Dependencies struct {
+// Deps are what one engine run composes the handoff from.
+type Deps struct {
 	Rights task.HandoffRights
 	// Open opens the lifetime on the first call and answers its ports. launched is
 	// what every launch over them is told to.
@@ -95,7 +95,7 @@ type Capability struct {
 
 // New is nil without what opens the lifetime and what bounds its end. The steps
 // of the end are asked for when it comes.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	if d.Open == nil || d.Clock == nil || d.WithDeadline == nil || d.WithTimeout == nil {
 		return nil
 	}

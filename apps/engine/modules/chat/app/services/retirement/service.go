@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// Dependencies are one backend's handoff owner and the parts of its lifetime.
-type Dependencies struct {
+// Deps are one backend's handoff owner and the parts of its lifetime.
+type Deps struct {
 	Gate    owner.Gate
 	Owner   capability.HandoffPublisher
 	Binding handoff.Binding
@@ -27,11 +27,11 @@ type Dependencies struct {
 // Service holds the one claim and its publication, read and written under the
 // gate only. New gives the only pointer to it; composition builds it once.
 type Service struct {
-	deps        Dependencies
+	deps        Deps
 	attempted   bool
 	publication *handoff.Publication
 }
 
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps}
 }

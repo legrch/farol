@@ -88,7 +88,7 @@ func (m moved) Resolve(name string) (string, codex.Refusal) {
 
 func TestDiscoverRefusesANameThatMovedUnderTheSignature(t *testing.T) {
 	r := one(signed)
-	s := New(Dependencies{Places: places("", "x86"), Files: moved{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	s := New(Deps{Places: places("", "x86"), Files: moved{r}, Signatures: r, WithTimeout: context.WithTimeout})
 	result, err := s.Discover(context.Background())
 	if err != nil || len(result.Candidates) != 1 || result.Candidates[0].Refusal != codex.Changed || result.Candidates[0].Verdict != codex.Refused {
 		t.Fatal(result, err)
@@ -111,7 +111,7 @@ func (h hanging) Inspect(ctx context.Context, path string) codex.Inspection {
 
 func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
 	r, c := slow(), &clocks{}
-	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[0]() }}, WithTimeout: c.with})
+	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[0]() }}, WithTimeout: c.with})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
 		!slices.Equal(result.Searched, []string{chatgpt}) || r.read["/last"] != 0 {
@@ -124,7 +124,7 @@ func TestDiscoverKeepsWhatItFinishedWhenTheTimeEnds(t *testing.T) {
 
 func TestDiscoverLeavesOutOnlyTheFileThatDidNotAnswer(t *testing.T) {
 	r, c := slow(), &clocks{}
-	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[len(c.cancels)-1]() }}, WithTimeout: c.with})
+	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: hanging{r, func() { c.cancels[len(c.cancels)-1]() }}, WithTimeout: c.with})
 	result, err := s.Discover(context.Background())
 	// The second name of the slow file does not wait for it again.
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
@@ -147,7 +147,7 @@ func (l late) Inspect(ctx context.Context, path string) codex.Inspection {
 
 func TestDiscoverSaysNothingOfAFileWhoseSignatureWasNotFinished(t *testing.T) {
 	r := slow()
-	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: late{r}, WithTimeout: context.WithTimeout})
+	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: late{r}, WithTimeout: context.WithTimeout})
 	result, err := s.Discover(context.Background())
 	if err != nil || !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer", "/last offer"}) ||
 		!slices.Equal(result.Searched, []string{chatgpt, local}) || r.asked != 3 {
@@ -168,7 +168,7 @@ func (m moving) Resolve(name string) (string, codex.Refusal) {
 func TestDiscoverOffersAStableNameOfAFileWhoseOtherNameMoved(t *testing.T) {
 	r := one(signed)
 	r.s.Nodes[local] = r.s.Nodes[brew]
-	s := New(Dependencies{Places: places("", "x86"), Files: moving{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	s := New(Deps{Places: places("", "x86"), Files: moving{r}, Signatures: r, WithTimeout: context.WithTimeout})
 	result, err := s.Discover(context.Background())
 	if err != nil || result.Incomplete || len(result.Candidates) != 1 || result.Candidates[0].Requested != local ||
 		result.Candidates[0].Verdict != codex.Offer {
@@ -239,7 +239,7 @@ func TestDiscoverGivesALookAndItsFileATimeOfTheirOwn(t *testing.T) {
 			c := &clocks{}
 			// Two names of "/slow", the first of them alone ahead of it.
 			r := &spent{recorded: slow(), c: c, later: later}
-			s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: r, WithTimeout: c.with})
+			s := New(Deps{Places: places("", "x86"), Files: r, Signatures: r, WithTimeout: c.with})
 			result, err := s.Discover(context.Background())
 			if err != nil || result.Incomplete == later ||
 				!slices.Equal(paths(result), []string{"/first offer", "/slow offer", "/last offer"}) {
@@ -258,7 +258,7 @@ func TestDiscoverReadsNoFileOnceItsOwnTimeHasEnded(t *testing.T) {
 	r, c := slow(), &clocks{}
 	// The search, three bounds of the first file, the look at the next name, and
 	// then the whole time ends before that file is read.
-	s := New(Dependencies{Places: places("", "x86"), Files: r, Signatures: r,
+	s := New(Deps{Places: places("", "x86"), Files: r, Signatures: r,
 		WithTimeout: func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 			if len(c.cancels) == 5 {
 				c.cancels[0]()

@@ -16,10 +16,10 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 )
 
-// Dependencies are the claim set's ports. Gate is the root lock; Revoked
+// Deps are the claim set's ports. Gate is the root lock; Revoked
 // reports the root's permanent uncertainty and is called only with Gate held;
 // Valid accepts an operation ID; Unavailable builds the one claim refusal.
-type Dependencies struct {
+type Deps struct {
 	Gate        gate.Gate
 	Revoked     func() bool
 	Valid       func(string) bool
@@ -41,7 +41,7 @@ type Capability struct {
 var errDependencies = errors.New("operation: missing dependency")
 
 // New returns an empty claim set over its ports.
-func New(d Dependencies) (*Capability, error) {
+func New(d Deps) (*Capability, error) {
 	if d.Gate == nil || d.Revoked == nil || d.Valid == nil || d.Unavailable == nil {
 		return nil, errDependencies
 	}

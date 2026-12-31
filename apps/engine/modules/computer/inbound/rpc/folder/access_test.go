@@ -27,7 +27,7 @@ func TestGuideSpendsOnlyTheEnclosingOperationAndObservesWithoutAnEffect(t *testi
 	const body = `{"operationId":"one","workspaceId":"w","generation":"4","connectorGeneration":"2","folderIds":["w"],"buildId":"build","credential":"missing"}`
 	const query = `{"operationId":"one"}`
 	// A closed service gives a deterministic admission answer without any host effects.
-	owner := guide.New(guide.Dependencies{Connection: stoppedConnection{}})
+	owner := guide.New(guide.Deps{Connection: stoppedConnection{}})
 	if _, err := owner.Close(context.Background(), guide.CloseCommand{}); err != nil {
 		t.Fatal(err)
 	}

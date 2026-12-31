@@ -1151,7 +1151,7 @@ function assembled(files) {
       ) {
         structs.add(name);
         if (name.endsWith("Service")) built.add(name);
-        if (exported(name) && !name.endsWith("Dependencies"))
+        if (exported(name) && !name.endsWith("Deps"))
           carried.set(name, tokens.slice(start + 2, end));
       }
     }
@@ -3751,6 +3751,8 @@ export function checkGoArchitecture(root, options = {}) {
       );
     if (["utils", "helpers", "manager", "info", "record"].includes(name?.stem))
       add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
+    if (/^\s*(?:type\s+)?\w*Dependencies\s+struct\b/mu.test(source))
+      add("GO_GENERIC_NAME", file, "What a constructor needs is named Deps");
     if (zone.kind === "kernel" && !zone.layout)
       add(
         "GO_KERNEL_LAYOUT",

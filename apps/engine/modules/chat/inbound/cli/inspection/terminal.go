@@ -33,7 +33,7 @@ const receiptDescriptor = 3
 var errUnconfirmed = errors.New("terminal reply not confirmed")
 
 // NewTerminal returns the record-native-terminal command; see RunTerminal.
-func NewTerminal(d Dependencies) command.Command {
+func NewTerminal(d Deps) command.Command {
 	return command.Command{Name: TerminalName, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return RunTerminal(d, args, in, out, diagnostics)
 	}}
@@ -51,7 +51,7 @@ func NewTerminal(d Dependencies) command.Command {
 // While the record runs, a broken standard output or diagnostics pipe is a
 // write error rather than a fatal SIGPIPE, so a vanished host fences the
 // store instead of ending the process after the attempt became durable.
-func RunTerminal(d Dependencies, args []string, in io.Reader, out io.WriteCloser, diagnostics io.Writer) int {
+func RunTerminal(d Deps, args []string, in io.Reader, out io.WriteCloser, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet(TerminalName, flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
 	profile := flags.String("profile", "", "exact backend profile ID")

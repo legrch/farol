@@ -235,7 +235,7 @@ func started(t *testing.T) (*Capability, *starting) {
 	p := &starting{now: time.Unix(1900000000, 0)}
 	lifetime, cancel := context.WithCancel(context.Background())
 	var clock port.Clock = p
-	service, err := session.New(session.Dependencies[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
+	service, err := session.New(session.Deps[struct{}]{Lifetime: lifetime, Cancel: cancel, Admission: fake.NewAdmission(),
 		Clock: clock, Timers: &fake.Timers{}, Root: p, OriginalStop: p, Restriction: p, Unavailable: func() error { return errors.New("unavailable") },
 		Settings: p, Gate: p, Home: p, IDs: p, Codec: p, Parts: p, Journal: p, Observer: p})
 	if err != nil {
@@ -245,7 +245,7 @@ func started(t *testing.T) (*Capability, *starting) {
 		_ = service.Shutdown(context.Background())
 	})
 	closes := 0
-	return New(Dependencies{Sessions: service, Home: p, LifecycleRoot: "/profile/launch",
+	return New(Deps{Sessions: service, Home: p, LifecycleRoot: "/profile/launch",
 		Publication: func(_ context.Context, generation uint64) (wire.Publication, error) {
 			if generation != 3 {
 				t.Error("the publication of another generation", generation)

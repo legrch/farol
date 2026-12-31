@@ -281,7 +281,7 @@ func TestAStartComparesTheMarkWithTheFile(t *testing.T) {
 	w = &world{t: t, file: made, mark: mark{held: held}}
 	withheld(t, relaunch(t, w), w, false)
 	w = &world{t: t, file: saved, loads: 1, mark: mark{held: held}}
-	s = New(Dependencies{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Delivery: true, NewID: func() string { return computerID }})
+	s = New(Deps{Documents: w, Held: &w.mark, Timers: systemTimers{}, History: w, Delivery: true, NewID: func() string { return computerID }})
 	if got := s.Initialize(t.Context(), false); got.Status == Done || !got.Withheld || w.mark.held.None() {
 		t.Fatal(got)
 	}

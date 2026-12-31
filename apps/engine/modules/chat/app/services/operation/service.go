@@ -11,18 +11,18 @@ import (
 // errDependencies refuses a service without one of its ports.
 var errDependencies = errors.New("the operation service needs all its ports")
 
-// Dependencies are a Service's ports; all are required.
-type Dependencies struct {
+// Deps are a Service's ports; all are required.
+type Deps struct {
 	Ledger capability.Ledger
 }
 
 // Service answers the callers of the module over the one ledger.
 type Service struct {
-	parts Dependencies
+	parts Deps
 }
 
 // New is inert: it calls no port.
-func New(parts Dependencies) (*Service, error) {
+func New(parts Deps) (*Service, error) {
 	if parts.Ledger == nil {
 		return nil, errDependencies
 	}

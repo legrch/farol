@@ -31,7 +31,7 @@ func shellPayload(descriptor int, limit int64) ([]byte, error) {
 	return raw, nil
 }
 
-func decodeShell[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], raw []byte, launch Launch[R, S]) (S, error) {
+func decodeShell[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], raw []byte, launch Launch[R, S]) (S, error) {
 	selection, err := dependencies.DecodeShell(raw, launch)
 	if err != nil {
 		var none S

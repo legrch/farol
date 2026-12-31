@@ -377,11 +377,11 @@ func (c stoppingConfirmation) Read(deadline time.Time, maximum int64) ([]byte, e
 // stoppingInspection is the composed command held at one point: with the store
 // open before any attempt, after the attempt before the reply, or after the
 // host's echo before the commit.
-func stoppingInspection(stop string) inspectioncli.Dependencies {
+func stoppingInspection(stop string) inspectioncli.Deps {
 	dependencies := container.ChatInspection(boot.BuildID)
 	switch stop {
 	case "before-attempt":
-		service := inspection.New(inspection.Dependencies{Profiles: recoveryrepo.Profiles{}, Stores: recoveryrepo.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
+		service := inspection.New(inspection.Deps{Profiles: recoveryrepo.Profiles{}, Stores: recoveryrepo.Stores{}, Recorders: stoppingRecorders{}, BuildID: boot.BuildID, Now: time.Now})
 		dependencies.Bind(service)
 	case "before-reply":
 		record := dependencies.Record

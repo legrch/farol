@@ -100,11 +100,11 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 
 	// The next engine: another writer over the same file and publication.
 	tasks, d := &carrying{}, &desktop{t: t}
-	next := settingscap.New(settingscap.Dependencies{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
+	next := settingscap.New(settingscap.Deps{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probeapi.New(probe.New(probe.Dependencies{Probe: client}))}})
+		Codex: probepeer.Codex{Task: probeapi.New(probe.New(probe.Deps{Probe: client}))}})
 	next.Initialize(t.Context(), false)
-	next.Attach(documentcap.New(documentcap.Dependencies{Root: c.root,
+	next.Attach(documentcap.New(documentcap.Deps{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))
 	next.Enable(t.Context(), true)
 	published := next.Publish(t.Context(), settingscap.Left{})

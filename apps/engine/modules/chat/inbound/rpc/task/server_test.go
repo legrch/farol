@@ -113,11 +113,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	journal, err := ledger.New(ledger.Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := operationsvc.New(operationsvc.Dependencies{Ledger: journal})
+	owner, err := operationsvc.New(operationsvc.Deps{Ledger: journal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conversations, err := retained.New(retained.Dependencies{
+	conversations, err := retained.New(retained.Deps{
 		Previews: preview.New(&sync.Mutex{}),
 		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: journal, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
@@ -142,11 +142,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	owned, err := prepared.New(prepared.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
+	owned, err := prepared.New(prepared.Deps{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	ready, err := task.New(task.Dependencies{Prepared: owned})
+	ready, err := task.New(task.Deps{Prepared: owned})
 	if err != nil {
 		t.Fatal(err)
 	}

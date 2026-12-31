@@ -160,7 +160,7 @@ func settingsMutations(computer *ComputerIngress, writes capability.MutationOwne
 	if err != nil {
 		return nil, err
 	}
-	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Dependencies, dependencies: &owner.Writes}, nil
+	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Deps, dependencies: &owner.Writes}, nil
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (capability.CurrentOwnerApproval, error) {

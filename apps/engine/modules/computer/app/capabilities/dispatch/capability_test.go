@@ -143,7 +143,7 @@ func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Capability) {
 	t.Helper()
 	e := &entry{fails: fails, member: &member{observed: make(chan error, 4), requests: make(chan request), done: make(chan struct{})}}
 	timers := &fake.Timers{}
-	opener, err := New(Dependencies{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
+	opener, err := New(Deps{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,11 +240,11 @@ func pass(session *Session, e *entry, w *work, before func(*Call)) string {
 
 func TestNewRequiresEveryDependency(t *testing.T) {
 	_, _, opener := opening(t, "")
-	for name, omit := range map[string]func(*Dependencies){
-		"Entry":       func(d *Dependencies) { d.Entry = nil },
-		"Tools":       func(d *Dependencies) { d.Tools = nil },
-		"Timers":      func(d *Dependencies) { d.Timers = nil },
-		"WithTimeout": func(d *Dependencies) { d.WithTimeout = nil },
+	for name, omit := range map[string]func(*Deps){
+		"Entry":       func(d *Deps) { d.Entry = nil },
+		"Tools":       func(d *Deps) { d.Tools = nil },
+		"Timers":      func(d *Deps) { d.Timers = nil },
+		"WithTimeout": func(d *Deps) { d.WithTimeout = nil },
 	} {
 		deps := opener.dependencies
 		omit(&deps)

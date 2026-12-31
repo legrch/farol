@@ -175,8 +175,8 @@ func (s sending) Send(_ context.Context, handle string) (bool, error) {
 
 func (w *world) NowMillis() uint64 { return w.now }
 
-func (w *world) parts() Dependencies {
-	return Dependencies{Previews: &slot{}, Tasks: held{world: w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
+func (w *world) parts() Deps {
+	return Deps{Previews: &slot{}, Tasks: held{world: w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
 		NewID: func() (string, error) { w.ids++; return "id-" + strconv.Itoa(w.ids), w.fail["id"] }}
 }
 
@@ -228,9 +228,9 @@ func approved(t *testing.T) *world {
 }
 
 func TestAServiceNeedsAllItsPorts(t *testing.T) {
-	for name, drop := range map[string]func(*Dependencies){
-		"previews": func(d *Dependencies) { d.Previews = nil }, "tasks": func(d *Dependencies) { d.Tasks = nil }, "intents": func(d *Dependencies) { d.Intents = nil },
-		"models": func(d *Dependencies) { d.Models = nil }, "sender": func(d *Dependencies) { d.Sender = nil }, "clock": func(d *Dependencies) { d.Clock = nil }, "ids": func(d *Dependencies) { d.NewID = nil },
+	for name, drop := range map[string]func(*Deps){
+		"previews": func(d *Deps) { d.Previews = nil }, "tasks": func(d *Deps) { d.Tasks = nil }, "intents": func(d *Deps) { d.Intents = nil },
+		"models": func(d *Deps) { d.Models = nil }, "sender": func(d *Deps) { d.Sender = nil }, "clock": func(d *Deps) { d.Clock = nil }, "ids": func(d *Deps) { d.NewID = nil },
 	} {
 		parts := (&world{t: t}).parts()
 		drop(&parts)

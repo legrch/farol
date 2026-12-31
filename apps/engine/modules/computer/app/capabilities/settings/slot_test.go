@@ -78,7 +78,7 @@ func slots(t *testing.T, name string) (deliveries, *disk, *Capability) {
 		t.Fatal(err)
 	}
 	documents := &disk{Documents: file}
-	owner := New(Dependencies{Documents: documents, NewID: func() string { return "00000000-0000-4000-8000-000000000999" }})
+	owner := New(Deps{Documents: documents, NewID: func() string { return "00000000-0000-4000-8000-000000000999" }})
 	owner.Initialize(context.Background(), false)
 	return deliveries{Settings: owner, Scope: settings.Scope{ProfileID: "00000000-0000-4000-8000-0000000000dd", OwnerID: "owner-desktop"}}, documents, owner
 }

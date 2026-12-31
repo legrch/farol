@@ -247,10 +247,10 @@ func (d *desktop) start() {
 	must(d.t, err)
 	key, err := custodyrepo.Open(d.path("private"))
 	must(d.t, err)
-	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string { return attempt }})
+	d.owner = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: func() string { return attempt }})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(d.t, err)
-	d.service = custody.New(custody.Dependencies{
+	d.service = custody.New(custody.Deps{
 		Authority: d,
 		Records:   records{d.owner, d}, Keys: keys{key, d},
 		Process: d, Left: d.left,

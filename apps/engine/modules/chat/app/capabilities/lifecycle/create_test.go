@@ -406,7 +406,7 @@ func goldenIntent() (turn.TurnBinding, conversation.Target) {
 func TestIntentDigestInputBytes(t *testing.T) {
 	const want = `{"Version":1,"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Target":{"Required":{"Model":true,"Effort":false,"Mode":false,"Connector":false},"Mode":"owned-saved","ConversationID":"a\u003cb\u003e\u0026c\u2028ж","PreviousUserTurnID":"user","PreviousReplyID":"reply","Selection":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""}},"Prompt":"say \u003c\u0026\u003e \u2028 проверка"}`
 	binding, target := goldenIntent()
-	s := &Capability{deps: Dependencies{Codec: lifecyclerepo.Codec{}}}
+	s := &Capability{deps: Deps{Codec: lifecyclerepo.Codec{}}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
 	encoded, encodeErr := lifecyclerepo.Codec{}.TurnIntent(binding, target, "say <&> \u2028 проверка")
 	if err != nil || encodeErr != nil || string(encoded) != want || got != hexdigest.Of([]byte(want)) {

@@ -68,7 +68,7 @@ func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[stri
 		return refused(err)
 	}
 	members := lifecyclerpc.Sessions(func() *lifecycle.Service {
-		return lifecycle.New(lifecycle.Dependencies{
+		return lifecycle.New(lifecycle.Deps{
 			Gate: &sync.Mutex{}, Root: lifetime, Fence: held, Timers: systemclock.System{}})
 	}, bind.Member)
 	asked, err := invocation.Open(bind.Launch(lifetime, held))

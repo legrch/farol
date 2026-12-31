@@ -111,7 +111,7 @@ var began = time.Unix(1_000, 0)
 
 func connecting(engine *scripted) (*Service, *fake.Timers) {
 	timers := &fake.Timers{}
-	return New(Dependencies{Engines: engine, Programs: programs{}, Timers: timers, Now: func() time.Time { return began }}), timers
+	return New(Deps{Engines: engine, Programs: programs{}, Timers: timers, Now: func() time.Time { return began }}), timers
 }
 
 var (
@@ -255,7 +255,7 @@ func TestAStartThatIsRefusedGivesTheEnginesCode(t *testing.T) {
 		engine := newScripted()
 		engine.greet = func(context.Context) error { return c.greet }
 		engine.exit = client.EngineExit{Code: 1, Refusal: c.left}
-		started, err := For(New(Dependencies{Engines: engine, Timers: &fake.Timers{}}), nil).Start(context.Background(), StartCommand{})
+		started, err := For(New(Deps{Engines: engine, Timers: &fake.Timers{}}), nil).Start(context.Background(), StartCommand{})
 		if started != nil || code(err) != c.want || !slices.Equal(engine.said(), []string{"greet", "close"}) {
 			t.Error(name, err, engine.said())
 		}
@@ -275,7 +275,7 @@ func TestARefusedStartThatDoesNotLeaveIsUnconfirmed(t *testing.T) {
 		}
 		timers := &fake.Timers{}
 		fire(t, timers, fired...)
-		started, err := For(New(Dependencies{Engines: entry, Timers: timers}), nil).Start(context.Background(), StartCommand{})
+		started, err := For(New(Deps{Engines: entry, Timers: timers}), nil).Start(context.Background(), StartCommand{})
 		if started != nil || code(err) != CodeUnconfirmed || len(timers.Durations()) != 2 {
 			t.Error(name, started, err, timers.Durations())
 		}
@@ -310,7 +310,7 @@ func TestAStartThatIsGivenUp(t *testing.T) {
 		if !c.leaves {
 			fire(t, timers, 0)
 		}
-		started, err := For(New(Dependencies{Engines: engine, Timers: timers}), nil).Start(ctx, StartCommand{})
+		started, err := For(New(Deps{Engines: engine, Timers: timers}), nil).Start(ctx, StartCommand{})
 		if started != nil || code(err) != c.want || (err == nil) != (c.want == "") || !slices.Equal(engine.said(), c.steps) {
 			t.Error(name, started, err, engine.said())
 		}
@@ -321,7 +321,7 @@ func TestAStartGivenUpBeforeItBeganStartsNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	engine := newScripted()
-	if started, err := For(New(Dependencies{Engines: engine}), nil).Start(ctx, StartCommand{}); started != nil || err != nil || engine.said() != nil {
+	if started, err := For(New(Deps{Engines: engine}), nil).Start(ctx, StartCommand{}); started != nil || err != nil || engine.said() != nil {
 		t.Fatal(started, err, engine.said())
 	}
 }
@@ -333,7 +333,7 @@ func (absent) Start(client.EngineLaunch) (client.Engine, error) {
 }
 
 func TestAnEngineThatCannotBeStarted(t *testing.T) {
-	if _, err := For(New(Dependencies{Engines: absent{}}), nil).Start(context.Background(), StartCommand{}); code(err) != codeNotStarted || err.Error() != codeNotStarted {
+	if _, err := For(New(Deps{Engines: absent{}}), nil).Start(context.Background(), StartCommand{}); code(err) != codeNotStarted || err.Error() != codeNotStarted {
 		t.Fatal(err)
 	}
 }

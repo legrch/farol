@@ -34,7 +34,7 @@ func TestConversationObservesTheOutcomeAndItsLifetime(t *testing.T) {
 			t.Fatal("unread settings")
 		}
 	}
-	for _, s := range []*Capability{nil, New(Dependencies{})} {
+	for _, s := range []*Capability{nil, New(Deps{})} {
 		if _, _, err := s.Observe(ctx); err == nil {
 			t.Fatal("missing document")
 		}

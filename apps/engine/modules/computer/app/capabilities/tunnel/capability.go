@@ -28,8 +28,8 @@ var (
 // Build makes the one tunnel owner of a backend.
 type Build func(tunnel.Host, func(tunnel.Report)) (client.Tunnel, error)
 
-// Dependencies are what the tunnel's owner is composed over.
-type Dependencies struct {
+// Deps are what the tunnel's owner is composed over.
+type Deps struct {
 	Build Build
 	// Held reports that a client, or what it started, holds the client's lock in
 	// the folder. It looks once, waits for nothing and signals nothing.
@@ -41,7 +41,7 @@ type Dependencies struct {
 
 // Capability holds one backend's tunnel owner.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 	// directory is the client's folder and desktop names what it is given. Place
 	// sets both once, before anything is served.
 	directory string
@@ -64,7 +64,7 @@ type Capability struct {
 }
 
 // New serves the owner that build makes once the desktop names its host.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, report: func(tunnel.Report) {},
 		mutex: make(gate, 1), snapshots: make(gate, 1)}
 }

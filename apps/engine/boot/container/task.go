@@ -81,7 +81,7 @@ func modelPolicy() *policy.Service {
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
 // where the caller resolves it, and is nil where it only searches.
 func codexDiscovery(pick client.CodexPick) *discover.Capability {
-	return discover.New(discover.Dependencies{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Executables{},
+	return discover.New(discover.Deps{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Executables{},
 		Signatures: signature.New(), Probe: pick, WithTimeout: context.WithTimeout})
 }
 
@@ -164,7 +164,7 @@ func TaskCarrier(profileID string, origin publicationpeer.Resolver) policypeer.C
 // them on, and the owner's own methods of the host pipe with or without that.
 // Nothing opens until the first call. measured is what the desktop proved last of
 // its Codex, which the owner's stop asks in every launch.
-func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Capability, handoff.Dependencies, *owner.Service) {
+func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Capability, handoff.Deps, *owner.Service) {
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
 	grants := taskPublication(current.published).Handoff(a.read.HostID, a.rights, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
@@ -174,7 +174,7 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	discovery := codexDiscovery(probe.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.
 	agents := sync.OnceValues(func() (*agent.Capability, error) {
-		return agent.New(a.lifetime, agent.Dependencies{Publication: published,
+		return agent.New(a.lifetime, agent.Deps{Publication: published,
 			Hosts:  discovery,
 			Daemon: daemon, Connections: codex.NewConnections(work), Folders: codex.Folders{},
 			Models:    policy.AgentModels{Policy: modelPolicy()},
@@ -182,7 +182,7 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 	})
 	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
-	run := handoffcap.New(handoffcap.Dependencies{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+	run := handoffcap.New(handoffcap.Deps{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout,
 		Agents: func(ctx context.Context) error {
 			worker, err := agents()
@@ -203,27 +203,27 @@ func (a *taskArea) handoff(measured func() *sourceapi.Controls) (*handoffcap.Cap
 				return none, err
 			}
 			origin := parent.Origin(chats)
-			may, err := access.New(access.Dependencies{Origin: origin, Work: worker, Agents: granting, Clock: systemclock.System{}})
+			may, err := access.New(access.Deps{Origin: origin, Work: worker, Agents: granting, Clock: systemclock.System{}})
 			if err != nil {
 				return none, err
 			}
-			looks, err := observation.New(observation.Dependencies{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Grants: grants, Clock: systemclock.System{}})
+			looks, err := observation.New(observation.Deps{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Grants: grants, Clock: systemclock.System{}})
 			if err != nil {
 				return none, err
 			}
-			changes, err := effect.New(effect.Dependencies{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks,
+			changes, err := effect.New(effect.Deps{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks,
 				Projects:  worker,
 				Revisions: codex.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return capability.HandoffParts{
 				Origin:  origin,
 				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: worker, Effects: changes}, err
 		}})
-	served := handoff.Dependencies{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codex.Revisions{},
+	served := handoff.Deps{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codex.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)
 	owners.Reach, owners.Home = func() (capability.AgentReach, error) {
 		return agents()
 	}, codexHome
-	return run, served, owner.New(owner.Dependencies{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
+	return run, served, owner.New(owner.Deps{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
 }

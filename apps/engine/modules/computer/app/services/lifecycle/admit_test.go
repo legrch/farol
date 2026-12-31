@@ -35,7 +35,7 @@ func TestAConnectionIsAMemberOnce(t *testing.T) {
 }
 
 func TestALaunchWithoutARootAdmitsNobody(t *testing.T) {
-	c := New(Dependencies{Gate: &sync.Mutex{}})
+	c := New(Deps{Gate: &sync.Mutex{}})
 	if _, err := c.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, lifecycle.ErrAbsent) {
 		t.Fatal(err)
 	}

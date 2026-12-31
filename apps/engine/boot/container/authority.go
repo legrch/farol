@@ -90,18 +90,18 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	stage := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
-	session := bridge.New(bridge.Dependencies{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
+	session := bridge.New(bridge.Deps{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
 		LifecycleRoot: lifecycle.Root(a.directory), NewID: profile.NewID, Digests: connector.Digest{},
 		Unavailable: workspace.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)})
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
 	// The folder is known before the desktop names what the client runs in.
 	a.tunnel = r.computer().tunnel
 	a.tunnel.Place(filepath.Join(a.directory, "secure-mcp-connector"), a.facts)
-	a.reservation = reservation.New(reservation.Dependencies{
+	a.reservation = reservation.New(reservation.Deps{
 		Desktop: a.facts, Slot: a.slot, Stops: r.computer().ingress.stopOwner, Starts: a.starts,
 		Records: a.settings,
 	})
-	a.authority = authoritycap.New(authoritycap.Dependencies{
+	a.authority = authoritycap.New(authoritycap.Deps{
 		Observed: func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) },
 		Runtime:  func() string { return a.facts.Facts().Runtime() },
 		Records:  a.settings, Stops: r.computer().ingress.stopOwner,
@@ -112,8 +112,8 @@ func (a *authorityArea) compose() {
 		Slot:      a.slot,
 		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID,
 	})
-	a.holds = authority.New(authority.Dependencies{Desktop: a.facts, Slot: a.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc})
-	a.starts.Capability = start.New(start.Dependencies{
+	a.holds = authority.New(authority.Deps{Desktop: a.facts, Slot: a.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc})
+	a.starts.Capability = start.New(start.Deps{
 		Records: a.settings, Reservation: a.reservation,
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: stage, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: r.computer().custody, Desktop: a.facts,
@@ -135,8 +135,8 @@ func connectorMCP() client.TunnelMCP {
 // Tunnel is the connector's tunnel client of one backend with the desktop's use
 // cases over it. Its owner is built for the host the desktop names.
 func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
-	caller := tunnelcap.New(tunnelcap.Dependencies{Build: tunnelclient.Build, Held: tunnelclient.Held, UnownedAt: tunnelclient.Unowned})
-	return caller, tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: caller, Timers: systemclock.System{}})
+	caller := tunnelcap.New(tunnelcap.Deps{Build: tunnelclient.Build, Held: tunnelclient.Held, UnownedAt: tunnelclient.Unowned})
+	return caller, tunnelsvc.New(tunnelsvc.Deps{Tunnel: caller, Timers: systemclock.System{}})
 }
 
 // folderAdmissions is what the folder commands ask around their owner.
@@ -151,14 +151,14 @@ func (a *authorityArea) launchFacts() folder.Facts {
 
 // codexCheck checks a Codex, one that the owner picked or the chosen one.
 func codexCheck(directory string) *probe.Service {
-	return probe.New(probe.Dependencies{Probe: probeclient.NewCheck(directory)})
+	return probe.New(probe.Deps{Probe: probeclient.NewCheck(directory)})
 }
 
 // codexRoutes approves the one route to the Codex of this account over the
 // owners of the settings. It runs nothing until it is asked.
 func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *route.Service {
 	rule := modelPolicy()
-	return route.New(route.Dependencies{
+	return route.New(route.Deps{
 		Settings: routepeer.Settings{Contract: routeapi.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: rule},
 		Folders: codex.Folders{}, Probe: probeclient.NewRoute(a.directory), Connections: codex.NewRouteConnections(a.directory),
 		Home: codex.Home(a.home), Now: time.Now, WithTimeout: context.WithTimeout,
@@ -181,7 +181,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
 	booking := area.reservation
 	owner := area.starts.Capability
-	reopen := resume.New(resume.Dependencies{
+	reopen := resume.New(resume.Deps{
 		Records: area.settings, Checks: area.settings,
 		Connector: owner,
 		Folders:   area.authority,
@@ -189,7 +189,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	area.resume = reopen
-	r.computer().connection = connection.New(connection.Dependencies{
+	r.computer().connection = connection.New(connection.Deps{
 		Discovery: area.tunnel, Build: area.facts, Clients: area.settings,
 		Health: area.tunnel, Counters: r.computer().connector.Service,
 		Records: area.settings, Starts: owner,
@@ -199,7 +199,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Earlier: area.tunnel.Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
-	r.computer().folderAdmissions.Guide = guide.New(guide.Dependencies{
+	r.computer().folderAdmissions.Guide = guide.New(guide.Deps{
 		Settings: area.settings, Authority: area.authority,
 		Folder: area.folders, Connection: r.computer().connection,
 		Resume: reopen, BuildID: r.buildID, NewID: profile.NewID,

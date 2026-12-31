@@ -12,7 +12,7 @@ import (
 
 func TestSessionReadsItsRootWhenCalled(t *testing.T) {
 	writer, shell := Writer{}, capability.ShellSelection(nil)
-	s := New(Dependencies{Writer: func() Writer { return writer }, Shell: func() (capability.ShellSelection, process.NativeRefusalReason) { return shell, "" },
+	s := New(Deps{Writer: func() Writer { return writer }, Shell: func() (capability.ShellSelection, process.NativeRefusalReason) { return shell, "" },
 		Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} }})
 	shell = func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil

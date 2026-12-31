@@ -25,7 +25,7 @@ type journal struct {
 
 func over(t *testing.T, held *journal) *Service {
 	t.Helper()
-	s, err := New(Dependencies{Ledger: held})
+	s, err := New(Deps{Ledger: held})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func (j *journal) Recover(_ context.Context, fresh bool, partition string) (*cap
 }
 
 func TestTheLedgerIsRequired(t *testing.T) {
-	if s, err := New(Dependencies{}); s != nil || !errors.Is(err, errDependencies) {
+	if s, err := New(Deps{}); s != nil || !errors.Is(err, errDependencies) {
 		t.Fatal(s, err)
 	}
 }

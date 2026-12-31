@@ -81,7 +81,7 @@ func (e *engine) slot(caller capability.HandoffCaller) capability.HandoffSlot {
 
 // over is the service of the engine for one slot.
 func (e *engine) over(slot capability.HandoffSlot) *Service {
-	return New(Dependencies{Rights: e.rights, Run: &handofffixture.Run{Parts: &e.parts}, Grants: e.Saved, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
+	return New(Deps{Rights: e.rights, Run: &handofffixture.Run{Parts: &e.parts}, Grants: e.Saved, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
 		WithDeadline: func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
 			// The lease of the slot stands: only a look is cut short.
 			if end.Equal(leaseEnd) {
@@ -161,7 +161,7 @@ func following(taskID, dispatchID, operation string) MessageCommand {
 
 // owner is the service of the owner over the same run.
 func (e *engine) owner(ways capability.HandoffOwners) *owner.Service {
-	return owner.New(owner.Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
+	return owner.New(owner.Deps{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
 }
 
 func pressing(taskID, operation string) owner.StopCommand {
@@ -328,7 +328,7 @@ type serving struct {
 	ops     *recorded
 	grants  *granting
 	slotted *slotted
-	d       Dependencies
+	d       Deps
 }
 
 func served(t *testing.T, rights task.HandoffRights) *serving {
@@ -336,7 +336,7 @@ func served(t *testing.T, rights task.HandoffRights) *serving {
 	e := handofffixture.Start(t)
 	s := &serving{e: e, ops: &recorded{HandoffAccess: e.Access, HandoffEffects: e.Effects}, grants: &granting{route: e.Saved, sandbox: "workspace-write"}, slotted: &slotted{}}
 	s.ran = &handofffixture.Run{Parts: &capability.HandoffParts{Origin: e.Grant.Origin, Journal: e.Records, Lifetime: e.Served, Access: s.ops, Observation: e.Observation, Projects: e.Agency, Effects: s.ops}}
-	s.d = Dependencies{Rights: rights, Run: s.ran, Grants: s.grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
+	s.d = Deps{Rights: rights, Run: s.ran, Grants: s.grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
 		// The pause is that of no reader here.
 		WithDeadline: e.Compressed(10 * time.Second)}
 	return s
@@ -393,15 +393,15 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	if New(whole) == nil {
 		t.Fatal("not composed")
 	}
-	for name, missing := range map[string]func(*Dependencies){
-		"sight":     func(d *Dependencies) { d.Rights.See = false },
-		"run":       func(d *Dependencies) { d.Run = nil },
-		"grants":    func(d *Dependencies) { d.Grants = nil },
-		"budget":    func(d *Dependencies) { d.Budget = nil },
-		"revisions": func(d *Dependencies) { d.Revisions = nil },
-		"clock":     func(d *Dependencies) { d.Clock = nil },
-		"deadline":  func(d *Dependencies) { d.WithDeadline = nil },
-		"slot":      func(d *Dependencies) { d.Slot = capability.HandoffSlot{} },
+	for name, missing := range map[string]func(*Deps){
+		"sight":     func(d *Deps) { d.Rights.See = false },
+		"run":       func(d *Deps) { d.Run = nil },
+		"grants":    func(d *Deps) { d.Grants = nil },
+		"budget":    func(d *Deps) { d.Budget = nil },
+		"revisions": func(d *Deps) { d.Revisions = nil },
+		"clock":     func(d *Deps) { d.Clock = nil },
+		"deadline":  func(d *Deps) { d.WithDeadline = nil },
+		"slot":      func(d *Deps) { d.Slot = capability.HandoffSlot{} },
 	} {
 		d := whole
 		missing(&d)
@@ -779,7 +779,7 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 }
 
 func TestForServesTheSlotAndKeepsTheRest(t *testing.T) {
-	composed := Dependencies{Rights: task.HandoffRights{See: true}}
+	composed := Deps{Rights: task.HandoffRights{See: true}}
 	served := composed.For(capability.HandoffSlot{Read: func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Time{}, nil, nil
 	}})

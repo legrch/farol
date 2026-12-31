@@ -20,7 +20,7 @@ func TestAMeasurementIsTakenBackOnlyByItself(t *testing.T) {
 // The owner of the tasks reads the last measurement, in a launch without settings
 // too.
 func TestTheOwnerOfTheTasksReadsTheMeasurement(t *testing.T) {
-	if (*Capability)(nil).Measured() != nil || New(Dependencies{}).Measured() != nil {
+	if (*Capability)(nil).Measured() != nil || New(Deps{}).Measured() != nil {
 		t.Fatal("something was invented")
 	}
 }

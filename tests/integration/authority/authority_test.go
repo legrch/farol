@@ -345,7 +345,7 @@ type benchSlot struct {
 
 // over composes the owner of the stops of a change over a row's desktop.
 func over(d *bench, starting capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
-	holder := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
+	holder := start.New(start.Deps{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
 		Lifecycle: starting, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
 	return starts{holder, d, stopped}
 }
@@ -445,12 +445,12 @@ func open(t *testing.T, given plan, text string) *bench {
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d.holder = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
+	d.holder = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
 	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
-	deps := authority.Dependencies{
+	deps := authority.Deps{
 		Records: d.holder, Stops: d, Continuity: d, Lifecycle: d,
 		Starts: over(d, d, authorityTunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
 		Desktop: d, Now: func() time.Time { return at },
@@ -459,7 +459,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	if given.Unconfigured {
 		deps.Records = nil
 	}
-	d.reservation = reservation.New(reservation.Dependencies{Desktop: deps.Desktop, Slot: deps.Slot,
+	d.reservation = reservation.New(reservation.Deps{Desktop: deps.Desktop, Slot: deps.Slot,
 		Stops: deps.Stops, Starts: deps.Starts, Records: deps.Records})
 	deps.Reservation = d.reservation
 	d.service = authority.New(deps)
@@ -764,9 +764,9 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
 		idle := over(d, lifetime, authorityTunnel{d: d}, session{d: d})
 		stops := idle.Capability
-		d.reservation = reservation.New(reservation.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
+		d.reservation = reservation.New(reservation.Deps{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
 			Starts: idle, Records: d.holder})
-		changes := authority.New(authority.Dependencies{Records: d.holder, Stops: d, Reservation: d.reservation,
+		changes := authority.New(authority.Deps{Records: d.holder, Stops: d, Reservation: d.reservation,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

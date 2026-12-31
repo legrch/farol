@@ -449,7 +449,7 @@ func open(t *testing.T, text string) *desktop {
 	file, err := settingsrepo.Open(root)
 	must(t, err)
 	made := 100
-	d.owner = settingscap.New(settingscap.Dependencies{Documents: documents{file, d}, NewID: func() string {
+	d.owner = settingscap.New(settingscap.Deps{Documents: documents{file, d}, NewID: func() string {
 		made++
 		return fmt.Sprintf("00000000-0000-4000-8000-%012d", made)
 	}})
@@ -465,11 +465,11 @@ func open(t *testing.T, text string) *desktop {
 		d.step.IDs = d.step.IDs[1:]
 		return id
 	}
-	d.approved = foldercap.New(foldercap.Dependencies{
+	d.approved = foldercap.New(foldercap.Deps{
 		Records: kept, Roots: d, Browser: d, Connector: d, Authority: free{}, Facts: func() folder.Facts { return d.facts },
 		BuildID: buildID, Home: home, WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
-	d.service = foldersvc.New(foldersvc.Dependencies{
+	d.service = foldersvc.New(foldersvc.Deps{
 		Records: kept, Browser: d, Edits: d, Folders: d.approved,
 		Journal:     folderrepo.Journal{Root: filepath.Join(root, "mutations")},
 		WithTimeout: context.WithTimeout, Now: now, NewID: newID,

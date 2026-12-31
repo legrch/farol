@@ -45,7 +45,7 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 	stop()
 	for name, gaveUp := range map[string]bool{"a read a search waits for": false, "a read a search gave up": true} {
 		files := unlisted{&recorded{read: map[string]int{}}, make(chan struct{}), make(chan struct{}), new(atomic.Int32)}
-		s := New(Dependencies{Places: codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}}, Files: files,
+		s := New(Deps{Places: codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}}, Files: files,
 			Signatures: files, WithTimeout: context.WithTimeout})
 		caller, leave := context.WithCancel(context.Background())
 		searched := make(chan codex.Discovery, 1)
@@ -88,7 +88,7 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 func TestCloseOfAServiceThatDidNothingReturnsAtOnce(t *testing.T) {
 	ended, stop := context.WithCancel(context.Background())
 	stop()
-	s := New(Dependencies{})
+	s := New(Deps{})
 	for range 2 {
 		if err := closing(t, s, ended); err != nil {
 			t.Fatal(err)

@@ -358,7 +358,7 @@ func serveWithResume(t *testing.T, w *world, owner capability.ConnectionResume) 
 	}
 	w.reports = make(chan []connection.Report)
 	w.times = make(chan time.Time)
-	s := New(Dependencies{Records: w, Starts: starts{w}, Resume: owner, Keys: w, Reservation: w, Slot: w, Folders: w,
+	s := New(Deps{Records: w, Starts: starts{w}, Resume: owner, Keys: w, Reservation: w, Slot: w, Folders: w,
 		Taken: func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.taken },
 		Busy:  func() bool { w.mu.Lock(); defer w.mu.Unlock(); return w.busy },
 		Earlier: func() bool {

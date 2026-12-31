@@ -126,7 +126,7 @@ func (t quietTunnel) State() tunnel.State { return t.state }
 
 func TestStateTellsAnEndedClientFromItsOwnedGroup(t *testing.T) {
 	for _, exit := range []*tunnel.Exit{nil, {}, {Exited: true}} {
-		s := New(Dependencies{Slot: slot.New(&sync.Mutex{}), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})
+		s := New(Deps{Slot: slot.New(&sync.Mutex{}), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})
 		if got := s.State(); !got.Running || got.Ended != (exit != nil) {
 			t.Fatalf("%+v: %+v", exit, got)
 		}
@@ -140,7 +140,7 @@ func TestAClientThatEndedStillRuns(t *testing.T) {
 		"a known end":       {Running: true, Exit: &tunnel.Exit{Exited: true}},
 		"an end nobody saw": {Running: true, Exit: &tunnel.Exit{}},
 	} {
-		s := New(Dependencies{Session: lastSession{}, Tunnel: quietTunnel{state: state}})
+		s := New(Deps{Session: lastSession{}, Tunnel: quietTunnel{state: state}})
 		if !s.State().Running {
 			t.Error(name)
 		}

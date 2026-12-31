@@ -257,7 +257,7 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (works
 // contracted is the module's own service under one lease.
 func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native client.Workspace, now time.Time) workspaces {
 	t.Helper()
-	service, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: native, Clock: fake.Clock{At: now}}), lease)
+	service, err := workspace.For(workspace.New(workspace.Deps{Workspace: native, Clock: fake.Clock{At: now}}), lease)
 	if err != nil {
 		t.Fatal(err)
 	}

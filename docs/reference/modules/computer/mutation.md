@@ -14,7 +14,7 @@ operations of a connector, `Mutate` and `Observe`, and nothing else.
 `app/capabilities/write` owns their attempts on the root's operation ledger and
 is the home of the connector's session: the root's identity, its ledger and what
 it composes. `app/capabilities/mutation` is the engine of one edit, and its
-`Dependencies` are what the composing root supplies the mutation owner.
+`Deps` are what the composing root supplies the mutation owner.
 
 ## Selected execution and durable intent
 

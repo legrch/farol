@@ -138,7 +138,7 @@ func (s *mutationSlot) Admit(context.Context, authority.Capability) (capability.
 type mutationHarness struct {
 	f    executionFixture
 	l    *mutationLedger
-	d    Dependencies
+	d    Deps
 	c    *Service
 	slot *mutationSlot
 }
@@ -147,7 +147,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	t.Helper()
 	f := newExecutionFixture(t)
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
-	d := Dependencies{Writes: writes(l), Identity: identity("owner"), Engine: engineOf(f.engine(testDigest{})),
+	d := Deps{Writes: writes(l), Identity: identity("owner"), Engine: engineOf(f.engine(testDigest{})),
 		Digester: digesterOf(testDigest{}), Clock: func() port.Clock { return f.clock }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
 	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{lease: f.lease, ready: true}}
 }

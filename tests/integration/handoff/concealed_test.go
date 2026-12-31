@@ -310,7 +310,7 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lifetime, err := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+	lifetime, err := profile.New(profile.Deps{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound: func() bool { return true }, Journal: journal, Clients: h, Gate: &sync.Mutex{}, Closed: &atomic.Bool{}, Turns: turns,
 		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	if err != nil {
@@ -318,21 +318,21 @@ func hosted(t *testing.T) *host {
 	}
 	agents := &publicationpeer.AgentGrants{Agents: publicationpeer.Agents{Publication: publicationpeer.New(h, func(string) bool { return true }), Settings: settings.JSONDecoder{}, Now: time.Now},
 		HostID: "host", Now: time.Now}
-	may, err := access.New(access.Dependencies{Origin: h.origin(), Work: h, Agents: listing{agents, h}, Clock: h})
+	may, err := access.New(access.Deps{Origin: h.origin(), Work: h, Agents: listing{agents, h}, Clock: h})
 	if err != nil {
 		t.Fatal(err)
 	}
-	looks, err := observation.New(observation.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Grants: h, Clock: h})
+	looks, err := observation.New(observation.Deps{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Grants: h, Clock: h})
 	if err != nil {
 		t.Fatal(err)
 	}
 	open := func(launched func()) (capability.HandoffParts, error) {
-		changes, err := effect.New(effect.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Observation: looks,
+		changes, err := effect.New(effect.Deps{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Observation: looks,
 			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched, Projects: h})
 		return capability.HandoffParts{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime,
 			Access: may, Observation: looks, Projects: h, Effects: changes}, err
 	}
-	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: h, WithDeadline: context.WithDeadline,
+	run := handoffcap.New(handoffcap.Deps{Rights: task.HandoffRights{See: true, Create: true}, Clock: h, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
 			err := lifetime.Close(ctx)
@@ -343,7 +343,7 @@ func hosted(t *testing.T) *host {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
-	current := handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+	current := handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
 		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approval.New(h)), Read: lease, Write: lease,
 			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })

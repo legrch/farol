@@ -84,7 +84,7 @@ type leasedReads interface {
 
 func leasedWorkspace(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n client.Workspace) leasedReads {
 	t.Helper()
-	s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: f.clock}), lease)
+	s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: n, Clock: f.clock}), lease)
 	if err != nil {
 		t.Fatal(err)
 	}

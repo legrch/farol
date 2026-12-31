@@ -111,7 +111,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 	if err != nil {
 		return nil, err
 	}
-	writer := settingscap.New(settingscap.Dependencies{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
+	writer := settingscap.New(settingscap.Deps{Documents: file, History: alone{}, Tasks: alone{}, Models: alone{},
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
@@ -121,9 +121,9 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 // operationsLog is the operations log of a state directory. No process runs
 // here whose end it could read.
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
-	served := auditcap.New(auditcap.Dependencies{Clock: access.Clock{}, Limits: audit.Kept,
+	served := auditcap.New(auditcap.Deps{Clock: access.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)})
-	return bind.OperationsLog(operations.New(ctx, operations.Dependencies{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	return bind.OperationsLog(operations.New(ctx, operations.Deps{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 }
 
 // held keeps a request waiting while the folder names its method, or until the
@@ -145,7 +145,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
 func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
-	parts := registry.Dependencies{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
+	parts := registry.Deps{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
 			return nil

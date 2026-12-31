@@ -25,8 +25,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Dependencies are the owners around the folders.
-type Dependencies struct {
+// Deps are the owners around the folders.
+type Deps struct {
 	Records   capability.FolderRecords
 	Roots     repo.FolderRoots
 	Browser   capability.FolderBrowser
@@ -73,7 +73,7 @@ func (g gate) unlock() {
 
 // Capability is the one owner of what was picked, added and measured.
 type Capability struct {
-	deps            Dependencies
+	deps            Deps
 	mu              gate
 	picked          *pick
 	addedID         string
@@ -85,7 +85,7 @@ type Capability struct {
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, mu: make(gate, 1), measuring: map[string]*measurement{}, left: map[*reading]bool{}}
 }
 

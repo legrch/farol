@@ -256,7 +256,7 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 		t.Fatal(err)
 	}
 	grants := handofffixture.Fixed{Grant: *grant}
-	run := handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
+	run := handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
 		// The pause is that of the reader.
 		WithDeadline: e.Compressed(10 * time.Second), Lifetime: e.Retire,
 		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
@@ -266,7 +266,7 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 			t.Error(err)
 		}
 	})
-	d := Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
+	d := Deps{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: grants, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
 		WithDeadline: e.Compressed(10 * time.Second)}
 	over := func(slot capability.HandoffSlot) *Service {
 		own := d

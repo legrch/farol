@@ -152,7 +152,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			operation = mutation.EditKind
 		}
 	}
-	engine := mutationcap.New(mutationcap.Dependencies{
+	engine := mutationcap.New(mutationcap.Deps{
 		Writes: capability.MutationOwners{Repository: struct {
 			repo.MutationRepository
 			repo.ProcessJournal

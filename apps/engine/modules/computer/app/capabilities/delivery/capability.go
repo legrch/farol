@@ -18,9 +18,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// DeliveryDependencies are selected by trusted composition. Gate serializes
+// DeliveryDeps are selected by trusted composition. Gate serializes
 // the Capability and with it the owner of the attempts built over it.
-type DeliveryDependencies struct {
+type DeliveryDeps struct {
 	Identity delivery.Identity // Generation is ignored; it comes from the first Load.
 	// Gate serializes one owner. Ports execute under it and must not reenter.
 	Gate     gate.Gate
@@ -42,7 +42,7 @@ type DeliveryDependencies struct {
 // Every call runs under Gate, and so do the Store and Outcomes ports: neither
 // they nor the Store's own transport may call back into the Capability.
 type Capability struct {
-	dependencies             DeliveryDependencies
+	dependencies             DeliveryDeps
 	owner                    *owner
 	initialAttempted, frozen bool
 	initialErr               error
@@ -54,7 +54,7 @@ type Capability struct {
 var _ capability.FolderEdits = (*Capability)(nil)
 
 // New returns a delivery that has read nothing yet.
-func New(d DeliveryDependencies) (*Capability, error) {
+func New(d DeliveryDeps) (*Capability, error) {
 	if d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.Publication == nil || d.Clock == nil || d.NewID == nil {
 		return nil, errInvalid
 	}

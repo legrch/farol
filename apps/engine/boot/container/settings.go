@@ -55,13 +55,13 @@ import (
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
 func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessEnds) *operations.Capability {
-	parts := auditcap.Dependencies{Ends: ends, Clock: access.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
+	parts := auditcap.Deps{Ends: ends, Clock: access.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return a.owned.computer().mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
 		parts.Repository = auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)
 		return nil
 	})
-	return operations.New(lifetime, operations.Dependencies{Log: auditcap.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}, Now: time.Now,
+	return operations.New(lifetime, operations.Deps{Log: auditcap.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}, Now: time.Now,
 		Stored: parts.Repository != nil})
 }
 
@@ -114,7 +114,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 	}
 	// wire: the writer over Task's readers. A first run names this computer.
 	tasks, models := taskReaders()
-	area.writer = settingscap.New(settingscap.Dependencies{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Models: models, Leases: leases,
+	area.writer = settingscap.New(settingscap.Deps{Documents: files, Held: files.Held(), Timers: systemclock.System{}, History: r.computer().store, Stops: r.computer().store, Tasks: tasks, Models: models, Leases: leases,
 		NewID: func() string { return area.launch.ComputerID }, Delivery: area.launch.SettingsMutations, WithTimeout: context.WithTimeout,
 		// An owed publication is made under the reservation, which the owner of
 		// the authority takes once it is composed; before that it is refused.
@@ -148,7 +148,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 	if err != nil {
 		return err
 	}
-	r.computer().custody = custody.New(custody.Dependencies{
+	r.computer().custody = custody.New(custody.Deps{
 		Authority: &r.computer().reserving, Records: area.writer, Keys: keys,
 		Process: &r.computer().starting, Left: r.computer().tunnel.Left,
 	})
@@ -166,14 +166,14 @@ func (a *settingsArea) readShell() (capability.ShellSelection, process.NativeRef
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
 func SettingsReads(held access.Root, root *publication.Capability, browsing *browsecap.Capability) *browse.Service {
-	return browse.New(browse.Dependencies{Folders: browsing, Renew: root.Refresh,
+	return browse.New(browse.Deps{Folders: browsing, Renew: root.Refresh,
 		Lease: root.Approval})
 }
 
 // Browsing is the reading of approved folders over the parts a root holds when a
 // call reads them.
 func Browsing(held access.Root, root *publication.Capability) *browsecap.Capability {
-	return browsecap.New(browsecap.Dependencies{Publication: root,
+	return browsecap.New(browsecap.Deps{Publication: root,
 		Native: func() client.Folders { return held.Native() }, Clock: held.Clock})
 }
 
@@ -250,12 +250,12 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	area.writer.BindShell(r.computer().connector.shellRefusal)
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
 	records, browser := area.writer, r.computer().ingress.browsing
-	owners.folders = foldercap.New(foldercap.Dependencies{
+	owners.folders = foldercap.New(foldercap.Deps{
 		Records: records, Roots: folderrepo.Roots{}, Browser: browser, Connector: r.computer().tunnel, Facts: owners.launchFacts,
 		BuildID: r.buildID, Home: area.launch.Home, Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
 		Slot: r.computer().slot, Authority: &r.computer().reserving,
 	})
-	owners.commands = folder.New(folder.Dependencies{
+	owners.commands = folder.New(folder.Deps{
 		Records: records, Browser: browser, Edits: r.computer().settingsDelivery, Folders: owners.folders,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal: folderrepo.New(directory),
@@ -272,7 +272,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 // what one publication carries for Task over source. published is told of each
 // acknowledged publication.
 func SettingsDocuments(held access.Root, root *publication.Capability, source publicationpeer.Resolver, published func()) *document.Capability {
-	return document.New(document.Dependencies{Root: root, Gate: new(sync.Mutex),
+	return document.New(document.Deps{Root: root, Gate: new(sync.Mutex),
 		Tasks: TaskCarrier(held.Identity().ProfileID, source), Published: published, NewID: envelope.NewID, Now: time.Now})
 }
 
@@ -282,6 +282,6 @@ func SettingsMutations(held access.Root, root *publication.Capability, claimSet 
 	if err := connector.Owned(root != nil); err != nil {
 		return nil, err
 	}
-	return WriteOwner(mutation.Dependencies{ID: mutation.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
+	return WriteOwner(mutation.Deps{ID: mutation.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
 		Authority: root.Approval, Clock: held.Clock, Fallback: access.Clock{}, Writes: writes}, held.Claim, claimSet)
 }

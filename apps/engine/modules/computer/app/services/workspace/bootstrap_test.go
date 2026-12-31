@@ -477,7 +477,7 @@ func contextContractFixture(t *testing.T) (leased, *contextContractNative) {
 	access.a.Capabilities = []authority.Capability{authority.List, authority.Read}
 	access.p.Grant.Capabilities = []authority.Capability{authority.List, authority.Read}
 	n := &contextContractNative{}
-	service, err := For(New(Dependencies{Workspace: n, Clock: fake.Clock{At: access.p.Grant.ExpiresAt.Add(-1e9)}}), access)
+	service, err := For(New(Deps{Workspace: n, Clock: fake.Clock{At: access.p.Grant.ExpiresAt.Add(-1e9)}}), access)
 	if err != nil {
 		t.Fatal(err)
 	}

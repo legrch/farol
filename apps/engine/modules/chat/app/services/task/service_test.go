@@ -28,7 +28,7 @@ type one struct {
 
 func over(t *testing.T, held *one) *Service {
 	t.Helper()
-	s, err := New(Dependencies{Prepared: held})
+	s, err := New(Deps{Prepared: held})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func (o *one) Cancel(_ context.Context, id string, keepRecord bool) (*capability
 }
 
 func TestThePreparedTaskIsRequired(t *testing.T) {
-	if s, err := New(Dependencies{}); s != nil || !errors.Is(err, errDependencies) {
+	if s, err := New(Deps{}); s != nil || !errors.Is(err, errDependencies) {
 		t.Fatal(s, err)
 	}
 }

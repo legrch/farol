@@ -58,7 +58,7 @@ type deliveryUnderTest struct {
 	identity     delivery.Identity
 	minted       int
 	mint         func() (string, error)
-	dependencies DeliveryDependencies
+	dependencies DeliveryDeps
 }
 
 func deliveryUnder(t *testing.T) *deliveryUnderTest {
@@ -68,7 +68,7 @@ func deliveryUnder(t *testing.T) *deliveryUnderTest {
 	f.publication = &looks{func(context.Context, uint64) (wire.Publication, error) { return published(), nil }}
 	f.mint = func() (string, error) { f.minted++; return "receipt-" + strconv.Itoa(f.minted), nil }
 	f.outcomes.executeHook = func() { f.outcomes.out = completed(*f.store.snapshot.Pending) }
-	f.dependencies = DeliveryDependencies{Identity: delivery.Identity{ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID},
+	f.dependencies = DeliveryDeps{Identity: delivery.Identity{ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID},
 		Gate: f.gate, Store: f.store, Outcomes: f.outcomes, Publication: f.publication, Clock: fixedClock{}, NewID: func() (string, error) { return f.mint() }}
 	var err error
 	if f.Capability, err = New(f.dependencies); err != nil {
@@ -134,10 +134,10 @@ func TestDeliveryHoldsItsOwnGateAroundThePorts(t *testing.T) {
 
 func TestDeliveryRefusesIncompleteDependencies(t *testing.T) {
 	complete := deliveryUnder(t).dependencies
-	for name, drop := range map[string]func(*DeliveryDependencies){
-		"gate": func(d *DeliveryDependencies) { d.Gate = nil }, "publication": func(d *DeliveryDependencies) { d.Publication = nil },
-		"store": func(d *DeliveryDependencies) { d.Store = nil }, "outcomes": func(d *DeliveryDependencies) { d.Outcomes = nil },
-		"clock": func(d *DeliveryDependencies) { d.Clock = nil }, "ids": func(d *DeliveryDependencies) { d.NewID = nil },
+	for name, drop := range map[string]func(*DeliveryDeps){
+		"gate": func(d *DeliveryDeps) { d.Gate = nil }, "publication": func(d *DeliveryDeps) { d.Publication = nil },
+		"store": func(d *DeliveryDeps) { d.Store = nil }, "outcomes": func(d *DeliveryDeps) { d.Outcomes = nil },
+		"clock": func(d *DeliveryDeps) { d.Clock = nil }, "ids": func(d *DeliveryDeps) { d.NewID = nil },
 	} {
 		d := complete
 		drop(&d)
@@ -515,7 +515,7 @@ func records(t *testing.T, name string) (*settingscap.Capability, *memory) {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Dependencies{Documents: file, NewID: func() string { return folderA }})
+	owner := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return folderA }})
 	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
@@ -600,7 +600,7 @@ func edits(t *testing.T) (*Capability, *pended) {
 	port := &pended{snapshot: delivery.Snapshot{Revision: 1, Folders: map[string]string{folderA: ""},
 		Current: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer, Generation: 7}}}
 	made := 0
-	owner, err := New(DeliveryDependencies{
+	owner, err := New(DeliveryDeps{
 		Identity: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer},
 		Gate:     &sync.Mutex{}, Store: port, Outcomes: port, Clock: noon{},
 		NewID: func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil },
@@ -649,8 +649,8 @@ func commands(t *testing.T, documentText string) (*foldersvc.Service, *held, *Ca
 	}
 	port.snapshot.Current.Generation = read.Computer.Generation
 	made := 0
-	owner := foldersvc.New(foldersvc.Dependencies{WithTimeout: context.WithTimeout, Records: hold,
-		Folders: foldercap.New(foldercap.Dependencies{}), Browser: picked{}, Edits: adapter, Now: noon{}.Now,
+	owner := foldersvc.New(foldersvc.Deps{WithTimeout: context.WithTimeout, Records: hold,
+		Folders: foldercap.New(foldercap.Deps{}), Browser: picked{}, Edits: adapter, Now: noon{}.Now,
 		NewID: func() string { made++; return "00000000-0000-4000-8000-0000000000e" + strconv.Itoa(made) }})
 	return owner, hold, adapter, port
 }
@@ -704,9 +704,9 @@ func TestEditsAreComposedOnlyOfEveryPart(t *testing.T) {
 	if composed.Ready(ctx) != nil || composed.dependencies.Store != repo.DeliveryStore(store) {
 		t.Fatal(composed)
 	}
-	for name, drop := range map[string]func(*DeliveryDependencies){
-		"no record":      func(d *DeliveryDependencies) { d.Store = nil },
-		"no publication": func(d *DeliveryDependencies) { d.Publication = nil },
+	for name, drop := range map[string]func(*DeliveryDeps){
+		"no record":      func(d *DeliveryDeps) { d.Store = nil },
+		"no publication": func(d *DeliveryDeps) { d.Publication = nil },
 	} {
 		d := composed.dependencies
 		drop(&d)

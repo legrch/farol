@@ -110,7 +110,7 @@ func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *clock, R
 	repo := &authorities{p: p}
 	n := &native{read: &client.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &client.ListResponse{Entries: []string{"readme"}}}
 	binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
-	s, err := For(New(Dependencies{Workspace: n, Clock: c}), selectedAccess{access: access{p: repo, a: a}, binding: binding})
+	s, err := For(New(Deps{Workspace: n, Clock: c}), selectedAccess{access: access{p: repo, a: a}, binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}

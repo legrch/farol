@@ -97,7 +97,7 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 func confirming(t *testing.T, hold func(context.Context) (func(), bool), now func() time.Time) (*settings.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
-	owner := settings.New(settings.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" },
+	owner := settings.New(settings.Deps{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" },
 		HoldConfirmation: hold, Now: now})
 	owner.Initialize(t.Context(), false)
 	owner.Record(t.Context(), request.Tunnel("tunnel_fixture"))

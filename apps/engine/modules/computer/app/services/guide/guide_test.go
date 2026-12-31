@@ -929,7 +929,7 @@ func TestACheckIsJudgedAsTheGuideShowsIt(t *testing.T) {
 		{connector.Declined("WORKSPACE_ROOT_CHANGED"), "refused", "WORKSPACE_ROOT_CHANGED"},
 		{connector.Uncertain("SETTINGS_WRITE_FAILED"), "unknown", "SETTINGS_WRITE_FAILED"},
 	} {
-		s := New(Dependencies{Folder: checked{outcome: one.outcome}})
+		s := New(Deps{Folder: checked{outcome: one.outcome}})
 		if got := s.check(context.Background(), access.Step{Kind: "check"}); got.Status != one.status || got.Code != one.code {
 			t.Error(one.outcome, got)
 		}

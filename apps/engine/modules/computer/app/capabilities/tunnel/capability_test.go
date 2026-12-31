@@ -141,7 +141,7 @@ type served struct {
 func serve(t *testing.T) *served {
 	t.Helper()
 	s := &served{t: t, owner: &owner{}, judge: &judge{}}
-	s.Capability = New(Dependencies{Build: func(got tunnel.Host, _ func(tunnel.Report)) (client.Tunnel, error) {
+	s.Capability = New(Deps{Build: func(got tunnel.Host, _ func(tunnel.Report)) (client.Tunnel, error) {
 		if got != at {
 			return nil, errors.New("another host")
 		}
@@ -185,7 +185,7 @@ func TestAStartReachesTheOneOwnerOfItsHost(t *testing.T) {
 	ctx := context.Background()
 	private := t.TempDir()
 	at := tunnel.Host{Root: private, Home: private, Temp: private}
-	held := New(Dependencies{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
+	held := New(Deps{Build: func(tunnelHost tunnel.Host, report func(tunnel.Report)) (client.Tunnel, error) {
 		return tunnelclient.New(tunnelclient.Config{Root: tunnelHost.Root, Home: tunnelHost.Home, Temp: tunnelHost.Temp,
 			Anchor: []string{"/no/anchor"}, Report: report})
 	}})

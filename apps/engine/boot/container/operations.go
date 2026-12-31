@@ -36,7 +36,7 @@ import (
 // launch without a state directory has no prepared task, and so none.
 func readOnlyTask(state func(func(string) error) error, previews *preview.Capability, ready *prepared.Capability, chat *ChatIngress, computer *ComputerIngress) (owned *read.Service, err error) {
 	err = state(func(string) error {
-		deps := read.Dependencies{
+		deps := read.Deps{
 			Previews: previews, Tasks: ready, Models: selection.New(),
 			Intents: intentpeer.New(intentapi.New(intent.Previews{Service: computer.intents}), workspace.ReadOver(computer.route.Selected), envelope.NewID),
 			Sender:  chat.Live,
@@ -58,7 +58,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 		if err != nil {
 			return err
 		}
-		saved, err = retained.New(retained.Dependencies{
+		saved, err = retained.New(retained.Deps{
 			Gate: &sync.Mutex{}, Records: records,
 			Clock: clock.System{}, Log: log.Default(),
 			Previews: previews, Shared: book,
@@ -67,7 +67,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 		if err != nil {
 			return err
 		}
-		owned, err = conversation.New(conversation.Dependencies{Saved: saved})
+		owned, err = conversation.New(conversation.Deps{Saved: saved})
 		return err
 	})
 	return owned, saved, err
@@ -83,11 +83,11 @@ func preparedTask(state func(func(string) error) error, book *ledger.Capability,
 		if err != nil {
 			return err
 		}
-		ready, err = prepared.New(prepared.Dependencies{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: clock.System{}, Log: log.Default()})
+		ready, err = prepared.New(prepared.Deps{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: clock.System{}, Log: log.Default()})
 		if err != nil {
 			return err
 		}
-		owned, err = task.New(task.Dependencies{Prepared: ready})
+		owned, err = task.New(task.Deps{Prepared: ready})
 		return err
 	})
 	return owned, ready, err
@@ -107,14 +107,14 @@ func chatOperations(state func(func(string) error) error, buildID string, area *
 		if err != nil {
 			return err
 		}
-		book, err = ledger.New(ledger.Dependencies{
+		book, err = ledger.New(ledger.Deps{
 			SaveObservation: observationpeer.New(observation.New(area)).Save,
 			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: log.Default(),
 		})
 		if err != nil {
 			return err
 		}
-		owned, err = operation.New(operation.Dependencies{Ledger: book})
+		owned, err = operation.New(operation.Deps{Ledger: book})
 		return err
 	})
 	return owned, book, err

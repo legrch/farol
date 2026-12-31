@@ -288,7 +288,7 @@ type Owned struct {
 
 // engineDouble is the engine of one command over the given gate and clock.
 func Engine(lock *sync.Mutex, timing *Clock) capability.ProcessEngine {
-	return processcap.New(processcap.Dependencies{Gate: func() gate.Gate {
+	return processcap.New(processcap.Deps{Gate: func() gate.Gate {
 		if lock != nil {
 			return lock
 		}

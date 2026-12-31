@@ -12,9 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// Dependencies are what the engine of one command is made of. A function is
+// Deps are what the engine of one command is made of. A function is
 // read at the call.
-type Dependencies struct {
+type Deps struct {
 	// Gate gives each command a lock of its own.
 	// Gate is the lock of one command.
 	Gate func() gate.Gate
@@ -23,12 +23,12 @@ type Dependencies struct {
 }
 
 // Capability is the engine of one command.
-type Capability struct{ d Dependencies }
+type Capability struct{ d Deps }
 
 var _ capability.ProcessEngine = (*Capability)(nil)
 
 // New returns the engine over d.
-func New(d Dependencies) *Capability {
+func New(d Deps) *Capability {
 	return &Capability{d: d}
 }
 

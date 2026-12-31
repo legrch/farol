@@ -551,7 +551,7 @@ func (g *readIntentClaimHook) Unlock() {
 func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentClaimHook {
 	t.Helper()
 	gate := &readIntentClaimHook{root: computer}
-	claims, err := claim.New(claim.Dependencies{Gate: gate, Revoked: computer.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+	claims, err := claim.New(claim.Deps{Gate: gate, Revoked: computer.revoked, Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -565,7 +565,7 @@ func readIntentAfterClaim(t *testing.T, computer *ComputerIngress) *readIntentCl
 func readIntentAskedClaims(t *testing.T, computer *ComputerIngress) *[]string {
 	t.Helper()
 	asked := &[]string{}
-	claims, err := claim.New(claim.Dependencies{Gate: &computer.mu, Revoked: computer.revoked, Valid: func(id string) bool {
+	claims, err := claim.New(claim.Deps{Gate: &computer.mu, Revoked: computer.revoked, Valid: func(id string) bool {
 		*asked = append(*asked, id)
 		return envelope.ValidID(id)
 	}, Unavailable: workspace.Unavailable})

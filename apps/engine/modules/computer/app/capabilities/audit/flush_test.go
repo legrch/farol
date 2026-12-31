@@ -71,7 +71,7 @@ func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
 				t.Fatalf("%+v", got)
 			}
 			store.writer = "next"
-			restarted := New(Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Gate: &sync.Mutex{}})
+			restarted := New(Deps{Repository: store, Clock: now, Limits: audit.Kept, Gate: &sync.Mutex{}})
 			if _, _, err := restarted.Label(ctx, true, []audit.Label{{WorkspaceID: "ws", Label: "Project"}}); err != nil {
 				t.Fatal(err)
 			}

@@ -88,7 +88,7 @@ func serveWith(t *testing.T, directory string, newID func() (string, error)) hos
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := registry.New(registry.Dependencies{
+	service := registry.New(registry.Deps{
 		Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: newID, Log: silent{},
 		Gate: &sync.Mutex{},
 	})

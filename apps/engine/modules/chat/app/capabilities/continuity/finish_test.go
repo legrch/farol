@@ -28,7 +28,7 @@ func arrange(t *testing.T) *harness {
 	}}
 	h.store.originals[binding.TaskID+"/"+request.OperationID] = session.Original{OperationID: request.OperationID,
 		Binding: binding, Source: request.Source, SourceBoundary: request.SourceBoundary}
-	h.service = New(Dependencies{Store: h.store, Traces: h.traces, Fences: &fences{}, Clock: h.out, IDs: h.out})
+	h.service = New(Deps{Store: h.store, Traces: h.traces, Fences: &fences{}, Clock: h.out, IDs: h.out})
 	return h
 }
 

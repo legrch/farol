@@ -21,10 +21,10 @@ import (
 type connectorHarness struct {
 	l        *commandfixture.Ledger[*command.Attempt]
 	c        *Service
-	d        Dependencies
+	d        Deps
 	commands *command.Capability
 	// owner is what the capability is built of; journal is read at each call.
-	owner   command.Dependencies
+	owner   command.Deps
 	journal repo.ProcessJournal
 	slot    *commandfixture.Slot
 	owned   commandfixture.Owned
@@ -47,10 +47,10 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 		return client.ConnectorIdentity{OwnerID: "owner", ComputerID: "computer", ProfileID: "profile"}
 	}
 	slots := make(chan struct{}, 2)
-	h.owner = command.Dependencies{Writer: func() command.Writer { return command.WriterOf(records{l}, h.journal) },
+	h.owner = command.Deps{Writer: func() command.Writer { return command.WriterOf(records{l}, h.journal) },
 		Identity: identity, Clock: func() port.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
 		Lifetime: t.Context(), Slots: slots, Valid: identifier}
-	h.d = Dependencies{Engine: commandfixture.Engine(nil, owned.Clock), Identity: identity,
+	h.d = Deps{Engine: commandfixture.Engine(nil, owned.Clock), Identity: identity,
 		Claim:  func(id string) error { l.Claims = append(l.Claims, id); return l.Claim },
 		Timers: commandfixture.Timers{}, Slots: slots, Valid: identifier}
 	h.compose()
@@ -179,7 +179,7 @@ func (i spiedInput) End(sent, known, closed bool) {
 }
 
 func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
-	c := New(Dependencies{Valid: identifier})
+	c := New(Deps{Valid: identifier})
 	ctx := context.Background()
 	slot := &commandfixture.Slot{Live: true, Served: commandfixture.Scope().Host}
 	if _, err := For(c, slot, selection(nil, nil, nil)).ForStart(confirmed).Start(ctx, StartCommand{OperationID: "op", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
@@ -191,7 +191,7 @@ func TestConnectorWithoutPortsRefusesEveryOperation(t *testing.T) {
 	if _, err := For(c, slot, nil).Cancel(ctx, CancelCommand{CancelOperationID: "c", OperationID: "op", Handle: "h"}); commandfixture.FailureOf(t, err).Code != "PROCESS_INPUT_INVALID" {
 		t.Fatal("cancel without ports")
 	}
-	if err := command.New(command.Dependencies{Valid: identifier}).DrainProcesses(ctx); err != nil {
+	if err := command.New(command.Deps{Valid: identifier}).DrainProcesses(ctx); err != nil {
 		t.Fatal("drain without a ledger has nothing to do")
 	}
 }

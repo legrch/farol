@@ -49,8 +49,8 @@ func editSaid(err error) string {
 
 func (p *editProbe) call(name string) { p.calls = append(p.calls, name) }
 
-func (p *editProbe) dependencies() Dependencies {
-	return Dependencies{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
+func (p *editProbe) dependencies() Deps {
+	return Deps{Ledger: p, Renew: func(context.Context) error { p.call("renew"); return p.renew },
 		Engine: func() capability.SettingsEngine { return p }, Sizes: func() client.MutationDigester { return editSizes{p: p} },
 		Valid: func(id string) bool { return id != "" && !strings.Contains(id, " ") }}
 }
@@ -154,13 +154,13 @@ func editInput() capability.EditInput {
 // An owner without one of its ports refuses, and so does an ended call.
 func TestEditsRefuseWithoutTheirPorts(t *testing.T) {
 	p := &editProbe{}
-	for name, drop := range map[string]func(*Dependencies){
-		"all":    func(d *Dependencies) { *d = Dependencies{} },
-		"ledger": func(d *Dependencies) { d.Ledger = nil },
-		"renew":  func(d *Dependencies) { d.Renew = nil },
-		"engine": func(d *Dependencies) { d.Engine = nil },
-		"sizes":  func(d *Dependencies) { d.Sizes = nil },
-		"valid":  func(d *Dependencies) { d.Valid = nil },
+	for name, drop := range map[string]func(*Deps){
+		"all":    func(d *Deps) { *d = Deps{} },
+		"ledger": func(d *Deps) { d.Ledger = nil },
+		"renew":  func(d *Deps) { d.Renew = nil },
+		"engine": func(d *Deps) { d.Engine = nil },
+		"sizes":  func(d *Deps) { d.Sizes = nil },
+		"valid":  func(d *Deps) { d.Valid = nil },
 	} {
 		d := p.dependencies()
 		drop(&d)

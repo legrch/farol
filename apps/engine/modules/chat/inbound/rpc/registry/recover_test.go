@@ -41,7 +41,7 @@ func keeping(t *testing.T, kept *contexts) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := registry.New(registry.Dependencies{Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
+	service := registry.New(registry.Deps{Repository: repository, Lease: held, Now: clock.System{}.Now, NewID: id.Random{}.New,
 		Log: silent{}, Gate: &sync.Mutex{}, Contexts: kept})
 	h := host{t, service, methods(t, service)}
 	t.Cleanup(h.stop)

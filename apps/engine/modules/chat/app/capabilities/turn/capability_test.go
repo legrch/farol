@@ -26,18 +26,18 @@ import (
 // was spent.
 func TestNewRefusesAMissingDependency(t *testing.T) {
 	whole := newRegistry(t).parts
-	for name, drop := range map[string]func(*Dependencies){
-		"conversations": func(d *Dependencies) { d.Conversations = nil },
-		"profile":       func(d *Dependencies) { d.ProfileID = "" },
-		"backend":       func(d *Dependencies) { d.BackendGeneration = "" },
-		"owner":         func(d *Dependencies) { d.OwnerID = "" },
-		"resolver":      func(d *Dependencies) { d.Resolver = nil },
-		"owners":        func(d *Dependencies) { d.Owners = nil },
-		"consent":       func(d *Dependencies) { d.Consent = nil },
-		"clock":         func(d *Dependencies) { d.Clock = nil },
-		"new id":        func(d *Dependencies) { d.NewID = nil },
-		"gate":          func(d *Dependencies) { d.Gate = nil },
-		"pages":         func(d *Dependencies) { d.Pages = nil },
+	for name, drop := range map[string]func(*Deps){
+		"conversations": func(d *Deps) { d.Conversations = nil },
+		"profile":       func(d *Deps) { d.ProfileID = "" },
+		"backend":       func(d *Deps) { d.BackendGeneration = "" },
+		"owner":         func(d *Deps) { d.OwnerID = "" },
+		"resolver":      func(d *Deps) { d.Resolver = nil },
+		"owners":        func(d *Deps) { d.Owners = nil },
+		"consent":       func(d *Deps) { d.Consent = nil },
+		"clock":         func(d *Deps) { d.Clock = nil },
+		"new id":        func(d *Deps) { d.NewID = nil },
+		"gate":          func(d *Deps) { d.Gate = nil },
+		"pages":         func(d *Deps) { d.Pages = nil },
 	} {
 		parts := whole
 		drop(&parts)
@@ -178,8 +178,8 @@ func sender(t *testing.T, turns *page) *Capability {
 
 func TestACapabilityNeedsItsPagesConversationsAndClock(t *testing.T) {
 	whole := newRegistry(t).parts
-	for name, drop := range map[string]func(*Dependencies){
-		"pages": func(d *Dependencies) { d.Pages = nil }, "turns": func(d *Dependencies) { d.Conversations = nil }, "clock": func(d *Dependencies) { d.Clock = nil },
+	for name, drop := range map[string]func(*Deps){
+		"pages": func(d *Deps) { d.Pages = nil }, "turns": func(d *Deps) { d.Conversations = nil }, "clock": func(d *Deps) { d.Clock = nil },
 	} {
 		parts := whole
 		drop(&parts)

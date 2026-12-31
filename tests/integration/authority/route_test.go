@@ -80,7 +80,7 @@ func approves(t *testing.T) *approving {
 	a.listen()
 	a.configure()
 	a.contract = routeapi.New(a.saved, a.changes)
-	a.routes = route.New(route.Dependencies{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: taskModels},
+	a.routes = route.New(route.Deps{Settings: reading{routepeer.Settings{Contract: a.contract}, a}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: taskModels},
 		Folders: codexclient.Folders{}, Probe: probe.New(filepath.Join(root, "scratch")), Connections: codexclient.NewConnections(filepath.Join(root, "scratch")),
 		Home: a.home, Now: time.Now, WithTimeout: context.WithTimeout})
 	return a

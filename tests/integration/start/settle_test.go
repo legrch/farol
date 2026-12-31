@@ -142,7 +142,7 @@ func (slot) Stop() func() { return func() {} }
 // halts is the Stop as the desktop asks it, over this process's start owner.
 func (d *desktop) halts(by connection.Stopper) *connectioncap.StopResult {
 	d.t.Helper()
-	around := connectioncap.New(connectioncap.Dependencies{
+	around := connectioncap.New(connectioncap.Deps{
 		Records: d.owner, Starts: d.service,
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,

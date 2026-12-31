@@ -124,11 +124,11 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 
 // unasked is a whole composition of the handoff's service that nothing is asked
 // of: its methods are registered and never called.
-func unasked(rights task.HandoffRights) handoff.Dependencies {
+func unasked(rights task.HandoffRights) handoff.Deps {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Time{}, nil, task.ErrUnavailable
 	}
-	return handoff.Dependencies{Rights: rights,
+	return handoff.Deps{Rights: rights,
 		Run:       struct{ capability.HandoffRun }{},
 		Grants:    struct{ capability.HandoffGrants }{},
 		Budget:    struct{ capability.Budget }{},

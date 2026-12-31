@@ -21,7 +21,7 @@ func TestDeliveryNeedsAnOwnerAndItsRoot(t *testing.T) {
 	}
 	var absent *Capability
 	rootless := composed(t)
-	rootless.Dependencies = mutation.Dependencies{Writes: rootless.Writes}
+	rootless.Deps = mutation.Deps{Writes: rootless.Writes}
 	for name, o := range map[string]*Capability{"absent": absent, "rootless": rootless} {
 		if out, err := o.Delivery(deliveryStore{}, publication{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 			t.Error(name, out, err)

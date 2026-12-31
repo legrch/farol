@@ -185,7 +185,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 			}
 			return nil, err
 		}
-		service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: fake.Clock{At: now}}), admitted)
+		service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: fake.Clock{At: now}}), admitted)
 		if err != nil {
 			return nil, err
 		}

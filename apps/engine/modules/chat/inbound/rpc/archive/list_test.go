@@ -42,7 +42,7 @@ func TestRetiredArchiveRefusesAfterHistoryAuthorityCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	store := &countingArchive{}
-	service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, archive.Dependencies{Authority: a, Store: store})
+	service, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, archive.Deps{Authority: a, Store: store})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -426,7 +426,7 @@ func serviceFixture(t *testing.T, limits result.Limits) (*lifecyclecap.Capabilit
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: adapter}
-	service, err := lifecyclecap.New(ctx, scopeFixture(), lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: routes, Results: memory, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecyclecap.New(ctx, scopeFixture(), lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: records, Browser: routes, Results: memory, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

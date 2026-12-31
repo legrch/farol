@@ -31,8 +31,8 @@ const (
 	reapLimit   = time.Second
 )
 
-// Dependencies are what the service needs from its caller.
-type Dependencies struct {
+// Deps are what the service needs from its caller.
+type Deps struct {
 	Engines  client.EngineEntry
 	Programs client.TunnelPrograms
 	Timers   client.Timers
@@ -40,10 +40,10 @@ type Dependencies struct {
 }
 
 // Service starts engines.
-type Service struct{ deps Dependencies }
+type Service struct{ deps Deps }
 
 // New returns the service over its ports.
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps}
 }
 

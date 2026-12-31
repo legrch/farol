@@ -124,7 +124,7 @@ func (d *disk) process() (*Capability, *store) {
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(d.t, err)
 	kept := &store{Operations: records}
-	s, err := New(Dependencies{SaveObservation: d.save, Gate: &sync.Mutex{}, Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
+	s, err := New(Deps{SaveObservation: d.save, Gate: &sync.Mutex{}, Records: kept, Lease: admission, Clock: d.clock, Log: d.log})
 	must(d.t, err)
 	return s, kept
 }
@@ -326,8 +326,8 @@ func TestEveryPortIsRequired(t *testing.T) {
 	d := profile(t)
 	admission, err := lease.NewAdmission(d.state, "test-build")
 	must(t, err)
-	full := Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
-	for i, parts := range []Dependencies{full, full, full, full, full, full} {
+	full := Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &store{}, Lease: admission, Clock: d.clock, Log: d.log}
+	for i, parts := range []Deps{full, full, full, full, full, full} {
 		switch i {
 		case 0:
 			parts.Gate = nil
@@ -522,7 +522,7 @@ func TestTheLeaseAroundAStep(t *testing.T) {
 		records, err := operationrepo.New(d.state)
 		must(t, err)
 		kept := &store{Operations: records}
-		s, err := New(Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
+		s, err := New(Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: kept, Lease: c.lease, Clock: d.clock, Log: d.log})
 		must(t, err)
 		_, err = s.Recover(background, false, "")
 		must(t, err)

@@ -95,8 +95,8 @@ type Outcome struct {
 	SourceChanged bool
 }
 
-// Dependencies are the owners around the document.
-type Dependencies struct {
+// Deps are the owners around the document.
+type Deps struct {
 	Documents repo.Documents
 	// Held is the mark of what the owner took away and is not known as saved. It
 	// may be absent: then only this owner withholds that, and says so.
@@ -150,7 +150,7 @@ type Dependencies struct {
 
 // Capability is the one writer of the settings document.
 type Capability struct {
-	deps         Dependencies
+	deps         Deps
 	shellRefusal process.NativeRefusalReason
 	// turn admits one owner change at a time, with its checks, through to the
 	// write. It is taken before mu and never while mu is held.
@@ -227,7 +227,7 @@ type Capability struct {
 type cut struct{ err error }
 
 // New composes the owner. Nothing is read until Initialize.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1), fault: codeReadFailed,
 		sequence: 1, changed: make(chan struct{}), served: settings.Served{Kind: settings.ServedNone},
 		leases: map[string]peer.DocumentLease{}}

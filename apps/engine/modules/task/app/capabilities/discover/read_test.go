@@ -87,7 +87,7 @@ func (h *stuck) Inspect(ctx context.Context, path string) codex.Inspection {
 }
 
 func searching(p codex.Places, h *stuck, c *clocks) *Capability {
-	return New(Dependencies{Places: p, Files: h, Signatures: h, WithTimeout: c.with})
+	return New(Deps{Places: p, Files: h, Signatures: h, WithTimeout: c.with})
 }
 
 // answered is one search, which must answer while its read still hangs.
@@ -205,7 +205,7 @@ func TestDiscoverAnswersBesideAListingThatHangs(t *testing.T) {
 func TestDiscoverEndsWithItsCallerWhileAReadHangs(t *testing.T) {
 	ctx, closing := context.WithCancel(context.Background())
 	h := hung(t, slow(), "inspect", "/slow", closing)
-	s := New(Dependencies{Places: places("", "x86"), Files: h, Signatures: h, WithTimeout: context.WithTimeout})
+	s := New(Deps{Places: places("", "x86"), Files: h, Signatures: h, WithTimeout: context.WithTimeout})
 	result := answered(t, ctx, s, h)
 	// Nothing more is read for a caller that has gone.
 	if !result.Incomplete || !slices.Equal(paths(result), []string{"/first offer"}) ||
@@ -220,7 +220,7 @@ func (panicking) Resolve(string) (string, codex.Refusal) { panic("resolve") }
 
 func TestDiscoverKeepsThePanicOfAReadItWaitsFor(t *testing.T) {
 	r := one(signed)
-	s := New(Dependencies{Places: places("", "x86"), Files: panicking{r}, Signatures: r, WithTimeout: context.WithTimeout})
+	s := New(Deps{Places: places("", "x86"), Files: panicking{r}, Signatures: r, WithTimeout: context.WithTimeout})
 	defer func() {
 		if recover() != "resolve" {
 			t.Fatal("the panic did not reach the search")

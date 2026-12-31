@@ -112,7 +112,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{root: &probeGate{}, gate: &probeGate{}}
 	h.probe = &probe{ready: true, gate: h.gate, t: t}
 	var err error
-	h.claims, err = claim.New(claim.Dependencies{Gate: h.root, Revoked: func() bool {
+	h.claims, err = claim.New(claim.Deps{Gate: h.root, Revoked: func() bool {
 		if !h.root.held.Load() {
 			t.Error("revocation read without the claim gate")
 		}
@@ -130,7 +130,7 @@ func newHarness(t *testing.T) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.ledger, err = newBook[*record](Dependencies{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
+	h.ledger, err = newBook[*record](Deps{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +146,7 @@ func (h *harness) spent(id string) bool {
 func TestNewLedgerRequiresEveryPort(t *testing.T) {
 	h := newHarness(t)
 	ready := h.probe.port()
-	for name, d := range map[string]Dependencies{
+	for name, d := range map[string]Deps{
 		"gate":   {Claims: h.claims, Ready: ready},
 		"claims": {Gate: h.gate, Ready: ready},
 		"ready":  {Gate: h.gate, Claims: h.claims},

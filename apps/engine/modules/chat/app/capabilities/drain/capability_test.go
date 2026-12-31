@@ -47,8 +47,8 @@ func (o *owners) capability() *Capability {
 	return New(o.dependencies())
 }
 
-func (o *owners) dependencies() Dependencies {
-	return Dependencies{
+func (o *owners) dependencies() Deps {
+	return Deps{
 		// One run, whose failure every later caller receives.
 		Once: func(release func() error) error {
 			if !o.closed {
@@ -103,7 +103,7 @@ func (o *owners) requireRan(t *testing.T, want ...string) {
 // A step that was not given fails every ending: nothing is told as ended.
 func TestAStepThatWasNotGivenFails(t *testing.T) {
 	var told error
-	c := New(Dependencies{Once: func(release func() error) error { return release() }, WithTimeout: context.WithTimeout,
+	c := New(Deps{Once: func(release func() error) error { return release() }, WithTimeout: context.WithTimeout,
 		Stopped: func(closed error) { told = closed }})
 	if retired, err := c.Retire(context.Background()); retired != nil || err != errUnnamed {
 		t.Fatal("retirement", retired, err)

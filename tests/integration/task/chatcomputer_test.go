@@ -169,7 +169,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 		t.Fatal(err)
 	}
 	records := &chatComputerJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecycle.New(ctx, scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

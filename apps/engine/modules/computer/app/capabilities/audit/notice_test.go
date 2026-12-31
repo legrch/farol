@@ -10,7 +10,7 @@ import (
 )
 
 func noticing(store *memory) *Capability {
-	return New(Dependencies{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	return New(Deps{Repository: store, Clock: &clock{start}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
 }
 
 func TestTheNoticeOfAnInterruptedCommandIsWrittenOnce(t *testing.T) {
@@ -46,7 +46,7 @@ func TestTheNoticeOfAnInterruptedCommandIsWrittenOnce(t *testing.T) {
 // returns how many notices it wrote. A second question of it never writes one.
 func told(t *testing.T, store *memory, now time.Time, commands map[string]time.Time) int {
 	t.Helper()
-	s := New(Dependencies{Repository: store, Clock: &clock{now}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{},
+	s := New(Deps{Repository: store, Clock: &clock{now}, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return commands }})
 	before := len(store.entries)
 	first, err := s.Notice(context.Background())

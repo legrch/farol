@@ -35,7 +35,7 @@ func (e *engine) restart() *engine { e.T.Helper(); return composed(e.Engine.Rest
 
 // serving is the service of the owner over the given ports.
 func serving(e *engine, parts *capability.HandoffParts, ways capability.HandoffOwners) *Service {
-	return New(Dependencies{Run: &handofffixture.Run{Parts: parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
+	return New(Deps{Run: &handofffixture.Run{Parts: parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
 }
 
 func (e *engine) owner(ways capability.HandoffOwners) *Service { return serving(e, &e.parts, ways) }
@@ -50,7 +50,7 @@ func (e *engine) connector() *handoff.Service {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return end, handofffixture.Allowed, nil
 	}
-	return handoff.New(handoff.Dependencies{Rights: task.HandoffRights{See: true, Create: true, Control: true}, Run: &handofffixture.Run{Parts: &e.parts},
+	return handoff.New(handoff.Deps{Rights: task.HandoffRights{See: true, Create: true, Control: true}, Run: &handofffixture.Run{Parts: &e.parts},
 		Grants: e.Saved, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
 		// The engine's clock stands still, so a look ends after its share of it.
 		WithDeadline: func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
@@ -134,13 +134,13 @@ func press() StopCommand {
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := start(t)
-	whole := Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: &handofffixture.OwnerWay{E: e.Engine}, Budget: handofffixture.Deadlines(), Clock: e}
+	whole := Deps{Run: &handofffixture.Run{Parts: &e.parts}, Ways: &handofffixture.OwnerWay{E: e.Engine}, Budget: handofffixture.Deadlines(), Clock: e}
 	if New(whole) == nil {
 		t.Fatal("not composed")
 	}
-	for name, without := range map[string]func(*Dependencies){
-		"run": func(d *Dependencies) { d.Run = nil }, "ways": func(d *Dependencies) { d.Ways = nil },
-		"budget": func(d *Dependencies) { d.Budget = nil }, "clock": func(d *Dependencies) { d.Clock = nil },
+	for name, without := range map[string]func(*Deps){
+		"run": func(d *Deps) { d.Run = nil }, "ways": func(d *Deps) { d.Ways = nil },
+		"budget": func(d *Deps) { d.Budget = nil }, "clock": func(d *Deps) { d.Clock = nil },
 	} {
 		d := whole
 		without(&d)
@@ -270,7 +270,7 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffO
 	t.Helper()
 	e := handofffixture.Start(t)
 	s := &running{}
-	s.lifetime = handoffcap.New(handoffcap.Dependencies{Rights: rights, Clock: wall{}, WithDeadline: context.WithDeadline,
+	s.lifetime = handoffcap.New(handoffcap.Deps{Rights: rights, Clock: wall{}, WithDeadline: context.WithDeadline,
 		Open: func(func()) (capability.HandoffParts, error) {
 			s.opens++
 			if s.opening != nil {
@@ -284,7 +284,7 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffO
 			join(ctx)
 			return nil
 		}})
-	s.Service = New(Dependencies{Run: s.lifetime, Ways: ways, Budget: handofffixture.Deadlines(), Clock: wall{}})
+	s.Service = New(Deps{Run: s.lifetime, Ways: ways, Budget: handofffixture.Deadlines(), Clock: wall{}})
 	return s
 }
 

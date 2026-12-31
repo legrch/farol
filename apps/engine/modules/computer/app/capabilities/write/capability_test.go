@@ -76,7 +76,7 @@ type editRecord struct {
 
 // over are the attempts of a root whose own ledger is l.
 func over(l *editLedger) *Capability {
-	return New(Dependencies{Writer: func() Writer { return Writer{Records: ownRecords{view: l}, Joined: true} }})
+	return New(Deps{Writer: func() Writer { return Writer{Records: ownRecords{view: l}, Joined: true} }})
 }
 
 func newLedger() *editLedger { return &editLedger{records: map[string]*editRecord{}} }

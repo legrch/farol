@@ -94,13 +94,13 @@ func (quiet) Println(...any) {}
 
 func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	t.Helper()
-	record, err := retained.New(retained.Dependencies{
+	record, err := retained.New(retained.Deps{
 		Previews: records,
 		Settings: records, Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := conversationsvc.New(conversationsvc.Dependencies{Saved: record})
+	service, err := conversationsvc.New(conversationsvc.Deps{Saved: record})
 	if err != nil {
 		t.Fatal(err)
 	}

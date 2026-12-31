@@ -24,8 +24,8 @@ type Flag[F any] interface {
 	flag.Value
 }
 
-// Dependencies are what the command needs from its caller.
-type Dependencies[F any, P Flag[F], R Read, S any] struct {
+// Deps are what the command needs from its caller.
+type Deps[F any, P Flag[F], R Read, S any] struct {
 	// DecodeRead takes the two Codex read flags as one optional pair. native
 	// reports whether a state directory was named. Its error text is the
 	// diagnostic line.
@@ -50,7 +50,7 @@ type Dependencies[F any, P Flag[F], R Read, S any] struct {
 // Inconsistent launch options also exit 2 and answer the handshake. Diagnostics
 // stay on stderr. Descriptor 3 is read only after the flag checks and only
 // when requested. A server failure exits 1, a clean stop 0.
-func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S]) command.Command {
+func New[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S]) command.Command {
 	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		return serve(telling(dependencies, diagnostics), shellDescriptor, args, in, out, diagnostics)
 	}}
@@ -59,7 +59,7 @@ func New[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S])
 // telling serves under a context whose long reads are reported on the
 // diagnostics, so that the desktop waits for a start that still reads its
 // history. A desktop that does not know the line leaves it unread.
-func telling[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], diagnostics io.Writer) Dependencies[F, P, R, S] {
+func telling[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], diagnostics io.Writer) Deps[F, P, R, S] {
 	next := dependencies.Serve
 	dependencies.Serve = func(ctx context.Context, profileID string, launch *Launch[R, S], in io.ReadCloser, out io.WriteCloser) error {
 		return next(progress.To(ctx, diagnostics), profileID, launch, in, out)
@@ -69,7 +69,7 @@ func telling[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R,
 
 // serve takes the descriptor the Shell payload is read from; the flag that asks
 // for it names only 3.
-func serve[F any, P Flag[F], R Read, S any](dependencies Dependencies[F, P, R, S], descriptor int, args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
+func serve[F any, P Flag[F], R Read, S any](dependencies Deps[F, P, R, S], descriptor int, args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 	defer pipe.BrokenPipeIsAnError()()
 	invalid := func() int {
 		_ = dependencies.Refuse(in, out, profile.Invalid.Error())

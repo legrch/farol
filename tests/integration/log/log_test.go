@@ -77,7 +77,7 @@ func cases(t *testing.T) []recorded {
 func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repository) {
 	t.Helper()
 	repository := auditrepo.New(filepath.Join(t.TempDir(), "operations"), audit.Kept, now)
-	return auditcap.New(auditcap.Dependencies{Repository: repository, Clock: now, Limits: audit.Kept,
+	return auditcap.New(auditcap.Deps{Repository: repository, Clock: now, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}}), repository
 }
 
@@ -152,7 +152,7 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	tell := clock(func() time.Time { return now })
 	directory := filepath.Join(t.TempDir(), "operations")
 	store := &counted{Repository: auditrepo.New(directory, audit.Kept, tell)}
-	log := auditcap.New(auditcap.Dependencies{Repository: store, Clock: tell, Limits: audit.Kept,
+	log := auditcap.New(auditcap.Deps{Repository: store, Clock: tell, Limits: audit.Kept,
 		Generation: "generation", Gate: &sync.Mutex{}})
 	other := auditrepo.New(directory, audit.Kept, tell)
 	ctx := context.Background()

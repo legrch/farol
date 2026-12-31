@@ -77,7 +77,7 @@ func (c *clock) Now() time.Time { return c.now }
 
 // logged is the owner of a log over store.
 func logged(store repo.Audit, now *clock) *auditcap.Capability {
-	return auditcap.New(auditcap.Dependencies{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
+	return auditcap.New(auditcap.Deps{Repository: store, Clock: now, Limits: audit.Kept, Generation: "generation", Gate: &sync.Mutex{}})
 }
 
 func composed(t *testing.T) (*auditcap.Capability, *memory, *clock) {
@@ -110,7 +110,7 @@ func sticking(store *memory) stuck {
 // lasting is a lifetime over service whose timers a test fires.
 func lasting(s *auditcap.Capability) (*Capability, *fake.Timers) {
 	timers := &fake.Timers{}
-	return New(context.Background(), Dependencies{Log: s, Timers: timers, Gate: &sync.Mutex{}, Now: func() time.Time { return start }}), timers
+	return New(context.Background(), Deps{Log: s, Timers: timers, Gate: &sync.Mutex{}, Now: func() time.Time { return start }}), timers
 }
 
 // expire fires the nth of the timers asked for with bound, once it is.
@@ -185,7 +185,7 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 
 func TestALaunchWithoutALogRunsNothingAndRefusesEveryCall(t *testing.T) {
 	timers := &fake.Timers{}
-	l := New(t.Context(), Dependencies{Log: auditcap.New(auditcap.Dependencies{Gate: &sync.Mutex{}}), Timers: timers, Gate: &sync.Mutex{}})
+	l := New(t.Context(), Deps{Log: auditcap.New(auditcap.Deps{Gate: &sync.Mutex{}}), Timers: timers, Gate: &sync.Mutex{}})
 	if len(timers.Durations()) != 0 {
 		t.Fatal("work without a log")
 	}
@@ -199,7 +199,7 @@ func TestALaunchWithoutALogRunsNothingAndRefusesEveryCall(t *testing.T) {
 func TestTheWorkObservesUntilTheLifetimeCloses(t *testing.T) {
 	s, store, now := composed(t)
 	timers := &fake.Timers{}
-	l := New(t.Context(), Dependencies{Log: s, Timers: timers, Gate: &sync.Mutex{}, Stored: true})
+	l := New(t.Context(), Deps{Log: s, Timers: timers, Gate: &sync.Mutex{}, Stored: true})
 	now.now = now.now.Add(audit.Day)
 	pruned := store.pruned
 	expire(t, timers, tick, 1)

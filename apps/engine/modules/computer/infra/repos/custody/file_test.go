@@ -405,7 +405,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				return nil
 			}
 			file.looked = func() { reads++ }
-			s := custody.New(custody.Dependencies{Authority: records, Records: records, Keys: keys, Process: records,
+			s := custody.New(custody.Deps{Authority: records, Records: records, Keys: keys, Process: records,
 				Left: func(context.Context) error { return nil }})
 			typed := connector.NewSecret(c.typed)
 			out := s.Change(context.Background(), capability.KeyRequest{TunnelID: tunnelAfter, Key: &typed})

@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-// Dependencies are the Chat-owned ports of the inspection service.
-type Dependencies struct {
+// Deps are the Chat-owned ports of the inspection service.
+type Deps struct {
 	Profiles  client.RecoveryProfiles
 	Stores    repo.RecoveryStores
 	Recorders capability.HandoffRecorders
@@ -22,9 +22,9 @@ type Dependencies struct {
 }
 
 // Service runs the terminal recording sequence.
-type Service struct{ deps Dependencies }
+type Service struct{ deps Deps }
 
 // New returns the inspection service over its ports.
-func New(deps Dependencies) *Service {
+func New(deps Deps) *Service {
 	return &Service{deps: deps}
 }

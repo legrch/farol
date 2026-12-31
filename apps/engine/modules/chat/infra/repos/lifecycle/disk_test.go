@@ -89,7 +89,7 @@ func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits 
 	if err != nil {
 		t.Fatalf("native New: %v", err)
 	}
-	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatalf("actual owner OpenFresh: %v", err)
 	}
@@ -173,7 +173,7 @@ func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Li
 	if err != nil {
 		t.Fatalf("native qualified successor: %v", err)
 	}
-	s, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r})
+	s, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatalf("actual fresh empty incarnation: %v", err)
 	}
@@ -287,7 +287,7 @@ func nativeLostRetirementACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	records := &nativeLostACKJournal{repository: r}
-	owner, err := lifecyclecap.New(context.Background(), nativeRetirementScope(root, "lost-ack"), lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: records})
+	owner, err := lifecyclecap.New(context.Background(), nativeRetirementScope(root, "lost-ack"), lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: records})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -719,8 +719,8 @@ type promotionJournal struct {
 	input      conversation.Input
 }
 
-func (n *promotionJournal) dependencies(r *Repository) lifecyclecap.Dependencies {
-	return lifecyclecap.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}}
+func (n *promotionJournal) dependencies(r *Repository) lifecyclecap.Deps {
+	return lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}}
 }
 
 func newPromotionJournal(t *testing.T) *promotionJournal {

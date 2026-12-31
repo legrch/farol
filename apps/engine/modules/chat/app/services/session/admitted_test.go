@@ -15,7 +15,7 @@ func (c *verified) Verify() error { c.checks++; return c.err }
 
 func TestAdmittedNeedsAnOpenLifetimeAndAVerifiedClaim(t *testing.T) {
 	held := &verified{}
-	s := New(Dependencies{Claim: held})
+	s := New(Deps{Claim: held})
 	admitted := func(closed bool) bool {
 		out, err := s.Admitted(context.Background(), AdmittedQuery{Closed: closed})
 		if err != nil {

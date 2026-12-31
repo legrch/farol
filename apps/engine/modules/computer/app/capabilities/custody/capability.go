@@ -47,8 +47,8 @@ func (g gate) unlock() {
 	<-g
 }
 
-// Dependencies are the owners around the key.
-type Dependencies struct {
+// Deps are the owners around the key.
+type Deps struct {
 	Authority capability.KeyReservation
 	Records   capability.SettingsRecord
 	Keys      repo.CredentialFile
@@ -60,7 +60,7 @@ type Dependencies struct {
 
 // Capability is the one owner of the connector key.
 type Capability struct {
-	deps Dependencies
+	deps Deps
 	// turn admits one command at a time.
 	turn gate
 	// mu guards retained, which is read beside a command.
@@ -69,7 +69,7 @@ type Capability struct {
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Capability {
+func New(deps Deps) *Capability {
 	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1)}
 }
 

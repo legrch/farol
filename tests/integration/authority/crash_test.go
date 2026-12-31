@@ -204,15 +204,15 @@ func process(
 		BackendGeneration: "backend", HostLifetimeID: "host"})
 	file, err := settingsrepo.Open(filepath.Join(root, "state"))
 	must(t, err)
-	configured := settingscap.New(settingscap.Dependencies{Documents: written{file, f}, NewID: func() string { return id("aa") }})
+	configured := settingscap.New(settingscap.Deps{Documents: written{file, f}, NewID: func() string { return id("aa") }})
 	_ = configured.Initialize(context.Background(), false)
 	must(t, err)
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
-	continuity.reservation = reservation.New(reservation.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
+	continuity.reservation = reservation.New(reservation.Deps{Desktop: continuity, Slot: benchSlot{bench: continuity},
 		Stops: stops, Records: configured,
 		Starts: over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
-	continuity.service = authority.New(authority.Dependencies{
+	continuity.service = authority.New(authority.Deps{
 		Reservation: continuity.reservation,
 		Records:     configured, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Starts:  over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
@@ -379,7 +379,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		_, stops, held := process(t, root, create, &fuse{}, "1")
 		desktop := &bench{t: t, root: root, plan: plan{Running: true}}
 		lifetime := marked{launchRoot(t, root), f}
-		return start.New(start.Dependencies{Slot: slot.New(&sync.Mutex{}), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
+		return start.New(start.Deps{Slot: slot.New(&sync.Mutex{}), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
 			Tunnel: stoppable{authorityTunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
 			Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now}), lifetime, held
 	}

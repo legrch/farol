@@ -142,7 +142,7 @@ func newDocumented(t *testing.T) *documented {
 	t.Helper()
 	d := &documented{root: &root{status: repo.ApprovalStatus{Revision: 7}}, at: time.UnixMilli(1000)}
 	d.identity = authority.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
-	owner, err := publicationcap.New(publicationcap.Dependencies{Effects: &d.effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	owner, err := publicationcap.New(publicationcap.Deps{Effects: &d.effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State:  &sync.Mutex{},
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
 		Store:  d.root, Codec: d.root,
@@ -157,7 +157,7 @@ func newDocumented(t *testing.T) *documented {
 	}
 	d.owner = owner
 	operations := 0
-	d.Capability = New(Dependencies{Root: owner, Gate: &sync.Mutex{}, Tasks: d, Now: func() time.Time { return d.at },
+	d.Capability = New(Deps{Root: owner, Gate: &sync.Mutex{}, Tasks: d, Now: func() time.Time { return d.at },
 		NewID: func() (string, error) { operations++; return fmt.Sprint("operation-", operations), d.noID }})
 	return d
 }

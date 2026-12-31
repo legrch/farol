@@ -64,7 +64,7 @@ func route(t *testing.T) *routed {
 	server := connect.NewServer()
 	New(func() *mutation.Service {
 		r.built++
-		return mutation.New(mutation.Dependencies{Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
+		return mutation.New(mutation.Deps{Valid: envelope.ValidID, Unavailable: workspace.Unavailable})
 	}, slotStub{}, func(context.Context, computerwire.Execution) error {
 		r.checked++
 		return r.fails

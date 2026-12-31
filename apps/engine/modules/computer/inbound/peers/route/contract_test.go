@@ -136,8 +136,8 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 	return &authority.AdmitResult{Code: a.refuses}, a.reached("admit")
 }
 func (a admission) service() *authority.Capability {
-	return authority.New(authority.Dependencies{
-		Reservation: reservation.New(reservation.Dependencies{}),
+	return authority.New(authority.Deps{
+		Reservation: reservation.New(reservation.Deps{}),
 		Records:     a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
 	})
 }

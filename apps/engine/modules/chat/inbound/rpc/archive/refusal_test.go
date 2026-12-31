@@ -58,7 +58,7 @@ func TestArchiveIngressOutcomesAreExact(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			store := &archiveStoreFixture{listErr: tc.listErr}
 			a := &authority{}
-			s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Dependencies{Authority: a, Store: store})
+			s, err := archive.New(journal.Scope{ProfileID: "profile", BackendGeneration: "recovery"}, archive.Deps{Authority: a, Store: store})
 			if err != nil {
 				t.Fatal(err)
 			}

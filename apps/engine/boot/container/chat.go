@@ -131,7 +131,7 @@ type chatArea struct {
 // it, so another start never reaches its absent claim.
 func (a *chatArea) session() *session.Service {
 	return a.sessions.Get(func() *session.Service {
-		return session.New(session.Dependencies{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain,
+		return session.New(session.Deps{Gate: new(sync.Mutex), Claim: a.owned.fresh, Drain: a.drain,
 			// The mutation journal is read later in the start, before anything is served.
 			Interrupted: func() bool { return a.owned.computer().historicalProcessUnknown }})
 	})
@@ -144,7 +144,7 @@ func (a *chatArea) session() *session.Service {
 // delivery ACK, and independently confirmed browser settlement.
 func (a *chatArea) retirement() *retirement.Service {
 	return a.retirements.Get(func() *retirement.Service {
-		return retirement.New(retirement.Dependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
+		return retirement.New(retirement.Deps{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
 	})
 }
 
@@ -181,7 +181,7 @@ func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
 func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*lifecycle.Capability, error) {
-	return lifecycle.New(ctx, a.scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().records, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	return lifecycle.New(ctx, a.scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: a.owned.chat().records, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 }
 
 // conversations are the live turns over the started lifecycle.
@@ -206,15 +206,15 @@ func (a *chatArea) openHistory() error {
 			return err
 		},
 		Empty: func() (err error) {
-			owned.chat().history, err = history.NewEmpty(history.Dependencies{Scope: a.scope, Authority: owned.chat().historyAuthority})
+			owned.chat().history, err = history.NewEmpty(history.Deps{Scope: a.scope, Authority: owned.chat().historyAuthority})
 			return err
 		},
 		Recorded: func() (err error) {
-			owned.chat().history, err = history.New(history.Dependencies{Origin: owned.chat().historyOrigin, Authority: owned.chat().historyAuthority, Results: owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit})
+			owned.chat().history, err = history.New(history.Deps{Origin: owned.chat().historyOrigin, Authority: owned.chat().historyAuthority, Results: owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit})
 			return err
 		},
 		Archive: func() (err error) {
-			owned.chat().retiredArchive, err = archive.New(a.scope, archive.Dependencies{Authority: owned.chat().historyAuthority, Store: result.NewRetiredArchive(result.RetiredRootOf(a.launch.Profile, a.scope.ProfileID, chat.OwnerUID))})
+			owned.chat().retiredArchive, err = archive.New(a.scope, archive.Deps{Authority: owned.chat().historyAuthority, Store: result.NewRetiredArchive(result.RetiredRootOf(a.launch.Profile, a.scope.ProfileID, chat.OwnerUID))})
 			return err
 		},
 	})
@@ -230,7 +230,7 @@ func (c *ChatIngress) Owner() string { return c.owner }
 // the same lifecycle, so that the handles of one belong to the other, and the
 // service over that owner.
 func NewChatIngress(chat *lifecycle.Capability, peer wire.Context, holder string) (*ChatIngress, error) {
-	live, err := turncap.New(turncap.Dependencies{
+	live, err := turncap.New(turncap.Deps{
 		Conversations: chat,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selection.New(),
@@ -241,7 +241,7 @@ func NewChatIngress(chat *lifecycle.Capability, peer wire.Context, holder string
 	if err != nil {
 		return nil, err
 	}
-	turns, err := turn.New(turn.Dependencies{Turns: live})
+	turns, err := turn.New(turn.Deps{Turns: live})
 	if err != nil {
 		return nil, err
 	}
@@ -285,7 +285,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		recovery = continuity.New(continuity.Dependencies{
+		recovery = continuity.New(continuity.Deps{
 			Store: store, Tasks: store, Traces: store, Fences: root,
 			Clock: clock.System{}, IDs: sessionrepo.IDs{}, Records: sessionrepo.NewRecovery(directory)})
 		return nil
@@ -334,7 +334,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 // until the host calls task.registry.open; a launch without a state directory
 // gives it no repository, and that call is refused.
 func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Capability) (*registry.Service, error) {
-	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
+	parts := registry.Deps{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(directory)
 		if err != nil {

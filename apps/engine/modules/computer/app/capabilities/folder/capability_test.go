@@ -98,7 +98,7 @@ func opened(t *testing.T, name string) (*world, *Capability) {
 	if w.doc == nil {
 		t.Fatal("no document", name)
 	}
-	return w, New(Dependencies{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Connector: w, Authority: w, Facts: func() folder.Facts { return folder.Facts{} },
+	return w, New(Deps{WithTimeout: context.WithTimeout, Records: w, Roots: w, Browser: w, Connector: w, Authority: w, Facts: func() folder.Facts { return folder.Facts{} },
 		BuildID: strings.Repeat("a", 64), Home: "/farol-folders/home",
 		Now: func() time.Time { return w.now },
 		NewID: func() string {

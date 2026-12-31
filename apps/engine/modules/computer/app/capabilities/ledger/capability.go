@@ -24,10 +24,10 @@ import (
 // errDependencies reports an owner constructed without a required port.
 var errDependencies = errors.New("operation: missing dependency")
 
-// Dependencies are the ledger's ports: its one Gate, the claim set of
+// Deps are the ledger's ports: its one Gate, the claim set of
 // its root and whether it has its repository, workspace and digester. Ready is
 // called only with the Gate held and must not call the ledger.
-type Dependencies struct {
+type Deps struct {
 	// Gate is one non-recursive lock. Lock blocks until it is held; Unlock releases exactly one held Lock.
 	Gate   gate.Gate
 	Claims *claim.Capability
@@ -46,7 +46,7 @@ type Capability[M mutating, P supervised] struct {
 // New returns an empty ledger over its ports and its two views.
 // claim is how a view claims an operation ID in the root's one claim set; a
 // Settings edit claims in the ledger's own Claims.
-func New[M mutating, P supervised](d Dependencies, verify func(string) error) (*Capability[M, P], error) {
+func New[M mutating, P supervised](d Deps, verify func(string) error) (*Capability[M, P], error) {
 	l, err := newBook[*row[M, P]](d)
 	if err != nil {
 		return nil, err

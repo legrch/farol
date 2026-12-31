@@ -41,7 +41,7 @@ func (l *lifetime) record(step string) {
 // service is the one service of this lifetime, as composition builds it.
 func (l *lifetime) service() *Service {
 	if l.built == nil {
-		l.built = New(Dependencies{Gate: &l.gate, Claim: l, Drain: func(context.Context) error {
+		l.built = New(Deps{Gate: &l.gate, Claim: l, Drain: func(context.Context) error {
 			l.record("drain")
 			return l.drain
 		}})
