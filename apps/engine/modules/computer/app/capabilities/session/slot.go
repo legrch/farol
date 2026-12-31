@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -207,7 +207,7 @@ type background struct {
 	journal  repo.AccessRepository
 	guard    capability.CurrentConnectorGuard
 	revoke   capability.ConnectorRevocation
-	clock    port.Clock
+	clock    clock.Clock
 }
 
 func (b *background) close() {
@@ -240,13 +240,13 @@ func (p SlotPort[A]) Background(lease capability.Execution) capability.Execution
 func (r running) Binding() authority.Binding { return r.binding }
 func (r running) Deadline() time.Time        { return r.deadline }
 
-func (r running) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (r running) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	b := r.owner
 	denied := authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	if id != r.binding.ParticipantID || inspect == nil {
 		return denied
 	}
-	return b.journal.WithSnapshot(ctx, id, func(v port.AccessSnapshot) error {
+	return b.journal.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
 		if v.Participant == nil || v.Approval == nil || !authority.SameParticipantCeiling(*v.Participant, b.seal) || !authority.SameApprovalPolicy(*v.Approval, b.approval) {
 			return denied
 		}
@@ -261,7 +261,7 @@ func (r running) WithSnapshot(ctx context.Context, id string, inspect func(port.
 			// The admitted lease, not the outer publication, fixes execution time.
 			participant := b.seal.Clone()
 			participant.Grant.ExpiresAt = r.deadline
-			return inspect(port.AccessSnapshot{Participant: &participant, Approval: v.Approval})
+			return inspect(authority.Snapshot{Participant: &participant, Approval: v.Approval})
 		})
 	})
 }

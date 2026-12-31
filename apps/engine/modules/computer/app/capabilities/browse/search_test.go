@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -63,7 +62,7 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 			ctx := context.WithValue(context.Background(), struct{}{}, "original")
 			var raw *client.SearchResponse
 			n.search = func(got context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
-				if got != ctx || r.Pattern != "known" || r.RelativePath != "." || r.Workspace.FilePolicy != policy || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"private"}) || r.Workspace.ExactFilePaths != nil {
+				if got != ctx || r.Pattern != "known" || r.RelativePath != "." || r.Workspace.FilePolicy != policy || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"private"}) || r.Workspace.ExactFilePaths != nil {
 					t.Fatalf("lost binding: %+v", r)
 				}
 				r.Workspace.DeniedPaths[0] = "modified-request"
@@ -80,7 +79,7 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 				return err
 			}
 			out, err := f.service.search(ctx, "work", ".", "known")
-			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (searchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
+			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (searchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
 				t.Fatalf("%+v %v", out, err)
 			}
 			if n.calls != 1 || f.native.calls != 0 || f.currentCalls != 2 || f.approval.ExcludedPaths[0].Path != "/work/private" {

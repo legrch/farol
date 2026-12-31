@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -111,7 +110,7 @@ func TestProcessBudgetObservationsAndNewLeasesNeverRenewOriginal(t *testing.T) {
 	}
 	for _, elapsed := range []time.Duration{time.Second, 14 * time.Second, 15 * time.Second} {
 		f.clock.advance(elapsed)
-		if err := original.WithSnapshot(context.Background(), "main", func(v port.AccessSnapshot) error {
+		if err := original.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
 			if !v.Participant.Grant.ExpiresAt.Equal(deadline) {
 				t.Fatal("observation renewed the original participant snapshot")
 			}
@@ -130,7 +129,7 @@ func TestProcessBudgetObservationsAndNewLeasesNeverRenewOriginal(t *testing.T) {
 	}
 	f.clock.advance(time.Millisecond)
 	called := false
-	err := original.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { called = true; return nil })
+	err := original.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { called = true; return nil })
 	refused(t, err, "AUTHORITY_EXPIRED")
 	if called || !original.Deadline().Equal(deadline) {
 		t.Fatal("expired original lease disclosed or changed its deadline")
@@ -138,7 +137,7 @@ func TestProcessBudgetObservationsAndNewLeasesNeverRenewOriginal(t *testing.T) {
 	if err := observe(newShell); err != nil {
 		t.Fatalf("new Shell lost its independent budget: %v", err)
 	}
-	if err := f.access.WithSnapshot(context.Background(), "main", func(v port.AccessSnapshot) error {
+	if err := f.access.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
 		if !v.Participant.Grant.ExpiresAt.Equal(storedExpiry) {
 			t.Fatal("admission or observation changed the durable participant expiry")
 		}
@@ -203,7 +202,7 @@ func TestProcessBudgetCurrentRevocationAndGenerationRefuseShell(t *testing.T) {
 			}
 			test.change(f)
 			called := false
-			err := l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { called = true; return nil })
+			err := l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { called = true; return nil })
 			refused(t, err, test.code)
 			if called || !l.Deadline().Equal(deadline) {
 				t.Fatal("current-owner refusal disclosed or changed the fixed Shell deadline")

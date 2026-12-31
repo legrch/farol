@@ -10,12 +10,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -43,7 +43,7 @@ type connectorInputs struct {
 	shell    func() computercapabilityport.ShellSelection
 	handoff  func(taskport.HandoffSlot) *handoff.Service
 	journal  repo.ConnectorJournal
-	clock    port.Clock
+	clock    clock.Clock
 	timers   client.Timers
 	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
 

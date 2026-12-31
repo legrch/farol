@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -21,7 +21,7 @@ type live struct {
 	connector                                              process.ConnectorScope
 	reservations                                           repo.ProcessReservation
 	gate                                                   gate.Gate
-	clock                                                  port.Clock
+	clock                                                  clock.Clock
 	intent                                                 process.Intent
 	pending, started, uncertain, terminal, cancelAttempted bool
 	handle                                                 string
@@ -61,7 +61,7 @@ func (s *live) check(ctx context.Context, lease capability.Execution, disclose f
 	}
 	calls := 0
 	var inspected error
-	err := lease.WithSnapshot(ctx, s.intent.Binding.ParticipantID, func(snapshot port.AccessSnapshot) error {
+	err := lease.WithSnapshot(ctx, s.intent.Binding.ParticipantID, func(snapshot authority.Snapshot) error {
 		calls++
 		if calls != 1 {
 			inspected = fail("PROCESS_ADMISSION_UNAVAILABLE", false)

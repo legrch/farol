@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -25,7 +25,7 @@ type Deps struct {
 	// Clock are asked at each call: the routes are composed once, and each of
 	// their calls reads what the root holds then.
 	Native func() client.Folders
-	Clock  func() port.Clock
+	Clock  func() clock.Clock
 }
 
 // Capability reads approved folders: for the folder commands under the approval
@@ -49,7 +49,7 @@ func New(d Deps) *Capability {
 type reading struct {
 	current capability.CurrentOwnerApproval
 	native  client.Folders
-	clock   port.Clock
+	clock   clock.Clock
 }
 
 func (c *Capability) under(lease capability.CurrentOwnerApproval, native client.Folders) *reading {
@@ -108,7 +108,7 @@ func measured(l *capability.DirectoryRead) capability.FolderRoot {
 	return capability.FolderRoot{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
 }
 
-func root(found port.Root) capability.FolderRoot {
+func root(found client.Root) capability.FolderRoot {
 	return capability.FolderRoot{Path: found.Path, Device: found.Device, Inode: found.Inode}
 }
 
@@ -161,7 +161,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
@@ -262,7 +262,7 @@ func (s *reading) stillAdmitted(ctx context.Context, initial authority.Approval,
 // discover reads the Git layout of the inspected root. A layout that is not
 // followed grants nothing and the folder still passes. A path that no longer
 // names the inspected folder publishes nothing.
-func (s *reading) discover(ctx context.Context, root port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (s *reading) discover(ctx context.Context, root client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	found, err := s.native.GitMetadata(ctx, root, historyApproved)
 	var refused *authority.Failure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
@@ -274,11 +274,11 @@ func (s *reading) discover(ctx context.Context, root port.Root, historyApproved 
 // witnessedRoot reports the approved root's path with the identity this
 // operation measured natively (path-bound approval: the saved pair is only
 // the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding client.DirectoryBinding) port.Root {
+func witnessedRoot(binding client.DirectoryBinding) client.Root {
 	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
 		return binding.ApprovedRoot
 	}
-	return port.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
+	return client.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
 }
 
 // Preserve callback failures even if a broken port swallows them. A skipped,

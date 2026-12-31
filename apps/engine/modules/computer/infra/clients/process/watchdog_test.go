@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -172,11 +172,11 @@ func newWatchdogFixture(t *testing.T) *watchdogFixture {
 
 func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Command, evidence *confinementEvidenceDouble) *watchdogFixture {
 	t.Helper()
-	clock := &watchdogClock{now: time.Now()}
+	now := &watchdogClock{now: time.Now()}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	selection.Snapshot.Participant.Grant.Identity = binding.Identity
-	selection.Snapshot.Participant.Grant.ExpiresAt = clock.Now().Add(time.Hour)
-	selection.Snapshot.Approval.ExpiresAt = clock.Now().Add(time.Hour)
+	selection.Snapshot.Participant.Grant.ExpiresAt = now.Now().Add(time.Hour)
+	selection.Snapshot.Approval.ExpiresAt = now.Now().Add(time.Hour)
 	policy, err := NewSeatbelt(selection, evidence)
 	if err != nil {
 		t.Fatal(err)
@@ -184,17 +184,17 @@ func newWatchdogFixtureFor(t *testing.T, selection SeatbeltSelection, command Co
 	command.Args = nil
 	command.Input = nil
 	command.Binding = nil
-	lease := &watchdogLease{binding: binding, deadline: clock.Now().Add(15 * time.Second), snapshot: selection.Snapshot}
+	lease := &watchdogLease{binding: binding, deadline: now.Now().Add(15 * time.Second), snapshot: selection.Snapshot}
 	reservation := &watchdogReservation{lease: lease}
 	engine := ExecutablePin{"/selected/farol-backend", strings.Repeat("c", 64)}
 	execution, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	preparer, err := NewSupervisedPreparer("cli", command, policy, engine, execution, clock)
+	preparer, err := NewSupervisedPreparer("cli", command, policy, engine, execution, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	host := &watchdogTestHost{process: &watchdogTestProcess{ended: make(chan error, 1)}, frames: make(chan map[string]any, 8), reservation: reservation, lease: lease}
-	f := &watchdogFixture{preparer: preparer, lease: lease, reservation: reservation, clock: clock, host: host, evidence: evidence, timers: &timers{}}
+	f := &watchdogFixture{preparer: preparer, lease: lease, reservation: reservation, clock: now, host: host, evidence: evidence, timers: &timers{}}
 	preparer.boundary.host = host
 	preparer.boundary.measure = func(_ context.Context, original Command, launch *confinedLaunch) (launchMeasurement, error) {
 		if lease.inspecting.Load() || reservation.calls != 1 {
@@ -246,7 +246,7 @@ func (f *watchdogFixture) start(t *testing.T) string {
 
 // engine is the engine of the one command.
 func (f *watchdogFixture) engine() capability.ProcessEngine {
-	return processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return f.clock }})
+	return processcap.New(processcap.Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return f.clock }})
 }
 
 // scope is the provenance of the one command, on the computer of its snapshot.
@@ -273,15 +273,15 @@ func (r watchdogReader) ConnectorScope() process.ReadScope {
 	s := r.f.scope()
 	return process.ReadScope{ConnectionID: s.ConnectionID, Host: s.Host, OwnerID: s.OwnerID, ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration}
 }
-func (r watchdogReader) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
-	return r.f.lease.WithSnapshot(ctx, id, func(snapshot port.AccessSnapshot) error {
+func (r watchdogReader) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+	return r.f.lease.WithSnapshot(ctx, id, func(snapshot authority.Snapshot) error {
 		if snapshot.Participant == nil || snapshot.Approval == nil {
 			return inspect(snapshot)
 		}
 		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
 		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
 		a.Capabilities = append(a.Capabilities, authority.Read)
-		return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+		return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 	})
 }
 func (r watchdogReader) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
@@ -353,7 +353,7 @@ func TestWatchdogRefusesCurrentLossBeforeHelperAndBeforeRelease(t *testing.T) {
 			f := newWatchdogFixture(t)
 			f.prepare(t)
 			revoke := func() {
-				f.lease.change(func(s *port.AccessSnapshot) { s.Participant.Grant.Commands = authority.NoCommands })
+				f.lease.change(func(s *authority.Snapshot) { s.Participant.Grant.Commands = authority.NoCommands })
 			}
 			if phase == "measure" {
 				original := f.preparer.boundary.measure
@@ -396,7 +396,7 @@ func TestWatchdogRefusesOwnerLossDuringHelperPreflight(t *testing.T) {
 			f.host.beforeStart = func() {
 				switch phase {
 				case "revoked":
-					f.lease.change(func(s *port.AccessSnapshot) { s.Participant.Grant.Commands = authority.NoCommands })
+					f.lease.change(func(s *authority.Snapshot) { s.Participant.Grant.Commands = authority.NoCommands })
 				case "expired":
 					f.clock.advance(15 * time.Second)
 				case "response-cancelled":
@@ -813,14 +813,14 @@ type watchdogLease struct {
 	mutex      sync.Mutex
 	binding    authority.Binding
 	deadline   time.Time
-	snapshot   port.AccessSnapshot
+	snapshot   authority.Snapshot
 	inspecting atomic.Bool
 	revoked    bool
 }
 
 func (e *watchdogLease) Binding() authority.Binding { return e.binding }
 func (e *watchdogLease) Deadline() time.Time        { return e.deadline }
-func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	if id != e.binding.ParticipantID {
@@ -829,12 +829,12 @@ func (e *watchdogLease) WithSnapshot(_ context.Context, id string, inspect func(
 	e.inspecting.Store(true)
 	defer e.inspecting.Store(false)
 	if e.revoked {
-		return inspect(port.AccessSnapshot{})
+		return inspect(authority.Snapshot{})
 	}
 	p, a := e.snapshot.Participant.Clone(), e.snapshot.Approval.Clone()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 }
-func (e *watchdogLease) change(f func(*port.AccessSnapshot)) {
+func (e *watchdogLease) change(f func(*authority.Snapshot)) {
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
 	f(&e.snapshot)
@@ -1389,12 +1389,12 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 		{name: "cancel-before-deadline", first: "cancel", elapsed: 15*time.Second - time.Millisecond},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			p, boundary, clock, scheduled := fixture(t)
-			started := clock.Now()
+			p, boundary, now, scheduled := fixture(t)
+			started := now.Now()
 			originalDeadline := started.Add(15 * time.Second)
 			denied := false
-			child := spawn(t, p, clock, func(context.Context) error {
-				if !clock.Now().Before(originalDeadline) {
+			child := spawn(t, p, now, func(context.Context) error {
+				if !now.Now().Before(originalDeadline) {
 					return authority.Fail("AUTHORITY_EXPIRED", "task-grant")
 				}
 				if denied {
@@ -1405,7 +1405,7 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 			if scheduled.at(0).duration != originalDeadline.Sub(started) {
 				t.Error("selected deadline changed")
 			}
-			clock.value, denied = started.Add(test.elapsed), true
+			now.value, denied = started.Add(test.elapsed), true
 			switch test.first {
 			case "watch":
 				scheduled.at(1).fire()
@@ -1418,7 +1418,7 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 			}
 			// Later callbacks and callers join the original stop. They cannot
 			// reclassify a cancellation or denial chosen before the deadline.
-			clock.value = originalDeadline.Add(time.Second)
+			now.value = originalDeadline.Add(time.Second)
 			scheduled.at(0).fire()
 			scheduled.at(1).fire()
 			if receipt, err := child.Cancel(context.Background()); err != nil || receipt == nil || receipt.Status != process.CancelStatusRequested {
@@ -1464,7 +1464,7 @@ func TestWatchdogRechecksRetainedInputsBeforeRelease(t *testing.T) {
 					return errors.New("synthetic original descriptor drift")
 				}
 				if mode == "revoked-during-recheck" {
-					f.lease.change(func(s *port.AccessSnapshot) { s.Participant.Grant.Commands = authority.NoCommands })
+					f.lease.change(func(s *authority.Snapshot) { s.Participant.Grant.Commands = authority.NoCommands })
 				}
 				return ctx.Err()
 			}}

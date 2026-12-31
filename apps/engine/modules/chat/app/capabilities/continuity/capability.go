@@ -9,7 +9,7 @@ package continuity
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"

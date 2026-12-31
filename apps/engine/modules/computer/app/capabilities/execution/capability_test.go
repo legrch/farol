@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -47,17 +46,17 @@ func (o *taskOwner) update(change func(*authority.Binding)) {
 	change(o.binding)
 }
 
-type clock struct{ ms atomic.Int64 }
+type testClock struct{ ms atomic.Int64 }
 
-func (c *clock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
+func (c *testClock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
 
-func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
+func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type fixture struct {
 	issuer  *Capability
 	access  *access.Repo
 	tasks   *taskOwner
-	clock   *clock
+	clock   *testClock
 	ceiling connector.ExecutionCeiling
 }
 
@@ -69,7 +68,7 @@ func newFixture(t *testing.T) fixture {
 // newFixtureWith changes the approval before the grant is derived from it.
 func newFixtureWith(t *testing.T, change func(*authority.Approval)) fixture {
 	t.Helper()
-	c := &clock{}
+	c := &testClock{}
 	c.ms.Store(1700000000000)
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read, authority.List, authority.Search, authority.Verify, authority.Write, authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: c.Now().Add(time.Hour)}
 	change(&a)
@@ -112,7 +111,7 @@ func lease(t *testing.T, f fixture, kind authority.Capability) *Lease {
 }
 
 func observe(l *Lease) error {
-	return l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { return nil })
+	return l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil })
 }
 
 func emptyFixture(t *testing.T) fixture {
@@ -162,7 +161,7 @@ func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 		f.clock.advance(2 * time.Second)
 	}
 	var stored time.Time
-	err := f.access.WithSnapshot(context.Background(), "main", func(v port.AccessSnapshot) error { stored = v.Participant.Grant.ExpiresAt; return nil })
+	err := f.access.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error { stored = v.Participant.Grant.ExpiresAt; return nil })
 	if err != nil || !stored.Equal(before) {
 		t.Fatal("durable participant TTL changed")
 	}
@@ -358,7 +357,7 @@ func TestSnapshotsAndCeilingInputsCannotMutateLease(t *testing.T) {
 	f.ceiling.Approval.Workspaces[0].Root = "/other"
 	p := l.Participant()
 	p.Grant.Capabilities[0] = authority.Write
-	if err := l.WithSnapshot(context.Background(), "main", func(v port.AccessSnapshot) error {
+	if err := l.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
 		v.Participant.Grant.Workspaces[0].Root = "/other"
 		v.Approval.Workspaces[0].Root = "/other"
 		return nil
@@ -448,7 +447,7 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 	}
 	refused(t, err, "AUTHORITY_TASK_MISMATCH")
 	var l *Lease
-	refused(t, l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+	refused(t, l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 }
 
 func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
@@ -480,9 +479,9 @@ func (f taskFunc) WithCurrent(ctx context.Context, inspect func(*authority.Bindi
 	return f(ctx, inspect)
 }
 
-type accessFunc func(context.Context, string, func(port.AccessSnapshot) error) error
+type accessFunc func(context.Context, string, func(authority.Snapshot) error) error
 
-func (f accessFunc) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (f accessFunc) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	return f(ctx, id, inspect)
 }
 
@@ -507,23 +506,23 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 			return taskFunc(func(ctx context.Context, cb func(*authority.Binding) error) error { _ = cb(nil); return nil })
 		}, nil, "AUTHORITY_TASK_MISMATCH"},
 		{"access silent", nil, func(f fixture) repo.AccessRepository {
-			return accessFunc(func(context.Context, string, func(port.AccessSnapshot) error) error { return nil })
+			return accessFunc(func(context.Context, string, func(authority.Snapshot) error) error { return nil })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		{"access double", nil, func(f fixture) repo.AccessRepository {
-			return accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
+			return accessFunc(func(ctx context.Context, id string, cb func(authority.Snapshot) error) error {
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				_ = f.access.WithSnapshot(ctx, id, cb)
 				return nil
 			})
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		{"access missing swallowed", nil, func(f fixture) repo.AccessRepository {
-			return accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
-				_ = cb(port.AccessSnapshot{})
+			return accessFunc(func(ctx context.Context, id string, cb func(authority.Snapshot) error) error {
+				_ = cb(authority.Snapshot{})
 				return nil
 			})
 		}, "COMPUTER_PARTICIPANT_NOT_FOUND"},
 		{"access unavailable", nil, func(f fixture) repo.AccessRepository {
-			return accessFunc(func(context.Context, string, func(port.AccessSnapshot) error) error { return errors.New("private") })
+			return accessFunc(func(context.Context, string, func(authority.Snapshot) error) error { return errors.New("private") })
 		}, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -555,7 +554,7 @@ func TestDisclosureCallbackSerializesBothCurrentOwners(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	finished := make(chan error, 1)
 	go func() {
-		finished <- l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { close(entered); <-release; return nil })
+		finished <- l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { close(entered); <-release; return nil })
 	}()
 	<-entered
 	taskStarted, taskDone, accessStarted, accessDone := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
@@ -599,11 +598,11 @@ func TestChangedOwnerExpiryRefusesBeforeFixedDeadline(t *testing.T) {
 func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	f := newFixture(t)
 	accessCallback, taskCallback := false, false
-	executionRepo := accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
+	executionRepo := accessFunc(func(ctx context.Context, id string, cb func(authority.Snapshot) error) error {
 		if taskCallback {
 			t.Fatal("native access qualification under task gate")
 		}
-		return f.access.WithSnapshot(ctx, id, func(v port.AccessSnapshot) error {
+		return f.access.WithSnapshot(ctx, id, func(v authority.Snapshot) error {
 			accessCallback = true
 			defer func() { accessCallback = false }()
 			return cb(v)
@@ -625,7 +624,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error {
+	err = l.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error {
 		if !accessCallback || !taskCallback {
 			t.Fatal("owners released before disclosure")
 		}

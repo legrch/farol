@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -22,8 +22,8 @@ import (
 
 // Results, owners, clocks and physical roots are explicit in-memory doubles.
 // There is no Service, Child, admission, repository, native IO or process here.
-func retainedFixture(stdout, stderr []byte) (process.Completion, *connectorReadDouble, *startedExecution, *observedWorkspace, *clock) {
-	c := &clock{now: time.UnixMilli(1900000060000)}
+func retainedFixture(stdout, stderr []byte) (process.Completion, *connectorReadDouble, *startedExecution, *observedWorkspace, *testClock) {
+	c := &testClock{now: time.UnixMilli(1900000060000)}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Commands: authority.NoCommands, Network: authority.NoNetwork, ExpiresAt: c.now.Add(authority.OrdinaryExecutionLifetime)}
@@ -151,7 +151,7 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 			result, selected, read, workspace, c := retainedFixture([]byte("out"), []byte("err"))
 			var current capability.ProcessReader = selected
 			var physical client.ObservationWorkspace = workspace
-			var timing port.Clock = c
+			var timing clock.Clock = c
 			switch fault {
 			case "owner":
 				selected.selected.OwnerID = "foreign"
@@ -380,12 +380,12 @@ func TestRetainedConnectionAcrossRenewal(t *testing.T) {
 }
 
 func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
-	result, current, e, _, clock := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), windowBytes)...), nil)
+	result, current, e, _, now := retainedFixture(append([]byte("abc"), bytes.Repeat([]byte("x"), windowBytes)...), nil)
 	result.Intent.Seal = process.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
 	result.Observation.Supervisor = process.SupervisorExited
 	result.Observation.StdoutDropped = MaximumOutput + 1
-	reader, err := newRetainedObserver(result, current, nil, clock)
+	reader, err := newRetainedObserver(result, current, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,11 +410,11 @@ func fullGrant(e *startedExecution) {
 }
 
 func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
-	result, current, e, _, clock := retainedFixture([]byte("private"), []byte("private"))
+	result, current, e, _, now := retainedFixture([]byte("private"), []byte("private"))
 	result.Intent.Seal = process.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
 	fullGrant(e)
 	result.Observation.Supervisor, result.Observation.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
-	o, err := newRetainedObserver(result, current, nil, clock)
+	o, err := newRetainedObserver(result, current, nil, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,8 +433,8 @@ func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
 	}
 }
 
-func newRetainedObserver(result process.Completion, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (*retained, error) {
-	out, err := New(Deps{Clock: func() port.Clock { return clock }}).Retained(result, result.State(), current, workspace)
+func newRetainedObserver(result process.Completion, current capability.ProcessReader, workspace client.ObservationWorkspace, now clock.Clock) (*retained, error) {
+	out, err := New(Deps{Clock: func() clock.Clock { return now }}).Retained(result, result.State(), current, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -450,7 +450,7 @@ type retainedConcurrentAuthority struct {
 	gate sync.Mutex
 }
 
-func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	a.gate.Lock()
 	defer a.gate.Unlock()
 	return a.ProcessReader.WithSnapshot(ctx, id, inspect)
@@ -470,7 +470,7 @@ type retainedAfterSnapshot struct {
 	deny      bool
 }
 
-func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	a.calls++
 	if err := a.startedExecution.WithSnapshot(ctx, id, inspect); err != nil {
 		return err

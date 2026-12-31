@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -41,7 +40,7 @@ func (n *searchNative) Search(ctx context.Context, r client.SearchRequest) (*cli
 	}
 	return n.result, nil
 }
-func searchFixture(t *testing.T) (leased, *authorities, *approvals, *searchNative, *clock, SearchQuery) {
+func searchFixture(t *testing.T) (leased, *authorities, *approvals, *searchNative, *testClock, SearchQuery) {
 	t.Helper()
 	_, p, a, n, c, r := fixture(t)
 	p.p.Grant.Capabilities = append(p.p.Grant.Capabilities, authority.Search)
@@ -110,20 +109,20 @@ func TestSearchServiceInitialRefusals(t *testing.T) {
 func TestSearchServiceFinalDisclosureRefusals(t *testing.T) {
 	for _, test := range []struct {
 		name, code, source string
-		change             func(*authorities, *approvals, *clock)
+		change             func(*authorities, *approvals, *testClock)
 	}{
-		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *clock) { p.p = nil }},
-		{"grant expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *clock) { c.now = c.now.Add(time.Hour) }},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals, _ *clock) { a.a.Generation++ }},
-		{"native root identity", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(_ *authorities, a *approvals, _ *clock) { a.a.Workspaces[0].RootIdentity.Inode = "3" }},
-		{"new policy exclusion", "AUTHORITY_PATH_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *clock) {
+		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *testClock) { p.p = nil }},
+		{"grant expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *testClock) { c.now = c.now.Add(time.Hour) }},
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals, _ *testClock) { a.a.Generation++ }},
+		{"native root identity", "WORKSPACE_ROOT_CHANGED", "native-workspace", func(_ *authorities, a *approvals, _ *testClock) { a.a.Workspaces[0].RootIdentity.Inode = "3" }},
+		{"new policy exclusion", "AUTHORITY_PATH_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *testClock) {
 			a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/README.md"}}
 		}},
-		{"new grant exclusion", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, _ *approvals, _ *clock) {
+		{"new grant exclusion", "AUTHORITY_PATH_DENIED", "owner-restriction", func(p *authorities, _ *approvals, _ *testClock) {
 			p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/README.md", RestrictionSource: authority.OwnerRestrictionSource}}
 		}},
-		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *clock) { a.a.Capabilities = nil }},
-		{"authority ID", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, _ *approvals, _ *clock) { p.p.Grant.AuthorityID = "new" }},
+		{"capability", "AUTHORITY_CAPABILITY_DENIED", "computer-policy", func(_ *authorities, a *approvals, _ *testClock) { a.a.Capabilities = nil }},
+		{"authority ID", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(p *authorities, _ *approvals, _ *testClock) { p.p.Grant.AuthorityID = "new" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, c, r := searchFixture(t)
@@ -156,7 +155,7 @@ func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 		func(o *client.SearchResponse) { o.Binding = nil }, func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *client.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *client.SearchResponse) { o.Matches[0].Line = 0 }, func(o *client.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *client.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *client.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *client.SearchResponse) { o.Matches = make([]client.SearchMatch, 101) },
 	} {
 		s, _, _, n, _, r := searchFixture(t)
-		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "README.md", Line: 1, Text: "note"}}}
+		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "README.md", Line: 1, Text: "note"}}}
 		change(n.result)
 		out, err := s.Search(context.Background(), r)
 		if out != nil {
@@ -170,7 +169,7 @@ func TestSearchServiceExactFileAndIndependentPartialFlags(t *testing.T) {
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/README.md"}
 	r.RelativePath = "README.md"
-	n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{}, ScanLimited: true}
+	n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{}, ScanLimited: true}
 	out, err := s.Search(context.Background(), r)
 	if err != nil || out == nil || !out.ScanLimited || out.ResultLimited || out.Matches == nil || len(n.request.Workspace.ExactFilePaths) != 1 {
 		t.Fatalf("exact/partial result %+v %v", out, err)
@@ -205,7 +204,7 @@ type searchExecutionLease struct {
 	invalid bool
 }
 
-func (a *searchExecutionLease) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (a *searchExecutionLease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	if a.invalid {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
@@ -272,8 +271,8 @@ type searchContractAccess struct {
 }
 
 func (a *searchContractAccess) Binding() authority.Binding { return a.binding }
-func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
-	return inspect(port.AccessSnapshot{Participant: a.p, Approval: a.a})
+func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
+	return inspect(authority.Snapshot{Participant: a.p, Approval: a.a})
 }
 
 type searchContractNative struct {
@@ -313,7 +312,7 @@ func searchContractFixture(t *testing.T) (leased, *searchContractNative, *search
 		t.Fatal(err)
 	}
 	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
-	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
 	service, err := For(New(Deps{Workspace: n, Clock: fake.Clock{At: now}}), access)
 	if err != nil {
 		t.Fatal(err)

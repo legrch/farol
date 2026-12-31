@@ -10,7 +10,6 @@ import (
 	"time"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -145,7 +144,7 @@ func (p *openPorts) EncodeLaunch(opened connector.Opened, root string) ([]byte, 
 	return p.encoded, p.encodeErr
 }
 
-func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	p.step("snapshot %s", id)
 	if err := ctx.Err(); err != nil {
 		return err
@@ -153,7 +152,7 @@ func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(po
 	if p.snapshotErr != nil {
 		return p.snapshotErr
 	}
-	return inspect(port.AccessSnapshot{Participant: p.live})
+	return inspect(authority.Snapshot{Participant: p.live})
 }
 
 func (p *openPorts) Guard(host connector.Host, publication wire.Publication, fence uint64) (parts, capability.ConnectorRevocation) {

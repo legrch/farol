@@ -10,11 +10,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -57,7 +57,7 @@ func ownerDependencies(t *testing.T) ownerInputs {
 		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
-		Clock: func() port.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)}, Writes: ownerWrites()},
+		Clock: func() clock.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)}, Writes: ownerWrites()},
 		Claim: func(id string) error {
 			_, err := claims.Claim(context.Background(), claim.ClaimCommand{OperationID: id})
 			return err
@@ -151,11 +151,11 @@ func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 
 func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	d := ownerDependencies(t)
-	name, clock := "owner", port.Clock(nil)
+	name, now := "owner", clock.Clock(nil)
 	d.Identity = func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
-	d.Clock = func() port.Clock { return clock }
+	d.Clock = func() clock.Clock { return now }
 	var requested wire.Publication
 	d.Authority = func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
 		requested = publication
@@ -165,7 +165,7 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, clock = "later", ownerClock{time.Unix(2, 0)}
+	name, now = "later", ownerClock{time.Unix(2, 0)}
 	m, ok := owner.EditWriter(owner.ID).Engine.(capability.SettingsEngine)
 	if !ok {
 		t.Fatal("the writer's engine makes no settings edit")

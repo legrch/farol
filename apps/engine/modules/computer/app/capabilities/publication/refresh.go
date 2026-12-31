@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -152,7 +151,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	// policy revocation; the final publication gate below also protects live
 	// withdrawal, which does not itself change the Store revision.
 	if scope != nil {
-		err = s.store.WithSnapshot(ctx, scope.Seal.Participant.ParticipantID, func(snapshot port.AccessSnapshot) error {
+		err = s.store.WithSnapshot(ctx, scope.Seal.Participant.ParticipantID, func(snapshot authority.Snapshot) error {
 			if snapshot.Participant == nil || snapshot.Approval == nil ||
 				!authority.SameParticipantCeiling(*snapshot.Participant, scope.Seal.Participant) ||
 				!authority.SameApprovalPolicy(*snapshot.Approval, scope.Seal.Approval) {

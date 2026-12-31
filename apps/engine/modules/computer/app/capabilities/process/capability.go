@@ -6,8 +6,8 @@ package process
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -19,7 +19,7 @@ type Deps struct {
 	// Gate is the lock of one command.
 	Gate func() gate.Gate
 	// Clock is the root's.
-	Clock func() port.Clock
+	Clock func() clock.Clock
 }
 
 // Capability is the engine of one command.

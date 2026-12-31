@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -266,7 +265,7 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 	h := renewable(t)
 	approval := h.svc.known.Approval.Clone()
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main}
-	h.access = port.AccessSnapshot{Participant: &participant, Approval: &approval}
+	h.access = authority.Snapshot{Participant: &participant, Approval: &approval}
 	owner := &slot{binding: &authority.Binding{}, h: h}
 	renewal := &Renewal{Owner: owner, Publication: h.svc.known.Publication,
 		Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", ConnectorGeneration: 2},

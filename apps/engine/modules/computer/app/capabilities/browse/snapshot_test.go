@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
@@ -94,7 +93,7 @@ func TestSnapshotFullReadMetadata(t *testing.T) {
 				nativeOut := snapshotOutput(text, bom)
 				wantBytes, wantHash := nativeOut.Bytes, nativeOut.SHA256
 				f.reader.read = func(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
-					if ctx != context.Background() || r.Range != nil || r.RelativePath != snapshotRequest().RelativePath || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || r.Workspace.ExactFilePaths != nil || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"selected/secret"}) {
+					if ctx != context.Background() || r.Range != nil || r.RelativePath != snapshotRequest().RelativePath || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || r.Workspace.ExactFilePaths != nil || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"selected/secret"}) {
 						t.Fatalf("wrong full read: %+v", r)
 					}
 					r.Workspace.DeniedPaths[0] = "native mutation"
@@ -109,7 +108,7 @@ func TestSnapshotFullReadMetadata(t *testing.T) {
 					return err
 				}
 				out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
-				if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != snapshotRequest().RelativePath || out.root != (port.Root{Path: "/work", Device: "12", Inode: "34"}) || out.bytes != wantBytes || out.sha256 != wantHash {
+				if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != snapshotRequest().RelativePath || out.root != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || out.bytes != wantBytes || out.sha256 != wantHash {
 					t.Fatalf("%+v %v", out, err)
 				}
 				if f.reader.calls != 1 || f.currentCalls != 2 || !reflect.DeepEqual(f.approval, before) {

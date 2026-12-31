@@ -11,7 +11,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
@@ -300,7 +299,7 @@ type snapshotFixture struct {
 	qualified   bool
 }
 
-func (f *snapshotFixture) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (f *snapshotFixture) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
 	// Simulated qualification precedes Computer gate entry. This is not IO.
 	f.qualified = true
 	defer func() { f.qualified = false }()
@@ -310,7 +309,7 @@ func (f *snapshotFixture) WithSnapshot(_ context.Context, id string, inspect fun
 		return unavailable()
 	}
 	p, a := f.participant.Clone(), f.approval.Clone()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 }
 
 type workspaceFixture struct {
@@ -561,11 +560,11 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 	}
 	requireContractFailure(t, err, "AUTHORITY_EXPIRED")
 	if err := second.WithSnapshot(context.Background(), selected().ParticipantID,
-		func(port.AccessSnapshot) error { return nil }); err != nil {
+		func(authority.Snapshot) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 }
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}

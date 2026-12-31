@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -50,12 +49,12 @@ type leaseDouble struct {
 func (l leaseDouble) Binding() authority.Binding { return authority.Binding{} }
 
 // WithSnapshot is read once for each final disclosure.
-func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
+func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect func(authority.Snapshot) error) error {
 	l.verifier.calls.add("disclose %s %s held=%v", l.name, participant, held(l.verifier.admission))
 	if l.verifier.discloseErr != nil {
 		return l.verifier.discloseErr
 	}
-	return inspect(port.AccessSnapshot{})
+	return inspect(authority.Snapshot{})
 }
 
 // checkExecution is what the checked slot runs for.

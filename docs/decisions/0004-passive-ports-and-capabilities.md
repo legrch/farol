@@ -173,10 +173,11 @@ port still needs two real consumers with identical semantics.
 
 ### 7. Pinned process files
 
-`AccessSnapshot`, `Clock` and `Root` stay in `modules/computer/app/port` until
-the next native qualification. The pinned files import no service. The baseline
-lists them with that removal condition. No pin is updated without the
-qualification run.
+The pinned files import no service, and no pin is updated without the
+qualification run. Until 31 December 2026 three types stayed in
+`modules/computer/app/port` for them. `AccessSnapshot` is now
+`domain/authority.Snapshot`, `Root` is `app/ports/client.Root`, and `Clock` is the
+kernel's. No module has an `app/port`.
 
 ## What can go wrong
 

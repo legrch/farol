@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -74,7 +74,7 @@ func publisher(t *testing.T) *publishing {
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
-		Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{},
+		Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { ids++; return fmt.Sprintf("renewal-%d", ids), nil },
 		Unavailable: workspace.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
 		Native: func() bool { return true }})
@@ -85,7 +85,7 @@ func publisher(t *testing.T) *publishing {
 	return &publishing{access: store, home: home, native: native, Capability: root}
 }
 
-var ticking = func() port.Clock { return access.Clock{} }
+var ticking = func() clock.Clock { return access.Clock{} }
 
 // browser is the folder commands' reading over this publication.
 func (p *publishing) browser() *browse.Capability { return reads(p.Capability, p) }
@@ -255,7 +255,7 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	p.publish(t, 7, time.Hour)
 	// No edit of this test reaches the other ports.
 	dispatched, err := delivery.New(delivery.DeliveryDeps{Gate: &sync.Mutex{}, Store: struct{ repo.DeliveryStore }{},
-		Outcomes: struct{ capability.SettingsEdits }{}, Publication: p.Capability, Clock: struct{ port.Clock }{},
+		Outcomes: struct{ capability.SettingsEdits }{}, Publication: p.Capability, Clock: struct{ clock.Clock }{},
 		NewID: func() (string, error) { return "", nil }})
 	if err != nil {
 		t.Fatal(err)

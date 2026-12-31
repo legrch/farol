@@ -12,7 +12,7 @@ package claim
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 )
 

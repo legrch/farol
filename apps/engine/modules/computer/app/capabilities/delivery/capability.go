@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -29,7 +29,7 @@ type DeliveryDeps struct {
 	// Publication is the approval an edit is dispatched under: the one published
 	// at its generation.
 	Publication capability.FolderPublication
-	Clock       port.Clock
+	Clock       clock.Clock
 	NewID       func() (string, error)
 }
 

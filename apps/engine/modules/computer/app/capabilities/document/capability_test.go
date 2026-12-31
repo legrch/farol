@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -147,7 +147,7 @@ func newDocumented(t *testing.T) *documented {
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
 		Store:  d.root, Codec: d.root,
 		Identity: func() authority.PublicationIdentity { return d.identity },
-		Clock:    func() port.Clock { return d.root }, Timers: systemclock.System{},
+		Clock:    func() clock.Clock { return d.root }, Timers: systemclock.System{},
 		NewID:              func() (string, error) { return "renewal", nil },
 		Unavailable:        func() error { return errUnavailable },
 		PublicationUnknown: publication.Unknown,

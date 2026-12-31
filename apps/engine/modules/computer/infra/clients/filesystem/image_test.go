@@ -13,20 +13,19 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-func imageFixtureRoot(t *testing.T, path string) port.Root {
+func imageFixtureRoot(t *testing.T, path string) client.Root {
 	t.Helper()
 	info, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	v := info.Sys().(*syscall.Stat_t)
-	return port.Root{Path: path, Device: strconv.FormatUint(uint64(v.Dev), 10), Inode: strconv.FormatUint(uint64(v.Ino), 10)}
+	return client.Root{Path: path, Device: strconv.FormatUint(uint64(v.Dev), 10), Inode: strconv.FormatUint(uint64(v.Ino), 10)}
 }
 
 // Native disposable filesystem and actual shared File producers. Publication
@@ -202,7 +201,7 @@ func TestImageDirectoryCoversTheWholeBundleOfAPackagedBackend(t *testing.T) {
 }
 
 func TestProtectedRootCarriesDecimalIdentity(t *testing.T) {
-	want := port.Root{Path: "/state", Device: "18446744073709551615", Inode: "9007199254740993"}
+	want := client.Root{Path: "/state", Device: "18446744073709551615", Inode: "9007199254740993"}
 	if got := ProtectedRoot("/state", 18446744073709551615, 9007199254740993); got != want {
 		t.Fatal(got)
 	}

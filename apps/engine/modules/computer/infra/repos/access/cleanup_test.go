@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
 )
 
@@ -179,7 +179,7 @@ func TestReadCloseFailureCannotReturnBytesOrDiscloseSnapshot(t *testing.T) {
 			}
 			safeStoreError(t, err)
 			visits := 0
-			if err := f.store.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { visits++; return nil }); err == nil || visits != 0 || p.fileCalls != 1 {
+			if err := f.store.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { visits++; return nil }); err == nil || visits != 0 || p.fileCalls != 1 {
 				t.Fatal("owner reused/disclosed state after uncertain read cleanup")
 			}
 			first := f.store.Close()

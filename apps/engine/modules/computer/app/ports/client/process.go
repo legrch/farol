@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -67,7 +66,7 @@ type Selected interface {
 // admission or renewal. A prepared restrictive profile cannot use another
 // participant's broader policy just because cwd is still permitted.
 type PolicyBound interface {
-	MatchesPolicy(port.AccessSnapshot) bool
+	MatchesPolicy(authority.Snapshot) bool
 }
 
 type ObservedWorkspace struct {

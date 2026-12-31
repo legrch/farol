@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
@@ -107,7 +107,7 @@ type owner struct {
 	identity                  delivery.Identity
 	store                     repo.DeliveryStore
 	outcomes                  capability.SettingsEdits
-	clock                     port.Clock
+	clock                     clock.Clock
 	attempts                  map[string]*attempt
 	publicationFence, retired bool
 	nextReceipt               uint64
@@ -116,11 +116,11 @@ type owner struct {
 // newOwner injects all identity, storage, outcome and clock sources. The owner has
 // no lock: the delivery calls it under its Gate alone.
 // identity.Generation is ignored; current generation comes from a typed Load.
-func newOwner(identity delivery.Identity, store repo.DeliveryStore, outcomes capability.SettingsEdits, clock port.Clock) (*owner, error) {
-	if !identity.Valid() || store == nil || outcomes == nil || clock == nil {
+func newOwner(identity delivery.Identity, store repo.DeliveryStore, outcomes capability.SettingsEdits, now clock.Clock) (*owner, error) {
+	if !identity.Valid() || store == nil || outcomes == nil || now == nil {
 		return nil, errInvalid
 	}
-	return &owner{identity: identity, store: store, outcomes: outcomes, clock: clock, attempts: make(map[string]*attempt)}, nil
+	return &owner{identity: identity, store: store, outcomes: outcomes, clock: now, attempts: make(map[string]*attempt)}, nil
 }
 
 func (s *owner) retain(a *attempt, out *mutation.Outcome) {

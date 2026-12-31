@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -148,7 +148,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	f := newExecutionFixture(t)
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
 	d := Deps{Writes: writes(l), Identity: identity("owner"), Engine: engineOf(f.engine(testDigest{})),
-		Digester: digesterOf(testDigest{}), Clock: func() port.Clock { return f.clock }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
+		Digester: digesterOf(testDigest{}), Clock: func() clock.Clock { return f.clock }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
 	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{lease: f.lease, ready: true}}
 }
 

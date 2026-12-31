@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -28,7 +29,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -247,7 +247,7 @@ func compose(t *testing.T) *composed {
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
-		Clock: func() port.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
+		Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
 		Native: func() bool { return true }})
 	must(t, err)
@@ -288,7 +288,7 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
 	c.browser = browse.New(browse.Deps{Publication: c.root,
-		Native: func() client.Folders { return native }, Clock: func() port.Clock { return access.Clock{} }})
+		Native: func() client.Folders { return native }, Clock: func() clock.Clock { return access.Clock{} }})
 	c.folders = folder.New(folder.Deps{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &booking, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})

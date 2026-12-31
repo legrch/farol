@@ -8,8 +8,8 @@ import (
 	"context"
 	"time"
 
-	clockport "github.com/legrch/farol/apps/engine/kernel/app/port/clock"
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	clockport "github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"

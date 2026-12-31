@@ -122,7 +122,7 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 - `Request`/`Response` are used at published contracts and the desktop wire,
   never as application types; contracts never declare `Command`/`Query` types.
   The checker enforces the suffixes for types declared in `app/services` and
-  in `contracts`; other application packages (such as `app/port`) are held by
+  in `contracts`; other application packages (such as `app/ports`) are held by
   review.
 - This is a recorded deviation from the owner's sc-platform project, which uses
   `Request`/`Response` in every layer. ADR-0001 rejected application
@@ -171,7 +171,8 @@ pkg/
   kernel/domain/<word>/      values and classifications; importable by every
                              layer; imports only the pure stdlib allowlist and
                              kernel domain
-  kernel/app/port/<topic>/   shared peer ports; importable by module app,
+  kernel/app/pkg/<topic>/    what application layers share, such as the clock
+                             and the gate; importable by module app,
                              infra, desktop adapters, transport, kits and
                              boot; not by contracts
   kernel/infra/peer/         package peer: one shared peer implementation,
@@ -395,7 +396,7 @@ implements every mechanical rule. Blocking rules fail the executable (and
 | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `GO_SHORT_NAME` (changed)                           | One lowercase stem plus only `_test` and toolchain `_GOOS`/`_GOARCH` suffixes.                                                                                                                                                                            |
 | `GO_GENERIC_NAME` (changed)                         | The generic stems are refused with any suffix. What a constructor needs is `Deps`, never `Dependencies`. What `New` makes is a `Repo` in `infra/repos`, a `Client` in `infra/clients` and `infra/peers`, a `Server` in `inbound/rpc` and `inbound/peers`. |
-| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/port/<topic>` and `infra/peer`.                                                                                                                                                                                  |
+| `GO_KERNEL_LAYOUT` (new)                            | Kernel admits only `domain/<word>`, `app/pkg/<topic>` and `infra/peer`.                                                                                                                                                                                   |
 | `GO_KIT_DEPENDENCY` (new)                           | Kit import directions (decision 6).                                                                                                                                                                                                                       |
 | `GO_DESKTOP_DEPENDENCY` (new)                       | Module desktop adapter import directions (decision 5).                                                                                                                                                                                                    |
 | `GO_LAYER_DIRECTION`, `GO_CONTRACT_LEAK` (extended) | Kits for module infra and adapters; no kit in pure layers; no import of a module adapter.                                                                                                                                                                 |

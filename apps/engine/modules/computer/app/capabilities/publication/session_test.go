@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -55,7 +55,7 @@ func renewalRoot(t *testing.T, store repo.PublicationStore) (*Capability, *sync.
 			return func(string) error { return nil }, nil
 		},
 		Store: store, Codec: renewalCodec{}, Identity: func() authority.PublicationIdentity { return authority.PublicationIdentity{} },
-		Clock: func() port.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
+		Clock: func() clock.Clock { return renewalClock{} }, Timers: systemclock.System{}, NewID: func() (string, error) { return "id", nil },
 		Unavailable: func() error { return errors.New("unavailable") }, PublicationUnknown: func() error { return errors.New("unknown") },
 		Native: func() bool { return true }})
 	if err != nil {

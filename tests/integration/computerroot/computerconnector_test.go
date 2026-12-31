@@ -20,10 +20,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -58,15 +58,15 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
-	return composeTimedConnector(ctx, composed, journal, clock, systemclock.System{}, start, originalStop, restriction)
+func composeConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, now clock.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
+	return composeTimedConnector(ctx, composed, journal, now, systemclock.System{}, start, originalStop, restriction)
 }
 
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
-func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, clock port.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
+func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, now clock.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
 	opened, err := container.ComputerConnector(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
-		func(taskport.HandoffSlot) *handoff.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
+		func(taskport.HandoffSlot) *handoff.Service { return nil }, BuildID, journal, now, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +257,7 @@ func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in repo.
 
 func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
 	var out repo.ConnectorPublication
-	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v port.AccessSnapshot) error {
+	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v authority.Snapshot) error {
 		if v.Participant == nil || v.Approval == nil {
 			return errors.New("fixture participant not live")
 		}
@@ -652,12 +652,12 @@ func (e *connectorEndpointFixture) Close(context.Context) error {
 
 func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
-	return newClockedConnectorFixture(t, func(clock port.Clock) port.Clock { return clock })
+	return newClockedConnectorFixture(t, func(now clock.Clock) clock.Clock { return now })
 }
 
 // newClockedConnectorFixture is newConnectorFixture whose connector is composed
 // with the clock that clocked returns for the store's.
-func newClockedConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+func newClockedConnectorFixture(t *testing.T, clocked func(clock.Clock) clock.Clock) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	return composeConnectorFixture(t, clocked, systemclock.System{})
 }
@@ -665,10 +665,10 @@ func newClockedConnectorFixture(t *testing.T, clocked func(port.Clock) port.Cloc
 // newTimedConnectorFixture is newConnectorFixture whose renewal runs on timers.
 func newTimedConnectorFixture(t *testing.T, timers client.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
-	return composeConnectorFixture(t, func(clock port.Clock) port.Clock { return clock }, timers)
+	return composeConnectorFixture(t, func(now clock.Clock) clock.Clock { return now }, timers)
 }
 
-func composeConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock, timers client.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+func composeConnectorFixture(t *testing.T, clocked func(clock.Clock) clock.Clock, timers client.Timers) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
 	composed, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
@@ -901,7 +901,7 @@ func TestComputerConnectorShutdownBoundsBusyStart(t *testing.T) {
 // still refused before any operation claim or publication IO.
 func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 	s, j, _, endpoint, in := newConnectorFixture(t)
-	clock := s.Clock.(*computerClockFixture)
+	now := s.Clock.(*computerClockFixture)
 	cycle := func(i int) error {
 		out, err := s.Open(context.Background(), fmt.Sprintf("open-%d", i), in)
 		if err != nil {
@@ -914,7 +914,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 	}
 	const cycles = 3 * connectorOpenBurst
 	for i := range cycles {
-		clock.now = clock.now.Add(connectorOpenWindow / connectorOpenBurst)
+		now.now = now.now.Add(connectorOpenWindow / connectorOpenBurst)
 		if err := cycle(i); err != nil {
 			t.Fatalf("open %d after %d earlier cycles: %v", i, i, err)
 		}
@@ -925,7 +925,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 	}
 	// A burst: the window's full allowance succeeds, the next attempt is refused
 	// before it claims its operation ID or publishes anything.
-	clock.now = clock.now.Add(connectorOpenWindow)
+	now.now = now.now.Add(connectorOpenWindow)
 	for i := range connectorOpenBurst {
 		if err := cycle(cycles + i); err != nil {
 			t.Fatalf("burst open %d: %v", i, err)
@@ -935,7 +935,7 @@ func TestComputerConnectorOpenBoundsRecentAttemptsNotLifetime(t *testing.T) {
 	if _, err := s.Open(context.Background(), "storm", in); err == nil || j.publications != publications || operationClaimed(s.root, "storm") || connectorSlotUsable(s) {
 		t.Fatal("burst beyond the window allowance admitted an Open", err)
 	}
-	clock.now = clock.now.Add(connectorOpenWindow)
+	now.now = now.now.Add(connectorOpenWindow)
 	if err := cycle(cycles + connectorOpenBurst); err != nil {
 		t.Fatal("Open refused after the window passed", err)
 	}

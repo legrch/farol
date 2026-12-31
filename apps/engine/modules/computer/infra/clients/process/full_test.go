@@ -13,7 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -23,7 +22,7 @@ func prepareFull(t *testing.T, home, cwd, script string) client.Prepared {
 	t.Helper()
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
-	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	snapshot := authority.Snapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
 	prepared, err := Full(t.Context(), anchorClock{}, snapshot, process.ShellInput{Command: script}, cwd, "/bin/bash", []string{"HOME=" + home, "PATH=/bin:/usr/bin"})
 	if err != nil || !prepared.Seal().Full || !prepared.Seal().Write || !prepared.MatchesPolicy(snapshot) {
 		t.Fatal("full preparation", err)
@@ -145,7 +144,7 @@ func TestFullWatchdogDigestMatchesReservation(t *testing.T) {
 	home := t.TempDir()
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
-	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	snapshot := authority.Snapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
 	for _, input := range []process.ShellInput{{Command: "true"}, {Command: "true", Stdin: ""}, {Command: "true", Stdin: "hello"}} {
 		prepared, err := Full(t.Context(), anchorClock{}, snapshot, input, home, "/bin/bash", []string{"HOME=" + home})
 		must(t, err)
@@ -161,7 +160,7 @@ func TestFullInteractiveWritesAndClosesOriginalPipe(t *testing.T) {
 	home := t.TempDir()
 	p := &authority.Participant{}
 	p.Grant.Commands = authority.FullCommands
-	snapshot := port.AccessSnapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
+	snapshot := authority.Snapshot{Participant: p, Approval: &authority.Approval{Commands: authority.FullCommands}}
 	in := process.ShellInput{Command: "exec /bin/cat", KeepStdinOpen: true}
 	launch, err := Full(t.Context(), anchorClock{}, snapshot, in, home, "/bin/bash", []string{"HOME=" + home})
 	must(t, err)

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -128,7 +127,7 @@ func TestRetainedReadAuthorityPortFailuresNeverDisclose(t *testing.T) {
 
 type swallowedObservation struct{ *startedExecution }
 
-func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (e swallowedObservation) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	e.startedExecution.WithSnapshot(ctx, id, inspect)
 	return nil
 }

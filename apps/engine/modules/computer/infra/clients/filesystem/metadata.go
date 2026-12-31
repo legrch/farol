@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
@@ -56,21 +56,21 @@ type witness struct {
 //
 // Everything is read twice. Unless both searches give the same answer on the
 // same objects, something was changed while it was read, and there is no result.
-func GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func GitMetadata(ctx context.Context, measured client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return (&metadataSearch{uid: uint32(os.Getuid())}).discover(ctx, measured, historyApproved)
 }
 
 // GitMetadata reads Git the same way under either file policy.
-func (w *Client) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (w *Client) GitMetadata(ctx context.Context, measured client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return GitMetadata(ctx, measured, historyApproved)
 }
 
 // GitMetadata reads Git the same way under either file policy.
-func (o *Policies) GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (o *Policies) GitMetadata(ctx context.Context, measured client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	return GitMetadata(ctx, measured, historyApproved)
 }
 
-func (s *metadataSearch) discover(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (s *metadataSearch) discover(ctx context.Context, measured client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	if ctx == nil || !measuredRoot(measured) {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
@@ -113,7 +113,7 @@ func sameAnswer(a *authority.GitMetadata, aErr error, b *authority.GitMetadata, 
 	return x == nil || *x == *y
 }
 
-func (s *metadataSearch) search(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (s *metadataSearch) search(ctx context.Context, measured client.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	s.seen = nil
 	if s.opening != nil {
 		s.opening()
@@ -341,7 +341,7 @@ func metadataPath(value string) bool {
 }
 
 // The request names a root this package can open again, with a whole identity.
-func measuredRoot(root port.Root) bool {
+func measuredRoot(root client.Root) bool {
 	if _, err := components(root.Path, true, false); err != nil || !metadataPath(root.Path) {
 		return false
 	}

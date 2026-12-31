@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -43,8 +43,8 @@ type stateFixture struct {
 }
 
 // Open opens the existing store, as OpenMode does for every mode but "create".
-func Open(root string, binding Binding, clock port.Clock) (*Store, error) {
-	return OpenMode(context.Background(), "open", root, binding, clock)
+func Open(root string, binding Binding, now clock.Clock) (*Store, error) {
+	return OpenMode(context.Background(), "open", root, binding, now)
 }
 
 func fixtureState(t *testing.T) stateFixture {
@@ -105,10 +105,10 @@ func failCode(t *testing.T, err error, code string) {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}
 }
-func snapshot(t *testing.T, s *Store, id string) port.AccessSnapshot {
+func snapshot(t *testing.T, s *Store, id string) authority.Snapshot {
 	t.Helper()
-	var out port.AccessSnapshot
-	err := s.WithSnapshot(context.Background(), id, func(v port.AccessSnapshot) error { out = v; return nil })
+	var out authority.Snapshot
+	err := s.WithSnapshot(context.Background(), id, func(v authority.Snapshot) error { out = v; return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestEveryMutationSerializesWithDisclosureSnapshot(t *testing.T) {
 			approve(t, f)
 			admit(t, f)
 			started, done := make(chan struct{}), make(chan error, 1)
-			err := f.store.WithSnapshot(context.Background(), "main", func(v port.AccessSnapshot) error {
+			err := f.store.WithSnapshot(context.Background(), "main", func(v authority.Snapshot) error {
 				go func() {
 					close(started)
 					var err error
@@ -415,7 +415,7 @@ func TestPublishedUpdateErrorNeedsQualifiedRestoreAndDoesNotReplay(t *testing.T)
 			}
 			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			called := 0
-			failCode(t, f.store.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { called++; return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+			failCode(t, f.store.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { called++; return nil }), "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			if called != 0 {
 				t.Fatal("poisoned owner disclosed cached authority")
 			}
@@ -500,7 +500,7 @@ func TestPrivateNativeStateRefusesUnsafeFilesAndExternalChanges(t *testing.T) {
 				t.Fatal(err)
 			}
 			called := 0
-			err = f.store.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { called++; return nil })
+			err = f.store.WithSnapshot(context.Background(), "main", func(authority.Snapshot) error { called++; return nil })
 			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 			if called != 0 || OutcomeUnknown(err) {
 				t.Fatal("unsafe source became missing authority or disclosed state")
@@ -841,9 +841,9 @@ func TestCommitFailureKindKeepsAnUnknownOutcomeUnknown(t *testing.T) {
 }
 
 func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
-	root, clock := privateAccessRoot(t), newClock()
+	root, watch := privateAccessRoot(t), newClock()
 	open := func(mode string) error {
-		s, err := OpenMode(context.Background(), mode, root, testBinding, clock)
+		s, err := OpenMode(context.Background(), mode, root, testBinding, watch)
 		if err != nil {
 			if s != nil {
 				t.Fatal(mode, "a refused mode kept a store")

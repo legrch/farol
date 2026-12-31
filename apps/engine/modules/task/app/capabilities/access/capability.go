@@ -4,7 +4,7 @@
 package access
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"

@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
@@ -23,7 +24,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -263,7 +263,7 @@ func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native 
 func (s *ComputerIngress) compose() (err error) {
 	s.held = access.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() access.Held { return s.store }, Native: func() client.Files { return s.native },
-		Clock: func() port.Clock { return access.Clock{} }, Approvals: func() peer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: func() clock.Clock { return access.Clock{} }, Approvals: func() peer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.claimSet, err = ComputerPublication(s.held)
 	if err != nil {
 		return err

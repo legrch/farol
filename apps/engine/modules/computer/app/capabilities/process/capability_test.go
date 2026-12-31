@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -20,9 +20,9 @@ import (
 
 // Every producer below is an in-memory boundary double. These tests do NOT
 // spawn native children or qualify a sandbox, journal, provider or supervisor.
-type clock struct{ now time.Time }
+type testClock struct{ now time.Time }
 
-func (c *clock) Now() time.Time { return c.now }
+func (c *testClock) Now() time.Time { return c.now }
 
 type startedExecution struct {
 	binding             authority.Binding
@@ -39,7 +39,7 @@ func (e *startedExecution) Binding() authority.Binding { return e.binding }
 
 func (e *startedExecution) Deadline() time.Time { return e.deadline }
 
-func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	if e.rawError != nil {
 		return e.rawError
 	}
@@ -52,11 +52,11 @@ func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect fun
 	var err error
 	for i := 0; i < times; i++ {
 		if e.revoked {
-			err = inspect(port.AccessSnapshot{})
+			err = inspect(authority.Snapshot{})
 			continue
 		}
 		p, a := e.p.Clone(), e.a.Clone()
-		err = inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+		err = inspect(authority.Snapshot{Participant: &p, Approval: &a})
 	}
 	if e.after != nil {
 		e.after()
@@ -101,7 +101,7 @@ type prepared struct {
 }
 
 // MatchesPolicy finds the policy of every snapshot unchanged.
-func (*prepared) MatchesPolicy(port.AccessSnapshot) bool { return true }
+func (*prepared) MatchesPolicy(authority.Snapshot) bool { return true }
 
 func (p *prepared) Seal() process.Seal { return p.seal }
 
@@ -172,8 +172,8 @@ const (
 )
 
 // opened is one command of an engine over the given gate and clock.
-func opened(operation string, scope process.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, lock gate.Gate, clock port.Clock) (*live, error) {
-	made, err := New(Deps{Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }}).Open(capability.ProcessStart{
+func opened(operation string, scope process.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, lock gate.Gate, now clock.Clock) (*live, error) {
+	made, err := New(Deps{Gate: func() gate.Gate { return lock }, Clock: func() clock.Clock { return now }}).Open(capability.ProcessStart{
 		OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
 	if err != nil {
 		return nil, err
@@ -205,10 +205,10 @@ type observationAuthority interface {
 	Deadline() time.Time
 }
 
-func setup(t *testing.T) (*live, *clock, *startedExecution, *reservation, *prepared) {
+func setup(t *testing.T) (*live, *testClock, *startedExecution, *reservation, *prepared) {
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
-	c := &clock{now}
+	c := &testClock{now}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
@@ -247,7 +247,7 @@ type policyPrepared struct {
 	checks  int
 }
 
-func (p *policyPrepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+func (p *policyPrepared) MatchesPolicy(snapshot authority.Snapshot) bool {
 	if !p.e.inCallback || snapshot.Participant == nil || snapshot.Approval == nil {
 		panic("policy comparison outside coherent snapshot")
 	}
@@ -279,7 +279,7 @@ type connectorReadDouble struct {
 
 func (d *connectorReadDouble) ConnectorScope() process.ReadScope { return d.selected }
 
-func connectorReadSelectionDouble(c *clock, original *startedExecution) (*connectorReadDouble, *startedExecution) {
+func connectorReadSelectionDouble(c *testClock, original *startedExecution) (*connectorReadDouble, *startedExecution) {
 	read := readAuthority(c, original)
 	read.binding.SessionID = "reconnected-session"
 	read.binding.TaskID = "reconnected-work"
@@ -302,7 +302,7 @@ func connectorReadSelectionDouble(c *clock, original *startedExecution) (*connec
 
 // Pure coherent-owner and child fixtures only: no native filesystem, process,
 // provider, journal, package or production route is exercised here.
-func readAuthority(c *clock, original *startedExecution) *startedExecution {
+func readAuthority(c *testClock, original *startedExecution) *startedExecution {
 	p, a := original.p.Clone(), original.a.Clone()
 	p.Grant.Capabilities = []authority.Capability{authority.Read}
 	p.Grant.Commands = authority.NoCommands

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -50,7 +50,7 @@ type Scratch struct {
 type Client struct {
 	config         Config
 	lifetime       context.Context
-	clock          port.Clock
+	clock          clock.Clock
 	valid          func(string) bool
 	protectedState *processclient.ProtectedBundle
 	scratch        func(context.Context) (Scratch, error)
@@ -58,7 +58,7 @@ type Client struct {
 	prepare        func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Selected, error)
 }
 
-func validProtectedState(state port.Root) bool {
+func validProtectedState(state client.Root) bool {
 	if !profile.ValidPath(state.Path) {
 		return false
 	}
@@ -73,8 +73,8 @@ func validProtectedState(state port.Root) bool {
 
 // New checks the trusted support and returns its Factory. valid accepts an
 // operation-style identifier, as the desktop wire does.
-func New(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool) (*Client, error) {
-	if ctx == nil || ctx.Err() != nil || clock == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
+func New(ctx context.Context, config Config, now clock.Clock, state client.Root, valid func(string) bool) (*Client, error) {
+	if ctx == nil || ctx.Err() != nil || now == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
 		!profile.ValidPath(config.Home) || !validProtectedState(state) || config.Support.ProtectedBundle == nil || config.Support.Architecture != "arm64" {
 		return nil, ErrUnavailable
 	}
@@ -85,14 +85,14 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 	if _, ok := bash(config.Support); !ok {
 		return nil, ErrUnavailable
 	}
-	strategy, err := processclient.NewRootScopedPlatformStrategy(ctx, config.Support, clock)
+	strategy, err := processclient.NewRootScopedPlatformStrategy(ctx, config.Support, now)
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
-	f := &Client{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: processclient.LiveRootIdentity}
+	f := &Client{config: config, lifetime: ctx, clock: now, valid: valid, protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: processclient.LiveRootIdentity}
 	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
 		scratch := Scratch{Path: policy.Scratch, Identity: policy.ScratchIdentity}
-		preparer, err := processclient.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, clock, scratch.releaseCaches)
+		preparer, err := processclient.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, now, scratch.releaseCaches)
 		if err != nil {
 			return nil, err
 		}
@@ -104,7 +104,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, clock port.Clock, state port.Root, valid func(string) bool) (capability.ShellSelection, process.NativeRefusalReason) {
+func Selection(ctx context.Context, config *Config, now clock.Clock, state client.Root, valid func(string) bool) (capability.ShellSelection, process.NativeRefusalReason) {
 	if config == nil {
 		return nil, process.RefusalConfinementPolicy
 	}
@@ -112,7 +112,7 @@ func Selection(ctx context.Context, config *Config, clock port.Clock, state port
 	if config.fenced {
 		create = newFenced
 	}
-	factory, err := create(ctx, *config, clock, state, valid)
+	factory, err := create(ctx, *config, now, state, valid)
 	if err != nil {
 		var failure *process.NativeFailure
 		if errors.As(err, &failure) {
@@ -168,10 +168,10 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	defer cancel()
 	stopLifetime := context.AfterFunc(f.lifetime, cancel)
 	defer stopLifetime()
-	var snapshot port.AccessSnapshot
+	var snapshot authority.Snapshot
 	var workspace authority.ApprovedWorkspace
 	var cwd string
-	err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current port.AccessSnapshot) error {
+	err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
 		if current.Participant == nil || current.Approval == nil {
 			return authority.Fail("PROCESS_PREPARATION_AUTHORIZATION_CHANGED", "computer-policy")
 		}
@@ -193,7 +193,7 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 		}
 		participant, approval := *current.Participant, current.Approval.Clone()
 		participant.Grant = participant.Grant.Clone()
-		snapshot = port.AccessSnapshot{Participant: &participant, Approval: &approval}
+		snapshot = authority.Snapshot{Participant: &participant, Approval: &approval}
 		workspace = approved
 		return nil
 	})
@@ -266,7 +266,7 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	}
 	// Revalidate the original lease after all native yields. Start performs its
 	// own later check and owns the only reservation and child lifetime.
-	if err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current port.AccessSnapshot) error {
+	if err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
 		if err := timingFailure(preparation); err != nil {
 			return err
 		}

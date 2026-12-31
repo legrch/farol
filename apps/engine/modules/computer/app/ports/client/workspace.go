@@ -3,7 +3,6 @@ package client
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -13,7 +12,7 @@ import (
 type Descriptor struct {
 	FilePolicy                  authority.FilePolicy
 	WorkspaceID, Root           string
-	ApprovedRoot                port.Root
+	ApprovedRoot                Root
 	DeniedPaths, ExactFilePaths []string
 }
 
@@ -45,7 +44,7 @@ type ReadResponse struct {
 	FileSHA256 string
 	// Physical and ApprovedPhysical are the live effective-root and
 	// approved-ancestor identities this read opened and rechecked (internal).
-	Physical, ApprovedPhysical port.Root
+	Physical, ApprovedPhysical Root
 }
 
 type ListRequest struct {
@@ -60,14 +59,14 @@ type DirectoryBinding struct {
 	Root         string
 	// ApprovedRoot is the approval record (path plus its saved, diagnostic
 	// device/inode); it is not a native measurement.
-	ApprovedRoot port.Root
+	ApprovedRoot Root
 	// Physical is the effective root's live identity measured when this
 	// operation opened it. Internal only: callers compare it across the phases
 	// of one operation to keep them on one directory.
-	Physical port.Root
+	Physical Root
 	// ApprovedPhysical is the approved ancestor's live identity measured when
 	// this operation opened it (internal; see Physical).
-	ApprovedPhysical port.Root
+	ApprovedPhysical Root
 	// WritableByOthers reports that the effective root's mode grants write to
 	// its group or to everyone (mode&0022), observed when this operation opened
 	// it. Owner decision D49 allows such a root when the current user owns it;
@@ -109,7 +108,7 @@ type Workspace interface {
 // that there is nothing to approve.
 type Folders interface {
 	Reader
-	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error)
+	GitMetadata(ctx context.Context, measured Root, historyApproved bool) (*authority.GitMetadata, error)
 }
 
 // Files is every read of one root. Only what composes a root holds it, and gives
@@ -129,3 +128,6 @@ type ReadDiagnosticSnapshot struct {
 	Mode                                               authority.Mode
 	Descriptor                                         Descriptor
 }
+
+// Root is a folder's path with the device and inode it had when it was measured.
+type Root struct{ Path, Device, Inode string }

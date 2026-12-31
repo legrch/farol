@@ -18,13 +18,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -54,7 +54,7 @@ type ComputerIngress struct {
 	store               access.Held
 	intents             *intent.Service // read intents over the root's gates
 	native              client.Files
-	clock               port.Clock
+	clock               clock.Clock
 	approvals           peer.IntentClock
 	peer                wire.Context
 	ownerID, computerID string
@@ -95,8 +95,8 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 
 // publicationClock is the root's clock, or the Store's when none was
 // selected.
-func (s *ComputerIngress) publicationClock() port.Clock {
-	return cmp.Or(s.clock, port.Clock(access.Clock{}))
+func (s *ComputerIngress) publicationClock() clock.Clock {
+	return cmp.Or(s.clock, clock.Clock(access.Clock{}))
 }
 
 // approvalClock is the clock of the account approvals, the system's when none

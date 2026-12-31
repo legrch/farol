@@ -46,7 +46,7 @@ func TestConnectorConstructorBindsOriginalComputerBeforeEffects(t *testing.T) {
 	}
 }
 
-func connectorStarted(t *testing.T) (*live, *prepared, *clock, *startedExecution, *reservation) {
+func connectorStarted(t *testing.T) (*live, *prepared, *testClock, *startedExecution, *reservation) {
 	t.Helper()
 	_, c, original, r, p := setup(t)
 	scope := connectorScopeDouble()

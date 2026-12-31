@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -30,7 +30,7 @@ func fenceFixture(t *testing.T) (Config, processclient.Command, processclient.Se
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, FilePolicy: authority.RootScopedFiles, Commands: authority.WorkspaceCommands,
 		Capabilities: []authority.Capability{authority.Shell},
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: command.Root, RootIdentity: command.RootIdentity, Access: authority.WriteAccess, ShellVerified: true}}}
-	s := processclient.SeatbeltSelection{FilePolicy: authority.RootScopedFiles, Snapshot: port.AccessSnapshot{Participant: &participant, Approval: &approval}, RuntimeID: "cli", WorkspaceID: "work",
+	s := processclient.SeatbeltSelection{FilePolicy: authority.RootScopedFiles, Snapshot: authority.Snapshot{Participant: &participant, Approval: &approval}, RuntimeID: "cli", WorkspaceID: "work",
 		Home: "/owner/home", ScratchIdentity: authority.RootIdentity{Device: "1", Inode: "9"}, Network: authority.NoNetwork, Git: processclient.RootScopedGit}
 	system := fence.System{Engine: fence.Pin{Path: "/opt/farol/farol", SHA256: strings.Repeat("e", 64)}, Trees: []string{"/usr"},
 		Tools: []fence.Pin{{Path: "/usr/bin/bash", SHA256: strings.Repeat("a", 64)}, {Path: "/usr/bin/git", SHA256: strings.Repeat("b", 64)}},
@@ -311,7 +311,7 @@ func TestFencedCommandIsCancelledAndBounded(t *testing.T) {
 }
 
 type lateClock struct {
-	port.Clock
+	clock.Clock
 	late *atomic.Bool
 }
 

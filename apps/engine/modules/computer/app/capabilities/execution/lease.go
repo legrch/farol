@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -30,14 +29,14 @@ func (l *Lease) Participant() authority.Participant {
 	return l.fixed.Participant()
 }
 
-func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	if l == nil || l.issuer == nil || inspect == nil {
 		return unavailable()
 	}
 	if id != l.binding.ParticipantID {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	return l.issuer.withCurrent(ctx, &l.binding, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
+	return l.issuer.withCurrent(ctx, &l.binding, func(_ authority.Binding, snapshot authority.Snapshot) error {
 		now := l.issuer.Clock.Now()
 		if err := l.fixed.Check(now); err != nil {
 			return err
@@ -51,6 +50,6 @@ func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(port.A
 		}
 		// Callback and response construction finish under both current owners.
 		// Current expiry may shorten/refuse the lease, but cannot extend it.
-		return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+		return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 	})
 }

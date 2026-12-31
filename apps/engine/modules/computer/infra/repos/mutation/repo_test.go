@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -432,14 +432,14 @@ type cpuLease struct {
 
 func (l *cpuLease) Binding() authority.Binding { return l.binding }
 func (l *cpuLease) Deadline() time.Time        { return l.deadline }
-func (l *cpuLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+func (l *cpuLease) WithSnapshot(_ context.Context, id string, inspect func(authority.Snapshot) error) error {
 	if id != l.binding.ParticipantID {
 		return errors.New("crossed CPU fixture")
 	}
 	p, a := l.participant.Clone(), l.approval.Clone()
 	l.inside = true
 	defer func() { l.inside = false }()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 }
 
 type cpuNative struct {
@@ -463,7 +463,7 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 	r, m, s := fixture()
 	id := s.Binding().Identity
 	now := time.Unix(1700000000, 0)
-	clock := fake.Clock{At: now}
+	watch := fake.Clock{At: now}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: id.OwnerID, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch}, ParticipantID: id.ParticipantID, TurnID: "turn"}
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
@@ -474,7 +474,7 @@ func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func(
 		repo.MutationRepository
 		repo.ProcessJournal
 	}{MutationRepository: r}, Native: native, Digester: filesystem.Digester{}},
-		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+		Gate: func() gate.Gate { return &sync.Mutex{} }, Clock: func() clock.Clock { return watch }})
 	edit, err := folder.NewEdit("work", mutation.Write{RelativePath: "note.md", Content: "new"})
 	if err != nil {
 		t.Fatal(err)

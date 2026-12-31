@@ -3,7 +3,7 @@ package filesystem
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -49,7 +49,7 @@ func (o *publicationOwners) WithCurrent(_ context.Context, inspect func(*authori
 	a := o.approval.Clone()
 	return inspect(&a)
 }
-func (o *publicationOwners) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (o *publicationOwners) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	o.access.Lock()
 	defer o.access.Unlock()
 	o.execution.Lock()
@@ -57,10 +57,10 @@ func (o *publicationOwners) WithSnapshot(_ context.Context, _ string, inspect fu
 	o.inside = true
 	defer func() { o.inside = false }()
 	if o.withdrawn {
-		return inspect(port.AccessSnapshot{})
+		return inspect(authority.Snapshot{})
 	}
 	p, a := o.participant.Clone(), o.approval.Clone()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	return inspect(authority.Snapshot{Participant: &p, Approval: &a})
 }
 func (o *publicationOwners) withdraw() {
 	o.access.Lock()
@@ -158,7 +158,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			repo.ProcessJournal
 		}{MutationRepository: j}, Native: m, Digester: Digester{}},
 		Gate:  func() gate.Gate { return &sync.Mutex{} },
-		Clock: func() port.Clock { return o },
+		Clock: func() clock.Clock { return o },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},

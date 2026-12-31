@@ -9,7 +9,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -66,7 +66,7 @@ type Deps struct {
 	Writer func() Writer
 	// Identity is the root's, asked only where a ledger is there.
 	Identity func() client.ConnectorIdentity
-	Clock    func() port.Clock
+	Clock    func() clock.Clock
 	Timers   client.Timers
 	// Lifetime is the backend lifetime: collection and publication of an
 	// original child outlive every request. No end is read after it.
@@ -107,7 +107,7 @@ type bound struct {
 	Deps
 	Ledger  repo.Ledger[*Attempt]
 	Journal repo.ProcessJournal
-	Clock   port.Clock
+	Clock   clock.Clock
 }
 
 // read is the one read of the ledger. Its error says that an owner has a ledger

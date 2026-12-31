@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
@@ -76,7 +75,7 @@ func metadataRows(t *testing.T) []metadataRow {
 }
 
 // metadataTree builds a row's entries and returns its base and measured root.
-func metadataTree(t *testing.T, entries []metadataEntry) (string, port.Root) {
+func metadataTree(t *testing.T, entries []metadataEntry) (string, client.Root) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -113,16 +112,16 @@ func metadataTree(t *testing.T, entries []metadataEntry) (string, port.Root) {
 	return base, measure(t, filepath.Join(base, "work"))
 }
 
-func measure(t *testing.T, path string) port.Root {
+func measure(t *testing.T, path string) client.Root {
 	t.Helper()
 	var info unix.Stat_t
 	if err := unix.Lstat(path, &info); err != nil {
 		t.Fatal(err)
 	}
-	return port.Root{Path: path, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}
+	return client.Root{Path: path, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}
 }
 
-func row(t *testing.T, name string) (string, port.Root) {
+func row(t *testing.T, name string) (string, client.Root) {
 	t.Helper()
 	for _, c := range metadataRows(t) {
 		if c.Name == name {
@@ -130,7 +129,7 @@ func row(t *testing.T, name string) (string, port.Root) {
 		}
 	}
 	t.Fatal("no golden row", name)
-	return "", port.Root{}
+	return "", client.Root{}
 }
 
 // stillOpens reports an entry made unreadable that this user can open all the
@@ -377,15 +376,15 @@ func TestGitMetadataRequest(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string
 		ctx        context.Context
-		root       port.Root
+		root       client.Root
 	}{
 		{"no context", "WORKSPACE_INVALID_REQUEST", nil, root},
 		{"cancelled", "WORKSPACE_REQUEST_CANCELLED", stopped, root},
-		{"relative", "WORKSPACE_INVALID_REQUEST", context.Background(), port.Root{Path: "work", Device: "1", Inode: "2"}},
-		{"filesystem root", "WORKSPACE_INVALID_REQUEST", context.Background(), port.Root{Path: "/", Device: "1", Inode: "2"}},
-		{"quoted", "WORKSPACE_INVALID_REQUEST", context.Background(), port.Root{Path: `/a"b`, Device: "1", Inode: "2"}},
-		{"no device", "WORKSPACE_INVALID_REQUEST", context.Background(), port.Root{Path: root.Path, Inode: root.Inode}},
-		{"no inode", "WORKSPACE_INVALID_REQUEST", context.Background(), port.Root{Path: root.Path, Device: root.Device}},
+		{"relative", "WORKSPACE_INVALID_REQUEST", context.Background(), client.Root{Path: "work", Device: "1", Inode: "2"}},
+		{"filesystem root", "WORKSPACE_INVALID_REQUEST", context.Background(), client.Root{Path: "/", Device: "1", Inode: "2"}},
+		{"quoted", "WORKSPACE_INVALID_REQUEST", context.Background(), client.Root{Path: `/a"b`, Device: "1", Inode: "2"}},
+		{"no device", "WORKSPACE_INVALID_REQUEST", context.Background(), client.Root{Path: root.Path, Inode: root.Inode}},
+		{"no inode", "WORKSPACE_INVALID_REQUEST", context.Background(), client.Root{Path: root.Path, Device: root.Device}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := GitMetadata(tc.ctx, tc.root, true)

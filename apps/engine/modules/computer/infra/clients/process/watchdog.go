@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -40,7 +40,7 @@ type watchdogSelected struct {
 }
 
 func (s *watchdogSelected) Seal() process.Seal { return s.seal }
-func (s *watchdogSelected) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+func (s *watchdogSelected) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return s.policy.matchesPolicy(s.command, snapshot)
 }
 
@@ -49,20 +49,20 @@ func (s *watchdogSelected) MatchesPolicy(snapshot port.AccessSnapshot) bool {
 // supplies a retained backend/execution lifetime, not one MCP response context,
 // and the pin of its own running image, which becomes the watchdog.
 // No automatic route can select this adapter after another operation is unknown.
-func NewSupervisedPreparer(runtimeID string, template Command, policy *Seatbelt, engine ExecutablePin, execution context.Context, clock port.Clock) (*SupervisedPreparer, error) {
+func NewSupervisedPreparer(runtimeID string, template Command, policy *Seatbelt, engine ExecutablePin, execution context.Context, now clock.Clock) (*SupervisedPreparer, error) {
 	if policy == nil || policy.qualification == nil || execution == nil || execution.Err() != nil ||
 		!absolutePolicyPath(engine.Path) || !digestValue(engine.SHA256) {
 		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}
-	base, err := NewPreparer(runtimeID, template, policy, clock)
+	base, err := NewPreparer(runtimeID, template, policy, now)
 	if err != nil {
 		return nil, err
 	}
-	return &SupervisedPreparer{base: base, boundary: &watchdogBoundary{policy: policy, engine: engine, execution: execution, clock: clock, measure: measureRetainedLaunch, host: nativeWatchdogHost{}}}, nil
+	return &SupervisedPreparer{base: base, boundary: &watchdogBoundary{policy: policy, engine: engine, execution: execution, clock: now, measure: measureRetainedLaunch, host: nativeWatchdogHost{}}}, nil
 }
 
 func (p *SupervisedPreparer) Scope() client.Scope { return p.base.Scope() }
-func (p *SupervisedPreparer) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+func (p *SupervisedPreparer) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return p.base.MatchesPolicy(snapshot)
 }
 func (p *SupervisedPreparer) Prepare(ctx context.Context, invocation process.Invocation) (client.Selected, error) {
@@ -164,7 +164,7 @@ type watchdogBoundary struct {
 	strategy      *RootScopedPlatformStrategy
 	platform      *RootScopedPlatformSelection
 	execution     context.Context
-	clock         port.Clock
+	clock         clock.Clock
 	measure       func(context.Context, Command, *confinedLaunch) (launchMeasurement, error)
 	host          watchdogHost
 }
@@ -319,7 +319,7 @@ var _ leaseBoundary = (*watchdogBoundary)(nil)
 // existing reservation, measurement and watchdog owners. It dispatches nothing.
 // Boot must authenticate the support descriptor before constructing strategy;
 // this constructor supplies neither a release qualification nor product wiring.
-func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, execution context.Context, clock port.Clock, releaseCaches func([]string)) (*SupervisedPreparer, error) {
+func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selection SeatbeltSelection, strategy *RootScopedPlatformStrategy, execution context.Context, now clock.Clock, releaseCaches func([]string)) (*SupervisedPreparer, error) {
 	if strategy == nil || strategy.frozen == nil || selection.FilePolicy != authority.RootScopedFiles {
 		return nil, &process.NativeFailure{}
 	}
@@ -339,7 +339,7 @@ func NewRootScopedSupervisedPreparer(runtimeID string, template Command, selecti
 		return nil, &process.NativeFailure{}
 	}
 	template.Environment = environment
-	preparer, err := NewSupervisedPreparer(runtimeID, template, policy, strategy.frozen.descriptor.Backend, execution, clock)
+	preparer, err := NewSupervisedPreparer(runtimeID, template, policy, strategy.frozen.descriptor.Backend, execution, now)
 	if err != nil {
 		return nil, err
 	}

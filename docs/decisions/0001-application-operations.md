@@ -84,7 +84,7 @@ names, operation shapes, capability direction or aggregate privacy.
   gate, lease, resolver) with its own dependencies, used by several operations
   or composed at boot. Its root type is named by role (`Guard`, `Policy`,
   `Resolver`) and need not follow the Command/Query table.
-- Outbound dependencies are interfaces in `app/port`. Infrastructure imports
+- Outbound dependencies are interfaces in `app/ports`. Infrastructure imports
   ports, never service packages.
 - Private helpers stay inside the operation or service that uses them.
 

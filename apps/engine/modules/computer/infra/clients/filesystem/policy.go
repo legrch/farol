@@ -3,7 +3,6 @@ package filesystem
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -40,7 +39,7 @@ func NewPolicyReaders(home string) (*Policies, error) {
 
 // NewPolicies is both producers of both file policies; mutation refuses the
 // running image and the protected roots.
-func NewPolicies(home string, protected ...port.Root) (*Policies, error) {
+func NewPolicies(home string, protected ...client.Root) (*Policies, error) {
 	image, err := ImageRoot()
 	if err != nil {
 		return nil, err
@@ -49,8 +48,8 @@ func NewPolicies(home string, protected ...port.Root) (*Policies, error) {
 }
 
 // NewPoliciesWithImage is NewPolicies over a selected image root.
-func NewPoliciesWithImage(home string, image port.Root, protected ...port.Root) (*Policies, error) {
-	protected = append([]port.Root{image}, protected...)
+func NewPoliciesWithImage(home string, image client.Root, protected ...client.Root) (*Policies, error) {
+	protected = append([]client.Root{image}, protected...)
 	readers, err := NewPolicyReaders(home)
 	if err != nil {
 		return nil, err

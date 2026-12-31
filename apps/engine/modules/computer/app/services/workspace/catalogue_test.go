@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
@@ -51,7 +50,7 @@ func (n *discoveryNative) Inspect(ctx context.Context, r client.ListRequest) (*c
 	return out.Binding, nil
 }
 
-func discoveryFixture(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *clock, CatalogueQuery) {
+func discoveryFixture(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *testClock, CatalogueQuery) {
 	t.Helper()
 	_, p, a, _, c, _ := fixture(t)
 	n := &discoveryNative{}
@@ -203,11 +202,11 @@ func TestCatalogueBoundsBeforeAnyNativeIO(t *testing.T) {
 func TestEmptyCatalogueStillRequiresCurrentFinalAuthority(t *testing.T) {
 	for _, test := range []struct {
 		name, code, source string
-		change             func(*authorities, *approvals, *clock)
+		change             func(*authorities, *approvals, *testClock)
 	}{
-		{"expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *clock) { c.now = c.now.Add(time.Hour) }},
-		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *clock) { p.p = nil }},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals, _ *clock) { a.a.Generation++ }},
+		{"expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *testClock) { c.now = c.now.Add(time.Hour) }},
+		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *testClock) { p.p = nil }},
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals, _ *testClock) { a.a.Generation++ }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, c, r := discoveryFixture(t)
@@ -338,4 +337,4 @@ func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = port.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}

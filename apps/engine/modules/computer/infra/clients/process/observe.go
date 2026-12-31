@@ -4,7 +4,6 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -15,7 +14,7 @@ import (
 // descriptor. Application read admission must gate every call outside owners.
 type WorkspaceObservation struct {
 	selected client.ObservedWorkspace
-	observe  func(context.Context, port.Root) (port.Root, error)
+	observe  func(context.Context, client.Root) (client.Root, error)
 }
 
 var _ client.ObservationWorkspace = (*WorkspaceObservation)(nil)
@@ -31,7 +30,7 @@ func NewObservationWorkspace(original client.ObservedWorkspace) (*WorkspaceObser
 
 // The private boundary exists for CPU fixtures only. No caller/request can
 // install a mutable callback or select another measurement mechanism.
-func newObservationWorkspace(original client.ObservedWorkspace, observe func(context.Context, port.Root) (port.Root, error)) (*WorkspaceObservation, error) {
+func newObservationWorkspace(original client.ObservedWorkspace, observe func(context.Context, client.Root) (client.Root, error)) (*WorkspaceObservation, error) {
 	decimal := func(value string) bool {
 		n, err := strconv.ParseUint(value, 10, 64)
 		return err == nil && strconv.FormatUint(n, 10) == value
@@ -51,7 +50,7 @@ func (w *WorkspaceObservation) ObserveWorkspace(ctx context.Context) (*client.Ob
 	if w == nil || w.observe == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &process.NativeFailure{}
 	}
-	selected := port.Root{Path: w.selected.Root, Device: w.selected.RootIdentity.Device, Inode: w.selected.RootIdentity.Inode}
+	selected := client.Root{Path: w.selected.Root, Device: w.selected.RootIdentity.Device, Inode: w.selected.RootIdentity.Inode}
 	measured, err := w.observe(ctx, selected)
 	if err != nil || measured != selected || ctx.Err() != nil {
 		// Native errors/paths remain private. Observation refusal cannot be

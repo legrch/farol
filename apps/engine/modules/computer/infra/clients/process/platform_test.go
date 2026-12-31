@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -777,7 +776,7 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 	for _, index := range []int{1, 2} {
 		for _, field := range []string{"device", "inode", "ancestor"} {
 			p, a := s.Snapshot.Participant.Clone(), s.Snapshot.Approval.Clone()
-			snapshot := port.AccessSnapshot{Participant: &p, Approval: &a}
+			snapshot := authority.Snapshot{Participant: &p, Approval: &a}
 			switch field {
 			case "device":
 				a.Workspaces[index].RootIdentity.Device = "7"

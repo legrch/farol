@@ -15,8 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -30,7 +30,7 @@ type Config struct {
 	RuntimeID string
 	System    fence.System
 	Lifetime  context.Context
-	Clock     port.Clock
+	Clock     clock.Clock
 }
 
 // New prepares one command and starts nothing. The approval, scopes and
@@ -117,7 +117,7 @@ func (p *prepared) Invocation() process.Invocation {
 }
 
 // MatchesPolicy recompiles the plan from the current snapshot without IO.
-func (p *prepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+func (p *prepared) MatchesPolicy(snapshot authority.Snapshot) bool {
 	return p.policy.matches(p.command, snapshot)
 }
 
@@ -143,8 +143,8 @@ func (p *prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 }
 
 func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Child, error) {
-	clock, lifetime := p.policy.config.Clock, p.policy.config.Lifetime
-	left := request.Deadline.Sub(clock.Now())
+	now, lifetime := p.policy.config.Clock, p.policy.config.Lifetime
+	left := request.Deadline.Sub(now.Now())
 	if ctx == nil || ctx.Err() != nil || lifetime.Err() != nil || request.Check == nil || left <= 0 || left > authority.ProcessExecutionLifetime {
 		return nil, refused(fence.Admission)
 	}
@@ -180,7 +180,7 @@ func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Chil
 		return os.RemoveAll(path)
 	}
 	running, err := p.start(bounded, fence.Launch{Plan: plan, Input: p.invocation.Input, Stdout: output{c, false}, Stderr: output{c, true}, Check: func() error {
-		if !clock.Now().Before(request.Deadline) {
+		if !now.Now().Before(request.Deadline) {
 			return context.DeadlineExceeded
 		}
 		return request.Check(bounded)
@@ -195,7 +195,7 @@ func (p *prepared) spawn(ctx context.Context, request client.Spawn) (client.Chil
 	if err != nil {
 		c.scratch = "" // What an unknown start did stays to be looked at.
 	}
-	c.own(running, lifetime, clock, request)
+	c.own(running, lifetime, now, request)
 	if err != nil {
 		// The command may run. Its owner is retained and stops it; it never
 		// becomes a successful start.

@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -21,11 +21,11 @@ import (
 
 // ForGrant selects once, from the connector participant's effective commands.
 // A refusal from either producer never consults the other one.
-func ForGrant(commands authority.Commands, restricted func() capability.ShellSelection, lifetime context.Context, clock port.Clock) capability.ShellSelection {
+func ForGrant(commands authority.Commands, restricted func() capability.ShellSelection, lifetime context.Context, now clock.Clock) capability.ShellSelection {
 	if commands != authority.FullCommands {
 		return restricted()
 	}
-	return fullSelection(lifetime, clock, loginAccount)
+	return fullSelection(lifetime, now, loginAccount)
 }
 
 type account struct{ name, home, shell string }
@@ -164,18 +164,18 @@ func (a account) workspaceLogin(root, gitBin string) processclient.Login {
 		GoCache: os.Getenv("GOCACHE"), GoModCache: os.Getenv("GOMODCACHE"), NPMCache: os.Getenv("npm_config_cache")}
 }
 
-func fullSelection(lifetime context.Context, clock port.Clock, lookup func(context.Context) (account, error)) capability.ShellSelection {
+func fullSelection(lifetime context.Context, now clock.Clock, lookup func(context.Context) (account, error)) capability.ShellSelection {
 	return func(ctx context.Context, lease capability.Execution, in process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		if ctx == nil || lease == nil || lifetime == nil || lifetime.Err() != nil || clock == nil || !clock.Now().Before(lease.Deadline()) {
+		if ctx == nil || lease == nil || lifetime == nil || lifetime.Err() != nil || now == nil || !now.Now().Before(lease.Deadline()) {
 			return nil, nil, ErrUnavailable
 		}
 		ctx, cancel := context.WithDeadline(ctx, lease.Deadline())
 		defer cancel()
 		stop := context.AfterFunc(lifetime, cancel)
 		defer stop()
-		var snapshot port.AccessSnapshot
+		var snapshot authority.Snapshot
 		var root string
-		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(current port.AccessSnapshot) error {
+		err := lease.WithSnapshot(ctx, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
 			p, a := current.Participant, current.Approval
 			if p == nil || a == nil || snapshot.Participant != nil || p.Grant.Commands != authority.FullCommands || a.Commands != authority.FullCommands || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork {
 				return ErrUnavailable
@@ -188,11 +188,11 @@ func fullSelection(lifetime context.Context, clock port.Clock, lookup func(conte
 				root = folder.Root
 			}
 			action := authority.Action{Identity: lease.Binding().Identity, Operation: authority.Operation{Kind: authority.Shell, WorkspaceID: in.WorkspaceID, Write: true}}
-			if err := authority.AuthorizeComputer(*p, *a, action, clock.Now()); err != nil {
+			if err := authority.AuthorizeComputer(*p, *a, action, now.Now()); err != nil {
 				return err
 			}
 			participant, approval := p.Clone(), a.Clone()
-			snapshot = port.AccessSnapshot{Participant: &participant, Approval: &approval}
+			snapshot = authority.Snapshot{Participant: &participant, Approval: &approval}
 			return nil
 		})
 		if err != nil {
@@ -213,7 +213,7 @@ func fullSelection(lifetime context.Context, clock port.Clock, lookup func(conte
 			// Leave parent components intact until the filesystem follows symlinks.
 			cwd = root + "/" + cwd
 		}
-		prepared, err := processclient.Full(lifetime, clock, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
+		prepared, err := processclient.Full(lifetime, now, snapshot, in, cwd, owner.shell, owner.environment(os.Environ()))
 		return prepared, nil, err
 	}
 }

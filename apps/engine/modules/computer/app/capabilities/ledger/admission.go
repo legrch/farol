@@ -3,7 +3,7 @@ package ledger
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 )
 
 // errNoRecord reports an admission without a pending record.

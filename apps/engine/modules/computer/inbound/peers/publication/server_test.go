@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
-	"github.com/legrch/farol/pkg/clock"
+	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
 // The publication service is real. Its Store acknowledges the one publication
@@ -45,8 +45,8 @@ func rooted(t *testing.T, effects publicationcap.Gate, identity func() authority
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: acknowledging{}, Codec: acknowledging{}, Timers: clock.System{}, Identity: identity,
-		Clock: func() port.Clock { return clock.System{} }, NewID: func() (string, error) { return "", refused },
+		Store: acknowledging{}, Codec: acknowledging{}, Timers: systemclock.System{}, Identity: identity,
+		Clock: func() clock.Clock { return systemclock.System{} }, NewID: func() (string, error) { return "", refused },
 		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused },
 		Native: func() bool { return true }})
 	if err != nil {
@@ -298,11 +298,11 @@ func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
 		Claims: func(publicationcap.Gate, func() bool) (func(string) error, error) {
 			return func(string) error { return nil }, nil
 		},
-		Store: store, Codec: store, Timers: clock.System{},
+		Store: store, Codec: store, Timers: systemclock.System{},
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
-		Clock: func() port.Clock { return clock.System{} }, NewID: func() (string, error) { return "refresh", nil },
+		Clock: func() clock.Clock { return systemclock.System{} }, NewID: func() (string, error) { return "refresh", nil },
 		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused },
 		Native: func() bool { return true }})
 	if err != nil {

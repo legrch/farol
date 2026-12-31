@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -188,12 +187,12 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 	expectFailure(t, err, "COMPUTER_WORKSPACE_CONTEXT_CHANGED", "contract")
 	for _, test := range []struct {
 		name, code, source string
-		change             func(*authorities, *approvals, *clock, context.CancelFunc)
+		change             func(*authorities, *approvals, *testClock, context.CancelFunc)
 	}{
-		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *clock, _ context.CancelFunc) { p.p = nil }},
-		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals, _ *clock, _ context.CancelFunc) { a.a.Generation++ }},
-		{"expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *clock, _ context.CancelFunc) { c.now = c.now.Add(time.Hour) }},
-		{"cancel", "WORKSPACE_REQUEST_CANCELLED", "native-workspace", func(_ *authorities, _ *approvals, _ *clock, cancel context.CancelFunc) { cancel() }},
+		{"revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(p *authorities, _ *approvals, _ *testClock, _ context.CancelFunc) { p.p = nil }},
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", "computer-policy", func(_ *authorities, a *approvals, _ *testClock, _ context.CancelFunc) { a.a.Generation++ }},
+		{"expiry", "AUTHORITY_EXPIRED", "task-grant", func(_ *authorities, _ *approvals, c *testClock, _ context.CancelFunc) { c.now = c.now.Add(time.Hour) }},
+		{"cancel", "WORKSPACE_REQUEST_CANCELLED", "native-workspace", func(_ *authorities, _ *approvals, _ *testClock, cancel context.CancelFunc) { cancel() }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, c, _ := discoveryFixture(t)
@@ -236,7 +235,7 @@ func TestDiscoverySubresponseCorrelationIsClosed(t *testing.T) {
 // witness, or a final inspection over a replaced ancestor is refused even
 // when both passes saw identical instruction text.
 func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
-	other := port.Root{Path: "/work", Device: "1", Inode: "99"}
+	other := client.Root{Path: "/work", Device: "1", Inode: "99"}
 	for _, kind := range []string{"swapped-read", "missing-witness", "swapped-ancestor-read", "final-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
@@ -246,7 +245,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 				case "swapped-read":
 					v.Physical = other
 				case "missing-witness":
-					v.Physical, v.ApprovedPhysical = port.Root{}, port.Root{}
+					v.Physical, v.ApprovedPhysical = client.Root{}, client.Root{}
 				case "swapped-ancestor-read":
 					v.ApprovedPhysical = other
 				}
@@ -275,7 +274,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 func inspected(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *client.DirectoryBinding) {
 	t.Helper()
 	s, p, a, n, _, _ := discoveryFixture(t)
-	binding := &client.DirectoryBinding{Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
+	binding := &client.DirectoryBinding{Root: "/work", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
 	binding.RelativePath = "."
 	n.list = func(client.ListRequest) (*client.ListResponse, error) {
 		return &client.ListResponse{Binding: binding}, nil
@@ -452,8 +451,8 @@ type contextContractNative struct {
 }
 
 func contextContractBinding(relative string) *client.DirectoryBinding {
-	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
-	return &client.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
+	live := client.Root{Path: "/work", Device: "7", Inode: "8"}
+	return &client.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
 }
 func (n *contextContractNative) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	n.lists++
@@ -467,7 +466,7 @@ func (n *contextContractNative) Read(context.Context, client.ReadRequest) (*clie
 	if n.readErr != nil {
 		return nil, n.readErr
 	}
-	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
+	live := client.Root{Path: "/work", Device: "7", Inode: "8"}
 	return &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
 }
 

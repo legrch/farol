@@ -18,9 +18,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/pkg/envelope"
@@ -549,7 +549,7 @@ func TestNativeStoreSavesALargerApprovalOverEarlierMembers(t *testing.T) {
 // lapsing ends a write's context once the write has read the time, which is
 // after it has decided what to write.
 type lapsing struct {
-	port.Clock
+	clock.Clock
 	end context.CancelFunc
 }
 
@@ -635,13 +635,13 @@ func TestNativeStoreRoomByLineageAndAfterARefusedWrite(t *testing.T) {
 			}
 			cancelled, cancel := context.WithCancel(ctx)
 			defer cancel()
-			clock, revision := f.store.clock, status(t, f.store).Revision
-			f.store.clock = lapsing{clock, cancel}
+			now, revision := f.store.clock, status(t, f.store).Revision
+			f.store.clock = lapsing{now, cancel}
 			admission, identity := f.admission, f.participant
 			identity.ParticipantID = "next"
 			_, err = f.store.Admit(cancelled, revision, admission, identity)
 			failCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
-			f.store.clock = clock
+			f.store.clock = now
 			if after, err := os.ReadFile(filepath.Join(f.root, stateName)); err != nil || !bytes.Equal(before, after) || len(saved(f, "filler-1", "next")) != 1 {
 				t.Fatal("a refused write changed the state", err)
 			}

@@ -12,7 +12,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -82,7 +81,7 @@ type SeatbeltSelection struct {
 	Login Login `json:",omitzero"`
 	// Explicit owner-selected composition semantics; never copied from an MCP request.
 	FilePolicy                                             authority.FilePolicy
-	Snapshot                                               port.AccessSnapshot
+	Snapshot                                               authority.Snapshot
 	RuntimeID, WorkspaceID, Home, Scratch, MechanismSHA256 string
 	ScratchIdentity                                        authority.RootIdentity
 	Executables                                            []ExecutablePin
@@ -145,7 +144,7 @@ func NewSeatbelt(selection SeatbeltSelection, qualification Qualification) (*Sea
 	}
 	a.ExcludedPaths = append([]authority.Exclusion(nil), a.ExcludedPaths...)
 	a.Capabilities = append([]authority.Capability(nil), a.Capabilities...)
-	selection.Snapshot = port.AccessSnapshot{Participant: &p, Approval: &a}
+	selection.Snapshot = authority.Snapshot{Participant: &p, Approval: &a}
 	selection.Executables = append([]ExecutablePin(nil), selection.Executables...)
 	selection.ProtectedImages = append([]ExecutablePin(nil), selection.ProtectedImages...)
 	selection.ProtectedBundle = cloneProtectedBundle(selection.ProtectedBundle)
@@ -856,7 +855,7 @@ func credentialRegex() string {
 // This comparison is only policy correlation. Current permission/lifetime remain
 // in the existing lease/domain authorizer, including every revocation/generation
 // check. Expiration timestamps are not profile rules and are never extended here.
-func (s *Seatbelt) matchesPolicy(command Command, snapshot port.AccessSnapshot) bool {
+func (s *Seatbelt) matchesPolicy(command Command, snapshot authority.Snapshot) bool {
 	if s == nil || snapshot.Participant == nil || snapshot.Approval == nil {
 		return false
 	}
@@ -875,11 +874,11 @@ func (s *Seatbelt) matchesPolicy(command Command, snapshot port.AccessSnapshot) 
 	return err == nil && before.digest == after.digest
 }
 
-func (p *Preparer) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+func (p *Preparer) MatchesPolicy(snapshot authority.Snapshot) bool {
 	selected, ok := p.qualification.(*Seatbelt)
 	return ok && selected.matchesPolicy(p.template, snapshot)
 }
-func (p *Prepared) MatchesPolicy(snapshot port.AccessSnapshot) bool {
+func (p *Prepared) MatchesPolicy(snapshot authority.Snapshot) bool {
 	native, ok := p.boundary.(nativeBoundary)
 	if !ok {
 		return false

@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -390,9 +389,9 @@ func TestWorkspaceObservationPureFixedSelectionAndEveryCall(t *testing.T) {
 	selected := observationSelection()
 	original := selected
 	calls := 0
-	w, err := newObservationWorkspace(selected, func(_ context.Context, root port.Root) (port.Root, error) {
+	w, err := newObservationWorkspace(selected, func(_ context.Context, root client.Root) (client.Root, error) {
 		calls++
-		if root != (port.Root{Path: original.Root, Device: "1", Inode: "2"}) {
+		if root != (client.Root{Path: original.Root, Device: "1", Inode: "2"}) {
 			t.Fatal("measurement selected replacement values", root)
 		}
 		return root, nil
@@ -421,13 +420,13 @@ func TestWorkspaceObservationPureBoundaryFailuresRefuseWithoutRetry(t *testing.T
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			calls := 0
-			w, err := newObservationWorkspace(observationSelection(), func(_ context.Context, root port.Root) (port.Root, error) {
+			w, err := newObservationWorkspace(observationSelection(), func(_ context.Context, root client.Root) (client.Root, error) {
 				calls++
 				switch mode {
 				case "error":
-					return port.Root{}, errors.New("private native detail /private/root")
+					return client.Root{}, errors.New("private native detail /private/root")
 				case "empty":
-					return port.Root{}, nil
+					return client.Root{}, nil
 				case "path":
 					root.Path = "/replacement"
 				case "device":
@@ -466,7 +465,7 @@ func TestWorkspaceObservationPureInvalidInputAndCancelledBeforeMeasure(t *testin
 		selected := observationSelection()
 		change(&selected)
 		calls := 0
-		w, err := newObservationWorkspace(selected, func(_ context.Context, root port.Root) (port.Root, error) { calls++; return root, nil })
+		w, err := newObservationWorkspace(selected, func(_ context.Context, root client.Root) (client.Root, error) { calls++; return root, nil })
 		if w != nil || err == nil || calls != 0 {
 			t.Fatal("invalid original selection accepted", selected, err)
 		}
@@ -475,7 +474,7 @@ func TestWorkspaceObservationPureInvalidInputAndCancelledBeforeMeasure(t *testin
 		t.Fatal("missing boundary accepted")
 	}
 	calls := 0
-	w, err := newObservationWorkspace(observationSelection(), func(_ context.Context, root port.Root) (port.Root, error) { calls++; return root, nil })
+	w, err := newObservationWorkspace(observationSelection(), func(_ context.Context, root client.Root) (client.Root, error) { calls++; return root, nil })
 	if err != nil {
 		t.Fatal(err)
 	}

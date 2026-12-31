@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -48,7 +48,7 @@ func newConnectorHarness(t *testing.T) *connectorHarness {
 	}
 	slots := make(chan struct{}, 2)
 	h.owner = command.Deps{Writer: func() command.Writer { return command.WriterOf(records{l}, h.journal) },
-		Identity: identity, Clock: func() port.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
+		Identity: identity, Clock: func() clock.Clock { return owned.Clock }, Timers: commandfixture.Timers{}, Codec: commandfixture.Measured{},
 		Lifetime: t.Context(), Slots: slots, Valid: identifier}
 	h.d = Deps{Engine: commandfixture.Engine(nil, owned.Clock), Identity: identity,
 		Claim:  func(id string) error { l.Claims = append(l.Claims, id); return l.Claim },

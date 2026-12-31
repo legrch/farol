@@ -47,8 +47,8 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -90,7 +90,7 @@ type Deps struct {
 	Store              repo.PublicationStore
 	Codec              client.PublicationCodec
 	Identity           func() authority.PublicationIdentity
-	Clock              func() port.Clock
+	Clock              func() clock.Clock
 	Timers             client.Timers
 	NewID              func() (string, error)
 	Unavailable        func() error
@@ -109,7 +109,7 @@ type Capability struct {
 	store              repo.PublicationStore
 	codec              client.PublicationCodec
 	identity           func() authority.PublicationIdentity
-	clock              func() port.Clock
+	clock              func() clock.Clock
 	timers             client.Timers
 	newID              func() (string, error)
 	unavailable        func() error

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -233,9 +232,9 @@ type callbackLease struct {
 	mode string
 }
 
-func (l callbackLease) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (l callbackLease) WithSnapshot(_ context.Context, _ string, inspect func(authority.Snapshot) error) error {
 	p, a := l.p.Clone(), l.a.Clone()
-	snapshot := port.AccessSnapshot{Participant: &p, Approval: &a}
+	snapshot := authority.Snapshot{Participant: &p, Approval: &a}
 	switch l.mode {
 	case "zero":
 		return nil

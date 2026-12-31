@@ -17,7 +17,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -45,7 +45,7 @@ type Deps[A any] struct {
 	Lifetime     context.Context
 	Cancel       context.CancelFunc
 	Admission    capability.Admission
-	Clock        port.Clock
+	Clock        clock.Clock
 	Timers       client.Timers
 	Root         Root[A]
 	OriginalStop repo.OriginalStopValidator
@@ -72,7 +72,7 @@ type Capability[A any] struct {
 	lifetime      context.Context
 	cancel        context.CancelFunc
 	admission     capability.Admission
-	clock         port.Clock
+	clock         clock.Clock
 	timers        client.Timers
 	root          Root[A]
 	originalStop  repo.OriginalStopValidator

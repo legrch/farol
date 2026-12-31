@@ -5,7 +5,6 @@ package files
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -43,7 +42,7 @@ func (Unasked) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnosticSnaps
 	return "", refused()
 }
 
-func (Unasked) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
+func (Unasked) GitMetadata(context.Context, client.Root, bool) (*authority.GitMetadata, error) {
 	return nil, refused()
 }
 

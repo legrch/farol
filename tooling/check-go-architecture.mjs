@@ -664,8 +664,6 @@ function dependencyReports(from, to, specifier, file, report) {
   // ADR-0004: scenarios and infrastructure reach a capability through a port.
   if ((from.service || from.layer === "infra") && to.capability)
     report("GO_CAPABILITY_IMPORT", file, specifier);
-  // The old flat app/port is not a `port` zone, so a ports/<kind> package may
-  // still import it until its module has moved.
   // A kind may name a type of a lower kind, in one direction only.
   if (
     from.port &&
@@ -676,13 +674,14 @@ function dependencyReports(from, to, specifier, file, report) {
     report("GO_PORT_IMPORT", file, specifier);
 }
 
-// Files under app/port/** and app/ports/<kind>/** of a module.
+// Files under app/ports/<kind>/** of a module.
 function inPorts(file) {
   const parts = inEngine(file).split("/");
   return (
     parts[0] === "modules" &&
     parts[2] === "app" &&
-    (parts[3] === "port" || (parts[3] === "ports" && parts.length > 5))
+    parts[3] === "ports" &&
+    parts.length > 5
   );
 }
 
@@ -1708,12 +1707,12 @@ function classify(directory) {
   if (parts[0] === "pkg" && parts[1] === "ipc") return { kind: "ipc" };
   const kernel = path.posix.relative(kernelRoot, directory).split("/");
   if (["domain", "app", "infra"].includes(kernel[0])) {
-    // ADR-0002 admits the kernel's domain/<word>, app/port/<topic> and
+    // ADR-0002 admits the kernel's domain/<word>, app/pkg/<topic> and
     // infra/peers only; other kernel paths keep their layer for import checks
     // and fail GO_KERNEL_LAYOUT.
     const layout =
       (kernel[0] === "domain" && kernel.length === 2) ||
-      (kernel[0] === "app" && kernel[1] === "port" && kernel.length === 3) ||
+      (kernel[0] === "app" && kernel[1] === "pkg" && kernel.length === 3) ||
       (kernel[0] === "infra" && kernel[1] === "peers" && kernel.length === 2);
     return {
       kind: "kernel",
@@ -1740,13 +1739,12 @@ function classify(directory) {
       (own[2] === "infra" && own[3] !== "peer") ||
       (own[2] === "inbound" && inboundKinds.has(own[3]) && own.length > 4))
   ) {
-    // ADR-0004: ports/<kind> is the admitted port package; the flat app/port
-    // stays admitted until each module has moved.
+    // ADR-0004: ports/<kind> is the admitted port package.
     const kind = own[2] === "app" && own[3] === "ports" ? own[4] : undefined;
     const portKind = own.length === 5 && portKinds.has(kind);
     if (
       own[2] === "app" &&
-      !["services", "capabilities", "port"].includes(own[3]) &&
+      !["services", "capabilities"].includes(own[3]) &&
       !portKind
     )
       return { kind: "unclassified" };
@@ -1758,7 +1756,7 @@ function classify(directory) {
       layer: own[2] === "inbound" ? own[3] : own[2],
       peer: own[2] === "infra" && own[3] === "peers",
       service: own[2] === "app" && own[3] === "services",
-      ports: own[2] === "app" && ["port", "ports"].includes(own[3]),
+      ports: own[2] === "app" && own[3] === "ports",
       port: portKind ? kind : undefined,
       capability: own[2] === "app" && own[3] === "capabilities",
     };
@@ -3827,7 +3825,7 @@ export function checkGoArchitecture(root, options = {}) {
       add(
         "GO_KERNEL_LAYOUT",
         file,
-        `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/port/<topic> and ${kernelRoot}/infra/peers`,
+        `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/pkg/<topic> and ${kernelRoot}/infra/peers`,
       );
     if (!infraFolder(inEngine(path.posix.dirname(file)), false))
       report("GO_INFRA_SHAPE", path.posix.dirname(file), infraShape);

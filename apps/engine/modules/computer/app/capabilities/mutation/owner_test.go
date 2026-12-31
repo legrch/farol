@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -68,7 +68,7 @@ type ownerFixture struct {
 func newOwnerFixture(t *testing.T) ownerFixture {
 	t.Helper()
 	now := time.UnixMilli(1800000000000)
-	clock := &testClock{now}
+	watch := &testClock{now}
 	marker := &testLease{}
 	source := &ownerSource{marker: marker, approval: authority.Approval{
 		OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour),
@@ -77,11 +77,11 @@ func newOwnerFixture(t *testing.T) ownerFixture {
 	}}
 	store, native := &testStore{lease: marker}, &testNative{lease: marker}
 	selected := mutation.SettingsSelection{OperationID: "operation", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer", ComputerGeneration: 7}
-	svc, err := newOwnerExecution(context.Background(), selected, source, store, native, ownerDigest{}, &sync.Mutex{}, clock)
+	svc, err := newOwnerExecution(context.Background(), selected, source, store, native, ownerDigest{}, &sync.Mutex{}, watch)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerFixture{svc, selected, source, clock, store, native, command{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}}
+	return ownerFixture{svc, selected, source, watch, store, native, command{WorkspaceID: "work", Operation: mutation.Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func (f ownerFixture) restart(t *testing.T) *ownerService {
@@ -491,7 +491,7 @@ func observe(ctx context.Context, s *ownerService, workspace, path string) (*mut
 // settingsEngine is a capability of a root without a journal or a clock.
 func settingsEngine() *Capability {
 	return New(Deps{Gate: func() gate.Gate { return &sync.Mutex{} }, Fallback: &testClock{time.Unix(1, 0)},
-		Clock: func() port.Clock { return nil },
+		Clock: func() clock.Clock { return nil },
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		}})
@@ -534,7 +534,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	}
 	m := settingsEngine()
 	m.d.Writes = capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: ownerDigest{}}
-	m.d.Clock = func() port.Clock { return f.clock }
+	m.d.Clock = func() clock.Clock { return f.clock }
 	m.d.Authority = func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 		return f.source, nil
 	}
