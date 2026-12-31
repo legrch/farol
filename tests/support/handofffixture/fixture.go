@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -71,6 +72,8 @@ type Engine struct {
 	// OnHead runs while a create reads the revision, after it found the folder idle.
 	OnHead  func()
 	Clients []*CodexClient
+	// origin is that of the lifetime, whatever a test does to the grant.
+	origin codexdomain.ProfileOrigin
 
 	Records *Records
 	Served  *Served
@@ -79,6 +82,8 @@ type Engine struct {
 	// Project is the participant's right to the folders.
 	Project capability.ProjectAccess
 	Access  *access.Capability
+	// Observation looks over the saved route.
+	Observation *observation.Capability
 }
 
 func (e *Engine) Current(context.Context) (*capability.HandoffGrant, error) {
@@ -213,7 +218,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 	if err != nil {
 		e.T.Fatal(err)
 	}
-	next := &Engine{T: e.T, Root: e.Root, Store: store, Codex: e.Codex, Grant: g, Revision: Head}
+	next := &Engine{T: e.T, Root: e.Root, Store: store, Codex: e.Codex, Grant: g, Revision: Head, origin: g.Origin}
 	journal := &taskrepo.Profile{Journal: store, Retire: store.Close}
 	next.Lifetime = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
 		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
@@ -228,8 +233,19 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 	if next.Access, err = access.New(access.Dependencies{Origin: g.Origin, Work: next.Agency, Agents: next.Agency, Clock: next}); err != nil {
 		e.T.Fatal(err)
 	}
+	next.Observation = next.Observing(next.Saved)
 	e.T.Cleanup(next.Stop)
 	return next
+}
+
+// Observing is the look of this run with another saved route.
+func (e *Engine) Observing(route capability.HandoffGrants) *observation.Capability {
+	e.T.Helper()
+	made, err := observation.New(observation.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Grants: route, Clock: e})
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	return made
 }
 
 // Stop ends the lifetime of the run.

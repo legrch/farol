@@ -52,17 +52,17 @@ func (s *Service) observe(ctx, looking context.Context, grant *capability.Handof
 	if grant != nil {
 		if release := s.d.Lifetime.TryHold(looking); release != nil {
 			defer release()
-			now, err := s.find(looking, grant, found.Task.ID)
+			now, err := s.d.Observation.Find(looking, grant, found.Task.ID)
 			observed := false
 			if err == nil {
-				now, observed, err = s.refresh(looking, grant, now)
+				now, observed, err = s.d.Observation.Refresh(looking, grant, now)
 			}
 			if looking.Err() == nil {
 				return now, grant, observed, err
 			}
 			// The look may have stored something.
 			if ctx.Err() == nil {
-				if found, err = s.find(ctx, grant, found.Task.ID); err != nil {
+				if found, err = s.d.Observation.Find(ctx, grant, found.Task.ID); err != nil {
 					return nil, nil, false, err
 				}
 			}

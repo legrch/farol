@@ -3,6 +3,8 @@ package handoff
 import (
 	"context"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
 // Wake resumes an open reader when the published selection changes. Opening
@@ -59,7 +61,8 @@ func (r *Run) signal() {
 // publication or dispatch gives unfinished work a bounded window, never a new execution.
 func (r *Run) collect(ctx context.Context, s *Service) {
 	defer r.leave(false)
-	var next sweepCommand
+	var after string
+	var kept *capability.HandoffGrant
 	for {
 		select {
 		case <-ctx.Done():
@@ -84,16 +87,16 @@ func (r *Run) collect(ctx context.Context, s *Service) {
 				continue
 			}
 			read, cancel := r.within(window, r.clock.Now().Add(collectionRead))
-			out, err := s.sweep(read, next)
+			out, err := s.d.Observation.Sweep(read, after, kept)
 			cancel()
 			if err != nil {
 				break
 			}
-			next.Grant = out.Grant
+			kept = out.Grant
 			if !out.Unfinished {
 				break
 			}
-			next.After = out.Last
+			after = out.Last
 		}
 		end()
 	}

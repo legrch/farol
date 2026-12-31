@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -275,8 +276,12 @@ func running(t *testing.T) *engine {
 				return none, err
 			}
 			may, err := access.New(access.Dependencies{Origin: e.publication.grant.Origin, Work: e.publication, Agents: e.publication, Clock: e.publication})
+			if err != nil {
+				return none, err
+			}
+			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served, Access: may, Grants: e.publication, Clock: e.publication})
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
-				Grants: e.publication, Access: may, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
+				Grants: e.publication, Access: may, Observation: looks, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
 	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })

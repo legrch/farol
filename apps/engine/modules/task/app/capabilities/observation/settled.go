@@ -1,4 +1,4 @@
-package handoff
+package observation
 
 import (
 	"context"
@@ -9,42 +9,23 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// No turn can be requested before its thread is durable. Claim the original
-// operation before checking the journal again, without opening a provider.
-func (s *Service) rejectUnstarted(ctx context.Context, before repo.Snapshot) error {
-	if before.Task.Admission.Binding.OwnerID != s.d.Origin.OwnerID {
-		return task.ErrNotFound
-	}
-	done, err := s.d.Lifetime.Claim(before.Pending, owner)
-	if err != nil {
-		return err
-	}
-	defer done()
-	// A caller that has left begins no write, and a write that began is finished:
-	// cut short, it would leave the journal unsure of it.
-	if ctx.Err() != nil {
-		return task.ErrUnavailable
-	}
-	return s.d.Journal.RejectUnstarted(context.WithoutCancel(ctx), before)
-}
-
 // settle stores progress and the verdict under the lifetime's turnstile.
 // A read can reconnect. A failed journal write must never be repeated.
-func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (*repo.Snapshot, bool, error) {
-	op, err := s.operation(ctx, grant, before.Pending)
+func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant, before *repo.Snapshot) (*repo.Snapshot, bool, error) {
+	op, err := c.Operation(ctx, grant, before.Pending)
 	if err != nil {
 		return nil, false, err
 	}
 	if op.Intent.Action == task.Create && op.Lineage == (task.Reference{}) {
-		if err := s.rejectUnstarted(ctx, *before); err != nil {
+		if err := c.Reject(ctx, *before); err != nil {
 			return nil, false, err
 		}
-		now, err := s.find(ctx, grant, before.Task.ID)
+		now, err := c.Find(ctx, grant, before.Task.ID)
 		return now, false, err
 	}
 	var storeErr error
 	var running bool
-	err = s.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: op.Intent.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: op.Intent.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
 		record := func(at task.Reference) error {
 			storeErr = route.Progress(context.WithoutCancel(ctx), op.Intent.OperationID, at)
 			if storeErr == nil {
@@ -73,7 +54,7 @@ func (s *Service) settle(ctx context.Context, grant *capability.HandoffGrant, be
 	if err != nil {
 		return nil, false, err
 	}
-	now, err := s.find(ctx, grant, before.Task.ID)
+	now, err := c.Find(ctx, grant, before.Task.ID)
 	return now, running, err
 }
 

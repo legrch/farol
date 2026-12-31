@@ -26,10 +26,12 @@ type Dependencies struct {
 	Lifetime capability.HandoffLifetime
 	Grants   capability.HandoffGrants
 	// Access says what a party may be told and change now.
-	Access    capability.HandoffAccess
-	Revisions clientport.Revisions
-	IDs       clientport.IDs
-	Clock     clock.Clock
+	Access capability.HandoffAccess
+	// Observation looks at a stored task.
+	Observation capability.HandoffObservation
+	Revisions   clientport.Revisions
+	IDs         clientport.IDs
+	Clock       clock.Clock
 }
 
 type Service struct {
@@ -43,8 +45,23 @@ type Service struct {
 }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Access == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Access == nil || d.Observation == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil
+}
+
+// Row is a task as the journal has it. DispatchID is empty until its first turn
+// is known; Pending is the action whose outcome is not known.
+type Row struct {
+	TaskID, DispatchID string
+	Lifecycle          task.Lifecycle
+	Pending            task.Action
+	CancelRequested    bool
+	Revision           uint64
+}
+
+func row(found repo.ProfileTask) Row {
+	t := found.Snapshot.Task
+	return Row{TaskID: t.ID, DispatchID: t.DispatchID, Lifecycle: t.Lifecycle, Pending: found.Pending, CancelRequested: t.CancelRequested, Revision: found.Snapshot.Revision}
 }

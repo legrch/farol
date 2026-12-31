@@ -68,7 +68,7 @@ func (s *Service) stated(ctx context.Context, by capability.HandoffParty, reader
 	}
 	stored := repo.ProfileTask{Snapshot: *found}
 	if found.Pending != "" {
-		op, err := s.operation(ctx, reader, found.Pending)
+		op, err := s.d.Observation.Operation(ctx, reader, found.Pending)
 		if err != nil {
 			return nil, task.ErrUnknown
 		}

@@ -54,7 +54,7 @@ func (s *Service) answered(ctx context.Context, by capability.HandoffParty, read
 	if err != nil {
 		return nil, err
 	}
-	op, err := s.operation(ctx, reader, q.DispatchID)
+	op, err := s.d.Observation.Operation(ctx, reader, q.DispatchID)
 	if err != nil {
 		return nil, err
 	}

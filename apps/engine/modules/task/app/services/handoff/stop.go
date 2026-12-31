@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -41,11 +42,11 @@ func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error
 		return nil, task.ErrUnknown
 	}
 	// The look may have settled the stop too.
-	stop, err := s.operation(ctx, grant, c.OperationID)
+	stop, err := s.d.Observation.Operation(ctx, grant, c.OperationID)
 	if err != nil {
 		return nil, task.ErrUnknown
 	}
-	stopped, err := s.operation(ctx, grant, c.DispatchID)
+	stopped, err := s.d.Observation.Operation(ctx, grant, c.DispatchID)
 	if err != nil || s.d.Access.Disclose(ctx, call.by, grant) != nil {
 		return nil, task.ErrUnknown
 	}
@@ -57,6 +58,26 @@ func (c *Connector) Stop(ctx context.Context, d StopCommand) (*StopResult, error
 	return changed(ctx, c, d.DeadlineMillis, task.Cancel, func(ctx context.Context, calls calls) (*StopResult, error) {
 		return calls.Stop(ctx, d)
 	})
+}
+
+// A read-only slot sees the journal. Only a controller holding the turnstile
+// may settle a pending operation or refresh a running turn.
+func (s *Service) latest(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, bool, error) {
+	var release func()
+	if grant.Control {
+		release = s.d.Lifetime.TryHold(ctx)
+		if release != nil {
+			defer release()
+		}
+	}
+	found, err := s.d.Observation.Find(ctx, grant, taskID)
+	if err != nil {
+		return nil, false, err
+	}
+	if release == nil {
+		return found, found.Pending == "" && found.Task.Lifecycle != task.Running, nil
+	}
+	return s.d.Observation.Refresh(ctx, grant, found)
 }
 
 // OwnerStop names the turn to stop. OperationID is a new one for every press.
@@ -115,13 +136,13 @@ func (d *Desktop) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
 // stop that is refused before leaves it to be learned. Without an unknown one no
 // observation is needed, for Codex itself looks at the turn.
 func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
-	found, err := s.find(ctx, grant, effect.TaskID)
+	found, err := s.d.Observation.Find(ctx, grant, effect.TaskID)
 	if err != nil {
 		return none, err
 	}
 	observed := false
 	if found.Pending != "" {
-		if found, observed, err = s.refresh(ctx, grant, found); err != nil {
+		if found, observed, err = s.d.Observation.Refresh(ctx, grant, found); err != nil {
 			return none, task.ErrUnavailable // Nothing of this stop is stored.
 		}
 	}

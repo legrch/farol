@@ -28,7 +28,7 @@ type engine struct {
 // composed puts the service over a run of the fixture.
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
-	s, err := New(Dependencies{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Grants: run.Saved, Access: run.Access, Revisions: run, IDs: id.Random{}, Clock: run})
+	s, err := New(Dependencies{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Grants: run.Saved, Access: run.Access, Observation: run.Observation, Revisions: run, IDs: id.Random{}, Clock: run})
 	if err != nil {
 		run.T.Fatal(err)
 	}

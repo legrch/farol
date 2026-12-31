@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
-
 	"connectrpc.com/connect/v2"
 	"golang.org/x/sys/unix"
+
+	"github.com/legrch/netgex/rpc"
 
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -32,6 +32,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	accesscap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -54,7 +56,6 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // host is one approved folder with two repositories in it, each with one task of
@@ -292,6 +293,10 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
+	looks, err := observation.New(observation.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Access: may, Grants: h, Clock: h})
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Create: true}, Grants: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
 			_, err := lifetime.Close(ctx, profile.CloseCommand{})
@@ -300,7 +305,7 @@ func hosted(t *testing.T) *host {
 		},
 		Open: func() (handoffsvc.Dependencies, error) {
 			return handoffsvc.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Grants: h,
-				Access: may, Revisions: h, IDs: id.Random{}, Clock: h}, nil
+				Access: may, Observation: looks, Revisions: h, IDs: id.Random{}, Clock: h}, nil
 		}})
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil

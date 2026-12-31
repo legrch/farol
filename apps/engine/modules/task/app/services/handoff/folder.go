@@ -23,7 +23,7 @@ func (s *Service) idle(ctx context.Context, grant *capability.HandoffGrant) erro
 			continue
 		}
 		if found.Unstarted {
-			if err := s.rejectUnstarted(ctx, found.Snapshot); err != nil {
+			if err := s.d.Observation.Reject(ctx, found.Snapshot); err != nil {
 				return task.ErrBusy
 			}
 			continue
@@ -32,9 +32,15 @@ func (s *Service) idle(ctx context.Context, grant *capability.HandoffGrant) erro
 			return task.ErrBusy
 		}
 		// It may have ended since anybody looked.
-		if now, _, err := s.refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending, false) {
+		if now, _, err := s.d.Observation.Refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending, false) {
 			return task.ErrBusy
 		}
 	}
 	return nil
+}
+
+// visible is the one rule of what a grant shows: a task of this owner, started
+// by no Chat turn, under the granted project, folder, model and policy.
+func (s *Service) visible(grant *capability.HandoffGrant, binding task.Binding, parent task.Parent, admission task.AdmissionBinding) bool {
+	return task.Owned(s.d.Origin.OwnerID, parent, admission) && grant.Selection.Binding().Same(binding)
 }
