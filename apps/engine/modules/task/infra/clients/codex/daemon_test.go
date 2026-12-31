@@ -29,9 +29,13 @@ type daemonFixture struct {
 	host       client.CodexHost
 	daemon     *Daemon
 	inspection domain.Inspection
+	inspected  int
 }
 
-func (f *daemonFixture) Inspect(context.Context, string) domain.Inspection { return f.inspection }
+func (f *daemonFixture) Inspect(context.Context, string) domain.Inspection {
+	f.inspected++
+	return f.inspection
+}
 
 func standDaemon(t *testing.T) *daemonFixture {
 	t.Helper()
@@ -243,6 +247,27 @@ func TestEnsureMeasuresTheManagedFileThatIsThere(t *testing.T) {
 	sum := sha256.Sum256([]byte("another"))
 	if err != nil || second.ManagedDigest != hex.EncodeToString(sum[:]) {
 		t.Error(second, err)
+	}
+}
+
+func TestEnsureAsksForTheSignatureOfAnUnchangedFileOnce(t *testing.T) {
+	f := standDaemon(t)
+	// Only a file that has settled keeps what was proven of it.
+	time.Sleep(settled + 100*time.Millisecond)
+	for range 2 {
+		if _, err := f.ensure(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if f.inspected != 1 {
+		t.Fatal("asked of an unchanged file ", f.inspected)
+	}
+	f.write(f.release()+"/bin/codex", "another")
+	f.inspection = domain.Inspection{Verified: true, Team: "another"}
+	f.refused(domain.DaemonIdentityMismatch)
+	f.refused(domain.DaemonIdentityMismatch)
+	if f.inspected != 3 {
+		t.Error("asked after a change ", f.inspected)
 	}
 }
 

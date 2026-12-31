@@ -25,6 +25,7 @@ type nativeBoundary struct {
 	mu         sync.Mutex
 	identities map[string]string
 	read       *reading
+	sockets    controlSockets
 }
 
 // measurement is the executable as it was last read in full.
@@ -87,7 +88,10 @@ func NativeBoundary() Boundary {
 // account of the socket, scratch and executable it has seen.
 func nativeBoundaries() (func() Boundary, func() int) {
 	shared := &reading{}
-	return func() Boundary { return &nativeBoundary{identities: map[string]string{}, read: shared} }, shared.reads
+	sockets := socketsOf(uint32(os.Getuid()))
+	return func() Boundary {
+		return &nativeBoundary{identities: map[string]string{}, read: shared, sockets: sockets}
+	}, shared.reads
 }
 
 func metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
@@ -109,7 +113,8 @@ func metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
 	return st, native, nil
 }
 func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
-	return b.verify(ctx, s, false)
+	_, err := b.verify(ctx, s, false)
+	return err
 }
 
 // VerifyJournal checks the workspace without consulting or changing the
@@ -141,10 +146,11 @@ func folders(ctx context.Context, b task.Binding) error {
 }
 
 // verify checks the whole selection, and of one that only stops all but the
-// folders. running says that the executable's bytes are about to run.
-func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) error {
+// folders. running says that the executable's bytes are about to run. It answers
+// the path of the socket it verified.
+func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) (string, error) {
 	if ctx.Err() != nil || !s.valid() {
-		return task.ErrUnavailable
+		return "", task.ErrUnavailable
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -152,23 +158,23 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 	// nothing that only stops works in the folder.
 	if !s.StopOnly {
 		if err := folders(ctx, s.Binding); err != nil {
-			return err
+			return "", err
 		}
 	}
 	identities := map[string]string{}
 	scratch, err := scratchIdentity(s)
 	if err != nil {
-		return err
+		return "", err
 	}
 	identities["scratch"] = scratch
-	st, n, err := metadata(s.SocketPath)
-	if err != nil || st.Mode()&os.ModeSocket == 0 || n.Uid != uint32(os.Getuid()) {
-		return task.ErrIdentity
+	socket, err := b.sockets.find(s.SocketPath)
+	if err != nil {
+		return "", task.ErrIdentity
 	}
-	identities["socket"] = identity(n)
-	st, n, err = metadata(s.ExecutablePath)
+	identities["socket"] = socket.identity()
+	st, n, err := metadata(s.ExecutablePath)
 	if err != nil || !st.Mode().IsRegular() || n.Nlink != 1 || st.Mode().Perm()&0111 == 0 || st.Mode().Perm()&0022 != 0 || n.Uid != uint32(os.Getuid()) && n.Uid != 0 || st.Size() <= 0 {
-		return task.ErrIdentity
+		return "", task.ErrIdentity
 	}
 	identities["executable"] = identity(n)
 	// A changed executable can act only by being started, so its bytes are read
@@ -177,23 +183,23 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 	// again when that cannot be shown.
 	if running || !b.covers(s) {
 		if err := b.measure(ctx, s, st); err != nil {
-			return err
+			return "", err
 		}
 	}
 	// Hashing takes a while; the directory the client starts in is checked again.
 	if again, err := scratchIdentity(s); err != nil || again != identities["scratch"] {
-		return task.ErrIdentity
+		return "", task.ErrIdentity
 	}
 	for key, id := range identities {
 		if existing, ok := b.identities[key]; ok && existing != id {
-			return task.ErrIdentity
+			return "", task.ErrIdentity
 		}
 	}
 	if ctx.Err() != nil {
-		return task.ErrUnavailable
+		return "", task.ErrUnavailable
 	}
 	b.identities = identities
-	return nil
+	return socket.path, nil
 }
 
 // covers holds while the selected name leads to the very file that was read,
@@ -290,13 +296,14 @@ type nativeProcess struct {
 }
 
 func (b *nativeBoundary) Launch(ctx context.Context, s Selection) (Process, error) {
-	if err := b.verify(ctx, s, true); err != nil {
+	socket, err := b.verify(ctx, s, true)
+	if err != nil {
 		return nil, err
 	}
 	if ctx.Err() != nil {
 		return nil, task.ErrUnavailable
 	}
-	cmd := exec.Command(s.ExecutablePath, "app-server", "proxy", "--sock", s.SocketPath)
+	cmd := exec.Command(s.ExecutablePath, "app-server", "proxy", "--sock", socket)
 	cmd.Dir = s.ScratchRoot
 	cmd.Env = []string{"HOME=" + s.ScratchRoot, "PATH=" + childPath, "NO_COLOR=1", "TERM=dumb"}
 	stdin, err := cmd.StdinPipe()

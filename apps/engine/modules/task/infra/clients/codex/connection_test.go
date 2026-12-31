@@ -86,7 +86,7 @@ func (r *running) write(proxy string) {
 		}
 		proxy = fmt.Sprintf(`exec /usr/bin/env %s="$4" '%s' -test.run='^TestStandInProxy$'`, standIn, binary)
 	}
-	raw := []byte("#!/bin/sh\n" + `[ "$1 $2 $3" = "app-server proxy --sock" ] || exit 64` + "\n" + `echo $$ >> "$0.started"; env > "$0.environment"` + "\n" + proxy + "\n")
+	raw := []byte("#!/bin/sh\n" + `[ "$1 $2 $3" = "app-server proxy --sock" ] || exit 64` + "\n" + `echo $$ >> "$0.started"; echo "$4" > "$0.socket"; env > "$0.environment"` + "\n" + proxy + "\n")
 	syscall.ForkLock.RLock()
 	err := os.WriteFile(r.host.Executable, raw, 0o700)
 	syscall.ForkLock.RUnlock()
@@ -292,7 +292,7 @@ func TestAttachRefusesAnotherSocket(t *testing.T) {
 			t.Errorf("%q answered %v", path, err)
 		}
 	}
-	r.connections.owner++
+	r.connections.sockets.owner++
 	if _, err := r.connections.Attach(context.Background(), r.host); refusal(err).Code != domain.SocketInvalid {
 		t.Error("another owner: ", err)
 	}

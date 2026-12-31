@@ -521,6 +521,26 @@ This lane qualifies only exact owned proxy lifetime and physical selection.
 It does not qualify provider/schema/live T0, account/authentication, process
 groups/descendants, packaging, installed Farol, Dev or live outputs.
 
+## The control socket
+
+The boundary of a route, the connection that approves one and `Daemon` find the
+socket through one rule, and admit two forms of its canonical path:
+
+- the path is itself a socket of this user, not writable by group or others,
+  reached through no link;
+- the path is the link that Codex's daemon leaves: its text is exactly
+  `<temp>/codex-daemon-<uid>/<SHA-256 of the path>`, with `<temp>` `/private/tmp`
+  on macOS and `/tmp` on Linux. The folder of the link belongs to the user and
+  others cannot write to it; the daemon folder is a real directory of the user
+  with mode 0700, reached through no link; the target is a socket as above. The
+  link is read again after the target was verified, and a difference refuses.
+
+The pinned identity is the device and inode of the socket that is connected to,
+so a replaced target is another server. The proxy gets the verified path, which
+for Codex's link is the target; the route and the daemon's answer go on naming
+the outer path. A dangling link of Codex's form, which may stay after
+`daemon stop`, is a socket that is not found.
+
 ## The shared server of an account
 
 `Daemon` implements `client.CodexDaemon`: `Ensure` makes sure that Codex's own
@@ -539,9 +559,10 @@ The output of both streams is read together: the one JSON object with `status`,
 among log lines, within 64 KiB. The rule in `domain/codex` admits only the
 `pid` backend, the control socket of this home, a managed executable below its
 `packages/app-server-daemon` and one version for both. The adapter then proves
-the socket of this user, resolves the managed `current` link inside the package
-folder, requires a signature of OpenAI and measures the digest, which is kept
-only for an unchanged file identity. No answer is kept between calls.
+the [control socket](#the-control-socket), resolves the managed `current` link
+inside the package folder, requires a signature of OpenAI and measures the
+digest. The verdict and the digest are kept only for the unchanged identity of a
+file that had settled. No answer is kept between calls.
 
 One observation runs at a time and its callers share it. A caller that leaves
 ends only its own waiting. The observation is bounded to one minute, `version`
@@ -561,6 +582,7 @@ Files carry one admitted word each. `selection.go` owns the trusted `Selection`
 and its validators, `boundary.go` the consumer-owned `Boundary` and `Process`
 ports, `qualification.go` the follow-up and interrupt schema witnesses,
 `daemon.go` the shared server of an account,
+`socket.go` the control socket as every reader of it sees it,
 `message.go` the shared control of a running turn, `cancel.go` its interrupt,
 `evidence.go` the read of an ended turn's commands and changes,
 `client.go` the `Options`, limits and `Client`, `event.go` observed dispatch and notifications,

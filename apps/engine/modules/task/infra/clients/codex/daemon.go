@@ -28,13 +28,15 @@ import (
 type Daemon struct {
 	account, scratch string
 	signatures       client.Signatures
+	sockets          controlSockets
 	bounds           daemonBounds
 	// life ends with Close, and every flight with it.
 	life   context.Context
 	end    context.CancelFunc
 	mu     sync.Mutex
 	flight *flight
-	// digest of the managed executable as it was last read. Only a flight uses it.
+	// digest of the managed executable that was last read and found signed. Only a
+	// flight uses it.
 	digest struct {
 		stamp gitMetadataStamp
 		value string
@@ -56,7 +58,7 @@ var _ client.CodexDaemon = (*Daemon)(nil)
 // NewDaemon is inert. account is the home of the user, and scratch a private
 // folder in which the commands run.
 func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
-	d := &Daemon{account: account, scratch: scratch, signatures: signatures,
+	d := &Daemon{account: account, scratch: scratch, signatures: signatures, sockets: socketsOf(uint32(os.Getuid())),
 		// The first start copies the whole of Codex into its home.
 		bounds: daemonBounds{flight: time.Minute, version: 10 * time.Second, start: 30 * time.Second, drain: time.Second}}
 	d.life, d.end = context.WithCancel(context.Background())
@@ -205,11 +207,11 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 		return domain.Server{}, mismatch
 	}
 	owner := uint32(os.Getuid())
-	socket, native, err := metadata(server.Socket)
-	if err != nil || socket.Mode()&os.ModeSocket == 0 || native.Uid != owner || socket.Mode().Perm()&0o022 != 0 {
+	socket, err := d.sockets.find(server.Socket)
+	if err != nil {
 		return domain.Server{}, mismatch
 	}
-	server.Device, server.Inode = uint64(native.Dev), native.Ino
+	server.Device, server.Inode = socket.device, socket.inode
 	// Codex names its current release through a link; what it leads to counts.
 	managed, err := filepath.EvalSymlinks(server.ManagedPath)
 	if err != nil || !strings.HasPrefix(managed, domain.DaemonPackage(home)+"/") {
@@ -223,16 +225,9 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 	if err != nil {
 		return domain.Server{}, mismatch
 	}
-	inspection := d.signatures.Inspect(ctx, managed)
-	if inspection.Unfinished {
-		return domain.Server{}, failure(domain.DaemonUnavailable)
-	}
-	if domain.Classify(inspection) != domain.SignedByOpenAI {
-		return domain.Server{}, mismatch
-	}
-	digest, err := d.measured(ctx, managed, stamp)
+	digest, err := d.proven(ctx, managed, stamp)
 	if err != nil {
-		return domain.Server{}, failure(unproven(ctx))
+		return domain.Server{}, err
 	}
 	if after, err := stamped(managed); err != nil || after != stamp {
 		return domain.Server{}, mismatch
@@ -250,12 +245,33 @@ func unproven(ctx context.Context) string {
 	return domain.DaemonIdentityMismatch
 }
 
-// measured is the digest of the file with that stamp. It is kept only of a file
-// that had settled, as a boundary keeps its measurement.
-func (d *Daemon) measured(ctx context.Context, path string, stamp gitMetadataStamp) (string, error) {
+// proven is the digest of the file with that stamp, once OpenAI's signature on it
+// was verified. Both are kept only of a file that had settled before either was
+// asked, as a boundary keeps its measurement.
+func (d *Daemon) proven(ctx context.Context, path string, stamp gitMetadataStamp) (string, error) {
 	if d.digest.value != "" && d.digest.stamp == stamp {
 		return d.digest.value, nil
 	}
+	began := time.Now()
+	inspection := d.signatures.Inspect(ctx, path)
+	if inspection.Unfinished {
+		return "", failure(domain.DaemonUnavailable)
+	}
+	if domain.Classify(inspection) != domain.SignedByOpenAI {
+		return "", failure(domain.DaemonIdentityMismatch)
+	}
+	value, err := measured(ctx, path, stamp)
+	if err != nil {
+		return "", failure(unproven(ctx))
+	}
+	if began.Sub(time.Unix(stamp.changed.Unix())) > settled {
+		d.digest.stamp, d.digest.value = stamp, value
+	}
+	return value, nil
+}
+
+// measured is the digest of the file with that stamp.
+func measured(ctx context.Context, path string, stamp gitMetadataStamp) (string, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return "", err
@@ -268,7 +284,6 @@ func (d *Daemon) measured(ctx context.Context, path string, stamp gitMetadataSta
 	if !same() {
 		return "", task.ErrIdentity
 	}
-	began := time.Now()
 	sum := sha256.New()
 	buffer := make([]byte, 32*1024)
 	for {
@@ -287,9 +302,5 @@ func (d *Daemon) measured(ctx context.Context, path string, stamp gitMetadataSta
 	if !same() {
 		return "", task.ErrIdentity
 	}
-	value := hex.EncodeToString(sum.Sum(nil))
-	if began.Sub(time.Unix(stamp.changed.Unix())) > settled {
-		d.digest.stamp, d.digest.value = stamp, value
-	}
-	return value, nil
+	return hex.EncodeToString(sum.Sum(nil)), nil
 }

@@ -9,10 +9,8 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -30,7 +28,7 @@ import (
 type Connections struct {
 	scratch string
 	bounds  connectionBounds
-	owner   uint32
+	sockets controlSockets
 }
 
 type connectionBounds struct{ call, exited, ended, killed time.Duration }
@@ -40,37 +38,24 @@ var _ client.CodexConnections = (*Connections)(nil)
 // NewConnections is inert. Each connection has a private folder of its own below
 // the scratch root while it lasts.
 func NewConnections(scratchRoot string) *Connections {
-	return &Connections{scratch: scratchRoot, owner: uint32(os.Getuid()),
+	return &Connections{scratch: scratchRoot, sockets: socketsOf(uint32(os.Getuid())),
 		bounds: connectionBounds{call: callBudget, exited: 250 * time.Millisecond, ended: 1500 * time.Millisecond, killed: time.Second}}
 }
 
 func failure(code string) error { return &domain.Failure{Code: code} }
 
-// socket admits a control socket of this account, by its canonical name, that no
-// other account may write to.
-func (c *Connections) socket(path string) (string, error) {
-	if !canonical(path) {
-		return "", failure(domain.SocketInvalid)
+// socket is the verified control socket of that path, or why there is none.
+func (c *Connections) socket(path string) (controlSocket, error) {
+	found, err := c.sockets.find(path)
+	switch {
+	case err == nil:
+		return found, nil
+	case errors.Is(err, errAlias):
+		return controlSocket{}, failure(domain.SocketAlias)
+	case errors.Is(err, errSocket):
+		return controlSocket{}, failure(domain.SocketInvalid)
 	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		return "", failure(unreachable(err))
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return "", failure(domain.SocketAlias)
-	}
-	native, known := info.Sys().(*syscall.Stat_t)
-	if !known || info.Mode()&os.ModeSocket == 0 || native.Uid != c.owner || info.Mode().Perm()&0o022 != 0 {
-		return "", failure(domain.SocketInvalid)
-	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil {
-		return "", failure(unreachable(err))
-	}
-	if real != path {
-		return "", failure(domain.SocketInvalid)
-	}
-	return identity(native), nil
+	return controlSocket{}, failure(unreachable(err))
 }
 
 func unreachable(err error) string {
@@ -118,7 +103,7 @@ func stamped(path string) (gitMetadataStamp, error) {
 type connection struct {
 	owner   *Connections
 	host    client.CodexHost
-	socket  string
+	socket  controlSocket
 	stamp   gitMetadataStamp
 	folder  string
 	command *exec.Cmd

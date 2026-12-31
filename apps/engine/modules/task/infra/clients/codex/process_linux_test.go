@@ -14,3 +14,9 @@ func TestChildPathIsFixed(t *testing.T) {
 		t.Fatal("proxy PATH changed", childPath)
 	}
 }
+
+func TestDaemonTemporaryIsTheSharedOne(t *testing.T) {
+	if daemonTemporary != temporaryRoot {
+		t.Fatal("another temporary folder", daemonTemporary)
+	}
+}
