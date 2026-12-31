@@ -38,9 +38,9 @@ func (r *Repository) SetAside(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}
-	records, err := r.directory()
+	records, err := r.changing()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	for number := 1; number <= asideNames; number++ {
@@ -88,9 +88,9 @@ func (r *Repository) Told(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}
-	records, err := r.directory()
+	records, err := r.changing()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	numbers, err := untold(records)

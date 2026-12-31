@@ -42,6 +42,12 @@ func Owned(s unix.Stat_t) bool {
 	return int(s.Uid) == os.Geteuid() && uint32(s.Mode)&0o077 == 0
 }
 
+// Plain reports a plain private file: a regular file of one link that belongs to
+// this user and gives nobody else access.
+func Plain(s unix.Stat_t) bool {
+	return uint32(s.Mode)&unix.S_IFMT == unix.S_IFREG && s.Nlink == 1 && Owned(s)
+}
+
 // Named returns the open object's metadata only if the given name still
 // refers to it. A final symlink never stands in for its target.
 func Named(parent int, name string, fd int) (unix.Stat_t, bool) {

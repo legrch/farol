@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 func TestSaveReplacesOnePrivateFile(t *testing.T) {
@@ -134,7 +135,7 @@ func TestTheTestWriteHasNoName(t *testing.T) {
 	if entries, _ := os.ReadDir(root); len(entries) != 0 {
 		t.Error("a name is left", entries)
 	}
-	if err := written(blank, make([]byte, room)); err != nil {
+	if err := durable.Write(blank, make([]byte, room), blank.Sync); err != nil {
 		t.Fatal(err)
 	}
 }

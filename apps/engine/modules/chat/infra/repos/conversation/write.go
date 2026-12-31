@@ -20,9 +20,9 @@ func (r *Repository) Save(ctx context.Context, record conversation.Record) repo.
 	if ctx.Err() != nil || !record.Valid() {
 		return repo.SavedConversationRefused
 	}
-	records, err := r.directory()
+	records, err := r.changing()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	// Anything else at the name is not replaced.

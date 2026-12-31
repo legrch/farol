@@ -78,7 +78,7 @@ func (r *Repo) take(how int) (locked int, err error) {
 			return errors.Join(err, unix.Close(fd))
 		}
 		info, err := descriptor.Stat(fd)
-		if err != nil || kind(info) != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
+		if err != nil || !descriptor.Plain(info) {
 			return errors.Join(domain.ErrLock, err, unix.Close(fd))
 		}
 		locked = fd

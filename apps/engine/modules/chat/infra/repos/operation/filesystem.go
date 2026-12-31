@@ -15,59 +15,43 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// directoryHandle addresses every name through the one directory it opened.
+// directoryHandle gives the held directory the errors of this store.
 type directoryHandle struct {
-	directory *os.File
-	path      string
+	held *durable.Dir
 }
 
 // openFolder opens a directory of this user that is no symbolic link. It is made
 // if absent, and the access of others is taken back.
 func openFolder(path string) (folder, error) {
-	making := os.MkdirAll(path, 0o700)
-	var named unix.Stat_t
-	if err := unix.Lstat(path, &named); err != nil {
-		return nil, unreadable(errors.Join(making, err))
-	}
-	if uint32(named.Mode)&unix.S_IFMT != unix.S_IFDIR || int(named.Uid) != os.Geteuid() {
+	err := durable.Private(path)
+	if errors.Is(err, durable.ErrForeign) {
 		return nil, repo.ErrOperationUnsafe
 	}
-	if uint32(named.Mode)&0o077 != 0 {
-		if err := unix.Chmod(path, 0o700); err != nil {
-			return nil, unreadable(err)
-		}
-	}
-	directory, err := os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
 	if err != nil {
 		return nil, unreadable(err)
 	}
-	return directoryHandle{directory, path}, nil
-}
-
-func (d directoryHandle) descriptor() int {
-	return int(d.directory.Fd())
+	held, err := durable.Hold(path)
+	if err != nil {
+		return nil, unreadable(err)
+	}
+	return directoryHandle{held}, nil
 }
 
 // named refuses a directory that its path no longer names: no reader would find
 // what was written into it.
 func (d directoryHandle) named() error {
-	var found unix.Stat_t
-	held, err := descriptor.Stat(d.descriptor())
-	if err == nil {
-		err = unix.Lstat(d.path, &found)
+	err := d.held.Named()
+	if errors.Is(err, durable.ErrMoved) {
+		return repo.ErrOperationUnsafe
 	}
 	if err != nil {
 		return unreadable(err)
-	}
-	if !descriptor.Same(held, found) {
-		return repo.ErrOperationUnsafe
 	}
 	return nil
 }
 
 func (d directoryHandle) stat(name string) (entry, error) {
-	var info unix.Stat_t
-	err := unix.Fstatat(d.descriptor(), name, &info, unix.AT_SYMLINK_NOFOLLOW)
+	info, err := d.held.Stat(name)
 	if errors.Is(err, unix.ENOENT) {
 		return entry{}, fs.ErrNotExist
 	}
@@ -81,23 +65,13 @@ func describe(info unix.Stat_t) entry {
 	return entry{
 		device: uint64(info.Dev), inode: uint64(info.Ino), mode: uint32(info.Mode), user: info.Uid, group: info.Gid,
 		changed: info.Ctim.Nano(), size: info.Size,
-		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && descriptor.Owned(info),
+		private: descriptor.Plain(info),
 	}
-}
-
-// open does not block, so that a pipe in the file's place is refused and not
-// waited for.
-func (d directoryHandle) open(name string, flags int, mode uint32) (*os.File, error) {
-	fd, err := unix.Openat(d.descriptor(), name, flags|unix.O_NOFOLLOW|unix.O_CLOEXEC|unix.O_NONBLOCK, mode)
-	if err != nil {
-		return nil, err
-	}
-	return os.NewFile(uintptr(fd), name), nil
 }
 
 // private opens a file for reading and judges what it opened, never the name.
 func (d directoryHandle) private(name string) (*os.File, error) {
-	opened, err := d.open(name, unix.O_RDONLY, 0)
+	opened, err := d.held.Open(name, unix.O_RDONLY, 0)
 	switch {
 	case errors.Is(err, unix.ENOENT):
 		return nil, fs.ErrNotExist
@@ -142,7 +116,7 @@ func (d directoryHandle) flush(name string) error {
 
 func (d directoryHandle) create(name string) (file, error) {
 	// The mask of the process must not decide the mode of the stored file.
-	created, err := durable.Create(d.descriptor(), name)
+	created, err := d.held.Create(name)
 	if err != nil {
 		return nil, err
 	}
@@ -150,17 +124,17 @@ func (d directoryHandle) create(name string) (file, error) {
 }
 
 func (d directoryHandle) rename(from, to string) error {
-	return unix.Renameat(d.descriptor(), from, d.descriptor(), to)
+	return d.held.Rename(from, to)
 }
 
 func (d directoryHandle) remove(name string) error {
-	return unix.Unlinkat(d.descriptor(), name, 0)
+	return d.held.Remove(name)
 }
 
 func (d directoryHandle) sync() error {
-	return d.directory.Sync()
+	return d.held.Sync()
 }
 
 func (d directoryHandle) close() error {
-	return d.directory.Close()
+	return d.held.Close()
 }

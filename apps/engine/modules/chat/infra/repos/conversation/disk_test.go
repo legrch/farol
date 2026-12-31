@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -177,6 +178,114 @@ func TestDirectoryBelowALinkedState(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	if answer := r.Clear(ctx); answer != "written" {
+		t.Fatal(answer)
+	}
+}
+
+// A new record folder is a name in the state directory: that directory is synced
+// before the save answers, once.
+func TestANewRecordFolderIsSyncedBeforeSaveAnswers(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	var synced []string
+	real := r.system.sync
+	r.system.sync = func(file *os.File) error {
+		if info, err := file.Stat(); err == nil && info.IsDir() {
+			synced = append(synced, file.Name())
+		}
+		return real(file)
+	}
+	record := made(t, "https://chatgpt.com/c/first000")
+	if answer := r.Save(ctx, record); answer != "written" || !slices.Equal(synced, []string{r.state, folder}) {
+		t.Fatal(answer, synced)
+	}
+	synced = nil
+	if answer := r.Save(ctx, record); answer != "written" || !slices.Equal(synced, []string{folder}) {
+		t.Fatal(answer, synced)
+	}
+}
+
+// Every change that makes the folder says that nothing is proven when the state
+// directory cannot be synced.
+func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
+	ctx := context.Background()
+	record := made(t, "https://chatgpt.com/c/first000")
+	for name, change := range map[string]func(*Repository) repo.SavedConversationWrite{
+		"save":      func(r *Repository) repo.SavedConversationWrite { return r.Save(ctx, record) },
+		"clear":     func(r *Repository) repo.SavedConversationWrite { return r.Clear(ctx) },
+		"set aside": func(r *Repository) repo.SavedConversationWrite { return r.SetAside(ctx) },
+		"told":      func(r *Repository) repo.SavedConversationWrite { return r.Told(ctx) },
+	} {
+		r := opened(t)
+		r.system.sync = func(*os.File) error { return errInjected }
+		if answer := change(r); answer != repo.SavedConversationUnproven {
+			t.Error(name, answer)
+		}
+	}
+	// A read answers for nothing that has to last.
+	r := opened(t)
+	r.system.sync = func(*os.File) error { return errInjected }
+	if saved, err := r.Load(ctx); saved != nil || err != nil {
+		t.Fatal(saved, err)
+	}
+}
+
+// A record folder whose name could not be synced, or that an earlier process left
+// before it did so, is synced by the next change. It is not taken for proven
+// because it is there.
+func TestARecordFolderThatIsThereIsStillProven(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	record := made(t, "https://chatgpt.com/c/first000")
+	failing := func(asked *Repository, failed *int) func(*os.File) error {
+		return func(file *os.File) error {
+			if file.Name() == asked.state {
+				*failed++
+				return errInjected
+			}
+			return file.Sync()
+		}
+	}
+	failed := 0
+	r.system.sync = failing(r, &failed)
+	for attempt := 1; attempt <= 2; attempt++ {
+		if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != attempt {
+			t.Fatal(attempt, answer, failed)
+		}
+	}
+	next, err := New(r.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed = 0
+	next.system.sync = failing(next, &failed)
+	if answer := next.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != 1 {
+		t.Fatal("after a restart", answer, failed)
+	}
+	next.system.sync = native().sync
+	if answer := next.Save(ctx, record); answer != "written" {
+		t.Fatal(answer)
+	}
+}
+
+// A folder removed under a running engine is made and proven again.
+func TestARemovedRecordFolderIsProvenAgain(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	record := made(t, "https://chatgpt.com/c/first000")
+	if answer := r.Save(ctx, record); answer != "written" {
+		t.Fatal(answer)
+	}
+	if err := os.RemoveAll(filepath.Join(r.state, folder)); err != nil {
+		t.Fatal(err)
+	}
+	r.system.sync = func(file *os.File) error {
+		if file.Name() == r.state {
+			return errInjected
+		}
+		return file.Sync()
+	}
+	if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven {
 		t.Fatal(answer)
 	}
 }

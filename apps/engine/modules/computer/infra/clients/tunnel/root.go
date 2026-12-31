@@ -15,6 +15,7 @@ import (
 	"unicode"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 // Where the connector keeps its profiles, state and runtime files under one
@@ -90,17 +91,7 @@ func owned(info fs.FileInfo) (links uint64, ok bool) {
 
 func ensureRoots(root string) error {
 	for _, directory := range []string{root, profileRoot(root), stateRoot(root), runtimeRoot(root)} {
-		if err := os.MkdirAll(directory, 0o700); err != nil {
-			return errUnsafe
-		}
-		info, err := os.Lstat(directory)
-		if err != nil || !info.IsDir() {
-			return errUnsafe
-		}
-		if _, ok := owned(info); !ok {
-			return errUnsafe
-		}
-		if info.Mode().Perm()&0o077 != 0 && os.Chmod(directory, 0o700) != nil {
+		if durable.Private(directory) != nil {
 			return errUnsafe
 		}
 	}

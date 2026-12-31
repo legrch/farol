@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
@@ -25,6 +26,9 @@ type Repository struct {
 	state  string
 	user   int
 	system system
+	// proven is set once the record directory's name in the state directory is
+	// known to last.
+	proven atomic.Bool
 }
 
 var _ repo.SavedConversationStore = (*Repository)(nil)

@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/durable"
 )
 
 const (
@@ -120,7 +121,7 @@ func (m Mark) Write(held settings.HeldAccess) error {
 	if err := os.Rename(temporary, m.path()); err != nil {
 		return errors.Join(err, os.Remove(temporary))
 	}
-	return m.beside.sync()
+	return durable.Directory(m.beside.root)
 }
 
 // Remove is durable once it answers no error: a removal that was not synced is
@@ -129,5 +130,5 @@ func (m Mark) Remove() error {
 	if err := os.Remove(m.path()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	return m.beside.sync()
+	return durable.Directory(m.beside.root)
 }

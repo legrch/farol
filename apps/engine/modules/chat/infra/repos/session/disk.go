@@ -245,21 +245,12 @@ func (d Disk) Hold(ctx context.Context, directory string, patience time.Duration
 // Directory makes a private directory of the current user, and takes group and
 // other access from one that is already there.
 func (d Disk) Directory(path string) error {
-	err := os.MkdirAll(path, 0o700)
-	var stat unix.Stat_t
-	if err == nil {
-		err = unix.Lstat(path, &stat)
+	err := durable.Private(path)
+	if errors.Is(err, durable.ErrForeign) {
+		return failure.New(failure.Refused, unsafeDirectory)
 	}
 	if err != nil {
 		return failure.Wrap(failure.Refused, writeRefused, err)
-	}
-	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFDIR || int(stat.Uid) != os.Geteuid() {
-		return failure.New(failure.Refused, unsafeDirectory)
-	}
-	if uint32(stat.Mode)&0o077 != 0 {
-		if err := os.Chmod(path, 0o700); err != nil {
-			return failure.Wrap(failure.Refused, writeRefused, err)
-		}
 	}
 	return nil
 }

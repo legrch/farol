@@ -476,7 +476,7 @@ func TestDirectoryIsPrivate(t *testing.T) {
 	check(t, os.Symlink(made, link))
 	file := filepath.Join(base, "file")
 	put(t, file, "x", 0o600)
-	for path, code := range map[string]string{link: unsafeDirectory, file: writeRefused, filepath.Join(file, "c"): writeRefused} {
+	for path, code := range map[string]string{link: unsafeDirectory, file: unsafeDirectory, filepath.Join(file, "c"): writeRefused} {
 		err := Disk{}.Directory(path)
 		if err == nil || err.Error() != code || failure.Of(err) != failure.Refused {
 			t.Errorf("%s: %v want %s", path, err, code)

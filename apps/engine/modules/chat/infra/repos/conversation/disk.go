@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/durable"
 	"golang.org/x/sys/unix"
 )
 
@@ -68,27 +69,66 @@ func walk(state string) (int, error) {
 	return unix.Openat(trusted, folder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 }
 
+// errUnsynced is a record directory whose name in the state directory is not
+// proven durable.
+var errUnsynced = errors.New("the saved conversation directory is not synced")
+
 // create makes the state directory and the record directory below it.
-func create(state string) error {
-	if err := os.MkdirAll(state, 0o700); err != nil {
+func (r *Repository) create() error {
+	err := durable.Make(r.state)
+	if errors.Is(err, durable.ErrUnsynced) {
+		return errors.Join(errUnsynced, err)
+	}
+	if err != nil {
 		return err
 	}
-	trusted, err := unix.Open(state, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	trusted, err := unix.Open(r.state, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
 	defer unix.Close(trusted)
-	if err := unix.Mkdirat(trusted, folder, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
-		return err
+	err = unix.Mkdirat(trusted, folder, 0o700)
+	if errors.Is(err, unix.EEXIST) {
+		return nil
 	}
-	return nil
+	if err == nil {
+		r.proven.Store(false)
+	}
+	return err
+}
+
+// changing is directory for a call that answers for what it wrote. The name of
+// the record directory is synced into the state directory first. That is done
+// once in a process, because an earlier one may have ended before it.
+func (r *Repository) changing() (directory, error) {
+	records, err := r.directory()
+	if err != nil || r.proven.Load() {
+		return records, err
+	}
+	trusted, err := os.Open(r.state)
+	if err == nil {
+		err = errors.Join(r.system.sync(trusted), trusted.Close())
+	}
+	if err != nil {
+		return directory{}, errors.Join(errUnsynced, err, records.file.Close())
+	}
+	r.proven.Store(true)
+	return records, nil
+}
+
+// unopened is the answer of a change whose record directory was not opened.
+func unopened(err error) repo.SavedConversationWrite {
+	if errors.Is(err, errUnsynced) {
+		return repo.SavedConversationUnproven
+	}
+	return repo.SavedConversationRefused
 }
 
 // directory creates and opens the record directory. It must be a directory of
 // this user and no link; access by others is taken away. Both are decided on the
 // opened descriptor, which is also the only thing changed.
 func (r *Repository) directory() (directory, error) {
-	if err := create(r.state); err != nil {
+	if err := r.create(); err != nil {
 		return directory{}, err
 	}
 	fd, err := walk(r.state)

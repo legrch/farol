@@ -15,6 +15,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/descriptor"
+	"github.com/legrch/farol/pkg/durable"
+	"golang.org/x/sys/unix"
 )
 
 const (
@@ -70,25 +73,18 @@ func permissions(info os.FileInfo) uint32 {
 
 // private is a regular file with one name that only its owner can reach.
 func private(info os.FileInfo) bool {
-	return info.Mode().IsRegular() && owned(info) && stat(info).Nlink == 1 && permissions(info)&0o077 == 0
+	held := stat(info)
+	return held != nil && descriptor.Plain(unix.Stat_t{Mode: held.Mode, Uid: held.Uid, Nlink: held.Nlink})
 }
 
 // prepare makes the state folder private and refuses an older preview's file.
 func (f *File) prepare() error {
-	if err := os.MkdirAll(f.root, 0o700); err != nil {
-		return err
-	}
-	info, err := os.Lstat(f.root)
-	if err != nil {
-		return err
-	}
-	if !info.IsDir() || !owned(info) {
+	err := durable.Private(f.root)
+	if errors.Is(err, durable.ErrForeign) {
 		return settings.Unsafe
 	}
-	if permissions(info)&0o077 != 0 {
-		if err := os.Chmod(f.root, 0o700); err != nil {
-			return err
-		}
+	if err != nil {
+		return err
 	}
 	return f.current()
 }
