@@ -483,7 +483,7 @@ func TestFailedSyncLeavesTheChange(t *testing.T) {
 	}
 	failed := errors.New("sync failed")
 	synced := 0
-	f.sync = func(int) error {
+	f.sync = func(*os.File) error {
 		synced++
 		return failed
 	}
@@ -499,4 +499,15 @@ func TestFailedSyncLeavesTheChange(t *testing.T) {
 	}
 	missing(t, f.path)
 	missing(t, f.path+created)
+	// Nothing is left to change, and the last change is still not known to last.
+	f.Close()
+	if err := f.Sweep(); !errors.Is(err, failed) || synced != 3 {
+		t.Fatal(synced, err)
+	}
+	failed = nil
+	for range 2 {
+		if err := f.Sweep(); err != nil || synced != 4 {
+			t.Fatal(synced, err)
+		}
+	}
 }

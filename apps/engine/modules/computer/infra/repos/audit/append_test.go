@@ -492,3 +492,30 @@ func TestANewSegmentSyncsTheDirectoryOnce(t *testing.T) {
 		}
 	}
 }
+
+func TestTheNameOfTheDirectoryIsSyncedOnceItSucceeds(t *testing.T) {
+	parent, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := New(filepath.Join(parent, "operations"), audit.Kept, clockAt(start))
+	synced := 0
+	failure := error(syscall.EIO)
+	sync := r.sync
+	r.sync = func(file *os.File) error {
+		if file.Name() != parent {
+			return sync(file)
+		}
+		synced++
+		return errors.Join(failure, sync(file))
+	}
+	if err := r.Append([]audit.Entry{entryAt(1, start)}); !errors.Is(err, syscall.EIO) || synced != 1 {
+		t.Fatal(synced, err)
+	}
+	failure = nil
+	for n := 2; n < 4; n++ {
+		if err := r.Append([]audit.Entry{entryAt(n, start)}); err != nil || synced != 2 {
+			t.Fatal(synced, err)
+		}
+	}
+}

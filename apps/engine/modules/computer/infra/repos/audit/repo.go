@@ -42,7 +42,9 @@ type Repo struct {
 	openFile func(string, int, os.FileMode) (*os.File, error)
 	sync     func(*os.File) error
 
-	mu          sync.Mutex
+	mu sync.Mutex
+	// rooted says that this writer has made the name of the directory durable.
+	rooted      bool
 	writer      string
 	segment     string
 	segmentTime int64

@@ -28,7 +28,19 @@ type Repo struct {
 	missing, absentAtLaunch bool
 	exchange, move          func(int, string, int, string) error
 	// sync waits for the disk to hold the names of a directory.
-	sync func(int) error
+	sync func(*os.File) error
+	// unsynced says that a change stands whose names the disk may not hold.
+	unsynced bool
+}
+
+// persist waits for the disk to hold the names of the pinned directory.
+func (f *Repo) persist() error {
+	f.unsynced = true
+	if err := f.sync(f.dir); err != nil {
+		return err
+	}
+	f.unsynced = false
+	return nil
 }
 
 func (f *Repo) Read() (repo.ConfigFile, error) {
