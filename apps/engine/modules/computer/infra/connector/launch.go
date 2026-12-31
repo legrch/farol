@@ -3,8 +3,6 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"os"
@@ -12,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -120,8 +119,7 @@ func (h *heldLaunch) admit(data []byte) (client.MemberLaunch, bool) {
 	if !ok || filepath.Dir(launch.Opened.Endpoint.SocketPath) != h.root {
 		return none, false
 	}
-	digest := sha256.Sum256(data)
-	launch.SHA256 = hex.EncodeToString(digest[:])
+	launch.SHA256 = digest.Of(data)
 	return launch, true
 }
 

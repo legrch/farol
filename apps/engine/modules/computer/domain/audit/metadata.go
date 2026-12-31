@@ -1,14 +1,14 @@
 package audit
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 const (
@@ -118,8 +118,7 @@ func NewLabel(id, label string) (Label, bool) {
 
 // Identity binds a stored entry to a configured workspace without its name.
 func Identity(id string) string {
-	sum := sha256.Sum256([]byte(id))
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte(id))
 }
 
 // Names is a digest of a workspace index, the same for the same names under the
@@ -133,8 +132,7 @@ func Names(labels []Label) string {
 	// By identity alone, the 64 characters in front: two names of one workspace
 	// stay as they stand.
 	slices.SortStableFunc(parts, func(a, b string) int { return strings.Compare(a[:64], b[:64]) })
-	sum := sha256.Sum256([]byte(strings.Join(parts, "")))
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte(strings.Join(parts, "")))
 }
 
 // match is the one label that qualifies. An index that names a workspace twice

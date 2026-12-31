@@ -6,11 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 const (

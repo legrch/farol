@@ -1,11 +1,11 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"strconv"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 // FenceRecovery is what the launch recovery of the execution fence left.
@@ -212,8 +212,7 @@ func LostOpenGeneration(requestID, operationID string) string {
 }
 
 func digestParts(parts ...string) string {
-	sum := sha256.Sum256([]byte(strings.Join(parts, "\x00")))
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte(strings.Join(parts, "\x00")))
 }
 
 // Intent is what one open asks for. The field order is the digest's input.
@@ -230,8 +229,7 @@ func (i Intent) Digest() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:]), nil
+	return digest.Of(data), nil
 }
 
 // Drained reports a runtime Farol drained itself and still owes, so a start that

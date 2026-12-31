@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -293,7 +294,7 @@ func TestMutationInjectedCreateReplaceAndEdit(t *testing.T) {
 	if err != nil || out.Bytes != 3 || out.BeforeSHA256 != nil || f.links != 1 || f.swaps != 0 || string(f.work.children["note.md"].data) != "old" || stageOf(f) != nil {
 		t.Fatalf("create %#v %v", out, err)
 	}
-	hash := payloadHash([]byte("old"))
+	hash := digest.Of([]byte("old"))
 	f.work.children["note.md"].v.mode = unix.S_IFREG | 0600
 	out, err = m.Mutate(ctx, fakeRequest(mutation.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}))
 	if err != nil || out.Replacements != 1 || out.BeforeSHA256 == nil || *out.BeforeSHA256 != hash || f.swaps != 1 || f.work.children["note.md"].v.mode&0777 != 0600 || stageOf(f) != nil {
@@ -314,7 +315,7 @@ func TestMutationRemoveExactFileAndPreserveNeighbor(t *testing.T) {
 		}
 		return nil
 	}
-	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old"))}
+	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old"))}
 	out, err := m.Mutate(context.Background(), fakeRequest(op))
 	if err != nil || out == nil || out.Operation != "remove" || out.BeforeSHA256 == nil || *out.BeforeSHA256 != op.ExpectedSHA256 || out.AfterSHA256 != "" || f.unlinks != 2 || stageOf(f) != nil || f.work.children["note.md"] != nil || string(f.work.children["neighbor.md"].data) != "neighbor" || len(f.handles) != 0 {
 		t.Fatalf("bad removal: %+v %v", out, err)
@@ -328,7 +329,7 @@ func TestMutationRemovePreservesReplacementAtMoveBoundary(t *testing.T) {
 	f.beforeMove = func() {
 		f.work.children["note.md"] = replacement
 	}
-	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old"))}
+	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old"))}
 	out, err := m.Mutate(context.Background(), fakeRequest(op))
 	stage := stageOf(f)
 	if err == nil || out != nil || stage == nil || stage.children["candidate"] != replacement {
@@ -345,7 +346,7 @@ func TestMutationRemoveLostMoveAcknowledgementRetainsStagedFile(t *testing.T) {
 	original := f.file("old")
 	f.work.children["note.md"] = original
 	f.afterMove = func() error { return unix.EIO }
-	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old"))}
+	op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old"))}
 	out, err := m.Mutate(context.Background(), fakeRequest(op))
 	nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	stage := stageOf(f)
@@ -360,7 +361,7 @@ func TestMutationRemoveFailureIsNotReplayed(t *testing.T) {
 			m, f := fakeMutable()
 			f.work.children["note.md"] = f.file("old")
 			f.work.children["neighbor.md"] = f.file("neighbor")
-			op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: payloadHash([]byte("old"))}
+			op := mutation.Remove{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old"))}
 			request := fakeRequest(op)
 			want := "WORKSPACE_MUTATION_CONFLICT"
 			switch scenario {

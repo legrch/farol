@@ -4,13 +4,12 @@ package fresh
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
@@ -208,8 +207,7 @@ func Acquire(ctx context.Context, original profile.Root, generation string) (*Se
 	if ctx.Err() != nil || s.Verify() != nil {
 		return fail()
 	}
-	digest := sha256.Sum256([]byte(generation))
-	generated := "fresh-" + hex.EncodeToString(digest[:])
+	generated := "fresh-" + digest.Of([]byte(generation))
 	sweep(ctx, locked, generated, original.ProfileID, original.OwnerUID)
 	if ctx.Err() != nil {
 		return fail()

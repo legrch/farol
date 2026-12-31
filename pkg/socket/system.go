@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -17,6 +16,7 @@ import (
 	"sync"
 	"syscall"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
 	"golang.org/x/sys/unix"
@@ -132,8 +132,7 @@ func (s *Listener) PublishLaunch(ctx context.Context, data []byte) (publishedPat
 	if unix.Fsync(rootFD) != nil || !check(int64(len(data))) {
 		return "", "", refused
 	}
-	digest := sha256.Sum256(data)
-	return filepath.Join(s.root, name), hex.EncodeToString(digest[:]), nil
+	return filepath.Join(s.root, name), digest.Of(data), nil
 }
 
 // Listen creates a fresh private socket for the exact existing backend and owner.

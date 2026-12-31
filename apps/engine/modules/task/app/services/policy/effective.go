@@ -2,9 +2,8 @@ package policy
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -55,6 +54,5 @@ func defaultDigest(model string, effort *string) string {
 	if effort != nil {
 		text += *effort
 	}
-	sum := sha256.Sum256([]byte(text + "\n"))
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte(text + "\n"))
 }

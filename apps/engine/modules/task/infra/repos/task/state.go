@@ -2,8 +2,6 @@ package task
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"unicode/utf8"
 
@@ -71,10 +69,6 @@ type filesystemEnvelope struct {
 func filesystemEmpty(profile string) *filesystemImage {
 	return &filesystemImage{ProfileID: profile, Version: 1, Tasks: map[string]repo.Snapshot{}, Operations: map[string]filesystemOperation{}}
 }
-func filesystemHash(bytes []byte) string {
-	digest := sha256.Sum256(bytes)
-	return hex.EncodeToString(digest[:])
-}
 func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	if !filesystemImageValid(image) {
 		return nil, task.ErrInvalid
@@ -83,7 +77,7 @@ func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	if err != nil {
 		return nil, task.ErrInvalid
 	}
-	out, err := json.Marshal(filesystemEnvelope{*image, filesystemHash(body)})
+	out, err := json.Marshal(filesystemEnvelope{*image, digest.Of(body)})
 	if err != nil {
 		return nil, task.ErrInvalid
 	}

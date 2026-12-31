@@ -3,13 +3,12 @@ package provider
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"io"
 	"sync"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -205,8 +204,7 @@ func (c *CodexEvents) decode(raw []byte) (task.ExecutionEvent, error) {
 	key := e
 	key.Source, key.HasExitCode, key.ExitCode, key.ReportedLifecycle = "", false, 0, ""
 	identity, _ := json.Marshal(key)
-	sum := sha256.Sum256(identity)
-	e.EventID = hex.EncodeToString(sum[:])
+	e.EventID = digest.Of(identity)
 	return e, nil
 }
 func strictEventJSON(raw []byte) error {

@@ -4,8 +4,6 @@ package codex
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io/fs"
 	"net"
@@ -15,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -134,9 +133,8 @@ func (s controlSockets) linked(path string) (controlSocket, error) {
 	if err != nil {
 		return controlSocket{}, err
 	}
-	sum := sha256.Sum256([]byte(path))
 	folder := s.temporary + "/codex-daemon-" + strconv.FormatUint(uint64(s.owner), 10)
-	target := folder + "/" + hex.EncodeToString(sum[:])
+	target := folder + "/" + digest.Of([]byte(path))
 	if link.owner != s.owner || link.text != target {
 		return controlSocket{}, errAlias
 	}

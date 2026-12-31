@@ -1,9 +1,6 @@
 package lifecycle
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -35,11 +32,6 @@ type planRecord struct {
 	Source                                                      PlanHead
 	OperationDigest, BindingDigest, IntentDigest, WitnessDigest string
 	Outcome                                                     *PlanOutcome `json:",omitempty"`
-}
-
-func planHash(raw []byte) string {
-	v := sha256.Sum256(raw)
-	return hex.EncodeToString(v[:])
 }
 
 func validPlan(v planRecord, value record) bool {
@@ -74,7 +66,7 @@ func validatePlans(value record, limits Limits, browser map[string]turn.TurnBind
 	count := len(value.Writes) + len(value.Plans)
 	used := make(map[string]bool, len(browser)+len(value.Plans))
 	for operation := range browser {
-		used[planHash([]byte(operation))] = true
+		used[hexdigest.Of([]byte(operation))] = true
 	}
 	for _, v := range value.Plans {
 		if !validPlan(v, value) || used[v.OperationDigest] {

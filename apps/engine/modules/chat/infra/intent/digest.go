@@ -2,13 +2,11 @@
 package intent
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
 type SHA256 struct{}
 
 func (SHA256) Digest(input []byte) (string, error) {
-	digest := sha256.Sum256(input)
-	return hex.EncodeToString(digest[:]), nil
+	return digest.Of(input), nil
 }

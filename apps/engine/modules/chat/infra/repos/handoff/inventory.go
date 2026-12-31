@@ -5,14 +5,13 @@ package handoff
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"io"
 	"os"
 	"strconv"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
 	"golang.org/x/sys/unix"
@@ -66,8 +65,7 @@ func (d *disk) read(ctx context.Context, index int) ([]byte, bool, error) {
 	if !attempt || !commit {
 		return nil, false, fail(Unknown, true)
 	}
-	sum := sha256.Sum256(raw)
-	if !bytes.Equal(committed, []byte(hex.EncodeToString(sum[:]))) {
+	if !bytes.Equal(committed, []byte(digest.Of(raw))) {
 		return nil, false, fail(Unknown, true)
 	}
 	if d.check() != nil || ctx.Err() != nil {

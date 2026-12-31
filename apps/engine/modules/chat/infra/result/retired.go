@@ -2,9 +2,8 @@ package result
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 )
 
@@ -21,8 +20,7 @@ func NewRetiredArchive(profile Root) *RetiredArchive {
 }
 
 func retiredKey(name, key string) string {
-	digest := sha256.Sum256([]byte("farol.retired-reply/1\x00" + name + "\x00" + key))
-	return hex.EncodeToString(digest[:])
+	return digest.Of([]byte("farol.retired-reply/1\x00" + name + "\x00" + key))
 }
 
 func retiredName(name string) bool {

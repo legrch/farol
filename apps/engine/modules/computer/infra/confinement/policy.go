@@ -11,6 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
@@ -175,8 +176,7 @@ func (p *policy) compile(snapshot port.AccessSnapshot, command nativeprocess.Com
 	if err != nil {
 		return refuse()
 	}
-	sum := sha256.Sum256(encoded)
-	return plan, hex.EncodeToString(sum[:]), nil
+	return plan, hexdigest.Of(encoded), nil
 }
 
 // matches is the comparison of Seatbelt.matchesPolicy for this route.

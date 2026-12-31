@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -60,8 +61,8 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 			}
 			r, m, v, id, key := terminalFixture(t, out[:test.stdout], out[test.stdout:])
 			original := v.Clone()
-			digest := publishTerminal(t, r, v)
-			if digest != processSHA256(m.files[key]) {
+			published := publishTerminal(t, r, v)
+			if published != digest.Of(m.files[key]) {
 				t.Fatal("digest is not exact manifest hash")
 			}
 			creates, replaces := m.creates, m.replaces
@@ -74,7 +75,7 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 			if creates != wantChunks+1 || replaces != 1 {
 				t.Fatal("unexpected publications", creates, replaces)
 			}
-			if publishTerminal(t, r, original) != digest || m.creates != creates || m.replaces != replaces {
+			if publishTerminal(t, r, original) != published || m.creates != creates || m.replaces != replaces {
 				t.Fatal("identical result wrote")
 			}
 			if len(v.Observation.Stdout) > 0 {

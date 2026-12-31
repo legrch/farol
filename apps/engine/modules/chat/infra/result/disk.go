@@ -5,8 +5,6 @@ package result
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,13 +13,12 @@ import (
 	"sort"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 )
 
 const resultChild = "chat-results"
@@ -292,8 +289,7 @@ func (d *resultDisk) read(ctx context.Context, key string) ([]byte, error) {
 		return nil, err
 	}
 	commit, err := d.readFile(ctx, key+".commit", 64)
-	sum := sha256.Sum256(raw)
-	if err != nil || !bytes.Equal(commit, []byte(hex.EncodeToString(sum[:]))) || d.check() != nil || ctx.Err() != nil {
+	if err != nil || !bytes.Equal(commit, []byte(digest.Of(raw))) || d.check() != nil || ctx.Err() != nil {
 		return nil, resultFailure(Unknown, true)
 	}
 	return raw, nil
@@ -334,8 +330,7 @@ func (d *resultDisk) append(ctx context.Context, key string, raw []byte) error {
 	if err := d.write(ctx, key+".attempt", raw); err != nil {
 		return err
 	}
-	sum := sha256.Sum256(raw)
-	return d.write(ctx, key+".commit", []byte(hex.EncodeToString(sum[:])))
+	return d.write(ctx, key+".commit", []byte(digest.Of(raw)))
 }
 
 // poison ignores caller cancellation: it is a single bounded best-effort fence.

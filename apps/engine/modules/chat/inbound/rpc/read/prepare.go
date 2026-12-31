@@ -2,9 +2,8 @@ package read
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	domainread "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -29,11 +28,10 @@ func (s *Server) Prepare(ctx context.Context, in *chatv1.ReadPrepare) (*chatv1.R
 	if err != nil {
 		return nil, err
 	}
-	digest := sha256.Sum256(raw)
 	p := in.GetPublication()
 	cmd := service.PrepareCommand{
 		OperationID: operation, ID: in.GetOperationId(), Shown: in.GetShownId(), SessionID: in.GetSessionId(), TurnID: in.GetTurnId(),
-		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Digest: hex.EncodeToString(digest[:]),
+		Workspace: in.GetWorkspaceId(), Label: in.GetWorkspaceLabel(), Path: in.GetRelativePath(), Digest: digest.Of(raw),
 		Publication: domainread.Publication{Fence: p.GetFence(), StoreRevision: p.GetStoreRevision(), SettingsRevision: p.GetSettingsRevision(),
 			Generation: p.GetGeneration(), ApprovalDigest: p.GetApprovalDigest(), PublishOperationID: p.GetPublishOperationId()},
 	}

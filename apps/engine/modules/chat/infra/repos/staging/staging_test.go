@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -70,15 +71,15 @@ func TestTheExactBytesAreCopiedPrivately(t *testing.T) {
 	}
 	own := filepath.Join(root, operationID)
 	want := []task.File{
-		{Name: "a.png", MIME: "image/png", Bytes: int64(len(image)), SHA256: digest([]byte(image)), Path: filepath.Join(own, "a.png")},
-		{Name: "b.txt", MIME: "text/plain", Bytes: int64(len(note)), SHA256: digest([]byte(note)), Path: filepath.Join(own, "b.txt")},
+		{Name: "a.png", MIME: "image/png", Bytes: int64(len(image)), SHA256: digest.Of([]byte(image)), Path: filepath.Join(own, "a.png")},
+		{Name: "b.txt", MIME: "text/plain", Bytes: int64(len(note)), SHA256: digest.Of([]byte(note)), Path: filepath.Join(own, "b.txt")},
 	}
 	if len(files) != 2 || files[0] != want[0] || files[1] != want[1] {
 		t.Fatal(files)
 	}
 	for _, file := range files {
 		data, err := os.ReadFile(file.Path)
-		if err != nil || digest(data) != file.SHA256 || mode(t, file.Path) != 0o600 {
+		if err != nil || digest.Of(data) != file.SHA256 || mode(t, file.Path) != 0o600 {
 			t.Fatal(file.Name, err)
 		}
 	}

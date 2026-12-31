@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -69,9 +70,9 @@ func sweep(ctx context.Context, root int, own, profileID string, uid uint32) {
 		if err := limited.Err(); err != nil {
 			return err
 		}
-		digest, session := strings.CutPrefix(name, "fresh-")
-		if raw, err := hex.DecodeString(digest); name != own && session && err == nil && len(raw) == sha256.Size && strings.ToLower(digest) == digest {
-			discard(ctx, root, name, digest, profileID, uid)
+		generation, session := strings.CutPrefix(name, "fresh-")
+		if raw, err := hex.DecodeString(generation); name != own && session && err == nil && len(raw) == sha256.Size && strings.ToLower(generation) == generation {
+			discard(ctx, root, name, generation, profileID, uid)
 		}
 		return nil
 	})
@@ -98,7 +99,7 @@ func lock(fd int) bool {
 }
 
 // discard removes one session where it holds nothing.
-func discard(ctx context.Context, root int, name, digest, profileID string, uid uint32) {
+func discard(ctx context.Context, root int, name, generation, profileID string, uid uint32) {
 	u := &untouched{uid: uid}
 	defer u.close()
 	session, _, ok := u.directory(root, name)
@@ -131,7 +132,7 @@ func discard(ctx context.Context, root int, name, digest, profileID string, uid 
 				return
 			}
 		case journalName:
-			if raw, ok := u.file(chat, leaf); !ok || len(raw) != 0 && !emptyJournal(raw, digest, profileID, chatRoot) {
+			if raw, ok := u.file(chat, leaf); !ok || len(raw) != 0 && !emptyJournal(raw, generation, profileID, chatRoot) {
 				return
 			}
 		case resultsChild:
@@ -221,7 +222,7 @@ func (u *untouched) file(at int, leaf string) ([]byte, bool) {
 // that record with the retirement a Quit writes over it when no turn was made: no
 // write and no predecessor. The bytes are compared whole, so that a field this does
 // not know, or one said twice, keeps the session.
-func emptyJournal(raw []byte, digest, profileID string, root journal.Root) bool {
+func emptyJournal(raw []byte, generation, profileID string, root journal.Root) bool {
 	var held struct {
 		Root         journal.Root             `json:"root"`
 		Incarnations []string                 `json:"incarnations"`
@@ -233,8 +234,7 @@ func emptyJournal(raw []byte, digest, profileID string, root journal.Root) bool 
 	if json.Unmarshal(raw, &held) != nil {
 		return false
 	}
-	sum := sha256.Sum256([]byte(held.Scope.BackendGeneration))
-	if held.Version != 3 || held.Root != root || held.Scope.ProfileID != profileID || hex.EncodeToString(sum[:]) != digest {
+	if held.Version != 3 || held.Root != root || held.Scope.ProfileID != profileID || digest.Of([]byte(held.Scope.BackendGeneration)) != generation {
 		return false
 	}
 	held.Incarnations, held.Writes = []string{held.Scope.BackendGeneration}, []struct{}{}

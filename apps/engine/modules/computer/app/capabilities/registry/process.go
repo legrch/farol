@@ -2,10 +2,9 @@ package registry
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -151,8 +150,7 @@ func (a *attempt) start(ctx context.Context) *document.Object {
 	input := a.input.Without("operationId").Without("stdin")
 	stdin, piped := a.input.Member("stdin")
 	// Which request this is, without keeping the command or its input.
-	sum := sha256.Sum256(document.Compact([]any{input, stdin}))
-	asked := hex.EncodeToString(sum[:])
+	asked := digest.Of(document.Compact([]any{input, stdin}))
 	var known *start
 	first := false
 	a.registry.locked(func(starts *ledger[start]) {

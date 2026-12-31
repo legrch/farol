@@ -2,11 +2,10 @@ package evidence
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -116,8 +115,7 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 	if err != nil {
 		return nil, err
 	}
-	sum := sha256.Sum256(content)
-	return &PublishResult{FileName: name, Bytes: uint32(len(content)), SHA256: hex.EncodeToString(sum[:])}, nil
+	return &PublishResult{FileName: name, Bytes: uint32(len(content)), SHA256: digest.Of(content)}, nil
 }
 
 // operations is the log beside the desktop's own counts. A log that cannot be

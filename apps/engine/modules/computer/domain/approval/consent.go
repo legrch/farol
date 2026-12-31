@@ -1,13 +1,12 @@
 package approval
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"slices"
 	"strconv"
 	"unicode/utf16"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -61,8 +60,7 @@ func Consent(computer snapshot.Computer) []byte {
 // Digest identifies the consent. Two snapshots with the same digest carry the
 // same owner choices, whatever changed around them.
 func Digest(computer snapshot.Computer) string {
-	sum := sha256.Sum256(Consent(computer))
-	return hex.EncodeToString(sum[:])
+	return digest.Of(Consent(computer))
 }
 
 // compare orders by UTF-16 code units, which is how the desktop sorted. Byte

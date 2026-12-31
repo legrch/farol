@@ -4,8 +4,6 @@ package folder
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -17,6 +15,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -75,8 +74,7 @@ func (j Journal) Read(ctx context.Context, held rules.Pending) (*capability.Fold
 	// desktop digested.
 	identity := `["` + held.OperationID + `","` + admittedOwner + `","` + admittedSession + `","` + admittedTask + `",` +
 		strconv.FormatUint(held.ComputerGeneration, 10) + `,"` + admittedParticipant + `"]`
-	sum := sha256.Sum256([]byte(identity))
-	name := hex.EncodeToString(sum[:]) + ".json"
+	name := digest.Of([]byte(identity)) + ".json"
 	if err := settled(records, "."+name+".tmp-"); err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/legrch/farol/apps/engine/kernel/app/port/gate"
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -144,7 +145,7 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 	operation := mutation.WriteKind
 	if kind != "create" {
 		f.work.children["note.md"] = f.file("old")
-		hash := payloadHash([]byte("old"))
+		hash := digest.Of([]byte("old"))
 		op = mutation.Write{RelativePath: path, Content: "new", ExpectedSHA256: &hash}
 		if kind == "edit" {
 			op = mutation.Edit{RelativePath: path, ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
@@ -292,7 +293,7 @@ func TestMutationPublicationPureMalformedGuard(t *testing.T) {
 			t.Run(kind+"/"+name, func(t *testing.T) {
 				m, f, _, _, _ := publicationFixture(t, "settings", kind)
 				var op mutation.Operation = mutation.Write{RelativePath: "note.md", Content: "new"}
-				hash := payloadHash([]byte("old"))
+				hash := digest.Of([]byte("old"))
 				if kind == "replace" {
 					op = mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 				}

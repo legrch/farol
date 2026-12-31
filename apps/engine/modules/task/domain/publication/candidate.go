@@ -1,11 +1,10 @@
 package publication
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"strconv"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -40,6 +39,5 @@ func (c Candidate) ID() string {
 		text = strconv.AppendInt(text, int64(len(field)), 10)
 		text = append(append(text, ':'), field...)
 	}
-	sum := sha256.Sum256(text)
-	return "p-" + hex.EncodeToString(sum[:])
+	return "p-" + digest.Of(text)
 }

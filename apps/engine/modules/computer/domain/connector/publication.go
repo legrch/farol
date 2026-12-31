@@ -1,12 +1,11 @@
 package connector
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"slices"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -46,8 +45,7 @@ func (h Host) ConnectionID() string {
 	if h.ProfileID == "" || h.ConnectorGeneration == 0 {
 		return ""
 	}
-	sum := sha256.Sum256([]byte("connection\x00" + h.ProfileID + "\x00" + strconv.FormatUint(h.ConnectorGeneration, 10)))
-	return hex.EncodeToString(sum[:])
+	return digest.Of([]byte("connection\x00" + h.ProfileID + "\x00" + strconv.FormatUint(h.ConnectorGeneration, 10)))
 }
 
 // Unconfirmed marks a failure that follows an acknowledged or possibly

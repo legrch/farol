@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -83,7 +84,7 @@ func (m *Mutable) Mutate(ctx context.Context, request store.MutationRequest) (re
 	}
 	var before *string
 	if previous != nil {
-		hash := payloadHash(data)
+		hash := digest.Of(data)
 		before = &hash
 	}
 	if err = mutation.CheckPrecondition(request.Operation, before); err != nil {
@@ -113,7 +114,7 @@ func (m *Mutable) Mutate(ctx context.Context, request store.MutationRequest) (re
 	if err = m.publish(ctx, request, walk, parent, leaf, payload, previous); err != nil {
 		return nil, err
 	}
-	return &store.MutationReceipt{Operation: string(request.Operation.Kind()), RelativePath: request.Operation.Path(), Bytes: uint64(len(payload)), Replacements: replacements, BeforeSHA256: before, AfterSHA256: payloadHash(payload)}, nil
+	return &store.MutationReceipt{Operation: string(request.Operation.Kind()), RelativePath: request.Operation.Path(), Bytes: uint64(len(payload)), Replacements: replacements, BeforeSHA256: before, AfterSHA256: digest.Of(payload)}, nil
 }
 func (m *Mutable) original(parent int, leaf string) (*fileVersion, []byte, error) {
 	listed, err := m.fs.lstat(parent, leaf)

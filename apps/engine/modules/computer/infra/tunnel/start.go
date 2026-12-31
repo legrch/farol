@@ -4,19 +4,16 @@ package tunnel
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 const withdrawn = "CONNECTOR_ADMISSION_WITHDRAWN"
@@ -339,7 +336,7 @@ func validateStart(start client.TunnelStart) error {
 
 // deriveGeneration is one digest over a nonce and the exact identity started.
 func deriveGeneration(nonce string, start client.TunnelStart) string {
-	sum := sha256.Sum256([]byte(strings.Join([]string{
+	return digest.Of([]byte(strings.Join([]string{
 		nonce,
 		start.Executable.SHA256,
 		strconv.FormatUint(start.ConnectorGeneration, 10),
@@ -347,5 +344,4 @@ func deriveGeneration(nonce string, start client.TunnelStart) string {
 		start.BuildID,
 		start.LaunchContractSHA256,
 	}, "\x00")))
-	return hex.EncodeToString(sum[:])
 }

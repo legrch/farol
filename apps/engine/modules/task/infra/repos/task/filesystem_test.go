@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -176,7 +177,7 @@ func TestFilesystemLogicCorruptPartialAndUnknownFormat(t *testing.T) {
 	op.Intent.TaskID = "missing"
 	envelope.Image.Operations["create"] = op
 	body, _ := json.Marshal(envelope.Image)
-	envelope.SHA256 = filesystemHash(body)
+	envelope.SHA256 = digest.Of(body)
 	bad, _ := json.Marshal(envelope)
 	bad = append(bad, byte(10))
 	if _, err := newFilesystem(&filesystemMemory{data: bad}, "dev"); !errors.Is(err, task.ErrUnknown) {
@@ -252,7 +253,7 @@ func TestFilesystemLogicUnsupportedVersionDuplicateAndChecksum(t *testing.T) {
 	}
 	env.Image.Version = 2
 	body, _ := json.Marshal(env.Image)
-	env.SHA256 = filesystemHash(body)
+	env.SHA256 = digest.Of(body)
 	unsupported, _ := json.Marshal(env)
 	unsupported = append(unsupported, byte(10))
 	var duplicate = append([]byte{'{'}, m.data[1:]...)

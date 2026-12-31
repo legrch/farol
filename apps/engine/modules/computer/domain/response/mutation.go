@@ -1,9 +1,7 @@
 package response
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/outcome"
 )
@@ -167,8 +165,7 @@ func received(call Call, data *document.Object) bool {
 	switch kind {
 	case "write":
 		content := call.Body.Text("content")
-		sum := sha256.Sum256([]byte(content))
-		return outcome.Decimal(receipt.Text("bytes")) == uint64(len(content)) && receipt.Text("afterSHA256") == hex.EncodeToString(sum[:])
+		return outcome.Decimal(receipt.Text("bytes")) == uint64(len(content)) && receipt.Text("afterSHA256") == digest.Of([]byte(content))
 	case "edit":
 		return count == uint64(len(call.Body.List("edits")))
 	}
