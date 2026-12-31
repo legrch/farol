@@ -5,6 +5,8 @@ package retirement_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/role"
@@ -368,4 +371,91 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 	if out := runtime.Prepare(t, "handoff-1"); out.Status != "ok" {
 		t.Fatal("a malformed request claimed the retirement", out)
 	}
+}
+
+// shownState is what the window is shown now.
+func shownState(t *testing.T, runtime *role.Runtime) wire.SettingsDocumentState {
+	t.Helper()
+	return role.Data[wire.SettingsDocumentState](t, runtime.Call(t, "computer.settings.document.next", "",
+		wire.SettingsDocumentNext{After: "0", DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}))
+}
+
+// Retirement closes the publication before it quiets the document. An owed
+// approval must not be tried in between: a publication that is refused there
+// would lose the writer.
+func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
+	role.Native(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root writes past the folder's mode")
+	}
+	launch, runtime := owedApproval(t)
+	probe := role.NewProbe(t, launch.Profile.Root)
+	probe.Cancel = "settings freeze"
+	out, err := runtime.Ask(probe, "core.retirement.prepare", "prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
+	if err != nil || out == nil || out.Status != "unknown" {
+		t.Fatal("the retirement was not cut off", out, err)
+	}
+	// Asking for the state is what starts an owed publication.
+	shownState(t, runtime)
+	time.Sleep(200 * time.Millisecond)
+	shown := shownState(t, runtime)
+	if shown.Served != "none" || shown.Error != nil {
+		t.Fatal("tried in the gap of a retirement", shown.Served, shown.Error)
+	}
+}
+
+// owedApproval is a run with one published folder and a write that the disk
+// refused after the approval was withdrawn for it.
+func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
+	t.Helper()
+	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
+	folder := filepath.Join(role.Directory(t), "work")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runtime := role.Start(t, launch, role.Generation)
+	// The authority is refused until the desktop said what only it knows.
+	if pushed := runtime.Call(t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1"}); pushed.Status != "ok" {
+		t.Fatal(pushed)
+	}
+	identity, err := folderrepo.Roots{}.Identity(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	label := "Work"
+	added := role.Data[wire.ComputerAuthorityChanged](t, runtime.Call(t, "computer.authority.change", "add", wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder, Label: &label,
+			Identity: &wire.FolderRootIdentity{Device: identity.Device, Inode: identity.Inode}}}}))
+	if added.Status != "done" || added.State.Served != "granted" {
+		t.Fatal("not published", added.Status, added.Code, added.State.Served)
+	}
+	document, err := base64.StdEncoding.DecodeString(*added.State.Document)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := struct {
+		Computer struct {
+			Workspaces []struct {
+				WorkspaceID string `json:"workspaceId"`
+			}
+		} `json:"computer"`
+	}{}
+	if err := json.Unmarshal(document, &saved); err != nil || len(saved.Computer.Workspaces) != 1 {
+		t.Fatal(string(document), err)
+	}
+	id := saved.Computer.Workspaces[0].WorkspaceID
+	if err := os.Chmod(launch.StateDirectory, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(launch.StateDirectory, 0o700) })
+	refused := role.Data[wire.ComputerAuthorityChanged](t, runtime.Call(t, "computer.authority.change", "write", wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.update-access","workspaceId":"` + id + `","access":"write"}`,
+		Change:  &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + id + `","access":"write"}`}}))
+	if err := os.Chmod(launch.StateDirectory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if refused.Status != "refused" || refused.State.Served != "none" {
+		t.Fatal("not withdrawn", refused.Status, refused.Code, refused.State.Served)
+	}
+	return launch, runtime
 }

@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -93,6 +95,72 @@ func TestNativeNormalRetiredArchiveIsIndependentOfActiveWriter(t *testing.T) {
 	}
 	if after := profileSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
 		t.Fatal("revoked retired query changed original state")
+	}
+}
+
+// A reader runtime that closes while a retired read is past its successful
+// store I/O must not return the observation: the service's final lease
+// recheck refuses it. Sequential close after a read does not prove this.
+func TestNativeRetiredArchiveClosedDuringStoreIORefusesWithoutData(t *testing.T) {
+	for _, method := range []string{"chat.retired.list", "chat.retired.read"} {
+		t.Run(method, func(t *testing.T) {
+			role.Native(t)
+			launch := role.Mutable(t, role.First(t))
+			current := role.Start(t, launch, role.Generation)
+			retiredCopy(t, launch)
+			before := profileSnapshot(t, launch.Profile.Root)
+			page := role.Data[wire.ChatArchivePage](t, current.Call(t, "chat.retired.list", "", wire.ChatArchiveListRequest{After: ""}))
+			if len(page.Entries) != 1 {
+				t.Fatal("retired copy unavailable", page)
+			}
+			var body any = wire.ChatArchiveListRequest{After: ""}
+			if method == "chat.retired.read" {
+				body = wire.ChatArchiveReadRequest{Key: page.Entries[0].Key, Digest: page.Entries[0].Digest}
+			}
+			reached, resume := make(chan struct{}), make(chan struct{})
+			// Every exit, a failed assertion included, releases the held read.
+			release := sync.OnceFunc(func() { close(resume) })
+			t.Cleanup(release)
+			probe := role.NewProbe(t, launch.Profile.Root)
+			probe.On, probe.Act = "archive recheck", func() { close(reached); <-resume }
+			type answer struct {
+				out *envelope.Outcome
+				err error
+			}
+			done := make(chan answer, 1)
+			go func() {
+				out, err := current.Ask(probe, method, "", body)
+				done <- answer{out, err}
+			}()
+			select {
+			case <-reached:
+			case <-time.After(30 * time.Second):
+				t.Fatal("store I/O never completed")
+			}
+			closed := make(chan error, 1)
+			go func() { closed <- current.Close() }()
+			select {
+			case err := <-closed:
+				if err != nil {
+					t.Fatal("reader close failed", err)
+				}
+			case <-time.After(30 * time.Second):
+				t.Fatal("reader close waited for an in-flight retired read")
+			}
+			release()
+			var got answer
+			select {
+			case got = <-done:
+			case <-time.After(30 * time.Second):
+				t.Fatal("retired read hung after its reader closed")
+			}
+			if got.err != nil || got.out == nil || !reflect.DeepEqual(*got.out, envelope.Outcome{Status: "refused", Code: "CHAT_ARCHIVE_REFUSED"}) {
+				t.Fatal("closed reader returned a stored observation", got.out, got.err)
+			}
+			if after := profileSnapshot(t, launch.Profile.Root); !reflect.DeepEqual(before, after) {
+				t.Fatal("refused retired read changed original state")
+			}
+		})
 	}
 }
 
