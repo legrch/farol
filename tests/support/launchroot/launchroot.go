@@ -30,7 +30,7 @@ func authority(directory string) string {
 	return filepath.Join(directory, "secure-mcp-connector", "computer-authority")
 }
 
-func fence(directory string) (*fencecap.Capability, error) {
+func openFence(directory string) (*fencecap.Capability, error) {
 	files, err := fencerepo.New(authority(directory))
 	if err != nil {
 		return nil, err
@@ -41,7 +41,7 @@ func fence(directory string) (*fencecap.Capability, error) {
 // Fences is the execution fence of one state directory as the context owner
 // raises it.
 func Fences(directory string) (client.ContextFences, error) {
-	held, err := fence(directory)
+	held, err := openFence(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -55,7 +55,7 @@ func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[stri
 	refused := func(err error) (*lifecyclecap.Capability, socket.Sessions, map[string]envelope.Method, error) {
 		return nil, nil, nil, err
 	}
-	held, err := fence(directory)
+	held, err := openFence(directory)
 	if err != nil {
 		return refused(err)
 	}

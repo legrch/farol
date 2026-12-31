@@ -52,15 +52,15 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 					}
 				}
 				exclude := func(paths []string) settings.Change {
-					return settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Exclude(s, workspace, paths) })
+					return settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Exclude(s, workspaceID, paths) })
 				}
 				change(exclude([]string{a.root + "/private"}))
-				authority := authoritycap.New(authoritycap.Dependencies{
+				auth := authoritycap.New(authoritycap.Dependencies{
 					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 					Folders:   folders.Folders,
 					Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 				})
-				hook := &intervening{Capability: authority, kind: kind, change: func() {
+				hook := &intervening{Capability: auth, kind: kind, change: func() {
 					if widen {
 						change(exclude([]string{}))
 					} else {
@@ -72,7 +72,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				s := guide.New(guide.Dependencies{Settings: a.owner, Authority: hook, Folder: folders.Folders,
 					Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build, NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 				d := a.Current(ctx)
-				req := access.Request{OperationID: "guide", WorkspaceID: workspace, FolderIDs: []string{workspace}, Generation: d.Count("computer.generation"),
+				req := access.Request{OperationID: "guide", WorkspaceID: workspaceID, FolderIDs: []string{workspaceID}, Generation: d.Count("computer.generation"),
 					ConnectorGeneration: d.Count("connectors.secureMcp.generation"), Credential: d.Text("connectors.secureMcp.credential"), BuildID: build}
 				if kind == "access" {
 					req.Access = "write"
@@ -122,19 +122,19 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	folders, a, _ := checking(t)
 	ctx := t.Context()
-	authority := authoritycap.New(authoritycap.Dependencies{
+	auth := authoritycap.New(authoritycap.Dependencies{
 		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Reservation: a.reservation, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 		Folders:   folders.Folders,
 		Commanded: func(context.Context, bool) {}, Now: time.Now, Observed: func(string) {},
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
-	s := guide.New(guide.Dependencies{Settings: a.owner, Authority: authority,
+	s := guide.New(guide.Dependencies{Settings: a.owner, Authority: auth,
 		Folder: folders.Folders, Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
 		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 	d := a.Current(ctx)
 	answer, err := s.Guide(ctx, guide.GuideCommand{Request: access.Request{
-		OperationID: "guide", WorkspaceID: workspace, FolderIDs: []string{workspace}, Generation: d.Count("computer.generation"),
+		OperationID: "guide", WorkspaceID: workspaceID, FolderIDs: []string{workspaceID}, Generation: d.Count("computer.generation"),
 		ConnectorGeneration: d.Count("connectors.secureMcp.generation"), Credential: d.Text("connectors.secureMcp.credential"), BuildID: build,
 		Commands: "full", PreviousCommands: d.Text("computer.commands"), CommandGeneration: new(d.Count("computer.commandGeneration")),
 	}})

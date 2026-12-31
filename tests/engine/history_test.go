@@ -62,7 +62,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		for _, entry := range history.Entries {
 			kept := data[wire.ChatHistoryResult](t, "ChatHistoryResult", next.e.ok("chat.history.result", entry.Key, ""))
 			first, known := want[entry.Key.OperationId]
-			if !known || kept.Key != entry.Key || kept.Binding != entry.Binding || kept.Binding.BackendGeneration != e.context.BackendGeneration ||
+			if !known || kept.Key != entry.Key || kept.Binding != entry.Binding || kept.Binding.BackendGeneration != e.ctx.BackendGeneration ||
 				kept.ResultId != first.ResultId || kept.ConversationId != first.ConversationId || kept.UserTurnId != first.UserTurnId ||
 				kept.ReplyId != first.ReplyId || kept.Text != first.Text || !kept.Complete || !kept.Acknowledged {
 				t.Fatalf("kept: %+v, first read as %+v", kept, first)
@@ -74,7 +74,7 @@ func TestNativeRetainedTwoTurnResultsSurviveCleanSuccessorsWithoutSend(t *testin
 		if next.sends != 0 {
 			t.Fatalf("%d sends by a later run", next.sends)
 		}
-		handoff := "handoff-" + next.e.context.BackendGeneration
+		handoff := "handoff-" + next.e.ctx.BackendGeneration
 		prepared := data[wire.CoreRetirementPrepared](t, "CoreRetirementPrepared",
 			next.e.ok("core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: handoff}, "retire-"+handoff))
 		if got := next.e.call("chat.history.result", history.Entries[0].Key, ""); got.Status == "ok" || len(got.Data) != 0 {

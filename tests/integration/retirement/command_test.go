@@ -390,11 +390,11 @@ func stoppingInspection(stop string) inspectioncommand.Dependencies {
 		}
 	case "before-commit":
 		dependencies.Confirmation = func() (inspectioncommand.Confirmation, error) {
-			pipe, err := pipe.Claim(3, "terminal-confirmation")
+			p, err := pipe.Claim(3, "terminal-confirmation")
 			if err != nil {
 				return nil, err
 			}
-			return stoppingConfirmation{pipe}, nil
+			return stoppingConfirmation{p}, nil
 		}
 	}
 	return dependencies

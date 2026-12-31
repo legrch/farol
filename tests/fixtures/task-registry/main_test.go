@@ -15,7 +15,7 @@ import (
 )
 
 // served runs the fixture and answers one request after another.
-func served(t *testing.T, set settings, args ...string) (func(method, body string) wire.Outcome, func() int) {
+func served(t *testing.T, set faultSettings, args ...string) (func(method, body string) wire.Outcome, func() int) {
 	t.Helper()
 	input, send := io.Pipe()
 	receive, output := io.Pipe()
@@ -78,7 +78,7 @@ func TestFixtureServesTheLiveTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The registry makes its state directory private itself.
-	call, end := served(t, settings{}, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
+	call, end := served(t, faultSettings{}, "serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state"))
 	for _, method := range []string{"task.registry.open", "task.registry.admit"} {
 		if got := call(method, `{}`); got.Status != "ok" {
 			t.Fatal(method, got)
@@ -103,7 +103,7 @@ func TestFixtureServesTheSettingsAndTheLogAndRecordsWhatItReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"serve", "--profile", "profile", "--state-directory", filepath.Join(directory, "state")}
-	set := settings{received: filepath.Join(directory, "received")}
+	set := faultSettings{received: filepath.Join(directory, "received")}
 	call, end := served(t, set, args...)
 	if got := call("computer.settings.document.change", change); got.Status != "ok" || !strings.Contains(string(got.Data), `"status":"done"`) {
 		t.Fatal(got.Status, string(got.Data))
@@ -145,7 +145,7 @@ func TestAHeldRequestIsReadAndWaits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	set := settings{faults: t.TempDir(), received: filepath.Join(directory, "received")}
+	set := faultSettings{faults: t.TempDir(), received: filepath.Join(directory, "received")}
 	hold := filepath.Join(set.faults, "operation.log.append")
 	if err := os.WriteFile(hold, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -178,7 +178,7 @@ func TestAHeldRequestIsReadAndWaits(t *testing.T) {
 }
 
 func TestFixtureWithoutAStateDirectoryRefusesTheLiveTasks(t *testing.T) {
-	call, end := served(t, settings{}, "serve", "--profile", "profile")
+	call, end := served(t, faultSettings{}, "serve", "--profile", "profile")
 	got := call("task.registry.open", `{}`)
 	if got.Status != "unavailable" || got.Code == nil || *got.Code != "TASK_STATE_UNAVAILABLE" {
 		t.Fatal(got)
@@ -191,7 +191,7 @@ func TestFixtureWithoutAStateDirectoryRefusesTheLiveTasks(t *testing.T) {
 func TestFixtureRefusesARelativeStateDirectory(t *testing.T) {
 	input, _ := io.Pipe()
 	_, output := io.Pipe()
-	if code := run([]string{"--state-directory", "relative"}, settings{}, input, output, io.Discard); code != 2 {
+	if code := run([]string{"--state-directory", "relative"}, faultSettings{}, input, output, io.Discard); code != 2 {
 		t.Fatal(code)
 	}
 }

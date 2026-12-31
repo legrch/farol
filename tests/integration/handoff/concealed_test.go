@@ -69,7 +69,7 @@ type host struct {
 	// binding is the saved route's, of the project that is asked of it now.
 	binding task.Binding
 
-	approval  authority.Approval
+	grant     authority.Approval
 	published publicationct.Current
 	absent    bool
 
@@ -85,15 +85,15 @@ type host struct {
 
 func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.AgentResult, error) {
 	h.answers++
-	participant, approval := h.participant()
+	participant, grant := h.participant()
 	if h.excluded || h.after != 0 && h.answers > h.after {
 		participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: q.Root}}
 	}
 	stored := access.New()
 	stored.PutParticipant(participant)
-	stored.PutApproval(approval)
+	stored.PutApproval(grant)
 	turn := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
+	service, err := execution.New(stored, turn, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: grant})
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +105,7 @@ func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.Ag
 }
 
 func (h *host) participant() (authority.Participant, authority.Approval) {
-	a := h.approval.Clone()
+	a := h.grant.Clone()
 	grant, err := authority.Derive(a, authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1},
 		AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
 		Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: h.workspace, Mode: authority.Subtree, Access: authority.WriteAccess}},
@@ -128,14 +128,14 @@ func (c hostTurn) WithCurrent(_ context.Context, inspect func(*authority.Binding
 }
 
 // publish says to agents what the approval is now.
-func (h *host) publish(approval authority.Approval) {
+func (h *host) publish(grant authority.Approval) {
 	h.t.Helper()
 	carried, err := publicationpeer.Carrier{Join: unjoined{}}.Carry(context.Background(), &sourcect.Facts{Settings: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"4","route":null,"host":null},` +
-		`"computer":{"computerId":"computer","generation":"1","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}, approvalct.Project(approval))
+		`"computer":{"computerId":"computer","generation":"1","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}, approvalct.Project(grant))
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	h.published = publicationct.Current{Published: true, Fence: "3", Revision: 3, ExpiresAt: approval.ExpiresAt, Carried: carried}
+	h.published = publicationct.Current{Published: true, Fence: "3", Revision: 3, ExpiresAt: grant.ExpiresAt, Carried: carried}
 }
 
 func (h *host) Identity(context.Context) (publicationct.Identity, bool) {
@@ -287,10 +287,10 @@ func hosted(t *testing.T) *host {
 			t.Fatal(err)
 		}
 	}
-	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Commands: authority.FullCommands, Network: authority.ApprovedNetwork,
+	h.grant = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Commands: authority.FullCommands, Network: authority.ApprovedNetwork,
 		ExpiresAt: time.Now().Add(time.Hour), Capabilities: []authority.Capability{authority.Read, authority.Write, authority.Shell},
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: h.workspace, Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}}
-	h.publish(h.approval)
+	h.publish(h.grant)
 
 	journalRoot := base + "/journal"
 	if err := os.Mkdir(journalRoot, 0o700); err != nil {
@@ -343,13 +343,13 @@ func hosted(t *testing.T) *host {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
 	}
-	connector := handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+	current := handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Run: run, Grants: h, Revisions: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
 		Slot: capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
 			Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}})
 	t.Cleanup(func() { _ = run.Retire(context.Background()) })
 	for _, project := range []string{"one", "two"} {
 		h.binding = h.bound(project)
-		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: handofffixture.ProjectID(h.binding),
+		made, err := current.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: handofffixture.ProjectID(h.binding),
 			ExpectedRevision: revision, Message: "do the work", DeadlineMillis: deadlineMillis()})
 		if err != nil {
 			t.Fatal(project, err)
@@ -358,7 +358,7 @@ func hosted(t *testing.T) *host {
 	}
 
 	server := connect.NewServer()
-	handoffrpc.New(connector).Register(server)
+	handoffrpc.New(current).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
 		taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure, taskv1connect.HandoffServiceOperationProcedure)
 	if err != nil {
@@ -438,10 +438,10 @@ func TestARefusedTaskReadsAsOneThatNeverWas(t *testing.T) {
 			return func() { h.excluded = false }
 		},
 		"not published before the read": func(string) func() {
-			gone := h.approval
+			gone := h.grant
 			gone.Workspaces = nil
 			h.publish(gone)
-			return func() { h.publish(h.approval) }
+			return func() { h.publish(h.grant) }
 		},
 		"excluded during the read": func(string) func() {
 			h.after = 1

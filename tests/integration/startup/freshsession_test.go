@@ -55,7 +55,7 @@ func abandonedRun(t *testing.T) role.Launch {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	journal, err := mutationrepo.New(ctx, mutationrepo.Root{Path: computer, Device: uint64(root.Dev), Inode: root.Ino, OwnerUID: root.Uid})
+	records, err := mutationrepo.New(ctx, mutationrepo.Root{Path: computer, Device: uint64(root.Dev), Inode: root.Ino, OwnerUID: root.Uid})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,14 +64,14 @@ func abandonedRun(t *testing.T) role.Launch {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := journal.Admit(ctx, prepared); err != nil {
+	if _, err := records.Admit(ctx, prepared); err != nil {
 		t.Fatal(err)
 	}
 	unknown, err := prepared.Refuse(mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(journal.Save(ctx, unknown), journal.Close()); err != nil {
+	if err := errors.Join(records.Save(ctx, unknown), records.Close()); err != nil {
 		t.Fatal(err)
 	}
 	launch.StoreMode, launch.SettingsMutations = "open", false
@@ -470,11 +470,11 @@ func TestFreshSessionRefusesBesideThreeOrdinaryOwnersOfOneProcess(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer handoffs.Close()
-	journal, err := chatrepo.New(ctx, chatrepo.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
+	records, err := chatrepo.New(ctx, chatrepo.Root{Path: chat, ProfileID: "profile", Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}, chatrepo.Limits{Bytes: 1048576, Records: 4096})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer journal.Close()
+	defer records.Close()
 	results, err := result.NewNative(ctx, ctx, result.Root{Path: chat, ProfileID: "profile", Identity: chatjournal.Root{Device: root.Device, Inode: root.Inode, OwnerUID: root.OwnerUID}}, chatjournal.Scope{ProfileID: "profile", BackendGeneration: "generation"}, result.TextLimits(), "create")
 	if err != nil {
 		t.Fatal(err)
@@ -549,9 +549,9 @@ func TestNativeFreshSessionWithALostClaimIsNotReportedDrained(t *testing.T) {
 // drain is replacing.
 func TestNativeFreshSessionRefusesItsRoutesFromTheStartOfClose(t *testing.T) {
 	role.Native(t)
-	launch := role.Mutable(t, role.First(t))
-	launch.StartupMode = "fresh"
-	runtime, err := role.Open(context.Background(), launch, "fresh-closing")
+	started := role.Mutable(t, role.First(t))
+	started.StartupMode = "fresh"
+	runtime, err := role.Open(context.Background(), started, "fresh-closing")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -560,7 +560,7 @@ func TestNativeFreshSessionRefusesItsRoutesFromTheStartOfClose(t *testing.T) {
 		t.Fatal("open session refused its status", out)
 	}
 	entered, proceed := make(chan struct{}), make(chan struct{})
-	probe := role.NewProbe(t, launch.Profile.Root)
+	probe := role.NewProbe(t, started.Profile.Root)
 	probe.On, probe.Act = "journal replacement", func() { close(entered); <-proceed }
 	drained := make(chan error, 1)
 	go func() {
@@ -582,7 +582,7 @@ func TestNativeFreshSessionRefusesItsRoutesFromTheStartOfClose(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
-	claim := filepath.Join(launch.Profile.Root, "chat", "fresh-session.claim")
+	claim := filepath.Join(started.Profile.Root, "chat", "fresh-session.claim")
 	if claimUnlocked(t, claim) {
 		t.Fatal("claim released before the journal")
 	}

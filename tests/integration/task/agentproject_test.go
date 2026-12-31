@@ -27,12 +27,12 @@ func (a agentAnswer) Agent(_ context.Context, q execution.AgentQuery) (*executio
 	if a.commands == authority.FullCommands {
 		approved = "/work"
 	}
-	participant, approval, err := approvedFor(folderApproval{root: approved, commands: a.commands, access: authority.WriteAccess, history: true}, time.Now())
+	participant, grant, err := approvedFor(folderApproval{root: approved, commands: a.commands, access: authority.WriteAccess, history: true}, time.Now())
 	if err != nil {
 		return nil, err
 	}
 	return &execution.AgentResult{Generation: 1, GitCommonDirectory: a.common,
-		Access: authority.AgentWork(participant, approval, q.WorkspaceID, q.Root, time.Now())}, nil
+		Access: authority.AgentWork(participant, grant, q.WorkspaceID, q.Root, time.Now())}, nil
 }
 
 // folderApproval is one approved folder and what the owner lets be done in it.

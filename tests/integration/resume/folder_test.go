@@ -41,7 +41,7 @@ import (
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
 
-const workspace = "00000000-0000-4000-8000-000000000002"
+const workspaceID = "00000000-0000-4000-8000-000000000002"
 
 // around is what stands beside the two real owners of a folder check: the
 // desktop's facts, the connector, the stop journal, the lifecycle and the read
@@ -172,7 +172,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	owner.Initialize(ctx, false)
 	records := owner
-	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
+	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspaceID, Root: root, Label: "Work",
 		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
@@ -204,7 +204,7 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, 
 
 func (a *around) asks() capability.ResumeVerification {
 	revision, confirms := a.revision, a.measured
-	return capability.ResumeVerification{WorkspaceID: workspace, Revision: &revision, Confirms: &confirms}
+	return capability.ResumeVerification{WorkspaceID: workspaceID, Revision: &revision, Confirms: &confirms}
 }
 
 func (a *around) verified(t *testing.T) bool {
@@ -384,7 +384,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		t.Fatal(err)
 	}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: generation,
-		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspace, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspaceID, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
 		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
 	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publicationrules.Prepared, error) {
@@ -441,7 +441,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			ctx := context.Background()
 			folders, a, _ := checking(t)
 			records := a.owner
-			if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
+			if marked := records.Record(ctx, request.Uncertain(workspaceID)); marked.Status != connector.RecordDone {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			state, err := settings.Read(a.Current(ctx))
@@ -454,12 +454,12 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+			again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-			t.Cleanup(func() { _ = resume.Close(context.Background()) })
+			t.Cleanup(func() { _ = again.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
 			a.file.broken = !readable
-			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
+			launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
 			if err != nil {
 				t.Fatal(err)
@@ -473,13 +473,13 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			}
 			idled := func() {
 				t.Helper()
-				if err := resume.Idle(ctx); err != nil {
+				if err := again.Idle(ctx); err != nil {
 					t.Fatal(err)
 				}
 			}
 			// No command sends it again.
 			for range 2 {
-				resume.Answered()
+				again.Answered()
 				idled()
 			}
 			if len(check.answers) != 1 || a.Current(ctx).Count("revision") != before {
@@ -499,7 +499,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 			if len(check.answers) != 2 || check.answers[1].Status != connector.RecordUnknown {
 				t.Fatal(check.answers)
 			}
-			seen, restoring := resume.View(ctx)
+			seen, restoring := again.View(ctx)
 			if seen != connector.FailedFolder {
 				t.Fatal(seen, restoring)
 			}
@@ -520,11 +520,11 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			sound, a, _ := checking(t)
-			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != connector.RecordDone || !a.verified(t) {
+			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspaceID}); answer.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(answer)
 			}
 			records := a.owner
-			if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone || !a.verified(t) {
+			if marked := records.Record(ctx, request.Uncertain(workspaceID)); marked.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			left := losses
@@ -532,10 +532,10 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 				deps.Browser = losing{browser{a: a}, &left}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+			again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
-			t.Cleanup(func() { _ = resume.Close(context.Background()) })
-			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
+			t.Cleanup(func() { _ = again.Close(context.Background()) })
+			launched, err := again.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 				PreviousRunClean: true, Settled: true})
 			if err != nil || launched != "check-failed" || !a.verified(t) {
 				t.Fatal(launched, err)
@@ -545,7 +545,7 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			case <-time.After(10 * time.Second):
 				t.Fatal("no look is waited for")
 			}
-			if err := resume.Idle(ctx); err != nil {
+			if err := again.Idle(ctx); err != nil {
 				t.Fatal(err)
 			}
 			marked := a.Current(ctx).Flag("setup.computer.outcomeUnknown")
@@ -555,7 +555,7 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			if losses == 1 {
 				return
 			}
-			seen, restoring := resume.View(ctx)
+			seen, restoring := again.View(ctx)
 			if seen != connector.FailedFolder {
 				t.Fatal(seen, restoring)
 			}
@@ -610,7 +610,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	ctx := context.Background()
 	_, a, _ := checking(t)
 	records := a.owner
-	if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
+	if marked := records.Record(ctx, request.Uncertain(workspaceID)); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
@@ -628,12 +628,12 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 			return bounded, end
 		}
 	})
-	resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
+	again := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
 		BuildID: strings.Repeat("a", 64)})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
-	launched, err := resume.Launch(within, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
+	launched, err := again.Launch(within, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
 		PreviousRunClean: true, Settled: true})
 	if err != nil || launched != "waiting" {
 		t.Fatal(launched, err)
@@ -641,7 +641,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	<-bounds
 	before := a.Current(ctx).Count("revision")
 	disk.hangs.Store(true)
-	resume.Answered()
+	again.Answered()
 	select {
 	case <-disk.entered:
 	case <-within.Done():
@@ -649,7 +649,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	}
 	idle := make(chan error, 1)
 	go func() {
-		idle <- resume.Idle(within)
+		idle <- again.Idle(within)
 	}()
 	select {
 	case end := <-bounds:
@@ -660,11 +660,11 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	if err := <-idle; err != nil {
 		t.Fatal("what was queued did not run", err)
 	}
-	view, restoring := resume.View(within)
+	view, restoring := again.View(within)
 	if view != connector.WaitingFolder || a.Current(ctx).Count("revision") != before {
 		t.Fatal(view, restoring, a.Current(ctx).Count("revision"), before)
 	}
-	if err := resume.Close(within); err != nil {
+	if err := again.Close(within); err != nil {
 		t.Fatal("the resume did not close", err)
 	}
 }

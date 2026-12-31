@@ -23,9 +23,9 @@ func handed(d clientport.Dispatch) clientport.Dispatch {
 
 // newTurn is the turn the client finds for a lost send, or none when it read the
 // thread and there is no such turn.
-func newTurn(t *testing.T, client *codex.Client, f *fixture, known task.Reference, d clientport.Dispatch) string {
+func newTurn(t *testing.T, driver *codex.Client, f *fixture, known task.Reference, d clientport.Dispatch) string {
 	t.Helper()
-	turnID, found, err := client.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
+	turnID, found, err := driver.NewTurn(context.Background(), f.selection.Binding, known, d.Intent.OperationID)
 	if err != nil || found != (turnID != "") {
 		t.Fatal(turnID, found, err)
 	}
@@ -34,25 +34,25 @@ func newTurn(t *testing.T, client *codex.Client, f *fixture, known task.Referenc
 
 // lose sends a dispatch whose turn/start reply never arrives, and returns the
 // thread it was sent to.
-func lose(t *testing.T, client *codex.Client, f *fixture, d clientport.Dispatch) string {
+func lose(t *testing.T, driver *codex.Client, f *fixture, d clientport.Dispatch) string {
 	t.Helper()
 	f.server.drop("turn/start")
-	receipt, err := client.Dispatch(context.Background(), d, keep)
+	receipt, err := driver.Dispatch(context.Background(), d, keep)
 	if err != nil || receipt.State != task.Uncertain || receipt.Reference.ThreadID == "" {
 		t.Fatal(receipt, err)
 	}
-	stop(t, client)
+	stop(t, driver)
 	return receipt.Reference.ThreadID
 }
 
 // hang sends a dispatch whose turn/start the server has accepted and not yet
 // run, and loses the connection. run lets the server apply it afterwards.
-func hang(t *testing.T, client *codex.Client, f *fixture, d clientport.Dispatch) (thread string, run func()) {
+func hang(t *testing.T, driver *codex.Client, f *fixture, d clientport.Dispatch) (thread string, run func()) {
 	t.Helper()
 	arrived, run := f.server.delay("turn/start")
 	answer := make(chan task.Receipt, 1)
 	go func() {
-		receipt, _ := client.Dispatch(context.Background(), d, keep)
+		receipt, _ := driver.Dispatch(context.Background(), d, keep)
 		answer <- receipt
 	}()
 	select {
@@ -65,7 +65,7 @@ func hang(t *testing.T, client *codex.Client, f *fixture, d clientport.Dispatch)
 	if receipt.State != task.Uncertain || receipt.Reference.ThreadID == "" {
 		t.Fatal(receipt)
 	}
-	stop(t, client)
+	stop(t, driver)
 	return receipt.Reference.ThreadID, run
 }
 

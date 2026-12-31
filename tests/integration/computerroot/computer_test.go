@@ -65,7 +65,7 @@ func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
 			if mode == "no-list" {
 				capability = authority.Read
 			}
-			route, access, current, native, clock, read := computerFixture(t, capability)
+			route, grant, current, native, clock, read := computerFixture(t, capability)
 			body := wire.ComputerListRequest{OwnerId: read.OwnerId, SessionId: read.SessionId, TaskId: read.TaskId, TaskEpoch: read.TaskEpoch, ParticipantId: read.ParticipantId, TurnId: read.TurnId, Generation: read.Generation, CallId: read.CallId, WorkspaceId: read.WorkspaceId, RelativePath: "."}
 			switch mode {
 			case "wrong-turn":
@@ -73,7 +73,7 @@ func TestComputerRootListUsesCurrentSelectedOwner(t *testing.T) {
 			case "revoked":
 				current.binding = nil
 			case "late-revoke":
-				native.After = func() { access.RevokeParticipant("participant") }
+				native.After = func() { grant.RevokeParticipant("participant") }
 			case "expired":
 				native.After = func() { clock.now = clock.now.Add(16 * time.Second) }
 			}
@@ -118,17 +118,17 @@ func computerFixtureWithScopes(t *testing.T, empty bool, capabilities ...authori
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
+	grants := accessrepo.New()
+	grants.PutApproval(approval)
+	grants.PutParticipant(*participant)
 	current := &computerCurrentFixture{binding: &binding}
 	native := &workspacefixture.Workspace{}
-	route, err := executionsvc.NewRoute(access, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock)
+	route, err := executionsvc.NewRoute(grants, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body := wire.ComputerReadRequest{OwnerId: binding.OwnerID, SessionId: binding.SessionID, TaskId: binding.TaskID, TaskEpoch: "9007199254740993", ParticipantId: binding.ParticipantID, TurnId: binding.TurnID, Generation: "18446744073709551615", CallId: "call", WorkspaceId: "work", RelativePath: "note.md"}
-	return route, access, current, native, clock, body
+	return route, grants, current, native, clock, body
 }
 
 func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Outcome {
@@ -225,10 +225,10 @@ func TestComputerRootRefusesMalformedBeforeOwnerGate(t *testing.T) {
 func TestComputerRootRevocationAndFixedDeadlineWinDisclosure(t *testing.T) {
 	for _, reason := range []string{"revoked", "deadline"} {
 		t.Run(reason, func(t *testing.T) {
-			route, access, _, native, clock, body := computerFixture(t, authority.Read)
+			route, grant, _, native, clock, body := computerFixture(t, authority.Read)
 			native.After = func() {
 				if reason == "revoked" {
-					access.RevokeParticipant("participant")
+					grant.RevokeParticipant("participant")
 				} else {
 					clock.now = clock.now.Add(authority.OrdinaryExecutionLifetime)
 				}

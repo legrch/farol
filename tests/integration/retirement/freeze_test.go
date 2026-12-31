@@ -30,12 +30,12 @@ import (
 func serving(t *testing.T) (role.Launch, *role.Runtime) {
 	t.Helper()
 	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
-	runtime := role.Start(t, launch, role.Generation)
-	published := role.Data[wire.SettingsDocumentAnswer](t, runtime.Call(t, "computer.settings.document.publish", "publish-1", wire.Empty{}))
+	live := role.Start(t, launch, role.Generation)
+	published := role.Data[wire.SettingsDocumentAnswer](t, live.Call(t, "computer.settings.document.publish", "publish-1", wire.Empty{}))
 	if published.Status != "done" || published.State.Publication == nil {
 		t.Fatalf("published: %+v", published)
 	}
-	return launch, runtime
+	return launch, live
 }
 
 func journalBytes(t *testing.T, launch role.Launch) []byte {
@@ -49,11 +49,11 @@ func journalBytes(t *testing.T, launch role.Launch) []byte {
 
 // spent requires that the one attempt stays claimed, that nothing of it can be
 // acknowledged and that no handoff step is on disk.
-func spent(t *testing.T, launch role.Launch, runtime *role.Runtime) {
+func spent(t *testing.T, launch role.Launch, live *role.Runtime) {
 	t.Helper()
 	for name, out := range map[string]*envelope.Outcome{
-		"second prepare": runtime.Prepare(t, "second-handoff"),
-		"acknowledge":    runtime.Acknowledge(t, "handoff-1", strings.Repeat("a", 64)),
+		"second prepare": live.Prepare(t, "second-handoff"),
+		"acknowledge":    live.Acknowledge(t, "handoff-1", strings.Repeat("a", 64)),
 	} {
 		if out.Status != "refused" || out.Code != "CHAT_HANDOFF_REFUSED" {
 			t.Fatal(name, out)
@@ -63,11 +63,11 @@ func spent(t *testing.T, launch role.Launch, runtime *role.Runtime) {
 }
 
 // asked is one prepare under way with the context of its caller.
-func asked(t *testing.T, ctx context.Context, runtime *role.Runtime) <-chan *envelope.Outcome {
+func asked(t *testing.T, ctx context.Context, live *role.Runtime) <-chan *envelope.Outcome {
 	t.Helper()
 	answer := make(chan *envelope.Outcome, 1)
 	go func() {
-		out, err := runtime.Ask(ctx, "core.retirement.prepare", "pending-prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
+		out, err := live.Ask(ctx, "core.retirement.prepare", "pending-prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 		if err != nil {
 			t.Error(err)
 		}
@@ -122,8 +122,8 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 				launch.StartupMode = "fresh"
 			}
 			before := role.Descriptors()
-			runtime := role.Start(t, launch, role.Generation)
-			published := role.Data[wire.SettingsDocumentAnswer](t, runtime.Call(t, "computer.settings.document.publish", "publish-1", wire.Empty{}))
+			live := role.Start(t, launch, role.Generation)
+			published := role.Data[wire.SettingsDocumentAnswer](t, live.Call(t, "computer.settings.document.publish", "publish-1", wire.Empty{}))
 			if published.State.Publication == nil {
 				t.Fatalf("published: %+v", published)
 			}
@@ -141,22 +141,22 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 			}
 			probe := role.NewProbe(t, launch.Profile.Root)
 			probe.Cancel = "settings freeze"
-			out, err := runtime.Ask(probe, route.method, "failed-step", route.body)
+			out, err := live.Ask(probe, route.method, "failed-step", route.body)
 			if err != nil || out == nil || out.Status != "unknown" || out.Code != route.code || out.Data != nil {
 				t.Fatal("failed step answer", out, err)
 			}
 			// The steps before the failed one ran.
-			if again := runtime.Call(t, "computer.settings.document.publish", "publish-2", wire.Empty{}); again.Status == "ok" &&
+			if again := live.Call(t, "computer.settings.document.publish", "publish-2", wire.Empty{}); again.Status == "ok" &&
 				role.Data[wire.SettingsDocumentAnswer](t, again).State.Publication != nil {
 				t.Fatal("a publication was made after the freeze")
 			}
 			if !fresh {
-				if read := runtime.Call(t, "chat.history.list", "", wire.ChatHistoryListRequest{}); read.Status == "ok" {
+				if read := live.Call(t, "chat.history.list", "", wire.ChatHistoryListRequest{}); read.Status == "ok" {
 					t.Fatal("the history reader stayed open")
 				}
 			}
 			// No step after it ran.
-			polled := runtime.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
+			polled := live.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
 			if polled.Status != "ok" {
 				t.Fatal("browser polling was quiesced", polled)
 			}
@@ -164,9 +164,9 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 				t.Fatal("the Chat journal was retired", err)
 			}
 			if !fresh {
-				spent(t, launch, runtime)
+				spent(t, launch, live)
 			}
-			if err := runtime.Close(); err != nil {
+			if err := live.Close(); err != nil {
 				t.Fatal("close after the failed step", err)
 			}
 			if leaked := role.Opened(before); len(leaked) != 0 {
@@ -179,19 +179,19 @@ func TestNativeRetirementFailedMiddleStepPublishesNothingAndCloseReleasesEveryth
 // A prepare that failed in its freeze closed the publication for good: none is
 // made after it, and neither the prepare nor an acknowledgement is admitted.
 func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing.T) {
-	launch, runtime := serving(t)
+	launch, live := serving(t)
 	probe := role.NewProbe(t, launch.Profile.Root)
 	probe.Cancel = "settings freeze"
-	if out := within(t, asked(t, probe, runtime), 10*time.Second, "no answer"); out == nil || out.Status != "unknown" {
+	if out := within(t, asked(t, probe, live), 10*time.Second, "no answer"); out == nil || out.Status != "unknown" {
 		t.Fatal("failed prepare", out)
 	}
 	for _, operation := range []string{"publish-after", "publish-again"} {
-		if out := runtime.Call(t, "computer.settings.document.publish", operation, wire.Empty{}); out.Status == "ok" &&
+		if out := live.Call(t, "computer.settings.document.publish", operation, wire.Empty{}); out.Status == "ok" &&
 			role.Data[wire.SettingsDocumentAnswer](t, out).State.Publication != nil {
 			t.Fatal("a failed prepare reopened publication", string(out.Data))
 		}
 	}
-	spent(t, launch, runtime)
+	spent(t, launch, live)
 }
 
 // Close takes no part in the retirement gate: it finishes while a prepare is
@@ -199,26 +199,26 @@ func TestRetirementPublicationPrepareClosesBeforeLaterSnapshotFailure(t *testing
 // successful read, publishes nothing and starts no second attempt.
 func TestNativeRuntimeCloseDuringABlockedSettingsFreezePublishesNothing(t *testing.T) {
 	role.Native(t)
-	launch, runtime := serving(t)
+	launch, live := serving(t)
 	journal := journalBytes(t, launch)
-	closedAround(t, launch, runtime, "")
+	closedAround(t, launch, live, "")
 	if !bytes.Equal(journal, journalBytes(t, launch)) {
 		t.Fatal("the Chat journal changed after close")
 	}
-	spent(t, launch, runtime)
+	spent(t, launch, live)
 	_ = role.Refused(t, role.Next(launch, "2"), "generation-2")
 }
 
 // The same prepare keeps the one attempt when its freeze then fails.
 func TestRuntimeCloseDoesNotWaitForAPendingPrepare(t *testing.T) {
-	launch, runtime := serving(t)
-	closedAround(t, launch, runtime, "settings freeze")
-	spent(t, launch, runtime)
+	launch, live := serving(t)
+	closedAround(t, launch, live, "settings freeze")
+	spent(t, launch, live)
 }
 
 // closedAround closes the runtime while a prepare is held in the Settings
 // freeze, then releases it, where failed names that step with a cut off read.
-func closedAround(t *testing.T, launch role.Launch, runtime *role.Runtime, failed string) {
+func closedAround(t *testing.T, launch role.Launch, live *role.Runtime, failed string) {
 	t.Helper()
 	entered, proceed := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(proceed) })
@@ -226,10 +226,10 @@ func closedAround(t *testing.T, launch role.Launch, runtime *role.Runtime, faile
 	probe := role.NewProbe(t, launch.Profile.Root)
 	probe.Cancel = failed
 	probe.On, probe.Act = "settings freeze", func() { close(entered); <-proceed }
-	prepared := asked(t, probe, runtime)
+	prepared := asked(t, probe, live)
 	_ = within(t, entered, 5*time.Second, "prepare did not reach its freeze")
 	done := make(chan error, 1)
-	go func() { done <- runtime.Close() }()
+	go func() { done <- live.Close() }()
 	if err := within(t, done, 10*time.Second, "close waited for the pending prepare"); err != nil {
 		t.Error(err)
 	}
@@ -250,17 +250,17 @@ func closedAround(t *testing.T, launch role.Launch, runtime *role.Runtime, faile
 func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 	role.Native(t)
 	launch := role.Mutable(t, role.First(t))
-	runtime := role.Start(t, launch, role.Generation)
+	live := role.Start(t, launch, role.Generation)
 	journal := journalBytes(t, launch)
 	entered, proceed := make(chan struct{}), make(chan struct{})
 	release := sync.OnceFunc(func() { close(proceed) })
 	defer release()
 	probe := role.NewProbe(t, launch.Profile.Root)
 	probe.On, probe.Act = "journal replacement", func() { close(entered); <-proceed }
-	prepared := asked(t, probe, runtime)
+	prepared := asked(t, probe, live)
 	_ = within(t, entered, 5*time.Second, "prepare did not reach the replacement")
 	done := make(chan error, 1)
-	go func() { done <- runtime.Close() }()
+	go func() { done <- live.Close() }()
 	// The result store gives up its claim in the step before the journal.
 	deadline := time.Now().Add(5 * time.Second)
 	for !unheld(t, filepath.Join(launch.Profile.Root, "chat", "chat-results", "chat-results.claim")) {
@@ -290,7 +290,7 @@ func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 	if bytes.Equal(journal, journalBytes(t, launch)) {
 		t.Fatal("the durable retirement was lost")
 	}
-	spent(t, launch, runtime)
+	spent(t, launch, live)
 	_ = role.Refused(t, role.Next(launch, "2"), "generation-2")
 }
 
@@ -298,11 +298,11 @@ func TestNativeRuntimeCloseWaitsForTheJournalReplacement(t *testing.T) {
 // publication, and the retirement is not tried again.
 func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	launch := role.First(t)
-	runtime, err := role.Open(context.Background(), launch, role.Generation)
+	live, err := role.Open(context.Background(), launch, role.Generation)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = runtime.Close() })
+	t.Cleanup(func() { _ = live.Close() })
 	journal := journalBytes(t, launch)
 	refuse, allow := creationRefusal(filepath.Join(launch.Profile.Root, "chat"))
 	t.Cleanup(func() {
@@ -313,22 +313,22 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 	if err := refuse(); err != nil {
 		t.Fatal(err)
 	}
-	if out := runtime.Prepare(t, "handoff-1"); out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" {
+	if out := live.Prepare(t, "handoff-1"); out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("lost journal retirement", out)
 	}
-	polled := runtime.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
+	polled := live.Call(t, "chat.browser.next", "", wire.BrowserNext{DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(20 * time.Millisecond).UnixMilli()))})
 	if polled.Status != "ok" {
 		t.Fatal("a later step ran", polled)
 	}
 	if err := allow(); err != nil {
 		t.Fatal(err)
 	}
-	spent(t, launch, runtime)
+	spent(t, launch, live)
 	if !bytes.Equal(journal, journalBytes(t, launch)) {
 		t.Fatal("the retirement was tried again")
 	}
 	// The close says that the retirement is not settled.
-	if err := runtime.Close(); err == nil || err.Error() != "CHAT_LIFECYCLE_UNSETTLED" {
+	if err := live.Close(); err == nil || err.Error() != "CHAT_LIFECYCLE_UNSETTLED" {
 		t.Fatal("close", err)
 	}
 }
@@ -337,10 +337,10 @@ func TestRetirementLostJournalRetirementPublishesNothing(t *testing.T) {
 // malformed request or one without an operation identity claims nothing.
 func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *testing.T) {
 	launch := role.First(t)
-	runtime := role.Start(t, launch, role.Generation)
+	live := role.Start(t, launch, role.Generation)
 	journal := journalBytes(t, launch)
 	routes := 0
-	for name := range runtime.Methods() {
+	for name := range live.Methods() {
 		if strings.HasPrefix(name, "core.") {
 			routes++
 		}
@@ -352,7 +352,7 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 		"core.retirement.prepare": `{"handoffId":"handoff-1"}`,
 		"core.retirement.ack":     `{"handoffId":"handoff-1","receiptDigest":"` + strings.Repeat("a", 64) + `"}`,
 	} {
-		method := runtime.Methods()[name]
+		method := live.Methods()[name]
 		if !method.Concurrent {
 			t.Fatal(name, "is serialized")
 		}
@@ -372,15 +372,15 @@ func TestRetirementRoutesAreConcurrentAndRefuseMalformedRequestsUnclaimed(t *tes
 		t.Fatal("a malformed request reached the freeze")
 	}
 	// The one attempt is still unclaimed: a well-formed prepare reaches it.
-	if out := runtime.Prepare(t, "handoff-1"); out.Status != "ok" {
+	if out := live.Prepare(t, "handoff-1"); out.Status != "ok" {
 		t.Fatal("a malformed request claimed the retirement", out)
 	}
 }
 
 // shownState is what the window is shown now.
-func shownState(t *testing.T, runtime *role.Runtime) wire.SettingsDocumentState {
+func shownState(t *testing.T, live *role.Runtime) wire.SettingsDocumentState {
 	t.Helper()
-	return role.Data[wire.SettingsDocumentState](t, runtime.Call(t, "computer.settings.document.next", "",
+	return role.Data[wire.SettingsDocumentState](t, live.Call(t, "computer.settings.document.next", "",
 		wire.SettingsDocumentNext{After: "0", DeadlineMillis: envelope.Decimal(uint64(time.Now().Add(time.Second).UnixMilli()))}))
 }
 
@@ -406,10 +406,10 @@ func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes past the folder's mode")
 	}
-	launch, runtime := owedApproval(t)
+	launch, live := owedApproval(t)
 	probe := role.NewProbe(t, launch.Profile.Root)
 	probe.Cancel = "settings freeze"
-	out, err := runtime.Ask(probe, "core.retirement.prepare", "prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
+	out, err := live.Ask(probe, "core.retirement.prepare", "prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	// The publication is closed by then and the document is not yet quieted:
 	// the step between the two is the one cut off.
 	if err != nil || out == nil || out.Status != "unknown" || out.Code != "NATIVE_RETIREMENT_UNKNOWN" || out.Data != nil {
@@ -419,9 +419,9 @@ func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
 		t.Fatal("the retirement did not reach the settings freeze", probe.Trace)
 	}
 	// Asking for the state is what starts an owed publication.
-	shownState(t, runtime)
+	shownState(t, live)
 	restored(t)
-	shown := shownState(t, runtime)
+	shown := shownState(t, live)
 	if shown.Served != "none" || shown.Error != nil {
 		t.Fatal("tried in the gap of a retirement", shown.Served, shown.Error)
 	}
@@ -432,22 +432,22 @@ func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
 func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 	t.Helper()
 	launch := role.Stateful(t, role.Mutable(t, role.First(t)))
-	folder := filepath.Join(role.Directory(t), "work")
-	if err := os.Mkdir(folder, 0o700); err != nil {
+	f := filepath.Join(role.Directory(t), "work")
+	if err := os.Mkdir(f, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	runtime := role.Start(t, launch, role.Generation)
+	live := role.Start(t, launch, role.Generation)
 	// The authority is refused until the desktop said what only it knows.
-	if pushed := runtime.Call(t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1"}); pushed.Status != "ok" {
+	if pushed := live.Call(t, "computer.desktop.facts", "facts", wire.ComputerDesktopFactsRequest{Counter: "1"}); pushed.Status != "ok" {
 		t.Fatal(pushed)
 	}
-	identity, err := folderrepo.Roots{}.Identity(folder)
+	identity, err := folderrepo.Roots{}.Identity(f)
 	if err != nil {
 		t.Fatal(err)
 	}
 	label := "Work"
-	added := role.Data[wire.ComputerAuthorityChanged](t, runtime.Call(t, "computer.authority.change", "add", wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder, Label: &label,
+	added := role.Data[wire.ComputerAuthorityChanged](t, live.Call(t, "computer.authority.change", "add", wire.ComputerAuthorityChange{
+		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &f, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: identity.Device, Inode: identity.Inode}}}}))
 	if added.Status != "done" || added.State.Served != "granted" {
 		t.Fatal("not published", added.Status, added.Code, added.State.Served)
@@ -471,7 +471,7 @@ func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(launch.StateDirectory, 0o700) })
-	refused := role.Data[wire.ComputerAuthorityChanged](t, runtime.Call(t, "computer.authority.change", "write", wire.ComputerAuthorityChange{
+	refused := role.Data[wire.ComputerAuthorityChanged](t, live.Call(t, "computer.authority.change", "write", wire.ComputerAuthorityChange{
 		Command: `{"kind":"computer.update-access","workspaceId":"` + id + `","access":"write"}`,
 		Change:  &wire.SettingsDocumentChange{Kind: "access", Now: "2026-12-23T00:00:00.000Z", Input: `{"workspaceId":"` + id + `","access":"write"}`}}))
 	if err := os.Chmod(launch.StateDirectory, 0o700); err != nil {
@@ -480,5 +480,5 @@ func owedApproval(t *testing.T) (role.Launch, *role.Runtime) {
 	if refused.Status != "refused" || refused.State.Served != "none" {
 		t.Fatal("not withdrawn", refused.Status, refused.Code, refused.State.Served)
 	}
-	return launch, runtime
+	return launch, live
 }

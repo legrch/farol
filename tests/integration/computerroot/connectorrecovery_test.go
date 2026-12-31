@@ -970,7 +970,7 @@ func recoveryWaitsForLedger(step string) bool {
 
 // recoveryStep names, for each step of a recovery, the session's method and the
 // ledger's beneath it.
-var recoveryStep = map[string]struct{ session, ledger string }{
+var recoveryStep = map[string]struct{ session, written string }{
 	"ReserveRecovery":  {"reserveRecovery", "reserveRecovery"},
 	"CheckRecovery":    {"recheckRecovery", "recoveryDisposition"},
 	"CloseDisposition": {"Close", "recoveryDisposition"},
@@ -986,12 +986,12 @@ func recoveryStackWaitsForLedger(stack, step string) bool {
 		if !strings.Contains(header, "[sync.Mutex.Lock") && !strings.Contains(header, "[semacquire") {
 			continue
 		}
-		session, ledger := false, false
+		session, written := false, false
 		for _, line := range strings.Split(g, "\n") {
 			session = session || strings.Contains(line, "/app/capabilities/session.(*Capability[") && strings.Contains(line, "])."+method.session+"(")
-			ledger = ledger || strings.Contains(line, "/app/capabilities/ledger.(*book[") && strings.Contains(line, "])."+method.ledger+"(")
+			written = written || strings.Contains(line, "/app/capabilities/ledger.(*book[") && strings.Contains(line, "])."+method.written+"(")
 		}
-		if session && ledger {
+		if session && written {
 			return true
 		}
 	}
@@ -999,7 +999,7 @@ func recoveryStackWaitsForLedger(stack, step string) bool {
 }
 
 func TestRecoveryWaitsForLedger(t *testing.T) {
-	for _, tc := range []struct{ step, session, ledger string }{
+	for _, tc := range []struct{ step, session, written string }{
 		{"ReserveRecovery", "reserveRecovery", "reserveRecovery"},
 		{"CheckRecovery", "recheckRecovery", "recoveryDisposition"},
 		{"CloseDisposition", "Close", "recoveryDisposition"},
@@ -1007,7 +1007,7 @@ func TestRecoveryWaitsForLedger(t *testing.T) {
 		t.Run(tc.step, func(t *testing.T) {
 			blocked := "goroutine 42 [sync.Mutex.Lock]:\n"
 			session := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session.(*Capability[...])." + tc.session + "(\n"
-			ledger := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...])." + tc.ledger + "(\n"
+			written := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...])." + tc.written + "(\n"
 			wrong := "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger.(*book[...]).releaseRecovery(\n"
 			for _, test := range []struct {
 				name, stack string
@@ -1015,8 +1015,8 @@ func TestRecoveryWaitsForLedger(t *testing.T) {
 			}{
 				{"earlier mutex", blocked + session, false},
 				{"wrong ledger method", blocked + wrong + session, false},
-				{"separate goroutines", blocked + session + "\n" + blocked + ledger, false},
-				{"ledger mutex", blocked + ledger + session, true},
+				{"separate goroutines", blocked + session + "\n" + blocked + written, false},
+				{"ledger mutex", blocked + written + session, true},
 			} {
 				t.Run(test.name, func(t *testing.T) {
 					if got := recoveryStackWaitsForLedger(test.stack, tc.step); got != test.want {
@@ -1041,13 +1041,13 @@ func TestConnectorRecoveryReleasesAuthorityHoldsBeforeTheLedger(t *testing.T) {
 			var run func() error
 			// holdLedger takes the ledger gate on a goroutine of its own, inside
 			// an operation of the ledger, until release is called.
-			ledger, release := s.mutations(), func() {}
+			written, release := s.mutations(), func() {}
 			locked := false
 			holdLedger := func() {
 				entered, proceed, left := make(chan struct{}), make(chan struct{}), make(chan struct{})
 				go func() {
 					defer close(left)
-					heldLedger(ledger, func(repo.LedgerHeld[*commandcap.Attempt]) { close(entered); <-proceed })
+					heldLedger(written, func(repo.LedgerHeld[*commandcap.Attempt]) { close(entered); <-proceed })
 				}()
 				<-entered
 				release = sync.OnceFunc(func() { close(proceed); <-left })

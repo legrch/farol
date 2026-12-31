@@ -123,12 +123,12 @@ func claimConnector(t *testing.T, renewable bool) (*computerConnector, *renewalS
 	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	base.PutApproval(a)
 	receipt := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := withClaims(&ComputerIngress{store: base, native: &computerWorkspaceFixture{}, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
-	receipt = root.publish(receipt, a, renewable)
-	s := readConnector(t, &taskReadSourceFixture{publication: &taskPublicationFixture{ingress: root, store: base}}, &connectorEndpointFixture{})
+	top := withClaims(&ComputerIngress{store: base, native: &computerWorkspaceFixture{}, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})
+	receipt = top.publish(receipt, a, renewable)
+	s := readConnector(t, &taskReadSourceFixture{publication: &taskPublicationFixture{ingress: top, store: base}}, &connectorEndpointFixture{})
 	t.Cleanup(func() { _ = s.Shutdown() })
 	store := &renewalStoreFixture{readConnectorJournal: readConnectorJournal{base}}
-	root.store = store
+	top.store = store
 	return s, store, wire.ComputerConnectorOpen{Publication: receipt, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
 }
 

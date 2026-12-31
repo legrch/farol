@@ -36,7 +36,7 @@ func (c clock) Now() time.Time { return c.at }
 
 type observedWorkspace struct {
 	*filesystem.Workspace
-	access *accessrepo.Repository
+	grant  *accessrepo.Repository
 	revoke bool
 	race   bool
 }
@@ -49,7 +49,7 @@ func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*cli
 	out, err := w.Workspace.Read(ctx, r)
 	// Deterministic trusted test seam, after native IO and before disclosure.
 	if w.revoke {
-		w.access.RevokeParticipant("participant")
+		w.grant.RevokeParticipant("participant")
 	}
 	fmt.Fprintln(os.Stderr, "native-read")
 	return out, err
@@ -109,12 +109,12 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
-	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), access: access, revoke: *revoke, race: *race}
+	grants := accessrepo.New()
+	grants.PutApproval(approval)
+	grants.PutParticipant(*participant)
+	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), grant: grants, revoke: *revoke, race: *race}
 	current := admitted{authority.Binding{Identity: grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	route, err := execution.NewRoute(access, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
+	route, err := execution.NewRoute(grants, current, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, native, clock{at: now})
 	if err != nil {
 		return err
 	}

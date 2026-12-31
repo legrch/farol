@@ -93,7 +93,7 @@ var narrowed = map[string]string{
 var alike = map[string]string{"is quit during configure": "is cancelled during configure"}
 
 // Closing changes nothing, and the rows do not list it.
-func (tunnel) Closing(bool) {}
+func (desktopTunnel) Closing(bool) {}
 
 // sends are the calls after which a command may no longer answer refused.
 var sends = []string{"begin-stop", "close-session", "open", "prepare", "configure", "doctor", "start"}
@@ -339,10 +339,10 @@ func (d *desktop) ConfirmStop(_ context.Context, seen connector.StartRevision) e
 
 type session struct{ d *desktop }
 
-func (s session) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
+func (s session) Open(_ context.Context, asked capability.OpenRequest) (capability.Opened, error) {
 	d := s.d
-	detail := request.IntentDigest[:16]
-	if request.RecoveryFrom != nil {
+	detail := asked.IntentDigest[:16]
+	if asked.RecoveryFrom != nil {
 		detail += "/from"
 	}
 	switch how := d.note("open", detail); how {
@@ -355,7 +355,7 @@ func (s session) Open(_ context.Context, request capability.OpenRequest) (capabi
 		return capability.Opened{}, &connector.OpenError{Code: how}
 	}
 	d.binding = &wire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
-		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+		RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/controlled/launch/computer-go-launch.json", LaunchSHA256: buildID}, nil
 }
 
@@ -394,9 +394,9 @@ func (s session) Close(context.Context, capability.CloseOrder) (connector.Closur
 
 // The tunnel client.
 
-type tunnel struct{ d *desktop }
+type desktopTunnel struct{ d *desktop }
 
-func (c tunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
+func (c desktopTunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Probed, error) {
 	switch how := c.d.note("probe", ""); how {
 	case "":
 	case "then-running":
@@ -407,7 +407,7 @@ func (c tunnel) Probe(context.Context, tunneldomain.Selection) (*tunneldomain.Pr
 	return &tunneldomain.Probed{Executable: tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}, Version: "1.2.3"}, nil
 }
 
-func (c tunnel) Verify(context.Context, tunneldomain.Executable) error {
+func (c desktopTunnel) Verify(context.Context, tunneldomain.Executable) error {
 	if how := c.d.note("verify", ""); how != "" {
 		return failure.New(failure.Refused, how)
 	}
@@ -421,7 +421,7 @@ var (
 	errInterrupted = failure.New(failure.Unknown, "CONNECTOR_ADMISSION_WITHDRAWN")
 )
 
-func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
+func (c desktopTunnel) Configure(ctx context.Context, configuration client.TunnelConfiguration) error {
 	switch c.d.note("configure", "") {
 	case "unknown":
 		return errLost
@@ -434,16 +434,16 @@ func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfig
 	return nil
 }
 
-func (c tunnel) Doctor(context.Context, client.TunnelDoctor) error { return c.d.port("doctor") }
+func (c desktopTunnel) Doctor(context.Context, client.TunnelDoctor) error { return c.d.port("doctor") }
 
 // Start asks as the tunnel owner does: Confirm before the attempt, Check while
 // it waits.
-func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+func (c desktopTunnel) Start(ctx context.Context, asked client.TunnelStart) (*client.TunnelStarted, error) {
 	d := c.d
-	if start.Confirm(ctx) != nil {
+	if asked.Confirm(ctx) != nil {
 		return nil, errWithdrawn
 	}
-	how := d.note("start", fmt.Sprintf("%d/%d", start.ConnectorGeneration, start.ComputerGeneration))
+	how := d.note("start", fmt.Sprintf("%d/%d", asked.ConnectorGeneration, asked.ComputerGeneration))
 	if how == "refused" {
 		return nil, errRefused
 	}
@@ -455,13 +455,13 @@ func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.Tu
 		outcome = client.TunnelUnknown
 	}
 	d.running = outcome != client.TunnelUnreachable
-	if start.Check(ctx) != nil {
+	if asked.Check(ctx) != nil {
 		return nil, errInterrupted
 	}
 	return &client.TunnelStarted{Outcome: outcome, RuntimeGeneration: started}, nil
 }
 
-func (c tunnel) Stop() error {
+func (c desktopTunnel) Stop() error {
 	err := c.d.port("tunnel-stop")
 	if err == nil {
 		c.d.running = false
@@ -469,7 +469,7 @@ func (c tunnel) Stop() error {
 	return err
 }
 
-func (c tunnel) State() tunneldomain.State {
+func (c desktopTunnel) State() tunneldomain.State {
 	return tunneldomain.State{Running: c.d.running, Unresolved: c.d.row.Setup.Unresolved}
 }
 
@@ -525,7 +525,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	d.ids = 0
 	d.service = service.New(service.Dependencies{
 		Records:     records{d.owner, d},
-		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
+		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: desktopTunnel{d},
 		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
 		Shipped: func() *tunneldomain.Executable {
 			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}

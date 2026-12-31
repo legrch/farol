@@ -306,11 +306,11 @@ func NewOwned(t *testing.T, stdout, stderr []byte, startChild bool) Owned {
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	e := &Execution{Bound: binding, Until: now.Add(15 * time.Second), P: participant, A: approval}
 	r := &Reservation{E: e, Status: repo.Reserved}
-	gate := &sync.Mutex{}
+	g := &sync.Mutex{}
 	child := &CompletionChild{TerminalChild: &TerminalChild{Stdout: stdout, Stderr: stderr},
-		Name: "owned-child", Gate: gate, CancelStatus: processdomain.CancelStatusRequested}
+		Name: "owned-child", Gate: g, CancelStatus: processdomain.CancelStatusRequested}
 	launch := &Launch{Sealed: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}, Child: child}
-	f := Owned{Child: child, Launch: launch, Lease: &Lease{Execution: e}, Clock: timing, R: r, Gate: gate}
+	f := Owned{Child: child, Launch: launch, Lease: &Lease{Execution: e}, Clock: timing, R: r, Gate: g}
 	f.Open(t)
 	if startChild {
 		Start(t, f.S)

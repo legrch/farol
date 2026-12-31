@@ -65,12 +65,12 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
 func composeTimedConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
-	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
+	opened, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
 		func(taskcapability.HandoffSlot) *handoffsvc.Service { return nil }, BuildID, journal, clock, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
 		return nil, err
 	}
-	return &computerConnector{Connector: connector, root: root}, nil
+	return &computerConnector{Connector: opened, root: root}, nil
 }
 
 // hold holds the connector's one admission until the release.
@@ -1612,7 +1612,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 	}
 	connectorOpen(t, s, "open", in)
 	t.Cleanup(func() { _ = s.Shutdown() })
-	socket := []string{
+	sock := []string{
 		"computer.connector.verification concurrent=false",
 		"computer.process.cancel concurrent=true",
 		"computer.process.input concurrent=true",
@@ -1629,7 +1629,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 		"computer.workspace.search concurrent=false",
 		"computer.workspace.write concurrent=true",
 	}
-	if got := connectorRegistry(endpoint.methods); !slices.Equal(got, socket) {
+	if got := connectorRegistry(endpoint.methods); !slices.Equal(got, sock) {
 		t.Fatalf("socket registry changed:\n%s", strings.Join(got, "\n"))
 	}
 }
@@ -1641,7 +1641,7 @@ func TestComputerConnectorRegistryParity(t *testing.T) {
 // TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement.
 func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 	s, _, _, opened := verificationOpen(t)
-	socket, host := connectorEndpointOf(t, s).methods, s.Methods()
+	sock, host := connectorEndpointOf(t, s).methods, s.Methods()
 	now := uint64(s.Clock.Now().UnixMilli())
 	binding := opened.Endpoint.Binding
 	mustJSON := func(value any) []byte {
@@ -1670,7 +1670,7 @@ func TestConnectorSessionMethodsPinTheirWireOutcomes(t *testing.T) {
 		{"health", host["computer.connector.health"], false, health},
 		{"polling", host["computer.connector.polling"], false, polling},
 		{"host verification", host["computer.connector.verification"], false, query},
-		{"socket verification", socket["computer.connector.verification"], false, query},
+		{"socket verification", sock["computer.connector.verification"], false, query},
 	}
 	invalid := &envelope.Outcome{Status: "refused", Code: "invalid_ingress_request"}
 	for _, m := range methods {
@@ -1911,8 +1911,8 @@ func connectorOpenWaitsInRefresh() bool {
 // lock is free once Open returns.
 func TestComputerConnectorOpenHoldsRootPublicationLockFromRefreshToReturn(t *testing.T) {
 	s, j, _, _, in := newConnectorFixture(t)
-	root := "/private/tmp/lifecycle"
-	in.LifecycleRoot = &root
+	base := "/private/tmp/lifecycle"
+	in.LifecycleRoot = &base
 	p := probeConnectorOpen(s, j)
 	var approvals, publications atomic.Int32
 	var witnessed []string

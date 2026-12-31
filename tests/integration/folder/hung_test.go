@@ -63,7 +63,7 @@ type quiet struct {
 	capability.ExecutionLifecycle
 	capability.OriginalStops
 	*owner.Capability
-	slot *slotcap.Capability
+	s *slotcap.Capability
 }
 
 func (quiet) Facts() host.Facts              { return host.Facts{} }
@@ -104,10 +104,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	}
 
 	disk := unmounted{entered: make(chan struct{}, 1), mounted: make(chan struct{}), returned: make(chan struct{})}
-	slot := slotcap.New(&sync.Mutex{})
+	s := slotcap.New(&sync.Mutex{})
 	// The bound of the folder reads ends when the test says so.
 	bounds := make(chan context.CancelFunc, 1)
-	folders := foldercap.New(foldercap.Dependencies{Records: records, Roots: disk, Connector: quiet{slot: slot}, Slot: slot,
+	folders := foldercap.New(foldercap.Dependencies{Records: records, Roots: disk, Connector: quiet{s: s}, Slot: s,
 		BuildID: buildID, Home: home, Now: func() time.Time { return start }, NewID: profile.NewID,
 		WithTimeout: func(ctx context.Context, limit time.Duration) (context.Context, context.CancelFunc) {
 			if limit != 20*time.Second {
@@ -117,11 +117,11 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounds <- end
 			return bounded, end
 		}})
-	beside := quiet{Capability: records, slot: slot}
+	beside := quiet{Capability: records, s: s}
 	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-		Starts: beside, Session: beside, Slot: slot,
-		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
-		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: slot}), settingsrpc.New(saved).Shown, invocation.Claims()))
+		Starts: beside, Session: beside, Slot: s,
+		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
+		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {
@@ -186,7 +186,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	expect(remove(), "refused", "AUTHORITY_CHANGE_IN_PROGRESS")
 	(<-bounds)()
 	expect(checking, "refused", "WORKSPACE_VERIFICATION_FAILED")
-	if slot.Busy() {
+	if s.Busy() {
 		t.Fatal("the slot is still held")
 	}
 	// The measurement still hangs, and the folder can be removed.

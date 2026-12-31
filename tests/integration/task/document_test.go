@@ -122,9 +122,9 @@ type idleConnector struct{ capability.AuthorityStarts }
 func (idleConnector) State() connector.Process { return connector.Process{} }
 
 func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
-	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
+	rules := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: rules}, settingsnative.JSONComparator{}))
+	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(rules)}
 }
 
 // A narrowing is written and never read back. Until the file is read again no

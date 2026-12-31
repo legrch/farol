@@ -219,15 +219,15 @@ func compose(t *testing.T) *composed {
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
-	config, access, house, work := filepath.Join(base, "config"), filepath.Join(base, "access"),
+	config, grant, house, work := filepath.Join(base, "config"), filepath.Join(base, "access"),
 		filepath.Join(base, "home"), filepath.Join(base, "home", "work")
-	for _, directory := range []string{config, access, house, work} {
+	for _, directory := range []string{config, grant, house, work} {
 		must(t, mkdir(directory))
 	}
 	file, err := store.Open(config)
 	must(t, err)
 	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: slotcap.New(&sync.Mutex{})}
-	held, err := accessrepo.Create(access, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
+	held, err := accessrepo.Create(grant, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
 		ComputerID: composedComputer}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
@@ -298,10 +298,10 @@ func compose(t *testing.T) *composed {
 	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
-	claim := invocation.Claims()
-	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
+	lease := invocation.Claims()
+	c.window, err = invocation.Open(bind.Settings(c.owner, lease))
 	must(t, err)
-	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, claim))
+	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
 	c.resume = resumesvc.New(resumesvc.Dependencies{
 		Records: c.owner, Now: time.Now, Checks: records,
@@ -474,14 +474,14 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	ctx := context.Background()
 	c := compose(t)
 	before := c.saved().Count("revision")
-	access := filepath.Join(c.base, "access")
+	grant := filepath.Join(c.base, "access")
 	full := func(is bool) {
 		c.file.set(func() { c.file.full = is })
 		mode := os.FileMode(0o700)
 		if is {
 			mode = 0o500
 		}
-		must(t, os.Chmod(access, mode))
+		must(t, os.Chmod(grant, mode))
 	}
 	defer full(false)
 	c.file.set(func() { c.file.full = true })

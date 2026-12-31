@@ -96,7 +96,7 @@ type bench struct {
 	root    string
 	plan    plan
 	hooks   [][2]string
-	owner   *owner.Capability
+	holder  *owner.Capability
 	service *authoritycap.Capability
 	// reservation is the one holder of a change.
 	reservation *reservationcap.Capability
@@ -166,7 +166,7 @@ func (d *bench) write() {
 	general, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"rail","activityDetail":"technical"}`))
 	must(d.t, err)
 	object, _ := general.(*document.Object)
-	result := d.owner.Change(context.Background(), request.Change{Edit: settings.General(object)})
+	result := d.holder.Change(context.Background(), request.Change{Edit: settings.General(object)})
 	must(d.t, err)
 	if result.Status != owner.Done {
 		d.t.Fatal("the other write was not made", result.Code)
@@ -294,16 +294,16 @@ func (d *bench) close() (connector.Closure, error) {
 		Binding: connectorwire.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
 }
 
-type tunnel struct {
+type authorityTunnel struct {
 	capability.StartTunnel
 	d *bench
 }
 
-func (c tunnel) State() tunneldomain.State {
+func (c authorityTunnel) State() tunneldomain.State {
 	return tunneldomain.State{Running: c.d.plan.Running, Unresolved: c.d.plan.Unresolved}
 }
-func (c tunnel) Closing(bool) {}
-func (c tunnel) Stop() error  { return c.d.note("connector:stop") }
+func (c authorityTunnel) Closing(bool) {}
+func (c authorityTunnel) Stop() error  { return c.d.note("connector:stop") }
 
 type session struct {
 	capability.StartSession
@@ -344,10 +344,10 @@ type benchSlot struct {
 }
 
 // over composes the owner of the stops of a change over a row's desktop.
-func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
-	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
-		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
-	return starts{owner, d, stopped}
+func over(d *bench, starting capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
+	holder := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
+		Lifecycle: starting, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
+	return starts{holder, d, stopped}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from
@@ -405,21 +405,21 @@ func (d *bench) handed(value any) {
 	d.journal = append(d.journal, members)
 }
 
-func (d *bench) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
-	d.handed(request)
+func (d *bench) Begin(_ context.Context, asked journal.StopRequest) (journal.StopEntry, bool, error) {
+	d.handed(asked)
 	if err := d.note("admit"); err != nil {
 		return journal.StopEntry{}, false, err
 	}
-	request.RuntimeID, request.BackendGeneration, request.BuildID = "runtime", "backend", buildID
+	asked.RuntimeID, asked.BackendGeneration, asked.BuildID = "runtime", "backend", buildID
 	switch d.plan.Mismatch {
 	case "runtime":
-		request.RuntimeID = "other"
+		asked.RuntimeID = "other"
 	case "backend":
-		request.BackendGeneration = "other"
+		asked.BackendGeneration = "other"
 	case "build":
-		request.BuildID = strings.Repeat("b", 64)
+		asked.BuildID = strings.Repeat("b", 64)
 	}
-	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, nil
+	return journal.StopEntry{Request: asked, Phase: journal.StopEffectIntent}, true, nil
 }
 
 func (d *bench) Advance(
@@ -445,14 +445,14 @@ func open(t *testing.T, given plan, text string) *bench {
 	must(t, os.WriteFile(d.file(), []byte(text), 0o600))
 	file, err := store.Open(filepath.Join(root, "state"))
 	must(t, err)
-	d.owner = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
-	_ = d.owner.Initialize(context.Background(), false)
+	d.holder = owner.New(owner.Dependencies{Documents: documents{file, d}, NewID: func() string { return id("aa") }})
+	_ = d.holder.Initialize(context.Background(), false)
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
 	deps := authoritycap.Dependencies{
-		Records: d.owner, Stops: d, Continuity: d, Lifecycle: d,
-		Starts: over(d, d, tunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
+		Records: d.holder, Stops: d, Continuity: d, Lifecycle: d,
+		Starts: over(d, d, authorityTunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
 		Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
 	}
@@ -762,11 +762,11 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		ctx := context.Background()
 		d := open(t, plan{}, text)
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
-		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
+		idle := over(d, lifetime, authorityTunnel{d: d}, session{d: d})
 		stops := idle.Capability
 		d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
-			Starts: idle, Records: d.owner})
-		changes := authoritycap.New(authoritycap.Dependencies{Records: d.owner, Stops: d, Reservation: d.reservation,
+			Starts: idle, Records: d.holder})
+		changes := authoritycap.New(authoritycap.Dependencies{Records: d.holder, Stops: d, Reservation: d.reservation,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

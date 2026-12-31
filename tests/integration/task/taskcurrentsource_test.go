@@ -59,7 +59,7 @@ func currentSourcePublicationFixture(t *testing.T) (*taskPublicationFixture, *do
 		t.Fatal(err)
 	}
 	folder := saved.Computer.Workspaces[0]
-	p.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 11,
+	p.grant = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 11,
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folder.WorkspaceID, Root: folder.Root, Access: folder.Access,
 			RootIdentity: folder.RootIdentity, GitMetadata: folder.GitMetadata, GitHistoryApproved: folder.GitHistoryApproved}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.WorkspaceCommands,
@@ -74,7 +74,7 @@ func sourcePublicationRequest(t *testing.T, p *taskPublicationFixture, facts *do
 	if err != nil {
 		t.Fatal(err)
 	}
-	return publishing{withdrawn: *d, SettingsRevision: strconv.Itoa(p.sequence), Approval: p.approval, Facts: facts}
+	return publishing{withdrawn: *d, SettingsRevision: strconv.Itoa(p.sequence), Approval: p.grant, Facts: facts}
 }
 
 func TestTaskCurrentSourceRealOwnerInItsPublication(t *testing.T) {
@@ -128,9 +128,9 @@ func TestTaskCurrentSourceMalformedOrUnavailableNeverFallsBack(t *testing.T) {
 				})
 			case "approval-generation", "approval-root":
 				if fault == "approval-generation" {
-					p.approval.Generation = 12
+					p.grant.Generation = 12
 				} else {
-					p.approval.Workspaces[0].Root = "/other/writer"
+					p.grant.Workspaces[0].Root = "/other/writer"
 				}
 			}
 			request := sourcePublicationRequest(t, p, facts)

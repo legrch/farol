@@ -86,11 +86,11 @@ func (f *taskHandoffFixture) send(t *testing.T, ctx context.Context, action task
 	} else {
 		effect.DispatchID = "create"
 	}
-	grant, turn := f.grant, f.scope(1)
+	grant, turnID := f.grant, f.scope(1)
 	if action == task.Continue {
-		turn = f.scope(2) // A follow-up is its own turn.
+		turnID = f.scope(2) // A follow-up is its own turn.
 	}
-	return f.profile.Dispatch(ctx, capability.HandoffScope{Turn: turn, Grant: &grant}, effect)
+	return f.profile.Dispatch(ctx, capability.HandoffScope{Turn: turnID, Grant: &grant}, effect)
 }
 
 // keptBack requires that the stored operation says nothing of it was sent.
@@ -201,12 +201,12 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 	t.Helper()
 	grant := f.grant
-	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turnID capability.HandoffTurn, route repo.SelectedJournal) error {
 		before, err := route.Read(ctx, "task")
 		if err != nil {
 			return err
 		}
-		seen, err := turn.Observe(ctx, before.Task.Binding, at)
+		seen, err := turnID.Observe(ctx, before.Task.Binding, at)
 		if err != nil {
 			return err
 		}
@@ -485,14 +485,14 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	if receipt, err := f.send(t, ctx, task.Create, "create"); err != nil || receipt.State != task.Known {
 		t.Fatal(receipt, err)
 	}
-	client, reference := f.profile.original, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
-	if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
+	c, reference := f.profile.original, task.Reference{ThreadID: "thread-exact", TurnID: "turn-1"}
+	if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err != nil {
 		t.Fatal("connected original not observable", err)
 	}
 	original := errors.New("controlled-journal-close-unknown")
 	entered, release := make(chan struct{}), make(chan struct{})
 	f.profile.journal.Retire = func() error {
-		if _, err := client.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
+		if _, err := c.Observe(ctx, f.input.Selection.Binding, reference); err == nil {
 			t.Error("journal closed before its client")
 		}
 		if err := f.route(t, f.scope(1)).WithCurrent(ctx, func(*task.CurrentBinding) error { return nil }); err == nil {

@@ -120,9 +120,9 @@ func (e *Engine) Head(context.Context, task.Root) (string, error) {
 }
 func (e *Engine) Now() time.Time { return time.Unix(1000, 0) }
 func (e *Engine) Open(selected clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
-	client := &CodexClient{Codex: e.Codex, binding: selected.Binding(), dispatch: dispatch}
-	e.Clients = append(e.Clients, client)
-	return client, nil
+	c := &CodexClient{Codex: e.Codex, binding: selected.Binding(), dispatch: dispatch}
+	e.Clients = append(e.Clients, c)
+	return c, nil
 }
 
 // The agents of these tests hold no Codex. They list the projects of Listed,

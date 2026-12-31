@@ -52,9 +52,9 @@ type leasedReads interface {
 	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
 }
 
-func leased(t *testing.T, access *accessrepo.Repository, native clientport.Workspace, at clock) leasedReads {
+func leased(t *testing.T, grants *accessrepo.Repository, native clientport.Workspace, at clock) leasedReads {
 	t.Helper()
-	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{access})
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{grants})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,11 +96,11 @@ func admittedFixture(t *testing.T) (string, *accessrepo.Repository, clock, works
 }
 
 func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.T) {
-	root, access, clock, request := admittedFixture(t)
+	root, grants, clock, request := admittedFixture(t)
 	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("# Native 🌊"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	reads := leased(t, access, filesystem.New(root+"-home"), clock)
+	reads := leased(t, grants, filesystem.New(root+"-home"), clock)
 	out, err := reads.Read(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)
@@ -125,12 +125,12 @@ func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.
 	}
 }
 func TestNativeOutputCannotDiscloseAfterGrantRevocation(t *testing.T) {
-	root, access, clock, request := admittedFixture(t)
+	root, grants, clock, request := admittedFixture(t)
 	if err := os.WriteFile(filepath.Join(root, "note.md"), []byte("private"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	native := revokeAfterRead{native: filesystem.New(root + "-home"), revoke: func() { access.RevokeParticipant("participant") }}
-	out, err := leased(t, access, native, clock).Read(context.Background(), request)
+	native := revokeAfterRead{native: filesystem.New(root + "-home"), revoke: func() { grants.RevokeParticipant("participant") }}
+	out, err := leased(t, grants, native, clock).Read(context.Background(), request)
 	if out != nil {
 		t.Fatal("revoked native result disclosed")
 	}

@@ -156,11 +156,11 @@ func (a *approving) listen() {
 
 func (a *approving) serve(stream net.Conn) {
 	reader := bufio.NewReader(stream)
-	request, err := http.ReadRequest(reader)
+	r, err := http.ReadRequest(reader)
 	if err != nil {
 		return
 	}
-	accept := sha1.Sum([]byte(request.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
+	accept := sha1.Sum([]byte(r.Header.Get("Sec-WebSocket-Key") + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))
 	_, _ = fmt.Fprintf(stream, "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: %s\r\n\r\n", base64.StdEncoding.EncodeToString(accept[:]))
 	for {
 		raw, err := frame(reader)

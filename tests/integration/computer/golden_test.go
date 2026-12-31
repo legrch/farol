@@ -216,14 +216,14 @@ func said(err error, value string) string {
 	return value
 }
 
-func fence(t *testing.T, root string) owner {
+func fenceOwner(t *testing.T, root string) owner {
 	ctx := context.Background()
 	open := func() *service.Capability {
-		repo, err := files.New(root)
+		store, err := files.New(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return service.New(repo, time.Now)
+		return service.New(store, time.Now)
 	}
 	current := open()
 	var held repo.FenceLock
@@ -269,18 +269,18 @@ func fence(t *testing.T, root string) owner {
 
 var errAdmission = errors.New("FRESH_ADMISSION_FAILED")
 
-func lifecycle(t *testing.T, root string) owner {
+func lifecycleOwner(t *testing.T, root string) owner {
 	ctx := context.Background()
 	open := func() *lifetimes.Capability {
 		history, err := files.New(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		repo, err := markers.New(root)
+		store, err := markers.New(root)
 		if err != nil {
 			t.Fatal(err)
 		}
-		current, err := lifetimes.New(repo, service.New(history, time.Now))
+		current, err := lifetimes.New(store, service.New(history, time.Now))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -377,8 +377,8 @@ func reclaimed(calls [][]string, after []node) []node {
 
 func TestGoOwnersAnswerAsTheTypeScriptRecorded(t *testing.T) {
 	for name, open := range map[string]func(*testing.T, string) owner{
-		"fence":     fence,
-		"lifecycle": lifecycle,
+		"fence":     fenceOwner,
+		"lifecycle": lifecycleOwner,
 	} {
 		var rows []row
 		decode(t, name+".json", &rows)

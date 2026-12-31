@@ -400,9 +400,9 @@ type taskWireTestPeer struct {
 	scope    wire.Context
 }
 
-func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, peer wire.Context) *taskWireTestPeer {
+func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method, caller wire.Context) *taskWireTestPeer {
 	t.Helper()
-	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: peer.ProfileId, Generation: peer.BackendGeneration, Methods: methods})
+	server, err := desktopserver.New(desktopserver.Config{BuildID: "task-fixture", ProfileID: caller.ProfileId, Generation: caller.BackendGeneration, Methods: methods})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -421,8 +421,8 @@ func taskWireTestConnectMethods(t *testing.T, methods map[string]envelope.Method
 			t.Error("CPU framed server did not close")
 		}
 	})
-	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: peer}
-	response := p.call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, peer.ProfileId))
+	p := &taskWireTestPeer{t: t, in: send, out: receive, scope: caller}
+	response := p.call("core.handshake", "", fmt.Sprintf(`{"protocolMajor":2,"protocolMinor":0,"buildId":"task-fixture","profileId":%q}`, caller.ProfileId))
 	if response.Result == nil || response.Result.Status != "ok" {
 		t.Fatal("handshake", response)
 	}

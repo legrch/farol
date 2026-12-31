@@ -67,10 +67,10 @@ func publish(s *session) wire.SettingsDocumentAnswer {
 
 // approveToWrite grants folder for reading and writing, as the owner does in the
 // window.
-func approveToWrite(s *session, folder string) (workspace string) {
+func approveToWrite(s *session, chosen string) (workspace string) {
 	s.t.Helper()
 	publish(s)
-	identity, err := folderrepo.Roots{}.Identity(folder)
+	identity, err := folderrepo.Roots{}.Identity(chosen)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func approveToWrite(s *session, folder string) (workspace string) {
 		return made
 	}
 	added := change("add", wire.ComputerAuthorityChange{
-		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &folder, Label: &label,
+		Command: `{"kind":"computer.add-workspace"}`, Add: &wire.ComputerAuthorityAdd{Picked: &wire.FolderPicked{Answer: "chosen", Root: &chosen, Label: &label,
 			Identity: &wire.FolderRootIdentity{Device: identity.Device, Inode: identity.Inode}}}})
 	id := code(added.WorkspaceId)
 	change("write", wire.ComputerAuthorityChange{Command: `{"kind":"computer.update-access","workspaceId":"` + id + `","access":"write"}`,
@@ -131,7 +131,7 @@ func TestNativeFreshSessionWritableReopenRetainsTheOriginalUnknown(t *testing.T)
 			if interrupted {
 				reserveCommand(t, launch)
 			}
-			folder := filepath.Join(launch.Profile.Root, "workspace")
+			chosen := filepath.Join(launch.Profile.Root, "workspace")
 			before := retained(t, launch)
 			launch.StartupMode, launch.SettingsMutations = "fresh", true
 			var workspace string
@@ -145,11 +145,11 @@ func TestNativeFreshSessionWritableReopenRetainsTheOriginalUnknown(t *testing.T)
 					t.Fatal("the history was not told as it is", observed.InterruptedCommand)
 				}
 				if n == 0 {
-					workspace = approveToWrite(runtime, folder)
+					workspace = approveToWrite(runtime, chosen)
 				} else {
 					publish(runtime)
 				}
-				file := filepath.Join(folder, fmt.Sprintf("new-canary-%d.txt", n))
+				file := filepath.Join(chosen, fmt.Sprintf("new-canary-%d.txt", n))
 				if err := os.WriteFile(file, []byte("before"), 0o600); err != nil {
 					t.Fatal(err)
 				}

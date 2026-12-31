@@ -92,14 +92,14 @@ func TestALongerDocumentStillOpensAndCanBeShortened(t *testing.T) {
 	root, identity := another(t, base, 33)
 	const extra = "00000000-0000-4000-8000-000000000999"
 	longer := c.owner.Change(ctx, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
-		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read",` +
+		f, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read",` +
 			`"excludedPaths":[],"rootIdentity":{"device":"` + identity.Device + `","inode":"` + identity.Inode + `"}}`))
 		if err != nil {
 			return nil, err
 		}
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
-			With("computer.workspaces", append(d.List("computer.workspaces"), folder)), nil
+			With("computer.workspaces", append(d.List("computer.workspaces"), f)), nil
 	}})
 	if longer.Status != settingscap.Done || c.folderCount() != 33 {
 		t.Fatal(longer.Status, longer.Code, c.folderCount())
@@ -191,12 +191,12 @@ func TestADocumentWithMoreExcludedPathsStillOpens(t *testing.T) {
 	longer := c.owner.Change(ctx, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
 		folders := []any{}
 		for _, member := range d.List("computer.workspaces") {
-			folder := member.(*document.Object)
+			f := member.(*document.Object)
 			paths := []any{}
-			for _, path := range inside(roots[folder.Text("workspaceId")], 17) {
+			for _, path := range inside(roots[f.Text("workspaceId")], 17) {
 				paths = append(paths, path)
 			}
-			folders = append(folders, folder.With("excludedPaths", paths))
+			folders = append(folders, f.With("excludedPaths", paths))
 		}
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
@@ -241,13 +241,13 @@ func TestAFolderWithoutIdentityIsNotBoundPastTheLimit(t *testing.T) {
 	root, _ := another(t, base, 33)
 	const extra = "00000000-0000-4000-8000-000000000999"
 	older := c.owner.Change(ctx, request.Change{Edit: func(d *document.Object) (*document.Object, error) {
-		folder, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read","excludedPaths":[]}`))
+		f, err := document.Decode([]byte(`{"workspaceId":"` + extra + `","root":"` + root + `","label":"More","access":"read","excludedPaths":[]}`))
 		if err != nil {
 			return nil, err
 		}
 		return d.With("revision", d.Count("revision")+1).
 			With("computer.generation", d.Count("computer.generation")+1).
-			With("computer.workspaces", append(append([]any{}, d.List("computer.workspaces")...), folder)), nil
+			With("computer.workspaces", append(append([]any{}, d.List("computer.workspaces")...), f)), nil
 	}})
 	if older.Status != settingscap.Done {
 		t.Fatal(older.Status, older.Code)

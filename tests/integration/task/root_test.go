@@ -259,8 +259,8 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 	p.Profile, err = profilecap.New(profilecap.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return parentpeer.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
 		Journal: observedJournal{p.journal, p}, Clients: observedClients{p}, Gate: &p.gate, Closed: &p.closed,
-		Turns: handoffBuild(func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
-			return p.build(route, over, authority, effects)
+		Turns: handoffBuild(func(route repo.SelectedJournal, over clientport.ProfileClient, auth peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+			return p.build(route, over, auth, effects)
 		}),
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
 		Missing: taskchild.Missing})

@@ -32,18 +32,18 @@ func (a at) Now() time.Time { return time.Time(a) }
 func issued(t *testing.T, folder folderApproval, now time.Time, change func(*authority.Participant, *authority.Approval)) approvalct.Contract {
 	t.Helper()
 	derived := time.Now()
-	participant, approval, err := approvedFor(folder, derived)
+	participant, grant, err := approvedFor(folder, derived)
 	if err != nil {
 		t.Fatal(folder, err)
 	}
 	if change != nil {
-		change(&participant, &approval)
+		change(&participant, &grant)
 	}
 	stored := access.New()
 	stored.PutParticipant(participant)
-	stored.PutApproval(approval)
+	stored.PutApproval(grant)
 	turn := currentTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, at(now), connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
+	service, err := execution.New(stored, turn, at(now), connectordomain.ExecutionCeiling{Participant: participant, Approval: grant})
 	if err != nil {
 		t.Fatal(folder, err)
 	}

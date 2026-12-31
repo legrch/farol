@@ -420,19 +420,19 @@ func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Capability, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	exchange, journal := &exchangeFixture{}, &journalFixture{}
+	exchange, records := &exchangeFixture{}, &journalFixture{}
 	adapter, err := browser.New(ctx, browser.Scope{ProfileID: "profile", BackendGeneration: "backend"}, exchange, clockFixture{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: adapter}
-	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	pagesOf[service] = routes
 	input := conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true}, Binding: bindingFixture(), Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard"}, Prompt: "private fixture prompt"}
-	return service, memory, exchange, journal, input
+	return service, memory, exchange, records, input
 }
 
 func finishFixture(t *testing.T, c capability.LiveConversation) {
@@ -451,7 +451,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if result.TextLimits().ResultBytes != lifecycle.OutputBytesLimit {
 		t.Fatal("retention text bound differs from owner")
 	}
-	service, memory, exchange, journal, input := serviceFixture(t, result.TextLimits())
+	service, memory, exchange, records, input := serviceFixture(t, result.TextLimits())
 	ctx := context.Background()
 	first, err := createOn(service, ctx, input)
 	if err != nil {
@@ -521,7 +521,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if err != nil || !read.Acknowledged || read.Text != delivered.Text || len(exchange.calls) != before {
 		t.Fatal("reconnect/read repeated browser operation", err)
 	}
-	activity, err := json.Marshal(journal.writes)
+	activity, err := json.Marshal(records.writes)
 	if err != nil {
 		t.Fatal(err)
 	}

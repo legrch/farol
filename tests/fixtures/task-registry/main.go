@@ -144,7 +144,7 @@ func held(methods map[string]envelope.Method, folder string) map[string]envelope
 
 // compose is the server and the one step that closes what it serves. Without a
 // state directory nothing has a file, as in `farol serve`.
-func compose(ctx context.Context, profile, directory string, set settings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
+func compose(ctx context.Context, profile, directory string, set faultSettings, diagnostic io.Writer) (*desktopserver.Server, lifetime.Step, error) {
 	parts := owner.Dependencies{Now: clock.System{}.Now, NewID: id.Random{}.New, Log: log.New(diagnostic, "", 0), Gate: &sync.Mutex{}}
 	state := func(build func(string) error) error {
 		if directory == "" {
@@ -180,14 +180,14 @@ func compose(ctx context.Context, profile, directory string, set settings, diagn
 		if err != nil {
 			return err
 		}
-		operations, err := operationsLog(ctx, directory, generation)
+		ops, err := operationsLog(ctx, directory, generation)
 		if err != nil {
 			return err
 		}
-		logged = operations.Host()
+		logged = ops.Host()
 		closeTasks := closing
 		closing = func() error {
-			defer operations.Close()
+			defer ops.Close()
 			return closeTasks()
 		}
 		return nil
@@ -220,8 +220,8 @@ func option(args []string, name string) string {
 	return args[i+1]
 }
 
-// settings are what a test asks of the fixture.
-type settings struct{ faults, received string }
+// faultSettings are what a test asks of the fixture.
+type faultSettings struct{ faults, received string }
 
 // recorded is the pipe with a copy of what is read from it.
 type recorded struct {
@@ -240,7 +240,7 @@ func record(in io.ReadCloser, name string) (io.ReadCloser, error) {
 	return recorded{io.TeeReader(in, file), in}, nil
 }
 
-func run(args []string, set settings, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
+func run(args []string, set faultSettings, in io.ReadCloser, out io.WriteCloser, diagnostic io.Writer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	in, err := record(in, set.received)
@@ -262,6 +262,6 @@ func run(args []string, set settings, in io.ReadCloser, out io.WriteCloser, diag
 }
 
 func main() {
-	set := settings{faults: os.Getenv("TASK_REGISTRY_FAULTS"), received: os.Getenv("TASK_REGISTRY_RECEIVED")}
+	set := faultSettings{faults: os.Getenv("TASK_REGISTRY_FAULTS"), received: os.Getenv("TASK_REGISTRY_RECEIVED")}
 	os.Exit(run(os.Args[1:], set, os.Stdin, os.Stdout, os.Stderr))
 }

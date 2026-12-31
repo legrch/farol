@@ -59,15 +59,15 @@ func (r *racing) serves(step string) {
 	})
 }
 
-func (r *racing) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
+func (r *racing) Open(_ context.Context, asked capability.OpenRequest) (capability.Opened, error) {
 	r.serves("open")
 	r.set(func() {
 		r.serving = true
 		r.binding = &connectorwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
-			RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+			RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
 	})
 	// Each launch has a contract of its own.
-	return capability.Opened{LaunchFile: "/controlled/launch.json", LaunchSHA256: request.IntentDigest}, nil
+	return capability.Opened{LaunchFile: "/controlled/launch.json", LaunchSHA256: asked.IntentDigest}, nil
 }
 func (r *racing) Binding() (connectorwire.Binding, bool) {
 	r.mu.Lock()
@@ -190,16 +190,16 @@ func composed(t *testing.T) *around {
 	_ = a.saved.Initialize(context.Background(), false)
 	must(t, err)
 
-	world, slot, lifecycle := a.racing, slotcap.New(&sync.Mutex{}), launchRoot(t, root)
-	tunnel := racingTunnel{world}
-	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: slot, Stops: idleJournal{}, Starts: &a.stops,
+	world, s, lifecycle := a.racing, slotcap.New(&sync.Mutex{}), launchRoot(t, root)
+	racer := racingTunnel{world}
+	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: s, Stops: idleJournal{}, Starts: &a.stops,
 		Records: a.saved})
 	a.changes = authoritycap.New(authoritycap.Dependencies{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
-		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
+		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: s, Ended: func(bool) {},
 		Desktop: world, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = a.saved
-	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: slot,
-		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world, Recovery: world,
+	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: s,
+		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: racer, Keys: world, Desktop: world, Recovery: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
 	return a
 }

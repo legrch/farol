@@ -70,7 +70,7 @@ func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlo
 	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, "")
 }
 
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command string) (*startedProcess, error) {
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, running string) (*startedProcess, error) {
 	var selected computercapability.ShellSelection
 	if selectLaunch != nil {
 		selected = func(ctx context.Context, lease capability.Execution, _ process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
@@ -79,7 +79,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 	}
 	start := processsvc.For(s.Runs(), s.SlotPort(slot), selected).ForStart(func(context.Context) error { return nil })
 	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call,
-		Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: command}})
+		Input: process.ShellInput{WorkspaceID: "work", RelativeCwd: ".", Command: running}})
 	if err != nil {
 		return nil, err
 	}

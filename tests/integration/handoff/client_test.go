@@ -22,18 +22,18 @@ import (
 // it holds for the stand-in only: its executable is far smaller than a real one.
 const lease = 15 * time.Second
 
-func observe(t *testing.T, client clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
+func observe(t *testing.T, driver clientport.Provider, f *fixture, ref task.Reference) clientport.Observation {
 	t.Helper()
-	observed, err := client.Observe(context.Background(), f.selection.Binding, ref)
+	observed, err := driver.Observe(context.Background(), f.selection.Binding, ref)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return observed
 }
 
-func create(t *testing.T, client *codex.Client, f *fixture) task.Reference {
+func create(t *testing.T, driver *codex.Client, f *fixture) task.Reference {
 	t.Helper()
-	receipt, err := client.Dispatch(context.Background(), f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep)
+	receipt, err := driver.Dispatch(context.Background(), f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep)
 	if err != nil || receipt.State != task.Known || receipt.Lifecycle != task.Running || !receipt.Reference.Complete(task.Codex) {
 		t.Fatal(receipt, err)
 	}
@@ -42,12 +42,12 @@ func create(t *testing.T, client *codex.Client, f *fixture) task.Reference {
 
 func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 	f := newFixture(t)
-	client, _ := f.client(t)
+	driver, _ := f.client(t)
 	ctx := context.Background()
 	events := make(chan task.ExecutionEvent, 8)
 
 	began := time.Now()
-	created, err := client.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
+	created, err := driver.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
 		func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil })
 	took := time.Since(began)
 	if err != nil || created.State != task.Known || created.Lifecycle != task.Running || !created.Reference.Complete(task.Codex) {
@@ -62,11 +62,11 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 		t.Fatal("one create outlasted the lease: ", took)
 	}
 	ref := created.Reference
-	if got := observe(t, client, f, ref); got.Lifecycle != task.Running || got.Result != "" {
+	if got := observe(t, driver, f, ref); got.Lifecycle != task.Running || got.Result != "" {
 		t.Fatal(got)
 	}
 
-	steered, err := client.Dispatch(ctx, f.dispatch(task.Message, "message-1", "correction", ref), keep)
+	steered, err := driver.Dispatch(ctx, f.dispatch(task.Message, "message-1", "correction", ref), keep)
 	if err != nil || steered.State != task.Known || steered.Reference != ref {
 		t.Fatal(steered, err)
 	}
@@ -81,16 +81,16 @@ func TestNativeClientCreatesObservesSteersAndContinues(t *testing.T) {
 			t.Fatal("no event", kind)
 		}
 	}
-	if got := observe(t, client, f, ref); got.Lifecycle != task.Completed || got.Result != "first answer" {
+	if got := observe(t, driver, f, ref); got.Lifecycle != task.Completed || got.Result != "first answer" {
 		t.Fatal(got)
 	}
 
-	continued, err := client.Dispatch(ctx, f.dispatch(task.Continue, "continue-1", "next", ref), keep)
+	continued, err := driver.Dispatch(ctx, f.dispatch(task.Continue, "continue-1", "next", ref), keep)
 	if err != nil || continued.State != task.Known || continued.Reference.ThreadID != ref.ThreadID || continued.Reference.TurnID == ref.TurnID {
 		t.Fatal(continued, err)
 	}
 	f.server.finish(t, ref.ThreadID, "second answer")
-	if got := observe(t, client, f, continued.Reference); got.Lifecycle != task.Completed || got.Result != "second answer" {
+	if got := observe(t, driver, f, continued.Reference); got.Lifecycle != task.Completed || got.Result != "second answer" {
 		t.Fatal(got)
 	}
 
@@ -138,10 +138,10 @@ func TestScriptedEndsAreObserved(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t)
-			client, _ := f.client(t)
-			ref := create(t, client, f)
+			driver, _ := f.client(t)
+			ref := create(t, driver, f)
 			end.script(f.server, t, ref.ThreadID)
-			if got := observe(t, client, f, ref); got.Lifecycle != end.want {
+			if got := observe(t, driver, f, ref); got.Lifecycle != end.want {
 				t.Fatal(got)
 			}
 		})
@@ -176,13 +176,13 @@ func TestLostConnectionIsFinalForItsClient(t *testing.T) {
 
 func TestApprovalRequestStaysUnanswered(t *testing.T) {
 	f := newFixture(t)
-	client, _ := f.client(t)
-	ref := create(t, client, f)
+	driver, _ := f.client(t)
+	ref := create(t, driver, f)
 	f.server.askApproval(t, ref.ThreadID)
 	// An answer would be written before the client reads the first read's reply,
 	// so the server has it by the time it answers the second.
 	for range 2 {
-		if got := observe(t, client, f, ref); got.Lifecycle != task.Running {
+		if got := observe(t, driver, f, ref); got.Lifecycle != task.Running {
 			t.Fatal(got)
 		}
 	}
@@ -193,13 +193,13 @@ func TestApprovalRequestStaysUnanswered(t *testing.T) {
 
 func TestAccountChangeRefusesASteer(t *testing.T) {
 	f := newFixture(t)
-	client, _ := f.client(t)
-	ref := create(t, client, f)
+	driver, _ := f.client(t)
+	ref := create(t, driver, f)
 	arrived, release := f.server.hold("thread/read")
 	answer := make(chan task.Receipt, 1)
 	message := f.dispatch(task.Message, "message-1", "correction", ref)
 	go func() {
-		receipt, _ := client.Dispatch(context.Background(), message, keep)
+		receipt, _ := driver.Dispatch(context.Background(), message, keep)
 		answer <- receipt
 	}()
 	select {
@@ -224,18 +224,18 @@ func TestAccountChangeRefusesASteer(t *testing.T) {
 
 func TestInterruptIsAcknowledgedBeforeTheTurnEnds(t *testing.T) {
 	f := newFixture(t)
-	client, _ := f.client(t)
-	ref := create(t, client, f)
-	stopped, err := client.Dispatch(context.Background(), f.dispatch(task.Cancel, "cancel-1", "", ref), keep)
+	driver, _ := f.client(t)
+	ref := create(t, driver, f)
+	stopped, err := driver.Dispatch(context.Background(), f.dispatch(task.Cancel, "cancel-1", "", ref), keep)
 	if err != nil || stopped.State != task.Known || !stopped.CancelRequested || stopped.Lifecycle != task.Running || stopped.Reference != ref {
 		t.Fatal(stopped, err)
 	}
-	if got := observe(t, client, f, ref); got.Lifecycle != task.Running {
+	if got := observe(t, driver, f, ref); got.Lifecycle != task.Running {
 		t.Fatal(got)
 	}
 	// It may still finish first.
 	f.server.finish(t, ref.ThreadID, "finished first")
-	if got := observe(t, client, f, ref); got.Lifecycle != task.Completed {
+	if got := observe(t, driver, f, ref); got.Lifecycle != task.Completed {
 		t.Fatal(got)
 	}
 	if n := f.server.mutations()["turn/interrupt"]; n != 1 {
@@ -246,10 +246,10 @@ func TestInterruptIsAcknowledgedBeforeTheTurnEnds(t *testing.T) {
 func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
 	f := newFixture(t)
 	f.install(t)
-	client, native := f.client(t)
+	driver, native := f.client(t)
 	ctx := context.Background()
 	events := make(chan task.ExecutionEvent, 8)
-	created, err := client.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
+	created, err := driver.DispatchObserved(ctx, f.dispatch(task.Create, "create-1", "goal", task.Reference{}), keep,
 		func(_ context.Context, event task.ExecutionEvent) error { events <- event; return nil })
 	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
@@ -267,8 +267,8 @@ func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
 			t.Fatal("no event")
 		}
 	}
-	observe(t, client, f, created.Reference)
-	continued, err := client.Dispatch(ctx, f.dispatch(task.Continue, "continue-1", "next", created.Reference), keep)
+	observe(t, driver, f, created.Reference)
+	continued, err := driver.Dispatch(ctx, f.dispatch(task.Continue, "continue-1", "next", created.Reference), keep)
 	if err != nil || continued.State != task.Known {
 		t.Fatal(continued, err)
 	}
@@ -288,7 +288,7 @@ func TestOneCreateReadsTheExecutableTwiceAndNothingAfterReadsIt(t *testing.T) {
 	if err := os.Rename(f.selection.ExecutablePath+".new", f.selection.ExecutablePath); err != nil {
 		t.Fatal(err)
 	}
-	steered, err := client.Dispatch(ctx, f.dispatch(task.Message, "message-1", "correction", continued.Reference), keep)
+	steered, err := driver.Dispatch(ctx, f.dispatch(task.Message, "message-1", "correction", continued.Reference), keep)
 	if err != nil || steered.State != task.Rejected || f.server.mutations()["turn/steer"] != 0 {
 		t.Fatal("steered after the executable was replaced", steered, err)
 	}

@@ -211,16 +211,16 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := handle.(*codex.Client)
-	t.Cleanup(func() { stop(t, client) })
-	return client, native
+	c := handle.(*codex.Client)
+	t.Cleanup(func() { stop(t, c) })
+	return c, native
 }
 
-func stop(t *testing.T, client *codex.Client) {
+func stop(t *testing.T, c *codex.Client) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if err := client.Close(ctx); err != nil {
+	if err := c.Close(ctx); err != nil {
 		t.Error("the proxy's exit was not proved: ", err)
 	}
 }

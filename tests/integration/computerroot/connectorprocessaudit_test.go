@@ -27,8 +27,8 @@ func TestProcessTerminalAuditReadsOnlyOriginalPublishedFacts(t *testing.T) {
 	done := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	audit, ok := s.processEnd(context.Background(), start.OperationID, build, runtime)
-	if !ok || audit.OperationID != start.OperationID || audit.BuildID != build || audit.RuntimeID != runtime || !audit.Facts.RootWaited || !audit.Facts.OutputDrained {
+	log, ok := s.processEnd(context.Background(), start.OperationID, build, runtime)
+	if !ok || log.OperationID != start.OperationID || log.BuildID != build || log.RuntimeID != runtime || !log.Facts.RootWaited || !log.Facts.OutputDrained {
 		t.Fatal("original terminal facts unavailable")
 	}
 	for _, candidate := range [][3]string{{"other", build, runtime}, {start.OperationID, "other", runtime}, {start.OperationID, build, "other"}} {

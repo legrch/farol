@@ -346,7 +346,7 @@ func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 	edit := func(s *computerConnector) (string, any) {
 		return "computer.workspace.edit", wire.ComputerConnectorEdit{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "edit", WorkspaceId: "work", RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []wire.ComputerTextEdit{{OldText: "a", NewText: "b"}}}
 	}
-	write := func(s *computerConnector) (string, any) { return "computer.workspace.write", connectorWireWrite(t, s) }
+	w := func(s *computerConnector) (string, any) { return "computer.workspace.write", connectorWireWrite(t, s) }
 	unapproved := func(s *computerConnector) (string, any) {
 		in := connectorWireWrite(t, s)
 		in.WorkspaceId = "unapproved"
@@ -368,14 +368,14 @@ func TestConnectorMutationWireExplainsReadOnlyWorkspace(t *testing.T) {
 		change             func(*authority.Approval)
 		request            func(*computerConnector) (string, any)
 	}{
-		{"write in a Read only workspace beside a writable one", "AUTHORITY_PATH_DENIED", "workspace_read_only", mixed, write},
+		{"write in a Read only workspace beside a writable one", "AUTHORITY_PATH_DENIED", "workspace_read_only", mixed, w},
 		{"edit in a Read only workspace beside a writable one", "AUTHORITY_PATH_DENIED", "workspace_read_only", mixed, edit},
 		{"remove in a Read only workspace beside a writable one", "AUTHORITY_PATH_DENIED", "workspace_read_only", mixed, remove},
-		{"write with every workspace read only", "AUTHORITY_CAPABILITY_DENIED", "workspace_read_only", nil, write},
+		{"write with every workspace read only", "AUTHORITY_CAPABILITY_DENIED", "workspace_read_only", nil, w},
 		{"edit with every workspace read only", "AUTHORITY_CAPABILITY_DENIED", "workspace_read_only", nil, edit},
 		{"remove with every workspace read only", "AUTHORITY_CAPABILITY_DENIED", "workspace_read_only", nil, remove},
 		{"unapproved workspace is not Read only", "AUTHORITY_CAPABILITY_DENIED", "", nil, unapproved},
-		{"excluded path in a writable workspace", "AUTHORITY_PATH_DENIED", "", excluded, write},
+		{"excluded path in a writable workspace", "AUTHORITY_PATH_DENIED", "", excluded, w},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

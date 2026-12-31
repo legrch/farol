@@ -127,7 +127,7 @@ func (history) Preserve(context.Context) (bool, error) { return false, nil }
 
 // stoppable and closable are the tunnel and the session of a row's desktop.
 type stoppable struct {
-	tunnel
+	authorityTunnel
 	f *fuse
 }
 
@@ -211,11 +211,11 @@ func process(
 	stopping := marked{launchRoot(t, root), f}
 	continuity.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
 		Stops: stops, Records: configured,
-		Starts: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
+		Starts: over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
 	continuity.service = authoritycap.New(authoritycap.Dependencies{
 		Reservation: continuity.reservation,
 		Records:     configured, Stops: stops, Continuity: continuity, Lifecycle: stopping,
-		Starts:  over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
+		Starts:  over(continuity, stopping, stoppable{authorityTunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Session: continuity, Slot: benchSlot{bench: continuity}, Ended: func(bool) {},
 		Desktop: continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
@@ -380,7 +380,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 		desktop := &bench{t: t, root: root, plan: plan{Running: true}}
 		lifetime := marked{launchRoot(t, root), f}
 		return start.New(start.Dependencies{Slot: slotcap.New(&sync.Mutex{}), Records: nothingShown{}, Stops: stops, Lifecycle: lifetime,
-			Tunnel: stoppable{tunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
+			Tunnel: stoppable{authorityTunnel{d: desktop}, f}, Session: closable{session{d: desktop}, f},
 			Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now}), lifetime, held
 	}
 	for at, step := range steps {

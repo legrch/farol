@@ -67,7 +67,7 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // otherwise; and the two real holds it is given.
 type outside struct {
 	reservation *reservationcap.Capability
-	slot        *slotcap.Capability
+	s           *slotcap.Capability
 
 	running, unresolved, stuck, pending, unsafe bool
 	binding                                     *wire.Binding
@@ -79,7 +79,7 @@ type outside struct {
 func (o *outside) hold(t *testing.T) {
 	t.Helper()
 	_, reserved := o.reservation.HoldStart(context.Background())
-	_, claimed := o.slot.Claim()
+	_, claimed := o.s.Claim()
 	if !reserved || !claimed {
 		t.Fatal("a hold was taken")
 	}
@@ -153,8 +153,8 @@ func (c tunnel) Configure(ctx context.Context, configuration client.TunnelConfig
 func (c tunnel) Doctor(ctx context.Context, doctor client.TunnelDoctor) error {
 	return doctor.Check(ctx)
 }
-func (c tunnel) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
-	if err := start.Confirm(ctx); err != nil {
+func (c tunnel) Start(ctx context.Context, begin client.TunnelStart) (*client.TunnelStarted, error) {
+	if err := begin.Confirm(ctx); err != nil {
 		return nil, err
 	}
 	c.o.running = true
@@ -200,20 +200,20 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
+	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspaceID }})
 	owner.Initialize(context.Background(), false)
 	return owner
 }
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records *app.Capability, holder *reservationcap.Capability, slot *slotcap.Capability) (*startcap.Capability, *outside) {
-	around := &outside{reservation: holder, slot: slot}
-	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
+func startsOver(records *app.Capability, holder *reservationcap.Capability, s *slotcap.Capability) (*startcap.Capability, *outside) {
+	around := &outside{reservation: holder, s: s}
+	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.s,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
 		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
-		NewID: func() string { return workspace },
+		NewID: func() string { return workspaceID },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
 	return service, around
 }
@@ -250,7 +250,7 @@ func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 
 func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	c, around, _ := starts(t)
-	if _, ok := around.slot.Claim(); !ok {
+	if _, ok := around.s.Claim(); !ok {
 		t.Fatal("the slot was taken")
 	}
 	answer := c.Start(context.Background(), capability.ConnectionStart{})

@@ -92,8 +92,8 @@ func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReadin
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
 
-func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, publication computercapability.FolderPublication) (*delivery.Capability, error) {
-	return mutations.owned().Delivery(store, publication)
+func newSettingsDelivery(mutations *SettingsMutationIngress, store repo.DeliveryStore, published computercapability.FolderPublication) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store, published)
 }
 
 // Real root/app/contract and framed Server with injected journal and native
@@ -301,10 +301,10 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 		offer computercapability.FolderOffer
 		err   error
 	}
-	edit := make(chan answer, 1)
+	change := make(chan answer, 1)
 	go func() {
 		offer, err := root.apply(context.Background(), deliveryOperation, in)
-		edit <- answer{offer, err}
+		change <- answer{offer, err}
 	}()
 	select {
 	case <-held.entered:
@@ -316,7 +316,7 @@ func TestSettingsMutationWithdrawalWhileNativeGuardWaits(t *testing.T) {
 	}
 	release()
 	select {
-	case late := <-edit:
+	case late := <-change:
 		if late.err == nil && (late.offer.Phase == "" || late.offer.Phase == "completed") {
 			t.Fatalf("late mutation disclosed success %+v", late.offer)
 		}
@@ -734,11 +734,11 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
-	edit := ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: 3}
-	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Edit == nil || *record.Edit != edit {
+	change := ledgerdomain.Edit{Workspace: in.WorkspaceId, Path: in.RelativePath, Generation: 3}
+	if !ok || record.Pending || !record.Settled || record.Failure != err || record.Edit == nil || *record.Edit != change {
 		t.Fatalf("preclaimed edit left the wrong record %#v", record)
 	}
-	if kept, readErr := s.ReadEdit(context.Background(), "preclaimed", edit); readErr != nil || kept.Observer != nil {
+	if kept, readErr := s.ReadEdit(context.Background(), "preclaimed", change); readErr != nil || kept.Observer != nil {
 		t.Fatalf("preclaimed edit kept an observer %#v %v", kept, readErr)
 	}
 	if journal.admits != 0 || journal.saves != 0 || native.calls != 0 {
@@ -873,7 +873,7 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	identified := func() *ComputerIngress {
 		return withClaims(&ComputerIngress{peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})
 	}
-	for name, edit := range map[string]func(**ComputerIngress, *computerMutationDependencies){
+	for name, change := range map[string]func(**ComputerIngress, *computerMutationDependencies){
 		"root":       func(s **ComputerIngress, _ *computerMutationDependencies) { *s = nil },
 		"profile":    func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).peer.ProfileId = "" },
 		"owner":      func(s **ComputerIngress, _ *computerMutationDependencies) { (*s).ownerID = "" },
@@ -883,7 +883,7 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 		"digester":   func(_ **ComputerIngress, d *computerMutationDependencies) { d.Digester = nil },
 	} {
 		root, deps := identified(), complete
-		edit(&root, &deps)
+		change(&root, &deps)
 		if out, err := settingsMutations(root, deps); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, out, err)
 		}

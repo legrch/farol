@@ -101,14 +101,14 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
 		Unavailable: workspacedomain.Unavailable})
 	must(t, err)
-	claim := func(operation string) error {
+	c := func(operation string) error {
 		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 		return err
 	}
 	root, err := publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
 		Claims: func(publicationsvc.Gate, func() bool) (func(string) error, error) {
-			return claim, nil
+			return c, nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }), Codec: connectorinfra.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
@@ -129,7 +129,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			return root.Refresh(ctx)
 		},
 		Authority: root.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
+		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, c, claims)
 	must(t, err)
 
 	fence, revision, err := root.Deactivate(ctx, "withdraw")

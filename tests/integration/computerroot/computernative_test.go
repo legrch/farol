@@ -51,23 +51,23 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 		}
 		return p
 	}
-	state, journal, workspace, home := private("computer-state"), private("chat-journal"), private("workspace"), private("home")
+	state, records, workRoot, home := private("computer-state"), private("chat-journal"), private("workspace"), private("home")
 	const contents = "Disposable Computer read through the actual Chat owner.\n"
-	if err := os.WriteFile(filepath.Join(workspace, "note.md"), []byte(contents), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(workRoot, "note.md"), []byte(contents), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(workspace, "AGENTS.md"), []byte("Disposable instructions; no authority.\n"), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(workRoot, "AGENTS.md"), []byte("Disposable instructions; no authority.\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	var js, ws unix.Stat_t
-	if err := unix.Lstat(journal, &js); err != nil {
+	if err := unix.Lstat(records, &js); err != nil {
 		t.Fatal(err)
 	}
-	if err := unix.Lstat(workspace, &ws); err != nil {
+	if err := unix.Lstat(workRoot, &ws); err != nil {
 		t.Fatal(err)
 	}
 	profile, backend := "disposable-profile", "actual-fixture-backend"
-	repo, err := chatrepo.New(ctx, chatrepo.Root{Path: journal, ProfileID: profile, Device: uint64(js.Dev), Inode: uint64(js.Ino), OwnerUID: uint32(os.Geteuid())}, chatrepo.Limits{Bytes: 1024 * 1024, Records: 256})
+	repo, err := chatrepo.New(ctx, chatrepo.Root{Path: records, ProfileID: profile, Device: uint64(js.Dev), Inode: uint64(js.Ino), OwnerUID: uint32(os.Geteuid())}, chatrepo.Limits{Bytes: 1024 * 1024, Records: 256})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,11 +99,11 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	approval := authority.Approval{OwnerID: binding.OwnerID, ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: workspace, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Hour)}
+	approval := authority.Approval{OwnerID: binding.OwnerID, ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: workRoot, Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: fmt.Sprint(ws.Dev), Inode: fmt.Sprint(ws.Ino)}}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Hour)}
 	if err := store.UpdateApproval(ctx, 0, approval); err != nil {
 		t.Fatal(err)
 	}
-	participant, err := store.Admit(ctx, 1, authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: "authority", ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: workspace, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}}, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
+	participant, err := store.Admit(ctx, 1, authority.Admission{Identity: authority.Identity{OwnerID: binding.OwnerID, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch}, AuthorityID: "authority", ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: workRoot, Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: approval.ExpiresAt}}, authority.ParticipantAdmission{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	churnDone := make(chan error, 1)
 	churnStarted := make(chan struct{})
 	go func() {
-		child := filepath.Join(workspace, "disposable-churn.tmp")
+		child := filepath.Join(workRoot, "disposable-churn.tmp")
 		first := true
 		for churnContext.Err() == nil {
 			if err := os.WriteFile(child, []byte("fixture"), 0600); err != nil {
