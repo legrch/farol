@@ -82,7 +82,7 @@ func (s *Service) epoch(b task.CurrentBinding) uint64 {
 	s.d.Gate.Lock()
 	defer s.d.Gate.Unlock()
 	next := b.TaskEpoch
-	if record := s.tasks[b.TaskID]; record != nil && record.served != nil {
+	if record := s.tasks[b.TaskID]; record != nil {
 		next = max(next, record.served.spent+1)
 		for used := range record.turns {
 			next = max(next, used.TaskEpoch+1)
@@ -185,7 +185,7 @@ func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record
 	s.d.Gate.Lock()
 	idle := map[*owned]clientport.ProfileClient{}
 	for _, other := range s.tasks {
-		if other.served == nil || other.served.active == nil {
+		if other.served.active == nil {
 			continue
 		}
 		if other == record && !other.served.active.matches(in) || other != record && other.served.operation == "" {
@@ -200,9 +200,8 @@ func (s *Service) retire(ctx context.Context, in capability.HandoffScope, record
 }
 
 // recheckDispatch is the client's immutable hook at its physical write boundary.
-// It checks the same durable pending operation, current Task route and actual
-// parent after provider waits; reads grant no fresh admission. A task that no
-// Chat turn started has the caller of its one operation in place of a parent.
+// It checks the same durable pending operation, current Task route and the caller
+// of the one operation after provider waits; reads grant no fresh admission.
 func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selectedClient *bound) error {
 	if err := s.available(ctx); err != nil {
 		return err
@@ -211,13 +210,13 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selec
 	scope := task.CurrentBinding{OwnerID: a.OwnerID, SessionID: a.SessionID, TaskID: a.TaskID, TaskEpoch: a.TaskEpoch, ParticipantID: a.ParticipantID, TurnID: a.TurnID}
 	s.d.Gate.Lock()
 	record := s.tasks[intent.TaskID]
-	if record == nil || record.selection.Binding() != intent.Binding || record.parent != intent.Parent || !a.Valid() || a.TaskID != intent.TaskID || !record.dispatches(intent, selectedClient, scope) {
+	if record == nil || record.selection.Binding() != intent.Binding || intent.Parent != (task.Parent{}) || !a.Valid() || a.TaskID != intent.TaskID || !record.dispatches(intent, selectedClient, scope) {
 		s.d.Gate.Unlock()
 		return task.ErrIdentity
 	}
 	selected, ok := record.turns[scope]
 	var sent clientport.ProfileFlag
-	if record.served != nil && record.served.operation == intent.OperationID {
+	if record.served.operation == intent.OperationID {
 		sent = record.served.sent
 	}
 	s.d.Gate.Unlock()
@@ -261,7 +260,7 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selec
 			return err
 		}
 	}
-	// Complete Task-owner waiting before the final actual Chat parent read.
+	// Complete Task-owner waiting before the final read of the caller.
 	// No journal/host work or lifetime gate acquisition follows that read.
 	if err = selected.authority.RecheckParent(ctx, intent.Parent); err != nil {
 		return err
@@ -281,23 +280,15 @@ func (s *Service) recheckDispatch(ctx context.Context, intent task.Intent, selec
 	return nil
 }
 
-// dispatches says which actions the record's client may write. A Chat task is
-// never stopped here; a handoff writes only the operation it is running. The
-// caller holds the gate.
+// dispatches says which actions the record's client may write: only those of the
+// operation the handoff is running over it. The caller holds the gate.
 func (o *owned) dispatches(intent task.Intent, selected *bound, scope task.CurrentBinding) bool {
-	if o.served == nil && selected != nil {
+	if selected != o.served.active || selected.scope != scope || o.served.operation != intent.OperationID {
 		return false
 	}
-	if o.served != nil {
-		if selected == nil || selected != o.served.active || selected.scope != scope || o.served.operation != intent.OperationID {
-			return false
-		}
-	}
 	switch intent.Action {
-	case task.Create, task.Continue, task.Message:
+	case task.Create, task.Continue, task.Message, task.Cancel:
 		return true
-	case task.Cancel:
-		return o.served != nil
 	}
 	return false
 }

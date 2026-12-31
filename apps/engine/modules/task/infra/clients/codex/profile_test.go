@@ -101,7 +101,7 @@ func TestPublishedCompositionOffersNoStop(t *testing.T) {
 		t.Fatal("publication is not one a lifetime accepts", err)
 	}
 	selection, _ := ProfileCurrent(SelectionAuthorityOptions{Selected: snapshot})
-	if !selection.Follows() || SelectedProfile(selection).Interrupts() {
+	if !SelectedProfile(selection).Follows() || SelectedProfile(selection).Interrupts() {
 		t.Fatal("published selection offers stop", selection)
 	}
 	handle, err := NewNative().Clients.Open(selection, func(context.Context, task.Binding) error { return nil }, fixtureDispatchCheck)

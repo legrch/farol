@@ -2,16 +2,13 @@ package profile
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -20,41 +17,12 @@ import (
 // Port doubles only: no journal storage, provider, Chat owner or wire surface is
 // exercised here. The whole-graph behaviour is covered from composition.
 
-type refusal struct {
-	code  string
-	cause error
-}
-
-func (r *refusal) Error() string { return r.code }
-
-func (r *refusal) Unwrap() error { return r.cause }
-
-func wantCode(t *testing.T, err error, code string) {
-	t.Helper()
-	var r *refusal
-	if !errors.As(err, &r) || r.code != code {
-		t.Fatalf("refusal %v, want %s", err, code)
-	}
-}
-
-// classified is how composition wraps a port or domain error.
-func wantClassified(t *testing.T, err, cause error) {
-	t.Helper()
-	wantCode(t, err, "classified")
-	if !errors.Is(err, cause) {
-		t.Fatalf("classified %v lost %v", err, cause)
-	}
-}
-
 type fixtureSelection struct {
 	binding task.Binding
-	follows bool
 	socket  string
 }
 
 func (s fixtureSelection) Binding() task.Binding { return s.binding }
-
-func (s fixtureSelection) Follows() bool { return s.follows }
 
 type fixtureRoute struct {
 	repo.SelectedJournal
@@ -157,7 +125,6 @@ type fixture struct {
 	closed   atomic.Bool
 	service  *Service
 	bound    bool
-	chats    map[string]peer.ProfileChat
 	calls    []string
 	events   []string
 	routes   []*fixtureRoute
@@ -298,68 +265,25 @@ func fixtureBinding() task.Binding {
 	return task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "workspace", Project: root, Writer: root, ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
 }
 
-func fixtureChat(f *fixture) peer.ProfileChat {
-	return peer.ProfileChat{
-		Binding: peer.ProfileChatBinding{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner", SessionID: "chat-session", TaskID: "chat-task", TaskEpoch: 1, ParticipantID: "chat-participant", TurnID: "chat-turn", OperationID: "chat-operation", TurnGeneration: 1},
-		Admission: func() (func(task.Parent) (peer.ProfileParent, error), error) {
-			return func(task.Parent) (peer.ProfileParent, error) { return &fixtureParent{f}, nil }, nil
-		},
-	}
-}
-
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	f := &fixture{t: t, bound: true, chats: map[string]peer.ProfileChat{}}
+	f := &fixture{t: t, bound: true}
 	f.authority = &fixtureAuthority{f: f}
-	f.chats["chat"] = fixtureChat(f)
 	f.service = New(Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Chats: func(handle string) (peer.ProfileChat, error) {
-			f.log("chats")
-			chat, ok := f.chats[handle]
-			if !ok {
-				return peer.ProfileChat{}, errors.New("unknown handle")
-			}
-			return chat, nil
-		},
 		Missing: func(v any) bool {
 			value := reflect.ValueOf(v)
 			return v == nil || value.Kind() == reflect.Pointer && value.IsNil()
 		},
-		Refuse:   func(code string) error { return &refusal{code: code} },
-		Classify: func(err error) error { return &refusal{code: "classified", cause: err} },
 	})
 	return f
 }
 
-func (f *fixture) turn() capability.ProfileTurn {
-	return capability.ProfileTurn{
-		Scope:     task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"},
-		Selection: fixtureSelection{binding: fixtureBinding(), follows: true},
-		Authority: f.authority, ChatHandle: "chat",
-		Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"},
-	}
-}
-
-func (f *fixture) selection(turn capability.ProfileTurn) Selection {
-	return Selection{Lifetime: f.service, Turn: turn, Build: func(route repo.SelectedJournal, _ clientport.ProfileClient, _ peer.Authority) (any, error) {
-		return route, nil
-	}}
-}
-
-func (f *fixture) selected(t *testing.T, turn capability.ProfileTurn) *fixtureRoute {
+func (f *fixture) retained(t *testing.T) *RetainedResult {
 	t.Helper()
-	if _, err := f.selection(turn).Select(context.Background(), SelectCommand{}); err != nil {
-		t.Fatal(err)
-	}
-	return f.routes[len(f.routes)-1]
-}
-
-func (f *fixture) retained(t *testing.T, ids ...string) *RetainedResult {
-	t.Helper()
-	out, err := f.service.Retained(context.Background(), RetainedQuery{TaskIDs: ids, Clients: true})
+	out, err := f.service.Retained(context.Background(), RetainedQuery{Clients: true})
 	if err != nil {
 		t.Fatal(err)
 	}

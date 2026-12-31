@@ -10,8 +10,6 @@ import (
 // Implementations are comparable values: equality is exact selection equality.
 type ProfileSelection interface {
 	Binding() task.Binding
-	// Follows reports whether a follow-up dispatch was independently qualified.
-	Follows() bool
 }
 
 // ProfileClient is one original lazy provider client: what dispatches and reads one

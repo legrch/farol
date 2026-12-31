@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Handoff serves the tasks of one lifetime that no Chat turn started. Several
+// Handoff serves the tasks of one lifetime. Several
 // may share a lifetime: claims, the turnstile and the clients are the lifetime's.
 type Handoff struct {
 	profile *Service
@@ -117,7 +117,7 @@ func (h *Handoff) Standing(ctx context.Context, scope task.CurrentBinding) (live
 	s.d.Gate.Lock()
 	record := s.tasks[scope.TaskID]
 	var route repo.SelectedJournal
-	if record != nil && record.served != nil {
+	if record != nil {
 		route = record.turns[scope].route
 	}
 	s.d.Gate.Unlock()
@@ -162,7 +162,7 @@ func (s *Service) serve(in capability.HandoffScope) (record *owned, fresh bool, 
 	}
 	b := in.Turn
 	if record = s.tasks[b.TaskID]; record != nil {
-		if record.served == nil || record.selection.Binding() != in.Grant.Selection.Binding() {
+		if record.selection.Binding() != in.Grant.Selection.Binding() {
 			return nil, false, task.ErrIdentity
 		}
 	} else {

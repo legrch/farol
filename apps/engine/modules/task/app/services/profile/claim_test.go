@@ -46,6 +46,9 @@ func (s *fixtureSource) Seal(context.Context) (clientport.ProfileSeal, error) {
 	}, nil
 }
 
+// ownOrigin names the profile, backend and owner of the fixture's lifetime.
+var ownOrigin = codex.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
+
 func claimFixture(t *testing.T) (*fixture, *fixtureSource) {
 	t.Helper()
 	f := newFixture(t)
@@ -142,7 +145,10 @@ func TestClaimFailureStaysAndClosesOnlyItsUnregisteredClient(t *testing.T) {
 		}, task.ErrUnavailable, 0},
 		"reader": {func(_ *fixture, s *fixtureSource) { s.reader = broken }, task.ErrUnavailable, 1},
 		"crossed": {func(f *fixture, _ *fixtureSource) {
-			f.selected(f.t, f.turn())
+			held := newHandoffOver(f.t, f)
+			if _, err := held.run(f.t, held.scope("task"), task.Create); err != nil {
+				f.t.Fatal(err)
+			}
 			f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
 		}, task.ErrUnavailable, 0},
 	} {

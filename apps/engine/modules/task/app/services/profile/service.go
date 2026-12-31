@@ -1,13 +1,11 @@
 // Package profile owns Task's backend lifetime: one journal owner per Task ID,
-// the original lazy provider clients, turn selection, the dispatch recheck and
+// the original lazy provider clients, the handed off turns, the dispatch recheck and
 // the ordered close. It composes existing owners and holds no lifecycle engine,
 // admission epoch producer, account qualification, reconnect or recovery policy.
 package profile
 
 import (
 	"context"
-
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -28,19 +26,15 @@ type Dependencies struct {
 	Bound   func() bool
 	Journal repo.ProfileJournal
 	Clients clientport.ProfileClients
-	Chats   peerport.ProfileChats
 	Gate    clientport.ProfileGate
 	Closed  clientport.ProfileFlag
 	// NewFlag returns a fresh atomic flag for one handoff operation.
 	NewFlag func() clientport.ProfileFlag
 	// Missing reports an absent port, a typed nil included.
 	Missing func(any) bool
-	// Refuse and Classify express refusals in the composition's vocabulary.
-	Refuse   func(code string) error
-	Classify func(error) error
 }
 
-// Service retains what one lifetime selected. Retained state is written only
+// Service retains what one lifetime serves. Retained state is written only
 // while holding the gate, and the gate is never held across authority, clock,
 // verifier, parent or provider calls.
 type Service struct {
@@ -66,21 +60,16 @@ type Service struct {
 type owned struct {
 	owner     repo.ProfileOwner
 	selection clientport.ProfileSelection
-	parent    task.Parent
-	client    clientport.ProfileClient
 	turns     map[task.CurrentBinding]turn
-	// served is set for a task that no Chat turn started, and only then.
-	served *served
+	served    *served
 }
 
 type turn struct {
-	route      repo.SelectedJournal
-	authority  authority
-	control    any
-	chatHandle string
+	route     repo.SelectedJournal
+	authority authority
 }
 
-// New is inert: it opens no journal, client or Chat turn.
+// New is inert: it opens no journal and no client.
 func New(d Dependencies) *Service {
 	return &Service{d: d, tasks: make(map[string]*owned), clients: make(map[clientport.ProfileClient]registration), closeDone: make(chan struct{}),
 		callers: make(map[string]capability.HandoffCaller), turnstile: make(chan struct{}, 1), evidence: make(chan struct{}, 1)}

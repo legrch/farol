@@ -34,9 +34,12 @@ func TestUnattemptedNeedsAnUnavailableRefusalOverAnUnclaimedLifetime(t *testing.
 			t.Fatal("unproved refusal reported no attempt", q)
 		}
 	}
-	f.selected(t, f.turn())
+	held := newHandoffOver(t, f)
+	if _, err := held.run(t, held.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
 	if !ask(f.service, refused) {
-		t.Fatal("a Chat turn's client was counted as the read's")
+		t.Fatal("a task's client was counted as the read's")
 	}
 	claimed, source := claimFixture(t)
 	source.reader = errors.New("broken")
@@ -55,18 +58,20 @@ func TestUnattemptedNeedsAnUnavailableRefusalOverAnUnclaimedLifetime(t *testing.
 	}
 }
 
-// A lifetime that a Chat turn and the handoff already use may still refuse its
+// A lifetime whose task and observing clients are already open may still refuse its
 // read before any attempt. Their clients are not the read's: were they counted,
 // closing the selected read would report its refusal as a failure.
 func TestARefusedReadBesideOtherClientsWasNotAttempted(t *testing.T) {
 	ctx := context.Background()
 	f := newHandoffFixture(t)
-	f.selected(t, f.turn())
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.handoff.Read(ctx, f.scope("handed"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if len(f.opened) != 2 {
-		t.Fatal("the turn and the handoff each hold a client", len(f.opened))
+		t.Fatal("the effect and the read each hold a client", len(f.opened))
 	}
 	_, err := (&Read{Lifetime: f.service, Origin: ownOrigin, Source: &fixtureSource{f: f.fixture, sealErr: task.ErrUnavailable}}).Claim(ctx, ClaimCommand{})
 	if err != task.ErrUnavailable {

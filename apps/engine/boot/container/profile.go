@@ -12,7 +12,6 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -41,14 +40,13 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), owned), nil
 }
 
-// TaskLifetime joins the profile to the retained turns of this Chat.
+// TaskLifetime joins the profile to the backend of this Chat.
 func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal repo.ProfileJournal, clients clientport.ProfileClients, gate *sync.Mutex, closed *atomic.Bool) *profilesvc.Service {
-	chats := parentpeer.Retained(chat)
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return bound(peer, owner, chat) },
-		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
+		Journal: journal, Clients: clients, Gate: gate, Closed: closed,
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing: taskchild.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+		Missing: taskchild.Missing})
 }
 
 // bound reports that peer, owner and chat still name one backend.
