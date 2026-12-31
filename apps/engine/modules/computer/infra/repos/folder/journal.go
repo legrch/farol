@@ -17,10 +17,10 @@ import (
 	"strings"
 	"unicode/utf16"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 // The bounds the desktop read its records under.
@@ -121,7 +121,7 @@ func (j Journal) directory(path string) (unix.Stat_t, error) {
 }
 
 func unchanged(a, b unix.Stat_t) bool {
-	return a.Dev == b.Dev && a.Ino == b.Ino && a.Mode == b.Mode && a.Uid == b.Uid && a.Mtim == b.Mtim && a.Ctim == b.Ctim
+	return descriptor.Same(a, b) && a.Mode == b.Mode && a.Uid == b.Uid && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }
 
 // settled reports that no write of the record is under way or was left behind,
@@ -180,7 +180,7 @@ func (j Journal) file(path string) ([]byte, error) {
 		return nil, unreadable
 	}
 	for _, now := range []unix.Stat_t{after, named} {
-		if now.Dev != before.Dev || now.Ino != before.Ino || now.Size != before.Size || now.Mtim != before.Mtim || now.Ctim != before.Ctim {
+		if !descriptor.Same(now, before) || now.Size != before.Size || now.Mtim != before.Mtim || now.Ctim != before.Ctim {
 			return nil, unreadable
 		}
 	}

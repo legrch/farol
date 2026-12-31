@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -35,7 +36,7 @@ func (w *Workspace) Inspect(ctx context.Context, request store.ListRequest) (*st
 		return nil, err
 	}
 	defer unix.Close(selected)
-	before, err := stat(selected)
+	before, err := descriptor.Stat(selected)
 	if err != nil {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -47,8 +48,8 @@ func (w *Workspace) Inspect(ctx context.Context, request store.ListRequest) (*st
 		return nil, err
 	}
 	defer unix.Close(checked)
-	after, err := stat(checked)
-	if err != nil || before.Dev != after.Dev || before.Ino != after.Ino || before.Mode != after.Mode {
+	after, err := descriptor.Stat(checked)
+	if err != nil || !descriptor.Same(before, after) || before.Mode != after.Mode {
 		return nil, refusal("WORKSPACE_ROOT_CHANGED")
 	}
 	if err := recheckBinding(request.Workspace, binding); err != nil {

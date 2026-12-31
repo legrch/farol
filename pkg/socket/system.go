@@ -17,9 +17,9 @@ import (
 	"sync"
 	"syscall"
 
-	"golang.org/x/sys/unix"
-
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/envelope"
+	"golang.org/x/sys/unix"
 )
 
 // Listener is one backend-owned endpoint for one selected lifetime.
@@ -108,7 +108,7 @@ func (s *Listener) PublishLaunch(ctx context.Context, data []byte) (publishedPat
 	check := func(size int64) bool {
 		var held, entry unix.Stat_t
 		return unix.Fstat(fd, &held) == nil && unix.Fstatat(rootFD, name, &entry, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-			held.Dev == entry.Dev && held.Ino == entry.Ino && held.Mode&unix.S_IFMT == unix.S_IFREG && held.Mode&07777 == 0600 &&
+			descriptor.Same(held, entry) && held.Mode&unix.S_IFMT == unix.S_IFREG && held.Mode&07777 == 0600 &&
 			held.Uid == uint32(os.Getuid()) && held.Nlink == 1 && held.Size == size && entry.Size == size && current()
 	}
 	// Qualify the created descriptor AND its anchored entry before writing secrets.

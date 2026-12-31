@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	fence "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/id"
 	"golang.org/x/sys/unix"
 )
@@ -35,10 +36,6 @@ func New(root string) (*Repo, error) {
 		return nil, domain.ErrRoot
 	}
 	return &Repo{root: root, directory: filepath.Join(root, domain.Directory), sync: unix.Fsync, close: unix.Close}, nil
-}
-
-func owned(info unix.Stat_t) bool {
-	return int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0
 }
 
 func kind(info unix.Stat_t) uint32 {
@@ -60,7 +57,7 @@ func (r *Repo) Ensure() error {
 		if err := unix.Lstat(name, &info); err != nil {
 			return err
 		}
-		if kind(info) != unix.S_IFDIR || !owned(info) || !canonical(name) {
+		if kind(info) != unix.S_IFDIR || !descriptor.Owned(info) || !canonical(name) {
 			return domain.ErrUnsafe
 		}
 	}

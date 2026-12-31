@@ -3,6 +3,7 @@ package filesystem
 import (
 	"errors"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -28,12 +29,6 @@ func directory(parent int, name string) (int, error) {
 		return -1, openAtError(err, "ancestor")
 	}
 	return fd, nil
-}
-
-func stat(fd int) (unix.Stat_t, error) {
-	var s unix.Stat_t
-	err := unix.Fstat(fd, &s)
-	return s, err
 }
 
 func walk(root int, parts []string) (int, error) {
@@ -71,7 +66,7 @@ func regular(parent int, name string) (int, unix.Stat_t, error) {
 	if err != nil {
 		return -1, listed, openAtError(err, "target")
 	}
-	opened, err := stat(fd)
+	opened, err := descriptor.Stat(fd)
 	if err != nil || !stable(listed, opened) || opened.Nlink != 1 {
 		unix.Close(fd)
 		return -1, listed, refusal("WORKSPACE_RACE_DETECTED")

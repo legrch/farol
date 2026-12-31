@@ -54,24 +54,8 @@ func NewNative(ctx, lifetime context.Context, root Root, scope journal.Scope, li
 	}
 	return newResultOwner(ctx, lifetime, root, scope, limits, d)
 }
-func resultStat(fd int) (unix.Stat_t, error) {
-	var s unix.Stat_t
-	err := unix.Fstat(fd, &s)
-	return s, err
-}
-func resultPhysical(s unix.Stat_t, kind, mode, uid uint32) bool {
-	return uint32(s.Mode)&unix.S_IFMT == kind && uint32(s.Mode)&07777 == mode && s.Uid == uid && (kind == unix.S_IFDIR || s.Nlink == 1)
-}
-
-func resultSame(a, b unix.Stat_t) bool {
-	return a.Dev == b.Dev && a.Ino == b.Ino
-}
-
-func resultStable(a, b unix.Stat_t) bool {
-	return resultSame(a, b) && a.Mode == b.Mode && a.Uid == b.Uid && a.Nlink == b.Nlink && a.Size == b.Size && a.Mtim == b.Mtim && a.Ctim == b.Ctim
-}
 func resultQualified(s unix.Stat_t, r journal.Root) bool {
-	return resultPhysical(s, unix.S_IFDIR, 0700, r.OwnerUID) && uint64(s.Dev) == r.Device && uint64(s.Ino) == r.Inode && r.Device != 0 && r.Inode != 0
+	return descriptor.Private(s, unix.S_IFDIR, 0700, r.OwnerUID) && uint64(s.Dev) == r.Device && uint64(s.Ino) == r.Inode && r.Device != 0 && r.Inode != 0
 }
 func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, error) {
 	if root.Identity.OwnerUID != uint32(os.Geteuid()) || !filepath.IsAbs(root.Path) || filepath.Clean(root.Path) != root.Path {
@@ -98,7 +82,7 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil {
 		return failure(Refused)
 	}
-	d.rootMeta, err = resultStat(d.rootFD)
+	d.rootMeta, err = descriptor.Stat(d.rootFD)
 	if err != nil || !resultQualified(d.rootMeta, root.Identity) || d.checkRoots(false) != nil {
 		return failure(Refused)
 	}
@@ -123,8 +107,8 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil {
 		return failure(Refused)
 	}
-	d.dirMeta, err = resultStat(d.dir)
-	if err != nil || !resultPhysical(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
+	d.dirMeta, err = descriptor.Stat(d.dir)
+	if err != nil || !descriptor.Private(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 		return failure(Refused)
 	}
 	d.childIdentity = journal.Root{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
@@ -141,9 +125,9 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 	if err != nil {
 		return failure(Refused)
 	}
-	d.claimMeta, err = resultStat(d.claim)
+	d.claimMeta, err = descriptor.Stat(d.claim)
 	var named unix.Stat_t
-	if err != nil || !resultPhysical(d.claimMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) || unix.Fstatat(d.dir, resultClaim, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, d.claimMeta) {
+	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) || unix.Fstatat(d.dir, resultClaim, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, d.claimMeta) {
 		return failure(Refused)
 	}
 	if descriptor.Flock(ctx, d.claim, unix.LOCK_EX) != nil {
@@ -157,7 +141,7 @@ func openResultDisk(ctx context.Context, root Root, mode string) (*resultDisk, e
 		if err != nil || written != len(expected) || unix.Fsync(d.claim) != nil || unix.Fsync(d.dir) != nil || unix.Fsync(d.rootFD) != nil {
 			return failure(Unknown)
 		}
-		d.claimMeta, err = resultStat(d.claim)
+		d.claimMeta, err = descriptor.Stat(d.claim)
 		if err != nil {
 			return failure(Unknown)
 		}
@@ -180,8 +164,8 @@ func (d *resultDisk) checkRoots(child bool) error {
 		return Refused
 	}
 	var named, up unix.Stat_t
-	root, err := resultStat(d.rootFD)
-	if err != nil || !resultSame(root, d.rootMeta) || !resultQualified(root, d.root.Identity) || unix.Lstat(d.root.Path, &named) != nil || !resultSame(named, root) || !resultQualified(named, d.root.Identity) {
+	root, err := descriptor.Stat(d.rootFD)
+	if err != nil || !descriptor.Same(root, d.rootMeta) || !resultQualified(root, d.root.Identity) || unix.Lstat(d.root.Path, &named) != nil || !descriptor.Same(named, root) || !resultQualified(named, d.root.Identity) {
 		return Refused
 	}
 	canonical, err := filepath.EvalSymlinks(d.root.Path)
@@ -191,8 +175,8 @@ func (d *resultDisk) checkRoots(child bool) error {
 	if !child {
 		return nil
 	}
-	current, err := resultStat(d.dir)
-	if err != nil || !resultSame(current, d.dirMeta) || !resultQualified(current, d.childIdentity) || unix.Fstatat(d.rootFD, resultChild, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultSame(named, current) || !resultQualified(named, d.childIdentity) || unix.Fstatat(d.dir, "..", &up, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultSame(up, root) {
+	current, err := descriptor.Stat(d.dir)
+	if err != nil || !descriptor.Same(current, d.dirMeta) || !resultQualified(current, d.childIdentity) || unix.Fstatat(d.rootFD, resultChild, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(named, current) || !resultQualified(named, d.childIdentity) || unix.Fstatat(d.dir, "..", &up, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Same(up, root) {
 		return Refused
 	}
 	return nil
@@ -201,9 +185,9 @@ func (d *resultDisk) checkPhysical() error {
 	if d.checkRoots(true) != nil || d.claim < 0 {
 		return Refused
 	}
-	current, err := resultStat(d.claim)
+	current, err := descriptor.Stat(d.claim)
 	var named unix.Stat_t
-	if err != nil || !resultStable(current, d.claimMeta) || !resultPhysical(current, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || unix.Fstatat(d.dir, resultClaim, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, current) {
+	if err != nil || !descriptor.Stable(current, d.claimMeta) || !descriptor.Private(current, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || unix.Fstatat(d.dir, resultClaim, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, current) {
 		return Refused
 	}
 	return nil
@@ -227,15 +211,15 @@ func (d *resultDisk) inventory(ctx context.Context) ([]string, error) {
 		return nil, resultFailure(Unknown, true)
 	}
 	f := os.NewFile(uintptr(fd), "chat-results-directory")
-	opened, se := resultStat(fd)
-	if se != nil || !resultSame(opened, d.dirMeta) || !resultQualified(opened, d.childIdentity) {
+	opened, se := descriptor.Stat(fd)
+	if se != nil || !descriptor.Same(opened, d.dirMeta) || !resultQualified(opened, d.childIdentity) {
 		_ = f.Close()
 		return nil, resultFailure(Unknown, true)
 	}
 	entries, err := f.ReadDir(2*MaxResults + 3)
-	after, se := resultStat(fd)
+	after, se := descriptor.Stat(fd)
 	closed := f.Close()
-	if err != nil && err != io.EOF || se != nil || !resultStable(opened, after) || closed != nil || len(entries) >= 2*MaxResults+3 {
+	if err != nil && err != io.EOF || se != nil || !descriptor.Stable(opened, after) || closed != nil || len(entries) >= 2*MaxResults+3 {
 		return nil, resultFailure(Unknown, true)
 	}
 	masks := make(map[string]uint8)
@@ -284,15 +268,15 @@ func (d *resultDisk) readFile(ctx context.Context, name string, maximum int) ([]
 		return nil, resultFailure(Unknown, true)
 	}
 	f := os.NewFile(uintptr(fd), "chat-result-record")
-	before, err := resultStat(fd)
+	before, err := descriptor.Stat(fd)
 	var named unix.Stat_t
-	if err != nil || !resultPhysical(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size < 1 || before.Size > int64(maximum) || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, before) {
+	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size < 1 || before.Size > int64(maximum) || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, before) {
 		_ = f.Close()
 		return nil, resultFailure(Unknown, true)
 	}
 	raw, err := limit.Read(f, int64(maximum))
-	after, se := resultStat(fd)
-	ok := err == nil && se == nil && len(raw) == int(before.Size) && resultStable(before, after) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && resultStable(named, after)
+	after, se := descriptor.Stat(fd)
+	ok := err == nil && se == nil && len(raw) == int(before.Size) && descriptor.Stable(before, after) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && descriptor.Stable(named, after)
 	closed := f.Close()
 	if !ok || closed != nil || d.check() != nil || ctx.Err() != nil {
 		return nil, resultFailure(Unknown, true)
@@ -323,16 +307,16 @@ func (d *resultDisk) write(ctx context.Context, name string, raw []byte) error {
 		return resultFailure(Unknown, true)
 	}
 	f := os.NewFile(uintptr(fd), "chat-result-publication")
-	before, err := resultStat(fd)
+	before, err := descriptor.Stat(fd)
 	var named unix.Stat_t
-	if err != nil || !resultPhysical(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size != 0 || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, before) || d.check() != nil {
+	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size != 0 || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, before) || d.check() != nil {
 		_ = f.Close()
 		return resultFailure(Unknown, true)
 	}
 	written, we := f.Write(raw)
 	synced := f.Sync()
-	after, se := resultStat(fd)
-	ok := we == nil && written == len(raw) && synced == nil && se == nil && resultSame(before, after) && resultPhysical(after, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) && after.Size == int64(len(raw)) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && resultStable(named, after)
+	after, se := descriptor.Stat(fd)
+	ok := we == nil && written == len(raw) && synced == nil && se == nil && descriptor.Same(before, after) && descriptor.Private(after, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) && after.Size == int64(len(raw)) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && descriptor.Stable(named, after)
 	closed := f.Close()
 	if !ok || closed != nil || unix.Fsync(d.dir) != nil || d.check() != nil || ctx.Err() != nil {
 		return resultFailure(Unknown, true)
@@ -372,16 +356,16 @@ func (d *resultDisk) poison() error {
 		return failed()
 	}
 	f := os.NewFile(uintptr(fd), "chat-result-unknown")
-	before, err := resultStat(fd)
+	before, err := descriptor.Stat(fd)
 	var named unix.Stat_t
-	if err != nil || !resultPhysical(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size != 0 || unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, before) || d.checkPhysical() != nil {
+	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size != 0 || unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, before) || d.checkPhysical() != nil {
 		_ = f.Close()
 		return failed()
 	}
 	written, we := f.Write([]byte("UNKNOWN"))
 	synced := f.Sync()
-	after, se := resultStat(fd)
-	ok := we == nil && written == 7 && synced == nil && se == nil && resultSame(before, after) && resultPhysical(after, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) && after.Size == 7 && unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && resultStable(named, after)
+	after, se := descriptor.Stat(fd)
+	ok := we == nil && written == 7 && synced == nil && se == nil && descriptor.Same(before, after) && descriptor.Private(after, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) && after.Size == 7 && unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && descriptor.Stable(named, after)
 	closed := f.Close()
 	if !ok || closed != nil || unix.Fsync(d.dir) != nil || d.checkPhysical() != nil {
 		return failed()
@@ -392,14 +376,14 @@ func (d *resultDisk) poison() error {
 		return failed()
 	}
 	f = os.NewFile(uintptr(fd), "chat-result-unknown-readback")
-	before, se = resultStat(fd)
-	if se != nil || !resultPhysical(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size != 7 || unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, before) || d.checkPhysical() != nil {
+	before, se = descriptor.Stat(fd)
+	if se != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size != 7 || unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, before) || d.checkPhysical() != nil {
 		_ = f.Close()
 		return failed()
 	}
 	raw, re := io.ReadAll(io.LimitReader(f, 8))
-	after, ae := resultStat(fd)
-	ok = se == nil && ae == nil && re == nil && resultPhysical(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) && resultStable(before, after) && unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && resultStable(named, after) && bytes.Equal(raw, []byte("UNKNOWN"))
+	after, ae := descriptor.Stat(fd)
+	ok = se == nil && ae == nil && re == nil && descriptor.Private(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) && descriptor.Stable(before, after) && unix.Fstatat(d.dir, resultUnknown, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && descriptor.Stable(named, after) && bytes.Equal(raw, []byte("UNKNOWN"))
 	closed = f.Close()
 	if !ok || closed != nil || d.checkPhysical() != nil {
 		return failed()

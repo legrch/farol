@@ -10,13 +10,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 // The check of the selected executable: its digest is read through the opened
@@ -78,7 +77,7 @@ func safeExecutable(info unix.Stat_t) bool {
 }
 
 func sameFile(a, b unix.Stat_t) bool {
-	return a.Dev == b.Dev && a.Ino == b.Ino && a.Size == b.Size && a.Mode == b.Mode &&
+	return descriptor.Same(a, b) && a.Size == b.Size && a.Mode == b.Mode &&
 		a.Uid == b.Uid && a.Gid == b.Gid && a.Mtim == b.Mtim && a.Ctim == b.Ctim
 }
 

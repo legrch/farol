@@ -6,6 +6,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -43,7 +44,7 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 	if s.workspace.afterRead != nil {
 		s.workspace.afterRead()
 	}
-	after, err := stat(fd)
+	after, err := descriptor.Stat(fd)
 	var current unix.Stat_t
 	if err != nil || !stable(before, after) || after.Nlink != 1 || unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !stable(before, current) || current.Nlink != 1 {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")

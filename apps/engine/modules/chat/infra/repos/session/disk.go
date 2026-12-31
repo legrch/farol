@@ -66,7 +66,7 @@ func openRecord(path string) (*os.File, error) {
 // bounded size and no more than the given number of names.
 func private(s unix.Stat_t, maximum int, names uint64) bool {
 	return uint32(s.Mode)&unix.S_IFMT == unix.S_IFREG && uint64(s.Nlink) >= 1 && uint64(s.Nlink) <= names &&
-		s.Size >= 1 && s.Size <= int64(maximum) && int(s.Uid) == os.Geteuid() && uint32(s.Mode)&0o077 == 0
+		s.Size >= 1 && s.Size <= int64(maximum) && descriptor.Owned(s)
 }
 
 // Read returns the record at path, or false when there is none. It first
@@ -273,7 +273,7 @@ func (d Disk) Private(path string, code Code) (bool, error) {
 	} else if err != nil {
 		return false, &os.PathError{Op: "lstat", Path: path, Err: err}
 	}
-	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFDIR || int(stat.Uid) != os.Geteuid() || uint32(stat.Mode)&0o077 != 0 {
+	if uint32(stat.Mode)&unix.S_IFMT != unix.S_IFDIR || !descriptor.Owned(stat) {
 		return false, code
 	}
 	return true, nil

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -181,7 +182,7 @@ func (p pinned) unchanged() error {
 	if err := unix.Fstatat(p.parent, p.name, &named, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 		return err
 	}
-	if !private(named) || named.Dev != p.stat.Dev || named.Ino != p.stat.Ino {
+	if !private(named) || !descriptor.Same(named, p.stat) {
 		return Fail(Storage)
 	}
 	return nil

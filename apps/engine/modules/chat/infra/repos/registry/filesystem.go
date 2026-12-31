@@ -7,11 +7,11 @@ import (
 	"io/fs"
 	"os"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/limit"
+	"golang.org/x/sys/unix"
 )
 
 // directoryHandle addresses every name through the one directory it opened.
@@ -67,14 +67,15 @@ func (d directoryHandle) lock() (bool, error) {
 // named refuses a directory that its path no longer names: nobody would find
 // what was written into it, and its lock would exclude nobody.
 func (d directoryHandle) named() error {
-	var held, found unix.Stat_t
-	if err := unix.Fstat(d.descriptor(), &held); err != nil {
+	var found unix.Stat_t
+	held, err := descriptor.Stat(d.descriptor())
+	if err != nil {
 		return unreadable(err)
 	}
 	if err := unix.Lstat(d.path, &found); err != nil {
 		return unreadable(err)
 	}
-	if held.Dev != found.Dev || held.Ino != found.Ino {
+	if !descriptor.Same(held, found) {
 		return repo.ErrRegistryUnsafe
 	}
 	return nil
@@ -95,8 +96,7 @@ func (d directoryHandle) stat(name string) (entry, error) {
 func describe(info unix.Stat_t) entry {
 	return entry{
 		device: uint64(info.Dev), inode: uint64(info.Ino), size: info.Size, modified: info.Mtim.Nano(),
-		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 &&
-			int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0,
+		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && descriptor.Owned(info),
 	}
 }
 
@@ -122,8 +122,8 @@ func (d directoryHandle) read(name string) ([]byte, error) {
 		return nil, unreadable(err)
 	}
 	defer opened.Close()
-	var info unix.Stat_t
-	if err := unix.Fstat(int(opened.Fd()), &info); err != nil {
+	info, err := descriptor.Stat(int(opened.Fd()))
+	if err != nil {
 		return nil, unreadable(err)
 	}
 	if !describe(info).private {

@@ -38,7 +38,7 @@ func (r *Repository) Clear(ctx context.Context) repo.SavedConversationWrite {
 	}
 	if err := r.system.unlinkat(records.descriptor(), name, 0); err != nil && !errors.Is(err, unix.ENOENT) {
 		// The same file still at the name proves that nothing was removed.
-		if !r.holds(records, name, fd) {
+		if _, ok := descriptor.Named(records.descriptor(), name, fd); !ok {
 			return repo.SavedConversationUnproven
 		}
 		return repo.SavedConversationRefused

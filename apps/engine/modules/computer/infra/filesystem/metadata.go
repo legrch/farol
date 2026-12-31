@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -147,7 +148,7 @@ func (s *metadataSearch) search(ctx context.Context, measured port.Root, history
 		return nil, err
 	}
 	defer unix.Close(primary)
-	opened, err := stat(primary)
+	opened, err := descriptor.Stat(primary)
 	if err != nil || !s.private(opened) {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -250,7 +251,7 @@ func (s *metadataSearch) text(parent int, name string) (string, error) {
 		return "", openAtError(err, "target")
 	}
 	defer unix.Close(fd)
-	opened, err := stat(fd)
+	opened, err := descriptor.Stat(fd)
 	if err != nil || !stable(listed, opened) {
 		return "", refusal("WORKSPACE_RACE_DETECTED")
 	}
@@ -311,7 +312,7 @@ func spelledDirectory(ctx context.Context, path string) (int, unix.Stat_t, error
 		unix.Close(fd)
 		return -1, info, refusal("WORKSPACE_PATH_REFUSED")
 	}
-	if info, err = stat(fd); err != nil {
+	if info, err = descriptor.Stat(fd); err != nil {
 		unix.Close(fd)
 		return -1, info, refusal("WORKSPACE_PATH_REFUSED")
 	}

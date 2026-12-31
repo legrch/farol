@@ -12,12 +12,12 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
+	"golang.org/x/sys/unix"
 )
 
 // Every native test owns only disposable t.TempDir roots. No application,
@@ -99,7 +99,7 @@ func TestNativeResultCreateOpenExclusiveClaimAndHistoricalRead(t *testing.T) {
 			t.Fatal("raw ID/content entered filename")
 		}
 		var meta unix.Stat_t
-		if err := unix.Lstat(filepath.Join(child, entry.Name()), &meta); err != nil || !resultPhysical(meta, unix.S_IFREG, 0600, root.Identity.OwnerUID) {
+		if err := unix.Lstat(filepath.Join(child, entry.Name()), &meta); err != nil || !descriptor.Private(meta, unix.S_IFREG, 0600, root.Identity.OwnerUID) {
 			t.Fatal("record/claim physical mode", err)
 		}
 	}
@@ -423,7 +423,7 @@ func TestNativeResultLateFenceAfterKnownCommitPersistsAndClosePreserves(t *testi
 		t.Fatal(err)
 	}
 	var after unix.Stat_t
-	if err := unix.Lstat(marker, &after); err != nil || !resultStable(before, after) {
+	if err := unix.Lstat(marker, &after); err != nil || !descriptor.Stable(before, after) {
 		t.Fatal("fence rewrote marker", err)
 	}
 	if _, err := n.Read(context.Background(), resultReadFixture(r)); !errors.Is(err, Unknown) {

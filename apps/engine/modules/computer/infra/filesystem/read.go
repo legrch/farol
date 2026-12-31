@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -176,7 +177,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store
 	if w.afterRead != nil {
 		w.afterRead()
 	}
-	after, err := stat(fd)
+	after, err := descriptor.Stat(fd)
 	if err != nil {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}

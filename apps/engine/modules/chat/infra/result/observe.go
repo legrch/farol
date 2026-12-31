@@ -15,12 +15,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/pkg/descriptor"
+	"golang.org/x/sys/unix"
 )
 
 // No mutable owner, fsync, repair, fence publication or retirement path reaches
@@ -56,7 +56,7 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if err != nil {
 		return nil, openFailure(err)
 	}
-	d.rootMeta, err = resultStat(d.rootFD)
+	d.rootMeta, err = descriptor.Stat(d.rootFD)
 	if err != nil || !resultQualified(d.rootMeta, root.Identity) || d.checkRoots(false) != nil {
 		return nil, Refused
 	}
@@ -64,8 +64,8 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if err != nil {
 		return nil, openFailure(err)
 	}
-	d.dirMeta, err = resultStat(d.dir)
-	if err != nil || !resultPhysical(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
+	d.dirMeta, err = descriptor.Stat(d.dir)
+	if err != nil || !descriptor.Private(d.dirMeta, unix.S_IFDIR, 0700, root.Identity.OwnerUID) {
 		return nil, Refused
 	}
 	d.childIdentity = journal.Root{Device: uint64(d.dirMeta.Dev), Inode: uint64(d.dirMeta.Ino), OwnerUID: d.dirMeta.Uid}
@@ -76,8 +76,8 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	if err != nil {
 		return nil, openFailure(err)
 	}
-	d.claimMeta, err = resultStat(d.claim)
-	if err != nil || !resultPhysical(d.claimMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) {
+	d.claimMeta, err = descriptor.Stat(d.claim)
+	if err != nil || !descriptor.Private(d.claimMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) {
 		return nil, Refused
 	}
 	if err := unix.Flock(d.claim, unix.LOCK_EX|unix.LOCK_NB); err != nil {
@@ -104,7 +104,7 @@ func openArchiveDisk(ctx context.Context, root Root) (_ *archiveDisk, err error)
 	err = unix.Fstatat(d.dir, resultUnknown, &a.unknownMeta, unix.AT_SYMLINK_NOFOLLOW)
 	if err == nil {
 		a.unknown = true
-		if !resultPhysical(a.unknownMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) {
+		if !descriptor.Private(a.unknownMeta, unix.S_IFREG, 0600, root.Identity.OwnerUID) {
 			return nil, Refused
 		}
 	} else if !errors.Is(err, unix.ENOENT) {
@@ -125,9 +125,9 @@ func (a *archiveDisk) verify(ctx context.Context) error {
 	if d.checkPhysical() != nil {
 		return Refused // a changed qualified identity is not unavailable storage
 	}
-	root, re := resultStat(d.rootFD)
-	dir, de := resultStat(d.dir)
-	if re != nil || de != nil || !resultStable(root, d.rootMeta) || !resultStable(dir, d.dirMeta) {
+	root, re := descriptor.Stat(d.rootFD)
+	dir, de := descriptor.Stat(d.dir)
+	if re != nil || de != nil || !descriptor.Stable(root, d.rootMeta) || !descriptor.Stable(dir, d.dirMeta) {
 		return Refused
 	}
 	raw, err := archiveFile(ctx, d, resultClaim, len(a.claim))
@@ -140,7 +140,7 @@ func (a *archiveDisk) verify(ctx context.Context) error {
 	var unknown unix.Stat_t
 	err = unix.Fstatat(d.dir, resultUnknown, &unknown, unix.AT_SYMLINK_NOFOLLOW)
 	if a.unknown {
-		if err != nil || !resultStable(unknown, a.unknownMeta) {
+		if err != nil || !descriptor.Stable(unknown, a.unknownMeta) {
 			return Refused
 		}
 	} else if !errors.Is(err, unix.ENOENT) {
@@ -164,9 +164,9 @@ func archiveFile(ctx context.Context, d *resultDisk, name string, limit int) ([]
 		return nil, openFailure(err)
 	}
 	f := os.NewFile(uintptr(fd), "chat-archive-observation")
-	before, err := resultStat(fd)
+	before, err := descriptor.Stat(fd)
 	var named unix.Stat_t
-	if err != nil || !resultPhysical(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size < 1 || before.Size > int64(limit) || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(named, before) {
+	if err != nil || !descriptor.Private(before, unix.S_IFREG, 0600, d.root.Identity.OwnerUID) || before.Size < 1 || before.Size > int64(limit) || unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Stable(named, before) {
 		_ = f.Close()
 		return nil, Refused
 	}
@@ -175,8 +175,8 @@ func archiveFile(ctx context.Context, d *resultDisk, name string, limit int) ([]
 		_ = f.Close()
 		return nil, openFailure(err) // listed store failures are unavailable; others refuse
 	}
-	after, se := resultStat(fd)
-	ok := err == nil && se == nil && len(raw) == int(before.Size) && resultStable(before, after) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && resultStable(named, after)
+	after, se := descriptor.Stat(fd)
+	ok := err == nil && se == nil && len(raw) == int(before.Size) && descriptor.Stable(before, after) && unix.Fstatat(d.dir, name, &named, unix.AT_SYMLINK_NOFOLLOW) == nil && descriptor.Stable(named, after)
 	closed := f.Close()
 	if !ok || closed != nil || d.checkPhysical() != nil {
 		return nil, Refused
@@ -238,8 +238,8 @@ func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func
 			err = Unavailable
 		}
 	}()
-	opened, err := resultStat(fd)
-	if err != nil || !resultStable(opened, disk.d.dirMeta) {
+	opened, err := descriptor.Stat(fd)
+	if err != nil || !descriptor.Stable(opened, disk.d.dirMeta) {
 		return false, Refused
 	}
 	unresolved = disk.unknown
@@ -268,7 +268,7 @@ func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func
 			}
 			if kind == "attempt" {
 				var commit unix.Stat_t
-				if unix.Fstatat(disk.d.dir, key+".commit", &commit, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultPhysical(commit, unix.S_IFREG, 0600, a.root.Identity.OwnerUID) {
+				if unix.Fstatat(disk.d.dir, key+".commit", &commit, unix.AT_SYMLINK_NOFOLLOW) != nil || !descriptor.Private(commit, unix.S_IFREG, 0600, a.root.Identity.OwnerUID) {
 					unresolved = true
 				}
 				continue

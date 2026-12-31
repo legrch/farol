@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
@@ -85,7 +86,7 @@ func (w *Workspace) Search(ctx context.Context, request store.SearchRequest) (*s
 			if openErr != nil {
 				return nil, openErr
 			}
-			opened, statErr := stat(child)
+			opened, statErr := descriptor.Stat(child)
 			if statErr != nil || !stable(listed, opened) {
 				unix.Close(child)
 				return nil, refusal("WORKSPACE_RACE_DETECTED")
@@ -93,7 +94,7 @@ func (w *Workspace) Search(ctx context.Context, request store.SearchRequest) (*s
 			err = scan.directory(child, parts, rules, 0)
 			unix.Close(child)
 		} else {
-			before, statErr := stat(parent)
+			before, statErr := descriptor.Stat(parent)
 			if statErr != nil {
 				return nil, refusal("WORKSPACE_PATH_REFUSED")
 			}

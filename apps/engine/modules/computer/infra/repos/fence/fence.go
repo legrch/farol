@@ -107,7 +107,7 @@ func (r *Repo) Private(name string) error {
 		if err := unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 			return err
 		}
-		if uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG || info.Nlink != 1 || !owned(info) {
+		if uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
 			return domain.ErrLock
 		}
 		return nil
@@ -136,10 +136,6 @@ func (r *Repo) Sync() error {
 	return r.in(func(dir int) error { return r.sync(dir) })
 }
 
-func owned(info unix.Stat_t) bool {
-	return int(info.Uid) == os.Geteuid() && uint32(info.Mode)&0o077 == 0
-}
-
 // stat is the metadata of one name in an open directory.
 func stat(dir int, name string) (info unix.Stat_t, err error) {
 	err = unix.Fstatat(dir, name, &info, unix.AT_SYMLINK_NOFOLLOW)
@@ -149,5 +145,5 @@ func stat(dir int, name string) (info unix.Stat_t, err error) {
 // regular reports whether an open descriptor is one private plain file.
 func regular(fd int) bool {
 	info, err := descriptor.Stat(fd)
-	return err == nil && uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && owned(info)
+	return err == nil && uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && descriptor.Owned(info)
 }

@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
 )
@@ -23,7 +24,7 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 		return nil
 	}
 	s.directories++
-	before, err := stat(fd)
+	before, err := descriptor.Stat(fd)
 	if err != nil {
 		return refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -158,14 +159,14 @@ func (s *searchScan) descend(parent int, name string, listed unix.Stat_t, target
 		return err
 	}
 	defer unix.Close(child)
-	if opened, err := stat(child); err != nil || !stable(listed, opened) {
+	if opened, err := descriptor.Stat(child); err != nil || !stable(listed, opened) {
 		return refusal("WORKSPACE_RACE_DETECTED")
 	}
 	return s.directory(child, target, rules, depth)
 }
 
 func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t) error {
-	after, err := stat(fd)
+	after, err := descriptor.Stat(fd)
 	if err != nil || !stable(before, after) {
 		return refusal("WORKSPACE_RACE_DETECTED")
 	}
@@ -176,7 +177,7 @@ func (s *searchScan) recheckDirectory(fd int, parts []string, before unix.Stat_t
 		return refusal("WORKSPACE_RACE_DETECTED")
 	}
 	defer unix.Close(currentFD)
-	current, err := stat(currentFD)
+	current, err := descriptor.Stat(currentFD)
 	if err != nil || !stable(before, current) {
 		return refusal("WORKSPACE_RACE_DETECTED")
 	}

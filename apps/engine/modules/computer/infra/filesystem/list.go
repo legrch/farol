@@ -2,14 +2,15 @@ package filesystem
 
 import (
 	"context"
-	"golang.org/x/text/cases"
 	"io"
 	"os"
 	"sort"
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
+	"golang.org/x/text/cases"
 )
 
 // List returns visible regular files and directories. Omitted names are not
@@ -40,7 +41,7 @@ func (w *Workspace) List(ctx context.Context, request store.ListRequest) (*store
 	}
 	file := os.NewFile(uintptr(fd), "workspace-directory")
 	defer file.Close()
-	before, err := stat(fd)
+	before, err := descriptor.Stat(fd)
 	if err != nil {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -101,7 +102,7 @@ func (w *Workspace) List(ctx context.Context, request store.ListRequest) (*store
 	if w.afterRead != nil {
 		w.afterRead()
 	}
-	after, err := stat(fd)
+	after, err := descriptor.Stat(fd)
 	if err != nil || !stable(before, after) {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
