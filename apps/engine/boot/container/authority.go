@@ -25,7 +25,6 @@ import (
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
@@ -153,20 +152,12 @@ func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
 
 // folderAdmissions is what the folder commands ask around their owner.
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
-	return folderrpc.Admissions{Facts: admissions(a.facts.Facts, a.slot.Busy), Enter: a.facts.EnterEdit}
-}
-
-// admissions samples the desktop before the connector reservation.
-func admissions(facts func() host.Facts, busy func() bool) func() rules.Facts {
-	return func() rules.Facts {
-		held := facts()
-		return rules.Facts{Closed: held.Closed, Connecting: busy()}
-	}
+	return folderrpc.Admissions{Facts: a.facts.Admissions(a.slot.Busy), Enter: a.facts.EnterEdit}
 }
 
 // launchFacts is what this process knows of the desktop as a launch asks it.
 func (a *authorityArea) launchFacts() rules.Facts {
-	return admissions(a.facts.Facts, a.slot.Busy)()
+	return a.facts.Admissions(a.slot.Busy)()
 }
 
 // codexCheck checks a Codex, one that the owner picked or the chosen one, in
