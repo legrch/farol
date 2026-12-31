@@ -102,3 +102,28 @@ func (s *Service) doubt(err error) {
 		s.doubted = err
 	}
 }
+
+// fence marks the loss and withdraws the approval once. No publication
+// follows: authority stays withdrawn until a supported recovery. The
+// withdrawal is owed whatever became of the request that found the loss, so it
+// has its own time limit and not the caller's.
+func (s *Service) fence(ctx context.Context) error {
+	s.lose()
+	if s.cut != nil {
+		return s.cut.err
+	}
+	s.cut = &cut{}
+	// An unused publication already proves the approval is not served, and the
+	// authority must not be asked again.
+	if s.withdrawn || s.authority == nil {
+		return nil
+	}
+	owed, done := s.deps.WithTimeout(context.WithoutCancel(ctx), withdrawalLimit)
+	defer done()
+	if _, err := s.withdraw(owed); err != nil {
+		s.cut.err = err
+		return err
+	}
+	s.withdrawn = true
+	return nil
+}

@@ -29,6 +29,26 @@ type writing struct {
 	measured bool
 }
 
+// saving is one change on its way to the file, from the withdrawal of what is
+// served to the publication of what was saved. The caller of store holds the turn
+// for all of it.
+type saving struct {
+	s   *Service
+	ctx context.Context
+	w   writing
+	// original is the document as it is held, before is it as the floor leaves
+	// it, and candidate is what the change makes of before.
+	original, before, candidate *document.Object
+	publisher                   peer.DocumentPublisher
+	// written: the change is saved and published, or said as held.
+	written bool
+	// called: the writer was asked. sent: the file may have been replaced.
+	// attempted: that, or a serving call may have taken effect.
+	called, sent, attempted, reading bool
+	// held: that withdrawal failed, and is what the answer says.
+	held string
+}
+
 func (s *Service) store(ctx context.Context, w writing) Outcome {
 	original := s.current()
 	if original == nil {
@@ -55,229 +75,178 @@ func (s *Service) store(ctx context.Context, w writing) Outcome {
 	if !w.keep {
 		s.record()
 	}
-	var publisher peer.DocumentPublisher
-	// written: the change is saved and published, or said as held.
-	written := false
-	defer func() {
-		s.owe(ctx, publisher, before, candidate)
-		if !written && s.lost() {
-			s.refrain(ctx, before, candidate)
-		}
-	}()
-	// called: the writer was asked. sent: the file may have been replaced.
-	// attempted: that, or a serving call may have taken effect.
-	var called, sent, attempted, reading bool
-	// held: that withdrawal failed, and is what the answer says.
-	var held string
-	publish := func(saved *document.Object) error {
-		if s.lost() {
-			return settings.WriteUnknown
-		}
-		// The saved document ends what it no longer grants, and the owner's word
-		// for it ends everything, also where a Stop keeps it unpublished.
-		ended := s.asked
-		if w.keep {
-			s.asked = settings.Holds{}
-		} else {
-			if byOwner(ctx) {
-				s.asked = s.asked.Rebased(before, saved)
-			}
-			s.asked = s.asked.After(saved)
-		}
-		// Any other change leaves the rest withdrawn over the saved document, and
-		// owed.
-		if publisher == nil || !s.asked.Covered(saved) {
-			return nil
-		}
-		s.serving()
-		err := s.publishing(ctx, publisher, saved)
-		if err != nil && !s.unwritten(err) && s.deps.Delivery {
-			s.distrust(err)
-			if w.keep {
-				s.asked = ended
-			}
-		}
+	one := &saving{s: s, ctx: ctx, w: w, original: original, before: before, candidate: candidate}
+	defer one.end()
+	return one.answer(one.run())
+}
+
+// end owes what the write withdrew and did not publish, and holds what a change
+// of the owner was to take away where the writer was lost.
+func (one *saving) end() {
+	s, ctx := one.s, one.ctx
+	s.owe(ctx, one.publisher, one.before, one.candidate)
+	if !one.written && s.lost() {
+		s.refrain(ctx, one.before, one.candidate)
+	}
+}
+
+// run makes the write: what it moves, the withdrawal, the save, its readback, the
+// publication and the adoption.
+func (one *saving) run() error {
+	s, ctx := one.s, one.ctx
+	changed, err := s.moves(ctx, one.before, one.candidate, one.original, one.w.measured)
+	if err != nil {
 		return err
 	}
-	settle := func(saved *document.Object) error {
-		if !s.adopt(saved) {
-			return settings.WriteUnknown
-		}
-		return nil
-	}
-	err = func() error {
-		changed, err := s.moves(ctx, before, candidate, original, w.measured)
-		if err != nil {
+	if (changed || s.confirms(ctx)) && s.authority != nil {
+		if err := one.withdraw(changed); err != nil {
 			return err
 		}
-		// unrecorded lets the write through, unpublished, over the withdrawal
-		// that failed with err.
-		unrecorded := func() {
-			s.mu.lock()
-			s.heldBack = true
-			s.mu.unlock()
-			held = codeHeld
-			if errors.Is(err, errServed) {
-				// The old access may be served: a failure from here on does not
-				// read as one that changed nothing.
-				held, attempted = codeServed, true
-			} else {
-				s.withdrawn = true
-			}
-			publisher = nil
+	}
+	if err := s.unmoved(one.original); err != nil {
+		return err
+	}
+	one.called = true
+	one.sent, err = s.deps.Documents.Save(one.candidate, one.fence())
+	one.attempted = one.attempted || one.sent
+	if err != nil {
+		return err
+	}
+	one.reading = true
+	saved, err := s.deps.Documents.Load()
+	if err != nil {
+		return err
+	}
+	if saved == nil || !document.Same(saved, one.candidate) {
+		return errReadBack
+	}
+	one.reading = false
+	if err := one.publish(saved); err != nil {
+		return err
+	}
+	return one.settle(saved)
+}
+
+// withdraw stops serving what the write moves. It answers an error only where
+// the write ends there; changed says that it moves what a publication holds.
+func (one *saving) withdraw(changed bool) error {
+	s, ctx := one.s, one.ctx
+	// A withdrawal that failed is not asked again.
+	calling := s.doubted == nil
+	err := s.doubted
+	if calling {
+		one.publisher, err = s.withdraw(ctx)
+	}
+	switch {
+	case err == nil:
+		s.withdrawn = true
+	case refusedByStop(err):
+		// Nothing is served while the Stop restricts, and what this
+		// write was to take away stays held after it. Access that is
+		// only taken away is saved all the same, unpublished.
+		s.keep(ctx, one.before, one.candidate)
+		if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(one.before, one.candidate) {
+			return err
 		}
-		if (changed || s.confirms(ctx)) && s.authority != nil {
-			// A withdrawal that failed is not asked again.
-			calling := s.doubted == nil
-			if err = s.doubted; calling {
-				publisher, err = s.withdraw(ctx)
-			}
-			switch {
-			case err == nil:
-				s.withdrawn = true
-			case refusedByStop(err):
-				// Nothing is served while the Stop restricts, and what this
-				// write was to take away stays held after it. Access that is
-				// only taken away is saved all the same, unpublished.
-				s.keep(ctx, before, candidate)
-				if ctx.Value(capability.NothingStopped{}) == nil || !settings.Covers(before, candidate) {
+		one.publisher = nil
+	case settings.OnlyTakes(one.before, one.candidate):
+		// What only takes away is saved whatever the withdrawal came
+		// to, unpublished, and nothing is published before the owner
+		// writes again.
+		s.doubt(err)
+		s.keep(ctx, one.before, one.candidate)
+		one.unrecorded(err)
+	case !calling && !changed:
+		// Nothing is moved that a publication holds, as when the same
+		// reduction is asked again: it is saved, and said as held.
+		one.unrecorded(err)
+	default:
+		one.attempted = calling
+		s.doubt(err)
+		s.refrain(ctx, one.before, one.candidate)
+		return err
+	}
+	return nil
+}
+
+// unrecorded lets the write through, unpublished, over the withdrawal
+// that failed with failure.
+func (one *saving) unrecorded(failure error) {
+	s := one.s
+	s.mu.lock()
+	s.heldBack = true
+	s.mu.unlock()
+	one.held = codeHeld
+	if errors.Is(failure, errServed) {
+		// The old access may be served: a failure from here on does not
+		// read as one that changed nothing.
+		one.held, one.attempted = codeServed, true
+	} else {
+		s.withdrawn = true
+	}
+	one.publisher = nil
+}
+
+// fence is what the file asks about while it is saved.
+func (one *saving) fence() repo.DocumentFence {
+	s, w, original := one.s, one.w, one.original
+	return repo.DocumentFence{
+		BeforeWrite: func() error {
+			if w.fence.BeforeWrite != nil {
+				if err := w.fence.BeforeWrite(); err != nil {
 					return err
 				}
-				publisher = nil
-			case settings.OnlyTakes(before, candidate):
-				// What only takes away is saved whatever the withdrawal came
-				// to, unpublished, and nothing is published before the owner
-				// writes again.
-				s.doubt(err)
-				s.keep(ctx, before, candidate)
-				unrecorded()
-			case !calling && !changed:
-				// Nothing is moved that a publication holds, as when the same
-				// reduction is asked again: it is saved, and said as held.
-				unrecorded()
-			default:
-				attempted = calling
-				s.doubt(err)
-				s.refrain(ctx, before, candidate)
+			}
+			return s.unmoved(original)
+		},
+		BeforePublication: func() error {
+			if err := s.unmoved(original); err != nil {
 				return err
 			}
-		}
-		if err := s.unmoved(original); err != nil {
-			return err
-		}
-		called = true
-		sent, err = s.deps.Documents.Save(candidate, repo.DocumentFence{
-			BeforeWrite: func() error {
-				if w.fence.BeforeWrite != nil {
-					if err := w.fence.BeforeWrite(); err != nil {
-						return err
-					}
-				}
-				return s.unmoved(original)
-			},
-			BeforePublication: func() error {
-				if err := s.unmoved(original); err != nil {
-					return err
-				}
-				if w.fence.BeforePublication != nil {
-					return w.fence.BeforePublication()
-				}
-				return nil
-			},
-		})
-		attempted = attempted || sent
-		if err != nil {
-			return err
-		}
-		reading = true
-		saved, err := s.deps.Documents.Load()
-		if err != nil {
-			return err
-		}
-		if saved == nil || !document.Same(saved, candidate) {
-			return errReadBack
-		}
-		reading = false
-		if err := publish(saved); err != nil {
-			return err
-		}
-		return settle(saved)
-	}()
-	saved := func() Outcome {
-		written = true
-		if held != "" {
-			// Said with every state from here on: only the next engine publishes.
-			s.mu.lock()
-			s.holding = held
-			s.mark()
-			s.mu.unlock()
-		}
-		switch held {
-		case codeServed:
-			return s.unknown(held)
-		case codeHeld:
-			return s.outcome(Done, held)
-		}
-		if publisher == nil {
-			s.amend(ctx)
-		}
-		return s.done()
+			if w.fence.BeforePublication != nil {
+				return w.fence.BeforePublication()
+			}
+			return nil
+		},
 	}
-	if err == nil {
-		return saved()
-	}
-	failed := func(code string) Outcome {
-		if attempted {
-			return s.unknown(code)
-		}
-		return s.refused(code)
-	}
+}
+
+func (one *saving) publish(saved *document.Object) error {
+	s, ctx, w := one.s, one.ctx, one.w
 	if s.lost() {
-		s.lose()
-		return failed(codeWriteFailed)
+		return settings.WriteUnknown
 	}
-	if !called {
-		return failed(codeWriteFailed)
-	}
-	// The save may have landed before its readback failed: what the file holds
-	// is the truth, and the document read before is only a fallback. After a
-	// sent save it is only what is shown.
-	reloaded, loadErr := s.deps.Documents.Load()
-	if loadErr != nil {
-		reloaded = nil
-	}
-	fallback := reloaded
-	var moved sourceChanged
-	if fallback == nil && errors.As(err, &moved) {
-		fallback = moved.durable
-	}
-	unread, file := false, fallback
-	if fallback == nil {
-		// What was not sent left the file as it was.
-		fallback, unread, file = before, sent, s.inFile()
-	}
-	if !s.reread(fallback, file, unread) {
-		s.lose()
-		return failed(codeWriteFailed)
-	}
-	// A credential settlement only: the fallback read returning exactly the
-	// saved document is the proof the first readback would have given. A write
-	// that withdrew authority keeps the stricter rule.
-	if w.adopt && reading && publisher == nil && reloaded != nil && document.Same(reloaded, candidate) {
-		if publish(reloaded) == nil && settle(reloaded) == nil {
-			return saved()
+	// The saved document ends what it no longer grants, and the owner's word
+	// for it ends everything, also where a Stop keeps it unpublished.
+	ended := s.asked
+	if w.keep {
+		s.asked = settings.Holds{}
+	} else {
+		if byOwner(ctx) {
+			s.asked = s.asked.Rebased(one.before, saved)
 		}
-		if s.lost() {
-			s.lose()
+		s.asked = s.asked.After(saved)
+	}
+	// Any other change leaves the rest withdrawn over the saved document, and
+	// owed.
+	if one.publisher == nil || !s.asked.Covered(saved) {
+		return nil
+	}
+	s.serving()
+	err := s.publishing(ctx, one.publisher, saved)
+	if err != nil && !s.unwritten(err) && s.deps.Delivery {
+		s.distrust(err)
+		if w.keep {
+			s.asked = ended
 		}
-		return failed(codeWriteFailed)
 	}
-	// A fence refusal wrote nothing, and names its reason.
-	switch {
-	case errors.Is(err, errIncomplete):
-		return failed(codeIncomplete)
-	case errors.Is(err, errLease):
-		return failed(codeLeaseLost)
+	return err
+}
+
+// settle adopts the saved document.
+func (one *saving) settle(saved *document.Object) error {
+	if !one.s.adopt(saved) {
+		return settings.WriteUnknown
 	}
-	return failed(codeWriteFailed)
+	return nil
 }
