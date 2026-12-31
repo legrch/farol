@@ -239,8 +239,8 @@ matches, root drift and policy drift refuse before a new side effect. A lost
 acknowledgement remains outcome-unknown; replay never creates a second task or
 turn.
 
-`PersistentCodexHandoff` in Chat app code owns the closed create/status
-policy. The result extension pages `thread/items/list` with the issued
+Task's handoff (`apps/engine/modules/task/app/services/handoff`) owns the closed
+create/status policy. The result extension pages `thread/items/list` with the issued
 `turnId`, checks every returned entry against that turn, and returns text only
 from one explicit `final_answer` item after the turn is completed. Incomplete,
 foreign, conflicting or unreadable results remain outcome-unknown; a result

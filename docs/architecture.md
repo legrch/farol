@@ -206,17 +206,10 @@ installed browser profile is used.
 
 The `--demo` task pages are static synthetic documents. Ordinary product
 composition is separate: `ChatGptRoute` owns the isolated Farol partition and bounded
-submission lifecycle, while `NativeReadonlyWorkspace` supplies descriptor-relative
-list/read/search, guarded edit operations, and explicitly enabled fixed `git status`
-and exact `git head` verifiers under persisted Computer approval. Generic file tools deny
-`.git`. The verifier rechecks `verification.run` plus `commands=verification`
-against both the task grant and current Computer approval, attests the owner-safe
-workspace and signed Apple Git chain, then executes an exact argument vector inside
-an Apple Seatbelt profile with network denied, optional locks and repository
-file-system monitors disabled, fixed environment, timeout, cancellation, and output
-limits. Timeout, output overflow or caller cancellation kills the detached process
-group. The caller cannot select an executable, argument, environment, working
-subpath, or network policy. Enabling or disabling command authority advances the
+submission lifecycle, while Computer's filesystem client
+(`apps/engine/modules/computer/infra/clients/filesystem`) supplies descriptor-relative
+list/read/search and guarded edit operations under persisted Computer approval.
+Generic file tools deny `.git`. Enabling or disabling command authority advances the
 Computer generation, invalidates stale verification and native-Agent proof, and
 requires a fresh workspace verification. A regular repository and an exact linked
 worktree are supported; only the resolved worktree/common metadata roots are
@@ -249,8 +242,8 @@ newer one in staging; and a process that deliberately writes inside the staging
 directory, which can substitute what is published or deleted. No isolation from
 same-user or root processes is claimed.
 
-The N2 authority core is implemented as a runtime-derived task-applicable `TaskGrant`
-/ `ExecutionAuthority`. Permitted delegation from a main Turn through Agent and
+The N2 authority core is implemented as a runtime-derived task-applicable grant
+(`authority.Grant`). Permitted delegation from a main Turn through Agent and
 Critic preserves that authority for ordinary relevant discovery inside its approved
 workspace, without treating the assignment packet's initial filenames as the
 security boundary. Explicit owner narrowing, including do-not-inspect paths, is

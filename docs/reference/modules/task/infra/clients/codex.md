@@ -164,9 +164,9 @@ nothing proves that history keeps everything). `exit_codes` means some command
 has none; `other_items` means an item that is no command, file change or message
 may have done work; `truncated` means a bound was reached.
 
-The optional trusted `NativeLaunch.CodexRead` input names the existing `codex`
-host slot and the canonical temp parent supplied by the native launcher, and
-composes the handoff over them in `NativeRuntime`. Construction is inert; the
+The optional trusted `CodexRead` selection of the launch names the existing `codex`
+host slot and the canonical temp parent supplied by the native launcher, and the
+engine's start composes the handoff over them. Construction is inert; the
 first call retains one profile and one qualified empty scratch, where the
 clients of that lifetime work. A nil selection preserves ordinary startup.
 
