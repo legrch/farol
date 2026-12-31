@@ -71,6 +71,18 @@ and a refused receipt `refused`, both with the data. A caller that lost its leas
 or publication during a call gets no data; a change that ran answers
 `TASK_OUTCOME_UNKNOWN`, whatever it met, or `TASK_OPERATION_IN_PROGRESS`.
 
+A failed preparation of agent work is named, for nothing of a task was sent.
+`TASK_FULL_ACCESS_REQUIRED` and `TASK_AGENT_WORKSPACE_UNAVAILABLE` answer
+`refused`; `TASK_AGENT_PROJECT_UNAVAILABLE` and `TASK_AGENT_MODEL_UNAVAILABLE`
+answer `unavailable`. So do the `CODEX_DAEMON_*` codes, `CODEX_AGENT_PREPARING`,
+`CODEX_HOST_NOT_CONFIGURED`, `CODEX_HOST_RECHECK_REQUIRED` and the codes of the
+check of a Codex executable, each under its own code, also where
+`TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
+server, not about a task. Only the code is told. Every other Codex code
+(task source, socket, proxy, route, observation) can come after a native effect
+and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Nothing
+prepares agent work for these operations yet.
+
 ## Words
 
 - **Operation ID:** chosen by the caller for one request. A repeat with the same
