@@ -207,7 +207,7 @@ func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 		if err != nil {
 			return err
 		}
-		seen, err := turnID.Observe(ctx, before.Task.Binding, at)
+		seen, err := turnID.Observe(ctx, before.Task.Binding(), at)
 		if err != nil {
 			return err
 		}

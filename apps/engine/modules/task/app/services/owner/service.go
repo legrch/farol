@@ -50,7 +50,7 @@ func (s *Service) entered(effect bool) (*capability.HandoffParts, func(), error)
 
 // owns is visible without a grant.
 func owns(parts *capability.HandoffParts, t task.Task) bool {
-	return task.Owned(parts.Origin.OwnerID, t.Parent, t.Admission.Binding)
+	return task.Owned(parts.Origin.OwnerID, t.Parent(), t.Admission().Binding)
 }
 
 // owner is the desktop's own call: there is no slot or lease that could end.

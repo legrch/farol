@@ -81,7 +81,7 @@ type Row struct {
 
 func row(found repo.ProfileTask) Row {
 	t := found.Snapshot.Task
-	return Row{TaskID: t.ID, DispatchID: t.DispatchID, Lifecycle: t.Lifecycle, Pending: found.Pending, CancelRequested: t.CancelRequested, Revision: found.Snapshot.Revision}
+	return Row{TaskID: t.ID(), DispatchID: t.DispatchID(), Lifecycle: t.Lifecycle(), Pending: found.Pending, CancelRequested: t.CancelRequested(), Revision: found.Snapshot.Revision}
 }
 
 // call is one admitted call: what the opened lifetime serves it with and the
@@ -227,10 +227,10 @@ func (c call) told(ctx context.Context, taskID string) (*repo.Snapshot, *capabil
 	if err != nil {
 		return nil, nil, domain.ErrUnknown
 	}
-	if found == nil || !c.own(found.Task.Binding, found.Task.Parent, found.Task.Admission.Binding) {
+	if found == nil || !c.own(found.Task.Binding(), found.Task.Parent(), found.Task.Admission().Binding) {
 		return nil, nil, task.Absent(c.Journal.Fenced())
 	}
-	grant, err := c.Access.Reading(ctx, c.by, found.Task.Binding)
+	grant, err := c.Access.Reading(ctx, c.by, found.Task.Binding())
 	if err != nil {
 		return nil, nil, c.concealed(err)
 	}
@@ -302,7 +302,7 @@ func (c call) observe(ctx, looking context.Context, grant *capability.HandoffGra
 	if grant != nil {
 		if release := c.Lifetime.TryHold(looking); release != nil {
 			defer release()
-			now, err := c.Observation.Find(looking, grant, found.Task.ID)
+			now, err := c.Observation.Find(looking, grant, found.Task.ID())
 			observed := false
 			if err == nil {
 				now, observed, err = c.Observation.Refresh(looking, grant, now)
@@ -312,7 +312,7 @@ func (c call) observe(ctx, looking context.Context, grant *capability.HandoffGra
 			}
 			// The look may have stored something.
 			if ctx.Err() == nil {
-				if found, err = c.Observation.Find(ctx, grant, found.Task.ID); err != nil {
+				if found, err = c.Observation.Find(ctx, grant, found.Task.ID()); err != nil {
 					return nil, nil, false, err
 				}
 			}
@@ -324,5 +324,5 @@ func (c call) observe(ctx, looking context.Context, grant *capability.HandoffGra
 	if looking.Err() != nil {
 		grant = nil
 	}
-	return found, grant, found.Pending == "" && found.Task.Lifecycle != task.Running, nil
+	return found, grant, found.Pending == "" && found.Task.Lifecycle() != task.Running, nil
 }

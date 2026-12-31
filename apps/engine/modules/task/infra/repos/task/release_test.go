@@ -10,8 +10,9 @@ import (
 
 func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	j, m := filesystemFixture(t)
-	i, row := filesystemCreate(task.Codex)
-	i.Parent, row.Parent = task.Parent{}, task.Parent{}
+	i, row := filesystemCreate(t, task.Codex)
+	i.Parent = task.Parent{}
+	row = revised(t, row, func(v *task.Stored) { v.Parent = task.Parent{} })
 	if _, err := j.Admit(t.Context(), repo.AdmitParams{Intent: i, Revision: 0, Prepared: row}); err != nil {
 		t.Fatal(err)
 	}
@@ -46,9 +47,9 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	if err := j.Progress(t.Context(), repo.ProgressParams{OperationID: i.OperationID, Lineage: filesystemReference(task.Codex, "late")}); err != nil {
 		t.Fatal(err)
 	}
-	chat, prepared := filesystemCreate(task.Codex)
+	chat, prepared := filesystemCreate(t, task.Codex)
 	chat.OperationID, chat.TaskID, chat.Admission.TaskID = "other", "chat", "chat"
-	prepared.ID, prepared.Admission.Binding = chat.TaskID, chat.Admission
+	prepared = revised(t, prepared, func(v *task.Stored) { v.ID, v.Admission.Binding = chat.TaskID, chat.Admission })
 	if _, err := j.Admit(t.Context(), repo.AdmitParams{Intent: chat, Revision: 0, Prepared: prepared}); err != domain.ErrBusy || m.writes != count+2 {
 		t.Fatal(err, m.writes)
 	}
@@ -56,8 +57,9 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 
 func TestAReleaseWhoseWriteIsUnknownFencesTheJournal(t *testing.T) {
 	j, m := filesystemFixture(t)
-	i, row := filesystemCreate(task.Codex)
-	i.Parent, row.Parent = task.Parent{}, task.Parent{}
+	i, row := filesystemCreate(t, task.Codex)
+	i.Parent = task.Parent{}
+	row = revised(t, row, func(v *task.Stored) { v.Parent = task.Parent{} })
 	if _, err := j.Admit(t.Context(), repo.AdmitParams{Intent: i, Revision: 0, Prepared: row}); err != nil {
 		t.Fatal(err)
 	}
@@ -80,8 +82,9 @@ func TestAReleaseWhoseWriteIsUnknownFencesTheJournal(t *testing.T) {
 
 func TestRejectUnstartedComparesSnapshotAndLineage(t *testing.T) {
 	j, m := filesystemFixture(t)
-	i, row := filesystemCreate(task.Codex)
-	i.Parent, row.Parent = task.Parent{}, task.Parent{}
+	i, row := filesystemCreate(t, task.Codex)
+	i.Parent = task.Parent{}
+	row = revised(t, row, func(v *task.Stored) { v.Parent = task.Parent{} })
 	a, err := j.Admit(t.Context(), repo.AdmitParams{Intent: i, Revision: 0, Prepared: row})
 	if err != nil {
 		t.Fatal(err)

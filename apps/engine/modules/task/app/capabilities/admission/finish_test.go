@@ -19,7 +19,9 @@ func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 	if err := r.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
 		t.Fatal(err)
 	}
-	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Running, i.OperationID
+	next = revised(t, next, func(v *task.Stored) {
+		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
+	})
 	if err := r.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Uncertain}, Task: next}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("unknown receipt finished", err)
 	}
@@ -30,8 +32,10 @@ func TestFinishTerminalClosesAdmissionAndRevokeIsIdempotent(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
 	ref := filesystemReference(task.Claude, i.OperationID)
-	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Completed, i.OperationID
-	next.Admission.State = task.AdmissionClosed
+	next = revised(t, next, func(v *task.Stored) {
+		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Completed, i.OperationID
+		v.Admission.State = task.AdmissionClosed
+	})
 	if err := r.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed}, Task: next}); err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +47,7 @@ func TestFinishTerminalClosesAdmissionAndRevokeIsIdempotent(t *testing.T) {
 		t.Fatal("second revoke", err)
 	}
 	snap, err := r.Read(filesystemCtx, "task")
-	if err != nil || snap.Task.Admission.State != task.AdmissionRevoked {
+	if err != nil || snap.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal(snap, err)
 	}
 }

@@ -10,7 +10,7 @@ import (
 // Reject closes a create that never asked for a turn. No turn can be requested before its thread is durable. Claim the original
 // operation before checking the journal again, without opening a provider.
 func (c *Capability) Reject(ctx context.Context, before repo.Snapshot) error {
-	if before.Task.Admission.Binding.OwnerID != c.d.Origin.OwnerID {
+	if before.Task.Admission().Binding.OwnerID != c.d.Origin.OwnerID {
 		return domain.ErrNotFound
 	}
 	done, err := c.d.Lifetime.Claim(before.Pending, owner)

@@ -27,7 +27,7 @@ func (c *Capability) follow(ctx context.Context, grant *capability.HandoffGrant,
 	if err := c.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
 	}
-	turn := capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}
+	turn := capability.HandoffScope{Grant: grant, Turn: found.Task.Admission().Binding.Current()}
 	if effect.Action == task.Continue {
 		if err := c.idle(ctx, grant); err != nil {
 			return none, err

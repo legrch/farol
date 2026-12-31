@@ -99,15 +99,19 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	stored := func(n int, lifecycle task.Lifecycle, seen uint64) repo.ProfileTask {
 		var found repo.ProfileTask
 		found.Seen = seen
-		found.Snapshot.Task = task.Task{ID: fmt.Sprintf("t-%024d", n), Binding: e.Grant.Selection.Binding(), Run: task.Run{Lifecycle: lifecycle}}
-		found.Snapshot.Task.Admission.Binding.OwnerID = "owner"
+		id := fmt.Sprintf("t-%024d", n)
+		run := task.Run{Lifecycle: lifecycle}
+		if lifecycle != task.Unknown {
+			run.DispatchID, run.Reference = "dispatch", task.Reference{ThreadID: "thread", TurnID: "turn"}
+		}
+		found.Snapshot.Task = restored(t, task.Stored{Admission: owners(id), ID: id, Binding: e.Grant.Selection.Binding(), Run: run})
 		return found
 	}
 	rows := []repo.ProfileTask{stored(1, task.Completed, 0), stored(2, task.Completed, 10), stored(3, task.Running, 5),
 		stored(4, task.Failed, 20), stored(5, task.Unknown, 0), stored(6, task.Completed, 0)}
 	other, chat := stored(7, task.Running, 99), stored(8, task.Running, 99)
-	other.Snapshot.Task.Admission.Binding.OwnerID = "another"
-	chat.Snapshot.Task.Parent = task.Parent{ThreadID: "thread", TurnID: "turn"}
+	other.Snapshot.Task = revised(t, other.Snapshot.Task, func(v *task.Stored) { v.Admission.Binding.OwnerID = "another" })
+	chat.Snapshot.Task = revised(t, chat.Snapshot.Task, func(v *task.Stored) { v.Parent = task.Parent{ThreadID: "thread", TurnID: "turn"} })
 	ended := stored(9, task.Running, 15)
 	ended.Reported = task.Completed
 	// A report ends only the running turn it was made of: not a turn about to

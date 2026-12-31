@@ -137,13 +137,13 @@ func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testi
 			}
 			requireActive(t, r)
 			before, _ := j.Read(ctx, "task-1")
-			if before.Task.Admission.State != task.AdmissionActive || before.Task.Reference.SessionID == before.Task.Admission.Binding.SessionID {
+			if before.Task.Admission().State != task.AdmissionActive || before.Task.Reference().SessionID == before.Task.Admission().Binding.SessionID {
 				t.Fatal("admission and provider lineage mixed")
 			}
 			complete(t, s)
 			requireAbsent(t, r, false)
 			after, _ := j.Read(ctx, "task-1")
-			if after.Task.Admission.State != task.AdmissionClosed || after.Task.DispatchID != "create-1" {
+			if after.Task.Admission().State != task.AdmissionClosed || after.Task.DispatchID() != "create-1" {
 				t.Fatalf("terminal publication: %+v", after)
 			}
 		})
@@ -223,7 +223,7 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			}
 			requireActive(t, r)
 			next := before.Task
-			next.Lifecycle, next.Admission.State = task.Running, task.AdmissionActive
+			next = revised(t, next, func(v *task.Stored) { v.Run.Lifecycle, v.Admission.State = task.Running, task.AdmissionActive })
 			if err := old.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next}); err == nil {
 				t.Fatal("old observation accepted")
 			}
@@ -233,7 +233,7 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			}
 			requireActive(t, r)
 			persisted, _ := j.Read(ctx, "task-1")
-			if persisted.Task.Admission.Binding.TaskEpoch != 2 || persisted.Task.Reference != f.receipt.Reference {
+			if persisted.Task.Admission().Binding.TaskEpoch != 2 || persisted.Task.Reference() != f.receipt.Reference {
 				t.Fatalf("followup identity: %+v", persisted)
 			}
 		})
@@ -257,7 +257,7 @@ func TestRevokeInvalidatesBeforeIOAndPreservesProviderEvidence(t *testing.T) {
 	}
 	requireAbsent(t, r, false)
 	after, _ := j.Read(ctx, "task-1")
-	if after.Task.Admission.State != task.AdmissionRevoked || after.Task.Reference != before.Task.Reference || after.Task.Lifecycle != task.Running || after.Pending != before.Pending {
+	if after.Task.Admission().State != task.AdmissionRevoked || after.Task.Reference() != before.Task.Reference() || after.Task.Lifecycle() != task.Running || after.Pending != before.Pending {
 		t.Fatalf("revoke changed provider evidence: %+v", after)
 	}
 	f.observation.Lifecycle, f.observation.Result = task.Running, ""
@@ -293,7 +293,7 @@ func TestInFlightCompletionCannotPublishAfterFenceOrOverwriteRevoke(t *testing.T
 	}
 	requireAbsent(t, r, false)
 	persisted, _ := j.Read(ctx, "task-1")
-	if persisted.Task.Admission.State != task.AdmissionRevoked {
+	if persisted.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatalf("revoke lost: %+v", persisted)
 	}
 }
@@ -313,7 +313,7 @@ func TestPendingCompletionRetainsAlreadyDurableRevoke(t *testing.T) {
 	requireAbsent(t, r, false)
 	snap, _ := j.Read(ctx, "task-1")
 	op, _ := j.Lookup(ctx, "create-1")
-	if snap.Task.Admission.State != task.AdmissionRevoked || snap.Pending != "" || !op.Settled || op.Receipt.State != task.Known {
+	if snap.Task.Admission().State != task.AdmissionRevoked || snap.Pending != "" || !op.Settled || op.Receipt.State != task.Known {
 		t.Fatalf("late finish: %+v %+v", snap, op)
 	}
 }
@@ -533,8 +533,12 @@ func TestMalformedPersistenceAcknowledgementCannotAdmitProviderEffect(t *testing
 		name   string
 		change func(*repo.Admission)
 	}{
-		{"task", func(a *repo.Admission) { a.Snapshot.Task.ID = "different-task" }},
-		{"binding", func(a *repo.Admission) { a.Snapshot.Task.Binding.Model = "different-model" }},
+		{"task", func(a *repo.Admission) {
+			a.Snapshot.Task = revised(t, a.Snapshot.Task, func(v *task.Stored) { v.ID, v.Admission.Binding.TaskID = "different-task", "different-task" })
+		}},
+		{"binding", func(a *repo.Admission) {
+			a.Snapshot.Task = revised(t, a.Snapshot.Task, func(v *task.Stored) { v.Binding.Model = "different-model" })
+		}},
 		{"pending", func(a *repo.Admission) { a.Snapshot.Pending = "" }},
 		{"revision", func(a *repo.Admission) { a.Snapshot.Revision = 0 }},
 		{"settled", func(a *repo.Admission) { a.Operation.Settled = true }},
@@ -698,7 +702,7 @@ func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
 			t.Fatal(at, r, err)
 		}
 		snapshot, _ := j.Read(ctx, "task-1")
-		if (snapshot.Pending == "") != settled || (snapshot.Task.Lifecycle == task.Refused) != settled {
+		if (snapshot.Pending == "") != settled || (snapshot.Task.Lifecycle() == task.Refused) != settled {
 			t.Fatal(at, snapshot)
 		}
 	}

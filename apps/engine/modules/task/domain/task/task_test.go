@@ -14,17 +14,28 @@ func TestProviderSemanticsStayDistinct(t *testing.T) {
 		if p == Claude {
 			ref = Reference{SessionID: "session", InvocationID: "invocation"}
 		}
-		value := Task{Binding: Binding{Provider: p}, Run: Run{Reference: ref, Lifecycle: Completed}}
+		value := Task{binding: Binding{Provider: p}, run: Run{Reference: ref, Lifecycle: Completed}}
 		if value.Allows(Continue, caps) != (p == Codex) || value.Allows(Resume, caps) != (p == Claude) || value.Allows(Message, caps) {
 			t.Fatal(p)
 		}
-		value.Lifecycle = Running
+		value.run.Lifecycle = Running
 		if !value.Allows(Message, caps) || value.Allows(Resume, caps) || value.Allows(Continue, caps) {
 			t.Fatal(p)
 		}
-		value.CancelRequested = true
+		value.run.CancelRequested = true
 		if value.Allows(Cancel, caps) {
 			t.Fatal("duplicate cancel")
+		}
+	}
+}
+func TestARunWithoutAReferenceAllowsNothing(t *testing.T) {
+	caps := Capabilities{Continue: true, Resume: true, Message: true, Cancel: true}
+	for _, state := range []Lifecycle{Completed, Running} {
+		value := Task{binding: Binding{Provider: Codex}, run: Run{Lifecycle: state}}
+		for _, action := range []Action{Continue, Message, Cancel} {
+			if value.Allows(action, caps) {
+				t.Fatal(state, action)
+			}
 		}
 	}
 }
@@ -36,7 +47,7 @@ func TestLineageOnlyExtendsSameIdentity(t *testing.T) {
 }
 func TestUnknownAndNeedsInputDoNotAuthorizeContinuation(t *testing.T) {
 	for _, state := range []Lifecycle{Unknown, NeedsInput, Refused} {
-		value := Task{Binding: Binding{Provider: Codex}, Run: Run{Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: state}}
+		value := Task{binding: Binding{Provider: Codex}, run: Run{Reference: Reference{ThreadID: "thread", TurnID: "turn"}, Lifecycle: state}}
 		if value.Allows(Continue, Capabilities{Continue: true}) {
 			t.Fatal(state)
 		}
@@ -64,11 +75,11 @@ func TestAFolderIsBoundByItsPath(t *testing.T) {
 		}
 	}
 	for lifecycle, pending := range map[Lifecycle]string{Running: "", Unknown: "", Completed: "operation"} {
-		if !(Task{Binding: b, Run: Run{Lifecycle: lifecycle}}).Occupies(renumbered.Writer, pending, false) {
+		if !(Task{binding: b, run: Run{Lifecycle: lifecycle}}).Occupies(renumbered.Writer, pending, false) {
 			t.Fatal("the folder is free beside", lifecycle, pending)
 		}
 	}
-	if (Task{Binding: b, Run: Run{Lifecycle: Completed}}).Occupies(root, "", false) || (Task{Binding: b, Run: Run{Lifecycle: Running}}).Occupies(Root{Path: "/other"}, "", false) {
+	if (Task{binding: b, run: Run{Lifecycle: Completed}}).Occupies(root, "", false) || (Task{binding: b, run: Run{Lifecycle: Running}}).Occupies(Root{Path: "/other"}, "", false) {
 		t.Fatal("the folder is taken by nobody")
 	}
 }
@@ -86,11 +97,11 @@ func TestATaskOccupiesTheFoldersInsideAndAroundItsOwn(t *testing.T) {
 		{"/a/b", "/a/B", false},
 	} {
 		for _, pair := range [][2]string{{c.one, c.other}, {c.other, c.one}} {
-			running := Task{Binding: Binding{Writer: Root{Path: pair[0]}}, Run: Run{Lifecycle: Running}}
+			running := Task{binding: Binding{Writer: Root{Path: pair[0]}}, run: Run{Lifecycle: Running}}
 			if running.Occupies(Root{Path: pair[1]}, "", false) != c.want {
 				t.Fatal(pair, "want", c.want)
 			}
-			running.Lifecycle = Completed
+			running.run.Lifecycle = Completed
 			if running.Occupies(Root{Path: pair[1]}, "", false) {
 				t.Fatal(pair, "an ended task keeps a folder")
 			}
@@ -184,7 +195,7 @@ func TestATaskIsUnsettledWhileItRunsOrAnOutcomeIsUnknown(t *testing.T) {
 		"refused":         {Refused, "", false},
 		"unknown pending": {Unknown, "operation", true},
 	} {
-		if got := (Task{Run: Run{Lifecycle: c.lifecycle}}).Unsettled(c.pending); got != c.want {
+		if got := (Task{run: Run{Lifecycle: c.lifecycle}}).Unsettled(c.pending); got != c.want {
 			t.Error(name, got)
 		}
 	}

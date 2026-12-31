@@ -42,7 +42,7 @@ func (j *Filesystem) List(ctx context.Context) ([]repo.ProfileTask, error) {
 			target = op.target(image.Revision)
 		}
 		rows = append(rows, repo.ProfileTask{Snapshot: snapshot, Pending: op.Intent.Action, Unstarted: op.unstarted(), Release: target, ReleasedAt: op.waivedAt(), Started: started[id], Seen: seen[id],
-			Reported: image.Operations[snapshot.Task.DispatchID].Events.Reported()})
+			Reported: image.Operations[snapshot.Task.DispatchID()].Events.Reported()})
 	}
 	return rows, nil
 }

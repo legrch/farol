@@ -44,7 +44,7 @@ func (s *Service) answered(ctx context.Context, one call, reader *capability.Han
 	defer end()
 	var observing *capability.HandoffGrant
 	if found.Task.Unsettled(found.Pending) {
-		observing = s.witnessing(looking, one, found.Task.Binding)
+		observing = s.witnessing(looking, one, found.Task.Binding())
 	}
 	_, _, observed, err := one.observe(ctx, looking, observing, found)
 	if err != nil {

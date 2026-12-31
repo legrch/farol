@@ -43,7 +43,7 @@ func TestStopAsksCodexAndTellsTheEndApart(t *testing.T) {
 			t.Fatal(s)
 		}
 		snapshot, err := e.Store.Read(context.Background(), id)
-		if err != nil || snapshot.Task.Admission.State != task.AdmissionRevoked || snapshot.Task.Result != "done" {
+		if err != nil || snapshot.Task.Admission().State != task.AdmissionRevoked || snapshot.Task.Result() != "done" {
 			t.Fatal("a late completion gave control back", snapshot, err)
 		}
 		if out, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != nil || !out.Ended || e.Codex.Sent() != 2 {

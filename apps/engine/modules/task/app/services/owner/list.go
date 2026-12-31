@@ -31,7 +31,7 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	}
 	stored = slices.DeleteFunc(slices.Clone(stored), func(found repo.ProfileTask) bool { return !owns(parts, found.Snapshot.Task) })
 	idle := func(found repo.ProfileTask) int {
-		if t := found.Snapshot.Task; !over(found) && t.Occupies(t.Binding.Writer, found.Snapshot.Pending, found.ReleasedAt != 0) {
+		if t := found.Snapshot.Task; !over(found) && t.Occupies(t.Binding().Writer, found.Snapshot.Pending, found.ReleasedAt != 0) {
 			return 0
 		}
 		return 1
@@ -43,8 +43,8 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 	rows := []Row{}
 	for _, found := range stored[:min(len(stored), maxRows)] {
 		t := found.Snapshot.Task
-		out := Row{TaskID: t.ID, DispatchID: t.DispatchID, Lifecycle: t.Lifecycle, Pending: found.Pending, CancelRequested: t.CancelRequested,
-			Folder: t.Binding.Writer.Path, StartedAt: found.Started, SeenAt: found.Seen, ReleasedAt: found.ReleasedAt}
+		out := Row{TaskID: t.ID(), DispatchID: t.DispatchID(), Lifecycle: t.Lifecycle(), Pending: found.Pending, CancelRequested: t.CancelRequested(),
+			Folder: t.Binding().Writer.Path, StartedAt: found.Started, SeenAt: found.Seen, ReleasedAt: found.ReleasedAt}
 		if id := found.Release.OperationID; id != "" && !parts.Lifetime.Claimed(id) {
 			out.Release = found.Release
 		}
@@ -53,10 +53,10 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 		}
 		// The way is looked for only where a stop could be asked.
 		if !over(found) && t.Allows(task.Cancel, task.Capabilities{Cancel: true}) {
-			open, known := ways[t.Binding]
+			open, known := ways[t.Binding()]
 			if !known {
-				open = s.open(ctx, t.Binding)
-				ways[t.Binding] = open
+				open = s.open(ctx, t.Binding())
+				ways[t.Binding()] = open
 			}
 			// Where nothing is remembered a stop still looks for Codex.
 			out.CanStop = open || s.d.Ways.Reaches()
@@ -91,7 +91,7 @@ const maxRows = 50
 // It is of the current turn: a message or a stop of that turn may still be
 // pending, but a pending start is another turn, of which it says nothing.
 func over(found repo.ProfileTask) bool {
-	return found.Reported.Terminal() && found.Snapshot.Task.Lifecycle == task.Running &&
+	return found.Reported.Terminal() && found.Snapshot.Task.Lifecycle() == task.Running &&
 		(found.Pending == "" || found.Pending == task.Message || found.Pending == task.Cancel)
 }
 

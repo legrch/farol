@@ -70,9 +70,9 @@ func filesystemFixture(t *testing.T) (*Filesystem, *filesystemMemory) {
 func filesystemBinding(p task.Provider) task.Binding {
 	return task.Binding{Provider: p, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "selected-model", Effort: "high", ConfigDigest: "config"}
 }
-func filesystemCreate(p task.Provider) (task.Intent, task.Task) {
+func filesystemCreate(t *testing.T, p task.Provider) (task.Intent, task.Task) {
 	i := task.Intent{OperationID: "create", TaskID: "task", Action: task.Create, Binding: filesystemBinding(p), Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, Digest: strings.Repeat("a", 64)}
-	return i, task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}}
+	return i, restored(t, task.Stored{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}})
 }
 func filesystemReference(p task.Provider, id string) task.Reference {
 	if p == task.Codex {
@@ -82,7 +82,7 @@ func filesystemReference(p task.Provider, id string) task.Reference {
 }
 func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 	t.Helper()
-	i, next := filesystemCreate(p)
+	i, next := filesystemCreate(t, p)
 	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 	if err != nil || !a.Claimed {
 		t.Fatalf("admit: %+v %v", a, err)
@@ -91,7 +91,9 @@ func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 	if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
 		t.Fatal(err)
 	}
-	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Running, i.OperationID
+	next = revised(t, next, func(v *task.Stored) {
+		v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
+	})
 	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Task: next}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,9 +106,9 @@ func filesystemComplete(t *testing.T, j *Filesystem) task.Task {
 		t.Fatal(err)
 	}
 	next := before.Task
-	next.Lifecycle, next.Result = task.Completed, "retained first result"
-	if next.Admission.State != task.AdmissionRevoked {
-		next.Admission.State = task.AdmissionClosed
+	next = revised(t, next, func(v *task.Stored) { v.Run.Lifecycle, v.Run.Result = task.Completed, "retained first result" })
+	if next.Admission().State != task.AdmissionRevoked {
+		next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionClosed })
 	}
 	if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: next}); err != nil {
 		t.Fatal(err)
@@ -122,7 +124,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			j, m := filesystemFixture(t)
-			i, next := filesystemCreate(task.Codex)
+			i, next := filesystemCreate(t, task.Codex)
 			m.failBefore, m.failAfter = !after, after
 			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
@@ -300,4 +302,23 @@ func TestFilesystemLogicReportsDamageFromMemoryAndKeepsIt(t *testing.T) {
 	if err := j.Close(); err != nil || !j.Fenced() || j.Unreadable() {
 		t.Fatal("closed journal", err, j.Fenced(), j.Unreadable())
 	}
+}
+
+type storedTask = task.Stored
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revised is the task with some of its parts stored differently.
+func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
+	t.Helper()
+	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	change(&s)
+	return restored(t, s)
 }

@@ -55,10 +55,10 @@ func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) 
 	if found == nil || !owns(parts, found.Task) {
 		return nil, domain.ErrNotFound
 	}
-	out, err := stop(ctx, parts, c, way{s.d.Ways.Owner, found.Task.Binding})
+	out, err := stop(ctx, parts, c, way{s.d.Ways.Owner, found.Task.Binding()})
 	if unproven(err) && ctx.Err() == nil {
 		// The journal is asked first again, so what was stored is only told.
-		again, failed := stop(ctx, parts, c, way{s.reaching(ctx, found.Task.Binding), found.Task.Binding})
+		again, failed := stop(ctx, parts, c, way{s.reaching(ctx, found.Task.Binding()), found.Task.Binding()})
 		if failed == nil || errors.Is(failed, capability.ErrHandoffHeld) {
 			// Held: between the two ways another call took this very stop, and may send it.
 			out, err = again, failed

@@ -69,7 +69,7 @@ func TestAChangeReachesTheSecondProjectUnderItsFolderAndID(t *testing.T) {
 		}
 	}
 	found, err := e.Store.Read(context.Background(), second)
-	if err != nil || found.Task.Admission.Binding.TaskEpoch != 2 {
+	if err != nil || found.Task.Admission().Binding.TaskEpoch != 2 {
 		t.Fatal("a continue keeps the epoch", found, err)
 	}
 }

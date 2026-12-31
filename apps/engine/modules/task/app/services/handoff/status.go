@@ -56,7 +56,7 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 	defer end()
 	var observing *capability.HandoffGrant
 	if found.Task.Unsettled(found.Pending) || evidence || s.followable(found) {
-		observing = s.witnessing(looking, one, found.Task.Binding)
+		observing = s.witnessing(looking, one, found.Task.Binding())
 	}
 	found, observing, observed, err := one.observe(ctx, looking, observing, found)
 	if err != nil {
@@ -70,14 +70,14 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 		}
 		stored.Pending = op.Intent.Action
 	}
-	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference}
+	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference()}
 	if evidence {
 		out.EvidenceState = evidenceTurnNotSeenEnded
-		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
+		if observed && found.Pending == "" && found.Task.Lifecycle().Terminal() && found.Task.Reference().Complete(task.Codex) {
 			// A turn whose work cannot be read is still a turn that ended.
 			out.EvidenceState = evidenceUnreadable
 			if observing != nil {
-				if read, err := one.Lifetime.Evidence(looking, capability.HandoffScope{Grant: observing, Turn: found.Task.Admission.Binding.Current()}, found.Task.Reference); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
+				if read, err := one.Lifetime.Evidence(looking, capability.HandoffScope{Grant: observing, Turn: found.Task.Admission().Binding.Current()}, found.Task.Reference()); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
 					out.Evidence, out.EvidenceState = &read, evidenceRead
 				}
 			}
@@ -115,14 +115,14 @@ func (s *Service) offered(looking context.Context, one call, grant *capability.H
 // saved route of the row's binding, where its turns ask nobody, says otherwise,
 // and it is not waited for after the look.
 func (s *Service) mayAsk(looking context.Context, one call, found *repo.Snapshot) bool {
-	if found.Task.Lifecycle != task.Running {
+	if found.Task.Lifecycle() != task.Running {
 		return false
 	}
 	if looking.Err() != nil {
 		return true
 	}
 	grant, err := one.Access.Current(looking, s.d.Grants)
-	return err != nil || !grant.Selection.Binding().Same(found.Task.Binding) || grant.ApprovalPolicy != "never"
+	return err != nil || !grant.Selection.Binding().Same(found.Task.Binding()) || grant.ApprovalPolicy != "never"
 }
 
 // EvidenceState is what became of an asked read of evidence.

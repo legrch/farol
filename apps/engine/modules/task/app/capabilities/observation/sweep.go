@@ -29,7 +29,7 @@ func (c *Capability) Sweep(ctx context.Context, after string, kept *capability.H
 		t := before.Task
 		switch {
 		case row.Unstarted || !c.own(t) || !before.Task.Unsettled(before.Pending):
-		case t.ID > after:
+		case t.ID() > after:
 			ahead = append(ahead, before)
 		default:
 			behind = append(behind, before)
@@ -37,7 +37,7 @@ func (c *Capability) Sweep(ctx context.Context, after string, kept *capability.H
 	}
 	queue := append(ahead, behind...)
 	for _, before := range queue {
-		grant, err := c.kept(ctx, kept, before.Task.Binding)
+		grant, err := c.kept(ctx, kept, before.Task.Binding())
 		// A refusal of this row alone leaves the look to the next one.
 		if task.RowAlone(err) {
 			continue
@@ -51,7 +51,7 @@ func (c *Capability) Sweep(ctx context.Context, after string, kept *capability.H
 			return busy, nil
 		}
 		defer release()
-		found, err := c.Find(ctx, grant, before.Task.ID)
+		found, err := c.Find(ctx, grant, before.Task.ID())
 		if err != nil {
 			return none, err
 		}
@@ -59,7 +59,7 @@ func (c *Capability) Sweep(ctx context.Context, after string, kept *capability.H
 		if err != nil {
 			return none, err
 		}
-		return capability.HandoffSwept{Unfinished: held || now.Task.Unsettled(now.Pending) || len(queue) > 1, Last: before.Task.ID, Grant: grant}, nil
+		return capability.HandoffSwept{Unfinished: held || now.Task.Unsettled(now.Pending) || len(queue) > 1, Last: before.Task.ID(), Grant: grant}, nil
 	}
 	return capability.HandoffSwept{Unfinished: held}, nil
 }
@@ -79,7 +79,7 @@ func (c *Capability) closeUnstarted(ctx context.Context) (rows []repo.ProfileTas
 		return nil, false, domain.ErrUnknown
 	}
 	for _, row := range rows {
-		if !row.Unstarted || row.Snapshot.Task.Admission.Binding.OwnerID != c.d.Origin.OwnerID {
+		if !row.Unstarted || row.Snapshot.Task.Admission().Binding.OwnerID != c.d.Origin.OwnerID {
 			continue
 		}
 		if err := c.Reject(ctx, row.Snapshot); err == capability.ErrHandoffHeld {
@@ -103,5 +103,5 @@ func (c *Capability) kept(ctx context.Context, grant *capability.HandoffGrant, b
 
 // own reports a task of this owner's Codex that no Chat turn started.
 func (c *Capability) own(t task.Task) bool {
-	return t.Binding.Provider == task.Codex && task.Owned(c.d.Origin.OwnerID, t.Parent, t.Admission.Binding)
+	return t.Binding().Provider == task.Codex && task.Owned(c.d.Origin.OwnerID, t.Parent(), t.Admission().Binding)
 }

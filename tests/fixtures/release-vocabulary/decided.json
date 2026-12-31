@@ -1456,6 +1456,10 @@
         "TASK_FULL_ACCESS_REQUIRED",
         "TASK_REVISION_CHANGED"
       ]
+    },
+    {
+      "why": "A member of the in-memory value a repository hands to task.Restore. The stored record writes the run inline, and its bytes are pinned by a test.",
+      "added": ["Run"]
     }
   ],
   "quit-receipt": [

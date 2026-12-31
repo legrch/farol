@@ -21,12 +21,12 @@ func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant
 			return before, running, nil
 		}
 	}
-	if before.Task.Lifecycle != task.Running {
+	if before.Task.Lifecycle() != task.Running {
 		return before, true, nil
 	}
 	var storeErr error
-	failed := c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: before.Task.Admission.Binding.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route capability.SelectedJournal) error {
-		seen, err := look(ctx, turn, grant.Selection.Binding(), before.Task.Reference)
+	failed := c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: before.Task.Admission().Binding.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route capability.SelectedJournal) error {
+		seen, err := look(ctx, turn, grant.Selection.Binding(), before.Task.Reference())
 		if err != nil {
 			return err
 		}
@@ -44,6 +44,6 @@ func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant
 	if failed != nil || storeErr != nil {
 		return before, false, nil
 	}
-	now, err = c.Find(ctx, grant, before.Task.ID)
+	now, err = c.Find(ctx, grant, before.Task.ID())
 	return now, err == nil, err
 }

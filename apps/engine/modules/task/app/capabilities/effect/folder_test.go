@@ -29,7 +29,7 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 	e.OnHead = func() {
 		i := task.Intent{OperationID: "chat", TaskID: "chat-task", Action: task.Create, Binding: e.Grant.Selection.Binding(), Parent: task.Parent{ThreadID: "thread", TurnID: "turn"}, Digest: strings.Repeat("a", 64),
 			Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "chat-task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn"}}
-		if _, err := e.Store.Admit(context.Background(), repo.AdmitParams{Intent: i, Revision: 0, Prepared: task.Task{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}}}); err != nil {
+		if _, err := e.Store.Admit(context.Background(), repo.AdmitParams{Intent: i, Revision: 0, Prepared: restored(t, task.Stored{ID: i.TaskID, Binding: i.Binding, Parent: i.Parent, Admission: task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}, Run: task.Run{Lifecycle: task.Unknown}})}); err != nil {
 			t.Error(err)
 		}
 	}
@@ -40,4 +40,13 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 	if op, err := e.Store.Lookup(context.Background(), "op"); op != nil || err != nil {
 		t.Fatal("the refused create was stored", op, err)
 	}
+}
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }

@@ -19,7 +19,7 @@ func TestTurnOwnsThePreparedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	record, copyIntent := turn.Prepared()
-	record.CancelRequested = true
+	record.run.CancelRequested = true
 	copyIntent.OperationID = "foreign"
 	if _, err = record.Prepare(intent, AdmissionBinding{}); err != domain.ErrInvalid {
 		t.Fatal("accepted cancellation before dispatch", err)
@@ -36,19 +36,19 @@ func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	}
 	receipt.Reference.InvocationID = "launch"
 	running, err := turn.Apply(receipt)
-	if err != nil || running.CancelRequested || running.DispatchID != "launch" {
+	if err != nil || running.run.CancelRequested || running.run.DispatchID != "launch" {
 		t.Fatal(running, err)
 	}
-	if running.CanObserve("pending") || !running.CanObserve("") || initial.CanObserve("") {
+	if running.run.CanObserve("pending") || !running.run.CanObserve("") || initial.run.CanObserve("") {
 		t.Fatal("incorrect polling eligibility")
 	}
-	stop, err := running.Prepare(Intent{Action: Cancel, TaskID: "task", OperationID: "stop", Binding: b, Expected: running.Reference}, AdmissionBinding{})
+	stop, err := running.Prepare(Intent{Action: Cancel, TaskID: "task", OperationID: "stop", Binding: b, Expected: running.run.Reference}, AdmissionBinding{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	receipt.CancelRequested = true
 	stopped, err := stop.Apply(receipt)
-	if err != nil || !stopped.CancelRequested || stopped.Lifecycle != Running {
+	if err != nil || !stopped.run.CancelRequested || stopped.run.Lifecycle != Running {
 		t.Fatal(stopped, err)
 	}
 	if next, err := stop.Apply(Receipt{State: Uncertain}); err == nil || next != running {

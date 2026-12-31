@@ -279,10 +279,13 @@ func (s stubbed) List(context.Context) ([]repo.ProfileTask, error) {
 func (s stubbed) Read(context.Context, string) (*repo.Snapshot, error) { return &s.row, nil }
 
 func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
-	for name, change := range map[string]func(*task.Task){
-		"owner":    func(t *task.Task) { t.Admission.Binding.OwnerID = "another" },
-		"chat":     func(t *task.Task) { t.Parent = task.Parent{ThreadID: "chat", TurnID: "turn"} },
-		"provider": func(t *task.Task) { t.Binding.Provider = task.Claude },
+	for name, change := range map[string]func(*task.Stored){
+		"owner": func(v *task.Stored) { v.Admission.Binding.OwnerID = "another" },
+		"chat":  func(v *task.Stored) { v.Parent = task.Parent{ThreadID: "chat", TurnID: "turn"} },
+		"provider": func(v *task.Stored) {
+			v.Binding.Provider = task.Claude
+			v.Run.Reference = task.Reference{SessionID: "session", InvocationID: "invocation"}
+		},
 	} {
 		e := start(t)
 		id := e.created("op")
@@ -291,7 +294,7 @@ func TestARowThatIsNotOursIsNeverAskedAbout(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := e.Ways()
-		change(&row.Task)
+		row.Task = revised(t, row.Task, change)
 		e.Records.ProfileJournal = stubbed{e.Records.ProfileJournal, *row}
 		_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id})
 		if rows := e.rows(); len(rows) != 0 || status != domain.ErrNotFound || w.Journals != 0 || w.Looks() != 0 {
@@ -476,4 +479,21 @@ func TestAFolderTheParticipantMayNotReadHidesItsRowsAlone(t *testing.T) {
 	if _, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: second}); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}
+}
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revised is the task with some of its parts stored differently.
+func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
+	t.Helper()
+	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	change(&s)
+	return restored(t, s)
 }

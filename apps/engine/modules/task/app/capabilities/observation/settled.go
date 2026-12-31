@@ -21,7 +21,7 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 		if err := c.Reject(ctx, *before); err != nil {
 			return nil, false, err
 		}
-		now, err := c.Find(ctx, grant, before.Task.ID)
+		now, err := c.Find(ctx, grant, before.Task.ID())
 		return now, false, err
 	}
 	var storeErr error
@@ -55,7 +55,7 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 	if err != nil {
 		return nil, false, err
 	}
-	now, err := c.Find(ctx, grant, before.Task.ID)
+	now, err := c.Find(ctx, grant, before.Task.ID())
 	return now, running, err
 }
 

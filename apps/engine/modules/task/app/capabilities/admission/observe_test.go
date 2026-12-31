@@ -21,7 +21,7 @@ func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 		t.Fatal("selected owner did not publish")
 	}
 	result, err := observed(filesystemCtx, r, filesystemProvider{filesystemReference(task.Codex, "create")}, "task")
-	if err != nil || !result.Lifecycle.Terminal() || result.Result != "final" {
+	if err != nil || !result.Lifecycle().Terminal() || result.Result() != "final" {
 		t.Fatalf("result: %+v %v", result, err)
 	}
 	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {

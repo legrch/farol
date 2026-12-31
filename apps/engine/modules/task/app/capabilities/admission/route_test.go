@@ -19,7 +19,7 @@ func TestWithCurrentIsNilBeforeAdmissionAndFenceClosesIt(t *testing.T) {
 	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(ownerSelection())
 	reservationCurrent(t, r, false)
-	i, next := filesystemCreate(task.Codex)
+	i, next := filesystemCreate(t, task.Codex)
 	if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !out.Claimed {
 		t.Fatal(out, err)
 	}
@@ -104,7 +104,7 @@ func TestSendableRefusesOnlyWhatCannotBeUndone(t *testing.T) {
 		j, m := filesystemFixture(t)
 		o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 		r, _ := o.Select(ownerSelection())
-		i, next := filesystemCreate(task.Codex)
+		i, next := filesystemCreate(t, task.Codex)
 		if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !out.Claimed {
 			t.Fatal(out, err)
 		}

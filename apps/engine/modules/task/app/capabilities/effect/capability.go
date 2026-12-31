@@ -44,7 +44,7 @@ func New(d Deps) (*Capability, error) {
 
 // allowed refuses what the status of the task does not offer.
 func (c *Capability) allowed(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot, effect *capability.HandoffEffect) error {
-	if found.Task.DispatchID != "" && found.Task.DispatchID != effect.DispatchID {
+	if found.Task.DispatchID() != "" && found.Task.DispatchID() != effect.DispatchID {
 		return domain.ErrDispatch
 	}
 	if !grant.Capabilities.Granted(grant.Control).Supports(effect.Action) {

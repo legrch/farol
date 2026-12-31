@@ -49,7 +49,7 @@ func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapsh
 	if j.Snapshot == nil {
 		return nil, nil
 	}
-	if j.Snapshot.Task.ID != id {
+	if j.Snapshot.Task.ID() != id {
 		return nil, domain.ErrNotFound
 	}
 	out := *j.Snapshot
@@ -112,16 +112,16 @@ func (j *TaskRuntimeTestMemory) Finish(_ context.Context, p repo.FinishParams) e
 func (j *TaskRuntimeTestMemory) Observe(_ context.Context, p repo.ObserveParams) error {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
-	if *j.Snapshot != p.Snapshot || p.Snapshot.Pending != "" || p.Snapshot.Task.Reference != p.Task.Reference {
+	if *j.Snapshot != p.Snapshot || p.Snapshot.Pending != "" || p.Snapshot.Task.Reference() != p.Task.Reference() {
 		return domain.ErrConflict
 	}
 	j.Snapshot.Task = p.Task
 	j.Snapshot.Revision++
-	if p.Task.Lifecycle.Terminal() {
-		op := j.Ops[p.Task.DispatchID]
-		op.Receipt.Lifecycle = p.Task.Lifecycle
-		op.Receipt.Result = p.Task.Result
-		j.Ops[p.Task.DispatchID] = op
+	if p.Task.Lifecycle().Terminal() {
+		op := j.Ops[p.Task.DispatchID()]
+		op.Receipt.Lifecycle = p.Task.Lifecycle()
+		op.Receipt.Result = p.Task.Result()
+		j.Ops[p.Task.DispatchID()] = op
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func (j *TaskRuntimeTestMemory) Invalidate(_ context.Context, before repo.Snapsh
 	if *j.Snapshot != before {
 		return domain.ErrConflict
 	}
-	j.Snapshot.Task.Admission.State = task.AdmissionRevoked
+	j.Snapshot.Task = j.Snapshot.Task.Revoked()
 	j.Snapshot.Revision++
 	return nil
 }

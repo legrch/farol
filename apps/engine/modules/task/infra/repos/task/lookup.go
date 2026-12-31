@@ -26,7 +26,7 @@ func Unfinished(root profile.Root) bool {
 // unfinished reports a task of the handoff that is not seen at its end.
 func (i *filesystemImage) unfinished() bool {
 	for _, s := range i.Tasks {
-		if handedOff(s.Task) && (s.Pending != "" || s.Task.Lifecycle == task.Running || s.Task.Lifecycle == task.Unknown) {
+		if handedOff(s.Task) && (s.Pending != "" || s.Task.Lifecycle() == task.Running || s.Task.Lifecycle() == task.Unknown) {
 			return true
 		}
 	}
@@ -35,7 +35,7 @@ func (i *filesystemImage) unfinished() bool {
 
 // handedOff reports a task that no Chat turn started.
 func handedOff(t task.Task) bool {
-	return t.Parent == (task.Parent{}) && t.Admission != (task.ExecutionAdmission{})
+	return t.Parent() == (task.Parent{}) && t.Admission() != (task.ExecutionAdmission{})
 }
 
 func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.Operation, error) {

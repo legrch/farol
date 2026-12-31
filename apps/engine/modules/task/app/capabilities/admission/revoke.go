@@ -21,10 +21,10 @@ func (r *Route) Revoke(ctx context.Context) error {
 	if before == nil {
 		return domain.ErrNotFound
 	}
-	if before.Task.Admission.Binding != r.binding {
+	if before.Task.Admission().Binding != r.binding {
 		return domain.ErrIdentity
 	}
-	if before.Task.Admission.State == task.AdmissionRevoked {
+	if before.Task.Admission().State == task.AdmissionRevoked {
 		version, err := r.begin(false, true, false)
 		if err != nil {
 			return err

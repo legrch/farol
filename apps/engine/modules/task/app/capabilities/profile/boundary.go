@@ -51,7 +51,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 		if readErr != nil {
 			return readErr
 		}
-		if snapshot == nil || snapshot.Pending != intent.OperationID || snapshot.Task.ID != intent.TaskID || snapshot.Task.Binding != intent.Binding || snapshot.Task.Parent != intent.Parent || snapshot.Task.Reference != intent.Expected || !intent.Expected.Complete(task.Codex) || snapshot.Task.Lifecycle != task.Running || snapshot.Task.CancelRequested || snapshot.Task.Admission.Binding != a || snapshot.Task.Admission.State != state || (intent.ExactDispatchID != "" && snapshot.Task.DispatchID != intent.ExactDispatchID) {
+		if snapshot == nil || snapshot.Pending != intent.OperationID || snapshot.Task.ID() != intent.TaskID || snapshot.Task.Binding() != intent.Binding || snapshot.Task.Parent() != intent.Parent || snapshot.Task.Reference() != intent.Expected || !intent.Expected.Complete(task.Codex) || snapshot.Task.Lifecycle() != task.Running || snapshot.Task.CancelRequested() || snapshot.Task.Admission().Binding != a || snapshot.Task.Admission().State != state || (intent.ExactDispatchID != "" && snapshot.Task.DispatchID() != intent.ExactDispatchID) {
 			return domain.ErrState
 		}
 	}

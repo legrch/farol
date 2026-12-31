@@ -63,8 +63,8 @@ func (c *Capability) stop(ctx context.Context, grant *capability.HandoffGrant, e
 	if found.Pending != "" && !observed {
 		return none, domain.ErrUnavailable
 	}
-	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
-	return capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}, nil
+	effect.Expected, effect.Replaces = found.Task.Reference(), found.Pending
+	return capability.HandoffScope{Grant: grant, Turn: found.Task.Admission().Binding.Current()}, nil
 }
 
 // A read-only slot sees the journal. Only a controller holding the turnstile
@@ -82,7 +82,7 @@ func (c *Capability) latest(ctx context.Context, grant *capability.HandoffGrant,
 		return nil, false, err
 	}
 	if release == nil {
-		return found, found.Pending == "" && found.Task.Lifecycle != task.Running, nil
+		return found, found.Pending == "" && found.Task.Lifecycle() != task.Running, nil
 	}
 	return c.d.Observation.Refresh(ctx, grant, found)
 }
