@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/limit"
@@ -34,21 +35,23 @@ func private(s unix.Stat_t, kind uint32, mode uint32) bool {
 	return descriptor.Private(s, kind, mode, uint32(os.Geteuid()))
 }
 
-// Await waits, as long as ctx waits for a predecessor, while another holds the
-// lock of the store below root, and takes nothing. A start asks it before it
-// holds a lock that a predecessor needs in order to end. It reports only a
+// Await waits, at most patience, while another holds the lock of the store below
+// root, and takes nothing. The context it answers waits for a predecessor until
+// that same time, so that the later locks do not add up. A start asks it before
+// it holds a lock that a predecessor needs in order to end. It reports only a
 // holder that stays: whatever else is wrong is for the opening to say.
-func Await(ctx context.Context, root string) error {
+func Await(ctx context.Context, root string, patience time.Duration) (context.Context, error) {
+	ctx = descriptor.AwaitPredecessor(ctx, time.Now().Add(patience))
 	fd, err := unix.Open(filepath.Join(root, lockName), unix.O_RDWR|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil
+		return ctx, nil
 	}
 	err = descriptor.Flock(ctx, fd, unix.LOCK_EX)
 	_ = unix.Close(fd)
 	if descriptor.Held(err) {
-		return refuse(err)
+		return ctx, refuse(err)
 	}
-	return nil
+	return ctx, nil
 }
 
 // openDiskWithin waits for the lock as long as ctx waits for a predecessor.
