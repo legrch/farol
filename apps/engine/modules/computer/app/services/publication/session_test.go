@@ -150,7 +150,7 @@ func TestRenewalDetachesOnlyItsOwnScope(t *testing.T) {
 	root, _ := renewalRoot(t, &renewalStore{})
 	c := slotSession(root)
 	older, newer := &slotParts{Renewals{Built: &Renewal{}}}, &slotParts{Renewals{Built: &Renewal{}}}
-	attached := func() *Renewal { return FixtureOf(root).Renewal() }
+	attached := func() *Renewal { return root.renewal }
 	c.AttachRenewal(older)
 	c.AttachRenewal(newer)
 	c.DetachRenewal(older)

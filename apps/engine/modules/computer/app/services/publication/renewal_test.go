@@ -61,7 +61,7 @@ func (a attachingTimers) Timer(d time.Duration) (<-chan time.Time, func() bool) 
 func TestWithRenewalCurrentHoldsTheRootGatesForTheOwner(t *testing.T) {
 	h := renewable(t)
 	fence, state := false, false
-	if err := FixtureOf(h.svc).WithRenewalCurrent(context.Background(), nil, func() error {
+	if err := h.svc.withRenewalCurrent(context.Background(), nil, func() error {
 		fence, state = mutexHeld(&h.fence), mutexHeld(&h.state)
 		return nil
 	}); err != nil || !fence || !state {

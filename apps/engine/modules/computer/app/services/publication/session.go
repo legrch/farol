@@ -89,6 +89,6 @@ func (s Session[A]) Renew(ctx context.Context, attachment A) error {
 }
 
 func (s Session[A]) refresh(ctx context.Context, renewal *Renewal, cmd RefreshCommand) error {
-	_, err := For(s.Publications, renewal).Refresh(ctx, cmd)
+	_, err := For(s.Publications, renewal).refresh(ctx, cmd)
 	return err
 }

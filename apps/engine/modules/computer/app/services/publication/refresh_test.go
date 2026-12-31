@@ -250,7 +250,7 @@ func TestRefreshAsksTheSelectedOwner(t *testing.T) {
 			}
 			refresh := h.svc.Refresh
 			if tc.bind {
-				refresh = For(h.svc, renewal).Refresh
+				refresh = For(h.svc, renewal).refresh
 			}
 			// A slot owner holds no binding, so only the own publication renews.
 			_, err := refresh(context.Background(), RefreshCommand{Attached: tc.attached})
@@ -284,7 +284,7 @@ func TestRefreshReadsTheAttachedRenewalAfterItsBound(t *testing.T) {
 	of := func(owner *slot) *Renewal { return &Renewal{Owner: owner, Publication: h.svc.known.Publication} }
 	h.svc.renewal = of(before)
 	h.svc.timers = attachingTimers{Timers: h.svc.timers, attach: func() { h.svc.renewal = of(after) }}
-	_, _ = For(h.svc, of(bound)).Refresh(context.Background(), RefreshCommand{Attached: true, Bound: pollBound})
+	_, _ = For(h.svc, of(bound)).refresh(context.Background(), RefreshCommand{Attached: true, Bound: pollBound})
 	if bound.calls != 0 || before.calls != 0 || after.calls != 1 {
 		t.Fatal(bound.calls, before.calls, after.calls)
 	}
@@ -311,7 +311,7 @@ func attached(t *testing.T) (*harness, *Renewal, *slot) {
 // and after the commit, never taking the root gates itself.
 func TestRefreshRenewsTheAttachedSlot(t *testing.T) {
 	h, renewal, owner := attached(t)
-	if _, err := For(h.svc, renewal).Refresh(context.Background(), RefreshCommand{}); err != nil {
+	if _, err := For(h.svc, renewal).refresh(context.Background(), RefreshCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.participants) != 1 || h.participants[0] != "participant" || owner.calls != 4 || len(h.claimed) != 1 || h.published != 1 ||
@@ -339,7 +339,7 @@ func TestRefreshRefusesAnUnqualifiedSlot(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, renewal, owner := attached(t)
 			edit(h, renewal, owner)
-			out, err := For(h.svc, renewal).Refresh(context.Background(), RefreshCommand{})
+			out, err := For(h.svc, renewal).refresh(context.Background(), RefreshCommand{})
 			if out != nil || err == nil || len(h.claimed) != 0 || len(h.renewed) != 0 || h.svc.unknown || h.svc.known.RefreshCount != 0 {
 				t.Fatal(out, err, h.claimed, h.renewed, h.svc.unknown)
 			}
@@ -392,7 +392,7 @@ func TestRefreshExpiresItsObservationBeforeTheClaim(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			h, renewal, _ := attached(t)
 			h.onSnapshot = func() { h.now = renewalNow.Add(tc.age) }
-			_, err := For(h.svc, renewal).Refresh(context.Background(), RefreshCommand{})
+			_, err := For(h.svc, renewal).refresh(context.Background(), RefreshCommand{})
 			if (err == nil) != (tc.claim == 1) || len(h.claimed) != tc.claim || len(h.renewed) != tc.claim || h.svc.unknown {
 				t.Fatal(err, h.claimed, h.renewed)
 			}

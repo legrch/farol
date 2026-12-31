@@ -211,11 +211,10 @@ func (h *harness) open(name string) *Slot[parts] {
 // with the given renewal.
 func (h *harness) started(name string, renewal func(context.Context)) *Slot[parts] {
 	h.t.Helper()
-	release, err := FixtureOf(h.service).Hold(context.Background())
-	if err != nil {
+	if err := h.service.enter(context.Background()); err != nil {
 		h.t.Fatal(err)
 	}
-	defer release()
+	defer h.service.admission.Leave()
 	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{RuntimeID: h.binding.RuntimeID},
 		Publication: wire.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, Attachment: parts{name}})
 	slot.transport = h.transport
@@ -313,9 +312,9 @@ func TestEveryOperationWaitsForTheOneAdmission(t *testing.T) {
 			return err
 		},
 		"hold": func() error {
-			release, err := FixtureOf(h.service).Hold(context.Background())
+			err := h.service.enter(context.Background())
 			if err == nil {
-				release()
+				h.service.admission.Leave()
 			}
 			return err
 		},

@@ -417,7 +417,7 @@ func TestComputerRenewalWithdrawalBeforePublicationNeverExtendsConsent(t *testin
 				if scope == "connector" {
 					selected = connectorSlotHandle(t, s).Attachment().Renewal
 				}
-				if _, err := publication.For(s.root.root, selected).Refresh(ctx, publication.RefreshCommand{}); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
+				if err := publication.For(s.root.root, selected).BeforeAdmission(ctx); err == nil || s.root.rootState().Unknown() || store.updates != 1 ||
 					store.revision != revision || !reflect.DeepEqual(store.approval, previous) ||
 					s.root.known().RefreshCount != 0 || s.root.known().Current != nil {
 					t.Fatal("withdrawn/cancelled/stale consent published or became uncertain", err)
