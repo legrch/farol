@@ -37,7 +37,7 @@ func TestOpenRefusesAMarkerReplacedWhileRead(t *testing.T) {
 				}
 				return interfere(filepath.Join(state, "go-core", "profile.json"))
 			}
-			_, err = opener{step: step}.open(state, "computer", false)
+			_, err = opener{step: step}.open(state, "computer")
 			refusedAs(t, err, Storage)
 		})
 	}
@@ -86,7 +86,7 @@ func TestOpenKeepsAProfileWhoseMarkerItCannotRead(t *testing.T) {
 			check(t, os.WriteFile(filepath.Join(state, "go-core", "profile.json"), newer, 0600))
 			check(t, os.WriteFile(filepath.Join(state, "go-core", ".profile-left.tmp"), nil, 0600))
 			before := tree(t, state)
-			_, err := o.open(state, "computer", false)
+			_, err := o.open(state, "computer")
 			refusedAs(t, err, Storage)
 			if after := tree(t, state); !slices.Equal(before, after) {
 				t.Fatal(before, after)

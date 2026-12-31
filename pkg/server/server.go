@@ -111,14 +111,6 @@ type invocation struct {
 	method  envelope.Method
 }
 
-func (s *Server) dispatch(ctx context.Context, data []byte) wire.Response {
-	response, call := s.prepareDispatch(data)
-	if call != nil {
-		return s.invoke(ctx, call)
-	}
-	return response
-}
-
 // admit reads one frame as the next request of this connection, or answers why
 // it is none.
 func (s *Server) admit(data []byte) (wire.Request, *wire.Response) {

@@ -1,6 +1,5 @@
 // Package pipe holds the inherited streams of a one-shot command: claiming and
-// reading one bounded message from a pipe or socket, pollable copies of the
-// standard streams, and one written line. Each caller classifies the returned
+// reading one bounded message from a pipe or socket, and one written line. Each caller classifies the returned
 // errors into its own refusal.
 package pipe
 

@@ -13,6 +13,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -35,6 +36,7 @@ import (
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
 )
@@ -64,12 +66,12 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		if err := errors.Join(err, entries.Close()); err != nil {
 			return nil, err
 		}
-		return envelope.ShapedResult("Empty", wire.Empty{}, nil)
+		return envelope.Result(wire.Empty{}, nil)
 	}}})
 	join := session["computer.member.join"].Handle
 	session["computer.member.join"] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ComputerMemberJoin
-		if !envelope.DecodeRead(r, "ComputerMemberJoin", &body) {
+		if !joinBody(r, &body) {
 			return envelope.InvalidRequest()
 		}
 		seen, err := launch.Revision(ctx)
@@ -83,6 +85,15 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 	}}
 	maps.Copy(methods, session)
 	return ended, nil
+}
+
+// joinBody admits the body of a member's join: a read, so it names no
+// operation, and strict JSON of the closed wire shape.
+func joinBody(r envelope.Request, body *wire.ComputerMemberJoin) bool {
+	if r.OperationID != "" || ipc.ValidateJSON(r.Body) != nil || wire.Validate("ComputerMemberJoin", r.Body) != nil {
+		return false
+	}
+	return json.Unmarshal(r.Body, body) == nil
 }
 
 // LeftTask is the task whose context the fixture lays.

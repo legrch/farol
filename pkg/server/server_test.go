@@ -47,6 +47,16 @@ func seq(n uint64) string { return sequenced(testNonce, n) }
 // nextID names the ordinary request the server admits next.
 func nextID(s *Server) string { return seq(s.next + 1) }
 
+// dispatch admits one frame and runs what it asks for, as Serve does for a call
+// that nothing runs beside.
+func (s *Server) dispatch(ctx context.Context, data []byte) wire.Response {
+	response, call := s.prepareDispatch(data)
+	if call != nil {
+		return s.invoke(ctx, call)
+	}
+	return response
+}
+
 func handshake(s *Server) wire.Response {
 	return s.dispatch(context.Background(), request(nextID(s), "core.handshake", helloBody, nil))
 }

@@ -161,38 +161,6 @@ const (
 	listenSocketAddressInUse
 )
 
-// String exposes only fixed diagnostic labels, never startup inputs or OS errors.
-func (stage listenStage) String() string {
-	switch stage {
-	case listenReady:
-		return "ready"
-	case listenContext:
-		return "context"
-	case listenEntropy:
-		return "entropy"
-	case listenConfigPreflight:
-		return "config-preflight"
-	case listenRootCreate:
-		return "root-create"
-	case listenRootQualify:
-		return "root-qualify"
-	case listenEndpointConfig:
-		return "endpoint-config"
-	case listenSocketListen:
-		return "socket-listen"
-	case listenSocketQualify:
-		return "socket-qualify"
-	case listenSocketPermission:
-		return "socket-listen-permission"
-	case listenSocketPathTooLong:
-		return "socket-listen-path-too-long"
-	case listenSocketAddressInUse:
-		return "socket-listen-address-in-use"
-	default:
-		return "unknown"
-	}
-}
-
 // Retain only fixed diagnostic categories. Never expose the host error or
 // socket pathname, and never turn a failed listen into a retry authorization.
 func socketFailure(err error) listenStage {

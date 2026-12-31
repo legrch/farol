@@ -17,8 +17,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// scenario is one row of testdata/scenarios.json, which the desktop's reader of
-// existing profiles answers too (tests/integration/core-profile-storage.test.ts).
+// scenario is one row of testdata/scenarios.json.
 type scenario struct {
 	Name, Call, Computer, Refusal, Profile string
 	Recorded                               *string
@@ -152,11 +151,7 @@ func TestOpenScenarios(t *testing.T) {
 					t.Fatalf("recorded %q, want %q", got, *s.Recorded)
 				}
 			} else {
-				open := Open
-				if s.Call == "existing" {
-					open = OpenExisting
-				}
-				got, err := open(state, s.Computer)
+				got, err := Open(state, s.Computer)
 				if s.Refusal != "" {
 					refusedAs(t, err, Code(s.Refusal))
 					if after := tree(t, real); !slices.Equal(before, after) || got != (Opened{}) {

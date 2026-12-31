@@ -327,47 +327,6 @@ func TestAMethodHasALaneOfItsOwn(t *testing.T) {
 	acknowledge.Read(passed).Lane("folders")(opened(t, &ledger{}))
 }
 
-// Only an answer that was given and is with nobody is told: a refusal hands nothing
-// over, and an answer is told of once.
-func TestAMethodIsToldThatItsAnswerDidNotArrive(t *testing.T) {
-	told, service := 0, &ledger{}
-	refuse := func(error) (*envelope.Outcome, error) { return &envelope.Outcome{Status: "refused"}, nil }
-	served := acknowledge.Read(refuse).Beside()
-	method := served.Undelivered(func() { told++ })(opened(t, service))
-	if !method.Concurrent || served(opened(t, service)).AfterReply != nil {
-		t.Fatal(method)
-	}
-	ask := func(id, status string) envelope.Request {
-		t.Helper()
-		request := envelope.Request{RequestID: id, Body: json.RawMessage(body)}
-		if out, err := method.Handle(t.Context(), request); err != nil || out.Status != status {
-			t.Fatal(id, out, err)
-		}
-		return request
-	}
-	reply := func(request envelope.Request, delivered bool, want int) {
-		t.Helper()
-		if method.AfterReply(request, delivered); told != want {
-			t.Fatal(request.RequestID, delivered, told, want)
-		}
-	}
-	// Two at once: each reply is that of its own request.
-	first, second := ask("first", "ok"), ask("second", "ok")
-	reply(first, true, 0)
-	reply(second, false, 1)
-	reply(second, false, 1)
-	reply(first, false, 1)
-	service.answer = func() (*chatv1.OperationRecord, error) { return nil, errBroken }
-	reply(ask("refused", "refused"), false, 1)
-	// The answer of a method that fails, and of one that was never asked.
-	broken := acknowledge.Read(passed).Undelivered(func() { told++ })(opened(t, service))
-	if out, err := broken.Handle(t.Context(), first); err == nil {
-		t.Fatal(out)
-	}
-	broken.AfterReply(first, false)
-	reply(envelope.Request{RequestID: "unasked"}, false, 1)
-}
-
 // Every kind of effect names its operation to the method; a read names none.
 func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
 	service := &ledger{}

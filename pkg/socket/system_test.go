@@ -157,7 +157,7 @@ func newNativeConnector(t *testing.T, handle func(context.Context, envelope.Requ
 		cancel()
 		// Listen does not report a partially created root. Do not search
 		// for or reclaim paths whose ownership cannot be established.
-		t.Fatalf("Listen failed at %s; any partial endpoint is preserved", stage)
+		t.Fatalf("Listen failed at %d; any partial endpoint is preserved", stage)
 	}
 	f.listener = listener
 	f.owned[listener.root] = listener.rootInfo
@@ -900,7 +900,7 @@ func TestConnectorStartupContextDiagnostic(t *testing.T) {
 	}{{"nil", nil}, {"canceled", canceled}} {
 		t.Run(tc.name, func(t *testing.T) {
 			listener, stage, err := listen(tc.ctx, ownedBy(nativeBinding()), nil, nil, nil)
-			if listener != nil || stage != listenContext || stage.String() != "context" || err != errTestOwner {
+			if listener != nil || stage != listenContext || err != errTestOwner {
 				t.Fatal("context refusal changed private stage or exact sentinel")
 			}
 			listener, err = Listen(tc.ctx, ownedBy(nativeBinding()), nil, nil, nil)
@@ -916,18 +916,17 @@ func TestConnectorSocketFailureClassificationDoesNotDiscloseHostDetails(t *testi
 	for _, tc := range []struct {
 		err   error
 		stage listenStage
-		label string
 	}{
-		{syscall.EPERM, listenSocketPermission, "socket-listen-permission"},
-		{syscall.EACCES, listenSocketPermission, "socket-listen-permission"},
-		{syscall.ENAMETOOLONG, listenSocketPathTooLong, "socket-listen-path-too-long"},
-		{syscall.EADDRINUSE, listenSocketAddressInUse, "socket-listen-address-in-use"},
-		{errors.New("PRIVATE-PATH-CANARY"), listenSocketListen, "socket-listen"},
+		{syscall.EPERM, listenSocketPermission},
+		{syscall.EACCES, listenSocketPermission},
+		{syscall.ENAMETOOLONG, listenSocketPathTooLong},
+		{syscall.EADDRINUSE, listenSocketAddressInUse},
+		{errors.New("PRIVATE-PATH-CANARY"), listenSocketListen},
 	} {
 		err := &net.OpError{Op: "listen", Net: "unix", Err: &os.PathError{Op: "bind", Path: "/PRIVATE-PATH-CANARY", Err: tc.err}}
 		stage := socketFailure(err)
-		if stage != tc.stage || stage.String() != tc.label || strings.Contains(stage.String(), "PRIVATE-PATH-CANARY") {
-			t.Fatalf("wrong safe category: %q", stage.String())
+		if stage != tc.stage {
+			t.Fatalf("wrong safe category: %d, want %d", stage, tc.stage)
 		}
 	}
 }

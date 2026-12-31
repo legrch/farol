@@ -202,6 +202,12 @@ func procArgs(executable string, argv ...string) []byte {
 	return append(raw, []byte("IGNORED_ENV=private\x00\xff\x00")...)
 }
 
+// matchesProcArgs says whether raw is the command line of the writer of q.
+func matchesProcArgs(raw []byte, q request) bool {
+	_, ok := parseProcCommand(raw, q)
+	return ok
+}
+
 func TestProcArgs(t *testing.T) {
 	q := fixtureRequest()
 	for _, flags := range [][]string{nil, {"--preview-window-mode=secondary-visible"}, {"--preview-window-mode=secondary-visible", "--built-in-display-only", "--allow-primary-display"}} {

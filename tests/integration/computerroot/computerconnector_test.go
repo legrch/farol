@@ -44,6 +44,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/socket"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -1541,7 +1542,7 @@ func TestComputerConnectorOriginalCloseAcknowledgementDigestIsGolden(t *testing.
 func connectorOpening(s *computerConnector) envelope.Method {
 	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var in wire.ComputerConnectorOpen
-		if r.OperationID == "" || envelope.DecodeBody(r, "ComputerConnectorOpen", &in) != nil {
+		if r.OperationID == "" || !connectorBody(r, "ComputerConnectorOpen", &in) {
 			return envelope.InvalidRequest()
 		}
 		return envelope.Result(s.Open(ctx, r.OperationID, in))
@@ -1551,12 +1552,17 @@ func connectorOpening(s *computerConnector) envelope.Method {
 func connectorClosing(s *computerConnector) envelope.Method {
 	return envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var in wire.ComputerConnectorClose
-		if r.OperationID == "" || envelope.DecodeBody(r, "ComputerConnectorClose", &in) != nil {
+		if r.OperationID == "" || !connectorBody(r, "ComputerConnectorClose", &in) {
 			return envelope.InvalidRequest()
 		}
 		closed, err := s.Close(ctx, r.OperationID, in)
 		return envelope.Result(closed, err)
 	}}
+}
+
+// connectorBody admits one body as strict JSON of the closed wire shape.
+func connectorBody(r envelope.Request, shape string, in any) bool {
+	return ipc.ValidateJSON(r.Body) == nil && wire.Validate(shape, r.Body) == nil && json.Unmarshal(r.Body, in) == nil
 }
 
 // connectorRegistry lists each method name with its Concurrent flag, sorted.
