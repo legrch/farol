@@ -1,0 +1,81 @@
+package effect
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+// Stop asks Codex once to interrupt the named turn, then looks whether it ended.
+// The receipt is that of the stop.
+func (c *Capability) Stop(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (none capability.HandoffStopped, err error) {
+	if _, err := c.change(ctx, by, effect, c.stop); err != nil {
+		return none, err
+	}
+	// From here on a withheld answer must not read as a refusal.
+	grant, err := c.d.Access.Enter(ctx, by)
+	if err != nil {
+		return none, task.ErrUnknown
+	}
+	if _, _, err := c.latest(ctx, grant, effect.TaskID); err != nil {
+		return none, task.ErrUnknown
+	}
+	// The look may have settled the stop too.
+	stop, err := c.d.Observation.Operation(ctx, grant, effect.OperationID)
+	if err != nil {
+		return none, task.ErrUnknown
+	}
+	stopped, err := c.d.Observation.Operation(ctx, grant, effect.DispatchID)
+	if err != nil || c.d.Access.Disclose(ctx, by, grant) != nil {
+		return none, task.ErrUnknown
+	}
+	return capability.HandoffStopped{Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
+}
+
+// stop admits a stop of a turn that is known and runs. A message or an earlier
+// stop whose outcome is unknown does not hold it back once the turn is seen to
+// run: once this stop is stored that one is never known, and never sent again. A
+// stop that is refused before leaves it to be learned. Without an unknown one no
+// observation is needed, for Codex itself looks at the turn.
+func (c *Capability) stop(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (none capability.HandoffScope, err error) {
+	found, err := c.d.Observation.Find(ctx, grant, effect.TaskID)
+	if err != nil {
+		return none, err
+	}
+	observed := false
+	if found.Pending != "" {
+		if found, observed, err = c.d.Observation.Refresh(ctx, grant, found); err != nil {
+			return none, task.ErrUnavailable // Nothing of this stop is stored.
+		}
+	}
+	if err := c.allowed(ctx, grant, found, effect); err != nil {
+		return none, err
+	}
+	if found.Pending != "" && !observed {
+		return none, task.ErrUnavailable
+	}
+	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
+	return capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}, nil
+}
+
+// A read-only slot sees the journal. Only a controller holding the turnstile
+// may settle a pending operation or refresh a running turn.
+func (c *Capability) latest(ctx context.Context, grant *capability.HandoffGrant, taskID string) (*repo.Snapshot, bool, error) {
+	var release func()
+	if grant.Control {
+		release = c.d.Lifetime.TryHold(ctx)
+		if release != nil {
+			defer release()
+		}
+	}
+	found, err := c.d.Observation.Find(ctx, grant, taskID)
+	if err != nil {
+		return nil, false, err
+	}
+	if release == nil {
+		return found, found.Pending == "" && found.Task.Lifecycle != task.Running, nil
+	}
+	return c.d.Observation.Refresh(ctx, grant, found)
+}

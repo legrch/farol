@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -29,6 +30,7 @@ import (
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/pkg/id"
 )
 
 // Head is the revision of the granted folder.
@@ -82,8 +84,9 @@ type Engine struct {
 	// Project is the participant's right to the folders.
 	Project capability.ProjectAccess
 	Access  *access.Capability
-	// Observation looks over the saved route.
+	// Observation looks over the saved route, and Effects changes over it.
 	Observation *observation.Capability
+	Effects     *effect.Capability
 }
 
 func (e *Engine) Current(context.Context) (*capability.HandoffGrant, error) {
@@ -234,6 +237,7 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 		e.T.Fatal(err)
 	}
 	next.Observation = next.Observing(next.Saved)
+	next.Effects = next.Changing(next.Observation, func() {})
 	e.T.Cleanup(next.Stop)
 	return next
 }
@@ -242,6 +246,18 @@ func (e *Engine) Run(g capability.HandoffGrant) *Engine {
 func (e *Engine) Observing(route capability.HandoffGrants) *observation.Capability {
 	e.T.Helper()
 	made, err := observation.New(observation.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Grants: route, Clock: e})
+	if err != nil {
+		e.T.Fatal(err)
+	}
+	return made
+}
+
+// Changing is the way a change of this run is sent, over another look and told
+// of every launch.
+func (e *Engine) Changing(looks capability.HandoffObservation, launched func()) *effect.Capability {
+	e.T.Helper()
+	made, err := effect.New(effect.Dependencies{Origin: e.origin, Journal: e.Records, Lifetime: e.Served, Access: e.Access, Observation: looks,
+		Revisions: e, IDs: id.Random{}, Clock: e, Budget: Deadlines(), Launched: launched})
 	if err != nil {
 		e.T.Fatal(err)
 	}

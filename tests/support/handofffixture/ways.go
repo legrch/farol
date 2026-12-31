@@ -3,6 +3,7 @@ package handofffixture
 import (
 	"context"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -142,4 +143,60 @@ func (w *OwnerWay) Owner(_ context.Context, binding task.Binding) (*capability.H
 	}
 	grant.See, grant.Control, grant.Authority = true, true, Approval{w.E, grant.Selection}
 	return &grant, nil
+}
+
+// Creating is the start of a task in the granted project.
+func Creating(operationID string) capability.HandoffCreation {
+	return capability.HandoffCreation{OperationID: operationID, ProjectID: "project", Revision: Head, Message: "do the work"}
+}
+
+// Following is a message or a continue after the named turn.
+func Following(action task.Action, taskID, dispatchID, operationID string) capability.HandoffEffect {
+	return capability.HandoffEffect{Action: action, OperationID: operationID, TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
+}
+
+// Stopping is a stop of the named turn.
+func Stopping(taskID, dispatchID, operationID string) capability.HandoffEffect {
+	return capability.HandoffEffect{Action: task.Cancel, OperationID: operationID, TaskID: taskID, DispatchID: dispatchID}
+}
+
+// Created starts a task, sees it known and has its running turn report once. A
+// repeat sends nothing and reports nothing.
+func (e *Engine) Created(operationID string) string {
+	e.T.Helper()
+	before := e.Codex.Sent()
+	taskID, receipt, err := e.Effects.Create(context.Background(), e.Party(Allowed), Creating(operationID))
+	if err != nil || receipt.State != task.Known {
+		e.T.Fatal("create", taskID, receipt, err)
+	}
+	if e.Codex.Sent() == before {
+		return taskID
+	}
+	if err := e.Codex.Report(operationID, task.ExecutionEvent{EventID: "tool", Kind: task.ToolStarted, ItemID: "item"}); err != nil {
+		e.T.Fatal("the running turn lost its connection", err)
+	}
+	return taskID
+}
+
+// Elsewhere starts a second engine over another folder, whose task is stored
+// beside the first. It answers that engine and both task IDs.
+func Elsewhere(t *testing.T) (e *Engine, first, second string) {
+	t.Helper()
+	e = Start(t)
+	first = e.Created("op")
+	e.Stop()
+	other := e.Grant
+	chosen := other.Selection.(Selection)
+	chosen.Bound.ProjectID = "another"
+	chosen.Bound.Project = task.Root{Path: "/fixture/other", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/other/.git"}
+	chosen.Bound.Writer = chosen.Bound.Project
+	other.Selection = chosen
+	e = e.Run(other)
+	creation := Creating("second")
+	creation.ProjectID = "another"
+	second, _, err := e.Effects.Create(context.Background(), e.Party(Allowed), creation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, first, second
 }

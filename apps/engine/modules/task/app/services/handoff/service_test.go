@@ -16,7 +16,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		"access":      func(d *Dependencies) { d.Access = nil },
 		"observation": func(d *Dependencies) { d.Observation = nil },
 		"revisions":   func(d *Dependencies) { d.Revisions = nil },
-		"ids":         func(d *Dependencies) { d.IDs = nil },
+		"effects":     func(d *Dependencies) { d.Effects = nil },
 		"clock":       func(d *Dependencies) { d.Clock = nil },
 	} {
 		d := whole

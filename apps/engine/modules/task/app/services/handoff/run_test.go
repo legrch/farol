@@ -3,49 +3,10 @@ package handoff
 import (
 	"context"
 	"testing"
-	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
-
-// occupied is a lifetime another call never leaves.
-type occupied struct {
-	capability.HandoffLifetime
-	entered chan struct{}
-}
-
-func (o occupied) Hold(ctx context.Context) (func(), error) {
-	close(o.entered)
-	<-ctx.Done()
-	return nil, task.ErrUnavailable
-}
-
-func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
-	over, waited, inside := make(chan struct{}), make(chan error, 1), make(chan struct{})
-	ctx := budget.Ending(t.Context(), over)
-	go func() {
-		_, err := patient{occupied{entered: inside}, handofffixture.Deadlines()}.Hold(ctx)
-		waited <- err
-	}()
-	<-inside
-	select {
-	case err := <-waited:
-		t.Fatal("the wait ended by itself", err)
-	case <-time.After(20 * time.Millisecond):
-	}
-	close(over)
-	select {
-	case err := <-waited:
-		if err != task.ErrUnavailable || ctx.Err() != nil {
-			t.Fatal(err, ctx.Err())
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the wait outlived the Stop")
-	}
-}
 
 func TestNothingIsServedWithoutTheRightToSee(t *testing.T) {
 	for name, rights := range map[string]Rights{"off": {}, "control alone": {Control: true}} {
@@ -84,7 +45,7 @@ func TestAFailedOpeningIsKept(t *testing.T) {
 		"unproved": {task.ErrState, task.ErrUnknown}, "refused": {task.ErrUnavailable, task.ErrUnavailable}, "without ports": {nil, task.ErrUnavailable},
 	} {
 		opens, d := 0, parts()
-		d.Open, d.Ways = func() (Dependencies, error) { opens++; return Dependencies{}, c.err }, &handofffixture.OwnerWay{}
+		d.Open, d.Ways = func(func()) (Dependencies, error) { opens++; return Dependencies{}, c.err }, &handofffixture.OwnerWay{}
 		run := NewRun(d)
 		for range 2 {
 			if out, err := run.Over((&slotted{}).slot()).List(context.Background(), ListQuery{}); out != nil || err != c.want {
@@ -104,7 +65,7 @@ func TestAFailedOpeningIsKept(t *testing.T) {
 func TestAnOpeningWithoutItsLifetimeServesNothing(t *testing.T) {
 	d, whole := parts(), start(t).d
 	whole.Lifetime = nil
-	d.Rights.Control, d.Open = true, func() (Dependencies, error) { return whole, nil }
+	d.Rights.Control, d.Open = true, func(func()) (Dependencies, error) { return whole, nil }
 	run := NewRun(d)
 	for name, change := range changes {
 		if _, err := change(context.Background(), run.Over((&slotted{}).slot())); err != task.ErrUnavailable {

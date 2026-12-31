@@ -106,7 +106,7 @@ func (s *Service) offered(looking context.Context, by capability.HandoffParty, f
 	if err != nil {
 		return task.Capabilities{}
 	}
-	offered := s.now(looking, grant, found)
+	offered := s.d.Effects.Offered(looking, grant, found)
 	if s.d.Access.Disclose(looking, by, grant) != nil {
 		return task.Capabilities{}
 	}

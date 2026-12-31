@@ -1,7 +1,7 @@
 // Package handoff lets the participant of a granted connector see the owner's
 // coding tasks that no Chat turn started, start one, steer it, follow it up and
-// stop it. The rules of who may see and do what are here; how a task is written
-// stays with the Task service.
+// stop it. The rules of who may see and do what are here and in the capabilities
+// it asks; how a task is written stays with the Task service.
 //
 // "Accepted" says that the journal has the intent. "Started" is another fact: a
 // known receipt that names a Codex turn.
@@ -29,14 +29,14 @@ type Dependencies struct {
 	Access capability.HandoffAccess
 	// Observation looks at a stored task.
 	Observation capability.HandoffObservation
-	Revisions   clientport.Revisions
-	IDs         clientport.IDs
-	Clock       clock.Clock
+	// Effects admits, stores and sends a change.
+	Effects   capability.HandoffEffects
+	Revisions clientport.Revisions
+	Clock     clock.Clock
 }
 
 type Service struct {
-	d     Dependencies
-	watch func()
+	d Dependencies
 	// rights are those of the run: they say what a status may offer and whether
 	// a read may start a server.
 	rights Rights
@@ -45,7 +45,7 @@ type Service struct {
 }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Access == nil || d.Observation == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Access == nil || d.Observation == nil || d.Effects == nil || d.Revisions == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil

@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -28,7 +27,7 @@ type engine struct {
 // composed puts the service over a run of the fixture.
 func composed(run *handofffixture.Engine) *engine {
 	run.T.Helper()
-	s, err := New(Dependencies{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Grants: run.Saved, Access: run.Access, Observation: run.Observation, Revisions: run, IDs: id.Random{}, Clock: run})
+	s, err := New(Dependencies{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Grants: run.Saved, Access: run.Access, Observation: run.Observation, Effects: run.Effects, Revisions: run, Clock: run})
 	if err != nil {
 		run.T.Fatal(err)
 	}
@@ -347,7 +346,7 @@ type serving struct {
 }
 
 // unopened opens a lifetime without ports, over which nothing is served.
-func unopened() (Dependencies, error) { return Dependencies{}, nil }
+func unopened(func()) (Dependencies, error) { return Dependencies{}, nil }
 
 func parts() RunDependencies {
 	return RunDependencies{Rights: Rights{See: true}, Grants: &granting{}, Open: unopened, Budget: handofffixture.Deadlines(), Clock: wall{}, WithDeadline: context.WithDeadline,

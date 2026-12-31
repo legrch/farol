@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -266,7 +267,7 @@ func running(t *testing.T) *engine {
 	}
 	e.run = handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Control: true}, Grants: e.publication, Budget: deadlines(), Retire: e.shared.Retire,
 		Clock: e.publication, WithDeadline: context.WithDeadline,
-		Open: func() (none handoffsvc.Dependencies, err error) {
+		Open: func(launched func()) (none handoffsvc.Dependencies, err error) {
 			lifetime, err := e.shared.Open()
 			if err != nil {
 				return none, err
@@ -280,8 +281,13 @@ func running(t *testing.T) *engine {
 				return none, err
 			}
 			looks, err := observation.New(observation.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served, Access: may, Grants: e.publication, Clock: e.publication})
+			if err != nil {
+				return none, err
+			}
+			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served, Access: may, Observation: looks,
+				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched})
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
-				Grants: e.publication, Access: may, Observation: looks, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
+				Grants: e.publication, Access: may, Observation: looks, Effects: changes, Revisions: e.publication, Clock: e.publication}, err
 		}})
 	e.methods = methods(e.run.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return true, nil }, Read: leased(false), Write: leased(true), Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf}))
 	t.Cleanup(func() { _ = e.run.Retire(context.Background()) })

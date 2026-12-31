@@ -6,7 +6,6 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -81,21 +80,6 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	}
 }
 
-// Another task took the folder since the turn ended.
-func TestContinueDoesNotShareTheFolder(t *testing.T) {
-	e := start(t)
-	id := e.created("op")
-	e.Codex.End("op", task.Completed, "")
-	e.created("second")
-	if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 2 {
-		t.Fatal("two workers in one folder", err)
-	}
-	e.Codex.End("second", task.Completed, "")
-	if out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
-		t.Fatal("the other one has ended", out, err)
-	}
-}
-
 // The caller goes after the grant was read and before anything is stored. That
 // costs the task nothing, also when it is the first change of an engine run.
 func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
@@ -123,19 +107,5 @@ func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
 		if out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
 			t.Fatal(restarted, "refused for good", out, err)
 		}
-	}
-}
-
-func TestContinueCannotReuseThePreviousCommandGrant(t *testing.T) {
-	e := start(t)
-	id := e.created("first")
-	e.Codex.End("first", task.Completed, "saved")
-	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
-		access := publication.AgentAccess{Allowed: true, Commands: "workspace", Read: true, Write: true}
-		return access.Covers(q.Sandbox), nil
-	}
-	out, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "first", "next")))
-	if err != task.ErrUnsupported || out != nil || e.Codex.Sent() != 1 {
-		t.Fatal(out, err, e.Codex.Sent())
 	}
 }

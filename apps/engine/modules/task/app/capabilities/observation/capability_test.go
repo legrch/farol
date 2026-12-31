@@ -1,12 +1,60 @@
 package observation_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
+
+// engine is a run whose tasks are started through the effects of the fixture.
+type engine struct{ *handofffixture.Engine }
+
+func start(t *testing.T) *engine   { t.Helper(); return &engine{handofffixture.Start(t)} }
+func (e *engine) restart() *engine { e.T.Helper(); return &engine{e.Engine.Restart()} }
+
+// started is what a create answered.
+type started struct {
+	TaskID  string
+	Receipt task.Receipt
+}
+
+type oneCall struct {
+	effects capability.HandoffEffects
+	by      capability.HandoffParty
+}
+
+func (e *engine) call(caller capability.HandoffCaller) oneCall {
+	return oneCall{e.Effects, e.Party(caller)}
+}
+
+func (c oneCall) Create(ctx context.Context, creation capability.HandoffCreation) (*started, error) {
+	taskID, receipt, err := c.effects.Create(ctx, c.by, creation)
+	if err != nil {
+		return nil, err
+	}
+	return &started{taskID, receipt}, nil
+}
+
+func creating(operation string) capability.HandoffCreation { return handofffixture.Creating(operation) }
+
+// looked is one look of the reader that must not fail.
+func looked(t *testing.T, e *engine, after string, kept *capability.HandoffGrant) capability.HandoffSwept {
+	t.Helper()
+	out, err := e.Observation.Sweep(context.Background(), after, kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func unfinished(t *testing.T, e *engine) bool {
+	t.Helper()
+	return looked(t, e, "", nil).Unfinished
+}
 
 func TestNewNeedsEveryPort(t *testing.T) {
 	e := handofffixture.Start(t)

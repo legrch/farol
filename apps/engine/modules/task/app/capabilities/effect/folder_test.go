@@ -1,4 +1,4 @@
-package handoff
+package effect_test
 
 import (
 	"context"
@@ -12,24 +12,12 @@ import (
 
 func TestCreateSeesThatTheTaskBeforeHasEnded(t *testing.T) {
 	e := start(t)
-	e.created("first")
+	e.Created("first")
 	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 {
 		t.Fatal("a second active task", err)
 	}
 	e.Codex.End("first", task.Completed, "done")
-	e.created("second")
-}
-
-// The folder is one, whatever the policy a worker was started under.
-func TestCreateRefusesASecondWorkerInTheFolderUnderAnotherPolicy(t *testing.T) {
-	e := start(t)
-	e.created("first")
-	chosen := e.Grant.Selection.(handofffixture.Selection)
-	chosen.Bound.ConfigDigest = strings.Repeat("b", 64)
-	e.Grant.Selection = chosen
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 || len(e.rows()) != 0 {
-		t.Fatal(err)
-	}
+	e.Created("second")
 }
 
 // The turnstile does not hold back a Chat. One that starts a task in the folder

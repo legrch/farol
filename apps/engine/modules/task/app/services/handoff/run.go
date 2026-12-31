@@ -53,8 +53,9 @@ type Rights struct{ See, Create, Control bool }
 type RunDependencies struct {
 	Rights Rights
 	Grants capability.HandoffGrants
-	// Open opens the lifetime on the first call and answers its ports.
-	Open func() (Dependencies, error)
+	// Open opens the lifetime on the first call and answers its ports. launched is
+	// what every launch over them is told to.
+	Open func(launched func()) (Dependencies, error)
 	// Ways are for the owner's own operations over the same lifetime, nil without
 	// them.
 	Ways   capability.HandoffOwners
@@ -108,27 +109,23 @@ func NewRun(d RunDependencies) *Run {
 	r := &Run{rights: d.Rights, grants: d.Grants, budget: d.Budget, clock: d.Clock, within: d.WithDeadline, retire: d.Retire,
 		total: retireBudget, patience: changeBudget, mu: make(gate, 1), settling: once{gate: make(gate, 1)}, ending: once{gate: make(gate, 1)}}
 	r.tasks = opened(func() (tasks, error) {
-		parts, err := d.Open()
+		parts, err := d.Open(r.Wake)
 		if err != nil {
 			return nil, err
-		}
-		// New refuses a lifetime that is not there, which patient would hide.
-		if parts.Lifetime != nil {
-			parts.Lifetime = patient{parts.Lifetime, d.Budget}
 		}
 		s, err := New(parts)
 		if err != nil {
 			return nil, err
 		}
-		s.watch, s.rights, s.within = func() { r.watch(s) }, r.rights, r.within
-		s.watch()
+		s.rights, s.within = r.rights, r.within
+		r.watch(s)
 		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
 			return forCaller(s, capability.HandoffParty{Caller: caller, Project: project, Grants: s.d.Grants})
 		}, nil
 	})
 	if d.Ways != nil {
 		r.owned = opened(func() (ownedTasks, error) {
-			parts, err := d.Open()
+			parts, err := d.Open(r.Wake)
 			if err != nil {
 				return nil, err
 			}
@@ -188,17 +185,4 @@ func (r *Run) bounded(ctx context.Context, millis string) (context.Context, cont
 		err = task.ErrUnavailable
 	}
 	return bounded, cancel, err
-}
-
-// patient waits for its turn in the execution part of a call only: whoever is
-// inside may wait for Codex and hear of no Stop of this caller's connector.
-type patient struct {
-	capability.HandoffLifetime
-	budget capability.Budget
-}
-
-func (p patient) Hold(ctx context.Context) (func(), error) {
-	execution, cancel := p.budget.Execution(ctx)
-	defer cancel()
-	return p.HandoffLifetime.Hold(execution)
 }

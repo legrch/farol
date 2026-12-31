@@ -17,7 +17,7 @@ type ContinueResult MessageResult
 // interrupted, also one that was stopped.
 func (call oneCall) Continue(ctx context.Context, c ContinueCommand) (*ContinueResult, error) {
 	s := call.s
-	receipt, err := s.change(ctx, call.by, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
+	receipt, err := s.d.Effects.Follow(ctx, call.by, capability.HandoffEffect{Action: task.Continue, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message})
 	if err != nil {
 		return nil, err
 	}

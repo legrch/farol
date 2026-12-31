@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -187,7 +188,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Ways: grants.Owners(measured),
-		Open: func() (none handoffsvc.Dependencies, err error) {
+		Open: func(launched func()) (none handoffsvc.Dependencies, err error) {
 			p, err := shared.Open()
 			err = cmp.Or(unbuilt, err)
 			if err != nil {
@@ -208,10 +209,15 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 			}
 			journal := profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal })
 			looks, err := observation.New(observation.Dependencies{Origin: origin, Journal: journal, Lifetime: served, Access: may, Grants: grants, Clock: systemclock.System{}})
+			if err != nil {
+				return none, err
+			}
+			changes, err := effect.New(effect.Dependencies{Origin: origin, Journal: journal, Lifetime: served, Access: may, Observation: looks,
+				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return handoffsvc.Dependencies{
 				Origin:  origin,
-				Journal: journal, Lifetime: served, Grants: grants, Access: may, Observation: looks,
-				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
+				Journal: journal, Lifetime: served, Grants: grants, Access: may, Observation: looks, Effects: changes,
+				Revisions: codexclient.Revisions{}, Clock: systemclock.System{}}, err
 		}})
 }
 
