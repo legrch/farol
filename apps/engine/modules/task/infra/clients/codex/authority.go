@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -97,35 +96,6 @@ func NewSelectionAuthority(o SelectionAuthorityOptions) (*SelectionAuthority, er
 		return nil, err
 	}
 	return &SelectionAuthority{o.Selected, o.ReadCurrent, o.Verifier, o.Now}, nil
-}
-
-// WithScratchIdentity names the directory the scratch owner qualified.
-func (s AuthoritySnapshot) WithScratchIdentity(device, inode uint64) AuthoritySnapshot {
-	return s.rebound(func(x *Selection) { x.ScratchDevice, x.ScratchInode = device, inode })
-}
-
-// WithServer names the server that listens at the selection's socket.
-func (s AuthoritySnapshot) WithServer(server domain.ServerIdentity) AuthoritySnapshot {
-	return s.rebound(func(x *Selection) { x.Server = server })
-}
-
-// rebound changes the selection. A bound follow-up, interrupt or message witness
-// covers the whole selection, so it moves with it; any other witness is left as
-// it was for check to judge.
-func (s AuthoritySnapshot) rebound(change func(*Selection)) AuthoritySnapshot {
-	followup, interrupt := s.Followup.Selection == s.Selection, s.Interrupt.Selection == s.Selection
-	message := s.Message.Selection == s.Selection
-	change(&s.Selection)
-	if followup {
-		s.Followup.Selection = s.Selection
-	}
-	if interrupt {
-		s.Interrupt.Selection = s.Selection
-	}
-	if message {
-		s.Message.Selection = s.Selection
-	}
-	return s
 }
 
 // admits says current is this snapshot, or it with a proof where it had none.
@@ -237,38 +207,6 @@ func (a *SelectionAuthority) read(ctx context.Context, journal bool) error {
 		return task.ErrIdentity
 	}
 	return nil
-}
-
-// Resolve matches the app's existing exact request semantics, including Effort.
-// It cannot select another model, invent a default or adopt a newer snapshot.
-// Service.Resolve separately performs the retained Client.Supports catalogue
-// qualification and subsequent Recheck before publishing any resolved response.
-func (a *SelectionAuthority) Resolve(ctx context.Context, req task.Selection) (task.Binding, error) {
-	if err := a.usable(ctx); err != nil {
-		return task.Binding{}, err
-	}
-	b := a.selected.Selection.Binding
-	if req.Provider != b.Provider || req.ProjectID != b.ProjectID || req.WorkspaceID != b.WorkspaceID ||
-		req.ModelAlias != b.ModelAlias || req.Effort != b.Effort {
-		return task.Binding{}, task.ErrIdentity
-	}
-	if err := a.Recheck(ctx, b); err != nil {
-		return task.Binding{}, err
-	}
-	return b, nil
-}
-
-// Recheck checks the original snapshot before and after awaited physical Verify.
-// Success proves only these current reads; Root/client final dispatch fences
-// remain required across subsequent awaits. There is no provider operation here.
-func (a *SelectionAuthority) Recheck(ctx context.Context, binding task.Binding) error {
-	return a.recheck(ctx, binding, false)
-}
-
-// RecheckJournal guards disclosure of stored work only. A missing physical
-// verifier refuses the read. A failed provider check never selects this path.
-func (a *SelectionAuthority) RecheckJournal(ctx context.Context, binding task.Binding) error {
-	return a.recheck(ctx, binding, true)
 }
 
 func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, journal bool) error {

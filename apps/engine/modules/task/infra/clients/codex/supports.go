@@ -1,0 +1,29 @@
+package codex
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+func (c *Client) Supports(parent context.Context, b task.Binding) (task.Capabilities, error) {
+	ctx, leave, err := c.enter(parent)
+	if err != nil {
+		return task.Capabilities{}, err
+	}
+	defer leave()
+	if b != c.selection.Binding {
+		return task.Capabilities{}, task.ErrIdentity
+	}
+	if c.blocked {
+		return task.Capabilities{}, task.ErrUnknown
+	}
+	if c.dispatchRecheck == nil || !c.selection.FullShell && !c.selection.StopOnly {
+		return task.Capabilities{}, task.ErrUnsupported
+	}
+	if _, err := c.qualify(ctx); err != nil {
+		return task.Capabilities{}, err
+	}
+	starts := !c.selection.StopOnly
+	return task.Capabilities{Create: starts, Continue: c.followup.valid(c.selection), Message: starts, Cancel: c.interrupt.valid(c.selection)}, nil
+}

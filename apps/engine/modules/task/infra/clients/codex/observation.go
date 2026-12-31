@@ -12,17 +12,6 @@ import (
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (c *Client) Observe(parent context.Context, b task.Binding, ref task.Reference) (client.Observation, error) {
-	return c.observe(parent, b, ref, true)
-}
-
-// Lifecycle answers with the client.TurnFinder contract: Observe without a read
-// of the turn's items.
-func (c *Client) Lifecycle(parent context.Context, b task.Binding, ref task.Reference) (task.Lifecycle, error) {
-	seen, err := c.observe(parent, b, ref, false)
-	return seen.Lifecycle, err
-}
-
 // observe keeps one look inside the original Client gate/budget and holds it to
 // the connection it began on. The final text of a completed turn is read only
 // where final asks for it.

@@ -88,8 +88,3 @@ func ProfileAuthority(o SelectionAuthorityOptions) func() (peer.Authority, error
 func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, func() (peer.Authority, error)) {
 	return o.Selected.Profile(), ProfileAuthority(o)
 }
-
-// Profile seals the selection and proofs of this snapshot.
-func (s AuthoritySnapshot) Profile() ProfileSelection {
-	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
-}
