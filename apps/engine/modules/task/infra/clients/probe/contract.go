@@ -195,6 +195,20 @@ var message = control{kind: codex.MessageKind, lacking: codex.MessageLacking,
 			shaped(child(read.of("TurnSteerParams", ""), "properties", "clientUserMessageId"), "string|null")
 	}}
 
+// unattended: what a turn sends and a started thread answers can say that nobody
+// is asked and that both temporary directories stay closed. A handoff without it
+// is one that cannot be left alone.
+var unattended = control{kind: "codex-unattended-schema/v1", lacking: codex.HandoffLacking,
+	files: []string{"ClientRequest.json", "v2/ThreadStartResponse.json"},
+	proves: func(read schemas) bool {
+		for _, source := range []any{read["ClientRequest.json"], read.of("ThreadStartResponse", "")} {
+			if !admits(child(source, "definitions", "AskForApproval"), "never") || !closes(child(source, "definitions", "SandboxPolicy")) {
+				return false
+			}
+		}
+		return true
+	}}
+
 // witness keeps the proof or the closed code of why there is none. A code of the
 // baseline is not one of a Task source: such a proof is only unconfirmed.
 func witness(found codex.Witness, err error) codex.Witness {

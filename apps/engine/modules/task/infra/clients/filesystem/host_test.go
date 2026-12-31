@@ -7,7 +7,18 @@ import (
 	"os"
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
+
+const bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+
+func TestTheBundledCodexOfChatGPTIsOneOfItsPlaces(t *testing.T) {
+	places := placesOf("/home/owner", "arm64").Fixed
+	if places[1] != (codex.Place{Path: bundled, Source: codex.SourceChatGPTApp}) || places[0].Source != places[1].Source {
+		t.Fatal(places)
+	}
+}
 
 // The places are exactly those the desktop's discovery recorded as searched.
 func TestPlacesAreTheDesktopsPlaces(t *testing.T) {
@@ -47,6 +58,12 @@ func TestPlacesAreTheDesktopsPlaces(t *testing.T) {
 		for _, place := range listed {
 			searched = append(searched, place.Path)
 		}
+		// The desktop knew no CodexCLI.app: it is the one place that is added.
+		recorded := len(searched)
+		searched = slices.DeleteFunc(searched, func(path string) bool { return path == bundled })
+		if len(searched) != recorded-1 {
+			t.Error(scenario.Name, "does not search the bundled Codex once")
+		}
 		if !slices.Equal(searched, scenario.Expect.Searched) {
 			t.Error(scenario.Name, searched, scenario.Expect.Searched)
 		}
@@ -58,7 +75,7 @@ func TestPlacesAreTheDesktopsPlaces(t *testing.T) {
 
 func TestPlacesNeedAnAbsoluteHome(t *testing.T) {
 	for _, home := range []string{"", "relative/home"} {
-		if places := placesOf(home, "arm64"); len(places.Listings) != 0 || len(places.Fixed) != 4 {
+		if places := placesOf(home, "arm64"); len(places.Listings) != 0 || len(places.Fixed) != 5 {
 			t.Fatal(home, places)
 		}
 	}

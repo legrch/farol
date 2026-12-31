@@ -1,6 +1,6 @@
-// Package discover finds the local Codex executables that may be offered to the
-// owner, in a bounded set of places and within a bounded time. It runs no
-// candidate: the probe of the chosen one stays the authority on whether it runs.
+// Package discover finds the local Codex executables, in a bounded set of places
+// and within a bounded time. A search runs no candidate. Only an offered one is
+// ever run, by the probe, which stays the authority on whether it can be used.
 package discover
 
 import (
@@ -34,19 +34,21 @@ type Dependencies struct {
 	Places      codex.Places
 	Files       client.Executables
 	Signatures  client.Signatures
+	Probe       client.CodexPick
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service holds no result: each call looks again. It remembers only the reads
-// that still hang.
+// Service keeps no search: each call looks again. It remembers the reads that
+// still hang and, for the engine's life, the proofs that qualified.
 type Service struct {
 	d  Dependencies
 	mu gate
 	// left are the reads a search stopped waiting for that still run.
-	left map[*begun]bool
+	left      map[*begun]bool
+	qualified map[measurement]codex.Probed
 }
 
 // New is inert.
 func New(d Dependencies) *Service {
-	return &Service{d: d, mu: make(gate, 1), left: map[*begun]bool{}}
+	return &Service{d: d, mu: make(gate, 1), left: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
 }

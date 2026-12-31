@@ -230,3 +230,13 @@ func values(client any, read schemas) bool {
 		sandboxes(child(defined, "SandboxPolicy")) && sandboxes(read.of("ThreadStartResponse", "SandboxPolicy")) &&
 		admits(read.of("ThreadTurnsListResponse", "TurnStatus"), "completed", "interrupted", "failed", "inProgress")
 }
+
+// closes reports a workspace-write sandbox that can be told to leave both
+// temporary directories closed.
+func closes(schema any) bool {
+	return slices.ContainsFunc(list(child(schema, "oneOf")), func(variant any) bool {
+		return includes(child(variant, "properties", "type", "enum"), "workspaceWrite") &&
+			shaped(child(variant, "properties", "excludeTmpdirEnvVar"), "boolean") &&
+			shaped(child(variant, "properties", "excludeSlashTmp"), "boolean")
+	})
+}

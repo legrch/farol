@@ -308,7 +308,7 @@ not have to use the file picker. Go owns the whole read: `domain/codex` the
 rules, `app/services/discover` the order, `infra/clients/filesystem` the places
 and file identity, `infra/clients/signature` the signature port,
 `inbound/rpc/codex` the wire. The request carries nothing; the answer names
-candidates and grants nothing. Nothing is executed: the check below stays the
+candidates and grants nothing. The search executes nothing: the check below stays the
 only authority on whether a chosen binary runs, and the desktop's owner
 confirmation (`apps/desktop/configuration/computer/reverify.ts`) stays.
 
@@ -322,7 +322,8 @@ of `computer` asks for it: for
 with the path and digest a search read where one did, and for the
 [check the engine makes by itself](handoff.md#what-the-grant-offers).
 
-- Places: `ChatGPT.app` and `Codex.app` resources, the two Homebrew `bin` paths,
+- Places: `ChatGPT.app` and `Codex.app` resources, the `CodexCLI.app` that
+  `ChatGPT.app` carries in them, the two Homebrew `bin` paths,
   and one level of `~/.nvm/versions/node` with the vendored binary of this
   architecture. The limit is 32 searched names, the listed directory included:
   what the window's evidence schema accepts. Above it the whole search is
@@ -359,6 +360,24 @@ with the path and digest a search read where one did, and for the
 removed TypeScript discovery and is frozen. Go replays it; the one difference is
 that a matched requirement without an intact signature is no longer offered.
 The tunnel client is not searched for: it is the one bundled with the app.
+
+### The Codex of an agent
+
+`app/services/discover/resolve.go` answers, without the owner, which executable
+an agent may be started with. Nothing production calls it yet.
+
+- The saved executable comes first while it has the saved path and digest and is
+  offered; then the offered candidates of a search, in its order. A file that
+  needs the owner's choice or is refused is never run, so neither is an npm
+  launcher. `PATH` is not searched.
+- The check above runs each with the path and digest that were judged. It must
+  prove the baseline, the handoff, the message ID, the interrupt and an
+  unattended turn: approval policy `never` and both temporary directories left
+  closed. The follow-up is reported and not required.
+- A proof that qualifies is kept for the engine's life by path, digest and file
+  identity. A failure is not kept.
+- Where none qualifies the answer is the refusal of the first one that was run,
+  and `CODEX_HOST_NOT_CONFIGURED` where none was.
 
 ## Codex route approval
 

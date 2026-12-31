@@ -19,7 +19,7 @@ func TestJudgeOffersOnlyOpenAI(t *testing.T) {
 	identity := Identity{Size: 7, Digest: "d"}
 	signed := Judge(Place{Path: "/p"}, "/c", identity, Inspection{Verified: true, Trusted: true})
 	other := Judge(Place{Path: "/p"}, "/c", identity, Inspection{Verified: true, Team: "OTHER"})
-	if signed.Verdict != Offer || signed.Bytes != 7 || signed.Digest != "d" || other.Verdict != OwnerChoice {
+	if signed.Verdict != Offer || signed.Bytes != 7 || signed.Digest != "d" || signed.Identity != identity || other.Verdict != OwnerChoice {
 		t.Fatal(signed, other)
 	}
 	refused := Refuse(Place{Path: "/p"}, "/c", Changed)

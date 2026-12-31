@@ -70,6 +70,10 @@ type Probed struct {
 	// Message and Interrupt are the further controls of a handed off task. Both
 	// are zero where the handoff itself is not proven.
 	Message, Interrupt Witness
+	// Unattended is the proof that a turn can be told to ask nobody and to leave
+	// both temporary directories closed. It is zero where the handoff is not
+	// proven. A saved source does not need it.
+	Unattended Witness
 }
 
 // Joined keeps the proofs that stand together. A proof stands only over the
@@ -81,7 +85,7 @@ func (p Probed) Joined() Probed {
 		moved := Witness{Code: TaskSourceChanged}
 		p.Handoff, p.Followup = moved, moved
 	}
-	p.Message, p.Interrupt = p.over(p.Message), p.over(p.Interrupt)
+	p.Message, p.Interrupt, p.Unattended = p.over(p.Message), p.over(p.Interrupt), p.over(p.Unattended)
 	return p
 }
 
@@ -93,6 +97,17 @@ func (p Probed) over(control Witness) Witness {
 		return Witness{Code: TaskSourceChanged}
 	}
 	return control
+}
+
+// Delegable is nil where every proof stands that a new task, which nobody
+// watches, needs. A follow-up is not one of them.
+func (p Probed) Delegable() *Failure {
+	for _, needed := range []Witness{p.Handoff, p.Message, p.Interrupt, p.Unattended} {
+		if !needed.Supported() {
+			return &Failure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
+		}
+	}
+	return nil
 }
 
 // SchemaRefusal names the first schema proof that refused an executable, in the
