@@ -2,7 +2,6 @@ package mutation
 
 import (
 	"bytes"
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -32,13 +31,25 @@ const scratchKind = "workspace_owner_selftest_scratch"
 // scratchEnvelope is how a scratch record starts.
 var scratchEnvelope = []byte(`{"schemaVersion":7,`)
 
-// retiredKinds names each retired version's kind and the namespace of its keys.
-var retiredKinds = map[uint8]struct{ kind, namespace string }{
-	scratchVersion: {scratchKind, "owner-settings-v2"},
-	8:              {"workspace_owner_selftest_cleanup", "owner-selftest-cleanup-v1"},
-	9:              {"workspace_owner_selftest_file_cleanup", "owner-selftest-cleanup-v1"},
-	10:             {"workspace_owner_selftest_run", "owner-selftest-run-v1"},
-	11:             {"workspace_owner_selftest_marker", "owner-selftest-marker-v1"},
+// The places a retired record may name its identity in. The cleanups name that of
+// the creation they cleaned up.
+const (
+	ownIdentity = iota
+	creationIdentity
+	creationRecordIdentity
+)
+
+// retiredKinds names each retired version's kind, the namespace of its keys and
+// the one place its identity stands in.
+var retiredKinds = map[uint8]struct {
+	kind, namespace string
+	place           int
+}{
+	scratchVersion: {scratchKind, "owner-settings-v2", ownIdentity},
+	8:              {"workspace_owner_selftest_cleanup", "owner-selftest-cleanup-v1", creationIdentity},
+	9:              {"workspace_owner_selftest_file_cleanup", "owner-selftest-cleanup-v1", creationRecordIdentity},
+	10:             {"workspace_owner_selftest_run", "owner-selftest-run-v1", ownIdentity},
+	11:             {"workspace_owner_selftest_marker", "owner-selftest-marker-v1", ownIdentity},
 }
 
 func retired(version uint8, kind string) bool {
@@ -64,7 +75,6 @@ func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error)
 	if json.Compact(line, e.Record) != nil || !bytes.Equal(append(line.Bytes(), "}\n"...), raw) {
 		return corrupt()
 	}
-	// The cleanups name the identity of the creation they cleaned up.
 	var named struct {
 		Identity         *ownerIdentity `json:"identity"`
 		CreationIdentity *ownerIdentity `json:"creationIdentity"`
@@ -77,9 +87,12 @@ func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error)
 	if json.Unmarshal(e.Record, &named) != nil {
 		return corrupt()
 	}
-	i := cmp.Or(named.Identity, named.CreationIdentity, named.Creation.Record.Identity)
-	if i == nil {
-		return corrupt()
+	places := [...]*ownerIdentity{ownIdentity: named.Identity, creationIdentity: named.CreationIdentity, creationRecordIdentity: named.Creation.Record.Identity}
+	i := places[retiredKinds[e.Version].place]
+	for place, found := range places {
+		if (found != nil) != (place == retiredKinds[e.Version].place) {
+			return corrupt()
+		}
 	}
 	identity := domain.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
 	if identity.Scope != domain.ScopeOwnerSettings || !domain.ValidIdentity(identity) {
