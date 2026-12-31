@@ -201,7 +201,7 @@ have it 30 more for the sentinel, so the desktop gives them 75 and loses one tha
 is late alone. It asks again, as a new call, for one that Go had no room to run. A
 late recovery is unknown until its answer comes: the desktop then reads the tasks
 again, and until then counts them as unsaved, so that Quit
-waits for it within its deadline. `recover` asks `app/services/continuity` for the saved contexts,
+waits for it within its deadline. `recover` asks `app/capabilities/continuity` for the saved contexts,
 writes each task's context that changed and answers
 the state; a context that cannot be read is shown blocked. A save of unknown
 outcome ends it as unknown. A refusal gives no tasks and says nothing of the
@@ -347,9 +347,9 @@ again from the same calls.
 
 Earlier versions compacted these conversations for a Codex host. Nothing starts
 a compaction, asks for a summary or reads a page of one any more. What they left
-is met by `app/services/continuity` at two events only: a start (`Continuity.Restore`)
-and the close of the task (`Continuity.Delete`). Each step of the session is
-durable before the next, and the calls about one task run one at a time.
+is met by `app/capabilities/continuity` at two events only: a start (`Recover`)
+and the close of the task (`Delete`). Each step of the session is durable before
+the next, and one recovery or deletion runs at a time.
 
 Before either event reads a stored compaction it settles it: one of which
 nothing was asked is taken back, and a kept summary is stored as its checkpoint.
@@ -372,8 +372,8 @@ task. A start meets the compaction of a closed task as its close does, and then
 sweeps the context. `tests/integration/continuity/table_test.go` lays each of
 these states and ends a process at each step of both events.
 
-`SummaryTurns`, in the same package, reads what became of a summary and holds the
-connector's execution fence through `ContextFence`, which boot serves with
+The same capability reads what became of a summary and holds the
+connector's execution fence through `ContextFences`, which boot serves with
 [computer's fence owner](../computer/connector.md). The fence comes down only
 when the turn is known to be over: a summary is kept, or nothing was sent. A kept summary
 was judged against its original history when it was stored. A
@@ -393,14 +393,15 @@ operation is over.
 
 The engine runs this itself; a host only asks for it, without arguments.
 `inbound/rpc/registry` serves `task.context.recover` and `task.context.delete`.
-The tab registry applies the recovered summaries directly. `app/services/continuity` asks the launch root once per
+The tab registry applies the recovered summaries directly. `app/capabilities/continuity` asks the launch root once per
 engine whether a record stands in the fence, one it cannot list counting as
 standing. Where none does, the store is not opened, read or changed. Where one
-does, `Continuity.Restore` runs as above with the registry's task IDs, saying
+does, the start runs as above with the registry's task IDs, saying
 whether the registry was read, so only a summary that may have left stays fenced.
 
 The owner, profile and model that the stored contexts are keyed by are constants
-of that package: a changed value loses them.
+of `domain/session`, whose `StoredBinding` names a task's context: a changed value
+loses them.
 
 A fence record is also what makes the next launch look into the store, so none
 comes down before the recovery concluded: neither what is found over, nor the

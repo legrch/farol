@@ -4,7 +4,6 @@ import (
 	"context"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -12,8 +11,11 @@ type recovery struct {
 	fence *session.Fence
 }
 
-func (r *recovery) Concluded(context.Context, app.ConcludedQuery) (*app.ConcludedResult, error) {
-	return &app.ConcludedResult{Fence: r.fence}, nil
+func (r *recovery) Concluded() (session.Fence, bool) {
+	if r.fence == nil {
+		return session.Fence{}, false
+	}
+	return *r.fence, true
 }
 
 func TestTheConclusionIsToldOnceThereIsOne(t *testing.T) {

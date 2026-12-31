@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -38,7 +39,7 @@ type Dependencies struct {
 	Gate Gate
 	// Contexts is what is kept of the tasks' conversations. Without it none is
 	// recovered or removed.
-	Contexts client.Contexts
+	Contexts capability.Contexts
 }
 
 // Service owns the live tasks of one run. Its gate guards all of its fields.

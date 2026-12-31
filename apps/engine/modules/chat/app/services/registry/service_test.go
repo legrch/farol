@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -423,14 +424,14 @@ func TestTheRefusalsKeepTheirCodesAndCertainty(t *testing.T) {
 type contexts struct {
 	asked   [][]string
 	loaded  []bool
-	found   client.ContextRecovery
+	found   capability.ContextRecovery
 	err     error
 	deleted []string
 	// during runs inside a recovery.
 	during func(context.Context)
 }
 
-func (c *contexts) Recover(ctx context.Context, tasks []string, loaded bool) (client.ContextRecovery, error) {
+func (c *contexts) Recover(ctx context.Context, tasks []string, loaded bool) (capability.ContextRecovery, error) {
 	c.asked, c.loaded = append(c.asked, slices.Clone(tasks)), append(c.loaded, loaded)
 	if c.during != nil {
 		c.during(ctx)

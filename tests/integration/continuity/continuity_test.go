@@ -11,12 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
@@ -26,10 +25,8 @@ const crashed = 7
 var (
 	ctx = context.Background()
 
-	binding = session.Binding{
-		OwnerID: "owner-1", TaskID: "thread-1", HostThreadID: "thread-1", SessionID: "thread-1",
-		ProviderProfileID: "profile-1", ModelID: "chatgpt-web/model-1", Mode: "model-1",
-	}
+	// binding is the context of the task as an earlier version stored it.
+	binding = session.StoredBinding("thread-1")
 	summary = session.Content{Goal: "invented goal", NextSafeStep: "continue"}
 )
 
@@ -140,8 +137,9 @@ func (f fences) Reconcile(ctx context.Context, open []client.FencedSummary) erro
 	return nil
 }
 
-// Standing lists the fences of this double.
-func (f fences) Standing(context.Context) (bool, error) { return len(f.raised()) > 0, nil }
+// Standing says that a record stands: a start reads the store only then, and
+// each start of these tests is one that does.
+func (f fences) Standing(context.Context) (bool, error) { return true, nil }
 
 func (f fences) Release(ctx context.Context, task string) error {
 	for _, operation := range f.raised() {
@@ -178,16 +176,10 @@ func kept(t *testing.T, root string) *store.Store {
 }
 
 // begun is one process of the product over what root holds.
-func begun(t *testing.T, root string, remaining int) (*product, *chat.Continuity) {
+func begun(t *testing.T, root string, remaining int) (*product, *chat.Capability) {
 	t.Helper()
 	p := &product{Store: kept(t, root), t: t, root: root, remaining: remaining}
-	c, err := chat.NewContinuity(chat.ContinuityDependencies{
-		Owner: "owner-1", Profile: "profile-1", Store: p, Tasks: p, Fences: fences{p},
-		Engine: chat.NewSummaryTurns(chat.SummaryDependencies{Traces: p, Fence: fences{p}}),
-		Clock:  p, IDs: ids{}, Gate: &sync.Mutex{},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	c := chat.New(chat.Dependencies{Store: p, Tasks: p, Traces: p, Fences: fences{p}, Clock: p, IDs: ids{},
+		Records: store.NewRecovery(root)})
 	return p, c
 }

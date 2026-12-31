@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -13,7 +13,7 @@ import (
 // begins no write after it.
 func TestARecoverySealedAtTheGateWritesNothing(t *testing.T) {
 	w, kept := keeping(t, 1)
-	kept.found = client.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{w.read().Tasks[0].ID: reported}}
+	kept.found = capability.ContextRecovery{Restored: true, Shown: map[string]conversation.ContextSummary{w.read().Tasks[0].ID: reported}}
 	held, sealed := w.s.parts.Gate, make(chan error, 1)
 	kept.during = func(ctx context.Context) {
 		w.s.parts.Gate = passing{held, func() {
@@ -46,7 +46,7 @@ func (g passing) Lock() {
 
 func TestTheSealEndsAndJoinsWhatIsUnderWay(t *testing.T) {
 	w, kept := keeping(t, 1)
-	kept.found = client.ContextRecovery{Restored: true}
+	kept.found = capability.ContextRecovery{Restored: true}
 	entered, release := make(chan struct{}), make(chan struct{})
 	kept.during = func(ctx context.Context) {
 		close(entered)

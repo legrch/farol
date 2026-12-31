@@ -11,7 +11,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-	chat "github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
+	chat "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 )
@@ -172,18 +174,32 @@ func original(binding session.Binding, request session.Request) session.Original
 		History: []any{codec.Object{{Name: "text", Value: "invented history"}}}}
 }
 
-func start(t *testing.T, c *chat.Continuity, tasks ...string) *chat.RestoreResult {
-	t.Helper()
-	result, err := c.Restore(ctx, chat.RestoreCommand{Tasks: tasks, Loaded: true, ModelID: binding.ModelID})
-	if err != nil || result.Fence.Status != "reconciled" {
-		t.Fatal(result, err)
-	}
-	return result
+// started is what a start showed and concluded.
+type started struct {
+	capability.ContextRecovery
+	fence session.Fence
 }
 
-func remove(c *chat.Continuity) error {
-	_, err := c.Delete(ctx, chat.DeleteCommand{TaskID: binding.TaskID, ModelID: binding.ModelID})
-	return err
+func start(t *testing.T, c *chat.Capability, tasks ...string) started {
+	t.Helper()
+	recovery, err := c.Recover(ctx, tasks, true)
+	fence, concluded := c.Concluded()
+	if err != nil || !recovery.Restored || !concluded || fence.Status != "reconciled" {
+		t.Fatal(recovery, fence, err)
+	}
+	return started{recovery, fence}
+}
+
+func remove(c *chat.Capability) error { return c.Delete(ctx, binding.TaskID) }
+
+// listed says whether the store still holds a context of the task.
+func listed(t *testing.T, p *product) bool {
+	t.Helper()
+	tasks, err := p.Tasks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return slices.ContainsFunc(tasks, func(task session.TaskBinding) bool { return task.Binding.TaskID == binding.TaskID })
 }
 
 // ended requires that the context went with its task, or was kept for what may
@@ -217,17 +233,17 @@ func TestAStartBringsEveryLeftCompactionToWhereItCanStay(t *testing.T) {
 
 // stands requires the phase a start leaves, that it is shown, and the fences and
 // the records of a send that belong to it.
-func (row left) stands(t *testing.T, p *product, result *chat.RestoreResult, phase session.Phase) {
+func (row left) stands(t *testing.T, p *product, result started, phase session.Phase) {
 	t.Helper()
 	current, found, err := p.Load(ctx, binding)
 	if err != nil || !found || current.Phase != phase {
 		t.Fatalf("a start left %s %v, want %s", current.Phase, err, phase)
 	}
-	if len(result.Views) != 1 || result.Views[0].View.Phase != phase || len(result.Swept) != 0 {
+	if len(result.Shown) != 1 || result.Shown[binding.TaskID].Phase != conversation.ContextStage(phase) {
 		t.Fatalf("a start shows %+v", result)
 	}
-	if up := (fences{p}).raised(); result.Fence.Unresolved != row.unresolved || len(up) != row.unresolved {
-		t.Fatalf("%d fences up, told %d, want %d", len(up), result.Fence.Unresolved, row.unresolved)
+	if up := (fences{p}).raised(); result.fence.Unresolved != row.unresolved || len(up) != row.unresolved {
+		t.Fatalf("%d fences up, told %d, want %d", len(up), result.fence.Unresolved, row.unresolved)
 	}
 	if attempts, err := p.Attempts(ctx, binding); err != nil || row.unresolved == 0 && phase == session.Blocked && len(attempts) != 0 {
 		t.Fatal("the send of a turn that is over is still recorded", attempts, err)
@@ -257,7 +273,7 @@ func TestAStartTakesTheContextOfATaskThatIsGone(t *testing.T) {
 			lay(t, root, row)
 			p, c := begun(t, root, 0)
 			result := start(t, c)
-			if slices.Contains(result.Swept, binding.TaskID) == row.retained || result.Fence.Unresolved != row.unresolved ||
+			if listed(t, p) != row.retained || result.fence.Unresolved != row.unresolved ||
 				len((fences{p}).raised()) != row.unresolved {
 				t.Fatalf("%+v", result)
 			}
@@ -280,7 +296,7 @@ func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 		t.Fatal(admitted, err)
 	}
 	_, c := begun(t, root, 0)
-	if result := start(t, c, binding.TaskID); len(result.Views) != 0 || result.Fence.Unresolved != 0 {
+	if result := start(t, c, binding.TaskID); len(result.Shown) != 0 || result.fence.Unresolved != 0 {
 		t.Fatalf("%+v", result)
 	}
 	if err := remove(c); err != nil {

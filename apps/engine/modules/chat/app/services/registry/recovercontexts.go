@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -70,7 +70,7 @@ func (s *Service) inventory() ([]string, bool) {
 // show writes what one task now shows of its context. A write that fails is not
 // repeated, and a task removed meanwhile is left alone. A write once begun is
 // finished, and none begins after the seal, which joins it.
-func (s *Service) show(ctx context.Context, id string, found client.ContextRecovery) error {
+func (s *Service) show(ctx context.Context, id string, found capability.ContextRecovery) error {
 	_, err := s.apply(context.WithoutCancel(ctx), change{drained: true, transition: func(r conversation.Registry) (conversation.Registry, error) {
 		if ctx.Err() != nil {
 			return r, ErrUnavailable

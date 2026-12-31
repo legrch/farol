@@ -5,40 +5,135 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
-	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
+
+func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
+	// Records that cannot be listed count as standing.
+	for name, up := range map[string]*fences{"standing": {standing: true, fail: true}, "unlisted": {unlisted: failed, fail: true}} {
+		store, bound := newMemory(), session.StoredBinding("task")
+		store.sessions[bound] = session.New(bound)
+		var swept []session.Inventory
+		var asked []session.Binding
+		r := launch(Dependencies{Store: store, Tasks: stored{swept: &swept, bound: &asked}, Fences: up})
+		first, err := r.Recover(context.Background(), []string{"task"}, true)
+		shows := map[string]conversation.ContextSummary{"task": {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}}
+		if err != nil || !first.Restored || !reflect.DeepEqual(first.Shown, shows) {
+			t.Fatal(name, first, err)
+		}
+		second, err := r.Recover(context.Background(), nil, false)
+		if err != nil || second.Restored || second.Code != "" {
+			t.Fatal(name, second, err)
+		}
+		// The values an earlier version bound the contexts to.
+		if !reflect.DeepEqual(swept, []session.Inventory{{Loaded: true, Tasks: []string{"task"}}}) ||
+			!reflect.DeepEqual(asked, []session.Binding{bound}) ||
+			*fenceOf(r) != (session.Fence{Status: session.FenceKept, Code: fenceUnreconciled, Held: true}) {
+			t.Fatal(name, swept, asked, fenceOf(r))
+		}
+	}
+}
+
+func TestAFailedRecoveryConcludesNothingAndIsNotRunAgain(t *testing.T) {
+	var swept []session.Inventory
+	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: &fences{standing: true}})
+	if got := r.unread(); got.Restored || got.Code != "CONTEXT_STATE_UNREADABLE" || fenceOf(r) != nil {
+		t.Fatal(got, fenceOf(r))
+	}
+	if got, err := r.Recover(context.Background(), nil, false); err != nil || got.Code != "" || len(swept) != 0 {
+		t.Fatal(got, err, swept)
+	}
+}
+
+func TestACutOffRecoveryConcludesNothing(t *testing.T) {
+	ctx, cut := context.WithCancel(context.Background())
+	var swept []session.Inventory
+	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: cutting{&fences{standing: true}, cut}})
+	for range 2 {
+		if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
+			t.Fatal(got, err)
+		}
+	}
+	if len(swept) != 1 || fenceOf(r) != nil {
+		t.Fatal(swept, fenceOf(r))
+	}
+}
+
+func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
+	ctx, cut := context.WithCancel(context.Background())
+	records := &fences{during: cut}
+	var swept []session.Inventory
+	r := launch(Dependencies{Tasks: stored{swept: &swept}, Fences: records})
+	if got, err := r.Recover(ctx, nil, false); got.Restored || got.Shown != nil || !errors.Is(err, context.Canceled) {
+		t.Fatal(got, err)
+	}
+	select {
+	case <-r.concluded:
+		t.Fatal("concluded")
+	default:
+	}
+	if r.lower(context.Background(), "operation"); len(records.lowered) != 0 {
+		t.Fatal(records.lowered)
+	}
+	records.during, records.standing = nil, true
+	got, err := r.Recover(context.Background(), nil, false)
+	if err != nil || !got.Restored || len(swept) != 1 || *fenceOf(r) != (session.Fence{Status: session.FenceReconciled}) {
+		t.Fatal(got, err, swept, fenceOf(r))
+	}
+}
+
+func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
+	store, code := newMemory(), "D"
+	recovered, odd := session.StoredBinding("task"), session.StoredBinding("odd")
+	store.sessions[recovered] = session.Session{Binding: recovered, Epoch: 2, Phase: session.Blocked, BlockedCode: &code,
+		LastCompletedRequest: &session.Request{Source: session.RetainedAgent}}
+	store.sessions[odd] = session.Session{Binding: odd, Epoch: -1, Phase: session.Active}
+	var swept []session.Inventory
+	var deleted []string
+	tabs := launch(Dependencies{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
+	got, err := tabs.Recover(context.Background(), []string{"task", "odd"}, true)
+	want := map[string]conversation.ContextSummary{
+		"task": {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
+		"odd":  {Presence: conversation.Reported, Phase: conversation.ContextActive},
+	}
+	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(swept) != 1 || !swept[0].Loaded || !reflect.DeepEqual(swept[0].Tasks, []string{"task", "odd"}) {
+		t.Fatal(got, swept, err)
+	}
+	if err := tabs.Delete(context.Background(), "task"); err != nil || !slices.Equal(deleted, []string{"task"}) {
+		t.Fatal(deleted, err)
+	}
+}
 
 func TestRestoreAndDelete(t *testing.T) {
 	store := newMemory()
 	store.sessions[binding] = session.New(binding)
-	f, deleted := &fences{}, []string{}
-	tasks := stored{deleted: &deleted}
-	c, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: store, Tasks: tasks, Fences: f, Engine: newEngine(), Gate: &sync.Mutex{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	restore := func(loaded bool) RestoreResult {
+	f, deleted, gone := &fences{}, []string{}, []string{}
+	tasks := stored{deleted: &deleted, gone: &gone}
+	c := launch(Dependencies{Store: store, Tasks: tasks, Fences: f})
+	c.follow = true // as after a recovery
+	restore := func(loaded bool) (map[string]conversation.ContextSummary, session.Fence) {
 		t.Helper()
-		result, err := c.Restore(context.Background(), RestoreCommand{Tasks: []string{binding.TaskID}, Loaded: loaded, ModelID: "farol/chatgpt"})
+		shows, fence, err := c.restore(context.Background(), []string{binding.TaskID}, loaded)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return *result
+		return shows, fence
 	}
-	got := restore(false)
-	if len(got.Views) != 1 || got.Views[0].View.Phase != session.Active || len(got.Swept) != 0 || len(f.released) != 0 ||
-		got.Fence.Status != session.FenceReconciled {
-		t.Fatal(got, f.released)
+	shows, fence := restore(false)
+	if len(shows) != 1 || shows[binding.TaskID].Phase != conversation.ContextActive || len(gone) != 0 || len(f.released) != 0 ||
+		fence.Status != session.FenceReconciled {
+		t.Fatal(shows, fence, f.released)
 	}
 	// The reconciliation takes the fences of what was swept, after it raised.
-	if got := restore(true); !slices.Equal(got.Swept, []string{"gone"}) || len(f.released) != 0 || len(f.reconciled) != 2 {
-		t.Fatal(got, f.released, f.reconciled)
+	if restore(true); !slices.Equal(gone, []string{"gone"}) || len(f.released) != 0 || len(f.reconciled) != 2 {
+		t.Fatal(gone, f.released, f.reconciled)
 	}
 	checkDelete(t, c, store, f, tasks, &deleted)
 }
@@ -67,13 +162,9 @@ func TestACutOffRestoreRecordsNothing(t *testing.T) {
 		} else {
 			fenced = cutting{f, end}
 		}
-		c, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: store, Tasks: stored{},
-			Fences: fenced, Engine: newEngine(), Records: written, Clock: &outside{}, Gate: &sync.Mutex{}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		got, err := c.Restore(ctx, RestoreCommand{Tasks: []string{"task"}, ModelID: "farol/chatgpt"})
-		if got != nil || err != context.Canceled || len(f.raised) != 0 || written.count != 0 {
+		c := launch(Dependencies{Store: store, Fences: fenced, Records: written})
+		got, fence, err := c.restore(ctx, []string{"task"}, false)
+		if got != nil || fence != (session.Fence{}) || err != context.Canceled || len(f.raised) != 0 || written.count != 0 {
 			t.Fatal(during, got, err, f.raised, written.count)
 		}
 	}
@@ -88,13 +179,6 @@ type cutting struct {
 func (f cutting) Reconcile(ctx context.Context, _ []client.FencedSummary) error {
 	f.end()
 	return ctx.Err()
-}
-
-type records struct{ count int }
-
-func (r *records) PutRecovery(context.Context, repo.Recovery) error {
-	r.count++
-	return nil
 }
 
 // disk is the durable state of the context store and the fence over one or more
@@ -258,20 +342,14 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 				// restore is one process; ended says it did not return.
 				restore := func() (fence session.Fence, ended bool) {
 					t.Helper()
-					fences := HoldFences(w.disk)
-					engine := NewSummaryTurns(SummaryDependencies{Traces: w.disk, Fence: fences})
-					continuity, err := NewContinuity(ContinuityDependencies{Owner: "owner", Profile: "profile", Store: w.store,
-						Tasks: w.disk, Fences: fences, Engine: engine, Records: w.disk, Clock: &outside{}, Gate: &sync.Mutex{}})
-					if err != nil {
-						t.Fatal(err)
-					}
+					recovery := New(Dependencies{Store: w.store, Tasks: w.disk, Traces: w.disk, Fences: w.disk, Records: w.disk,
+						Clock: &outside{}, IDs: &outside{}})
 					defer func() {
 						if recover() != nil {
 							ended = true
 						}
 					}()
-					recovery := New(fences, continuity)
-					if _, err := recovery.Run(context.Background(), RunCommand{Loaded: true}); err != nil {
+					if _, err := recovery.Recover(context.Background(), nil, true); err != nil {
 						t.Fatal(err)
 					}
 					return *fenceOf(recovery), false

@@ -8,9 +8,6 @@ package continuity
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -21,25 +18,40 @@ const (
 	repositoryFailed  failureCode = "CONTEXT_REPOSITORY_FAILED"
 	transitionFailed  failureCode = "CONTEXT_TRANSITION_FAILED"
 	storeFailed       failureCode = "CHECKPOINT_STORE_FAILED"
+
+	// contentBytes bounds a checkpoint's content, in bytes.
+	contentBytes = 256 * 1024
 )
 
-// compactionDependencies are what a compaction reads, writes and asks of the
-// outside.
-type compactionDependencies struct {
-	Store      repo.ContextStore
-	Summarizer client.ContextSummarizer
-	Clock      clock.Clock
-	IDs        client.ContextIDs
-	// MaximumContent bounds the content of a checkpoint, in bytes.
-	MaximumContent int
-	// Persisted, when set, hears of each durable state.
-	Persisted func(session.Session)
+// settleLeft settles the compaction a thread is left in, if it can be, so that
+// what comes next meets a phase with a rule of its own.
+func (c *Capability) settleLeft(ctx context.Context, binding session.Binding) {
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	if ask, ok := current.SummaryAsk(); err == nil && found && ok && ask.Binding == binding {
+		c.settle(ctx, compactCommand(ask))
+	}
 }
 
-// compaction ends compactions.
-type compaction struct{ deps compactionDependencies }
-
-func newCompaction(deps compactionDependencies) *compaction { return &compaction{deps: deps} }
+// closed ends what the compaction of a closed task left, before its context is
+// deleted. No host is left to confirm or to be offered anything, and nothing is
+// sent: one of which nothing was asked is taken back, one never confirmed is
+// given up, and a confirmed one counts as retired. What cannot be ended is
+// answered by the deletion.
+func (c *Capability) closed(ctx context.Context, binding session.Binding) {
+	c.settleLeft(ctx, binding)
+	current, found, err := c.deps.Store.Load(ctx, binding)
+	ask, ok := current.SummaryAsk()
+	if err != nil || !found || !ok || ask.Binding != binding {
+		return
+	}
+	cmd := compactCommand(ask)
+	switch {
+	case current.Unconfirmed():
+		_ = c.giveUp(context.WithoutCancel(ctx), cmd)
+	case current.ConfirmedByHost():
+		_ = c.retired(context.WithoutCancel(ctx), cmd)
+	}
+}
 
 // compactCommand names a context and the compaction of it.
 type compactCommand session.SummaryAsk
@@ -48,7 +60,7 @@ type compactCommand session.SummaryAsk
 // nothing was asked is taken back, and one whose summary is complete is stored
 // as its checkpoint. What it cannot read or prove stays as it is, for the next
 // event to try.
-func (c *compaction) settle(ctx context.Context, cmd compactCommand) {
+func (c *Capability) settle(ctx context.Context, cmd compactCommand) {
 	current, err := c.load(ctx, cmd.Binding)
 	if err != nil || (current.Phase != session.Quiescing && current.Phase != session.CheckpointRequested) {
 		return
@@ -67,7 +79,7 @@ func (c *compaction) settle(ctx context.Context, cmd compactCommand) {
 		if current.Phase != session.CheckpointRequested {
 			return nil
 		}
-		receipt, known, err := c.deps.Summarizer.Known(ctx, session.SummaryAsk(cmd))
+		receipt, known, err := c.known(ctx, session.SummaryAsk(cmd))
 		switch {
 		case err != nil || !known:
 			return err
@@ -83,7 +95,7 @@ func (c *compaction) settle(ctx context.Context, cmd compactCommand) {
 // retired takes a compaction the host confirmed to its next epoch, for a closed
 // task: the conversation its retirement would leave went with the task, and
 // what was made for its summary is concluded here.
-func (c *compaction) retired(ctx context.Context, cmd compactCommand) error {
+func (c *Capability) retired(ctx context.Context, cmd compactCommand) error {
 	return c.locked(ctx, cmd, func(current session.Session, grant session.Grant) error {
 		save := c.persist(ctx, &current, grant)
 		if resumed, err := current.ResumeSourceRetirementCleanup(); err == nil {
@@ -95,7 +107,7 @@ func (c *compaction) retired(ctx context.Context, cmd compactCommand) error {
 			return nil
 		}
 		// Before the session lets the operation go, as in giveUp.
-		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
+		if c.concludeSummary(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
 			return repositoryFailed
 		}
 		if current.Phase == session.HostContextConfirmed {
@@ -109,7 +121,7 @@ func (c *compaction) retired(ctx context.Context, cmd compactCommand) error {
 
 // locked runs a step on the session of a compaction under its lease, read again
 // once the lease is taken.
-func (c *compaction) locked(ctx context.Context, cmd compactCommand, step func(session.Session, session.Grant) error) (err error) {
+func (c *Capability) locked(ctx context.Context, cmd compactCommand, step func(session.Session, session.Grant) error) (err error) {
 	current, err := c.load(ctx, cmd.Binding)
 	if err != nil {
 		return err
@@ -135,7 +147,7 @@ func (c *compaction) locked(ctx context.Context, cmd compactCommand, step func(s
 }
 
 // admit takes the lease of the session for one compaction.
-func (c *compaction) admit(ctx context.Context, cmd compactCommand, current session.Session) (session.Admitted, error) {
+func (c *Capability) admit(ctx context.Context, cmd compactCommand, current session.Session) (session.Admitted, error) {
 	admitted, err := c.deps.Store.Admit(ctx, cmd.Binding, current.SourceEpoch(), cmd.Request)
 	switch {
 	case err != nil:
@@ -153,12 +165,12 @@ func (c *compaction) admit(ctx context.Context, cmd compactCommand, current sess
 // giveUp ends a compaction the host was never heard to take. What its summary
 // left goes before the session lets it go, so a run that ends between the two
 // gives it up again.
-func (c *compaction) giveUp(ctx context.Context, cmd compactCommand) error {
+func (c *Capability) giveUp(ctx context.Context, cmd compactCommand) error {
 	return c.locked(ctx, cmd, func(current session.Session, grant session.Grant) error {
 		if !current.Unconfirmed() {
 			return transitionFailed
 		}
-		if c.deps.Summarizer.Conclude(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
+		if c.concludeSummary(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
 			return repositoryFailed
 		}
 		if id := current.Operation.CheckpointID; id != nil &&
@@ -169,7 +181,7 @@ func (c *compaction) giveUp(ctx context.Context, cmd compactCommand) error {
 	})
 }
 
-func (c *compaction) load(ctx context.Context, binding session.Binding) (session.Session, error) {
+func (c *Capability) load(ctx context.Context, binding session.Binding) (session.Session, error) {
 	current, found, err := c.deps.Store.Load(ctx, binding)
 	switch {
 	case err != nil:
@@ -181,7 +193,7 @@ func (c *compaction) load(ctx context.Context, binding session.Binding) (session
 }
 
 // persist records a step of the session, which a transition of it gave.
-func (c *compaction) persist(ctx context.Context, current *session.Session, grant session.Grant) func(session.Session, error) error {
+func (c *Capability) persist(ctx context.Context, current *session.Session, grant session.Grant) func(session.Session, error) error {
 	return func(next session.Session, refusal error) error {
 		if refusal != nil {
 			return transitionFailed
@@ -190,22 +202,19 @@ func (c *compaction) persist(ctx context.Context, current *session.Session, gran
 			return repositoryFailed
 		}
 		*current = next
-		if c.deps.Persisted != nil {
-			c.deps.Persisted(next)
-		}
 		return nil
 	}
 }
 
 // summarized stores the result of a complete summary as its checkpoint.
-func (c *compaction) summarized(ctx context.Context, current *session.Session, grant session.Grant, receipt session.SummaryReceipt) error {
+func (c *Capability) summarized(ctx context.Context, current *session.Session, grant session.Grant, receipt session.SummaryReceipt) error {
 	save := c.persist(ctx, current, grant)
 	if current.Operation != nil && current.Operation.SummaryDispatch == session.NotObserved {
 		if err := save(current.MarkSummaryDispatchObserved()); err != nil {
 			return err
 		}
 	}
-	content, err := session.ValidateContent(receipt.Content, c.deps.MaximumContent)
+	content, err := session.ValidateContent(receipt.Content, contentBytes)
 	if err != nil {
 		return save(current.BlockContext(err.Error()))
 	}
@@ -220,7 +229,7 @@ func (c *compaction) summarized(ctx context.Context, current *session.Session, g
 	if err != nil {
 		return transitionFailed
 	}
-	if checkpoint, err = session.AttachSummarizer(checkpoint, receipt.Summarizer, c.deps.MaximumContent); err != nil {
+	if checkpoint, err = session.AttachSummarizer(checkpoint, receipt.Summarizer, contentBytes); err != nil {
 		return save(current.BlockContext(err.Error()))
 	}
 	if err := save(current.RecordValidatedCheckpoint(checkpoint.Identity())); err != nil {

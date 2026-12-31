@@ -13,9 +13,7 @@ func TestRecover(t *testing.T) {
 	task := []session.TaskBinding{{Readable: true, Binding: binding}}
 	recover := func(s stored, f *fences) session.Fence {
 		t.Helper()
-		result, err := reconcile(context.Background(), recoverDependencies{
-			Tasks: s, Store: newMemory(), Engine: newEngine(), Fence: f,
-		})
+		result, err := launch(Dependencies{Tasks: s, Fences: f}).reconcile(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -91,13 +89,12 @@ func TestRecoverConcludes(t *testing.T) {
 			if c.stored.Phase != "" {
 				store.sessions[binding] = c.stored
 			}
-			e := newEngine()
+			records := &traces{}
 			if c.fails {
-				e.fail["conclude"] = failed
+				records.fail = "deleteSummary"
 			}
-			result, err := reconcile(context.Background(), recoverDependencies{
-				Tasks: stored{tasks: task, attempts: attempts}, Store: store, Engine: e, Fence: f,
-			})
+			result, err := launch(Dependencies{Tasks: stored{tasks: task, attempts: attempts}, Store: store, Traces: records,
+				Fences: f}).reconcile(context.Background())
 			if err != nil || result.Unresolved != c.open || len(f.reconciled[0]) != c.open {
 				t.Fatal(result, err, f.reconciled)
 			}
@@ -114,98 +111,12 @@ func TestRecoverReadsEverythingFirst(t *testing.T) {
 	attempts := []session.Attempt{{OperationID: "sent", Binding: binding, Phase: session.PossibleSend}}
 	store, f := newMemory(), &fences{}
 	store.sessions[binding] = concludable
-	e := newEngine()
-	result, err := reconcile(context.Background(), recoverDependencies{
+	records := &traces{}
+	result, err := launch(Dependencies{
 		Tasks: stored{tasks: []session.TaskBinding{{Readable: true, Binding: binding}, {Key: "unreadable"}}, attempts: attempts},
-		Store: store, Engine: e, Fence: f,
-	})
-	if err != nil || result.Status != session.FenceKept || len(e.effects) != 0 || len(f.reconciled)+len(f.raised) != 0 {
-		t.Fatal(result, err, e.effects, f.reconciled)
+		Store: store, Traces: records, Fences: f,
+	}).reconcile(context.Background())
+	if err != nil || result.Status != session.FenceKept || len(records.effects) != 0 || len(f.reconciled)+len(f.raised) != 0 {
+		t.Fatal(result, err, records.effects, f.reconciled)
 	}
 }
-
-type stored struct {
-	tasks       []session.TaskBinding
-	attempts    []session.Attempt
-	tasksErr    error
-	attemptsErr error
-	deleted     *[]string
-	deleteErr   error
-	sweepErr    error
-}
-
-func (s stored) Tasks(context.Context) ([]session.TaskBinding, error) { return s.tasks, s.tasksErr }
-
-func (s stored) DeleteTask(_ context.Context, b session.Binding) error {
-	if s.deleted != nil {
-		*s.deleted = append(*s.deleted, b.TaskID)
-	}
-	return s.deleteErr
-}
-
-func (s stored) Sweep(_ context.Context, live session.Inventory, bindingFor func(string) session.Binding) (session.Swept, error) {
-	if s.sweepErr != nil {
-		return session.Swept{}, s.sweepErr
-	}
-	if !live.Loaded {
-		return session.Swept{}, nil
-	}
-	return session.Swept{Deleted: []string{bindingFor("gone").TaskID}}, nil
-}
-
-func (s stored) Attempts(context.Context, session.Binding) ([]session.Attempt, error) {
-	return s.attempts, s.attemptsErr
-}
-
-type fences struct {
-	reconciled   [][]client.FencedSummary
-	raised       []string
-	lowered      []string
-	released     []string
-	fail, unheld bool
-	deaf         bool
-	// standing and unlisted are what Standing answers; listed counts it.
-	standing bool
-	unlisted error
-	listed   int
-	// during runs while Standing lists.
-	during func()
-}
-
-func (f *fences) Raise(_ context.Context, op, _ string) error {
-	if f.unheld {
-		return failed
-	}
-	f.raised = append(f.raised, op)
-	return nil
-}
-
-func (f *fences) Lower(_ context.Context, op string) error {
-	f.lowered = append(f.lowered, op)
-	return nil
-}
-
-func (f *fences) Release(_ context.Context, task string) error {
-	if f.deaf {
-		return failed
-	}
-	f.released = append(f.released, task)
-	return nil
-}
-
-func (f *fences) Standing(context.Context) (bool, error) {
-	f.listed++
-	if f.during != nil {
-		f.during()
-	}
-	return f.standing, f.unlisted
-}
-
-func (f *fences) Reconcile(_ context.Context, open []client.FencedSummary) error {
-	if f.fail {
-		return failed
-	}
-	f.reconciled = append(f.reconciled, open)
-	return nil
-}
-func ptr(value string) *string { return &value }

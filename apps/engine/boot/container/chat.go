@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
@@ -15,7 +16,6 @@ import (
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
@@ -77,7 +77,7 @@ type chatOwners struct {
 	savedChat        *chatsaved.Service
 	prepared         *chattask.Service
 	reads            *chatread.Service
-	contexts         *continuity.Service
+	contexts         *continuity.Capability
 }
 
 // chat is Chat's owners.
@@ -279,8 +279,8 @@ func ShareChat(chat *ChatIngress, held rootinfra.Root, intents *intentsvc.Servic
 // Contexts is what one launch keeps of the context of task conversations. It is
 // the only one that opens the context store. A launch without a state directory
 // has no store: nothing is recovered and nothing is concluded of the fence.
-func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*continuity.Service, error) {
-	var recovery *continuity.Service
+func Contexts(state func(func(string) error) error, fences func(directory string) (turnport.ContextFences, error)) (*continuity.Capability, error) {
+	var recovery *continuity.Capability
 	err := state(func(directory string) error {
 		// The name the desktop app's store had: an old profile opens.
 		store, err := contextrepo.New(filepath.Join(directory, "context-continuity"), contextrepo.Defaults())
@@ -291,17 +291,9 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		if err != nil {
 			return err
 		}
-		fenced := continuity.HoldFences(root)
-		turns := continuity.NewSummaryTurns(continuity.SummaryDependencies{Traces: store, Fence: fenced})
-		contexts, err := continuity.NewContinuity(continuity.ContinuityDependencies{
-			Owner: continuity.StoredOwner, Profile: continuity.StoredProfile,
-			Store: store, Tasks: store, Fences: fenced, Engine: turns,
-			Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Gate: gate.New(),
-			Records: contextrepo.NewRecovery(directory)})
-		if err != nil {
-			return err
-		}
-		recovery = continuity.New(fenced, contexts)
+		recovery = continuity.New(continuity.Dependencies{
+			Store: store, Tasks: store, Traces: store, Fences: root,
+			Clock: turnclock.System{}, IDs: contextrepo.IDs{}, Records: contextrepo.NewRecovery(directory)})
 		return nil
 	})
 	return recovery, err
@@ -355,8 +347,8 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 // tabs is the one owner of the ChatGPT tabs of this run. It opens nothing
 // until the host calls task.registry.open; a launch without a state directory
 // gives it no repository, and that call is refused.
-func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Service) (*registry.Service, error) {
-	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: continuity.Registry{Service: contexts}}
+func tabs(state func(func(string) error) error, buildID string, contexts *continuity.Capability) (*registry.Service, error) {
+	parts := registry.Dependencies{Now: systemclock.System{}.Now, NewID: id.Random{}.New, Log: log.Default(), Gate: &sync.Mutex{}, Contexts: contexts}
 	err := state(func(directory string) (err error) {
 		parts.Repository, err = registryrepo.New(filepath.Join(directory, "live-tasks"))
 		if err != nil {
