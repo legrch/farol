@@ -34,17 +34,17 @@ func (call oneCall) Operation(ctx context.Context, q OperationQuery) (*Operation
 		return nil, task.ErrUnknown
 	}
 	if op == nil || !s.own(op.Intent.Binding, op.Intent.Parent, op.Intent.Admission) {
-		return nil, task.ErrNotFound
+		return nil, s.absent()
 	}
 	reader, err := s.reading(ctx, op.Intent.Binding)
 	if err != nil {
-		return nil, err
+		return nil, s.concealed(err)
 	}
 	// Result is the only connector operation that can disclose retained text.
 	receipt := op.Receipt
 	receipt.Result = ""
 	out := &OperationResult{OperationID: op.Intent.OperationID, TaskID: op.Intent.TaskID, Action: op.Intent.Action, Accepted: true, Receipt: receipt}
-	if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
+	if err := s.closing(ctx, call.caller, reader, nil); err != nil {
 		return nil, err
 	}
 	return out, nil

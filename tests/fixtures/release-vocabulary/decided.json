@@ -93,6 +93,10 @@
   ],
   "computer-access": [
     {
+      "why": "A fact Computer computes for each question about an agent's folder (authority.AgentAccess). The domain package the codec imports declares it, and no file holds it.",
+      "added": ["Stored"]
+    },
+    {
       "why": "The previous release rejects an unknown command choice when reading an approval or a grant. Only explicit full consent writes this choice. Existing command choices retain their exact encoding.",
       "added": ["full"]
     },

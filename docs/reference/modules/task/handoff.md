@@ -108,10 +108,18 @@ binding stored with it, from
 [the agent grants](agent.md#grants): its folder has to be readable under its
 workspace ID, whatever project, model or policy is selected now. The folder is
 bound by its path and Git common directory, so a renumbered volume hides nothing.
-A folder that is gone, that has another Git common directory, or that is withdrawn
-or excluded for the participant hides its rows alone. A publication that cannot be
-asked fails the call, a whole list too. A list asks once for each binding, and
-every grant whose rows it tells is checked again before the answer.
+A folder that is gone or replaced, that has another Git common directory, or that
+is withdrawn or excluded for the participant hides its rows alone, and a read of
+one of them answers as an ID that never was. That is `TASK_NOT_FOUND`, and
+`TASK_OUTCOME_UNKNOWN` while the journal cannot tell whether its last write
+arrived. A publication that cannot be asked fails the call, a whole list too.
+
+The grant, the participant and the folder are asked before Codex and before
+anything of the row decides an answer. A read of one row asks them and the caller
+again before it tells the answer or its own failure. A list asks once for each
+binding, and every grant whose rows it speaks of, also that of the row that only
+sets the next page, is checked again before the answer: one that is lost by then
+makes the whole list `TASK_UNAVAILABLE`.
 
 Create, message, continue and stop see a task only where it has the binding of
 the saved route: project, folder, model and policy. That route must pass physical
@@ -119,9 +127,14 @@ checks for the project, writer and shared Git directory. A newly approved route
 can cover earlier records at the same paths after a reboot renumbers a volume.
 Changes to a task still require the exact original binding.
 
-The journal grant of a read asks neither Full command access nor the approval of
-Git history. A repository below the approved folder is admitted for reading under
-any command mode; control over it needs Full command access.
+A stored answer may be read wherever its folder may be read: the journal grant of
+a read asks neither a command mode nor the approval of Git history, shell, network,
+write access or mutation ownership, for the approved folder and a repository below
+it alike. Computer answers that as a
+[fact of its own](../computer/authority.md#where-an-agent-may-work), and the grant
+names no sandbox or approval policy, for it executes nothing. Control is another
+question, and over a repository below the approved folder it needs Full command
+access.
 
 The caller and the live grant are asked before anything is read and again before
 the answer is given. For a change they are also asked when the intent is stored
@@ -147,7 +160,7 @@ A list always comes from the journal and observes nothing. When the journal
 cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 Status and result return saved progress, and ask for a grant to observe only
 where the row is running or pending, or, for a status, where evidence is asked
-for or the launch may control tasks. An ended row asks no Codex for a result.
+for. An ended row asks no Codex otherwise.
 
 That grant is the saved route while it covers the binding of the row and gives
 control. Otherwise the [agent service](agent.md) prepares the Codex, and the
@@ -161,12 +174,16 @@ evidence; a running or pending row has `Observed` false then.
 
 The whole look, from the grant to the evidence, has 12 seconds, and ends two
 seconds before the caller's deadline where that comes first. A look that runs out
-answers the row as the journal has it then, offers nothing and reads no evidence,
-and so does one whose preparation is still under way. A caller that has left is
-told nothing.
+answers the row as the journal has it then and reads no evidence, and so does one
+whose preparation is still under way. A caller that has left is told nothing.
 
 A status offers actions only in a launch that may control tasks, and only over
-that grant. `MayNeedApproval` follows its approval policy.
+the saved route, for changes go over nothing else. They are asked last, after the
+look and the evidence: the route has to hold for this caller with control, to have
+the exact binding of the row, and to hold still once they are computed. Anything
+else offers nothing and fails no status. A turn's own approval policy is not
+stored, so `MayNeedApproval` of a running turn is true unless the live saved route
+has the row's binding and its policy is `never`.
 
 A journal reader needs read access to the folder of a task even when commands are
 off. A missing or replaced Codex socket leaves reads available. Provider access,
@@ -259,8 +276,8 @@ checks the exact snapshot and empty lineage before closing it as
 requires no provider call. For provider observations the reader takes one task
 per look in rotating task ID order and gets its grant outside the turnstile. It
 never starts a Codex server. It keeps the grant for the next look and checks it
-again before it uses it. A task whose folder or identity is refused is passed
-over, at most once round; any other failure, a missing Codex included, puts the
+again before it uses it. A task whose folder, project or identity is refused
+is passed over, at most once round; any other failure, a missing Codex included, puts the
 reader to sleep until it is woken. A released start still gets a look alongside
 the next agent. A missing proof in the create-only composition sends nothing. The
 reader sleeps when no eligible work remains or it cannot read the journal.

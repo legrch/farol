@@ -46,7 +46,7 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 	}
 	out := &ListResult{Rows: []Row{}}
 	// readers has the grant of each binding asked, nil where its rows are left
-	// out, and told those whose rows are in the answer.
+	// out, and told those whose rows the answer speaks of.
 	readers := map[task.Binding]*capability.HandoffGrant{}
 	var told []*capability.HandoffGrant
 	for _, found := range stored {
@@ -64,14 +64,15 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 		if reader == nil {
 			continue
 		}
+		// The row that only says there is a next page is told of too.
+		if !slices.Contains(told, reader) {
+			told = append(told, reader)
+		}
 		if len(out.Rows) == limit {
 			out.Next = out.Rows[limit-1].TaskID
 			break
 		}
 		out.Rows = append(out.Rows, row(found))
-		if !slices.Contains(told, reader) {
-			told = append(told, reader)
-		}
 	}
 	// Without a row there is no grant to disclose, and the caller is still asked.
 	if len(told) == 0 {

@@ -40,6 +40,9 @@ type HandoffGrant struct {
 	// See and Control are separate rights. A route that names no right gives
 	// neither.
 	See, Control bool
+	// Stored is a grant that reads stored work and executes nothing: the folder of
+	// it need only be one that may be read.
+	Stored bool
 	// Capabilities are the actions qualified for the selected host.
 	Capabilities task.Capabilities
 }

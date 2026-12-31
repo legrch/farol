@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"slices"
 	"testing"
 	"time"
 )
@@ -284,6 +285,110 @@ func TestAgentWorkBelowTheApprovedFolder(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// Access, ShellVerified, Commands and Excluded are what they were before Stored
+// stood beside them, written out over the cross of what decides them. A cell is
+// the access, "r" or "w", then "S" for a verified shell and "X" for an excluded
+// folder. Stored asks for none of the command modes, history, shell, network,
+// write or ownership.
+func TestAgentWorkAcrossCommandsHistoryAndRestrictions(t *testing.T) {
+	read := func(a *Approval, p *Participant) { p.Grant.Workspaces[0].Access = ReadAccess }
+	drop := func(kind Capability) func(*Approval, *Participant) {
+		return func(a *Approval, p *Participant) {
+			kept := func(all []Capability) []Capability {
+				return slices.DeleteFunc(slices.Clone(all), func(c Capability) bool { return c == kind })
+			}
+			a.Capabilities, p.Grant.Capabilities = kept(a.Capabilities), kept(p.Grant.Capabilities)
+		}
+	}
+	// The columns of every row below.
+	variants := []struct {
+		name   string
+		change func(*Approval, *Participant)
+		stored bool
+	}{
+		{"as approved", func(*Approval, *Participant) {}, true},
+		{"read scope", read, true},
+		{"read approval and scope", func(a *Approval, p *Participant) { a.Workspaces[0].Access = ReadAccess; read(a, p) }, true},
+		{"scope over the approval", func(a *Approval, _ *Participant) { a.Workspaces[0].Access = ReadAccess }, false},
+		{"no ownership", func(_ *Approval, p *Participant) { p.MutationOwnership = NoOwnership }, true},
+		{"no write", drop(Write), true},
+		{"no read", drop(Read), false},
+		{"no shell", drop(Shell), true},
+		{"no network", func(a *Approval, p *Participant) { a.Network, p.Grant.Network = NoNetwork, NoNetwork }, true},
+		{"excluded here", func(_ *Approval, p *Participant) {
+			p.Grant.ExcludedPaths = []Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
+		}, false},
+		{"excluded elsewhere", func(a *Approval, _ *Participant) {
+			a.ExcludedPaths = []Exclusion{{WorkspaceID: "other", Path: "/other/x"}}
+		}, true},
+		{"approval expired", func(a *Approval, _ *Participant) { a.ExpiresAt = now }, false},
+		{"grant expired", func(_ *Approval, p *Participant) { p.Grant.ExpiresAt = now }, false},
+	}
+	type cells [13]string
+	// Outside, or a folder that neither rule covers: only the exclusion is told.
+	nothing := cells{9: "X"}
+	for name, row := range map[string]struct {
+		modes   string
+		history bool
+		root    string
+		want    cells
+	}{
+		"no commands, history, the folder":    {"none", true, "/work", cells{"w", "r", "r", "", "r", "r", "", "w", "w", "wX", "w", "", ""}},
+		"no commands, no history, the folder": {"none", false, "/work", cells{"r", "r", "r", "", "r", "r", "", "r", "r", "rX", "r", "", ""}},
+		"no commands, history, below":         {"none", true, "/work/repo", nothing},
+		"no commands, no history, below":      {"none", false, "/work/repo", nothing},
+		"full, history, the folder":           {"full", true, "/work", cells{"wS", "rS", "rS", "", "r", "rS", "", "w", "w", "wX", "w", "", ""}},
+		"full, no history, the folder":        {"full", false, "/work", cells{"wS", "rS", "rS", "", "", "rS", "", "", "", "X", "", "", ""}},
+		"full, history, below":                {"full", true, "/work/repo", cells{"wS", "rS", "rS", "", "", "rS", "", "", "", "X", "", "", ""}},
+		"full, no history, below":             {"full", false, "/work/repo", cells{"wS", "rS", "rS", "", "", "rS", "", "", "", "X", "", "", ""}},
+		"other modes, history, the folder":    {"other", true, "/work", cells{"w", "r", "r", "", "r", "r", "", "w", "w", "wX", "w", "", ""}},
+		"other modes, no history, the folder": {"other", false, "/work", nothing},
+		"other modes, history, below":         {"other", true, "/work/repo", nothing},
+		"other modes, no history, below":      {"other", false, "/work/repo", nothing},
+		"full, history, outside":              {"full", true, "/workshop", nothing},
+		"no commands, history, outside":       {"none", true, "/workshop", nothing},
+	} {
+		asked := 0
+		for _, approval := range []Commands{NoCommands, VerificationCommands, WorkspaceCommands, FullCommands} {
+			for _, grant := range []Commands{NoCommands, VerificationCommands, WorkspaceCommands, FullCommands} {
+				modes := "other"
+				if approval == grant && approval == NoCommands {
+					modes = "none"
+				} else if approval == grant && approval == FullCommands {
+					modes = "full"
+				}
+				if modes != row.modes {
+					continue
+				}
+				asked++
+				for n, variant := range variants {
+					a, _, p := fixtures(t)
+					a.Commands, p.Grant.Commands = approval, grant
+					a.Network, p.Grant.Network = ApprovedNetwork, ApprovedNetwork
+					a.Workspaces[0].GitHistoryApproved = row.history
+					a.Workspaces[0].GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
+					variant.change(&a, &p)
+					got := AgentWork(p, a, "work", row.root, now)
+					cell := map[Access]string{ReadAccess: "r", WriteAccess: "w"}[got.Access]
+					if got.ShellVerified {
+						cell += "S"
+					}
+					if got.Excluded {
+						cell += "X"
+					}
+					stored := variant.stored && row.root != "/workshop"
+					if cell != row.want[n] || got.Stored != stored || got.Commands != grant {
+						t.Errorf("%s, %s/%s, %s: %q stored %v", name, approval, grant, variant.name, cell, got.Stored)
+					}
+				}
+			}
+		}
+		if asked == 0 {
+			t.Fatal(name, "no modes")
 		}
 	}
 }

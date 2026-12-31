@@ -2,7 +2,6 @@ package handoff
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -20,9 +19,9 @@ func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*
 		return nil, err
 	}
 	control, err := s.checkProject(ctx, grant)
-	// The saved route is the only folder here, so one that may not be read is
-	// no handoff at all.
-	if errors.Is(err, task.ErrAgentWorkspace) {
+	// The saved route is the only folder here, so one that is refused for itself
+	// is no handoff at all.
+	if rowAlone(err) {
 		err = task.ErrUnavailable
 	}
 	if err != nil {
@@ -41,7 +40,7 @@ func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) 
 	b := g.Selection.Binding()
 	project := publication.AgentProject{
 		OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, WorkspaceID: b.WorkspaceID,
-		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox,
+		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox, Stored: g.Stored,
 	}
 	if b.Project.GitCommonDirectory != project.GitCommonDirectory {
 		return false, task.ErrUnavailable
@@ -69,14 +68,6 @@ func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error)
 // live reports a whole grant of this lifetime that may see and has not expired.
 func (s *Service) live(grant *capability.HandoffGrant) bool {
 	return grant != nil && grant.Selection != nil && grant.Authority != nil && grant.Origin == s.d.Origin && grant.See && s.d.Clock.Now().Before(grant.ExpiresAt)
-}
-
-// Stored rows need the same publication, participant and physical folder.
-// They carry no authority to open a provider connection.
-func (s *Service) discloseJournal(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
-	reader := *grant
-	reader.Control = false
-	return s.disclose(ctx, caller, &reader)
 }
 
 // disclose rechecks the publication and the live slot after the read.

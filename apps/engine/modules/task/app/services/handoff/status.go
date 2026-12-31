@@ -40,10 +40,26 @@ func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 	if err != nil {
 		return nil, err
 	}
+	out, err := s.stated(ctx, call.caller, reader, found, q.IncludeEvidence)
+	if err := s.closing(ctx, call.caller, reader, err); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
+	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
+		return calls.Status(ctx, q)
+	})
+}
+
+// stated is the status of a row that may be told under reader. What it looks at
+// and reads is over the observing grant, what it offers is not.
+func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, reader *capability.HandoffGrant, found *repo.Snapshot, evidence bool) (*StatusResult, error) {
 	looking, end := s.looking(ctx)
 	defer end()
 	var observing *capability.HandoffGrant
-	if unsettled(found) || q.IncludeEvidence || s.rights.Control {
+	if unsettled(found) || evidence {
 		observing = s.witnessing(looking, found.Task.Binding)
 	}
 	found, observing, observed, err := s.observe(ctx, looking, observing, found)
@@ -58,17 +74,8 @@ func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 		}
 		stored.Pending = op.Intent.Action
 	}
-	// An agent's turn asks nobody, which its reading grant says too.
-	policy, offered := reader.ApprovalPolicy, task.Capabilities{}
-	if observing != nil {
-		policy = observing.ApprovalPolicy
-		if s.rights.Control {
-			offered = s.now(ctx, observing, found)
-		}
-	}
-	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: offered,
-		MayNeedApproval: found.Task.Lifecycle == task.Running && policy != "never"}
-	if q.IncludeEvidence {
+	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference}
+	if evidence {
 		out.EvidenceState = evidenceTurnNotSeenEnded
 		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
 			// A turn whose work cannot be read is still a turn that ended.
@@ -80,16 +87,39 @@ func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 			}
 		}
 	}
-	if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
-		return nil, err
-	}
+	// Last, for the route may go while Codex is read.
+	out.Capabilities = s.offered(ctx, caller, found)
+	out.MayNeedApproval = s.mayAsk(ctx, found)
 	return out, nil
 }
 
-func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
-	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
-		return calls.Status(ctx, q)
-	})
+// offered is what a change would be admitted to do now. Changes go only over the
+// saved route, so nothing else offers one, and a route that does not hold for
+// this caller offers nothing, which fails no status.
+func (s *Service) offered(ctx context.Context, caller capability.HandoffCaller, found *repo.Snapshot) task.Capabilities {
+	if !s.rights.Control {
+		return task.Capabilities{}
+	}
+	grant, err := s.enter(ctx, caller)
+	if err != nil {
+		return task.Capabilities{}
+	}
+	offered := s.now(ctx, grant, found)
+	if s.disclose(ctx, caller, grant) != nil {
+		return task.Capabilities{}
+	}
+	return offered
+}
+
+// mayAsk says that a running turn may wait for an approval of the owner. A turn's
+// own policy is not stored, so an unknown one may need approval: only the live
+// saved route of the row's binding, where its turns ask nobody, says otherwise.
+func (s *Service) mayAsk(ctx context.Context, found *repo.Snapshot) bool {
+	if found.Task.Lifecycle != task.Running {
+		return false
+	}
+	grant, err := s.granted(ctx)
+	return err != nil || !grant.Selection.Binding().Same(found.Task.Binding) || grant.ApprovalPolicy != "never"
 }
 
 // EvidenceState is what became of an asked read of evidence.

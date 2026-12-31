@@ -64,7 +64,7 @@ func TestAFolderThatMayNotBeReadIsRefusedAsItsOwn(t *testing.T) {
 		"excluded":           {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git, Access: excluded}}, task.ErrAgentWorkspace},
 		"not allowed":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git}}, task.ErrAgentWorkspace},
 		"another generation": {issued{answer: execution.AgentResult{Generation: 2, GitCommonDirectory: git, Access: excluded}}, task.ErrUnavailable},
-		"another git":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: "/other/.git", Access: excluded}}, task.ErrUnavailable},
+		"another git":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: "/other/.git", Access: excluded}}, task.ErrIdentity},
 		"no issuer":          {issued{err: errors.New("gone")}, task.ErrUnavailable},
 	} {
 		_, err := Project(approvalct.New(c.issuer))(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work", GitCommonDirectory: git, Sandbox: "read-only"})

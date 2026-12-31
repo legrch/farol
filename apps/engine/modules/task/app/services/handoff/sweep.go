@@ -51,7 +51,7 @@ func (s *Service) sweep(ctx context.Context, c sweepCommand) (*sweepResult, erro
 	for _, before := range queue {
 		grant, err := s.kept(ctx, c.Grant, before.Task.Binding)
 		// A refusal of this row alone leaves the look to the next one.
-		if errors.Is(err, task.ErrAgentWorkspace) || errors.Is(err, task.ErrIdentity) {
+		if rowAlone(err) {
 			continue
 		}
 		if err != nil {

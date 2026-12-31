@@ -200,8 +200,7 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 		ComputerGeneration: first.Grant.Generation, Origin: origin,
 		Selection: codexclient.ProfileSelection{Selection: codexclient.Selection{Binding: binding}},
 		Authority: journalOnly{}, RecheckJournal: recheck,
-		Sandbox: publication.AgentSandbox, ApprovalPolicy: publication.AgentApproval, ExpiresAt: from.Add(stopWindow),
-		See: true,
+		ExpiresAt: from.Add(stopWindow), See: true, Stored: true,
 	}, nil
 }
 

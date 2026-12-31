@@ -208,6 +208,7 @@ func (f *fixture) Owner(id string) (repo.ProfileOwner, error) {
 }
 
 func (f *fixture) Unreadable() bool { return f.unreadable }
+func (*fixture) Fenced() bool       { return false }
 
 func (f *fixture) RejectUnstarted(context.Context, repo.Snapshot) error {
 	return task.ErrUnavailable

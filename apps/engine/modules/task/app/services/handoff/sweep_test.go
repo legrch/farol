@@ -271,7 +271,7 @@ func TestTheCollectorStartsNoCodexAndKeepsItsGrantWhileItHolds(t *testing.T) {
 }
 
 func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
-	for _, refusal := range []error{task.ErrAgentWorkspace, task.ErrIdentity} {
+	for _, refusal := range []error{task.ErrAgentWorkspace, task.ErrIdentity, task.ErrAgentProject} {
 		e, one, two := elsewhere(t, false)
 		w := e.agents()
 		folder := map[string]string{one: "/fixture/project", two: "/fixture/other"}
@@ -290,6 +290,20 @@ func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 		w.missing = func(task.Binding) error { return refusal }
 		if out := looked(t, e, sweepCommand{}); out.Unfinished || w.looks() != 4 {
 			t.Fatal(out, w.looks())
+		}
+		// The next task settles beside the one that is refused.
+		w.missing = func(b task.Binding) error {
+			if b.Writer.Path == refused {
+				return refusal
+			}
+			return nil
+		}
+		e.codex.end(map[string]string{one: "op", two: "second"}[ids[1]], task.Completed, "done")
+		if out := looked(t, e, sweepCommand{}); out.Last != ids[1] {
+			t.Fatal(out)
+		}
+		if found, err := e.store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle != task.Completed {
+			t.Fatal("the next task did not settle", found, err)
 		}
 	}
 }

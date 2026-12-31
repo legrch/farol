@@ -62,6 +62,8 @@ type Decision struct {
 	GitCommonDirectory             string
 	Commands                       string
 	Allowed, Read, Write, Excluded bool
+	// Stored lets what is stored of work in the folder be told.
+	Stored bool
 }
 
 func (c Contract) Current(ctx context.Context, q Request) (Decision, error) {
@@ -76,5 +78,5 @@ func (c Contract) Current(ctx context.Context, q Request) (Decision, error) {
 		return Decision{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-policy")
 	}
 	d := answer.Access
-	return Decision{Generation: answer.Generation, GitCommonDirectory: answer.GitCommonDirectory, Commands: string(d.Commands), Allowed: d.Allowed(), Read: d.Access == authority.ReadAccess || d.Access == authority.WriteAccess, Write: d.Access == authority.WriteAccess, Excluded: d.Excluded}, nil
+	return Decision{Generation: answer.Generation, GitCommonDirectory: answer.GitCommonDirectory, Commands: string(d.Commands), Allowed: d.Allowed(), Read: d.Access == authority.ReadAccess || d.Access == authority.WriteAccess, Write: d.Access == authority.WriteAccess, Excluded: d.Excluded, Stored: d.Stored}, nil
 }

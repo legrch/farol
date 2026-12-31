@@ -71,7 +71,7 @@ func (s *Service) witnessing(ctx context.Context, binding task.Binding) *capabil
 // observe looks at a stored task over the observing grant, behind the turnstile.
 // Without one, while another call is inside, or once the look's time is over, it
 // answers what is stored. The grant it returns is nil after such a time, and is
-// what may be offered and read over. A caller that has left is told nothing.
+// what may be read over. A caller that has left is told nothing.
 func (s *Service) observe(ctx, looking context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) (*repo.Snapshot, *capability.HandoffGrant, bool, error) {
 	if grant != nil {
 		if release := s.d.Lifetime.TryHold(looking); release != nil {

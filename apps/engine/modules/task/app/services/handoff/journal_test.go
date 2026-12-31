@@ -241,6 +241,143 @@ func TestAFolderWithdrawnDuringAReadWithholdsTheAnswer(t *testing.T) {
 	}
 }
 
+// fencedJournal is a journal whose last write may or may not have arrived: what it
+// does not find may still be there.
+type fencedJournal struct{ repo.ProfileJournal }
+
+func (fencedJournal) Fenced() bool { return true }
+func (j fencedJournal) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
+	found, err := j.ProfileJournal.Read(ctx, id)
+	if found == nil && err == nil {
+		err = task.ErrUnknown
+	}
+	return found, err
+}
+func (j fencedJournal) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+	found, err := j.ProfileJournal.Lookup(ctx, id)
+	if found == nil && err == nil {
+		err = task.ErrUnknown
+	}
+	return found, err
+}
+
+// reads are the reads of one row, each of the given task and operation.
+func reads(e *engine, taskID, operationID string) map[string]error {
+	ctx, call := context.Background(), forCaller(e.Service, allowed)
+	_, status := call.Status(ctx, StatusQuery{TaskID: taskID})
+	_, evidence := call.Status(ctx, StatusQuery{TaskID: taskID, IncludeEvidence: true})
+	_, result := call.Result(ctx, ResultQuery{TaskID: taskID, DispatchID: operationID})
+	_, operation := call.Operation(ctx, OperationQuery{OperationID: operationID})
+	return map[string]error{"status": status, "evidence": evidence, "result": result, "operation": operation}
+}
+
+const never = "t-000000000000000000000000"
+
+// A row that is refused for itself, before a read or during it, answers as an ID
+// that never was, also where the journal cannot say that there is none.
+func TestARowRefusedForItselfAnswersAsOneThatNeverWas(t *testing.T) {
+	for state, ended := range map[string]bool{"settled": true, "pending": false} {
+		e := start(t)
+		if !ended {
+			e.codex.lost = "thread"
+		}
+		out, err := forCaller(e.Service, allowed).Create(t.Context(), creating("op"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ended {
+			e.codex.end("op", task.Completed, "done")
+			e.status(out.TaskID)
+		}
+		w := e.agents()
+		journal := e.d.Journal
+		for _, fenced := range []bool{false, true} {
+			want := task.ErrNotFound
+			e.d.Journal = journal
+			if fenced {
+				want, e.d.Journal = task.ErrUnknown, fencedJournal{journal}
+			}
+			told := func(when, taskID, operationID string) {
+				t.Helper()
+				for read, err := range reads(e, taskID, operationID) {
+					if err != want {
+						t.Error(state, fenced, when, read, err)
+					}
+				}
+			}
+			e.project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
+			told("never was", never, "never")
+			for _, refusal := range []error{task.ErrIdentity, task.ErrAgentProject, task.ErrAgentWorkspace} {
+				w.gone["/fixture/project"] = refusal
+				told("folder check "+refusal.Error(), out.TaskID, "op")
+				delete(w.gone, "/fixture/project")
+				w.refused["/fixture/project"] = refusal
+				told("grant "+refusal.Error(), out.TaskID, "op")
+				delete(w.refused, "/fixture/project")
+				// Withdrawn once the read has its grant.
+				for read, ask := range map[string]func() error{
+					"status": func() error {
+						_, err := forCaller(e.Service, allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID})
+						return err
+					},
+					"result": func() error {
+						_, err := forCaller(e.Service, allowed).Result(t.Context(), ResultQuery{TaskID: out.TaskID, DispatchID: "op"})
+						return err
+					},
+					"operation": func() error {
+						_, err := forCaller(e.Service, allowed).Operation(t.Context(), OperationQuery{OperationID: "op"})
+						return err
+					},
+				} {
+					checks := 0
+					e.project = func(context.Context, publication.AgentProject) (bool, error) {
+						if checks++; checks > 1 {
+							return false, refusal
+						}
+						return true, nil
+					}
+					if err := ask(); err != want {
+						t.Error(state, fenced, "withdrawn during", refusal, read, err)
+					}
+				}
+				e.project = func(context.Context, publication.AgentProject) (bool, error) { return true, nil }
+			}
+			// What an authorised row answers is not changed by the fence.
+			if _, err := forCaller(e.Service, allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID}); err != nil {
+				t.Error(state, fenced, "authorised", err)
+			}
+			// A publication that cannot be asked is not an ID that never was.
+			w.refused["/fixture/project"] = task.ErrUnavailable
+			if _, err := forCaller(e.Service, allowed).Status(t.Context(), StatusQuery{TaskID: out.TaskID}); err != task.ErrUnavailable {
+				t.Error(state, fenced, "unavailable", err)
+			}
+			delete(w.refused, "/fixture/project")
+		}
+	}
+}
+
+// Every grant whose rows a list speaks of is asked again at its end, also that of
+// the row which only says that there is a next page.
+func TestAListAsksAgainForTheRowThatSetsNext(t *testing.T) {
+	for _, refusal := range []error{task.ErrIdentity, task.ErrAgentWorkspace} {
+		e, first, second := elsewhere(t, true)
+		e.agents()
+		next := map[string]string{first: "/fixture/project", second: "/fixture/other"}[max(first, second)]
+		checks := 0
+		e.project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+			if q.Root == next {
+				if checks++; checks > 1 {
+					return false, refusal
+				}
+			}
+			return true, nil
+		}
+		if out, err := forCaller(e.Service, allowed).List(t.Context(), ListQuery{Limit: 1}); out != nil || err != task.ErrUnavailable {
+			t.Fatal(refusal, out, err)
+		}
+	}
+}
+
 // The origin of a reading grant is that of this lifetime, as of any other.
 func TestAReadingGrantOfAnotherLifetimeTellsNothing(t *testing.T) {
 	e := start(t)
