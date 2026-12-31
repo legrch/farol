@@ -374,10 +374,12 @@ difference: do not align Go with the desktop there.
 
 ## The control plane key
 
-`app/services/custody` owns the control plane key. The desktop collects the
+`app/capabilities/custody` owns the control plane key. The desktop collects the
 owner's input and consent.
 
-- `Configure` is one key change: the reservation, the checks in their order, for
+- `Change` and `Configure` are one key change, the first for the owner's own
+  request and the second for the connection, which already holds the reservation:
+  the reservation, the checks in their order, for
   a new key the proof that no tunnel client is left (the lock each one holds,
   `client.lock`, is free, so that none goes on with the old key), the fence
   begun in the settings document, the key file replaced, the fence settled or
@@ -409,7 +411,7 @@ owner's input and consent.
   `CONNECTOR_RUNTIME_OUTCOME_UNKNOWN`. A client of an app version older than
   that lock holds none and is not seen.
 - `Reference` names the key file to the tunnel client, never the key. The
-  tunnel's configuration asks it (`Keys`), so the desktop names no key
+  tunnel's configuration asks it, so the desktop names no key
   and learns no path; without a saved key the configuration is refused before the
   tunnel owner hears of it.
 - `Settle` records whether a key is saved, where the settings say otherwise, and
@@ -432,7 +434,7 @@ A lost answer leaves the outcome unknown. Only `configure` carries the key over
 the private pipe. Replies and logs omit it.
 `inbound/rpc/custody` serves the calls over `api/proto/computer/v1/custody.proto`;
 `app/services/settings` answers the record port as `Credentials`, and the
-package comment of the service states the lock order.
+package comment of the capability states the lock order.
 
 `configure` holds the one [reservation](authority.md) of the authority in Go and
 the connector's slot until its answer; where another holds either it is refused.
@@ -474,8 +476,8 @@ a lost transport, the supervision that decides one and
 as `Starts`. The capability itself answers what the connection, the key's owner,
 the resume and a change of the authority ask of it, through the ports each of
 them declares. `app/capabilities/reservation` answers the
-reservation port, and `app/services/custody` the key port as
-`Keys`, which the tunnel's configuration already asks.
+reservation port, and `app/capabilities/custody` the key port, which the
+tunnel's configuration already asks.
 `app/services/session` answers the session port as `Starts`, which stands where
 the desktop's host bridge stands: every open and close of the backend goes
 through it, and what the session says

@@ -131,3 +131,14 @@ type KeyRecovery struct {
 	Generation, Revision uint64
 	TunnelID             *string
 }
+
+// Same reports that both name one recovery, or that neither names any.
+func (r *KeyRecovery) Same(other *KeyRecovery) bool {
+	if r == nil || other == nil {
+		return r == other
+	}
+	if r.Generation != other.Generation || r.Revision != other.Revision || (r.TunnelID == nil) != (other.TunnelID == nil) {
+		return false
+	}
+	return r.TunnelID == nil || *r.TunnelID == *other.TunnelID
+}

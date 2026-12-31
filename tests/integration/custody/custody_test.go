@@ -19,10 +19,10 @@ import (
 	"strings"
 	"testing"
 
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -82,7 +82,7 @@ type desktop struct {
 	root           string
 	setup          setup
 	owner          *owner.Service
-	service        *service.Service
+	service        *service.Capability
 	step           row
 	events         []string
 	save, readback bool
@@ -277,25 +277,26 @@ func (d *desktop) arg(name string, into any) bool {
 	return ok
 }
 
-func word(outcome service.Outcome) (string, service.Status) {
-	if outcome.Status == service.Done {
+func word(outcome capability.KeyAnswer) (string, connector.RecordStatus) {
+	if outcome.Status == connector.RecordDone {
 		return "ok", outcome.Status
 	}
 	return outcome.Code, outcome.Status
 }
 
 // run makes the row's command and answers the desktop's word for it with the
-// status, which is zero for a row that is no command.
-func (d *desktop) run(ctx context.Context) (string, service.Status) {
+// status, which is zero for a row that is no command, and with what the answer
+// says can still be settled.
+func (d *desktop) run(ctx context.Context) (string, connector.RecordStatus, *connector.KeyRecovery) {
 	switch d.step.Op {
 	case "restart":
 		d.start()
-		return "ok", 0
+		return "ok", 0, nil
 	case "write":
 		d.write()
-		return "ok", 0
+		return "ok", 0, nil
 	case "configure", "setup":
-		command := service.ConfigureCommand{}
+		command := capability.KeyRequest{}
 		d.arg("tunnelId", &command.TunnelID)
 		var key *string
 		if d.arg("key", &key) && key != nil {
@@ -303,18 +304,18 @@ func (d *desktop) run(ctx context.Context) (string, service.Status) {
 			command.Key = &secret
 		}
 		if d.step.Op == "setup" {
-			command.Setup = &service.Setup{}
+			command.Named = true
 			var named *held
 			if d.arg("recovery", &named) {
-				command.Setup.Recovery = &service.Recovery{Generation: named.Generation, Revision: named.Revision, TunnelID: named.TunnelID}
+				command.Recovery = &connector.KeyRecovery{Generation: named.Generation, Revision: named.Revision, TunnelID: named.TunnelID}
 			}
 		}
-		result, err := d.service.Configure(ctx, command)
-		must(d.t, err)
-		return word(result.Outcome)
+		result := d.service.Change(ctx, command)
+		answer, status := word(result)
+		return answer, status, result.Recovery
 	}
 	d.t.Fatal("unknown row", d.step.Op)
-	return "", 0
+	return "", 0, nil
 }
 
 func (d *desktop) digest(parts ...string) string {
@@ -359,7 +360,7 @@ func TestConnectorCredentialRows(t *testing.T) {
 			for i, step := range c.Steps {
 				d.step, d.events = step, []string{}
 				d.save, d.readback, d.unreadable = false, false, false
-				answer, status := d.run(context.Background())
+				answer, status, recovery := d.run(context.Background())
 				d.save, d.readback, d.unreadable = false, false, false
 				at := fmt.Sprintf("step %d %s", i, step.Op)
 				if answer != step.R {
@@ -377,14 +378,12 @@ func TestConnectorCredentialRows(t *testing.T) {
 					t.Fatalf("%s left key %q, the desktop %q", at, keyed, step.K)
 				}
 				// Refused says that nothing of this command reached the key.
-				if status == service.Refused && keyed != key {
+				if status == connector.RecordRefused && keyed != key {
 					t.Fatalf("%s is refused although it wrote", at)
 				}
 				key = keyed
-				recovery, err := d.service.Recovery(context.Background(), service.RecoveryQuery{})
-				must(t, err)
 				var got *held
-				if r := recovery.Recovery; r != nil {
+				if r := recovery; r != nil {
 					got = &held{Generation: r.Generation, Revision: r.Revision, TunnelID: r.TunnelID}
 				}
 				if !reflect.DeepEqual(got, step.V) {
@@ -418,26 +417,24 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := prepared(t)
 			d.setup.Running, d.step = false, row{During: during, Faults: []fault{{On: "complete", Kind: "save"}}}
-			change := func(key string, setup *service.Setup) service.Outcome {
+			change := func(key string, named *connector.KeyRecovery) capability.KeyAnswer {
 				secret := connector.NewSecret(key)
-				out, err := d.service.Configure(context.Background(), service.ConfigureCommand{TunnelID: "tunnel_entered", Key: &secret, Setup: setup})
-				must(t, err)
-				return out.Outcome
+				return d.service.Change(context.Background(), capability.KeyRequest{TunnelID: "tunnel_entered", Key: &secret, Named: named != nil, Recovery: named})
 			}
-			if out := change(lost, nil); out.Status != service.Unknown {
+			if out := change(lost, nil); out.Status != connector.RecordUnknown {
 				t.Fatal("the change was not cut off", out.Code)
 			}
 			d.step, d.save = row{}, false
 			d.start()
 			fence := owner.Credentials{Settings: d.owner}.Current(context.Background())
-			named := &service.Setup{Recovery: &service.Recovery{Generation: fence.Count("connectors.secureMcp.generation"), Revision: fence.Count("revision")}}
-			if out := change(entered, nil); out.Status != service.Refused {
+			named := &connector.KeyRecovery{Generation: fence.Count("connectors.secureMcp.generation"), Revision: fence.Count("revision")}
+			if out := change(entered, nil); out.Status != connector.RecordRefused {
 				t.Fatal("a key that names no fence was taken", out.Code)
 			}
-			if out := change(entered, named); out.Status != service.Done {
+			if out := change(entered, named); out.Status != connector.RecordDone {
 				t.Fatal("the fence was not settled", out.Code)
 			}
-			if out := change(lost, named); out.Status != service.Refused || out.Code != "CONNECTOR_RECOVERY_STALE" {
+			if out := change(lost, named); out.Status != connector.RecordRefused || out.Code != "CONNECTOR_RECOVERY_STALE" {
 				t.Fatal("a second key over the same fence", out.Code)
 			}
 			d.start()
@@ -469,7 +466,7 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	change := capability.KeyChange{TunnelID: "tunnel_entered", Key: &key, Binding: connector.KeyBinding{
 		Revision: current.Count("revision"), ComputerID: current.Text("computer.computerId")}}
 	result := make(chan capability.KeyAnswer, 1)
-	go func() { result <- service.Connection{Custody: d.service}.Configure(t.Context(), change) }()
+	go func() { result <- d.service.Configure(t.Context(), change) }()
 	select {
 	case <-entered:
 	case early := <-result:
@@ -483,7 +480,7 @@ func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	if edited.Status != owner.Done || edited.Document.Count("revision") == current.Count("revision") {
 		t.Fatal("the record did not move", edited.Status, edited.Code)
 	}
-	if got.Status != service.Refused || slices.Contains(d.events, "key:store") || !slices.Contains(d.events, "begin") {
+	if got.Status != connector.RecordRefused || slices.Contains(d.events, "key:store") || !slices.Contains(d.events, "begin") {
 		t.Fatal(got, d.events)
 	}
 }

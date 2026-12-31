@@ -19,7 +19,6 @@ import (
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -117,7 +116,7 @@ func (a *authorityArea) compose() {
 	a.starts.Capability = startcap.New(startcap.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: a.reservation,
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
-		Keys: custodysvc.Keys{Custody: r.computer().custody}, Desktop: a.facts,
+		Keys: r.computer().custody, Desktop: a.facts,
 		Recovery: recoverypeer.New(contextct.New(r.chat().contexts)),
 		MCP:      connectorMCP(),
 		Log:      r.computer().log,
@@ -216,7 +215,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
 		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: owner,
-		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
+		Resume: area.resume, Keys: r.computer().custody,
 		Reservation: reservation, Slot: area.slot, Folders: area.folders,
 		Taken: reservation.Changing, Busy: area.slot.Busy,
 		Earlier: area.tunnel.Earlier,

@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -150,11 +151,22 @@ type KeyChange struct {
 	Recovery *connector.KeyRecovery
 }
 
-// KeyAnswer is what became of it, with what can still be settled.
+// KeyRequest is a change the owner asks for by itself. One that is not Named
+// settles whatever is retained; a Named one says which Recovery it settles, or
+// none.
+type KeyRequest struct {
+	TunnelID string
+	Key      *connector.Secret
+	Named    bool
+	Recovery *connector.KeyRecovery
+}
+
+// KeyAnswer is what became of one command, with the document as it then stands
+// and what can still be settled.
 type KeyAnswer struct {
-	Revision uint64
 	Status   connector.RecordStatus
 	Code     string
+	Document *document.Object
 	Recovery *connector.KeyRecovery
 }
 

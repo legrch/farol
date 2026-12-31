@@ -12,8 +12,8 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	capability "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -99,7 +99,7 @@ func over(t *testing.T, records app.Credentials) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
-	custody := service.New(service.Dependencies{
+	custody := capability.New(capability.Dependencies{
 		Authority: owned, Records: records, Keys: keys,
 		Process: process{told}, Left: func(context.Context) error { return nil },
 	})

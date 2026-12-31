@@ -3,7 +3,7 @@
 // Stops, the events of the host, and what the window shows. It decides the order
 // of the owners around one command; each effect stays with its owner: the
 // connector's starts and stops (app/capabilities/start), what Farol does by itself
-// (app/capabilities/resume), the key (app/services/custody) and the authority's
+// (app/capabilities/resume), the key (app/capabilities/custody) and the authority's
 // reservation (app/services/authority).
 //
 // Until the desktop pushed its facts, and once it closed admission, nothing is

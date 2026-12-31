@@ -224,7 +224,7 @@ func (i interrupted) Configure(ctx context.Context, change capability.KeyChange)
 }
 
 func TestARevisionChangeDuringSavingPreventsTheStart(t *testing.T) {
-	w := &world{document: withClient(saved("tunnel")), key: capability.KeyAnswer{Status: Done, Revision: saved("tunnel").Count("revision") + 2}}
+	w := &world{document: withClient(saved("tunnel")), key: capability.KeyAnswer{Status: Done, Document: saved("tunnel").With("revision", float64(saved("tunnel").Count("revision")+2))}}
 	w.saves = w.document.With("revision", float64(w.document.Count("revision")+3))
 	s := serve(t, w)
 	result := askWindow(s, w, true)
@@ -369,7 +369,7 @@ func TestConnectStartsFromTheRevisionCustodyPublished(t *testing.T) {
 	command.Revision = held.Revision
 	command.Recovery = &connector.KeyRecovery{Generation: held.Connector.Generation, Revision: held.Revision}
 	w.saves = withClient(runs("ready")).With("revision", held.Revision+3)
-	w.key.Revision = w.saves.Count("revision")
+	w.key.Document = w.saves
 	w.state = connector.Process{Running: true, Runtime: "run", Session: connector.Session{Open: true}}
 	fake := helper{world: w}
 	s.deps.Health, s.deps.Counters = fake, fake

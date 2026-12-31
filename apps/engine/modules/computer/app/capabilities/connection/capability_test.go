@@ -142,8 +142,8 @@ func (w *world) Configure(_ context.Context, change capability.KeyChange) capabi
 		w.set(func() { w.document = w.saves })
 	}
 	answer := w.key
-	if answer.Revision == 0 && w.saves != nil {
-		answer.Revision = w.saves.Count("revision")
+	if answer.Document == nil {
+		answer.Document = w.saves
 	}
 	return answer
 }

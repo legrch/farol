@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/netgex/rpc"
 
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
@@ -17,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
@@ -93,7 +93,7 @@ func Authority(change *authoritycap.Capability, holds *authoritysvc.Service, sta
 
 // Custody is the connector key, where this launch has its owner. Every answer carries what state reads; claim spends an effect's
 // operation ID.
-func Custody(custody *custodyapp.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+func Custody(custody *custodyowner.Capability, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { custodyrpc.New(custody, state).Register(server) },
 		Procedures: []string{

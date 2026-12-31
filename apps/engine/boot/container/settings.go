@@ -9,6 +9,7 @@ import (
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
@@ -18,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -152,7 +152,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 	if err != nil {
 		return err
 	}
-	r.computer().custody = custodysvc.New(custodysvc.Dependencies{
+	r.computer().custody = custodyowner.New(custodyowner.Dependencies{
 		Authority: &r.computer().reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
 		Process: &r.computer().starting, Left: r.computer().tunnel.Left,
 	})

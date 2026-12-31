@@ -198,7 +198,10 @@ func (w *workflow) saveKey() bool {
 	if saved.Status != Done || saved.Code != "" {
 		return false
 	}
-	w.revision = saved.Revision
+	w.revision = 0
+	if saved.Document != nil {
+		w.revision = saved.Document.Count("revision")
+	}
 	w.result.Step = connectiondomain.StepConnectAdmission
 	if !w.current() {
 		return false

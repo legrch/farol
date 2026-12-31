@@ -14,7 +14,7 @@ const owners = [
   "app/capabilities/reservation",
   "app/capabilities/start",
   "app/capabilities/connection",
-  "app/services/custody",
+  "app/capabilities/custody",
   "domain/connection",
   "domain/connector",
 ];

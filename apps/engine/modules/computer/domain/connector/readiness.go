@@ -9,6 +9,11 @@ func (c Connector) runtimeUnknown() bool {
 	return c.Runtime != nil && c.Runtime.State == RuntimeUnknown
 }
 
+// RuntimeUnknown is a connector process of unknown outcome.
+func (s Settings) RuntimeUnknown() bool {
+	return s.Connector.runtimeUnknown()
+}
+
 // Uncertain reports a connector write or process of unknown outcome.
 func (s Settings) Uncertain() bool {
 	return s.Connector.runtimeUnknown() || s.Connect.OutcomeUnknown

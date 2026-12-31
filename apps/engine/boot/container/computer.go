@@ -11,6 +11,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
@@ -26,7 +27,6 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
@@ -68,7 +68,7 @@ type computerOwners struct {
 	settingsDelivery         *delivery.Capability
 	settings                 *settingssvc.Service
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
-	custody                  *custodyapp.Service
+	custody                  *custodyowner.Capability
 	approved                 *foldercap.Capability
 	folders                  *foldersvc.Service
 	folderAdmissions         folderrpc.Admissions

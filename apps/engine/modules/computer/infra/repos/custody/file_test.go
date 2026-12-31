@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -345,37 +345,37 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 		// syncs is how many syncs of the folder fail.
 		syncs  int
 		then   func(t *testing.T, saved string)
-		status service.Status
+		status connector.RecordStatus
 		code   string
 		now    string
 		// asked is how many syncs of the folder the change took.
 		asked int
 	}{
 		"the rename was refused": {held: first, typed: second, refused: true,
-			status: service.Refused, code: kept, now: first},
+			status: connector.RecordRefused, code: kept, now: first},
 		"the rename was refused, no key yet": {typed: second, refused: true,
-			status: service.Refused, code: kept},
+			status: connector.RecordRefused, code: kept},
 		"the rename's answer was lost": {held: first, typed: second, refused: true, carried: true,
-			status: service.Done, now: second, asked: 1},
+			status: connector.RecordDone, now: second, asked: 1},
 		"the folder was not synced once": {held: first, typed: second, syncs: 1,
-			status: service.Done, now: second, asked: 2},
+			status: connector.RecordDone, now: second, asked: 2},
 		"the folder was not synced once, no key yet": {typed: second, syncs: 1,
-			status: service.Done, now: second, asked: 2},
+			status: connector.RecordDone, now: second, asked: 2},
 		"the same key, the rename refused": {held: first, typed: first, refused: true,
-			status: service.Done, now: first, asked: 1},
+			status: connector.RecordDone, now: first, asked: 1},
 		"the folder cannot be synced": {held: first, typed: second, syncs: 2,
-			status: service.Unknown, code: unknown, now: second, asked: 2},
+			status: connector.RecordUnknown, code: unknown, now: second, asked: 2},
 		"the answer lost, the folder cannot be synced": {held: first, typed: second, refused: true, carried: true, syncs: 1,
-			status: service.Unknown, code: unknown, now: second, asked: 1},
+			status: connector.RecordUnknown, code: unknown, now: second, asked: 1},
 		"a key of nobody": {held: first, typed: second, refused: true, then: puts(third),
-			status: service.Unknown, code: unknown, now: third},
+			status: connector.RecordUnknown, code: unknown, now: third},
 		"the old key is gone": {held: first, typed: second, refused: true, then: puts(""),
-			status: service.Unknown, code: unknown},
+			status: connector.RecordUnknown, code: unknown},
 		"a key where none was": {typed: second, refused: true, then: puts(third),
-			status: service.Unknown, code: unknown, now: third},
+			status: connector.RecordUnknown, code: unknown, now: third},
 		"the file is not safe to read back": {held: first, typed: second, refused: true,
 			then:   func(_ *testing.T, saved string) { _ = os.Chmod(saved, 0o640) },
-			status: service.Unknown, code: unknown, now: first},
+			status: connector.RecordUnknown, code: unknown, now: first},
 	} {
 		t.Run(label, func(t *testing.T) {
 			file, root := open(t)
@@ -421,9 +421,9 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 			s := service.New(service.Dependencies{Authority: records, Records: records, Keys: keys, Process: records,
 				Left: func(context.Context) error { return nil }})
 			typed := connector.NewSecret(c.typed)
-			out, err := s.Configure(context.Background(), service.ConfigureCommand{TunnelID: tunnelAfter, Key: &typed})
-			if err != nil || out.Status != c.status || out.Code != c.code || out.Recovery != nil {
-				t.Fatal(out.Status, out.Code, out.Recovery, err)
+			out := s.Change(context.Background(), capability.KeyRequest{TunnelID: tunnelAfter, Key: &typed})
+			if out.Status != c.status || out.Code != c.code || out.Recovery != nil {
+				t.Fatal(out.Status, out.Code, out.Recovery)
 			}
 			if asked != c.asked || reads > 1 {
 				t.Fatal("folder syncs", asked, "reads after the failure", reads)
@@ -436,11 +436,11 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				t.Fatal("a copy was left", len(entries), err)
 			}
 			tunnelID := tunnelBefore
-			if c.status == service.Done {
+			if c.status == connector.RecordDone {
 				tunnelID, credential = tunnelAfter, "stored"
 			}
 			held := records.document
-			if held.Flag("setup.connect.outcomeUnknown") != (c.status == service.Unknown) ||
+			if held.Flag("setup.connect.outcomeUnknown") != (c.status == connector.RecordUnknown) ||
 				held.Text("connectors.secureMcp.tunnelId") != tunnelID || held.Text("connectors.secureMcp.credential") != credential {
 				t.Fatal("the settings after the change", held.Flag("setup.connect.outcomeUnknown"),
 					held.Text("connectors.secureMcp.tunnelId"), held.Text("connectors.secureMcp.credential"))
@@ -451,7 +451,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 					t.Fatal("the answer or the error names a key")
 				}
 			}
-			if c.status != service.Unknown {
+			if c.status != connector.RecordUnknown {
 				return
 			}
 			// What is left to the owner is to enter a key again.
@@ -461,11 +461,10 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				}
 			}
 			file.rename, file.synced = os.Rename, func(string) error { return nil }
-			fence := &service.Recovery{Generation: held.Count("connectors.secureMcp.generation"), Revision: held.Count("revision")}
-			out, err = s.Configure(context.Background(), service.ConfigureCommand{TunnelID: tunnelAfter, Key: &typed,
-				Setup: &service.Setup{Recovery: fence}})
-			if err != nil || out.Status != service.Done || records.document.Flag("setup.connect.outcomeUnknown") {
-				t.Fatal(out.Status, out.Code, err)
+			fence := &connector.KeyRecovery{Generation: held.Count("connectors.secureMcp.generation"), Revision: held.Count("revision")}
+			out = s.Change(context.Background(), capability.KeyRequest{TunnelID: tunnelAfter, Key: &typed, Named: true, Recovery: fence})
+			if out.Status != connector.RecordDone || records.document.Flag("setup.connect.outcomeUnknown") {
+				t.Fatal(out.Status, out.Code)
 			}
 			holds(t, root, c.typed)
 		})

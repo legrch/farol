@@ -22,10 +22,10 @@ import (
 	chatretirement "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -89,7 +89,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	run.computer().ingress, run.computer().store, run.computer().connector = owned.computer().ingress, owned.computer().store, owned.computer().connector
 	run.computer().desktopFacts, run.computer().slot = facts, slot
 	run.computer().tunnel, run.computer().desktopTunnel = Tunnel()
-	run.computer().custody = new(custodysvc.Service)
+	run.computer().custody = new(custodyowner.Capability)
 	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingssvc.Service))
 	area.compose()
 	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)

@@ -4,10 +4,10 @@
 //
 // A key change first asks the authority's owner for its reservation, which is
 // only tried and never waited for, and keeps it through the change. One gate
-// admits one change of this service at a time. The order of the locks is: that
+// admits one change of this capability at a time. The order of the locks is: that
 // reservation, this gate, then the settings owner's turn (inside one change of
 // the record), then mu, then the settings owner's own snapshot lock. The settings
-// owner does not call into this service, under its turn or anywhere else;
+// owner does not call into this capability, under its turn or anywhere else;
 // whoever wires them must keep it so. Recovery takes mu alone, so it answers
 // while a change is under way.
 package custody
@@ -18,17 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-)
-
-// Status is what became of one command.
-type Status = connector.RecordStatus
-
-const (
-	Done    = connector.RecordDone
-	Refused = connector.RecordRefused
-	Unknown = connector.RecordUnknown
 )
 
 // The codes of the answers, as the desktop has always spelled them.
@@ -53,13 +43,6 @@ func (g gate) lock() { g <- struct{}{} }
 
 func (g gate) unlock() { <-g }
 
-// Outcome is the answer to one command, with the document as it then stands.
-type Outcome struct {
-	Status   Status
-	Code     string
-	Document *document.Object
-}
-
 // Dependencies are the owners around the key.
 type Dependencies struct {
 	Authority capability.KeyReservation
@@ -71,40 +54,60 @@ type Dependencies struct {
 	Left func(context.Context) error
 }
 
-// Service is the one owner of the connector key.
-type Service struct {
+// Capability is the one owner of the connector key.
+type Capability struct {
 	deps Dependencies
 	// turn admits one command at a time.
 	turn gate
-	// mu guards retained, which Recovery reads beside a command.
+	// mu guards retained, which is read beside a command.
 	mu       gate
 	retained *retained
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Service {
-	return &Service{deps: deps, turn: make(gate, 1), mu: make(gate, 1)}
+func New(deps Dependencies) *Capability {
+	return &Capability{deps: deps, turn: make(gate, 1), mu: make(gate, 1)}
 }
 
-func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
-	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
+func (c *Capability) answer(ctx context.Context, status connector.RecordStatus, code string) capability.KeyAnswer {
+	return capability.KeyAnswer{Status: status, Code: code, Document: c.deps.Records.Current(ctx)}
 }
 
-func (s *Service) done(ctx context.Context) Outcome { return s.answer(ctx, Done, "") }
+func (c *Capability) done(ctx context.Context) capability.KeyAnswer {
+	return c.answer(ctx, connector.RecordDone, "")
+}
 
-func (s *Service) refused(ctx context.Context, code string) Outcome {
-	return s.answer(ctx, Refused, code)
+func (c *Capability) refused(ctx context.Context, code string) capability.KeyAnswer {
+	return c.answer(ctx, connector.RecordRefused, code)
+}
+
+func (c *Capability) unknown(ctx context.Context, code string) capability.KeyAnswer {
+	return c.answer(ctx, connector.RecordUnknown, code)
 }
 
 // passed is the record's own answer as this command's.
-func (s *Service) passed(ctx context.Context, recorded connector.Recorded) Outcome {
-	return s.answer(ctx, recorded.Status, recorded.Code)
+func (c *Capability) passed(ctx context.Context, recorded connector.Recorded) capability.KeyAnswer {
+	return c.answer(ctx, recorded.Status, recorded.Code)
 }
 
-// runtimeUnknown is a connector process of unknown outcome.
-func runtimeUnknown(record connector.Settings) bool {
-	runtime := record.Connector.Runtime
-	return runtime != nil && runtime.State == connector.RuntimeUnknown
+// unrecorded answers a settlement that failed after the key or its fence was
+// written: unknown, over the latest settings, whatever refused it. A code of
+// its own stays only where it already reads as unknown.
+func (c *Capability) unrecorded(ctx context.Context, recorded connector.Recorded) capability.KeyAnswer {
+	if recorded.Status == connector.RecordDone {
+		return capability.KeyAnswer{Status: connector.RecordDone, Document: recorded.Document}
+	}
+	switch recorded.Code {
+	case codeWrite, codeRuntime, codeCredential:
+		return c.unknown(ctx, recorded.Code)
+	}
+	return c.unknown(ctx, codeCredential)
+}
+
+// answered is the answer to one change, with what can still be settled after it.
+func (c *Capability) answered(ctx context.Context, answer capability.KeyAnswer) capability.KeyAnswer {
+	answer.Recovery = c.owned(ctx).recovery()
+	return answer
 }
 
 // The owner settles the fence it set whenever it KNOWS the outcome. A
@@ -122,11 +125,11 @@ type retained struct {
 	digest, tunnelID string
 }
 
-func (r *retained) recovery() *Recovery {
+func (r *retained) recovery() *connector.KeyRecovery {
 	if r == nil {
 		return nil
 	}
-	out := &Recovery{Generation: r.generation, Revision: r.revision}
+	out := &connector.KeyRecovery{Generation: r.generation, Revision: r.revision}
 	if r.complete {
 		tunnel := r.tunnelID
 		out.TunnelID = &tunnel
@@ -137,28 +140,26 @@ func (r *retained) recovery() *Recovery {
 // owned is the retained settlement while the document still is the one it was
 // made over; one that is not is dropped here. A completion also needs a known
 // runtime.
-func (s *Service) owned(ctx context.Context) *retained {
-	s.mu.lock()
-	defer s.mu.unlock()
-	held := s.retained
+func (c *Capability) owned(ctx context.Context) *retained {
+	c.mu.lock()
+	defer c.mu.unlock()
+	held := c.retained
 	if held == nil {
 		return nil
 	}
-	if current := s.deps.Records.Current(ctx); current != nil {
+	if current := c.deps.Records.Current(ctx); current != nil {
 		record, err := settings.Held(current)
 		if err == nil && record.Connect.OutcomeUnknown && record.Connector.Generation == held.generation &&
-			record.Revision == held.revision && (!held.complete || !runtimeUnknown(record)) {
+			record.Revision == held.revision && (!held.complete || !record.RuntimeUnknown()) {
 			return held
 		}
 	}
-	s.retained = nil
+	c.retained = nil
 	return nil
 }
 
-// Recovery names the fenced document this owner can still settle. TunnelID is
-// the tunnel the stored key was written for, which a retry must repeat; it is
-// nil where the recovery only releases the fence.
-type Recovery struct {
-	Generation, Revision uint64
-	TunnelID             *string
+func (c *Capability) retain(next *retained) {
+	c.mu.lock()
+	defer c.mu.unlock()
+	c.retained = next
 }
