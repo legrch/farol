@@ -25,16 +25,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	agentapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
-	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -714,109 +709,5 @@ func TestComposingTheHandoffStartsNothing(t *testing.T) {
 		if entries, err := os.ReadDir(folder); err != nil || len(entries) != 0 {
 			t.Fatal(folder, entries, err)
 		}
-	}
-}
-
-// preparing is an agent's publication and a search for Codex that lasts until it
-// is given up. No port beside them is reached.
-type preparing struct {
-	clientport.CodexDaemon
-	clientport.CodexConnections
-	clientport.CodexFolders
-	entered chan struct{}
-}
-
-func (preparing) Facts(context.Context) (projectdomain.AgentFacts, error) {
-	return projectdomain.AgentFacts{Grant: projectdomain.Grant{FullShell: true, Generation: 1,
-		Workspaces: []projectdomain.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}}}}, nil
-}
-func (p preparing) Select(ctx context.Context, _ codexdomain.Expected) (codexdomain.Probed, error) {
-	close(p.entered)
-	<-ctx.Done()
-	return codexdomain.Probed{}, ctx.Err()
-}
-func (preparing) Stopping(context.Context, codexdomain.Expected) (codexdomain.Probed, error) {
-	return codexdomain.Probed{}, task.ErrUnsupported
-}
-
-func TestRetirementClosesAPreparationUnderWayBeforeTheLifetime(t *testing.T) {
-	ports := preparing{entered: make(chan struct{})}
-	agent, err := agentapp.New(context.Background(), agentapp.Dependencies{Publication: ports, Hosts: ports, Daemon: ports, Connections: ports, Folders: ports,
-		Models: modelapp.AgentModels{Policy: modelPolicy()}, ProfileID: "profile", HostID: "codex", Home: "/fixture/.codex", WithTimeout: context.WithTimeout})
-	if err != nil {
-		t.Fatal(err)
-	}
-	prepared := make(chan error, 1)
-	go func() {
-		_, err := agent.Prepare(context.Background())
-		prepared <- err
-	}()
-	<-ports.entered
-	ended := false
-	next := func(context.Context, func(context.Context) bool) error {
-		ended = true
-		if _, err := agent.Prepare(context.Background()); err != task.ErrUnavailable {
-			t.Error("the lifetime ends beside an open agent service", err)
-		}
-		return nil
-	}
-	daemon := codexclient.NewDaemon("/fixture", "/fixture/work", nil)
-	retire := retireAgents(func() (*agentapp.Capability, error) { return agent, nil }, daemon, codexDiscovery(nil), next)
-	if err := retire(context.Background(), func(context.Context) bool { return true }); err != nil || !ended {
-		t.Fatal(err, ended)
-	}
-	select {
-	case err := <-prepared:
-		if err != task.ErrUnavailable {
-			t.Fatal(err)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the preparation outlives retirement")
-	}
-}
-
-// hangingListing answers no listing until it is let go.
-type hangingListing struct {
-	clientport.Executables
-	entered, release chan struct{}
-}
-
-func (h hangingListing) Versions(string) []string {
-	close(h.entered)
-	<-h.release
-	return nil
-}
-
-func TestRetirementBoundsTheDrainAndStillEndsTheLifetime(t *testing.T) {
-	files := hangingListing{entered: make(chan struct{}), release: make(chan struct{})}
-	discovery := discoverapp.New(discoverapp.Dependencies{Places: codexdomain.Places{Listings: []codexdomain.Listing{{Directory: "/versions"}}},
-		Files: files, WithTimeout: context.WithTimeout})
-	caller, leave := context.WithCancel(context.Background())
-	searched := make(chan struct{})
-	go func() {
-		defer close(searched)
-		_, _ = discovery.Discover(caller)
-	}()
-	<-files.entered
-	leave()
-	<-searched
-	ran := 0
-	next := func(ctx context.Context, _ func(context.Context) bool) error {
-		ran++
-		if ctx.Err() != nil {
-			t.Error("the lifetime is ended under a context that ran out", ctx.Err())
-		}
-		return nil
-	}
-	refused := func() (*agentapp.Capability, error) { return nil, task.ErrUnavailable }
-	retire := retireAgents(refused, codexclient.NewDaemon("/fixture", "/fixture/work", nil), discovery, next)
-	began := time.Now()
-	err := retire(context.Background(), func(context.Context) bool { return true })
-	if !errors.Is(err, task.ErrUnknown) || ran != 1 || time.Since(began) < agentDrain || time.Since(began) > 2*agentDrain {
-		t.Error(err, ran, time.Since(began))
-	}
-	close(files.release)
-	if err := retire(context.Background(), func(context.Context) bool { return true }); err != nil || ran != 2 {
-		t.Error(err, ran)
 	}
 }

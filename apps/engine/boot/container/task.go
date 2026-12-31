@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -183,8 +182,17 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 	})
 	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
-	run := handoffcap.New(handoffcap.Dependencies{Rights: a.read.Handoff, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
-		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+	run := handoffcap.New(handoffcap.Dependencies{Rights: a.read.Handoff, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+		WithTimeout: context.WithTimeout,
+		Agents: func(ctx context.Context) error {
+			agent, err := agents()
+			if err != nil {
+				// An agent capability that could not be made has nothing to end.
+				return nil
+			}
+			return agent.Close(ctx)
+		},
+		Daemon: daemon.Close, Discovery: discovery.Close, Lifetime: shared.Retire,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			p, err := shared.Open()
 			if err != nil {
@@ -218,31 +226,4 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 		return agents()
 	}, codexHome
 	return run, served, ownersvc.New(ownersvc.Dependencies{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
-}
-
-// agentDrain bounds the wait for the end of the agents' side: the handoff's
-// whole retirement has 9 seconds, of which changes may take 5.
-const agentDrain = 2 * time.Second
-
-// retireAgents ends the agents' side of the handoff before next ends the lifetime
-// and its clients: the preparation under way first, then the daemon's commands,
-// then the reads of the search for Codex, all within agentDrain. next runs under
-// ctx also where that end was not confirmed.
-func retireAgents(agents func() (*agentapp.Capability, error), daemon *codexclient.Daemon, discovery *discoverapp.Capability,
-	next func(context.Context, func(context.Context) bool) error) func(context.Context, func(context.Context) bool) error {
-	return func(ctx context.Context, join func(context.Context) bool) error {
-		bounded, cancel := context.WithTimeout(ctx, agentDrain)
-		defer cancel()
-		agent, err := agents()
-		if err != nil {
-			// An agent capability that could not be made has nothing to end.
-			stopped := daemon.Close(bounded)
-			drained := discovery.Close(bounded)
-			return errors.Join(stopped, drained, next(ctx, join))
-		}
-		closed := agent.Close(bounded)
-		stopped := daemon.Close(bounded)
-		drained := discovery.Close(bounded)
-		return errors.Join(closed, stopped, drained, next(ctx, join))
-	}
 }

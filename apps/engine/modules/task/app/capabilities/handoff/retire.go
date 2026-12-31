@@ -8,7 +8,7 @@ import (
 )
 
 // Retire takes no call any more, waits for the changes under way, ends the
-// lifetime, which cuts the reads, and joins them, all within one budget. Of those
+// agents' side and then the lifetime, which cuts the reads, and joins them, all within one budget. Of those
 // changes only a stop still sends anything. A change or a call that outlasts its
 // wait leaves the outcome unknown; the lifetime ends all the same, and its end
 // fences what that call can still write. The handoff is ended once: every later
@@ -40,5 +40,22 @@ func (c *Capability) end(ctx context.Context) error {
 	if !c.settled {
 		unfinished = task.ErrUnknown
 	}
-	return errors.Join(unfinished, c.retire(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
+	return errors.Join(unfinished, c.dismantle(bounded, func(ctx context.Context) bool { return await(ctx, calls) }))
+}
+
+// dismantle ends the agents' side before the lifetime and its clients: the
+// preparation under way first, then the daemon's commands, then the reads of the
+// search for Codex, all within agentDrain. The lifetime is ended under ctx, also
+// where that end was not confirmed.
+func (c *Capability) dismantle(ctx context.Context, join func(context.Context) bool) error {
+	drain, cancel := c.bounded(ctx, agentDrain)
+	defer cancel()
+	agents := c.agents.run(drain)
+	daemon := c.daemon.run(drain)
+	discovery := c.discovery.run(drain)
+	lifetime := errUnnamed
+	if c.lifetime != nil {
+		lifetime = c.lifetime(ctx, join)
+	}
+	return errors.Join(agents, daemon, discovery, lifetime)
 }
