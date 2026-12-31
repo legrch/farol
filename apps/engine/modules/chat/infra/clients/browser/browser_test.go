@@ -128,8 +128,8 @@ func sendFixture() client.SendRequest {
 }
 func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
 	a, e, _ := adapterFixture(t)
-	selection := selectionFixture()
-	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: selection, Resolution: domainselection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: selection, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
+	chosen := selectionFixture()
+	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: domainselection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
 	reply, err := a.Prepare(prepare)
 	if err != nil || reply.Binding.Lease != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
@@ -139,7 +139,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 		t.Fatal("prepare values lost or coerced")
 	}
 	proof, err := a.VerifySend(verifyFixture())
-	if err != nil || proof.Binding != bindingFixture() || proof.Observed != portFacts(selection) {
+	if err != nil || proof.Binding != bindingFixture() || proof.Observed != portFacts(chosen) {
 		t.Fatalf("proof=%+v %v", proof, err)
 	}
 	sent, err := a.Send(sendFixture())

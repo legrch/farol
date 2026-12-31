@@ -7,29 +7,29 @@ import (
 )
 
 const (
-	operation = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11"
-	saved     = "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
+	action = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11"
+	saved  = "https://chatgpt.com/c/12345678-abcd-4abc-8abc-123456789012"
 )
 
 var at = time.Date(2026, 11, 24, 12, 0, 0, 123456789, time.FixedZone("east", 2*3600))
 
 func TestNewRecord(t *testing.T) {
 	address := " \ufeff" + saved + "\t\n"
-	record, ok := NewRecord(operation, &address, at)
-	want := Record{State: RecordRetained, OperationID: operation, Address: saved, UpdatedAt: "2026-11-24T10:00:00.123Z"}
+	record, ok := NewRecord(action, &address, at)
+	want := Record{State: RecordRetained, OperationID: action, Address: saved, UpdatedAt: "2026-11-24T10:00:00.123Z"}
 	if !ok || record != want {
 		t.Fatalf("%+v %v", record, ok)
 	}
-	record, ok = NewRecord(operation, nil, at)
+	record, ok = NewRecord(action, nil, at)
 	want.State, want.Address = RecordUnresolved, ""
 	if !ok || record != want {
 		t.Fatalf("%+v %v", record, ok)
 	}
 	bad := "not a url"
 	for name, attempt := range map[string]func() (Record, bool){
-		"address":   func() (Record, bool) { return NewRecord(operation, &bad, at) },
+		"address":   func() (Record, bool) { return NewRecord(action, &bad, at) },
 		"operation": func() (Record, bool) { return NewRecord("7d9a9a52", nil, at) },
-		"year":      func() (Record, bool) { return NewRecord(operation, nil, at.AddDate(8000, 0, 0)) },
+		"year":      func() (Record, bool) { return NewRecord(action, nil, at.AddDate(8000, 0, 0)) },
 	} {
 		if record, ok := attempt(); ok || record != (Record{}) {
 			t.Errorf("%s built %+v", name, record)
@@ -38,13 +38,13 @@ func TestNewRecord(t *testing.T) {
 }
 
 func TestRecordValid(t *testing.T) {
-	record := Record{State: RecordRetained, OperationID: operation, Address: saved, UpdatedAt: "2026-11-24T10:00:00.123Z"}
+	record := Record{State: RecordRetained, OperationID: action, Address: saved, UpdatedAt: "2026-11-24T10:00:00.123Z"}
 	if !record.Valid() {
 		t.Fatal("a whole record is refused")
 	}
 	for name, change := range map[string]func(*Record){
 		"state":                 func(r *Record) { r.State = "cleared" },
-		"operation":             func(r *Record) { r.OperationID = strings.ToUpper(operation) },
+		"operation":             func(r *Record) { r.OperationID = strings.ToUpper(action) },
 		"time without millis":   func(r *Record) { r.UpdatedAt = "2026-11-24T10:00:00Z" },
 		"time with a comma":     func(r *Record) { r.UpdatedAt = "2026-11-24T10:00:00,123Z" },
 		"day":                   func(r *Record) { r.UpdatedAt = "2026-02-30T10:00:00.000Z" },

@@ -226,7 +226,7 @@ func (f *taskProfileNativeFixture) cleanup(t *testing.T) {
 			t.Errorf("qualified descriptor cleanup UNKNOWN; retain root: %v", err)
 		}
 	}
-	if f.chat != nil && (len(f.chat.journal.entries) != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
+	if f.chat != nil && (len(f.chat.records.entries) != 0 || f.chat.physical.prepares != 0 || f.chat.physical.sends != 0 || f.chat.physical.observes != 0) {
 		t.Error("storage qualification unexpectedly used Chat fixture")
 	}
 	if t.Failed() || !f.deleteSafe {

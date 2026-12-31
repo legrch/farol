@@ -12,11 +12,11 @@ func conversationSelection() domainselection.Selection {
 }
 
 func TestSendVerificationMustEchoTheExactRequest(t *testing.T) {
-	selection := conversationSelection()
+	chosen := conversationSelection()
 	required := domainselection.RequiredControls{Model: true}
-	request := VerifySendRequest{Requested: selection, Required: required, Binding: Binding{ViewID: "view"}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest"}
+	request := VerifySendRequest{Requested: chosen, Required: required, Binding: Binding{ViewID: "view"}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest"}
 	exact := func() *SendVerification {
-		return &SendVerification{Binding: request.Binding, Pinned: selection, Required: required, Observed: domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest", EvidenceID: "evidence"}
+		return &SendVerification{Binding: request.Binding, Pinned: chosen, Required: required, Observed: domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest", EvidenceID: "evidence"}
 	}
 	if !ValidVerification(request, exact()) || ValidVerification(request, nil) {
 		t.Fatal("exact witness refused or absent witness admitted")

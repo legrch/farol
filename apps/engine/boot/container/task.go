@@ -67,9 +67,9 @@ func (r *container) task() *taskOwners {
 // ServeMethods is the part of the serve registry that needs no native runtime, so
 // a launch-less serve has it too: Task's model policy, model catalogue and search
 // for Codex, and the desktop's calls of tunnel.
-func ServeMethods(tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (map[string]envelope.Method, error) {
+func ServeMethods(conduit *tunnelcap.Capability, desktop *tunnelsvc.Service) (map[string]envelope.Method, error) {
 	decoder := modelnative.JSONDecoder{}
-	return invocation.Open(bind.Codex(codexDiscovery(nil)), bind.Tunnel(desktop, tunnel), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
+	return invocation.Open(bind.Codex(codexDiscovery(nil)), bind.Tunnel(desktop, conduit), bind.Policy(modelapp.NewCatalogue(modelPolicy(), decoder)))
 }
 
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
@@ -87,9 +87,9 @@ func codexDiscovery(pick clientport.CodexPick) *discoverapp.Capability {
 
 // taskReaders answers in process what the settings writer asks of Task.
 func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
-	policy := modelPolicy()
-	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))
-	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
+	rule := modelPolicy()
+	current := settingsct.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: rule}, settingsnative.JSONComparator{}))
+	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(rule)}
 }
 
 // taskCodex is the one Codex of a run: the check behind its grants, the clients
@@ -100,8 +100,8 @@ type taskCodex struct {
 	now      func() time.Time
 }
 
-func newTask(lifetime context.Context, owned *container) *taskArea {
-	return &taskArea{lifetime: lifetime, owned: owned, rights: task.SelectedRights()}
+func newTask(span context.Context, owned *container) *taskArea {
+	return &taskArea{lifetime: span, owned: owned, rights: task.SelectedRights()}
 }
 
 // taskArea wires the handoff of this backend.
@@ -149,14 +149,14 @@ func (a *taskArea) sharedLifetime() capability.Lifetime {
 // TaskCurrentSource derives what a publication carries for Task from the saved
 // facts of its request.
 func TaskCurrentSource() *sourcect.Contract {
-	policy := modelPolicy()
-	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, modelapp.Models{Policy: policy}))
+	rule := modelPolicy()
+	return sourcect.New(sourceapp.New(settingsnative.JSONDecoder{}, modelapp.Models{Policy: rule}))
 }
 
 // TaskCarrier derives what a publication of one profile carries for Task: the
 // saved facts source answers for, joined with the approval published with them.
-func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer.Carrier {
-	joined := publicationapp.New(publicationpeer.Sources{Owner: source}, profileID)
+func TaskCarrier(profileID string, origin publicationpeer.Resolver) documentpeer.Carrier {
+	joined := publicationapp.New(publicationpeer.Sources{Owner: origin}, profileID)
 	return documentpeer.Carrier{Task: publicationpeer.Carrier{Join: joined}}
 }
 
@@ -185,12 +185,12 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 	run := handoffcap.New(handoffcap.Dependencies{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		WithTimeout: context.WithTimeout,
 		Agents: func(ctx context.Context) error {
-			agent, err := agents()
+			worker, err := agents()
 			if err != nil {
 				// An agent capability that could not be made has nothing to end.
 				return nil
 			}
-			return agent.Close(ctx)
+			return worker.Close(ctx)
 		},
 		Daemon: daemon.Close, Discovery: discovery.Close, Lifetime: shared.Retire,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
@@ -198,12 +198,12 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 			if err != nil {
 				return none, err
 			}
-			agent, err := agents()
+			worker, err := agents()
 			if err != nil {
 				return none, err
 			}
 			origin := parentpeer.Origin(chats)
-			may, err := access.New(access.Dependencies{Origin: origin, Work: agent, Agents: granting, Clock: systemclock.System{}})
+			may, err := access.New(access.Dependencies{Origin: origin, Work: worker, Agents: granting, Clock: systemclock.System{}})
 			if err != nil {
 				return none, err
 			}
@@ -212,11 +212,11 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 				return none, err
 			}
 			changes, err := effect.New(effect.Dependencies{Origin: origin, Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks,
-				Projects:  agent,
+				Projects:  worker,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}, Budget: deadlines, Launched: launched})
 			return capability.HandoffParts{
 				Origin:  origin,
-				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: agent, Effects: changes}, err
+				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: worker, Effects: changes}, err
 		}})
 	served := handoffsvc.Dependencies{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}

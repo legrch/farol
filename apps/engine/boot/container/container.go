@@ -31,7 +31,7 @@ func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shel
 	return assembly.Require(
 		assembly.Part{Name: "a qualified profile", Present: r.profile != nil},
 		assembly.Part{Name: "an access store", Present: r.computer().store != nil},
-		assembly.Part{Name: "a Chat journal", Present: r.chat().journal != nil},
+		assembly.Part{Name: "a Chat journal", Present: r.chat().records != nil},
 		assembly.Part{Name: "a browser exchange", Present: r.chat().browser != nil},
 		assembly.Part{Name: "a result store", Present: r.chat().results != nil},
 		assembly.Part{Name: "a Chat lifecycle", Present: r.chat().lifecycle != nil},

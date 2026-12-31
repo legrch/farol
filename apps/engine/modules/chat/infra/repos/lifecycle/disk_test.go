@@ -205,8 +205,8 @@ func nativeKnownCleanSuccessor(t *testing.T) {
 	}
 	next := nativeRetirementScope(root, "second")
 	_, freshOwner := nativeEmptySuccessor(t, root, next, limits, origin)
-	fresh, _ := nativeRetirementPublication(t, root, limits)
-	if len(fresh.Incarnations) != 2 || fresh.Incarnations[0] != first.BackendGeneration || fresh.Incarnations[1] != next.BackendGeneration {
+	pristine, _ := nativeRetirementPublication(t, root, limits)
+	if len(pristine.Incarnations) != 2 || pristine.Incarnations[0] != first.BackendGeneration || pristine.Incarnations[1] != next.BackendGeneration {
 		t.Fatal("predecessor incarnation tombstone lost")
 	}
 	if err := h.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {
@@ -286,8 +286,8 @@ func nativeLostRetirementACK(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &nativeLostACKJournal{repository: r}
-	owner, err := app.New(context.Background(), nativeRetirementScope(root, "lost-ack"), app.Dependencies{Gate: &sync.Mutex{}, Journal: journal})
+	records := &nativeLostACKJournal{repository: r}
+	owner, err := app.New(context.Background(), nativeRetirementScope(root, "lost-ack"), app.Dependencies{Gate: &sync.Mutex{}, Journal: records})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +296,7 @@ func nativeLostRetirementACK(t *testing.T) {
 		t.Fatal("lost ACK minted a qualified live-owner proof", err)
 	}
 	value, before := nativeRetirementPublication(t, root, limits)
-	if journal.retireCalls != 1 || journal.publication == nil || value.Retirement == nil || before != journal.publication.PublicationDigest {
+	if records.retireCalls != 1 || records.publication == nil || value.Retirement == nil || before != records.publication.PublicationDigest {
 		t.Fatal("test did not exercise actual known native publication before ACK loss")
 	}
 	if err := h.WithCurrent(context.Background(), func(value *capability.CurrentTurn) error {

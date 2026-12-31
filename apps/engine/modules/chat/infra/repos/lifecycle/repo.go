@@ -111,8 +111,8 @@ func New(ctx context.Context, root Root, limits Limits) (*Repository, error) {
 	}
 	return newOwner(root.ProfileID, limits, d, root.identity()), nil
 }
-func newOwner(profile string, limits Limits, d storage, root journal.Root) *Repository {
-	return &Repository{owner: &owner{profile: profile, limits: limits, disk: d, root: root}}
+func newOwner(profileName string, limits Limits, d storage, root journal.Root) *Repository {
+	return &Repository{owner: &owner{profile: profileName, limits: limits, disk: d, root: root}}
 }
 
 func validLimits(l Limits) bool {

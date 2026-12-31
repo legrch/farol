@@ -150,7 +150,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 type chatComputerFixture struct {
 	ingress  *container.ChatIngress
 	service  *chatlifecycle.Capability
-	journal  *chatComputerJournal
+	records  *chatComputerJournal
 	physical *chatComputerPhysical
 }
 
@@ -168,8 +168,8 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &chatComputerJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
+	records := &chatComputerJournal{}
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &chatComputerFixture{ingress: ingress, service: service, journal: journal, physical: physical}
+	return &chatComputerFixture{ingress: ingress, service: service, records: records, physical: physical}
 }
 
 func chatComputerInput(tools bool) wire.ChatCreate {
@@ -265,7 +265,7 @@ func (f *chatComputerFixture) prepare(t *testing.T, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	written := len(f.journal.entries)
+	written := len(f.records.entries)
 	sent, err := f.ingress.Live.Send(ctx, other)
 	if err != nil || sent {
 		t.Fatal("prepare", sent, err)
@@ -274,12 +274,12 @@ func (f *chatComputerFixture) prepare(t *testing.T, id string) {
 	if err != nil {
 		t.Fatal("prepare", err)
 	}
-	for _, entry := range f.journal.entries[written:] {
+	for _, entry := range f.records.entries[written:] {
 		if entry.Kind == "prepared" && entry.Binding == state.Binding {
 			return
 		}
 	}
-	t.Fatal("prepare: the page went elsewhere", f.journal.entries[written:])
+	t.Fatal("prepare: the page went elsewhere", f.records.entries[written:])
 }
 
 func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.ChatCreate) heldTurn {
@@ -335,17 +335,17 @@ func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *domainconversati
 	if err := f.end(h); err != nil {
 		t.Fatal("observe after tool", err)
 	}
-	result, err := h.Result(ctx)
-	if err != nil || !result.Complete || result.Acknowledged {
-		t.Fatal("result", result, err)
+	reply, err := h.Result(ctx)
+	if err != nil || !reply.Complete || reply.Acknowledged {
+		t.Fatal("result", reply, err)
 	}
-	if err = h.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Acknowledge(ctx, reply.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
 	if err = h.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
-	return result
+	return reply
 }
 
 // Only native publication/Store persistence is doubled. Derive/Create, the
@@ -461,7 +461,7 @@ func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chat
 
 func (f *chatComputerFixture) count(kind string) int {
 	n := 0
-	for _, e := range f.journal.entries {
+	for _, e := range f.records.entries {
 		if string(e.Kind) == kind {
 			n++
 		}
@@ -481,12 +481,12 @@ func chatComputerWireConnect(t *testing.T, f *chatComputerFixture, computer *Com
 func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *ComputerIngress) *taskfixture.TaskWireTestPeer {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	browser, err := container.BrowserExchange(ctx, f.ingress.Peer())
+	browserExchange, err := container.BrowserExchange(ctx, f.ingress.Peer())
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
-	polled, err := invocation.Open(bind.Chat(bind.ChatServices{Browser: browser}))
+	polled, err := invocation.Open(bind.Chat(bind.ChatServices{Browser: browserExchange}))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

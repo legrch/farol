@@ -43,7 +43,7 @@ func (r *Repository) historyInput(ctx context.Context, a repo.HistoryAnchor, own
 // projections in addition to the scanner's replay projections and one receipt.
 // Record.Validate already closes completed versus never-dispatched evidence.
 // Selection adds no weaker completion policy and reads no result payload file.
-func (s *owner) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID string, selectTurn func(repo.HistoryMatch, uint32)) (uint32, error) {
+func (s *holder) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID string, selectTurn func(repo.HistoryMatch, uint32)) (uint32, error) {
 	if err := s.check(ctx); err != nil {
 		return 0, err
 	}

@@ -46,32 +46,32 @@ func openStart(mode handoff.StoreMode) handoff.Start {
 
 // open opens journal over s under the test's one attempt identity and counts
 // how often it was asked for.
-func open(s *Capability, journal *journalOpenings, attempts *int, start handoff.Start) (*Origin, error) {
-	return s.Open(context.Background(), journal, func() (string, error) {
+func open(s *Capability, records *journalOpenings, attempts *int, start handoff.Start) (*Origin, error) {
+	return s.Open(context.Background(), records, func() (string, error) {
 		*attempts++
 		return consumption().AttemptID, nil
 	}, start)
 }
 
 func TestOpenCreatesOnlyOverANeverUsedHandoff(t *testing.T) {
-	journal, attempts := &journalOpenings{}, 0
+	records, attempts := &journalOpenings{}, 0
 	m := &memoryStore{}
 	s, _ := New(m)
-	out, err := open(s, journal, &attempts, openStart(handoff.StoreCreate))
-	if err != nil || out != nil || journal.creates != 1 || journal.succeeds != 0 || attempts != 0 || m.calls != 0 {
-		t.Fatal("first provisioning", out, err, journal.creates, journal.succeeds, attempts, m.calls)
+	out, err := open(s, records, &attempts, openStart(handoff.StoreCreate))
+	if err != nil || out != nil || records.creates != 1 || records.succeeds != 0 || attempts != 0 || m.calls != 0 {
+		t.Fatal("first provisioning", out, err, records.creates, records.succeeds, attempts, m.calls)
 	}
 	lost := errors.New("journal refused")
-	journal = &journalOpenings{fail: lost}
-	if out, err = open(s, journal, &attempts, openStart(handoff.StoreCreate)); out != nil || err != lost || journal.creates != 1 || journal.succeeds != 0 {
-		t.Fatal("failed creation", out, err, journal.creates, journal.succeeds)
+	records = &journalOpenings{fail: lost}
+	if out, err = open(s, records, &attempts, openStart(handoff.StoreCreate)); out != nil || err != lost || records.creates != 1 || records.succeeds != 0 {
+		t.Fatal("failed creation", out, err, records.creates, records.succeeds)
 	}
 
 	s, m, _ = terminated(t)
-	journal = &journalOpenings{}
+	records = &journalOpenings{}
 	calls := m.calls
-	if out, err = open(s, journal, &attempts, openStart(handoff.StoreCreate)); out != nil || err != handoff.Refused || journal.creates != 0 || m.calls != calls {
-		t.Fatal("recorded handoff created over", out, err, journal.creates)
+	if out, err = open(s, records, &attempts, openStart(handoff.StoreCreate)); out != nil || err != handoff.Refused || records.creates != 0 || m.calls != calls {
+		t.Fatal("recorded handoff created over", out, err, records.creates)
 	}
 }
 
@@ -85,10 +85,10 @@ func TestOpenReportsTheStoreAnswerWithoutTouchingTheJournal(t *testing.T) {
 			"error":    {loadStore{memoryStore: &memoryStore{}, err: lost}, lost},
 			"nil-head": {loadStore{memoryStore: &memoryStore{}}, handoff.Refused},
 		} {
-			journal, attempts := &journalOpenings{}, 0
+			records, attempts := &journalOpenings{}, 0
 			s, _ := New(c.store)
-			out, err := open(s, journal, &attempts, openStart(mode))
-			if out != nil || err != c.want || journal.creates+journal.succeeds+attempts != 0 || c.store.fenced {
+			out, err := open(s, records, &attempts, openStart(mode))
+			if out != nil || err != c.want || records.creates+records.succeeds+attempts != 0 || c.store.fenced {
 				t.Fatal(mode, name, out, err)
 			}
 		}
@@ -96,46 +96,46 @@ func TestOpenReportsTheStoreAnswerWithoutTouchingTheJournal(t *testing.T) {
 }
 
 func TestOpenRefusesAnUnlistedModeAndANeverUsedSuccessor(t *testing.T) {
-	journal, attempts := &journalOpenings{}, 0
+	records, attempts := &journalOpenings{}, 0
 	m := &memoryStore{}
 	s, _ := New(m)
 	for _, mode := range []handoff.StoreMode{"", "recover", handoff.StoreOpen} {
-		out, err := open(s, journal, &attempts, openStart(mode))
+		out, err := open(s, records, &attempts, openStart(mode))
 		if out != nil || err != handoff.Refused {
 			t.Fatal(mode, out, err)
 		}
 	}
-	if journal.creates+journal.succeeds+attempts+m.calls != 0 {
-		t.Fatal("a refused opening acted", journal.creates, journal.succeeds, attempts, m.calls)
+	if records.creates+records.succeeds+attempts+m.calls != 0 {
+		t.Fatal("a refused opening acted", records.creates, records.succeeds, attempts, m.calls)
 	}
 }
 
 func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
 	s, m, _ := terminated(t)
-	journal, attempts := &journalOpenings{}, 0
+	records, attempts := &journalOpenings{}, 0
 	calls := m.calls
 	undrained := openStart(handoff.StoreOpen)
 	undrained.PreviousHostDrainConfirmed = false
-	if out, err := open(s, journal, &attempts, undrained); out != nil || err != handoff.Refused || attempts != 0 {
+	if out, err := open(s, records, &attempts, undrained); out != nil || err != handoff.Refused || attempts != 0 {
 		t.Fatal("undrained successor", out, err, attempts)
 	}
 	same := openStart(handoff.StoreOpen)
 	same.Binding.BackendGeneration = binding().BackendGeneration
-	if out, err := open(s, journal, &attempts, same); out != nil || err == nil {
+	if out, err := open(s, records, &attempts, same); out != nil || err == nil {
 		t.Fatal("same generation", out, err)
 	}
 	lost := errors.New("no entropy")
 	blind := func() (string, error) { return "", lost }
-	if out, err := s.Open(context.Background(), journal, blind, openStart(handoff.StoreOpen)); out != nil || err != lost {
+	if out, err := s.Open(context.Background(), records, blind, openStart(handoff.StoreOpen)); out != nil || err != lost {
 		t.Fatal("attempt identity", out, err)
 	}
-	if journal.creates+journal.succeeds != 0 || m.calls != calls {
-		t.Fatal("a refused successor wrote", journal.creates, journal.succeeds, m.calls)
+	if records.creates+records.succeeds != 0 || m.calls != calls {
+		t.Fatal("a refused successor wrote", records.creates, records.succeeds, m.calls)
 	}
 
-	out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen))
-	if err != nil || journal.succeeds != 1 || journal.creates != 0 || journal.scope != consumption().Next || journal.proof == nil {
-		t.Fatal("successor", out, err, journal.succeeds)
+	out, err := open(s, records, &attempts, openStart(handoff.StoreOpen))
+	if err != nil || records.succeeds != 1 || records.creates != 0 || records.scope != consumption().Next || records.proof == nil {
+		t.Fatal("successor", out, err, records.succeeds)
 	}
 	record := m.head.Record
 	if record.Stage != handoff.Consumed || *record.Consumption != consumption() || out == nil || out.anchor.HeadDigest != m.head.Digest {
@@ -147,27 +147,27 @@ func TestOpenNeverRetriesAFailedConsumptionOrJournal(t *testing.T) {
 	t.Run("publication", func(t *testing.T) {
 		s, m, _ := terminated(t)
 		m.fault = "error"
-		journal, attempts := &journalOpenings{}, 0
-		if out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Unknown {
+		records, attempts := &journalOpenings{}, 0
+		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Unknown {
 			t.Fatal("lost consumption", out, err)
 		}
-		if journal.succeeds != 0 || !m.fenced {
+		if records.succeeds != 0 || !m.fenced {
 			t.Fatal("journal opened over an unknown consumption")
 		}
 	})
 	t.Run("journal", func(t *testing.T) {
 		s, m, _ := terminated(t)
 		lost := errors.New("journal unknown")
-		journal, attempts := &journalOpenings{fail: lost}, 0
-		if out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen)); out != nil || err != lost {
+		records, attempts := &journalOpenings{fail: lost}, 0
+		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != lost {
 			t.Fatal("journal failure", out, err)
 		}
 		calls := m.calls
-		if out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Refused {
+		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Refused {
 			t.Fatal("consumed handoff reopened", out, err)
 		}
-		if journal.succeeds != 1 || m.calls != calls {
-			t.Fatal("journal or consumption repeated", journal.succeeds, m.calls)
+		if records.succeeds != 1 || m.calls != calls {
+			t.Fatal("journal or consumption repeated", records.succeeds, m.calls)
 		}
 	})
 }

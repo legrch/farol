@@ -13,7 +13,7 @@ import (
 )
 
 func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
-	s, _, browser, _ := owner(t)
+	s, _, browser, _ := holder(t)
 	handles := make([]*handle, 6)
 	for n := range handles {
 		handles[n] = admit(t, s, fmt.Sprint(n))
@@ -65,7 +65,7 @@ func TestFiveViewsSixthWaitsAndReuseNeedsAckAndSettlement(t *testing.T) {
 }
 
 func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
-	s, _, browser, _ := owner(t)
+	s, _, browser, _ := holder(t)
 	h := admit(t, s, "1")
 	browser.prepareFault = "owner"
 	prepared(t, s, h)
@@ -91,7 +91,7 @@ func TestOwnerRequiredAndComputerCallHistoryRemainDistinct(t *testing.T) {
 func TestLifecycleJournalExcludesPrivateTextThroughSlotRelease(t *testing.T) {
 	const prompt = "fixture private prompt"
 	const answer = "fixture private answer"
-	s, j, _, results := owner(t)
+	s, j, _, results := holder(t)
 	h := admit(t, s, "1")
 	apply := func(next step) { t.Helper(); applyOK(t, s, h, next) }
 	apply(enqueue())
@@ -131,7 +131,7 @@ func TestLifecycleJournalExcludesPrivateTextThroughSlotRelease(t *testing.T) {
 }
 
 func TestInvalidClosedChangeCannotTouchJournalOrAnotherRoute(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	other := admit(t, s, "2")
 	binding := running(t, s, other)
 	h := admit(t, s, "1")

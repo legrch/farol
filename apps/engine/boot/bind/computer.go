@@ -60,16 +60,16 @@ func Support(server *evidencerpc.Server, claim func(string) error) invocation.Gr
 
 // Settings is the settings document, where this launch has its owner. claim spends
 // an effect's operation ID in the document's own set.
-func Settings(settings *settingscap.Capability, claim func(string) error) invocation.Group {
+func Settings(area *settingscap.Capability, claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { settingsrpc.New(settings).Register(server) },
+		Register: func(server *connect.Server) { settingsrpc.New(area).Register(server) },
 		Procedures: []string{
 			computerv1connect.SettingsServiceChangeProcedure,
 			computerv1connect.SettingsServicePublishProcedure,
 			computerv1connect.SettingsServiceNextProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(settings != nil, func() map[string]envelope.Method { return settingsrpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{envelope.When(area != nil, func() map[string]envelope.Method { return settingsrpc.Methods(opened, claim) })}
 		},
 	}
 }
@@ -93,15 +93,15 @@ func Authority(change *authoritycap.Capability, holds *authoritysvc.Service, sta
 
 // Custody is the connector key, where this launch has its owner. Every answer carries what state reads; claim spends an effect's
 // operation ID.
-func Custody(custody *custodyowner.Capability, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+func Custody(keeper *custodyowner.Capability, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { custodyrpc.New(custody, state).Register(server) },
+		Register: func(server *connect.Server) { custodyrpc.New(keeper, state).Register(server) },
 		Procedures: []string{
 			computerv1connect.CustodyServiceConfigureProcedure,
 			computerv1connect.CustodyServiceSettleProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(custody != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{envelope.When(keeper != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, claim) })}
 		},
 	}
 }
@@ -140,11 +140,11 @@ func Folders(approved *foldercap.Capability, folders *foldersvc.Service, state f
 // Connection is the connector's life, where this launch has its owner. An answer
 // with the settings carries what state reads. The claim spends a command's
 // operation ID. A desktop that is gone abandons what a start waits for.
-func Connection(connection *connectioncap.Capability, state func(context.Context) (*computerv1.SettingsState, error),
+func Connection(linked *connectioncap.Capability, state func(context.Context) (*computerv1.SettingsState, error),
 	claim func(string) error) invocation.Group {
-	abandon := func() { connection.Abandon(context.Background()) }
+	abandon := func() { linked.Abandon(context.Background()) }
 	return invocation.Group{
-		Register: func(server *connect.Server) { connectionrpc.New(connection, state).Register(server) },
+		Register: func(server *connect.Server) { connectionrpc.New(linked, state).Register(server) },
 		Procedures: []string{
 			computerv1connect.ConnectionServiceStartProcedure,
 			computerv1connect.ConnectionServiceStopProcedure,
@@ -154,7 +154,7 @@ func Connection(connection *connectioncap.Capability, state func(context.Context
 			computerv1connect.ConnectionServiceObserveProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(connection != nil, func() map[string]envelope.Method { return connectionrpc.Methods(opened, claim, abandon) })}
+			return []map[string]envelope.Method{envelope.When(linked != nil, func() map[string]envelope.Method { return connectionrpc.Methods(opened, claim, abandon) })}
 		},
 	}
 }
@@ -187,9 +187,9 @@ func Host(facts *hostcap.Capability) invocation.Group {
 }
 
 // Launch is what the desktop asks of the launch root, where this launch has one.
-func Launch(lifetime *lifecyclecap.Capability, fence *fencecap.Capability) invocation.Group {
+func Launch(lifetime *lifecyclecap.Capability, gate *fencecap.Capability) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { launchrpc.New(lifetime, fence).Register(server) },
+		Register: func(server *connect.Server) { launchrpc.New(lifetime, gate).Register(server) },
 		Procedures: []string{
 			computerv1connect.LaunchServiceObserveProcedure,
 		},
@@ -201,9 +201,9 @@ func Launch(lifetime *lifecyclecap.Capability, fence *fencecap.Capability) invoc
 
 // Tunnel is the connector's tunnel client as the desktop reads it. Every serve
 // has it, one without a launch too.
-func Tunnel(tunnel *tunnelapp.Service, checker *tunnelcap.Capability) invocation.Group {
+func Tunnel(conduit *tunnelapp.Service, checker *tunnelcap.Capability) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { tunnelrpc.New(tunnel, checker).Register(server) },
+		Register: func(server *connect.Server) { tunnelrpc.New(conduit, checker).Register(server) },
 		Procedures: []string{
 			computerv1connect.TunnelServiceProbeProcedure,
 			computerv1connect.TunnelServiceObserveProcedure,
@@ -246,25 +246,25 @@ func openLog(served *auditrpc.Server, procedures ...string) (map[string]rpc.Meth
 
 // Connector is the session of the connector as the desktop observes it over
 // whatever slot is current, in a launch that has a connector.
-func Connector[A any](session *sessioncap.Capability[A]) invocation.Group {
+func Connector[A any](attached *sessioncap.Capability[A]) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { connectorrpc.New(session, nil).Register(server) },
+		Register: func(server *connect.Server) { connectorrpc.New(attached, nil).Register(server) },
 		Procedures: []string{
 			computerv1connect.ConnectorServiceHealthProcedure,
 			computerv1connect.ConnectorServicePollingProcedure,
 			computerv1connect.ConnectorServiceObserveVerificationProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(session != nil, func() map[string]envelope.Method { return connectorrpc.Methods(opened) })}
+			return []map[string]envelope.Method{envelope.When(attached != nil, func() map[string]envelope.Method { return connectorrpc.Methods(opened) })}
 		},
 	}
 }
 
 // SlotConnector opens the verification of one connector slot on a registry of its
 // own, which lives as long as the slot.
-func SlotConnector[A any](session *sessioncap.Capability[A], slot sessioncap.SlotHandle) (map[string]envelope.Method, error) {
+func SlotConnector[A any](attached *sessioncap.Capability[A], slot sessioncap.SlotHandle) (map[string]envelope.Method, error) {
 	return invocation.Open(invocation.Group{
-		Register: func(server *connect.Server) { connectorrpc.New(session, slot).Register(server) },
+		Register: func(server *connect.Server) { connectorrpc.New(attached, slot).Register(server) },
 		Procedures: []string{
 			computerv1connect.ConnectorServiceObserveVerificationProcedure,
 		},

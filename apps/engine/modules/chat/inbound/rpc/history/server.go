@@ -29,8 +29,8 @@ type Server struct {
 }
 
 // New returns the server over history.
-func New(history History, mapping Mapping) *Server {
-	return &Server{history, mapping}
+func New(transcript History, mapping Mapping) *Server {
+	return &Server{transcript, mapping}
 }
 
 // Register puts the two reads on server. That publishes none: boot lists the

@@ -12,7 +12,7 @@ import (
 
 // preparation is one provisional Terminated step of its owner.
 type preparation struct {
-	owner    *owner
+	owner    *holder
 	index    int
 	expected [32]byte
 	record   handoff.Record

@@ -27,23 +27,23 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return launchcommand.Unconfirmed(err)
 	}
 	generation := hex.EncodeToString(bytes[:])
-	client, tunnel := container.Tunnel()
+	client, conduit := container.Tunnel()
 	// The anchor ends the tunnel's group when this process ends, however it
 	// ends; closing also joins the calls under way.
 	defer func() {
 		// A failed close joins the result and hides nothing that came before.
-		_, err := tunnel.Close(context.Background(), tunnelsvc.CloseCommand{})
+		_, err := conduit.Close(context.Background(), tunnelsvc.CloseCommand{})
 		if err != nil {
 			result = errors.Join(result, err)
 		}
 	}()
-	own, err := container.ServeMethods(client, tunnel)
+	own, err := container.ServeMethods(client, conduit)
 	if err != nil {
 		return launchcommand.Unconfirmed(err)
 	}
 	// The runtime is composed over this process's tunnel.
 	compose := func(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
-		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID, client, tunnel)
+		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID, client, conduit)
 		if err != nil {
 			return nil, err
 		}

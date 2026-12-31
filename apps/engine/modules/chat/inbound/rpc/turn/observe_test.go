@@ -36,7 +36,7 @@ func TestAQueuedTurnIsSentByItsFirstProgress(t *testing.T) {
 // A Send whose record was lost may have gone out: every later progress says so too.
 func TestAnUnknownSendIsUnknownToEveryProgress(t *testing.T) {
 	f, h := wired(t)
-	f.journal.fail = "send-settled"
+	f.records.fail = "send-settled"
 	for _, operation := range []string{"first", "again"} {
 		out, err := f.call(t, "chat.conversation.observe", operation, wire.ChatAction{HandleId: h.HandleId, DeadlineMillis: soon()})
 		if out != nil || err == nil {
@@ -100,7 +100,7 @@ func TestObserveDuringAnotherWriteAnswersNothingNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	asked := false
-	f.journal.after = func(string) {
+	f.records.after = func(string) {
 		if !asked {
 			asked = true
 			step(t, f, "busy", h)

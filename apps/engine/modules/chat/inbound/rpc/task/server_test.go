@@ -61,11 +61,11 @@ type later struct {
 func (l *later) Now() time.Time { return l.System.Now().Add(l.by) }
 
 // served are the methods over prepared, opened as boot does.
-func served(t *testing.T, prepared *service.Service) map[string]envelope.Method {
+func served(t *testing.T, ready *service.Service) map[string]envelope.Method {
 	t.Helper()
 	mapping := Mapping{Record: ledgerwire.Message, Saved: savedwire.Message}
 	server := connect.NewServer()
-	New(prepared, mapping).Register(server)
+	New(ready, mapping).Register(server)
 	opened, err := rpc.Bind(server, invocation.Name, chatv1connect.TaskServiceRecoverProcedure, chatv1connect.TaskServiceCurrentProcedure,
 		chatv1connect.TaskServicePrepareProcedure, chatv1connect.TaskServiceSubmitProcedure,
 		chatv1connect.TaskServiceFinishProcedure, chatv1connect.TaskServiceCancelProcedure)
@@ -146,11 +146,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := service.New(service.Dependencies{Prepared: owned})
+	ready, err := service.New(service.Dependencies{Prepared: owned})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t: t, state: state, clock: moved, ledger: owner, methods: served(t, prepared)}
+	return host{t: t, state: state, clock: moved, ledger: owner, methods: served(t, ready)}
 }
 
 // send carries the operation identity an effect needs and a read must not have.

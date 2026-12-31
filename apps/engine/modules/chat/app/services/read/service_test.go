@@ -25,7 +25,7 @@ var (
 	ctx     = context.Background()
 	receipt = peer.ReadReceipt{TaskID: id, OperationID: "admission"}
 	capture = selection.Capture{Selection: selection.Selection{ModelID: "model"}}
-	turn    = rules.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TurnID: "turn"}}
+	running = rules.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{TurnID: "turn"}}
 	until   = time.Date(2026, 12, 23, 10, 0, 0, 0, time.UTC)
 	errLost = errors.New("lost")
 	no      = failure.New(failure.Refused, "read_intent_no")
@@ -94,15 +94,15 @@ func (w *world) Read(_ context.Context, r peer.ReadReceipt, folder, path string)
 	}
 	return w.file, w.say("read")
 }
-func (w *world) Approve(_ context.Context, operation string, r peer.ReadReceipt, principal string, seen domainapproval.AccountObservation) error {
-	if operation != "approval" || r != receipt || principal != "key" || seen.PrincipalKey != "key" {
-		w.t.Error(operation, r, principal, seen)
+func (w *world) Approve(_ context.Context, action string, r peer.ReadReceipt, principal string, seen domainapproval.AccountObservation) error {
+	if action != "approval" || r != receipt || principal != "key" || seen.PrincipalKey != "key" {
+		w.t.Error(action, r, principal, seen)
 	}
 	return w.say("approve")
 }
-func (w *world) Resolve(_ context.Context, operation string, r peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
-	if operation == "send" || r != receipt || digest != [32]byte{7} {
-		w.t.Error(operation, r, digest)
+func (w *world) Resolve(_ context.Context, action string, r peer.ReadReceipt, digest [32]byte, choose func(string) (selection.Capture, error)) (selection.Capture, error) {
+	if action == "send" || r != receipt || digest != [32]byte{7} {
+		w.t.Error(action, r, digest)
 	}
 	if err := w.say("resolve"); err != nil {
 		return selection.Capture{}, err
@@ -113,16 +113,16 @@ func (w *world) Resolve(_ context.Context, operation string, r peer.ReadReceipt,
 	}
 	return chosen, nil
 }
-func (w *world) Promote(_ context.Context, operation string, r peer.ReadReceipt, c selection.Capture, prompt string) (rules.Turn, bool, error) {
-	if operation != "send" || r != receipt || c != capture || prompt == "" {
-		w.t.Error(operation, r, c, prompt)
+func (w *world) Promote(_ context.Context, action string, r peer.ReadReceipt, c selection.Capture, prompt string) (rules.Turn, bool, error) {
+	if action != "send" || r != receipt || c != capture || prompt == "" {
+		w.t.Error(action, r, c, prompt)
 	}
 	w.now += w.slow
-	return turn, w.busy, w.say("promote")
+	return running, w.busy, w.say("promote")
 }
-func (w *world) Withdraw(_ context.Context, operation string, r peer.ReadReceipt) error {
-	if operation == "" || r != receipt {
-		w.t.Error(operation, r)
+func (w *world) Withdraw(_ context.Context, action string, r peer.ReadReceipt) error {
+	if action == "" || r != receipt {
+		w.t.Error(action, r)
 	}
 	return w.say("withdraw")
 }

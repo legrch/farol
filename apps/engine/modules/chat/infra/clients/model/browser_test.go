@@ -310,14 +310,14 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	f := existingOwners(t)
 	var models client.BrowserModels = modelruntime.Browser{}
-	model, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
-	if err != nil || model.Resolved() != prepare(t, f).Resolved() {
-		t.Fatal(model, err)
+	assistant, err := models.Correlate(f.capture, f.source.Approval, f.source.Observation, 100)
+	if err != nil || assistant.Resolved() != prepare(t, f).Resolved() {
+		t.Fatal(assistant, err)
 	}
-	if err := model.Recheck(101); err != nil {
+	if err := assistant.Recheck(101); err != nil {
 		t.Fatal(err)
 	}
-	if err := model.Recheck(f.source.Observation.ExpiresAtMillis); err != domainapproval.Stale {
+	if err := assistant.Recheck(f.source.Observation.ExpiresAtMillis); err != domainapproval.Stale {
 		t.Fatal("recheck renewed the observation", err)
 	}
 	refused, err := models.Correlate(selection.Capture{}, f.source.Approval, f.source.Observation, 100)

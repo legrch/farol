@@ -36,7 +36,7 @@ func (g *contendedGate) Lock() {
 func (g *contendedGate) Unlock() { g.mu.Unlock() }
 
 func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	gate := &contendedGate{blocked: make(chan struct{}, 1)}
 	s.deps.Gate = gate
 	h := admit(t, s, "1")
@@ -94,7 +94,7 @@ func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 }
 
 func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
-	s, j, b, r := owner(t)
+	s, j, b, r := holder(t)
 	h := admit(t, s, "1")
 	j.hook = func(repo.JournalWrite) { t.Fatal("journal IO in current gate") }
 	b.prepareHook = func(client.PrepareRequest) { t.Fatal("browser IO in current gate") }

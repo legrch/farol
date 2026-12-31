@@ -359,7 +359,7 @@ func (p *chatPhysical) Exchange(_ context.Context, c bridge.Command) (bridge.Rep
 
 type chatFixture struct {
 	service  *lifecycle.Capability
-	journal  *chatJournal
+	records  *chatJournal
 	physical *chatPhysical
 }
 
@@ -370,7 +370,7 @@ func newChatFixture(t *testing.T) *chatFixture {
 	return newChatFixtureGate(t, ctx, &sync.Mutex{})
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Gate) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -382,12 +382,12 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &chatJournal{}
-	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	records := &chatJournal{}
+	service, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &chatFixture{service: service, journal: journal, physical: physical}
+	return &chatFixture{service: service, records: records, physical: physical}
 }
 
 func (f *chatFixture) follow(ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
@@ -433,11 +433,11 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h capability.LiveConversati
 	if sends == 0 && (r.ProviderConversationID != "" || r.ProviderUserTurnID != "" || r.ProviderReplyID != "" || r.Text != "") {
 		t.Fatal("never-sent result invented provider output", r)
 	}
-	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
+	entries, prepares, observes := len(f.records.entries), f.physical.prepares, f.physical.observes
 	// This explicit prohibited replay probe must refuse locally, with no new
 	// verification, journal write or Exchange Send. It is not a provider retry.
 	err = h.Send(ctx, 10000)
-	if err == nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
+	if err == nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.records.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
 }

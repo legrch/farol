@@ -58,9 +58,9 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 
 // Started is a turn and the model it was made for, as a start answers them; boot
 // gives it to the read-only task, whose Send makes such a turn too.
-func Started(turn *chatv1.TurnHandle, capture domainselection.Capture) *chatv1.TurnStarted {
+func Started(running *chatv1.TurnHandle, capture domainselection.Capture) *chatv1.TurnStarted {
 	// The resolution is of the captured selection.
 	resolution := capture.Resolution
 	resolution.Resolved = capture.Selection
-	return &chatv1.TurnStarted{Handle: turn, Selection: selected(capture.Selection), Resolution: resolved(resolution), Required: controlled(capture.Required)}
+	return &chatv1.TurnStarted{Handle: running, Selection: selected(capture.Selection), Resolution: resolved(resolution), Required: controlled(capture.Required)}
 }

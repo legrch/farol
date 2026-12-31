@@ -13,7 +13,7 @@ import (
 )
 
 func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T) {
-	s, j, b, _ := owner(t)
+	s, j, b, _ := holder(t)
 	h := admit(t, s, "1")
 	applyOK(t, s, h, enqueue())
 	b.prepareHook = func(r client.PrepareRequest) {
@@ -52,7 +52,7 @@ func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T
 func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 	for _, operation := range []string{"prepare", "send"} {
 		t.Run(operation, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			h := admit(t, s, "1")
 			if operation == "send" {
 				prepared(t, s, h)
@@ -82,7 +82,7 @@ func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	t.Run("original handle replaced", commitCannotPublishAfterTheOriginalHandleIsReplaced)
 
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	j.hook = func(repo.JournalWrite) { cancel() }
@@ -95,7 +95,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 		revision, fence uint64
 	}{{"fence exhausted", 1, math.MaxUint64}, {"revision exhausted", math.MaxUint64, 0}} {
 		t.Run(c.name, func(t *testing.T) {
-			s, j, _, _ := owner(t)
+			s, j, _, _ := holder(t)
 			h := admit(t, s, "1")
 			s.revision, s.fence = c.revision, c.fence
 			j.hook = func(repo.JournalWrite) { t.Fatal("journal write after counter exhaustion") }
@@ -112,7 +112,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testing.T) {
 	for _, operation := range []string{"prepare", "send", "finish", "cancel"} {
 		t.Run(operation, func(t *testing.T) {
-			s, j, b, r := owner(t)
+			s, j, b, r := holder(t)
 			h := admit(t, s, "1")
 			var binding turn.Binding
 			switch operation {
@@ -152,7 +152,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 }
 
 func commitCannotPublishAfterTheOriginalHandleIsReplaced(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	copy := *h
 	j.hook = func(repo.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }

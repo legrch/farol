@@ -134,7 +134,7 @@ type ComputerIngress struct {
 	approvals           computerpeer.IntentClock // of the account approvals
 	peer                wire.Context
 	ownerID, computerID string
-	operations          *claimcap.Capability // claim set of this lifetime over the state lock
+	claimSet            *claimcap.Capability // claim set of this lifetime over the state lock
 	route               *execution.Holder
 	typed               workspacerpc.Typed // the calls of the typed contract
 	taskCurrentSource   publicationpeer.Resolver
@@ -213,14 +213,14 @@ func (a *computerArea) connector() (*Connector, error) {
 		if err != nil {
 			return nil, err
 		}
-		connector, err := a.owned.computer().ingress.connector(a.lifetime, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.computer().store, a.owned.computer().store)
+		link, err := a.owned.computer().ingress.connector(a.lifetime, a.buildID, journal, accessrepo.Clock{}, dial, a.owned.computer().store, a.owned.computer().store)
 		if err != nil {
 			return nil, err
 		}
-		a.owned.computer().log = a.stores.operationsLog(a.lifetime, connector.Commands())
+		a.owned.computer().log = a.stores.operationsLog(a.lifetime, link.Commands())
 		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
-		connector.Log, err = bind.OperationsLog(a.owned.computer().log)
-		return connector, err
+		link.Log, err = bind.OperationsLog(a.owned.computer().log)
+		return link, err
 	})
 }
 
@@ -241,15 +241,15 @@ func (a *computerArea) stopOwner() *stop.Capability {
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability, native computerclient.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
-	if err := workspacerpc.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
+func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability, native computerclient.Files, counterpart wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+	if err := workspacerpc.Composable(counterpart, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
 	typed, err := bind.TypedCalls()
 	if err != nil {
 		return nil, err
 	}
-	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, approvals: systemclock.System{}, peer: peer, ownerID: ownerID, computerID: computerID}
+	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, approvals: systemclock.System{}, peer: counterpart, ownerID: ownerID, computerID: computerID}
 	if err := s.compose(); err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}
@@ -266,13 +266,13 @@ func (s *ComputerIngress) compose() (err error) {
 	s.held = accessrepo.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerclient.Files { return s.native },
 		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Approvals: func() computerpeer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
-	s.root, s.operations, err = ComputerPublication(s.held)
+	s.root, s.claimSet, err = ComputerPublication(s.held)
 	if err != nil {
 		return err
 	}
 	s.published = publicationct.New(s.root)
 	s.browsing = Browsing(s.held, s.root)
-	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claimcap.Capability { return s.operations })
+	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claimcap.Capability { return s.claimSet })
 	return err
 }
 
@@ -281,16 +281,16 @@ func (s *ComputerIngress) compose() (err error) {
 // acknowledged time-only Store changes with Settings, and fence is the
 // activation fence. The one claim set is gated by the state lock, so a poison
 // and a claim stay one serialized decision.
-func ComputerPublication(held accessrepo.Root) (root *publication.Capability, operations *claimcap.Capability, err error) {
+func ComputerPublication(held accessrepo.Root) (root *publication.Capability, claimSet *claimcap.Capability, err error) {
 	root, err = publication.New(publication.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
 		Claims: func(state publication.Gate, revoked func() bool) (_ func(string) error, err error) {
-			operations, err = claimcap.New(claimcap.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
+			claimSet, err = claimcap.New(claimcap.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 			return held.Claim, err
 		},
 		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
 		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacedomain.Unavailable,
 		PublicationUnknown: publicationrules.Unknown, Native: func() bool { return held.Native() != nil }})
-	return root, operations, err
+	return root, claimSet, err
 }
 
 // heldStore adapts the Store the root holds when it is used.
@@ -306,7 +306,7 @@ func heldStore(held accessrepo.Root) accessrepo.Publication {
 // Close, read-intent withdrawal and authority Deactivate claim like any other
 // call: with no capacity to reach they need no reserve.
 func (s *ComputerIngress) claim(operation string) error {
-	_, err := s.operations.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
+	_, err := s.claimSet.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 	return err
 }
 

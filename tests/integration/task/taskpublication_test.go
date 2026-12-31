@@ -530,7 +530,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 			probe := probeRootClaims(t, p.ingress)
 			probe.claimed = withdraw
 		},
-		"chat": func(p *taskPublicationFixture, withdraw func()) { p.f.chat.journal.hook = withdraw },
+		"chat": func(p *taskPublicationFixture, withdraw func()) { p.f.chat.records.hook = withdraw },
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newTaskPublicationFixture(t)
@@ -575,7 +575,7 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	probe := probeRootClaims(t, p.ingress)
 	in := readIntentAdmission{Publication: *p.publish(t, nil), SessionId: "session", TaskId: "task", TurnId: "turn", WorkspaceIds: []string{p.metadata.WorkspaceID}}
-	entries := len(p.f.chat.journal.entries)
+	entries := len(p.f.chat.records.entries)
 	var done <-chan error
 	probe.before = func() { done = pendingWithdrawal(t, p.ingress) }
 	out, err := p.ingress.Admit(ctx, "pending", in)
@@ -588,8 +588,8 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	if out != nil || failure.Of(err) != failure.Refused {
 		t.Fatal("barred admission", out, err)
 	}
-	if len(p.f.chat.journal.entries) != entries || p.store.admits != 0 {
-		t.Fatal("barred admission wrote a journal", len(p.f.chat.journal.entries)-entries, p.store.admits)
+	if len(p.f.chat.records.entries) != entries || p.store.admits != 0 {
+		t.Fatal("barred admission wrote a journal", len(p.f.chat.records.entries)-entries, p.store.admits)
 	}
 	// The barred admission claimed nothing: a fresh publication admits its ID.
 	in.Publication = *p.publish(t, nil)

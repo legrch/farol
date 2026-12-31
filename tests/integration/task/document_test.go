@@ -317,7 +317,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	// The admission has claimed and Chat is writing: the Store has no
 	// participant yet.
 	blocked, release := make(chan struct{}), make(chan struct{})
-	chat.journal.hook = func() { close(blocked); <-release }
+	chat.records.hook = func() { close(blocked); <-release }
 	admitted := make(chan error, 1)
 	go func() { admitted <- admit("claimed", *first) }()
 	<-blocked

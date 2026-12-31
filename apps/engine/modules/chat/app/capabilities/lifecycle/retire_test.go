@@ -633,7 +633,7 @@ func TestAReservedTurnWithoutADocumentCannotRetire(t *testing.T) {
 func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T) {
 	t.Run("late cancellation during the next admission", lateCancellationLeavesTheNextWriterAlone)
 
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	entered, release := make(chan struct{}), make(chan struct{})
 	j.hook = func(w repo.JournalWrite) {
@@ -671,7 +671,7 @@ func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T
 func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
 	for _, sent := range []bool{false, true} {
 		t.Run(fmt.Sprint(sent), func(t *testing.T) {
-			s, _, _, _ := owner(t)
+			s, _, _, _ := holder(t)
 			h := admit(t, s, "1")
 			binding := prepared(t, s, h)
 			if sent {
@@ -702,7 +702,7 @@ func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
 }
 
 func lateCancellationLeavesTheNextWriterAlone(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	ctx := context.Background()
 	old := admit(t, s, "1")
 	if _, err := cancelOn(s, ctx, old, "cancel"); err != nil {

@@ -23,7 +23,7 @@ func recovered(t *testing.T, d *disk) (*Capability, capability.SavedRecovery) {
 }
 
 func TestRecoverShowsWhatIsStored(t *testing.T) {
-	unresolved := &conversation.Record{State: conversation.RecordUnresolved, OperationID: operation}
+	unresolved := &conversation.Record{State: conversation.RecordUnresolved, OperationID: action}
 	for _, row := range []struct {
 		record *conversation.Record
 		want   capability.SavedRecovery
@@ -138,7 +138,7 @@ func TestRecoverKeepsForReviewWhatASetAsideRecordHid(t *testing.T) {
 	d.shared = shared(ledgerrules.Intended, "")
 	_, got := recovered(t, d)
 	if got != (capability.SavedRecovery{Known: told("review_required"), SetAside: true}) ||
-		d.record == nil || d.record.State != conversation.RecordUnresolved || d.record.OperationID != operation {
+		d.record == nil || d.record.State != conversation.RecordUnresolved || d.record.OperationID != action {
 		t.Error(got, d.record)
 	}
 }
@@ -189,7 +189,7 @@ func TestRecoverOpensTheFixtureOnlyWithItsOrigin(t *testing.T) {
 const earlier = "1a2b3c4d-5e6f-4a1b-8c2d-9e0f1a2b3c4d"
 
 func shared(phase ledgerrules.Phase, state ledgerrules.State) ledger {
-	held := ledgerrules.Record{ID: operation, Kind: ledgerrules.Readonly, Phase: phase}
+	held := ledgerrules.Record{ID: action, Kind: ledgerrules.Readonly, Phase: phase}
 	if state != "" {
 		held.Result, held.HasResult = ledgerrules.Result{State: state}, true
 	}
@@ -210,9 +210,9 @@ func TestRecoverKeepsForReviewWhatTheRecordMissed(t *testing.T) {
 	}
 	records := map[string]*conversation.Record{
 		"none":               nil,
-		"retained same":      of(conversation.RecordRetained, operation),
+		"retained same":      of(conversation.RecordRetained, action),
 		"retained earlier":   of(conversation.RecordRetained, earlier),
-		"unresolved same":    of(conversation.RecordUnresolved, operation),
+		"unresolved same":    of(conversation.RecordUnresolved, action),
 		"unresolved earlier": of(conversation.RecordUnresolved, earlier),
 	}
 	operations := map[string]struct {
@@ -231,7 +231,7 @@ func TestRecoverKeepsForReviewWhatTheRecordMissed(t *testing.T) {
 	}
 	for kept, record := range records {
 		for held, row := range operations {
-			missed := row.unsettled && (record == nil || record.OperationID != operation)
+			missed := row.unsettled && (record == nil || record.OperationID != action)
 			d := written(record)
 			d.shared = row.ledger
 			service, got := recovered(t, d)
@@ -243,7 +243,7 @@ func TestRecoverKeepsForReviewWhatTheRecordMissed(t *testing.T) {
 				continue
 			}
 			if got != (capability.SavedRecovery{Known: told("review_required")}) || d.saves != 1 ||
-				*d.record != (conversation.Record{State: conversation.RecordUnresolved, OperationID: operation, UpdatedAt: "2026-12-23T10:00:00.000Z"}) {
+				*d.record != (conversation.Record{State: conversation.RecordUnresolved, OperationID: action, UpdatedAt: "2026-12-23T10:00:00.000Z"}) {
 				t.Error(kept, held, got, d.saves, d.record)
 			}
 			// The same run and the next one write no more.

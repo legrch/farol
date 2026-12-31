@@ -120,26 +120,26 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // Its admission is constructed here, once per backend lifetime. edits, commands,
 // shell and handoff answer with what the root has when the connector is
 // called. A nil originalStop or restriction refuses the Close that needs it.
-func ComputerConnector(ctx context.Context, held accessrepo.Root, root *publication.Capability, typed workspacerpc.Typed,
+func ComputerConnector(ctx context.Context, held accessrepo.Root, base *publication.Capability, typed workspacerpc.Typed,
 
-	edits func() writecap.Writer, commands func() commandcap.Writer, shell func() computercapability.ShellSelection,
-	handoff func(capability.HandoffSlot) *handoffsvc.Service,
+	edits func() writecap.Writer, commands func() commandcap.Writer, outer func() computercapability.ShellSelection,
+	transfer func(capability.HandoffSlot) *handoffsvc.Service,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, timers computerclient.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
-	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, handoff != nil, journal != nil, clock != nil, timers != nil, start != nil)
+	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, base != nil, edits != nil, commands != nil, outer != nil, transfer != nil, journal != nil, clock != nil, timers != nil, start != nil)
 	if err != nil {
 		return nil, err
 	}
 	lifetime, cancel := context.WithCancel(ctx)
 	c := &Connector{Lifetime: lifetime, Cancel: cancel, Native: held.Native, Journal: journal, Clock: clock, Dial: start,
 		AuditFilter: processinfra.NewScalarFilter(), Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace),
-		root: root, claims: held.Claim, identify: sessioncap.IdentityOf(func() string { return buildID }, held.Identity),
+		root: base, claims: held.Claim, identify: sessioncap.IdentityOf(func() string { return buildID }, held.Identity),
 		status: held.SessionStatus,
-		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
-		connectorPublications: connectorPublications{publication.Session[*rootcap.Parts[map[string]envelope.Method]]{Publications: root, Authority: root.Approval,
+		edits:  edits, commands: commands, shell: outer, shellRefusal: processdomain.RefusalAdmissionPolicy, handoff: transfer, typed: typed, auditSlots: make(chan struct{}, 2),
+		connectorPublications: connectorPublications{publication.Session[*rootcap.Parts[map[string]envelope.Method]]{Publications: base, Authority: base.Approval,
 			Slot: func(p *rootcap.Parts[map[string]envelope.Method]) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*rootcap.Parts[map[string]envelope.Method]]{Owner: func(p *rootcap.Parts[map[string]envelope.Method]) *connectorcap.Capability { return p.Owner }, Unavailable: workspacedomain.Unavailable}}}
-	c.Capability = rootcap.New(rootcap.Dependencies[map[string]envelope.Method]{Publications: root, Lifetime: lifetime,
+	c.Capability = rootcap.New(rootcap.Dependencies[map[string]envelope.Method]{Publications: base, Lifetime: lifetime,
 		Journal: func() computerrepo.ConnectorJournal { return c.Journal }, Clock: func() computerport.Clock { return c.Clock },
 		Claim: func(operation string) error { return c.claims(operation) }, Edits: edits,
 		Gate:        func() publication.Gate { return &sync.Mutex{} },

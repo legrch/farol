@@ -31,11 +31,11 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 		}
 		model = captured
 	}
-	account, original := cmd.Account, cmd.Original
-	if account == nil || account.Grant == nil || !id.Valid(account.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
+	principal, original := cmd.Account, cmd.Original
+	if principal == nil || principal.Grant == nil || !id.Valid(principal.ApprovalID) || !id.Valid(cmd.Selected) || original.TaskEpoch == 0 || original.TurnGeneration == 0 {
 		return nil, errAuthorizationInvalid
 	}
-	return &sendGuard{account: *account, original: original, selected: cmd.Selected, model: model}, nil
+	return &sendGuard{account: *principal, original: original, selected: cmd.Selected, model: model}, nil
 }
 
 var (

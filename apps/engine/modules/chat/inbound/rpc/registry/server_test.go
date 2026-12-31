@@ -184,7 +184,7 @@ func (h host) admit() string {
 
 // first is the task that the requests of these tests call "t": the first one
 // that is held, "t" and "turn" where there is none.
-func (h host) first() (id, turn string) {
+func (h host) first() (known, turn string) {
 	h.t.Helper()
 	var state wire.TaskRegistryState
 	if out := h.send("task.registry.read", `{}`); out.Status == "ok" {
@@ -202,15 +202,15 @@ func (h host) first() (id, turn string) {
 // admission.
 func (h host) of(body string) string {
 	h.t.Helper()
-	id, turn := h.first()
-	return strings.Replace(body, `"taskId":"t"`, `"taskId":"`+id+`","turnId":"`+turn+`"`, 1)
+	known, turn := h.first()
+	return strings.Replace(body, `"taskId":"t"`, `"taskId":"`+known+`","turnId":"`+turn+`"`, 1)
 }
 
 // named is a command about "t", which names a task without its admission.
 func (h host) named(body string) string {
 	h.t.Helper()
-	id, _ := h.first()
-	return strings.Replace(body, `"task":"t"`, `"task":"`+id+`"`, 1)
+	known, _ := h.first()
+	return strings.Replace(body, `"task":"t"`, `"task":"`+known+`"`, 1)
 }
 
 // valid is one acceptable request of every method, those about a task before of

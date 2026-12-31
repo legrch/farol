@@ -56,7 +56,7 @@ func newExecutionFence(directory string) (*fencecap.Capability, error) {
 }
 
 func newLaunchOwners(directory string) (launchOwners, error) {
-	fence, err := newExecutionFence(directory)
+	gate, err := newExecutionFence(directory)
 	if err != nil {
 		return launchOwners{}, err
 	}
@@ -64,11 +64,11 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	lifetime, err := lifecyclecap.New(markers, fence)
+	lifetime, err := lifecyclecap.New(markers, gate)
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime, lifetime}, nil
+	return launchOwners{gate, lifetime, lifetime}, nil
 }
 
 func (r *container) openLaunchRoot(directory string) (err error) {

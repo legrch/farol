@@ -222,7 +222,7 @@ const intentDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 func route(n string) turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "owner", SessionID: "session", TaskID: "task-" + n, TaskEpoch: 17, ParticipantID: "participant-" + n, TurnID: "turn-" + n, OperationID: "operation-" + n, TurnGeneration: 3}
 }
-func owner(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
+func holder(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
 	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Codec{}})
@@ -309,7 +309,7 @@ func running(t *testing.T, s *Capability, h *handle) turn.Binding {
 }
 
 func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
-	s, j, b, r := owner(t)
+	s, j, b, r := holder(t)
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	writes := j.count()

@@ -30,9 +30,9 @@ func Codex(discovery codexrpc.Discovery) invocation.Group {
 }
 
 // Policy is the two reads of Task's model policy, which every launch has.
-func Policy(owner policyrpc.Owner) invocation.Group {
+func Policy(holder policyrpc.Owner) invocation.Group {
 	return invocation.Group{
-		Register:   func(server *connect.Server) { policyrpc.New(owner).Register(server) },
+		Register:   func(server *connect.Server) { policyrpc.New(holder).Register(server) },
 		Procedures: []string{taskv1connect.PolicyServiceResolveProcedure, taskv1connect.PolicyServiceDescribeProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{policyrpc.Methods(opened)}
@@ -41,12 +41,12 @@ func Policy(owner policyrpc.Owner) invocation.Group {
 }
 
 // Model opens the profile edit only for a launch that owns settings.
-func Model(owner *modelapp.Service, claim func(string) error) invocation.Group {
+func Model(holder *modelapp.Service, claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register:   func(server *connect.Server) { modelrpc.New(owner).Register(server) },
+		Register:   func(server *connect.Server) { modelrpc.New(holder).Register(server) },
 		Procedures: []string{taskv1connect.ModelServiceRollbackProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(owner != nil, func() map[string]envelope.Method { return modelrpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{envelope.When(holder != nil, func() map[string]envelope.Method { return modelrpc.Methods(opened, claim) })}
 		},
 	}
 }

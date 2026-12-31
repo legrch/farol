@@ -16,11 +16,11 @@ var _ repo.RecoveryStores = Stores{}
 
 // Handoffs opens the handoff journal for a terminal record.
 func (Stores) Handoffs(ctx context.Context, p recovery.RecoveryProfile, chat recovery.RecoveryRoot) (repo.RecoveryHandoffStore, error) {
-	repo, err := handoffrepo.New(ctx, handoffRoots(p, chat))
+	handoffRepo, err := handoffrepo.New(ctx, handoffRoots(p, chat))
 	if err != nil {
 		return nil, err
 	}
-	return repo, nil
+	return handoffRepo, nil
 }
 
 // handoffRoots binds the selected parent and the Chat root of a handoff store.

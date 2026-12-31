@@ -110,7 +110,7 @@ func TestRemoveNamesTheOperationItDismissed(t *testing.T) {
 		held ledger
 		want string
 	}{
-		{shared(ledgerrules.Retained, ledgerrules.Completed), operation},
+		{shared(ledgerrules.Retained, ledgerrules.Completed), action},
 		{shared(ledgerrules.Prepared, ""), ""},
 		{ledger{}, ""},
 	} {

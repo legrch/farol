@@ -14,7 +14,7 @@ import (
 )
 
 func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T) {
-	s, j, _, results := owner(t)
+	s, j, _, results := holder(t)
 	h := admit(t, s, "1")
 	b := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})
@@ -44,7 +44,7 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 }
 
 func TestFinishRetainsBeforePublicationAndMetadataNeverContainsText(t *testing.T) {
-	s, j, _, r := owner(t)
+	s, j, _, r := holder(t)
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	result := turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}
@@ -74,7 +74,7 @@ func TestFinishRetainsBeforePublicationAndMetadataNeverContainsText(t *testing.T
 func TestUnknownRetentionCannotPublishTerminalAbsence(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "binding", "result", "bytes"} {
 		t.Run(fault, func(t *testing.T) {
-			s, j, _, r := owner(t)
+			s, j, _, r := holder(t)
 			h := admit(t, s, "1")
 			binding := running(t, s, h)
 			r.fault = fault
@@ -94,7 +94,7 @@ func TestUnknownRetentionCannotPublishTerminalAbsence(t *testing.T) {
 }
 
 func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
-	s, j, _, r := owner(t)
+	s, j, _, r := holder(t)
 	h := admit(t, s, "1")
 	binding := running(t, s, h)
 	entered, release := make(chan struct{}), make(chan struct{})

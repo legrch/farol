@@ -56,10 +56,10 @@ import (
 
 // newTurns composes the live turns and the service over them as boot does, but
 // over a fixed account clock and what a test chooses.
-func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string, choose ...func(*turncap.Dependencies)) (*turncap.Capability, *turnsvc.Service, error) {
+func newTurns(service *chatlifecycle.Capability, peer wire.Context, holder string, choose ...func(*turncap.Dependencies)) (*turncap.Capability, *turnsvc.Service, error) {
 	parts := turncap.Dependencies{
 		Conversations: service,
-		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
+		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selection.New(),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
@@ -226,7 +226,7 @@ type chatFixture struct {
 	live     *turncap.Capability
 	facade   *conversation.Facade
 	shared   *conversation.Turns
-	journal  *chatJournal
+	records  *chatJournal
 	physical *chatPhysical
 	// minted holds every identity the service asked for.
 	minted *[]string
@@ -317,9 +317,9 @@ func (f *chatFixture) page(t *testing.T, id string) {
 	t.Helper()
 	ctx, leave := context.WithCancel(context.Background())
 	defer leave()
-	after, prepares := f.journal.after, f.physical.prepares
-	defer func() { f.journal.after = after }()
-	f.journal.after = func(kind string) {
+	after, prepares := f.records.after, f.physical.prepares
+	defer func() { f.records.after = after }()
+	f.records.after = func(kind string) {
 		if kind == "prepared" {
 			leave()
 		}
@@ -337,7 +337,7 @@ func newChatFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *chatFi
 	return newChatFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -349,8 +349,8 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &chatJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	records := &chatJournal{}
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: holder, Journal: records, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,16 +369,16 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	}
 	facade := conversation.New(service)
 	opened, methods := served(t, turns)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, live: live, minted: minted, facade: facade, shared: conversation.NewTurns(live), journal: journal, physical: physical}
+	return &chatFixture{opened: opened, methods: methods, turns: turns, live: live, minted: minted, facade: facade, shared: conversation.NewTurns(live), records: records, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
-	selection := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
+	chosen := wire.BrowserSelection{Provider: "farol", Alias: "chatgpt", AccountId: "controlled-account", ModelId: "controlled-model", Effort: "low", Mode: "standard", ToolsEnabled: tools}
 	if tools {
-		selection.ConnectorId = "connector"
-		selection.ConnectorGrantId = "grant"
+		chosen.ConnectorId = "connector"
+		chosen.ConnectorGrantId = "grant"
 	}
-	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: selection, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: selection}}
+	return wire.ChatCreate{Required: wire.BrowserRequiredControls{Model: true, Effort: true, Mode: true, Connector: tools}, SessionId: "session", Prompt: "Controlled useful conversation", Selection: chosen, Resolution: wire.BrowserResolution{RequestedAlias: "chatgpt", RequestedExecutor: "browser", RequestedEffort: "low", RequestedMode: "standard", ConfigSHA256: strings.Repeat("a", 64), TranslationId: "configured", Resolved: chosen}}
 }
 
 // admitted creates a turn over the wire, sends it and reads it until its first
@@ -430,17 +430,17 @@ func (f *chatFixture) finish(t *testing.T, h held) *domainconversation.Result {
 			t.Fatal("observe after tool", err)
 		}
 	}
-	result, err := h.Result(ctx)
-	if err != nil || !result.Complete || result.Acknowledged {
-		t.Fatal("result", result, err)
+	reply, err := h.Result(ctx)
+	if err != nil || !reply.Complete || reply.Acknowledged {
+		t.Fatal("result", reply, err)
 	}
-	if err = h.Acknowledge(ctx, result.ResultID); err != nil {
+	if err = h.Acknowledge(ctx, reply.ResultID); err != nil {
 		t.Fatal("result ACK", err)
 	}
 	if err = h.Observe(ctx, 10000); err != nil {
 		t.Fatal("quiescence", err)
 	}
-	return result
+	return reply
 }
 
 // retained counts the turns a caller can reach: an identity that was never
@@ -457,7 +457,7 @@ func (f *chatFixture) retained() int {
 
 func (f *chatFixture) count(kind string) int {
 	n := 0
-	for _, e := range f.journal.entries {
+	for _, e := range f.records.entries {
 		if string(e.Kind) == kind {
 			n++
 		}
@@ -516,14 +516,14 @@ func newChatStartFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *c
 	return newChatStartFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatStartFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatStartFixture {
+func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatStartFixture {
 	t.Helper()
 	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}}
 	choose = append(choose, func(d *turncap.Dependencies) {
 		d.Clock = f.clock
 		f.consents.Consent, d.Consent = d.Consent, f.consents
 	})
-	f.chatFixture = newChatFixtureGate(t, ctx, owner, choose...)
+	f.chatFixture = newChatFixtureGate(t, ctx, holder, choose...)
 	f.physical.account = accountSnapshot()
 	f.physical.verifyHook = func() {
 		f.verifications++
@@ -535,9 +535,9 @@ func newChatStartFixtureGate(t *testing.T, ctx context.Context, owner domainowne
 }
 
 func chatStartInput() wire.ChatStart {
-	model := startModel()
+	started := startModel()
 	observed := accountSnapshot()
-	return wire.ChatStart{SessionId: "session", Prompt: "Controlled ordinary first turn", Policy: model.Policy, Profiles: model.Profiles, Requested: model.Requested, ConfirmedPrincipalKey: observed.PrincipalKey,
+	return wire.ChatStart{SessionId: "session", Prompt: "Controlled ordinary first turn", Policy: started.Policy, Profiles: started.Profiles, Requested: started.Requested, ConfirmedPrincipalKey: observed.PrincipalKey,
 		Observation: wire.BrowserAccountObservation{State: observed.State, Source: observed.Source, PrincipalKey: observed.PrincipalKey, ObservedAtMillis: envelope.Decimal(observed.ObservedAtMillis), ExpiresAtMillis: envelope.Decimal(observed.ExpiresAtMillis)}}
 }
 
@@ -753,11 +753,11 @@ func assertRefusedSend(t *testing.T, f *chatFixture, h held, binding domainturn.
 	if sends == 0 && (r.ProviderConversationID != "" || r.ProviderUserTurnID != "" || r.ProviderReplyID != "" || r.Text != "") {
 		t.Fatal("never-sent result invented provider output", r)
 	}
-	entries, prepares, observes := len(f.journal.entries), f.physical.prepares, f.physical.observes
+	entries, prepares, observes := len(f.records.entries), f.physical.prepares, f.physical.observes
 	// This explicit prohibited replay probe is answered locally, with no new
 	// verification, journal write or Exchange Send. It is not a provider retry.
 	err = h.Send(ctx)
-	if err != nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.journal.entries) != entries {
+	if err != nil || f.physical.sends != sends || f.physical.prepares != prepares || f.physical.observes != observes || len(f.records.entries) != entries {
 		t.Fatal("known refusal admitted a replay", err)
 	}
 }
@@ -769,14 +769,14 @@ func (f *chatFixture) state(t *testing.T, h wire.ChatHandle) wire.ChatState {
 	if err != nil || out == nil || out.Status != "ok" || wire.Validate("ChatState", out.Data) != nil {
 		t.Fatal(out, err)
 	}
-	var result wire.ChatState
-	if err = json.Unmarshal(out.Data, &result); err != nil {
+	var chatState wire.ChatState
+	if err = json.Unmarshal(out.Data, &chatState); err != nil {
 		t.Fatal(err)
 	}
-	if result.Handle != h {
-		t.Fatal("state selected another handle", result)
+	if chatState.Handle != h {
+		t.Fatal("state selected another handle", chatState)
 	}
-	return result
+	return chatState
 }
 
 // wired is one prepared, tool-disabled turn driven over the wire.
@@ -860,7 +860,7 @@ func TestEnvelopesAndUnknownHandlesAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writes, prepares := len(f.journal.entries), f.physical.prepares
+	writes, prepares := len(f.records.entries), f.physical.prepares
 	for method, body := range bodies() {
 		right, wrong := "operation", ""
 		if slices.Contains(reads, method) {
@@ -882,7 +882,7 @@ func TestEnvelopesAndUnknownHandlesAreRefused(t *testing.T) {
 			t.Fatal(method, out, err)
 		}
 	}
-	if len(f.journal.entries) != writes || f.physical.prepares != prepares || f.physical.sends != 0 || f.physical.observes != 0 {
+	if len(f.records.entries) != writes || f.physical.prepares != prepares || f.physical.sends != 0 || f.physical.observes != 0 {
 		t.Fatal("a refused envelope had effects")
 	}
 }
@@ -893,7 +893,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	f, h := wired(t)
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
-	writes := len(f.journal.entries)
+	writes := len(f.records.entries)
 	all := bodies()
 	all["create"] = func(string) any { return chatInput(false) }
 	for method, body := range all {
@@ -910,7 +910,7 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_invalid" {
 		t.Fatal(out, err)
 	}
-	if len(f.journal.entries) != writes || f.physical.sends != 0 || f.physical.observes != 0 {
+	if len(f.records.entries) != writes || f.physical.sends != 0 || f.physical.observes != 0 {
 		t.Fatal("a caller that left reached an owner")
 	}
 	// No call spent the operation it named.

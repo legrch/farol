@@ -7,7 +7,7 @@ import (
 )
 
 func TestBindingKeepsEveryFieldAndRendersCountersAsDecimals(t *testing.T) {
-	s := &history{page: &app.ListResult{Offset: 32, Total: 40, Entries: []app.Entry{
+	s := &transcript{page: &app.ListResult{Offset: 32, Total: 40, Entries: []app.Entry{
 		{Binding: bindingFixture("one"), ResultID: "result-one", ProviderConversationID: "conversation-one"},
 		{Binding: bindingFixture("two"), ResultID: "result-two", ProviderConversationID: "conversation-two"},
 	}}}

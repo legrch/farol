@@ -59,7 +59,7 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		return nil, err
 	}
 	methods["computer.launch.observe"] = asked["computer.launch.observe"]
-	current, ended := members(map[string]envelope.Method{"computer.workspace.read": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+	live, ended := members(map[string]envelope.Method{"computer.workspace.read": {Handle: func(context.Context, envelope.Request) (*envelope.Outcome, error) {
 		entries, err := os.OpenFile(filepath.Join(directory, Entries), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 		if err != nil {
 			return nil, err
@@ -70,8 +70,8 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		}
 		return envelope.Result(wire.Empty{}, nil)
 	}}})
-	join := current["computer.member.join"].Handle
-	current["computer.member.join"] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
+	join := live["computer.member.join"].Handle
+	live["computer.member.join"] = envelope.Method{Handle: func(ctx context.Context, r envelope.Request) (*envelope.Outcome, error) {
 		var body wire.ComputerMemberJoin
 		if !joinBody(r, &body) {
 			return envelope.InvalidRequest()
@@ -85,7 +85,7 @@ func member(directory string, methods map[string]envelope.Method) (func(), error
 		}
 		return join(ctx, r)
 	}}
-	maps.Copy(methods, current)
+	maps.Copy(methods, live)
 	return ended, nil
 }
 

@@ -102,7 +102,7 @@ func (r *container) ending() *drain.Capability {
 		}},
 		Results: drain.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*result.Native).Close)() }},
 		Journal: drain.Journal{Close: func(context.Context) error {
-			return desktoplifetime.Owned(chats.journal, (*chatrepo.Repository).Close)()
+			return desktoplifetime.Owned(chats.records, (*chatrepo.Repository).Close)()
 		}},
 		Tunnel: drain.Tunnel{Close: func(ctx context.Context) error {
 			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnelsvc.Service) error {

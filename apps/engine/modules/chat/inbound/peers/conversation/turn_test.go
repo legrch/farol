@@ -21,11 +21,11 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-func sharedTurns(t *testing.T) (*conversation.Facade, *served, *conversation.Turns, *browser, conversation.Input) {
+func sharedTurns(t *testing.T) (*conversation.Facade, *served, *conversation.Turns, *tab, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
-	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	b := &tab{}
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

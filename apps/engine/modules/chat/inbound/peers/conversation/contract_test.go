@@ -30,12 +30,12 @@ func published() domainjournal.ResultPublication {
 	return domainjournal.ResultPublication{Version: 1, Root: chatRoot, StorageRoot: storage, Digest: [32]byte{1}, EncodedBytes: 1024}
 }
 
-type journal struct{ revision uint64 }
+type trail struct{ revision uint64 }
 
-func (*journal) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
+func (*trail) OpenFresh(_ context.Context, s domainjournal.Scope) (*repo.JournalHead, error) {
 	return &repo.JournalHead{Scope: s, Root: chatRoot}, nil
 }
-func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (j *trail) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if w.PreviousRevision != j.revision {
 		return nil, errors.New("fixture revision")
 	}
@@ -44,7 +44,7 @@ func (j *journal) Commit(_ context.Context, w repo.JournalWrite) (*repo.JournalR
 }
 
 // No case here retires through the scripted journal.
-func (*journal) Retire(context.Context, domainjournal.RetirementWrite) (*domainjournal.RetirementReceipt, error) {
+func (*trail) Retire(context.Context, domainjournal.RetirementWrite) (*domainjournal.RetirementReceipt, error) {
 	return nil, errors.New("controlled journal retires nothing")
 }
 
@@ -61,20 +61,20 @@ func (*results) Read(context.Context, repo.ResultRead) (*repo.RetainRequest, err
 }
 func (*results) Fence(context.Context) error { panic("unused fixture capability") }
 
-type browser struct{ sends, verifies int }
+type tab struct{ sends, verifies int }
 
-func (b *browser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *tab) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: domainbrowser.Binding{ProviderState: domainbrowser.ProviderHome, Lease: r.Lease, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}, nil
 }
-func (b *browser) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
+func (b *tab) VerifySend(r domainbrowser.VerifySendRequest) (*domainbrowser.SendVerification, error) {
 	b.verifies++
 	return &domainbrowser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
 }
-func (b *browser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *tab) Send(r client.SendRequest) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
+func (b *tab) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
@@ -93,12 +93,12 @@ func (b *browser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.Observ
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func (*browser) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
-func (*browser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
-func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) {
+func (*tab) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
+func (*tab) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
+func fixture(t *testing.T) (*conversation.Facade, *tab, conversation.Input) {
 	t.Helper()
-	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
+	b := &tab{}
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

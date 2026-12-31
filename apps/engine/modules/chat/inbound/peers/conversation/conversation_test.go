@@ -26,7 +26,7 @@ import (
 // Source-only contract journey uses the actual facade, state owner, SSE encoder
 // and bounded backend-lifetime retainer. All browser effects are controlled
 // ports. No external Responses endpoint is claimed.
-type runningBrowser struct{ browser }
+type runningBrowser struct{ tab }
 
 func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.ObserveResponse, error) {
 	event := domainbrowser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
@@ -51,14 +51,14 @@ func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.O
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journal, *memoryresults.Store, conversation.Input) {
+func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *trail, *memoryresults.Store, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true
 	input.Selection.ConnectorID = "fixture-connector"
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
-	b, j := &runningBrowser{}, &journal{}
+	b, j := &runningBrowser{}, &trail{}
 	memory, err := memoryresults.New(context.Background(), chatRoot, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +71,7 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journ
 }
 
 // runningHandle is a turn that has been sent and has its first delta.
-func runningHandle(t *testing.T) (*conversation.Handle, *served, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
+func runningHandle(t *testing.T) (*conversation.Handle, *served, *runningBrowser, *trail, *memoryresults.Store, conversation.Binding) {
 	t.Helper()
 	s, b, j, m, i := runningFacade(t)
 	f, service, turns := turnsOver(t, s)
@@ -130,21 +130,21 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result := read.Result
-	if !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != toRetainBinding(bound) || result.ProviderConversationID != "conversation" || result.ProviderUserTurnID != "user" || result.ProviderReplyID != "reply" {
-		t.Fatalf("result=%+v %v", result, err)
+	reply := read.Result
+	if !reply.Complete || reply.Text != "Inspecting fixture; read result explained." || reply.Binding != toRetainBinding(bound) || reply.ProviderConversationID != "conversation" || reply.ProviderUserTurnID != "user" || reply.ProviderReplyID != "reply" {
+		t.Fatalf("result=%+v %v", reply, err)
 	}
-	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: result.ResultID, Outcome: domain.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
-	selection := result.Requested
-	observed := fixtureFacts(selection).Projection()
-	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ProviderConversationID, ProviderUserTurnID: result.ProviderUserTurnID, ProviderReplyID: result.ProviderReplyID, Requested: selection, Observed: observed, Complete: true,
-		Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
+	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: reply.ResultID, Outcome: domain.Completed, Code: reply.Code}, Payload: []byte("changed bytes")}
+	chosen := reply.Requested
+	observed := fixtureFacts(chosen).Projection()
+	request.Conversation = domainconversation.Retained{ProviderConversationID: reply.ProviderConversationID, ProviderUserTurnID: reply.ProviderUserTurnID, ProviderReplyID: reply.ProviderReplyID, Requested: chosen, Observed: observed, Complete: true,
+		Evidence: domainselection.Evidence{Requested: chosen, Admitted: chosen, Observed: observed, ResolutionSource: "unknown", AdmissionSource: "chat-policy", PinnedSource: "configured-pinned-scope", ObservationSource: "field-facts", EvidenceID: "witness"}}
 	if _, err := m.Retain(ctx, request); !errors.Is(err, retained.Conflict) {
 		t.Fatalf("actual bytes were not retained: %v", err)
 	}
-	request.Payload = []byte(result.Text)
+	request.Payload = []byte(reply.Text)
 	receipt, err := m.Retain(ctx, request)
-	if err != nil || receipt == nil || receipt.Bytes != len(result.Text) {
+	if err != nil || receipt == nil || receipt.Bytes != len(reply.Text) {
 		t.Fatalf("retained receipt=%+v %v", receipt, err)
 	}
 	frames, err = events()
@@ -166,7 +166,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 		t.Fatal(err)
 	}
 	observeTurn(t, service)
-	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "handle", ResultID: result.ResultID}); err != nil {
+	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "handle", ResultID: reply.ResultID}); err != nil {
 		t.Fatal(err)
 	}
 	if effects != 1 || b.sends != 1 || j.revision == 0 {

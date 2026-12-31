@@ -104,7 +104,7 @@ func admissionWrite(t *testing.T) repo.JournalWrite {
 	}
 	return repo.JournalWrite{Scope: scope, Revision: 1, Entry: repo.JournalEntry{Binding: b, Kind: "admit", IntentDigest: digest, After: s}}
 }
-func fresh(t *testing.T) (*Repository, *physicalFixture) {
+func initial(t *testing.T) (*Repository, *physicalFixture) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
@@ -118,7 +118,7 @@ func fresh(t *testing.T) (*Repository, *physicalFixture) {
 	return r, p
 }
 func TestExactKnownCASAndRepositoryCopiesHaveOneOwner(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	copy := *r
 	w := admissionWrite(t)
 	receipt, err := copy.Commit(context.Background(), w)
@@ -155,13 +155,13 @@ func TestExistingClaimBlocksAllNewIncarnationsIncludingEmptyAndUnknown(t *testin
 	}
 }
 func TestScopeChangeCannotClaimOrCommitAnotherBackend(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	other := scope
 	other.BackendGeneration = "new-backend"
 	if _, err := r.OpenFresh(context.Background(), other); !errors.Is(err, Refused) || p.creates != 1 {
 		t.Fatal("rebound scope", err)
 	}
-	r, p = fresh(t)
+	r, p = initial(t)
 	w := admissionWrite(t)
 	w.Scope = other
 	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
@@ -170,7 +170,7 @@ func TestScopeChangeCannotClaimOrCommitAnotherBackend(t *testing.T) {
 }
 func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 	for _, cancelled := range []bool{false, true} {
-		r, p := fresh(t)
+		r, p := initial(t)
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
 		if cancelled {
@@ -197,12 +197,12 @@ func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
 	}
 }
 func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	p.raw = append(p.raw, ' ')
 	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Unavailable) || p.replaces != 0 {
 		t.Fatal("external replacement accepted", err)
 	}
-	r, p = fresh(t)
+	r, p = initial(t)
 	r.owner.limits.Records = 1
 	w := admissionWrite(t)
 	if _, err := r.Commit(context.Background(), w); err != nil {
@@ -215,14 +215,14 @@ func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
 	if _, err := r.Commit(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
 		t.Fatal("record budget evicted evidence", err)
 	}
-	r, p = fresh(t)
+	r, p = initial(t)
 	r.owner.limits.Bytes = len(p.raw)
 	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("byte budget violated", err)
 	}
 }
 func TestCloseDoesNotMaskUnknownDescriptorCleanup(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	p.closeFault = true
 	if err := r.Close(); !errors.Is(err, Unavailable) {
 		t.Fatal(err)
@@ -353,7 +353,7 @@ func exactPublication() journal.ResultPublication {
 // exposing a second way to drive a live turn.
 func storedCall(t *testing.T, unresolved bool) (*Repository, *physicalFixture) {
 	t.Helper()
-	r, p := fresh(t)
+	r, p := initial(t)
 	q, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	if err != nil {
 		t.Fatal(err)
@@ -433,7 +433,7 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 		func(w *repo.JournalWrite) { w.Entry.Binding.ParticipantID = "bad id" },
 		func(w *repo.JournalWrite) { w.Entry.After.Phase = turn.Running },
 	} {
-		r, p := fresh(t)
+		r, p := initial(t)
 		w := admissionWrite(t)
 		mutate(&w)
 		if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
@@ -443,7 +443,7 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 }
 
 func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	bad := admissionWrite(t)
 	bad.Revision = 2
 	firstErr := func() error { _, err := r.Commit(context.Background(), bad); return err }()

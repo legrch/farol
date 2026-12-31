@@ -19,10 +19,10 @@ import (
 	"github.com/legrch/netgex/rpc"
 )
 
-// history records what reached the reader and answers with the configured page,
+// transcript records what reached the reader and answers with the configured page,
 // result or error. The real reader, its authority and its retained records are
 // exercised on the native graph in tests/engine/history_test.go.
-type history struct {
+type transcript struct {
 	calls  int
 	offset uint32
 	key    app.ReadQuery
@@ -31,7 +31,7 @@ type history struct {
 	err    error
 }
 
-func (s *history) List(_ context.Context, query app.ListQuery) (*app.ListResult, error) {
+func (s *transcript) List(_ context.Context, query app.ListQuery) (*app.ListResult, error) {
 	s.calls++
 	s.offset = query.Offset
 	if s.err != nil {
@@ -43,7 +43,7 @@ func (s *history) List(_ context.Context, query app.ListQuery) (*app.ListResult,
 	return &app.ListResult{Entries: []app.Entry{}}, nil
 }
 
-func (s *history) Read(_ context.Context, key app.ReadQuery) (*app.ReadResult, error) {
+func (s *transcript) Read(_ context.Context, key app.ReadQuery) (*app.ReadResult, error) {
 	s.calls++
 	s.key = key
 	if s.err != nil {
@@ -67,7 +67,7 @@ func served(t *testing.T, s History) map[string]envelope.Method {
 	return Methods(opened)
 }
 
-func call(t *testing.T, s *history, method, body, operation string) *envelope.Outcome {
+func call(t *testing.T, s *transcript, method, body, operation string) *envelope.Outcome {
 	t.Helper()
 	out, err := served(t, s)["chat.history."+method].Handle(context.Background(), envelope.Request{Body: json.RawMessage(body), OperationID: operation})
 	if err != nil || out == nil {
@@ -81,7 +81,7 @@ func bindingFixture(tag string) turn.TurnBinding {
 }
 
 func TestMethodSetIsExactlyTheTwoReads(t *testing.T) {
-	methods := served(t, &history{})
+	methods := served(t, &transcript{})
 	names := make([]string, 0, len(methods))
 	for name, method := range methods {
 		names = append(names, name)
@@ -96,7 +96,7 @@ func TestMethodSetIsExactlyTheTwoReads(t *testing.T) {
 }
 
 func TestACallerThatLeftDoesNotReachTheReader(t *testing.T) {
-	s := &history{}
+	s := &transcript{}
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	for name, body := range map[string]string{"chat.history.list": `{"offset":0}`, "chat.history.result": requestKey} {

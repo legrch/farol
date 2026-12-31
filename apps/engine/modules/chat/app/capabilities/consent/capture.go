@@ -15,15 +15,15 @@ import (
 // the account gate, so the approval it keeps is the current one. A failure
 // returns a nil interface.
 func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
-	account := cmd.Account
-	if ctx == nil || c == nil || c.models == nil || account == nil || account.Grant == nil || cmd.Clock == nil {
+	principal := cmd.Account
+	if ctx == nil || c == nil || c.models == nil || principal == nil || principal.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
 	}
 	model := &capturedModel{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
-	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval domainaccount.Approval) error {
+	err := principal.Grant.WithCurrent(ctx, cmd.Scope, principal.ApprovalID, cmd.Observation, func(granted domainaccount.Approval) error {
 		var err error
-		model.approval = approval
-		model.original, err = c.models.Correlate(cmd.Capture, approval, cmd.Observation, cmd.Clock.NowMillis())
+		model.approval = granted
+		model.original, err = c.models.Correlate(cmd.Capture, granted, cmd.Observation, cmd.Clock.NowMillis())
 		return err
 	})
 	if err != nil {
@@ -65,11 +65,11 @@ func (m *capturedModel) Original() client.BrowserModel { return m.original }
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *capturedModel) Dispatch(approval domainaccount.Approval, observation approval.AccountObservation) (func() error, error) {
-	if m == nil || m.clock == nil || approval != m.approval {
+func (m *capturedModel) Dispatch(granted domainaccount.Approval, observation approval.AccountObservation) (func() error, error) {
+	if m == nil || m.clock == nil || granted != m.approval {
 		return nil, errApprovalCrossed
 	}
-	dispatch, err := m.owner.models.Correlate(m.capture, approval, observation, m.clock.NowMillis())
+	dispatch, err := m.owner.models.Correlate(m.capture, granted, observation, m.clock.NowMillis())
 	if err != nil || dispatch == nil || dispatch.Resolved().Pin() != m.original.Resolved().Pin() || dispatch.Resolved().Capabilities() != m.original.Resolved().Capabilities() {
 		return nil, errModelCrossed
 	}

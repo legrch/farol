@@ -92,7 +92,7 @@ func (a *settingsArea) readHistory(ctx context.Context) (bool, error) {
 // mutations is the mutation owner over the journal and the native writer.
 func (a *settingsArea) mutations() (*ownercap.Capability, error) {
 	return a.owners.Get(func() (*ownercap.Capability, error) {
-		return SettingsMutations(a.owned.computer().ingress.held, a.owned.computer().ingress.root, a.owned.computer().ingress.operations, computercapability.MutationOwners{Repository: a.owned.computer().mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
+		return SettingsMutations(a.owned.computer().ingress.held, a.owned.computer().ingress.root, a.owned.computer().ingress.claimSet, computercapability.MutationOwners{Repository: a.owned.computer().mutationStore, Native: a.computers.files, Digester: filesystem.Digester{}})
 	})
 }
 
@@ -181,22 +181,22 @@ func Browsing(held accessrepo.Root, root *publication.Capability) *browsecap.Cap
 // mutation owner and the Shell selection. External MCP and
 // Settings share that journal, native owner, retained attempt map and retirement
 // fence; no second executor opens.
-func (r *container) startSettings(ctx context.Context, settings *settingsArea) (err error) {
+func (r *container) startSettings(ctx context.Context, area *settingsArea) (err error) {
 	// Each read of a large journal says that it moves, so that the desktop waits
 	// for this start.
 	defer progress.Report(ctx)()
 	// open: the mutation journal.
-	r.computer().mutationStore, err = mutationrepo.New(ctx, mutationrepo.RootOf(settings.stores.computer))
+	r.computer().mutationStore, err = mutationrepo.New(ctx, mutationrepo.RootOf(area.stores.computer))
 	if err != nil {
 		return err
 	}
 	// verify: what the journal retains, for a fresh session.
-	r.computer().historicalProcessUnknown, err = settings.readHistory(ctx)
+	r.computer().historicalProcessUnknown, err = area.readHistory(ctx)
 	if err != nil {
 		return err
 	}
 	// wire: the mutation owner.
-	r.computer().mutations, err = settings.mutations()
+	r.computer().mutations, err = area.mutations()
 	if err != nil {
 		return err
 	}
@@ -206,10 +206,10 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 	}
 	// connect: the connector reads both when it is called, never during start.
 	r.computer().ingress.mutations = r.computer().mutations
-	r.computer().ingress.processes, r.computer().connector.shellRefusal = settings.readShell()
+	r.computer().ingress.processes, r.computer().connector.shellRefusal = area.readShell()
 	// wire: that owner's one delivery of the pending edit, over the writer of the
 	// state directory.
-	return settings.launch.State(func(string) error { return r.startDelivery(settings) })
+	return area.launch.State(func(string) error { return r.startDelivery(area) })
 }
 
 // startDelivery composes pending edit delivery over the mutation owner, for the
@@ -278,10 +278,10 @@ func SettingsDocuments(held accessrepo.Root, root *publication.Capability, sourc
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held accessrepo.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
+func SettingsMutations(held accessrepo.Root, root *publication.Capability, claimSet *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}
 	return WriteOwner(mutationcap.Dependencies{ID: mutationcap.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
-		Authority: root.Approval, Clock: held.Clock, Fallback: accessrepo.Clock{}, Writes: writes}, held.Claim, operations)
+		Authority: root.Approval, Clock: held.Clock, Fallback: accessrepo.Clock{}, Writes: writes}, held.Claim, claimSet)
 }

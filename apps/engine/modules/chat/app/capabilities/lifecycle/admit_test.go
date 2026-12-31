@@ -11,7 +11,7 @@ import (
 )
 
 func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
-	s, j, _, _ := owner(t)
+	s, j, _, _ := holder(t)
 	h := admit(t, s, "1")
 	expectCurrent(t, h, true)
 	if j.count() != 1 || s.revision != 1 {
@@ -49,7 +49,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	expectCurrent(t, h, true)
-	other, _, _, _ := owner(t)
+	other, _, _, _ := holder(t)
 	if _, err := other.stage(context.Background(), h, false, nil); !errors.Is(err, domainlifecycle.Invalid) {
 		t.Fatal("foreign handle accepted", err)
 	}
@@ -62,7 +62,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 func TestJournalPublicationBeforeLostReplyNeverMintsAdmission(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "revision", "scope", "entry"} {
 		t.Run(fault, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			j.fault = fault
 			h, err := admitOn(s, context.Background(), route("1"), intentDigest)
 			if h != nil || !errors.Is(err, domainlifecycle.Unsettled) || j.count() != 1 {

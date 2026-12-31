@@ -22,14 +22,14 @@ func approveReadAccountFixture(t *testing.T, computer *ComputerIngress, a intent
 func TestReadIntentAccountExplicitApprovalIsRequiredAndRetained(t *testing.T) {
 	f, computer, a := readIntentUnapprovedFixture(t)
 	ctx := context.Background()
-	before, claims := len(f.journal.entries), operationClaims(computer)
-	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.journal.entries) != before || operationClaims(computer) != claims {
+	before, claims := len(f.records.entries), operationClaims(computer)
+	if h, err := computer.promoteRead(ctx, "without-confirmation", readIntentPromotion(a)); err == nil || h != nil || len(f.records.entries) != before || operationClaims(computer) != claims {
 		t.Fatal("observation-free intent promoted without approval", h, err)
 	} else if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != "read_intent_account_not_approved" {
 		t.Fatal("missing approval is not a known refusal", out, mapped)
 	}
 	r := approveReadAccountFixture(t, computer, a)
-	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readintent.Account(a).ConfirmedPrincipalKey || len(f.journal.entries) != before || f.physical.sends != 0 {
+	if r.Admission != a || r.ApprovalId == "" || r.PrincipalKey != readintent.Account(a).ConfirmedPrincipalKey || len(f.records.entries) != before || f.physical.sends != 0 {
 		t.Fatal("approval changed owner, journal or browser", r)
 	}
 	claims = operationClaims(computer)
@@ -98,11 +98,11 @@ func TestReadIntentAccountRefusesInvalidOrStaleConfirmationBeforeGrant(t *testin
 			case "cancelled":
 				cancel()
 			}
-			before := len(f.journal.entries)
+			before := len(f.records.entries)
 			if r, err := computer.approveReadAccount(ctx, "owner-confirmation", in); err == nil || r != nil {
 				t.Fatal("invalid confirmation accepted", r, err)
 			}
-			if len(f.journal.entries) != before || f.physical.sends != 0 {
+			if len(f.records.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal performed an effect")
 			}
 			clock.Now = 1
@@ -165,13 +165,13 @@ func TestReadIntentAccountClassifiesKnownRefusalWithoutGrant(t *testing.T) {
 				input.ConfirmedPrincipalKey = strings.Repeat("d", 64)
 				code = "read_intent_account_invalid"
 			}
-			before := len(f.journal.entries)
+			before := len(f.records.entries)
 			var err error
 			_, err = computer.approveReadAccount(ctx, "known-refusal", input)
 			if out, mapped := readAccountOutcome(err); mapped != nil || out.Status != "refused" || out.Code != code {
 				t.Fatal("known refusal lost", out, mapped)
 			}
-			if len(f.journal.entries) != before || f.physical.sends != 0 {
+			if len(f.records.entries) != before || f.physical.sends != 0 {
 				t.Fatal("refusal changed the journal or sent")
 			}
 			if (variant == "stale" || variant == "expired") && !operationClaimed(computer, "known-refusal") {

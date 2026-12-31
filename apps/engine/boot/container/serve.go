@@ -22,7 +22,7 @@ import (
 // NewNativeRuntime composes the native application of one checked launch over
 // its qualified profile, under the build that runs it, over the tunnel of this
 // process. A failed composition closes everything it built.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string, tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (*container, error) {
+func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation, buildID string, conduit *tunnelcap.Capability, desktop *tunnelsvc.Service) (*container, error) {
 	if err := launch.Check(ctx, generation, envelope.ValidID); err != nil {
 		return nil, err
 	}
@@ -33,7 +33,7 @@ func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaun
 	if err != nil {
 		return nil, err
 	}
-	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx), computers: computerOwners{tunnel: tunnel, desktopTunnel: desktop}}
+	runtime := &container{buildID: buildID, profile: qualified, lifetime: desktoplifetime.NewLifetime(ctx), computers: computerOwners{tunnel: conduit, desktopTunnel: desktop}}
 	if err := runtime.start(ctx, launch, generation); err != nil {
 		return nil, errors.Join(err, runtime.Close())
 	}
@@ -179,11 +179,11 @@ func (r *container) settleStop(ctx context.Context, proven bool) (bool, error) {
 }
 
 // begin runs a start once its predecessor has let go of the store.
-func (r *container) begin(ctx context.Context, fresh, drained bool, start func(context.Context) error) error {
+func (r *container) begin(ctx context.Context, initial, drained bool, start func(context.Context) error) error {
 	computer, _, err := r.profile.Roots()
 	if err != nil {
 		return err
 	}
 	before := lifecyclecap.Predecessor{Root: computer.Path, Await: accessrepo.Await, HeldBy: descriptor.HeldBy}
-	return r.launch.lifetime.Relaunch(ctx, before, fresh, drained, start, r.settleStop)
+	return r.launch.lifetime.Relaunch(ctx, before, initial, drained, start, r.settleStop)
 }

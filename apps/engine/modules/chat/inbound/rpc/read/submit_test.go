@@ -37,8 +37,8 @@ func submitted(t *testing.T, owner *owned, body wire.ChatReadonlySubmit) wire.Ch
 }
 
 func TestASendIsTakenWholeAndAnswersItsTurn(t *testing.T) {
-	turn := domainread.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
-	owner := &owned{sent: service.SubmitResult{Started: &service.Started{Turn: turn, Capture: captured()}}}
+	running := domainread.Turn{HandleID: "handle", Binding: domainturn.TurnBinding{ProfileID: "p", BackendGeneration: "b", OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 1, ParticipantID: "a", TurnID: "u", OperationID: "i", TurnGeneration: 2}}
+	owner := &owned{sent: service.SubmitResult{Started: &service.Started{Turn: running, Capture: captured()}}}
 	answer := submitted(t, owner, sending())
 	if answer.Dropped || answer.Code != nil || answer.Started.Handle.HandleId != "handle" || answer.Started.Handle.Binding.TurnGeneration != "2" || answer.Started.Selection.AccountId != key {
 		t.Fatal(answer)

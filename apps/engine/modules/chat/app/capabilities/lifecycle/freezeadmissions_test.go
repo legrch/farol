@@ -14,7 +14,7 @@ import (
 )
 
 func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
-	s, j, browser := retiringOwner(t)
+	s, j, tab := retiringOwner(t)
 	h := admit(t, s, "1")
 	b := prepared(t, s, h)
 	if err := freezeOn(s, context.Background()); err != nil {
@@ -33,7 +33,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	if j.count() != before {
 		t.Fatal("frozen effect wrote intent")
 	}
-	if _, sends := browser.counts(); sends != 0 {
+	if _, sends := tab.counts(); sends != 0 {
 		t.Fatal("frozen Send executed")
 	}
 	if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
@@ -46,10 +46,10 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s, _, browser = retiringOwner(t)
+	s, _, tab = retiringOwner(t)
 	h = admit(t, s, "1")
 	b = prepared(t, s, h)
-	browser.sendHook = func(client.SendRequest) {
+	tab.sendHook = func(client.SendRequest) {
 		if err := freezeOn(s, context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -68,7 +68,7 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 
 	for _, boundary := range []string{"unguarded-verification", "guarded-verification", "before-final-guard", "after-final-guard"} {
 		t.Run(boundary, func(t *testing.T) {
-			s, browser, _, _ := conversationOwner(t)
+			s, tab, _, _ := conversationOwner(t)
 			ctx := context.Background()
 			freeze := func() {
 				t.Helper()
@@ -108,19 +108,19 @@ func TestFreezeBeforePhysicalSendRetainsKnownNotSent(t *testing.T) {
 				t.Fatal(err)
 			}
 			if boundary == "unguarded-verification" || boundary == "guarded-verification" {
-				browser.verifyHook = func(*domainbrowser.SendVerification) { freeze() }
+				tab.verifyHook = func(*domainbrowser.SendVerification) { freeze() }
 			}
 			if err := c.Send(ctx, 100); err != nil {
 				t.Fatal("known pre-Send freeze failed to settle", err)
 			}
-			if len(browser.sent) != 0 {
+			if len(tab.sent) != 0 {
 				t.Fatal("physical Send started after admissions froze")
 			}
 			result, err := c.Result(ctx)
 			if err != nil || result == nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known no-Send result lost", result, err)
 			}
-			if err := c.Send(ctx, 100); err != domainlifecycle.Frozen || len(browser.sent) != 0 {
+			if err := c.Send(ctx, 100); err != domainlifecycle.Frozen || len(tab.sent) != 0 {
 				t.Fatal("frozen Send was retried", err)
 			}
 		})

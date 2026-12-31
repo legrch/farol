@@ -50,9 +50,9 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	chatStartAssertNoComputer(t, f)
 	refuseFollow := func(operation string) {
 		t.Helper()
-		writes, effects, handles := len(f.journal.entries), f.effects(), f.retained()
+		writes, effects, handles := len(f.records.entries), f.effects(), f.retained()
 		out, err := f.create(ctx, operation, chatStartFollowInput(started, started.Handle))
-		if err == nil || out != nil || len(f.journal.entries) != writes || f.effects() != effects || f.retained() != handles {
+		if err == nil || out != nil || len(f.records.entries) != writes || f.effects() != effects || f.retained() != handles {
 			t.Fatal("premature Follow admitted/dispatched a successor", operation, out, err)
 		}
 	}
@@ -118,10 +118,10 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 	if secondResult.ProviderConversationID != result.ProviderConversationID || secondResult.Text != result.Text || f.physical.sends != 2 || f.verifications != 2 || f.count("admit") != 2 {
 		t.Fatal("Follow did not continue same conversation exactly once", secondResult, f.effects())
 	}
-	writes, effects := len(f.journal.entries), f.effects()
+	writes, effects := len(f.records.entries), f.effects()
 	for _, h := range []held{first, second} {
 		// A repeat answers the first Send's own result and asks nothing.
-		if err := h.Send(ctx); err != nil || f.effects() != effects || len(f.journal.entries) != writes {
+		if err := h.Send(ctx); err != nil || f.effects() != effects || len(f.records.entries) != writes {
 			t.Fatal("completed turn sent twice", err)
 		}
 		chatStartAssertNoComputer(t, f)
@@ -130,7 +130,7 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 		t.Fatal("old predecessor minted another successor", out, err)
 	}
 	retained, err := first.Result(ctx)
-	if err != nil || retained.Text != result.Text || retained.ProviderConversationID != result.ProviderConversationID || !retained.Acknowledged || f.effects() != effects || len(f.journal.entries) != writes {
+	if err != nil || retained.Text != result.Text || retained.ProviderConversationID != result.ProviderConversationID || !retained.Acknowledged || f.effects() != effects || len(f.records.entries) != writes {
 		t.Fatal("history/replay changed first result or effects", retained, err)
 	}
 }
@@ -203,7 +203,7 @@ func TestChatStartRejectsAccountBeforeJournalAdmission(t *testing.T) {
 				in.Observation.ExpiresAtMillis = "1"
 			}
 			out, err := f.start(context.Background(), "invalid-account", in)
-			if err == nil || out != nil || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+			if err == nil || out != nil || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("unapproved account reached Chat admission/browser", out, err, f.effects())
 			}
 		})
@@ -245,7 +245,7 @@ func TestChatStartRejectsModelMetadataBeforeJournalAdmission(t *testing.T) {
 				in.Profiles = nil
 			}
 			out, err := f.start(context.Background(), "invalid-model", in)
-			if err == nil || out != nil || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+			if err == nil || out != nil || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("unsupported/duplicate metadata reached admission/browser", out, err, f.effects())
 			}
 		})
@@ -253,13 +253,13 @@ func TestChatStartRejectsModelMetadataBeforeJournalAdmission(t *testing.T) {
 }
 
 func TestChatStartFinalAccountMismatchPreventsOriginalAndSuccessorSend(t *testing.T) {
-	for _, turn := range []string{"first", "follow"} {
+	for _, running := range []string{"first", "follow"} {
 		for _, fault := range []string{"principal", "unknown", "source", "expired-approval", "expired-observation"} {
-			t.Run(turn+"/"+fault, func(t *testing.T) {
+			t.Run(running+"/"+fault, func(t *testing.T) {
 				f := newChatStartFixture(t)
 				started := f.startOrdinary(t, "account-start")
 				target, sends := started.Handle, 0
-				if turn == "follow" {
+				if running == "follow" {
 					first := f.prepare(t, target)
 					if err := first.Send(context.Background()); err != nil {
 						t.Fatal(err)
@@ -300,24 +300,24 @@ func TestChatStartDuplicateOperationIncludingLostJournalOutcomeNeverCreatesSecon
 	for _, lost := range []string{"", "admit", "enqueue"} {
 		t.Run("lost-"+lost, func(t *testing.T) {
 			f := newChatStartFixture(t)
-			f.journal.fail = lost
+			f.records.fail = lost
 			first, err := f.start(context.Background(), "start-once", chatStartInput())
 			if lost == "" && (err != nil || first == nil) || lost != "" && (err == nil || first != nil) {
 				t.Fatal("start outcome was misclassified", first, err)
 			}
-			writes, handles := len(f.journal.entries), f.retained()
-			f.journal.fail = ""
+			writes, handles := len(f.records.entries), f.retained()
+			f.records.fail = ""
 			for _, changed := range []bool{false, true} {
 				in := chatStartInput()
 				if changed {
 					in.Prompt = "Replacement must not replay lost admission"
 				}
 				out, err := f.start(context.Background(), "start-once", in)
-				if err == nil || out != nil || len(f.journal.entries) != writes || f.retained() != handles || f.count("admit") != 1 || f.effects() != [4]int{} {
+				if err == nil || out != nil || len(f.records.entries) != writes || f.retained() != handles || f.count("admit") != 1 || f.effects() != [4]int{} {
 					t.Fatal("duplicate/unknown start minted another owner", out, err)
 				}
 			}
-			if out, err := f.create(context.Background(), "start-once", chatInput(false)); err == nil || out != nil || len(f.journal.entries) != writes || f.retained() != handles || f.effects() != [4]int{} {
+			if out, err := f.create(context.Background(), "start-once", chatInput(false)); err == nil || out != nil || len(f.records.entries) != writes || f.retained() != handles || f.effects() != [4]int{} {
 				t.Fatal("legacy create bypassed consumed start operation", out, err)
 			}
 		})
@@ -344,19 +344,19 @@ func TestChatStartCancelledAndCrossedCallsHaveNoEffects(t *testing.T) {
 				in.Prompt = ""
 			}
 			out, err := f.callContext(ctx, t, "chat.conversation.start", operation, in)
-			if err != nil || out == nil || out.Status != "refused" || out.Code != want || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+			if err != nil || out == nil || out.Status != "refused" || out.Code != want || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("invalid call admitted/dispatched", out, err)
 			}
 		})
 	}
 	f := newChatStartFixture(t)
 	started := f.startOrdinary(t, "crossed-start")
-	writes := len(f.journal.entries)
+	writes := len(f.records.entries)
 	if _, err := f.create(context.Background(), "crossed-session-follow", func() wire.ChatCreate {
 		in := chatStartFollowInput(started, started.Handle)
 		in.SessionId = "another-session"
 		return in
-	}()); err == nil || len(f.journal.entries) != writes || f.effects() != [4]int{} {
+	}()); err == nil || len(f.records.entries) != writes || f.effects() != [4]int{} {
 		t.Fatal("crossed predecessor admitted", err)
 	}
 	h := f.prepare(t, started.Handle)
@@ -403,7 +403,7 @@ func TestChatStartWireRejectsMissingAndCrossedEnvelopesBeforeEffects(t *testing.
 				body = fields
 			}
 			out, err := f.call(t, "chat.conversation.start", operation, body)
-			if err == nil && (out == nil || out.Status == "ok") || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+			if err == nil && (out == nil || out.Status == "ok") || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 				t.Fatal("invalid/crossed wire envelope reached owner/browser", out, err)
 			}
 		})
@@ -428,10 +428,10 @@ func TestChatStartCancellationPointsKeepTheirOrderAndClassification(t *testing.T
 		if out != nil {
 			kind, said = "refused", out.Code
 		}
-		if kind == "refused" && len(f.journal.entries) != 0 {
+		if kind == "refused" && len(f.records.entries) != 0 {
 			t.Fatal("cancellation after publication was reported as refused", n, err)
 		}
-		seen = append(seen, fmt.Sprintf("%s %s journal=%d", kind, said, len(f.journal.entries)))
+		seen = append(seen, fmt.Sprintf("%s %s journal=%d", kind, said, len(f.records.entries)))
 	}
 	if got := strings.Join(seen, "\n"); got != chatStartCancellations {
 		t.Fatalf("cancellation points changed:\n%s", got)
@@ -462,7 +462,7 @@ func TestChatStartCancellationDuringAdmissionStaysUnconfirmed(t *testing.T) {
 	f := newChatStartFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	f.journal.after = func(kind string) {
+	f.records.after = func(kind string) {
 		if kind == "enqueue" {
 			cancel()
 		}
@@ -485,11 +485,11 @@ func TestChatStartFollowCannotReplaceCapturedModelResolution(t *testing.T) {
 	// The exact same model/controls can carry a different configuration witness.
 	// Follow cannot silently replace the original owner's captured resolution.
 	in.Resolution.ConfigSHA256 = strings.Repeat("d", 64)
-	writes, effects := len(f.journal.entries), f.effects()
+	writes, effects := len(f.records.entries), f.effects()
 	if out, err := f.create(context.Background(), "model-crossed-follow", in); err == nil || out != nil {
 		t.Fatal("Follow admitted a changed original model resolution", out, err)
 	}
-	if len(f.journal.entries) != writes || f.effects() != effects {
+	if len(f.records.entries) != writes || f.effects() != effects {
 		t.Fatal("changed resolution published or dispatched", f.effects())
 	}
 }
@@ -500,7 +500,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	started := f.startOrdinary(t, "model-capture-first")
 	first := f.prepare(t, started.Handle)
 	captured := f.consents.capture(t, 0)
-	original, approval := captured.Original().Resolved(), captured.Approval()
+	original, granted := captured.Original().Resolved(), captured.Approval()
 	pin := original.Pin()
 	if pin.AccountID != started.Selection.AccountId || pin.Model != started.Selection.ModelId || pin.Effort != started.Selection.Effort || pin.Revision != started.Resolution.ConfigSHA256 || pin.CapabilityRevision != started.Resolution.TranslationId || pin.Epoch != 1 || pin.Route.Backend != "browser-chat" {
 		t.Fatal("model policy lost original app/account mapping", pin)
@@ -522,7 +522,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	if err := second.Send(ctx); err != nil || f.physical.sends != 2 {
 		t.Fatal("fresh Follow observation falsely rejected", err, f.effects())
 	}
-	if captured.Approval() != approval || captured.Original().Resolved() != original {
+	if captured.Approval() != granted || captured.Original().Resolved() != original {
 		t.Fatal("Follow renewed the approval or changed startup capture", captured.Approval())
 	}
 }
@@ -532,8 +532,8 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 	started := f.startOrdinary(t, "model-gate-wait")
 	f.owned(t, started.Handle)
 	m := f.consents.capture(t, 0)
-	approval, observation := m.Approval(), m.Observation()
-	check, err := m.Dispatch(approval, observation)
+	granted, observation := m.Approval(), m.Observation()
+	check, err := m.Dispatch(granted, observation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +568,7 @@ func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 		ports := unansweredStart{ModelResolver: selection.New(), step: step}
 		f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
-		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(step, out, err)
 		}
 		if out, err := f.start(context.Background(), "unanswered", chatStartInput()); out != nil || err == nil || err.Error() != "chat_ingress_refused" {
@@ -606,7 +606,7 @@ func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
 	} {
 		f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = other(d.Consent) })
 		out, err := f.start(context.Background(), "other-capture", chatStartInput())
-		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -623,8 +623,8 @@ func (silentConsent) Bind(capability.BindConversationCommand) (capability.SendGu
 func TestChatStartRefusesAGuardItsConsentDidNotBuild(t *testing.T) {
 	f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = silentConsent{d.Consent} })
 	out, err := f.start(context.Background(), "silent-binder", chatStartInput())
-	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
-		t.Fatal("a conversation was admitted without a guard", out, err, len(f.journal.entries))
+	if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+		t.Fatal("a conversation was admitted without a guard", out, err, len(f.records.entries))
 	}
 }
 
@@ -638,7 +638,7 @@ func (speechlessConsent) Capture(context.Context, capability.CaptureModelCommand
 func TestChatStartWithoutACaptureIsRefusedBeforeAdmission(t *testing.T) {
 	f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = speechlessConsent{d.Consent} })
 	out, err := f.call(t, "chat.conversation.start", "no-consent", chatStartInput())
-	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_model_capture_invalid" || len(f.records.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 		t.Fatal(out, err)
 	}
 }
@@ -654,15 +654,15 @@ func TestChatStartCapacityRefusalLeavesNoState(t *testing.T) {
 	for n := 0; n < 1100; n++ {
 		_, _ = f.create(ctx, fmt.Sprintf("fill-%d", n), chatInput(false))
 	}
-	handles, entries := f.retained(), len(f.journal.entries)
+	handles, entries := f.retained(), len(f.records.entries)
 	for n := range 5 {
 		out, err := f.start(ctx, fmt.Sprintf("refused-start-%d", n), chatStartInput())
 		if err == nil || out != nil || !errors.Is(err, domainturn.Capacity) || err.Error() != "CHAT_CAPACITY" {
 			t.Fatal("full queue did not refuse the start with its capacity code", out, err)
 		}
 	}
-	if f.retained() != handles || len(f.journal.entries) != entries {
-		t.Fatal("refused starts changed state", f.retained(), len(f.journal.entries))
+	if f.retained() != handles || len(f.records.entries) != entries {
+		t.Fatal("refused starts changed state", f.retained(), len(f.records.entries))
 	}
 }
 
@@ -672,7 +672,7 @@ func TestChatStartUnknownAdmissionKeepsItsRegisteredHandle(t *testing.T) {
 	for lost, registered := range map[string]int{"admit": 0, "enqueue": 1} {
 		t.Run(lost, func(t *testing.T) {
 			f := newChatStartFixture(t)
-			f.journal.fail = lost
+			f.records.fail = lost
 			if out, err := f.start(context.Background(), "unknown-start", chatStartInput()); err == nil || out != nil {
 				t.Fatal("lost journal outcome was admitted", out, err)
 			}
@@ -767,9 +767,9 @@ func (g *waitingGate) Unlock() { g.mu.Unlock() }
 func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	account, chat := &heldGate{}, &waitingGate{}
+	principal, chat := &heldGate{}, &waitingGate{}
 	f := newChatStartFixtureGate(t, ctx, chat, func(d *turncap.Dependencies) {
-		d.Owners = approval.Owners{Gate: func() owner.Gate { return account }}
+		d.Owners = approval.Owners{Gate: func() owner.Gate { return principal }}
 	})
 	// Only the observation of this dispatch expires at 50; the approval and the
 	// captured observation stay valid until 100.
@@ -778,7 +778,7 @@ func TestChatAccountAuthorizationChatGateWaitConsumesFreshness(t *testing.T) {
 	h := f.prepare(t, started.Handle)
 	waits := 0
 	chat.waited = func() {
-		if account.held {
+		if principal.held {
 			waits++
 			f.clock.now = 50
 		}
@@ -810,13 +810,13 @@ func (m *refusingModels) Correlate(capture domainselection.Capture, approved dom
 // The start hands the captured model to the guard, and a follow-up turn keeps
 // that guard.
 func TestChatStartSendRechecksTheCapturedModelOnEveryTurn(t *testing.T) {
-	for turn, sends := range map[string]int{"first": 0, "follow": 1} {
-		t.Run(turn, func(t *testing.T) {
+	for running, sends := range map[string]int{"first": 0, "follow": 1} {
+		t.Run(running, func(t *testing.T) {
 			models := &refusingModels{}
 			f := newChatStartFixture(t, func(d *turncap.Dependencies) { d.Consent = consent.New(models) })
 			started := f.startOrdinary(t, "recheck-start")
 			target := started.Handle
-			if turn == "follow" {
+			if running == "follow" {
 				first := f.prepare(t, target)
 				if err := first.Send(context.Background()); err != nil {
 					t.Fatal(err)
@@ -851,7 +851,7 @@ func TestChatStartRefusedForItsPolicySpendsNoOperation(t *testing.T) {
 	in := chatStartInput()
 	in.Policy.Harnesses = append(in.Policy.Harnesses, in.Policy.Harnesses[0])
 	out, err := f.call(t, "chat.conversation.start", "operation", in)
-	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_selection_invalid" || len(f.journal.entries) != 0 {
+	if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_selection_invalid" || len(f.records.entries) != 0 {
 		t.Fatal(out, err)
 	}
 	f.startOrdinary(t, "operation")
@@ -882,7 +882,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 			t.Fatal("invalid model admitted")
 		}
 	}
-	handles, entries, effects := f.retained(), len(f.journal.entries), f.effects()
+	handles, entries, effects := f.retained(), len(f.records.entries), f.effects()
 	for _, id := range []string{"lost-reply-start", "later-0", "later-1499"} {
 		if out, err := f.start(ctx, id, chatStartInput()); err == nil || out != nil || err.Error() != "chat_ingress_refused" {
 			t.Fatal("reused operation ID admitted", id, out, err)
@@ -891,7 +891,7 @@ func TestChatStartReusedOperationStaysRefusedAfterLifetimeBudgetWouldHaveBeenSpe
 			t.Fatal("reused operation ID admitted by create", id, out, err)
 		}
 	}
-	if f.retained() != handles || len(f.journal.entries) != entries || f.effects() != effects {
+	if f.retained() != handles || len(f.records.entries) != entries || f.effects() != effects {
 		t.Fatal("refused reuse minted work", f.effects())
 	}
 }
@@ -904,10 +904,10 @@ func TestAStartedTurnKeepsEveryCapturedValue(t *testing.T) {
 		Resolution: domainselection.ModelResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", ConfigSHA256: "config", TranslationID: "translation"},
 		Required:   domainselection.RequiredControls{Model: true, Mode: true},
 	}
-	turn := &chatv1.TurnHandle{HandleId: "handle"}
+	running := &chatv1.TurnHandle{HandleId: "handle"}
 	want := &chatv1.TurnSelection{Provider: "provider", Alias: "alias", AccountId: "account", ModelId: "model", Effort: "effort", Mode: "mode", ToolsEnabled: true, ConnectorId: "connector", ConnectorGrantId: "grant"}
-	got := Started(turn, capture)
-	if !proto.Equal(got, &chatv1.TurnStarted{Handle: turn, Selection: want, Required: &chatv1.TurnControls{Model: true, Mode: true},
+	got := Started(running, capture)
+	if !proto.Equal(got, &chatv1.TurnStarted{Handle: running, Selection: want, Required: &chatv1.TurnControls{Model: true, Mode: true},
 		Resolution: &chatv1.TurnResolution{RequestedAlias: "requested-alias", RequestedExecutor: "executor", RequestedEffort: "requested-effort", RequestedMode: "requested-mode", Resolved: want, ConfigSha256: "config", TranslationId: "translation"}}) {
 		t.Fatal(got)
 	}

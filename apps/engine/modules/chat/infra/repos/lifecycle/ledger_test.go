@@ -16,7 +16,7 @@ import (
 
 func planRecordRaw(t *testing.T) []byte {
 	t.Helper()
-	_, p := fresh(t)
+	_, p := initial(t)
 	source := struct {
 		Scope             any
 		Revision          uint64
@@ -68,7 +68,7 @@ func storePlan(t *testing.T, r *Repository, p *physicalFixture, operation string
 func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
 	outcome := PlanOutcome{State: "completed", ResponseDigest: hexdigest.Of([]byte("response-original")), HTTPStatus: 200}
 	for _, recorded := range []*PlanOutcome{nil, &outcome} {
-		r, p := fresh(t)
+		r, p := initial(t)
 		plan := storePlan(t, r, p, "plan-op", recorded)
 		if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
 			t.Fatal(err)
@@ -81,7 +81,7 @@ func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
 }
 
 func TestPlanLedgerStoredOperationRefusesItsReuseByTheBrowser(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	storePlan(t, r, p, "operation", nil)
 	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Refused) || p.replaces != 0 {
 		t.Fatal("plan operation ID reused", err)
@@ -89,7 +89,7 @@ func TestPlanLedgerStoredOperationRefusesItsReuseByTheBrowser(t *testing.T) {
 }
 
 func TestPlanLedgerRetirementCannotPruneConsumedOperations(t *testing.T) {
-	r, p := fresh(t)
+	r, p := initial(t)
 	storePlan(t, r, p, "plan-op", nil)
 	image, err := decode(p.raw, r.owner.limits)
 	if err != nil || len(image.Plans) != 1 {
@@ -105,7 +105,7 @@ func TestPlanLedgerBoundsCanonicalAndOldBytesRemainExact(t *testing.T) {
 		version   int
 		admission bool
 	}{{2, false}, {2, true}, {3, false}, {3, true}} {
-		r, _ := fresh(t)
+		r, _ := initial(t)
 		image := r.owner.current
 		image.Version = variant.version
 		if variant.admission {

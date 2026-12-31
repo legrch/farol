@@ -37,8 +37,8 @@ func fact(in *chatv1.RegistryObserve) (owner.ObserveCommand, bool) {
 		activity := conversation.Activity(in.GetActivity())
 		cmd.Activity, facts = &activity, facts+1
 	}
-	if conversation := in.GetConversation(); conversation != nil {
-		url := conversation.GetUrl()
+	if given := in.GetConversation(); given != nil {
+		url := given.GetUrl()
 		cmd.Conversation, facts = &url, facts+1
 	}
 	if report := in.GetContext(); report != nil {
@@ -50,9 +50,9 @@ func fact(in *chatv1.RegistryObserve) (owner.ObserveCommand, bool) {
 	return cmd, facts == 1
 }
 
-func continuity(context *chatv1.RegistryContext) *conversation.ContextSummary {
+func continuity(observed *chatv1.RegistryContext) *conversation.ContextSummary {
 	return &conversation.ContextSummary{
-		Presence: conversation.Reported, Epoch: context.GetEpoch(), Phase: conversation.ContextStage(context.GetPhase()),
-		Source: conversation.Source(context.GetSource()), Code: context.GetCode(),
+		Presence: conversation.Reported, Epoch: observed.GetEpoch(), Phase: conversation.ContextStage(observed.GetPhase()),
+		Source: conversation.Source(observed.GetSource()), Code: observed.GetCode(),
 	}
 }

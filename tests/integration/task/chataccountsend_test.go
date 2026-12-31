@@ -72,7 +72,7 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 	// Known final account mismatch: no physical Send and no provider IDs exist.
 	f.physical.verifyHook = func() { f.physical.account.PrincipalKey = strings.Repeat("d", 64) }
 	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, other, "wire-send", handle.HandleId), "Empty")
-	before := len(f.journal.entries)
+	before := len(f.records.entries)
 	// Its page was asked for the check, and has no news of a message it never had.
 	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, other, "wire-later", handle.HandleId), "Empty")
 	if f.physical.observes != 0 {
@@ -114,7 +114,7 @@ func TestReadIntentKnownNotSentResultSurvivesWireWithoutProviderIDs(t *testing.T
 			}
 		}
 	}
-	if f.physical.sends != 0 || len(f.journal.entries) != before {
+	if f.physical.sends != 0 || len(f.records.entries) != before {
 		t.Fatal("retained observation repeated or settled Send")
 	}
 }
@@ -163,9 +163,9 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 			if err != nil || result.Code != "SEND_NOT_SENT" || result.Outcome != "failed" {
 				t.Fatal("known refusal lost", result, err)
 			}
-			entries := len(f.journal.entries)
+			entries := len(f.records.entries)
 			// A repeat answers the first Send and asks nothing.
-			if err := actual.Send(ctx); err != nil || f.physical.sends != 0 || len(f.journal.entries) != entries {
+			if err := actual.Send(ctx); err != nil || f.physical.sends != 0 || len(f.records.entries) != entries {
 				t.Fatal("refused account dispatch replayed", err)
 			}
 		})

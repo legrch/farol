@@ -80,8 +80,8 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capabilit
 	if err != nil {
 		t.Fatal(err)
 	}
-	browser := &providerCodecBrowser{}
-	routes := &pages{Browser: browser}
+	tab := &providerCodecBrowser{}
+	routes := &pages{Browser: tab}
 	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
@@ -99,7 +99,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capabilit
 	if err := c.Send(ctx, 100); err != nil {
 		t.Fatal("fixture Send precondition", err)
 	}
-	return r, p, s, browser, c, i
+	return r, p, s, tab, c, i
 }
 
 func codecRoundtrip(t *testing.T, r *Repository, p *physicalFixture) record {
@@ -137,7 +137,7 @@ func completeCodecConversation(t *testing.T, c capability.LiveConversation) {
 }
 
 func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
-	r, p, s, browser, first, input := homeCodecOwner(t)
+	r, p, s, tab, first, input := homeCodecOwner(t)
 	ctx := context.Background()
 	if err := first.Observe(ctx, 100); err != nil {
 		t.Fatal("home Accepted publication", err)
@@ -181,7 +181,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal("CPU retirement validation", err)
 	}
 	stored = codecRoundtrip(t, r, p)
-	if stored.Retirement == nil || len(stored.Retirement.Turns) != 2 || browser.sends != 2 {
+	if stored.Retirement == nil || len(stored.Retirement.Turns) != 2 || tab.sends != 2 {
 		t.Fatal("followup/retirement did not preserve both turns")
 	}
 	for _, retained := range stored.Retirement.Turns {
@@ -289,7 +289,7 @@ func assertInvalidProviderRecord(t *testing.T, changed record, limits Limits) {
 }
 
 func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T) {
-	r, p, _, browser, c, _ := homeCodecOwner(t)
+	r, p, _, tab, c, _ := homeCodecOwner(t)
 	p.replaceFault = true
 	if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("lost journal reply became known acceptance", err)
@@ -300,7 +300,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 		t.Fatal("lost reply discarded published CID")
 	}
 	replaces := p.replaces
-	if err := c.Send(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) || browser.sends != 1 || p.replaces != replaces {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) || tab.sends != 1 || p.replaces != replaces {
 		t.Fatal("unknown acceptance retried effect/publication", err)
 	}
 	if err := c.WithConversation(context.Background(), func(conversation.State) error {
@@ -611,8 +611,8 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	browser := &unsentCodecBrowser{unsent: true}
-	routes := &pages{Browser: browser}
+	tab := &unsentCodecBrowser{unsent: true}
+	routes := &pages{Browser: tab}
 	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: Codec{}})
 	if err != nil {
 		t.Fatal(err)
@@ -633,7 +633,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	if !reflect.DeepEqual(kinds, []string{"admit", "enqueue", "cancel"}) {
 		t.Fatal(kinds)
 	}
-	browser.unsent = false
+	tab.unsent = false
 	input.Binding.TaskID, input.Binding.TurnID, input.Binding.OperationID = "task-after", "turn-after", "operation-after"
 	c, err := createOn(s, ctx, input)
 	if err != nil {

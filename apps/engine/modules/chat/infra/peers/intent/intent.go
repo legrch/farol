@@ -50,8 +50,8 @@ type Peer struct {
 var _ peer.ReadIntents = (*Peer)(nil)
 
 // New adapts the contract. read must check the installed route's own fence.
-func New(owner contract, read Read, newID func() (string, error)) *Peer {
-	return &Peer{computer: owner, read: read, newID: newID}
+func New(owner contract, fetched Read, newID func() (string, error)) *Peer {
+	return &Peer{computer: owner, read: fetched, newID: newID}
 }
 
 func (p *Peer) Admit(ctx context.Context, admission peer.ReadAdmission) (peer.ReadReceipt, error) {

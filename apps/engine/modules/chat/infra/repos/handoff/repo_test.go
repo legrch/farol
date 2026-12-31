@@ -114,11 +114,11 @@ func (a *memoryAttempt) release() error {
 
 // advance publishes the next stage as its producer does: a Terminated stage is
 // prepared and, its reply confirmed, finalized at once.
-func advance(ctx context.Context, repo *Repository, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
+func advance(ctx context.Context, store *Repository, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if r.Stage != handoff.Terminated {
-		return repo.Publish(ctx, expected, r)
+		return store.Publish(ctx, expected, r)
 	}
-	step, err := repo.Prepare(ctx, expected, r)
+	step, err := store.Prepare(ctx, expected, r)
 	if err != nil {
 		return nil, err
 	}
@@ -133,16 +133,16 @@ func recordFixture() handoff.Record {
 }
 
 func encode(r handoff.Record) ([]byte, error) {
-	return (&owner{}).encode(r)
+	return (&holder{}).encode(r)
 }
 
 func decode(raw []byte) (handoff.Record, error) {
-	return (&owner{}).decode(raw)
+	return (&holder{}).decode(raw)
 }
 
 func repoFixture(d *memoryDisk) *Repository {
 	b := recordFixture().Publication.Binding
-	return &Repository{owner: &owner{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
+	return &Repository{owner: &holder{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
 }
 func nextRecord(t *testing.T, r handoff.Record) handoff.Record {
 	t.Helper()
@@ -187,26 +187,26 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	t.Helper()
 	ctx := context.Background()
 	d := &memoryDisk{}
-	repo := repoFixture(d)
+	store := repoFixture(d)
 	b := r.Publication.Binding
-	repo.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
+	store.owner.roots = Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}
 	original := journal.CopyRetirement(r.Receipt.Write)
 	head := &handoff.Head{}
 	for step := 0; step < 4; step++ {
 		previous := head.Digest
 		var err error
-		head, err = advance(ctx, repo, previous, r)
+		head, err = advance(ctx, store, previous, r)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// Every stage is decoded in a fresh fixture repository; no live owner is restored.
 		fresh := repoFixture(d)
-		fresh.owner.roots = repo.owner.roots
+		fresh.owner.roots = store.owner.roots
 		loaded, err := fresh.Load(ctx)
 		if err != nil || loaded.Digest != head.Digest || !journal.SameRetirement(loaded.Record.Receipt.Write, original) {
 			t.Fatal("cancelled receipt changed in persisted chain", err)
 		}
-		if _, err := repo.Publish(ctx, previous, r); !errors.Is(err, Refused) {
+		if _, err := store.Publish(ctx, previous, r); !errors.Is(err, Refused) {
 			t.Fatal("cancelled transition replayed", err)
 		}
 		if step < 3 {
@@ -226,15 +226,15 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	}
 }
 
-func publishRetirementHead(t *testing.T, repo *Repository, record handoff.Record) *handoff.Head {
+func publishRetirementHead(t *testing.T, store *Repository, record handoff.Record) *handoff.Head {
 	t.Helper()
 	ctx := context.Background()
-	head, err := repo.Load(ctx)
+	head, err := store.Load(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for step := 0; step < 3; step++ {
-		head, err = advance(ctx, repo, head.Digest, record)
+		head, err = advance(ctx, store, head.Digest, record)
 		if err != nil {
 			t.Fatal(err)
 		}

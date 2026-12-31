@@ -14,7 +14,7 @@ import (
 func TestLostOrCrossedSendReplyIsStickyUnknownAndNeverResent(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "binding", "unknown", "invalid"} {
 		t.Run(fault, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			h := admit(t, s, "1")
 			binding := prepared(t, s, h)
 			b.sendFault = fault
@@ -41,7 +41,7 @@ func TestLostOrCrossedSendReplyIsStickyUnknownAndNeverResent(t *testing.T) {
 }
 
 func TestKnownNotSentRetainsFailureRatherThanInferringAcceptance(t *testing.T) {
-	s, _, b, r := owner(t)
+	s, _, b, r := holder(t)
 	h := admit(t, s, "1")
 	prepared(t, s, h)
 	b.sendFault = "not-sent"

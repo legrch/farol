@@ -35,14 +35,14 @@ func TestChatDispatchCapacityKeepsSixthQueuedBeforeAnyEffect(t *testing.T) {
 		if f.physical.sends != n+1 || f.physical.observes != 0 {
 			t.Fatal("not sent", n)
 		}
-		sent := f.journal.entries[len(f.journal.entries)-1].After.Binding
+		sent := f.records.entries[len(f.records.entries)-1].After.Binding
 		if sent.Reservation.Identity.OperationID != h.Binding.OperationId || int(sent.Reservation.Ordinal) != n+1 {
 			t.Fatal("global FIFO owner crossed", sent.Reservation, h)
 		}
 	}
-	before := len(f.journal.entries)
+	before := len(f.records.entries)
 	taskfixture.TaskWireTestData[wire.Empty](t, progressed(t, peer, "dispatch-sixth", sixth.HandleId), "Empty")
-	if len(f.journal.entries) != before || f.physical.prepares != 5 || f.physical.sends != 5 || f.count("reserve") != 5 || f.count("dispatch") != 5 {
+	if len(f.records.entries) != before || f.physical.prepares != 5 || f.physical.sends != 5 || f.count("reserve") != 5 || f.count("dispatch") != 5 {
 		t.Fatal("sixth capacity check caused an effect")
 	}
 	state := taskfixture.TaskWireTestData[wire.ChatState](t, peer.Call("chat.conversation.state", "", chatComputerWireJSON(t, wire.ChatHandleRequest{HandleId: sixth.HandleId})), "ChatState")
@@ -56,7 +56,7 @@ func TestChatDispatchLostJournalReceiptStaysUnknown(t *testing.T) {
 	computer, _, _, _ := f.computer(t)
 	peer := chatComputerWireConnect(t, f, computer)
 	h := taskfixture.TaskWireTestData[wire.ChatHandle](t, peer.Call("chat.conversation.create", "create", chatComputerWireJSON(t, chatComputerInput(false))), "ChatHandle")
-	f.journal.fail = "reserve"
+	f.records.fail = "reserve"
 	response := progressed(t, peer, "dispatch-unknown", h.HandleId)
 	if response.Result == nil || response.Result.Status != "unknown" || response.Result.Code == nil || *response.Result.Code == "CHAT_CAPACITY" {
 		t.Fatal("uncertain publication became harmless capacity", response)

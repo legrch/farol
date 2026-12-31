@@ -34,10 +34,10 @@ import (
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
 // task, Computer's read intents and the sender of the turns they become. A
 // launch without a state directory has no prepared task, and so none.
-func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Capability, prepared *chatprepared.Capability, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
+func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Capability, ready *chatprepared.Capability, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
 	err = state(func(string) error {
 		deps := chatread.Dependencies{
-			Previews: previews, Tasks: prepared, Models: selection.New(),
+			Previews: previews, Tasks: ready, Models: selection.New(),
 			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
 			Sender:  chat.Live,
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
@@ -52,7 +52,7 @@ func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Ca
 // state directory and beside the ledger, and the service over it for the callers
 // of the module. It reads nothing until the host asks; a launch without a state
 // directory has none, and its calls are refused.
-func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatpreview.Capability, ledger *chatledger.Capability) (owned *chatsaved.Service, saved *chatretained.Capability, err error) {
+func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatpreview.Capability, book *chatledger.Capability) (owned *chatsaved.Service, saved *chatretained.Capability, err error) {
 	err = state(func(directory string) error {
 		records, err := savedrepo.New(directory)
 		if err != nil {
@@ -61,7 +61,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 		saved, err = chatretained.New(chatretained.Dependencies{
 			Gate: &sync.Mutex{}, Records: records,
 			Clock: turnclock.System{}, Log: log.Default(),
-			Previews: previews, Shared: ledger,
+			Previews: previews, Shared: book,
 			Settings: conversationpeer.New(conversationct.New(r.computer().settings)),
 		})
 		if err != nil {
@@ -77,27 +77,27 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 // copies in the state directory, and the service over it for the callers of the
 // module. It touches nothing until the host asks; a launch without a state
 // directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, ledger *chatledger.Capability, saved *chatretained.Capability) (owned *chattask.Service, prepared *chatprepared.Capability, err error) {
+func preparedTask(state func(func(string) error) error, book *chatledger.Capability, saved *chatretained.Capability) (owned *chattask.Service, ready *chatprepared.Capability, err error) {
 	err = state(func(directory string) error {
 		copies, err := stagingrepo.New(directory)
 		if err != nil {
 			return err
 		}
-		prepared, err = chatprepared.New(chatprepared.Dependencies{Gate: &sync.Mutex{}, Ledger: ledger, Saved: saved, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
+		ready, err = chatprepared.New(chatprepared.Dependencies{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: turnclock.System{}, Log: log.Default()})
 		if err != nil {
 			return err
 		}
-		owned, err = chattask.New(chattask.Dependencies{Prepared: prepared})
+		owned, err = chattask.New(chattask.Dependencies{Prepared: ready})
 		return err
 	})
-	return owned, prepared, err
+	return owned, ready, err
 }
 
 // chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
 // over the state directory, and the service over it for the callers of the
 // module. It touches nothing until the host asks; a launch without a state
 // directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string, settings *settingscap.Capability) (owned *chatoperation.Service, ledger *chatledger.Capability, err error) {
+func chatOperations(state func(func(string) error) error, buildID string, area *settingscap.Capability) (owned *chatoperation.Service, book *chatledger.Capability, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {
@@ -107,40 +107,40 @@ func chatOperations(state func(func(string) error) error, buildID string, settin
 		if err != nil {
 			return err
 		}
-		ledger, err = chatledger.New(chatledger.Dependencies{
-			SaveObservation: observationpeer.New(observationct.New(settings)).Save,
+		book, err = chatledger.New(chatledger.Dependencies{
+			SaveObservation: observationpeer.New(observationct.New(area)).Save,
 			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
 		if err != nil {
 			return err
 		}
-		owned, err = chatoperation.New(chatoperation.Dependencies{Ledger: ledger})
+		owned, err = chatoperation.New(chatoperation.Dependencies{Ledger: book})
 		return err
 	})
-	return owned, ledger, err
+	return owned, book, err
 }
 
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
 // the owners of the saved conversation, of the prepared task and of the read-only
 // task. All act when asked.
 func (r *container) openOperations(state func(func(string) error) error, buildID string) (err error) {
-	var ledger *chatledger.Capability
-	r.chat().operations, ledger, err = chatOperations(state, buildID, r.computer().settings)
+	var book *chatledger.Capability
+	r.chat().operations, book, err = chatOperations(state, buildID, r.computer().settings)
 	if err != nil {
 		return err
 	}
 	// The saved conversation and the read-only task share this one preview.
 	previews := chatpreview.New(&sync.Mutex{})
 	var saved *chatretained.Capability
-	r.chat().savedChat, saved, err = r.savedChatOwner(state, previews, ledger)
+	r.chat().savedChat, saved, err = r.savedChatOwner(state, previews, book)
 	if err != nil {
 		return err
 	}
-	var prepared *chatprepared.Capability
-	r.chat().prepared, prepared, err = preparedTask(state, ledger, saved)
+	var ready *chatprepared.Capability
+	r.chat().prepared, ready, err = preparedTask(state, book, saved)
 	if err != nil {
 		return err
 	}
-	r.chat().reads, err = readOnlyTask(state, previews, prepared, r.chat().conversations, r.computer().ingress)
+	r.chat().reads, err = readOnlyTask(state, previews, ready, r.chat().conversations, r.computer().ingress)
 	return err
 }

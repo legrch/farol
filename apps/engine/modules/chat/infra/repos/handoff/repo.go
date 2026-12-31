@@ -94,8 +94,8 @@ type staged interface {
 	commit(context.Context) error
 	release() error
 }
-type Repository struct{ owner *owner }
-type owner struct {
+type Repository struct{ owner *holder }
+type holder struct {
 	mu               sync.Mutex
 	policyGuard      sync.Mutex
 	roots            Roots
@@ -119,10 +119,10 @@ func New(ctx context.Context, roots Roots) (*Repository, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Repository{owner: &owner{roots: roots, disk: d}}, nil
+	return &Repository{owner: &holder{roots: roots, disk: d}}, nil
 }
 
-func (s *owner) check(ctx context.Context) error {
+func (s *holder) check(ctx context.Context) error {
 	if ctx == nil {
 		return fail(Invalid, false)
 	}
@@ -137,7 +137,7 @@ func (s *owner) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *owner) uncertain() error {
+func (s *holder) uncertain() error {
 	if !s.poisoned {
 		s.poisoned = true
 		s.fenceErr = s.disk.poison()

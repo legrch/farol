@@ -49,12 +49,12 @@ type ChatServices struct {
 // Chat is the calls of services.
 func Chat(services ChatServices) invocation.Group {
 	tasks := taskrpc.Mapping{Record: operationrpc.Message, Saved: conversationrpc.Message}
-	history := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
+	transcript := historyrpc.Mapping{Binding: turnrpc.Binding, Evidence: turnrpc.Evidence}
 	reads := readrpc.Mapping{Prepare: taskrpc.PrepareRead, Submit: taskrpc.SubmitRead, Configure: turnrpc.ConfigureRead, Started: turnrpc.Started}
 	return invocation.Group{
 		Register: func(server *connect.Server) {
 			archiverpc.New(services.Archive).Register(server)
-			historyrpc.New(services.History, history).Register(server)
+			historyrpc.New(services.History, transcript).Register(server)
 			operationrpc.New(services.Operations).Register(server)
 			conversationrpc.New(services.Saved).Register(server)
 			taskrpc.New(services.Tasks, tasks).Register(server)
@@ -113,16 +113,16 @@ func Chat(services ChatServices) invocation.Group {
 }
 
 // Session is the calls of the fresh session, which only the launch of one opens.
-func Session(fresh bool, session *sessionapp.Service) invocation.Group {
+func Session(fresh bool, attached *sessionapp.Service) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { sessionrpc.New(session).Register(server) },
+		Register: func(server *connect.Server) { sessionrpc.New(attached).Register(server) },
 		Procedures: []string{
 			chatv1connect.SessionServiceStatusProcedure,
 			chatv1connect.SessionServiceCloseProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{
-				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, session) }),
+				envelope.When(fresh, func() map[string]envelope.Method { return sessionrpc.Methods(opened, attached) }),
 			}
 		},
 	}

@@ -27,10 +27,10 @@ import (
 // another stream signature is a plain forwarding function that passes the same
 // values on; no stream is wrapped.
 func commandTable() (command.Table, error) {
-	inspection := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
+	inspected := func() inspectioncommand.Dependencies { return container.ChatInspection(BuildID) }
 	return command.New(
 		deferred(launcher.New, container.ReleaseLauncher),
-		deferred(inspectioncommand.NewTerminal, inspection),
+		deferred(inspectioncommand.NewTerminal, inspected),
 		deferred(evidencecommand.New, container.SupportReport),
 		command.Command{Name: servercommand.Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 			service, err := container.ComputerServer()

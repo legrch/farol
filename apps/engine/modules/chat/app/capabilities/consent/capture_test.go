@@ -101,15 +101,15 @@ func resolved(t *testing.T, epoch uint64, toolsKnowledge selection.Knowledge) se
 }
 
 // take captures a model as the start of a conversation does.
-func take(ctx context.Context, by *Capability, account *client.ApprovedAccount, now client.AccountClock) (capability.CapturedModel, error) {
-	return by.Capture(ctx, capability.CaptureModelCommand{Account: account, Observation: observation, Clock: now})
+func take(ctx context.Context, by *Capability, principal *client.ApprovedAccount, now client.AccountClock) (capability.CapturedModel, error) {
+	return by.Capture(ctx, capability.CaptureModelCommand{Account: principal, Observation: observation, Clock: now})
 }
 
 // capture takes a model under the capability that will have to bind it.
 func capture(t *testing.T, by *Capability, trace *[]string, now *clock) *capturedModel {
 	t.Helper()
-	account := &client.ApprovedAccount{Grant: grant{trace: trace, approval: approved}, ApprovalID: "approval"}
-	out, err := take(context.Background(), by, account, now)
+	principal := &client.ApprovedAccount{Grant: grant{trace: trace, approval: approved}, ApprovalID: "approval"}
+	out, err := take(context.Background(), by, principal, now)
 	model, ok := out.(*capturedModel)
 	if err != nil || !ok {
 		t.Fatal(out, err)
@@ -132,20 +132,20 @@ func TestCaptureCorrelatesUnderTheAccountGate(t *testing.T) {
 func TestCaptureRefusesMissingCollaboratorsAndKeepsTheOwnerError(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
-	account := &client.ApprovedAccount{Grant: grant{trace: &trace}, ApprovalID: "approval"}
+	principal := &client.ApprovedAccount{Grant: grant{trace: &trace}, ApprovalID: "approval"}
 	by := New(m)
 	for name, call := range map[string]func() (capability.CapturedModel, error){
-		"context": func() (capability.CapturedModel, error) { return take(nil, by, account, &clock{}) },
+		"context": func() (capability.CapturedModel, error) { return take(nil, by, principal, &clock{}) },
 		"models": func() (capability.CapturedModel, error) {
-			return take(context.Background(), New(nil), account, &clock{})
+			return take(context.Background(), New(nil), principal, &clock{})
 		},
 		"account": func() (capability.CapturedModel, error) { return take(context.Background(), by, nil, &clock{}) },
 		"grant": func() (capability.CapturedModel, error) {
 			return take(context.Background(), by, &client.ApprovedAccount{}, &clock{})
 		},
-		"clock": func() (capability.CapturedModel, error) { return take(context.Background(), by, account, nil) },
+		"clock": func() (capability.CapturedModel, error) { return take(context.Background(), by, principal, nil) },
 		"capability": func() (capability.CapturedModel, error) {
-			return (*Capability)(nil).Capture(context.Background(), capability.CaptureModelCommand{Account: account, Observation: observation, Clock: &clock{}})
+			return (*Capability)(nil).Capture(context.Background(), capability.CaptureModelCommand{Account: principal, Observation: observation, Clock: &clock{}})
 		},
 	} {
 		// The interface itself is compared: a typed nil would not be nil.
@@ -159,7 +159,7 @@ func TestCaptureRefusesMissingCollaboratorsAndKeepsTheOwnerError(t *testing.T) {
 		t.Fatal("owner refusal changed", out, err)
 	}
 	m.refuse = errors.New("unmapped")
-	if out, err := take(context.Background(), by, account, &clock{}); out != nil || err != m.refuse {
+	if out, err := take(context.Background(), by, principal, &clock{}); out != nil || err != m.refuse {
 		t.Fatal("correlation failure changed", out, err)
 	}
 }
@@ -220,8 +220,8 @@ func TestAnUnansweredCorrelationIsNeverAMapping(t *testing.T) {
 	if check, err := captured.Dispatch(approved, observation); check != nil || err == nil || err.Error() != "chat_model_selection_crossed" {
 		t.Fatal(err)
 	}
-	account := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approved}, ApprovalID: "approval"}
-	if out, err := take(context.Background(), New(m), account, &clock{now: 1}); out != nil || err == nil || err.Error() != "chat_model_capture_invalid" {
+	principal := &client.ApprovedAccount{Grant: grant{trace: &trace, approval: approved}, ApprovalID: "approval"}
+	if out, err := take(context.Background(), New(m), principal, &clock{now: 1}); out != nil || err == nil || err.Error() != "chat_model_capture_invalid" {
 		t.Fatal(out, err)
 	}
 }

@@ -36,7 +36,7 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 	}
 	held, release, written := make(chan struct{}), make(chan struct{}), make(chan error, 1)
 	blocked := false
-	f.journal.after = func(string) {
+	f.records.after = func(string) {
 		if !blocked {
 			blocked = true
 			close(held)

@@ -61,7 +61,7 @@ type chatOwners struct {
 	browser          *exchange.Exchange
 	conversations    *ChatIngress
 	results          *result.Native
-	journal          *chatrepo.Repository
+	records          *chatrepo.Repository
 	lifecycle        *chatlifecycle.Capability
 	handoffRepo      *handoffrepo.Repository
 	historyOrigin    *handoffowner.Origin
@@ -164,11 +164,11 @@ func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Exc
 // physical is Chat's browser over that exchange.
 func (a *chatArea) physical() (*browser.Adapter, error) {
 	return a.physicals.Get(func() (*browser.Adapter, error) {
-		exchange, err := a.exchange()
+		live, err := a.exchange()
 		if err != nil {
 			return nil, err
 		}
-		return browser.New(a.lifetime, browser.Scope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration}, exchange, systemclock.System{})
+		return browser.New(a.lifetime, browser.Scope{ProfileID: a.scope.ProfileID, BackendGeneration: a.scope.BackendGeneration}, live, systemclock.System{})
 	})
 }
 
@@ -182,7 +182,7 @@ func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
 func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*chatlifecycle.Capability, error) {
-	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().journal, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
+	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().records, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
 }
 
 // conversations are the live turns over the started lifecycle.
@@ -230,10 +230,10 @@ func (c *ChatIngress) Owner() string { return c.owner }
 // NewChatIngress builds the published facade and the owner of the live turns over
 // the same lifecycle, so that the handles of one belong to the other, and the
 // service over that owner.
-func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner string) (*ChatIngress, error) {
+func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, holder string) (*ChatIngress, error) {
 	live, err := turncap.New(turncap.Dependencies{
 		Conversations: chat,
-		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
+		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selection.New(),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
@@ -247,7 +247,7 @@ func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner str
 		return nil, err
 	}
 	facade := conversation.New(chat)
-	return &ChatIngress{Turns: conversation.NewTurns(live), peer: peer, owner: owner, Facade: facade, Live: live, Service: turns}, nil
+	return &ChatIngress{Turns: conversation.NewTurns(live), peer: peer, owner: holder, Facade: facade, Live: live, Service: turns}, nil
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.
@@ -263,8 +263,8 @@ func ShareChat(chat *ChatIngress, held accessrepo.Root, intents *intentsvc.Servi
 		return err
 	}
 	host := connectorrpc.ChatHost{Facade: chat.Facade != nil, Peer: chat.Peer(), Owner: chat.Owner()}
-	id := held.Identity()
-	err := host.Serves(workspacerpc.Peer(id.ProfileID, id.BackendGeneration), id.OwnerID)
+	identity := held.Identity()
+	err := host.Serves(workspacerpc.Peer(identity.ProfileID, identity.BackendGeneration), identity.OwnerID)
 	if err != nil {
 		return err
 	}
@@ -298,7 +298,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 func (a *storageArea) openJournal(ctx context.Context, chats *chatArea) error {
 	return handoff.SelectJournal(a.owned.fresh != nil, a.launch.HostLifetimeID,
 		func() (err error) {
-			a.owned.chat().journal, err = chatrepo.New(ctx, chatrepo.RootOf(a.chat), chatrepo.Defaults())
+			a.owned.chat().records, err = chatrepo.New(ctx, chatrepo.RootOf(a.chat), chatrepo.Defaults())
 			return err
 		},
 		func() error { return a.openHandoff(ctx, chats) })
@@ -315,19 +315,19 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	if err != nil {
 		return err
 	}
-	owner, err := handoffowner.New(a.owned.chat().handoffRepo)
+	holder, err := handoffowner.New(a.owned.chat().handoffRepo)
 	if err != nil {
 		return err
 	}
 	binding := handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: a.generation, BuildID: a.buildID, HostLifetimeID: a.launch.HostLifetimeID, ChildLaunchID: a.launch.ChildLaunchID, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
-	chats.handoffs, chats.binding = owner, binding
+	chats.handoffs, chats.binding = holder, binding
 	a.owned.chat().retirement = chats.retirement()
-	journal := &chatrepo.Opening{Root: chatrepo.RootOf(a.chat), Limits: chatrepo.Defaults()}
-	opened, err := owner.Open(ctx, journal, envelope.NewID, handoff.Start{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
+	opening := &chatrepo.Opening{Root: chatrepo.RootOf(a.chat), Limits: chatrepo.Defaults()}
+	opened, err := holder.Open(ctx, opening, envelope.NewID, handoff.Start{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
 	if err != nil {
 		return err
 	}
-	a.owned.chat().historyOrigin, a.owned.chat().journal = opened, journal.Journal
+	a.owned.chat().historyOrigin, a.owned.chat().records = opened, opening.Journal
 	return nil
 }
 

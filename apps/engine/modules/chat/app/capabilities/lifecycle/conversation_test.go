@@ -368,18 +368,18 @@ func conversationByteText(t *testing.T, corpus conversationByteCorpus, size int)
 
 // The adapter initially knows only Accepted plus the useful prefix. The rest of
 // the answer is appended by the test only after actual public delta delivery.
-func conversationBytePrefix(t *testing.T, s *Capability, browser *conversationBrowser, retained *resultFixture, prefix string) (*liveConversation, []stream.Frame, *int) {
+func conversationBytePrefix(t *testing.T, s *Capability, tab *conversationBrowser, retained *resultFixture, prefix string) (*liveConversation, []stream.Frame, *int) {
 	t.Helper()
 	ctx := context.Background()
 	c, _ := createPrepared(t, s)
 	observed := new(int)
-	browser.observeHook = func(r domainbrowser.ObserveRequest) {
+	tab.observeHook = func(r domainbrowser.ObserveRequest) {
 		*observed++
 		if r.Limit != 1 || r.AfterSequence != uint64(*observed-1) {
 			t.Fatalf("unexpected observation request: %+v", r)
 		}
 	}
-	browser.events = []domainbrowser.Observation{
+	tab.events = []domainbrowser.Observation{
 		{Kind: domainbrowser.Accepted, UserTurnID: "byte-user"},
 		{Kind: domainbrowser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "prefix", Text: prefix},
 	}
@@ -432,8 +432,8 @@ func conversationByteDeltas(t *testing.T, frames []stream.Frame) string {
 	return text.String()
 }
 
-func conversationByteAppend(browser *conversationBrowser, remainder string) {
-	browser.events = append(browser.events,
+func conversationByteAppend(tab *conversationBrowser, remainder string) {
+	tab.events = append(tab.events,
 		domainbrowser.Observation{Kind: domainbrowser.AnswerDelta, UserTurnID: "byte-user", ReplyID: "byte-reply", SegmentID: "remainder", Text: remainder},
 		domainbrowser.Observation{Kind: domainbrowser.Completed, UserTurnID: "byte-user", ReplyID: "byte-reply"},
 		domainbrowser.Observation{Kind: domainbrowser.Quiescent, UserTurnID: "byte-user", ReplyID: "byte-reply"},
@@ -444,12 +444,12 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 	for _, corpus := range conversationByteCorpora() {
 		for _, size := range []int{8191, 8192, 8193} {
 			t.Run(fmt.Sprintf("%s/%d", corpus.name, size), func(t *testing.T) {
-				s, browser, journal, retained := conversationOwner(t)
+				s, tab, records, retained := conversationOwner(t)
 				text := conversationByteText(t, corpus, size)
-				c, early, observed := conversationBytePrefix(t, s, browser, retained, corpus.prefix)
-				conversationByteAppend(browser, text[len(corpus.prefix):])
+				c, early, observed := conversationBytePrefix(t, s, tab, retained, corpus.prefix)
+				conversationByteAppend(tab, text[len(corpus.prefix):])
 				if size == 8193 {
-					conversationByteOverflow(t, s, c, browser, journal, retained, corpus.prefix, early, observed)
+					conversationByteOverflow(t, s, c, tab, records, retained, corpus.prefix, early, observed)
 					return
 				}
 				ctx := context.Background()
@@ -492,18 +492,18 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if corpus.name == "escaped_control" && len(last.Data) <= size {
 					t.Fatal("control fixture did not exercise encoded frame expansion")
 				}
-				if len(browser.sent) != 1 || *observed != 4 {
-					t.Fatalf("completion performed extra adapter work: sends=%d observations=%d", len(browser.sent), *observed)
+				if len(tab.sent) != 1 || *observed != 4 {
+					t.Fatalf("completion performed extra adapter work: sends=%d observations=%d", len(tab.sent), *observed)
 				}
 			})
 		}
 	}
 }
 
-func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, browser *conversationBrowser, journal *journalFixture, retained *resultFixture, prefix string, early []stream.Frame, observed *int) {
+func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, tab *conversationBrowser, records *journalFixture, retained *resultFixture, prefix string, early []stream.Frame, observed *int) {
 	t.Helper()
 	ctx := context.Background()
-	writes := journal.count()
+	writes := records.count()
 	before, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	if err != nil {
 		t.Fatal(err)
@@ -562,16 +562,16 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
 		t.Fatalf("overflow changed committed state: snapshot=%v frames=%v", err, frameErr)
 	}
-	if journal.count() != writes || retained.calls != 0 || len(retained.payload) != 0 || len(browser.prepares) != 1 || len(browser.verifies) != 1 || len(browser.sent) != 1 || *observed != 3 {
-		t.Fatalf("overflow/retry performed effects: writes=%d/%d retains=%d prepares=%d verifies=%d sends=%d observations=%d", journal.count(), writes, retained.calls, len(browser.prepares), len(browser.verifies), len(browser.sent), *observed)
+	if records.count() != writes || retained.calls != 0 || len(retained.payload) != 0 || len(tab.prepares) != 1 || len(tab.verifies) != 1 || len(tab.sent) != 1 || *observed != 3 {
+		t.Fatalf("overflow/retry performed effects: writes=%d/%d retains=%d prepares=%d verifies=%d sends=%d observations=%d", records.count(), writes, retained.calls, len(tab.prepares), len(tab.verifies), len(tab.sent), *observed)
 	}
 }
 
 func TestConversationEscapedFrameByteBudget(t *testing.T) {
-	s, browser, journal, retained := conversationOwner(t)
+	s, tab, records, retained := conversationOwner(t)
 	corpus := conversationByteCorpora()[3]
 	text := conversationByteText(t, corpus, 8192)
-	c, early, observed := conversationBytePrefix(t, s, browser, retained, corpus.prefix)
+	c, early, observed := conversationBytePrefix(t, s, tab, retained, corpus.prefix)
 	// A bounded white-box budget injects a narrower delivery frame capacity;
 	// raw output still fits 8192 bytes, but each NUL encodes as six JSON bytes.
 	buffer, err := stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{Frames: 128, FrameBytes: 8192, Bytes: 65536})
@@ -588,8 +588,8 @@ func TestConversationEscapedFrameByteBudget(t *testing.T) {
 	if err != nil || len(encoded) <= 8192 {
 		t.Fatalf("fixture did not exceed encoded frame budget: bytes=%d err=%v", len(encoded), err)
 	}
-	conversationByteAppend(browser, text[len(corpus.prefix):])
-	conversationByteOverflow(t, s, c, browser, journal, retained, corpus.prefix, early, observed)
+	conversationByteAppend(tab, text[len(corpus.prefix):])
+	conversationByteOverflow(t, s, c, tab, records, retained, corpus.prefix, early, observed)
 }
 
 func ownerReadProbe(t *testing.T, c *liveConversation) []byte {

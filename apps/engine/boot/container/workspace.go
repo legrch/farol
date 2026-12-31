@@ -29,15 +29,15 @@ import (
 
 // WriteOwner gives the writes of one root their owner, with this process's locks
 // and identifiers.
-func WriteOwner(root mutationcap.Dependencies, claim func(string) error, claims *claimcap.Capability) (*ownercap.Capability, error) {
-	root.Gate = func() gate.Gate { return &sync.Mutex{} }
-	return ownercap.New(ownercap.Dependencies{Root: root, Claim: claim, Claims: claims, Valid: envelope.ValidID, NewID: envelope.NewID})
+func WriteOwner(base mutationcap.Dependencies, grant func(string) error, claims *claimcap.Capability) (*ownercap.Capability, error) {
+	base.Gate = func() gate.Gate { return &sync.Mutex{} }
+	return ownercap.New(ownercap.Dependencies{Root: base, Claim: grant, Claims: claims, Valid: envelope.ValidID, NewID: envelope.NewID})
 }
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffGroup(handoff func(capability.HandoffSlot) *handoffsvc.Service, parts *rootcap.Parts[map[string]envelope.Method]) invocation.Group {
-	return bind.Handoff(handoff(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacedomain.Unavailable}.Published, Stopped: envelope.StopOf,
+func handoffGroup(transfer func(capability.HandoffSlot) *handoffsvc.Service, parts *rootcap.Parts[map[string]envelope.Method]) invocation.Group {
+	return bind.Handoff(transfer(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacedomain.Unavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
 		}}))

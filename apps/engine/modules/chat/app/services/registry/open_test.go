@@ -285,9 +285,9 @@ func TestARestartFindsARunningTaskUnknown(t *testing.T) {
 	must[*OpenResult](t)(first.Open(background, OpenCommand{}))
 	admitted := must[*AdmitResult](t)(first.Admit(background, AdmitCommand{}))
 	url := "https://chatgpt.com/c/1"
-	id, turn, running := admitted.Task.ID, admitted.Task.TurnID, conversation.ActivityRunning
-	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: id, TurnID: turn, Conversation: &url}))
-	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: id, TurnID: turn, Activity: &running}))
+	taskID, turn, running := admitted.Task.ID, admitted.Task.TurnID, conversation.ActivityRunning
+	must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: taskID, TurnID: turn, Conversation: &url}))
+	last := must[*ObserveResult](t)(first.Observe(background, ObserveCommand{ID: taskID, TurnID: turn, Activity: &running}))
 	must[*CloseResult](t)(first.Close(background, CloseCommand{}))
 
 	second, _ := composed(t, directory)

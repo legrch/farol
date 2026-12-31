@@ -23,7 +23,7 @@ func TestRefusalMapsEveryFailurePath(t *testing.T) {
 		{"unclassified error", errors.New("disk on fire"), "unknown", "CHAT_HISTORY_UNAVAILABLE"},
 	} {
 		for method, body := range map[string]string{"list": `{"offset":0}`, "result": requestKey} {
-			s := &history{err: tc.err}
+			s := &transcript{err: tc.err}
 			out := call(t, s, method, body, "")
 			if out.Status != tc.status || out.Code != tc.code || len(out.Data) != 0 || s.calls != 1 {
 				t.Fatal("failure mapping changed", tc.name, method, out)

@@ -12,7 +12,7 @@ import (
 func TestASendIsJudgedResolvedPromotedAndSentOnce(t *testing.T) {
 	w := approved(t)
 	out, err := w.submit(true)
-	if err != nil || out.Code != "" || out.Dropped || *out.Started != (Started{Turn: turn, Capture: capture}) {
+	if err != nil || out.Code != "" || out.Dropped || *out.Started != (Started{Turn: running, Capture: capture}) {
 		t.Fatal(out, err)
 	}
 	w.heard("judge", "resolve", "choose", "promote", "send")

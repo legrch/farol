@@ -21,7 +21,7 @@ import (
 func TestBadPrepareLeavesReservationFencedWithoutRepeat(t *testing.T) {
 	for _, fault := range []string{"error", "nil", "lease", "document", "sign-in", "invalid"} {
 		t.Run(fault, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			h := admit(t, s, "1")
 			applyOK(t, s, h, enqueue())
 			b.prepareFault = fault
@@ -43,7 +43,7 @@ func TestBadPrepareLeavesReservationFencedWithoutRepeat(t *testing.T) {
 func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 	for _, operation := range []string{"prepare", "send"} {
 		t.Run(operation, func(t *testing.T) {
-			s, j, b, _ := owner(t)
+			s, j, b, _ := holder(t)
 			h := admit(t, s, "1")
 			if operation == "send" {
 				prepared(t, s, h)
