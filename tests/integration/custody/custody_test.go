@@ -131,7 +131,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	owner.Credentials
+	capability.SettingsRecord
 	d *desktop
 }
 
@@ -144,25 +144,13 @@ func (r records) note(event string) {
 	}
 }
 
-func (r records) BeginCredential(ctx context.Context, binding *connector.KeyBinding) connector.Recorded {
-	r.note("begin")
-	return r.Credentials.BeginCredential(ctx, binding)
-}
-func (r records) CompleteCredential(ctx context.Context, tunnel string, generation, revision uint64) connector.Recorded {
-	r.note("complete")
-	return r.Credentials.CompleteCredential(ctx, tunnel, generation, revision)
-}
-func (r records) ReleaseCredential(ctx context.Context, generation, revision uint64) connector.Recorded {
-	r.note("release")
-	return r.Credentials.ReleaseCredential(ctx, generation, revision)
-}
-func (r records) SaveCredential(ctx context.Context, credential connector.Credential) connector.Recorded {
-	r.note("credential")
-	return r.Credentials.SaveCredential(ctx, credential)
-}
-func (r records) SaveTunnel(ctx context.Context, tunnel string) connector.Recorded {
-	r.note("tunnel")
-	return r.Credentials.SaveTunnel(ctx, tunnel)
+// events names each change of the key.
+var events = map[string]string{"beginCredential": "begin", "completeCredential": "complete",
+	"releaseCredential": "release", "recordCredential": "credential", "selectTunnel": "tunnel"}
+
+func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
+	r.note(events[change.Kind])
+	return r.SettingsRecord.Record(ctx, change)
 }
 
 // keys is the real key file with what a row did beside its replacement.
@@ -264,7 +252,7 @@ func (d *desktop) start() {
 	must(d.t, err)
 	d.service = service.New(service.Dependencies{
 		Authority: d,
-		Records:   records{owner.Credentials{Settings: d.owner}, d}, Keys: keys{key, d},
+		Records:   records{d.owner, d}, Keys: keys{key, d},
 		Process: d, Left: d.left,
 	})
 }
@@ -426,7 +414,7 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 			}
 			d.step, d.save = row{}, false
 			d.start()
-			fence := owner.Credentials{Settings: d.owner}.Current(context.Background())
+			fence := d.owner.Current(context.Background())
 			named := &connector.KeyRecovery{Generation: fence.Count("connectors.secureMcp.generation"), Revision: fence.Count("revision")}
 			if out := change(entered, nil); out.Status != connector.RecordRefused {
 				t.Fatal("a key that names no fence was taken", out.Code)
@@ -438,7 +426,7 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 				t.Fatal("a second key over the same fence", out.Code)
 			}
 			d.start()
-			settled := owner.Credentials{Settings: d.owner}.Current(context.Background())
+			settled := d.owner.Current(context.Background())
 			if settled.Flag("setup.connect.outcomeUnknown") || settled.Text("connectors.secureMcp.tunnelId") != "tunnel_entered" {
 				t.Fatal("the fence came back")
 			}
@@ -458,7 +446,7 @@ func TestTheNextProcessSettlesALostKeyChange(t *testing.T) {
 func TestConnectBindsTheFenceAfterTheClientCheck(t *testing.T) {
 	d := prepared(t)
 	d.setup.Running = false
-	current := owner.Credentials{Settings: d.owner}.Current(t.Context())
+	current := d.owner.Current(t.Context())
 	entered := make(chan struct{})
 	resume := make(chan struct{})
 	d.asking = func() { close(entered); <-resume }

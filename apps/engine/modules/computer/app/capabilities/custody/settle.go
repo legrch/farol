@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // Settle first removes the copies of a key that an engine which died left, which
@@ -33,5 +34,5 @@ func (c *Capability) Settle(ctx context.Context) (answer capability.KeyAnswer, s
 	if held.Text("connectors.secureMcp.credential") == string(credential) {
 		return c.done(ctx), &saved
 	}
-	return c.passed(ctx, c.deps.Records.SaveCredential(ctx, credential)), &saved
+	return c.passed(ctx, c.deps.Records.Record(ctx, request.Credential(credential))), &saved
 }

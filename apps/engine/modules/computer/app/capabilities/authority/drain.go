@@ -51,7 +51,7 @@ func (s *Capability) drained(
 	// that they cannot, and nothing is drained over them. A writer that is lost
 	// shows none: its owner holds what the command was to take away.
 	if saved == nil {
-		s.deps.Records.Missed(ctx)
+		s.deps.Records.Miss(ctx)
 		return s.refused(ctx, codeUnavailable)
 	}
 	if s.deps.Slot.Busy() || s.deps.Starts.State().Starting {

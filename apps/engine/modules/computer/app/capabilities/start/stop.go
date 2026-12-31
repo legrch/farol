@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // Stop withdraws what is under way and halts the connector. One asked while
@@ -180,8 +181,8 @@ func (s *Capability) doubt(ctx context.Context) {
 	if !shown || runtime == nil || runtime.State == connector.RuntimeUnknown {
 		return
 	}
-	s.deps.Records.Runtime(ctx, connector.RuntimeObservation{
+	s.deps.Records.Record(ctx, request.Runtime(connector.RuntimeObservation{
 		State: connector.RuntimeUnknown, RuntimeGeneration: runtime.RuntimeGeneration,
 		ComputerGeneration: held.Computer.Generation, BuildID: s.deps.BuildID,
-	}, s.deps.Now())
+	}, s.deps.Now()))
 }

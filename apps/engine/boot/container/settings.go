@@ -152,7 +152,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 		return err
 	}
 	r.computer().custody = custodyowner.New(custodyowner.Dependencies{
-		Authority: &r.computer().reserving, Records: settingscap.Credentials{Settings: area.writer}, Keys: keys,
+		Authority: &r.computer().reserving, Records: area.writer, Keys: keys,
 		Process: &r.computer().starting, Left: r.computer().tunnel.Left,
 	})
 	return nil
@@ -252,7 +252,7 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	settingscap.BindShell(area.writer, r.computer().connector.shellRefusal)
 	owners := newAuthority(r, directory, area.launch.Home, area.writer)
-	records, browser := settingscap.Folders{Settings: area.writer}, r.computer().ingress.browsing
+	records, browser := area.writer, r.computer().ingress.browsing
 	owners.folders = foldercap.New(foldercap.Dependencies{
 		Records: records, Roots: folderrepo.Roots{}, Browser: browser, Connector: r.computer().tunnel, Facts: owners.launchFacts,
 		BuildID: r.buildID, Home: area.launch.Home, Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,

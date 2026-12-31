@@ -13,7 +13,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -32,6 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	measure "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -206,7 +206,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change and arms its fault.
 type records struct {
-	owner.Folders
+	capability.FolderRecords
 	d *desktop
 }
 
@@ -219,21 +219,14 @@ func (r records) arm(event string) {
 	}
 }
 
-func (r records) Add(ctx context.Context, c settings.AddCommand) connector.Recorded {
-	r.arm("add")
-	return r.Folders.Add(ctx, c)
-}
-func (r records) Check(ctx context.Context, c settings.CheckCommand) connector.Recorded {
-	r.arm("check")
-	return r.Folders.Check(ctx, c)
-}
-func (r records) Bind(ctx context.Context, c settings.BindCommand) connector.Recorded {
-	r.arm("bind")
-	return r.Folders.Bind(ctx, c)
-}
-func (r records) Verify(ctx context.Context, c capability.FolderVerification) connector.Recorded {
-	r.arm("verify")
-	return r.Folders.Verify(ctx, c)
+// Record arms the fault of the change's kind.
+func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
+	kind := change.Kind
+	if kind == "drift" {
+		kind = "withdraw"
+	}
+	r.arm(kind)
+	return r.FolderRecords.Record(ctx, change)
 }
 
 // free is an authority that nobody else holds.
@@ -241,23 +234,15 @@ type free struct{}
 
 func (free) HoldChange(context.Context) (func(), bool) { return func() {}, true }
 
-func (r records) Withdraw(ctx context.Context, o []settings.Observation, closed bool) connector.Recorded {
-	r.arm("withdraw")
-	return r.Folders.Withdraw(ctx, o, closed)
-}
-func (r records) MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded {
-	r.arm("uncertain")
-	return r.Folders.MarkUnknown(ctx, workspaceID)
-}
-func (r records) ClearEdit(ctx context.Context, id string) connector.Recorded {
+func (r records) Clear(ctx context.Context, id string) connector.Recorded {
 	r.arm("clear")
 	// The writer ends its hold of a cleared edit itself.
 	defer r.d.note("release")
-	return r.Folders.ClearEdit(ctx, id)
+	return r.FolderRecords.Clear(ctx, id)
 }
-func (r records) ReleaseEdit(ctx context.Context, id string) {
+func (r records) Release(ctx context.Context, id string) {
 	r.arm("release")
-	r.Folders.ReleaseEdit(ctx, id)
+	r.FolderRecords.Release(ctx, id)
 }
 
 func (d *desktop) Identity(root string) (authority.RootIdentity, error) {
@@ -470,7 +455,7 @@ func open(t *testing.T, text string) *desktop {
 	}})
 	_ = d.owner.Initialize(context.Background(), false)
 	must(t, err)
-	kept := records{owner.Folders{Settings: d.owner}, d}
+	kept := records{d.owner, d}
 	now := func() time.Time { return start.Add(d.later) }
 	newID := func() string {
 		if len(d.step.IDs) == 0 {

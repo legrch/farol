@@ -293,7 +293,7 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 			return w.judged == w.file.Count("revision")
 		}, false},
 		"clear": {func(t *testing.T, s *Capability, _ *world) bool {
-			result := s.Clear(ctx, "none")
+			result := s.clearEdit(ctx, "none")
 			// There is nothing to clear: the answer of a read document.
 			return result.Code == "WORKSPACE_MUTATION_NOT_PENDING"
 		}, false},
@@ -711,14 +711,14 @@ var readOnly = requested("access", `{"workspaceId":"`+folderID+`","access":"read
 
 func failedCheck(t *testing.T, s *Capability) connector.Recorded {
 	t.Helper()
-	records := Folders{Settings: s}
+	records := s
 	state, err := rules.Read(records.Current(t.Context()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	folder := state.Folder(folderID)
-	return records.Check(t.Context(), rules.CheckCommand{WorkspaceID: folderID, ExpectedGeneration: state.Computer.Generation,
-		Expected: state.Evidence(folder), RootIdentity: *folder.RootIdentity, BuildID: hex("c"), At: "2026-10-04T10:00:00.000Z"})
+	return records.Record(t.Context(), request.Checked(rules.CheckCommand{WorkspaceID: folderID, ExpectedGeneration: state.Computer.Generation,
+		Expected: state.Evidence(folder), RootIdentity: *folder.RootIdentity, BuildID: hex("c"), At: "2026-10-04T10:00:00.000Z"}))
 }
 
 // A refused change that would have taken a right away is not undone by serving
@@ -756,13 +756,13 @@ func TestARefusedNarrowingIsNotServedAgain(t *testing.T) {
 		"read for write":  {written, applied("access", `{"workspaceId":"`+folderID+`","access":"read"}`), false},
 		"a new exclusion": {verified(t), applied("exclude", `{"workspaceId":"`+folderID+`","excludedPaths":["/a/b"]}`), false},
 		"an unknown mark": {verified(t), func(t *testing.T, s *Capability) connector.Recorded {
-			return (Folders{Settings: s}).MarkUnknown(t.Context(), folderID)
+			return s.Record(t.Context(), request.Uncertain(folderID))
 		}, false},
 		"a changed folder": {verified(t), failedCheck, false},
 		"commands off":     {verified(t), applied("commands", `{"commands":"none"}`), false},
 		"Tasks off":        {routed, applied("clearCodexRoute", "{}"), true},
 		"another route": {routed, func(t *testing.T, s *Capability) connector.Recorded {
-			return said(change(t, s, request.Change{Edit: rules.Routed(route(t, "2"))}))
+			return change(t, s, request.Change{Edit: rules.Routed(route(t, "2"))}).recorded()
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {

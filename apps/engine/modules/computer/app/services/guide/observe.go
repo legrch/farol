@@ -20,7 +20,7 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 	}
 	a := r.answer
 	s.unlock()
-	if a.LeftStopped && (s.deps.Connection.OwnerStops() != r.stops || access.Live(s.deps.Settings.GuideDocument(ctx))) {
+	if a.LeftStopped && (s.deps.Connection.OwnerStops() != r.stops || access.Live(s.deps.Settings.Current(ctx))) {
 		s.lock()
 		r.answer.LeftStopped = false
 		a = r.answer

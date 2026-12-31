@@ -7,8 +7,10 @@ import (
 )
 
 // Miss says that a command of the owner is refused before its change reaches the
-// settings. It is counted as Change would: only over a lost writer.
+// settings. It is counted as the owner's change it would have been: only over a
+// lost writer.
 func (s *Capability) Miss(ctx context.Context) {
+	ctx = asOwner(ctx)
 	s.turn.lock()
 	defer s.turn.unlock()
 	if s.lost() {

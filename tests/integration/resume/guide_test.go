@@ -3,7 +3,6 @@ package resume_test
 import (
 	"context"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +11,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -69,7 +69,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				}}
 				build := strings.Repeat("a", 64)
 				n := 0
-				s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: hook, Folder: folders.Folders,
+				s := guide.New(guide.Dependencies{Settings: a.owner, Authority: hook, Folder: folders.Folders,
 					Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build, NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 				d := a.Current(ctx)
 				req := access.Request{OperationID: "guide", WorkspaceID: workspace, FolderIDs: []string{workspace}, Generation: d.Count("computer.generation"),
@@ -129,7 +129,7 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	})
 	build := strings.Repeat("a", 64)
 	n := 0
-	s := guide.New(guide.Dependencies{Settings: app.NewGuide(a.owner), Authority: authority,
+	s := guide.New(guide.Dependencies{Settings: a.owner, Authority: authority,
 		Folder: folders.Folders, Connection: offlineGuide{}, Resume: offlineGuide{}, BuildID: build,
 		NewID: func() string { n++; return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }})
 	d := a.Current(ctx)

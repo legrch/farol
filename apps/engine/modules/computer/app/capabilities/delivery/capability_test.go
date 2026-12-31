@@ -493,7 +493,7 @@ func (m *memory) Fence() {}
 func (m *memory) Room() error { return nil }
 
 // records is the folders' record over the owner of one document of the recorded rows.
-func records(t *testing.T, name string) (app.Folders, *memory) {
+func records(t *testing.T, name string) (*app.Capability, *memory) {
 	t.Helper()
 	raw, err := os.ReadFile("../../../../../../../tests/fixtures/folder-cases.json")
 	if err != nil {
@@ -516,7 +516,7 @@ func records(t *testing.T, name string) (app.Folders, *memory) {
 		}
 	}
 	owner := app.New(app.Dependencies{Documents: file, NewID: func() string { return folderA }})
-	out := app.Folders{Settings: owner}
+	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}
@@ -621,11 +621,11 @@ type held struct {
 	released int
 }
 
-func (h *held) ReleaseEdit(ctx context.Context, operationID string) {
+func (h *held) Release(ctx context.Context, operationID string) {
 	if ctx.Err() == nil {
 		h.released++
 	}
-	h.FolderRecords.ReleaseEdit(ctx, operationID)
+	h.FolderRecords.Release(ctx, operationID)
 }
 
 // picked answers the preview's read of the chosen file.

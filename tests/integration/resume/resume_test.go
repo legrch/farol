@@ -25,6 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -159,7 +160,8 @@ func compose(t *testing.T, held *document.Object, scripted script) *desktop {
 
 func (d *desktop) begin() {
 	d.service = service.New(service.Dependencies{Records: d, Checks: d, Connector: d, Folders: d, Desktop: d, Changed: d.Changed,
-		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build})
+		Authority: hold{d, "authority"}, Slot: hold{d, "slot"}, Timers: d, BuildID: build,
+		Now: func() time.Time { now, _ := time.Parse(time.RFC3339Nano, at); return now }})
 }
 
 func (d *desktop) close() {
@@ -395,7 +397,11 @@ func (d *desktop) Reread(ctx context.Context) *document.Object { return d.Curren
 // Owed: no write of this script left an approval unpublished.
 func (d *desktop) Owed(context.Context) bool { return false }
 
-func (d *desktop) RecordDrained(context.Context) connector.Recorded {
+// Record writes what a drain publishes, or withdraws the check of a folder.
+func (d *desktop) Record(_ context.Context, change request.Change) connector.Recorded {
+	if change.Kind == "check" {
+		return d.withdrawn(change)
+	}
 	_, reply := d.answer("record", d.script.Record, "ok")
 	d.note("record-drained")
 	if reply != "ok" {
@@ -403,9 +409,7 @@ func (d *desktop) RecordDrained(context.Context) connector.Recorded {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	next, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, at)
-	})(d.held)
+	next, err := change.Applied(d.held)
 	if err != nil {
 		d.t.Error(err)
 		return connector.Recorded{Status: connector.RecordRefused}
@@ -414,17 +418,36 @@ func (d *desktop) RecordDrained(context.Context) connector.Recorded {
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (d *desktop) Check(_ context.Context, command settings.CheckCommand) connector.Recorded {
+// withdrawn takes away the check of the folder whose check the change removes.
+func (d *desktop) withdrawn(change request.Change) connector.Recorded {
+	before := d.Current(context.Background())
+	next, err := change.Applied(before)
+	if err != nil {
+		d.t.Error("not a withdrawal", err)
+		return connector.Recorded{Status: connector.RecordRefused}
+	}
+	checks := map[string]bool{}
+	for _, member := range next.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		checks[folder.Text("workspaceId")] = folder.Get("accessCheck") != nil
+	}
+	workspaceID := ""
+	for _, member := range before.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		if folder.Get("accessCheck") != nil && !checks[folder.Text("workspaceId")] {
+			workspaceID += folder.Text("workspaceId")
+		}
+	}
 	_, reply := d.answer("withdraw", d.script.Withdraw, "ok")
-	d.note("withdraw:" + short(command.WorkspaceID))
-	if command.Success || command.BuildID != build {
-		d.t.Errorf("not a withdrawal: %+v", command)
+	d.note("withdraw:" + short(workspaceID))
+	if workspaceID == "" {
+		d.t.Error("not a withdrawal")
 	}
 	if reply != "ok" {
 		return connector.Recorded{Status: connector.RecordRefused}
 	}
 	d.write(func(held *document.Object) *document.Object {
-		return folders(revised(held), command.WorkspaceID, func(folder *document.Object) *document.Object {
+		return folders(revised(held), workspaceID, func(folder *document.Object) *document.Object {
 			return folder.Without("accessCheck")
 		})
 	})

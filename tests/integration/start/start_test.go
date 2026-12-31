@@ -14,8 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"slices"
@@ -30,11 +28,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -211,7 +211,7 @@ func (s documents) Load() (*document.Object, error) {
 
 // records notes each change of the connector record and arms its fault.
 type records struct {
-	owner.Starts
+	capability.StartRecords
 	d *desktop
 }
 
@@ -232,20 +232,32 @@ func (r records) record(event, detail string, change func() connector.Recorded) 
 	return answer
 }
 
-func (r records) Stopped(ctx context.Context, stop connector.Stop, at time.Time) connector.Recorded {
-	return r.record("stopped", string(stop.Refusal), func() connector.Recorded { return r.Starts.Stopped(ctx, stop, at) })
+// named is the event of a record and what it says: the runtime's state, or the
+// refusal a stop leaves behind, as the change shows it over the document.
+func (r records) named(ctx context.Context, change request.Change) (string, string) {
+	after := func() *document.Object {
+		next, err := change.Applied(r.Current(ctx))
+		if err != nil {
+			r.d.t.Error(change.Kind, "cannot be applied:", err)
+			return document.New()
+		}
+		return next
+	}
+	switch change.Kind {
+	case "publishStop":
+		if next := after(); next.Text("setup.connect.needsAction") != "" {
+			return "stopped", next.Text("setup.connect.unavailable")
+		}
+		return "stopped", ""
+	case "observeRuntime":
+		return "runtime", after().Text("connectors.secureMcp.runtime.state")
+	}
+	return map[string]string{"recordCredential": "credential", "selectApp": "app", "selectClient": "client"}[change.Kind], ""
 }
-func (r records) Runtime(ctx context.Context, seen connector.RuntimeObservation, at time.Time) connector.Recorded {
-	return r.record("runtime", string(seen.State), func() connector.Recorded { return r.Starts.Runtime(ctx, seen, at) })
-}
-func (r records) CredentialMissing(ctx context.Context) connector.Recorded {
-	return r.record("credential", "", func() connector.Recorded { return r.Starts.CredentialMissing(ctx) })
-}
-func (r records) App(ctx context.Context, selection connector.AppSelection) connector.Recorded {
-	return r.record("app", "", func() connector.Recorded { return r.Starts.App(ctx, selection) })
-}
-func (r records) Client(ctx context.Context, selection connector.ClientSelection, at time.Time) connector.Recorded {
-	return r.record("client", "", func() connector.Recorded { return r.Starts.Client(ctx, selection, at) })
+
+func (r records) Record(ctx context.Context, change request.Change) connector.Recorded {
+	event, detail := r.named(ctx, change)
+	return r.record(event, detail, func() connector.Recorded { return r.StartRecords.Record(ctx, change) })
 }
 
 // The reservation and the slot.
@@ -512,7 +524,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 	must(t, err)
 	d.ids = 0
 	d.service = service.New(service.Dependencies{
-		Records:     records{owner.Starts{Settings: d.owner}, d},
+		Records:     records{d.owner, d},
 		Reservation: d, Slot: d, Stops: d, Lifecycle: d, Session: session{d}, Tunnel: tunnel{d},
 		Keys: d, Desktop: d, Recovery: d, Log: unlogged{}, RowID: func() string { return "row" },
 		Shipped: func() *tunneldomain.Executable {

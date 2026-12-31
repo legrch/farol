@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 const first, second = "fixture-runtime-key-first-000000", "fixture-runtime-key-second-00000"
@@ -271,12 +271,12 @@ func TestAFailureFromTheRenameOnIsNotAKeptKey(t *testing.T) {
 // owner is what the key's service asks beside the file: a record in memory that
 // keeps the real rules, and no client.
 type owner struct {
-	capability.ConnectorRecords
+	capability.SettingsRecord
 	document *document.Object
 }
 
-func (o *owner) change(rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
-	next, err := settings.Recorded(rule)(o.document)
+func (o *owner) Record(_ context.Context, change request.Change) connector.Recorded {
+	next, err := change.Applied(o.document)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: o.document}
 	}
@@ -285,19 +285,6 @@ func (o *owner) change(rule func(connector.Settings) (connector.Delta, error)) c
 }
 
 func (o *owner) Current(context.Context) *document.Object { return o.document }
-func (o *owner) BeginCredential(context.Context, *connector.KeyBinding) connector.Recorded {
-	return o.change(connector.BeginCredential)
-}
-func (o *owner) CompleteCredential(_ context.Context, id string, generation, revision uint64) connector.Recorded {
-	return o.change(func(s connector.Settings) (connector.Delta, error) {
-		return connector.CompleteCredential(s, id, generation, &revision)
-	})
-}
-func (o *owner) ReleaseCredential(_ context.Context, generation, revision uint64) connector.Recorded {
-	return o.change(func(s connector.Settings) (connector.Delta, error) {
-		return connector.ReleaseCredential(s, generation, revision)
-	})
-}
 func (*owner) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	return func() {}, connector.Recorded{Status: connector.RecordDone}
 }

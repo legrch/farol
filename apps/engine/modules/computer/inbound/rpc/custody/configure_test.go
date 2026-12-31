@@ -41,7 +41,7 @@ func TestOnlyTheNamedRecoverySettlesAFailedSettlement(t *testing.T) {
 	records, file := records(t)
 	// Reload the saved generation so it differs from the revision.
 	file.saved = file.saved.With("connectors.secureMcp.generation", uint64(7))
-	records.Settings.Initialize(t.Context(), false)
+	records.Initialize(t.Context(), false)
 	r := over(t, records)
 	// The key is saved and the write after it fails.
 	r.keys.stored = func() { file.refuses = true }

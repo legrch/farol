@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
@@ -135,7 +136,12 @@ func (p *permission) GivesBack() connector.Refusal {
 func (f *fixture) OwnerStops() uint64     { return f.stops }
 func (f *fixture) ConfirmedStops() uint64 { return f.confirmed }
 func (f *fixture) OwesGuide() bool        { return f.owed }
-func (f *fixture) GuideDocument(context.Context) *document.Object {
+
+// Record is no part of the guide, which only reads.
+func (f *fixture) Record(context.Context, request.Change) connector.Recorded {
+	panic("the guide records nothing")
+}
+func (f *fixture) Current(context.Context) *document.Object {
 	if f.read != nil {
 		f.read()
 	}

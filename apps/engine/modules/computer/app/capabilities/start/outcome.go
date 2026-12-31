@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // attempt is one start under way.
@@ -130,9 +131,9 @@ func (a *attempt) unrecorded(recorded connector.Recorded) capability.ConnectionA
 // record saves what became of the runtime. An unknown one that cannot be saved
 // is kept in this process.
 func (a *attempt) record(state connector.RuntimeState, generation string, computer uint64) connector.Recorded {
-	recorded := a.note(a.s.deps.Records.Runtime(a.kept, connector.RuntimeObservation{
+	recorded := a.note(a.s.deps.Records.Record(a.kept, request.Runtime(connector.RuntimeObservation{
 		State: state, RuntimeGeneration: generation, ComputerGeneration: computer, BuildID: a.s.deps.BuildID,
-	}, a.s.deps.Now()))
+	}, a.s.deps.Now())))
 	if state == connector.RuntimeUnknown && recorded.Status != connector.RecordDone {
 		a.s.lose()
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -88,7 +89,8 @@ func (s *Capability) discover(ctx context.Context, held connector.Settings, fixt
 		Version:          found.Version,
 		Protocol:         "openai-tunnel-client/v1",
 	}
-	return s.deps.Clients.SaveClient(ctx, chosen, held.Revision)
+	// Discovery is admitted only over the revision the probe began on.
+	return s.deps.Clients.Record(ctx, request.Client(chosen, s.deps.Now()).Over(held.Revision))
 }
 
 func (s *Capability) health(ctx context.Context, process connector.Process) (*connectiondomain.Polling, string) {

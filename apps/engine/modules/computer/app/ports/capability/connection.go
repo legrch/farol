@@ -221,8 +221,3 @@ type ConnectionHealth interface {
 type ConnectionCounters interface {
 	Polling(ctx context.Context, binding wire.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error)
 }
-
-// ConnectionClients records the selected client at the revision that was probed.
-type ConnectionClients interface {
-	SaveClient(context.Context, connector.ClientSelection, uint64) connector.Recorded
-}

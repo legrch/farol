@@ -7,7 +7,7 @@ import (
 
 func TestGuideReadsThePresentedDocument(t *testing.T) {
 	s, _ := open(t, verified(t))
-	if got := NewGuide(s).GuideDocument(context.Background()); got == nil || got.Text("computer.computerId") != computerID {
+	if got := s.Current(context.Background()); got == nil || got.Text("computer.computerId") != computerID {
 		t.Fatal("missing computer")
 	}
 }

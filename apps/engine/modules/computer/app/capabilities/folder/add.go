@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -40,10 +41,10 @@ func (s *Capability) Add(ctx context.Context, _ rules.Facts, asked authority.Add
 	kept, cancel := s.kept(ctx)
 	defer cancel()
 	newID := s.deps.NewID()
-	recorded := s.deps.Records.Add(kept, settings.AddCommand{
+	recorded := s.deps.Records.Record(kept, request.Added(settings.AddCommand{
 		WorkspaceID: newID, Root: picked.Root, Label: label, Home: s.deps.Home, Access: access,
 		RootIdentity: &identity,
-	})
+	}))
 	if recorded.Status != connector.RecordDone || recorded.Document == nil {
 		return addition(recorded.Outcome()), nil
 	}

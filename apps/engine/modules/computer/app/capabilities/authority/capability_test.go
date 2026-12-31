@@ -21,6 +21,7 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
@@ -105,7 +106,12 @@ func (w *world) Current(context.Context) *document.Object {
 	return w.saved
 }
 
-func (w *world) Missed(context.Context) { w.missed++ }
+func (w *world) Miss(context.Context) { w.missed++ }
+
+// Record is no part of a change of the authority.
+func (w *world) Record(context.Context, request.Change) connector.Recorded {
+	panic("a change of the authority records no other change")
+}
 
 // Stop is the settings owner's turn: it asks whether the stop is current before
 // and after the intent, twice at the write and once after it.

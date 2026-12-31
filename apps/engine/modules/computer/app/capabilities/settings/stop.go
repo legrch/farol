@@ -3,7 +3,9 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -76,6 +78,21 @@ type StopWriter struct {
 	Admit func(context.Context, journal.StopSettingsPlan) error
 	// Current says the reservation of the stop still holds.
 	Current func() bool
+}
+
+// Stop is the owner's stop turn under the publication of an owner's stop over
+// the selected revision.
+func (s *Capability) Stop(ctx context.Context, stopped capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
+	revision := stopped.Selection.ExpectedRevision
+	at := stamp(stopped.At)
+	writer := StopWriter{
+		Settings: s, Admit: stopped.Admit, Current: stopped.Current,
+		Rule: settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
+			return connector.PublishStop(s, connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, at)
+		}),
+	}
+	result := writer.Stop(ctx, stopped.Selection)
+	return result.recorded(), result.Receipt
 }
 
 // noFence is a write with nothing of the caller's to ask.

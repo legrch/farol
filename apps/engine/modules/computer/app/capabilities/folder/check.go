@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -62,10 +63,10 @@ func (s *Capability) Check(ctx context.Context, command capability.FolderCheckCo
 	}
 	kept, cancel := s.kept(ctx)
 	defer cancel()
-	recorded := s.deps.Records.Check(kept, settings.CheckCommand{
+	recorded := s.deps.Records.Record(kept, request.Checked(settings.CheckCommand{
 		WorkspaceID: w.WorkspaceID, Expected: evidence, ExpectedGeneration: generation, BuildID: s.deps.BuildID, CheckID: command.CheckID,
 		RootIdentity: *w.RootIdentity, Success: code == "", WritableByOthers: writable, At: settings.Moment(s.deps.Now()),
-	})
+	}))
 	// A save with a code says what of it could not be recorded, which the owner
 	// is told over the folder's own refusal.
 	if recorded.Status != connector.RecordDone || recorded.Code != "" {

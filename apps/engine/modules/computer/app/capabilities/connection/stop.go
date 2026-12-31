@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // StopCommand stops the connector. The end of its context bounds the waiting for
@@ -99,7 +100,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 		// What an earlier run saved as running is no connector of this one, which
 		// runs none, so his wish is recorded although a client of that run may
 		// live. The window then offers Connect, and a start waits for that client.
-		if s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now()).Status == Done {
+		if s.deps.Records.Record(kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())).Status == Done {
 			saved = connector.StopSaved
 		}
 	}
@@ -122,9 +123,9 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	// The Stop is confirmed: a record that fails is no refusal any more.
 	var recorded connector.Recorded
 	if s.clientEnded(kept) {
-		recorded = s.deps.Records.Settled(kept)
+		recorded = s.deps.Records.Settle(kept)
 	} else {
-		recorded = s.deps.Records.Stopped(kept, connector.Stop{Purpose: connector.StopRequested, Revision: revision}, s.deps.Now())
+		recorded = s.deps.Records.Record(kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested, Revision: revision}, s.deps.Now()))
 	}
 	if recorded.Status != Done {
 		code := connector.RefusedStopUnconfirmed

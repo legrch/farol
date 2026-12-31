@@ -46,7 +46,7 @@ func (g gate) unlock() { <-g }
 // Dependencies are the owners around the key.
 type Dependencies struct {
 	Authority capability.KeyReservation
-	Records   capability.ConnectorRecords
+	Records   capability.SettingsRecord
 	Keys      repo.CredentialFile
 	Process   capability.ConnectorProcess
 	// Left proves that no client of an earlier core runs. It may wait a bounded

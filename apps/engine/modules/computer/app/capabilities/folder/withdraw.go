@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -80,7 +81,7 @@ func (s *Capability) Withdraw(ctx context.Context) connector.LaunchWithdrawal {
 	default:
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		recorded := s.deps.Records.Withdraw(kept, found, facts.Closed)
+		recorded := s.deps.Records.Record(kept, request.Withdrawn(found, facts.Closed))
 		out.Status, out.Code = recorded.Status, recorded.Code
 		out.Settled = recorded.Status == connector.RecordDone
 		out.Withdrawn = out.Settled

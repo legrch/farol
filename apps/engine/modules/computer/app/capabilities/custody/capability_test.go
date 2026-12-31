@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 const (
@@ -68,14 +68,19 @@ type fake struct {
 
 func (f *fake) Current(context.Context) *document.Object { return f.document }
 
-// change applies the rule unless an answer is scripted for the call, which
+// events names each change of the key.
+var events = map[string]string{"beginCredential": "begin", "completeCredential": "complete",
+	"releaseCredential": "release", "recordCredential": "credential", "selectTunnel": "tunnel"}
+
+// Record applies the change unless an answer is scripted for the call, which
 // then leaves the document as it was.
-func (f *fake) change(call string, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
+func (f *fake) Record(_ context.Context, change request.Change) connector.Recorded {
+	call := events[change.Kind]
 	f.calls = append(f.calls, call)
 	if status, scripted := f.answers[call]; scripted {
 		return connector.Recorded{Status: status, Code: "SETTINGS_WRITE_FAILED", Document: f.document, SourceChanged: f.sourceChanged}
 	}
-	next, err := settings.Recorded(rule)(f.document)
+	next, err := change.Applied(f.document)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: f.document}
 	}
@@ -83,27 +88,6 @@ func (f *fake) change(call string, rule func(connector.Settings) (connector.Delt
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (f *fake) BeginCredential(context.Context, *connector.KeyBinding) connector.Recorded {
-	return f.change("begin", connector.BeginCredential)
-}
-func (f *fake) CompleteCredential(_ context.Context, id string, generation, revision uint64) connector.Recorded {
-	return f.change("complete", func(s connector.Settings) (connector.Delta, error) {
-		return connector.CompleteCredential(s, id, generation, &revision)
-	})
-}
-func (f *fake) ReleaseCredential(_ context.Context, generation, revision uint64) connector.Recorded {
-	return f.change("release", func(s connector.Settings) (connector.Delta, error) {
-		return connector.ReleaseCredential(s, generation, revision)
-	})
-}
-func (f *fake) SaveCredential(_ context.Context, credential connector.Credential) connector.Recorded {
-	return f.change("credential", func(s connector.Settings) (connector.Delta, error) {
-		return connector.RecordCredential(s, credential)
-	})
-}
-func (f *fake) SaveTunnel(_ context.Context, id string) connector.Recorded {
-	return f.change("tunnel", func(s connector.Settings) (connector.Delta, error) { return connector.SelectTunnel(s, id) })
-}
 func (f *fake) Stored() (bool, error) { return f.stored, f.statusErr }
 func (f *fake) Sweep() error          { f.swept++; return f.sweepErr }
 func (f *fake) Digest() (string, bool, error) {

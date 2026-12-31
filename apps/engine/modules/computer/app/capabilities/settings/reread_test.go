@@ -12,7 +12,7 @@ func TestARereadReadsTheFileAndServesNothing(t *testing.T) {
 	unreadBack(t, s, w, 2)
 	w.loads = 1
 	read := func() *document.Object {
-		got := s.Reread(t.Context())
+		got := s.readFile(t.Context())
 		return got
 	}
 	if read() != nil {

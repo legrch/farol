@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"testing"
@@ -17,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -56,9 +56,9 @@ func full(t *testing.T) (*composed, string) {
 	must(t, err)
 	for i := 2; i <= authority.ApprovedWorkspaces; i++ {
 		root, identity := another(t, base, i)
-		added := settingscap.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{
+		added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{
 			WorkspaceID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i+100), Root: root, Label: "More", Home: "/nonexistent-home",
-			Access: authority.ReadAccess, RootIdentity: &identity})
+			Access: authority.ReadAccess, RootIdentity: &identity}))
 		if added.Status != connector.RecordDone {
 			t.Fatal(i, added.Status, added.Code)
 		}
@@ -130,8 +130,8 @@ func two(t *testing.T) (*composed, map[string]string) {
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	must(t, err)
 	root, identity := another(t, base, 2)
-	added := settingscap.Folders{Settings: c.owner}.Add(context.Background(), settings.AddCommand{WorkspaceID: secondFolder,
-		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity})
+	added := c.owner.Record(context.Background(), request.Added(settings.AddCommand{WorkspaceID: secondFolder,
+		Root: root, Label: "More", Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &identity}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}

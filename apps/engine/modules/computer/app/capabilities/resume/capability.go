@@ -61,8 +61,10 @@ const (
 
 // Dependencies are the owners around the resume.
 type Dependencies struct {
-	Records   capability.ResumeRecords
-	Checks    capability.ResumeChecks
+	Records capability.ResumeRecords
+	// Checks records what became of one folder's check. The resume only
+	// withdraws one.
+	Checks    capability.SettingsRecord
 	Connector capability.ResumeConnector
 	Folders   capability.ResumeFolders
 	Desktop   capability.ResumeDesktop
@@ -77,6 +79,8 @@ type Dependencies struct {
 	Timers    client.Timers
 	// BuildID is the build this process is.
 	BuildID string
+	// Now stamps the stop Farol records itself.
+	Now func() time.Time
 }
 
 // ending is who ended a live connector, where that is known and no start used it

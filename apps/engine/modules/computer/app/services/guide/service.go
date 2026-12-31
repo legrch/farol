@@ -8,7 +8,7 @@ import (
 )
 
 type Dependencies struct {
-	Settings   capability.GuideSettings
+	Settings   capability.SettingsRecord
 	Authority  capability.GuideAuthority
 	Folder     capability.GuideFolder
 	Connection capability.GuideConnection

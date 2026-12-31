@@ -132,7 +132,7 @@ func (s *Capability) examine(ctx context.Context, pick settings.CodexPick) (sett
 
 // missing is the path of the saved Codex where no file is at it any more.
 func (s *Capability) missing(ctx context.Context) string {
-	saved := settings.SavedCodexOf(presented(ctx, s)).Path
+	saved := settings.SavedCodexOf(s.Current(ctx)).Path
 	if saved == "" || s.deps.CodexFiles == nil {
 		return ""
 	}

@@ -44,7 +44,7 @@ func (s *Service) Acknowledge(ctx context.Context, command AcknowledgeCommand) (
 		}
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		return &AcknowledgeResult{s.deps.Records.ClearEdit(kept, held.OperationID).Outcome()}, nil
+		return &AcknowledgeResult{s.deps.Records.Clear(kept, held.OperationID).Outcome()}, nil
 	}
 	s.mu.lock()
 	receipt, offered := s.receipts[held.OperationID]

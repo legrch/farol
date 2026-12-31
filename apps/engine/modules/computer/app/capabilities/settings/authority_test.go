@@ -330,7 +330,7 @@ func TestTheStoppedDocumentIsOneTurnOfTheSettingsOwner(t *testing.T) {
 		ctx := context.Background()
 		file := &memory{saved: ready(t), lose: row.lose}
 		owner := New(Dependencies{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-		out := Authorities{Settings: owner}
+		out := owner
 		if out.Current(ctx) != nil {
 			t.Fatal("nothing is shown before the owner read the file")
 		}

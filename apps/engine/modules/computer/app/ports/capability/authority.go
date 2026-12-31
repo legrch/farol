@@ -21,15 +21,13 @@ import (
 
 // AuthorityRecords is the settings document's owner as a change uses it.
 type AuthorityRecords interface {
-	// Current is the document, nil where the settings cannot be shown. It waits
-	// for no turn.
-	Current(context.Context) *document.Object
+	SettingsRecord
 	// Stop writes the stopped document of an original stop in one turn of that
 	// owner. The receipt is that of a RecordDone alone.
 	Stop(context.Context, StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt)
-	// Missed tells that owner of a command of the computer's owner that is
+	// Miss tells that owner of a command of the computer's owner that is
 	// refused before its change reaches the settings.
-	Missed(context.Context)
+	Miss(context.Context)
 }
 
 // AuthorityChanges is the settings document's owner as the changes that an admitted

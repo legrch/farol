@@ -8,6 +8,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // recover proves the old connector closed, records it stopped at the expected
@@ -100,8 +101,7 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 		held.Connector.Generation != original.ConnectorGeneration {
 		return a.end(connector.RefusedAuthority)
 	}
-	recorded := a.note(deps.Records.Stopped(a.kept,
-		connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, deps.Now()))
+	recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, deps.Now())))
 	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded)
 	}

@@ -12,13 +12,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-type clientWriter func(context.Context, connector.ClientSelection, uint64) connector.Recorded
+type clientWriter func(context.Context, request.Change) connector.Recorded
 
-func (write clientWriter) SaveClient(ctx context.Context, selection connector.ClientSelection, revision uint64) connector.Recorded {
-	return write(ctx, selection, revision)
+func (clientWriter) Current(context.Context) *document.Object { return nil }
+
+func (write clientWriter) Record(ctx context.Context, change request.Change) connector.Recorded {
+	return write(ctx, change)
 }
 
 type helper struct {
@@ -135,7 +138,7 @@ func TestAnUnknownHelperIsNeverAskedAgain(t *testing.T) {
 	s := serve(t, w)
 	s.deps.Build = helper{}
 	s.deps.Discovery = helper{world: w}
-	s.deps.Clients = clientWriter(func(context.Context, connector.ClientSelection, uint64) connector.Recorded {
+	s.deps.Clients = clientWriter(func(context.Context, request.Change) connector.Recorded {
 		w.note("save helper")
 		return connector.Recorded{Status: Unknown, Code: "SETTINGS_WRITE_FAILED"}
 	})
@@ -151,8 +154,8 @@ func TestDiscoveryNeedsThePublishedHelper(t *testing.T) {
 	s := serve(t, w)
 	s.deps.Build = helper{}
 	s.deps.Discovery = helper{world: w}
-	s.deps.Clients = clientWriter(func(_ context.Context, _ connector.ClientSelection, revision uint64) connector.Recorded {
-		w.document = w.document.With("revision", revision+3)
+	s.deps.Clients = clientWriter(func(_ context.Context, change request.Change) connector.Recorded {
+		w.document = w.document.With("revision", *change.Revision+3)
 		return connector.Recorded{Status: Done, Document: w.document}
 	})
 	got := askWindow(s, w, true)
@@ -268,7 +271,7 @@ func TestStopDuringDiscoveryAndStaleDiscoveryEndBeforeSaving(t *testing.T) {
 				w.document = w.document.With("revision", 9.0)
 			}
 		}}
-		s.deps.Clients = clientWriter(func(context.Context, connector.ClientSelection, uint64) connector.Recorded {
+		s.deps.Clients = clientWriter(func(context.Context, request.Change) connector.Recorded {
 			if stop {
 				t.Fatal("saved after Stop")
 			}

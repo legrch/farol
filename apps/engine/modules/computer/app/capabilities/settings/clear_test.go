@@ -15,10 +15,9 @@ func TestRouteClearAndRelease(t *testing.T) {
 	w.ready = true
 	routed = s.Route(ctx, document.New(), nil, "2026-10-04T09:00:00.000Z")
 	outcome(t, routed, Refused, "SETTINGS_INPUT_INVALID")
-	cleared := s.Clear(ctx, "x")
+	cleared := s.clearEdit(ctx, "x")
 	outcome(t, cleared, Refused, "WORKSPACE_MUTATION_NOT_PENDING")
-	released := s.Release(ctx, "x")
-	outcome(t, released, Done, "")
+	s.Release(ctx, "x")
 	if w.order() != "" {
 		t.Fatal("nothing to do")
 	}

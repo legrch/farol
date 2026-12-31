@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -48,11 +47,10 @@ const (
 
 // Records is the connector record as the commands use it.
 type Records interface {
-	Current(context.Context) *document.Object
-	Stopped(context.Context, connector.Stop, time.Time) connector.Recorded
-	// Settled publishes the stop of a runtime of unknown outcome, whose tunnel
+	capability.SettingsRecord
+	// Settle publishes the stop of a runtime of unknown outcome, whose tunnel
 	// client the asker knows to have ended.
-	Settled(context.Context) connector.Recorded
+	Settle(context.Context) connector.Recorded
 }
 
 // slot is the connector's slot, where no check begins that could send until the
@@ -71,7 +69,7 @@ type Dependencies struct {
 	Records     Records
 	Discovery   capability.ConnectionDiscovery
 	Build       capability.ConnectionBuild
-	Clients     capability.ConnectionClients
+	Clients     capability.SettingsRecord
 	Counters    capability.ConnectionCounters
 	Health      capability.ConnectionHealth
 	Starts      capability.ConnectionStarts

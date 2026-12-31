@@ -99,12 +99,12 @@ func (a *authorityArea) compose() {
 	a.tunnel.Place(filepath.Join(a.directory, "secure-mcp-connector"), a.facts)
 	a.reservation = reservationcap.New(reservationcap.Dependencies{
 		Desktop: a.facts, Slot: a.slot, Stops: r.computer().ingress.stopOwner, Starts: a.starts,
-		Records: settingscap.Authorities{Settings: a.settings},
+		Records: a.settings,
 	})
 	a.authority = authoritycap.New(authoritycap.Dependencies{
 		Observed: func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) },
 		Runtime:  func() string { return a.facts.Facts().Runtime() },
-		Records:  settingscap.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
+		Records:  a.settings, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
 		Starts: a.starts, Reservation: a.reservation, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
 		Desktop: a.facts, Changes: settingscap.Changes{Settings: a.settings}, Folders: a.folders,
@@ -114,7 +114,7 @@ func (a *authorityArea) compose() {
 	})
 	a.holds = authoritysvc.New(authoritysvc.Dependencies{Desktop: a.facts, Slot: a.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc})
 	a.starts.Capability = startcap.New(startcap.Dependencies{
-		Records: settingscap.Starts{Settings: a.settings}, Reservation: a.reservation,
+		Records: a.settings, Reservation: a.reservation,
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: r.computer().custody, Desktop: a.facts,
 		Recovery: recoverypeer.New(contextct.New(r.chat().contexts)),
@@ -204,17 +204,17 @@ func (r *container) startConnection(area *authorityArea) error {
 	reservation := area.reservation
 	owner := area.starts.Capability
 	resume := resumecap.New(resumecap.Dependencies{
-		Records: settingscap.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingscap.Folders{Settings: area.settings},
+		Records: area.settings, Checks: area.settings,
 		Connector: owner,
 		Folders:   area.authority,
 		Desktop:   area.facts, Changed: r.connectionMoved, Authority: reservation, Slot: area.slot,
-		Timers: systemclock.System{}, BuildID: r.buildID,
+		Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	area.resume = resume
 	r.computer().connection = connectioncap.New(connectioncap.Dependencies{
-		Discovery: area.tunnel, Build: area.facts, Clients: settingscap.Starts{Settings: area.settings},
+		Discovery: area.tunnel, Build: area.facts, Clients: area.settings,
 		Health: area.tunnel, Counters: r.computer().connector.Service,
-		Records: settingscap.Starts{Settings: area.settings}, Starts: owner,
+		Records: area.settings, Starts: owner,
 		Resume: area.resume, Keys: r.computer().custody,
 		Reservation: reservation, Slot: area.slot, Folders: area.folders,
 		Taken: reservation.Changing, Busy: area.slot.Busy,
@@ -222,7 +222,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
-		Settings: settingscap.NewGuide(area.settings), Authority: area.authority,
+		Settings: area.settings, Authority: area.authority,
 		Folder: area.folders, Connection: r.computer().connection,
 		Resume: resume, BuildID: r.buildID, NewID: profile.NewID,
 	})

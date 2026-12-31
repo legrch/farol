@@ -3,6 +3,7 @@ package start
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 func (a *attempt) endSession(intent connector.StartIntent) capability.ConnectionAnswer {
@@ -39,7 +40,7 @@ func (a *attempt) publishStop(intent connector.StartIntent) capability.Connectio
 		if !a.permitted() {
 			return a.withdrawn()
 		}
-		recorded := a.note(deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
+		recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, deps.Now())))
 		if recorded.Status != connector.RecordDone {
 			// Only a repair has stopped something here.
 			if intent.Repairs() {
@@ -63,5 +64,5 @@ func (a *attempt) withdrawSaved() {
 	if !shown || connector.Drained(held) || deps.Tunnel.State().Running || !a.permitted() {
 		return
 	}
-	deps.Records.Stopped(a.kept, connector.Stop{Purpose: connector.StopRequested}, deps.Now())
+	deps.Records.Record(a.kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, deps.Now()))
 }

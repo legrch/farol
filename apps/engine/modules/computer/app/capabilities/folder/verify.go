@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -67,8 +68,8 @@ func (s *Capability) Verify(ctx context.Context, facts rules.Facts, asked author
 		}
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		bound := s.deps.Records.Bind(kept, settings.BindCommand{WorkspaceID: w.WorkspaceID,
-			ExpectedRevision: state.Revision, ExpectedRoot: w.Root, RootIdentity: *measured})
+		bound := s.deps.Records.Record(kept, request.Bound(settings.BindCommand{WorkspaceID: w.WorkspaceID,
+			ExpectedRevision: state.Revision, ExpectedRoot: w.Root, RootIdentity: *measured}))
 		if bound.Status != connector.RecordDone {
 			return v.answer(bound.Outcome()), nil
 		}
@@ -165,7 +166,7 @@ func (v *verification) stale(ctx context.Context, code string) connector.Authori
 	before := v.s.deps.Records.Current(ctx)
 	kept, cancel := v.s.kept(ctx)
 	defer cancel()
-	recorded := v.s.deps.Records.Withdraw(kept, []settings.Observation{*v.evidence}, facts.Closed)
+	recorded := v.s.deps.Records.Record(kept, request.Withdrawn([]settings.Observation{*v.evidence}, facts.Closed))
 	switch {
 	// The saved evidence moved on: the refusal itself stands.
 	case recorded.Status != connector.RecordDone && recorded.Code == rules.CodeRootChanged:
@@ -208,13 +209,10 @@ func (v *verification) record(ctx context.Context, w snapshot.Workspace, generat
 	root := w.Root
 	kept, cancel := s.kept(ctx)
 	defer cancel()
-	return s.deps.Records.Verify(kept, capability.FolderVerification{
-		Revision: asked.Revision,
-		Command: settings.VerifyCommand{
-			WorkspaceID: w.WorkspaceID, Profile: verification.Profile, RuntimeGeneration: verification.RuntimeGeneration,
-			BuildID: s.deps.BuildID, Protocol: verification.Protocol, CheckID: asked.CheckID, CheckedAt: at, VerifiedAt: at,
-			RootIdentity: measured, WritableByOthers: seen.WritableByOthers,
-			GitMetadata: &settings.Next[authority.GitMetadata]{Value: seen.Git}, ExpectedGeneration: &generation, ExpectedRoot: &root, Unmarked: v.unmarked,
-		},
-	}), true
+	return s.deps.Records.Record(kept, request.Verified(settings.VerifyCommand{
+		WorkspaceID: w.WorkspaceID, Profile: verification.Profile, RuntimeGeneration: verification.RuntimeGeneration,
+		BuildID: s.deps.BuildID, Protocol: verification.Protocol, CheckID: asked.CheckID, CheckedAt: at, VerifiedAt: at,
+		RootIdentity: measured, WritableByOthers: seen.WritableByOthers,
+		GitMetadata: &settings.Next[authority.GitMetadata]{Value: seen.Git}, ExpectedGeneration: &generation, ExpectedRoot: &root, Unmarked: v.unmarked,
+	}, asked.Revision)), true
 }

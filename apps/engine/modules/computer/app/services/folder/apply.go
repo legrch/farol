@@ -39,7 +39,7 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	defer func() {
 		kept, cancel := s.kept(ctx)
 		defer cancel()
-		s.deps.Records.ReleaseEdit(kept, waiting.OperationID)
+		s.deps.Records.Release(kept, waiting.OperationID)
 	}()
 	// The edit goes under the caller's request: one that has ended sends nothing.
 	offer, err := s.deps.Edits.Apply(ctx, capability.FolderEdit{OperationID: waiting.OperationID, Generation: waiting.generation,

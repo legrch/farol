@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -192,13 +193,13 @@ func (w *world) Current(context.Context) *document.Object {
 
 func (w *world) Withheld(context.Context) bool { return w.withheld }
 
-func (w *world) change(event string, rule func(connector.Settings) (connector.Delta, error)) connector.Recorded {
+func (w *world) change(event string, write settings.Change) connector.Recorded {
 	if w.call(event) != "" {
 		return connector.Recorded{Status: connector.RecordUnknown, Code: codeWrite, Document: w.Current(nil)}
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	next, err := settings.Recorded(rule)(w.document)
+	next, err := write(w.document)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: w.document}
 	}
@@ -206,31 +207,26 @@ func (w *world) change(event string, rule func(connector.Settings) (connector.De
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-const stamp = "2026-10-04T09:00:00.000Z"
+// events names each record of a start but that of the runtime, which is named
+// with its state.
+var events = map[string]string{"publishStop": "stopped", "recordCredential": "credential",
+	"selectApp": "app", "selectClient": "client"}
 
-func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) connector.Recorded {
-	return w.change("stopped", func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, stop, stamp)
-	})
-}
-func (w *world) Runtime(_ context.Context, seen connector.RuntimeObservation, _ time.Time) connector.Recorded {
-	w.generation = seen.RuntimeGeneration
-	return w.change("runtime:"+string(seen.State), func(s connector.Settings) (connector.Delta, error) {
-		return connector.ObserveRuntime(s, seen, stamp)
-	})
-}
-func (w *world) CredentialMissing(context.Context) connector.Recorded {
-	return w.change("credential", func(s connector.Settings) (connector.Delta, error) {
-		return connector.RecordCredential(s, connector.CredentialMissing)
-	})
-}
-func (w *world) App(_ context.Context, selection connector.AppSelection) connector.Recorded {
-	return w.change("app", func(s connector.Settings) (connector.Delta, error) { return connector.SelectApp(s, selection) })
-}
-func (w *world) Client(_ context.Context, selection connector.ClientSelection, _ time.Time) connector.Recorded {
-	return w.change("client", func(s connector.Settings) (connector.Delta, error) {
-		return connector.SelectClient(s, selection, stamp)
-	})
+// Record names the change and applies it, unless the call is scripted to fail.
+func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
+	event := events[change.Kind]
+	if change.Kind == "observeRuntime" {
+		w.mu.Lock()
+		seen, err := change.Applied(w.document)
+		w.mu.Unlock()
+		if err != nil {
+			// No rows expect this event: a runtime the record would refuse.
+			return w.change("runtime:refused", change.Applied)
+		}
+		w.generation = seen.Text("connectors.secureMcp.runtime.runtimeGeneration")
+		event = "runtime:" + seen.Text("connectors.secureMcp.runtime.state")
+	}
+	return w.change(event, change.Applied)
 }
 
 // asked runs what happens while a question that is no event is asked.

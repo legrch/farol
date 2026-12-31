@@ -23,6 +23,7 @@ import (
 	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	slots "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -60,7 +61,7 @@ type quiet struct {
 	capability.AuthorityStarts
 	capability.ExecutionLifecycle
 	capability.OriginalStops
-	owner.Folders
+	capability.FolderRecords
 	slot *slots.Slot
 }
 
@@ -75,7 +76,7 @@ func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, n
 func (quiet) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
-func (quiet) Missed(context.Context) {}
+func (quiet) Miss(context.Context) {}
 func (quiet) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("nothing runs that a change would stop")
 }
@@ -92,11 +93,11 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_ = saved.Initialize(ctx, false)
 	must(t, err)
-	records := owner.Folders{Settings: saved}
+	records := saved
 	measured, err := measure.Roots{}.Identity(root)
 	must(t, err)
-	added := records.Add(ctx, settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
-		Home: home, Access: authority.ReadAccess, RootIdentity: &measured})
+	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: hungFolder, Root: root, Label: "Work",
+		Home: home, Access: authority.ReadAccess, RootIdentity: &measured}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
@@ -115,7 +116,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			bounds <- end
 			return bounded, end
 		}})
-	beside := quiet{Folders: records, slot: slot}
+	beside := quiet{FolderRecords: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: slot,
 		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,

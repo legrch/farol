@@ -170,7 +170,7 @@ func (c tunnel) State() tunneldomain.State {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (*startcap.Capability, *outside, app.Starts) {
+func starts(t *testing.T) (*startcap.Capability, *outside, *app.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
 	c, around := startsOver(records, reservationcap.New(reservationcap.Dependencies{}), &admission.Slot{})
@@ -179,7 +179,7 @@ func starts(t *testing.T) (*startcap.Capability, *outside, app.Starts) {
 
 // saved is the real settings owner over one of the desktop's rows, rewritten by
 // the test.
-func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
+func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
 	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
@@ -201,12 +201,12 @@ func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 	}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return workspace }})
 	owner.Initialize(context.Background(), false)
-	return app.Starts{Settings: owner}
+	return owner
 }
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records app.Starts, holder *reservationcap.Capability, slot *admission.Slot) (*startcap.Capability, *outside) {
+func startsOver(records *app.Capability, holder *reservationcap.Capability, slot *admission.Slot) (*startcap.Capability, *outside) {
 	around := &outside{reservation: holder, slot: slot}
 	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,

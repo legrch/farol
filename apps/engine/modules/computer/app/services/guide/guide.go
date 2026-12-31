@@ -43,7 +43,7 @@ func (s *Service) Guide(ctx context.Context, cmd GuideCommand) (*GuideResult, er
 		s.unlock()
 		pending = nil
 	}
-	d := s.deps.Settings.GuideDocument(ctx)
+	d := s.deps.Settings.Current(ctx)
 	owed := s.deps.Resume.OwesGuide()
 	plan, state := access.New(req, s.deps.BuildID, d, owed)
 	if pending != nil && (state == "" || state == "unknown") {
@@ -113,7 +113,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 		return
 	}
 	for {
-		before := s.deps.Settings.GuideDocument(ctx)
+		before := s.deps.Settings.Current(ctx)
 		step, end := plan.Next(before)
 		if end != "" {
 			a.State, a.Code = end, reason(end)
@@ -159,7 +159,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			if a.Code != "" {
 				return
 			}
-			after := s.deps.Settings.GuideDocument(ctx)
+			after := s.deps.Settings.Current(ctx)
 			if plan.Accept(step, before, after) != "" {
 				return
 			}
@@ -189,7 +189,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			default:
 				a.State = "failed"
 				if outcome.Status == "refused" || outcome.Code == reason("changed") {
-					if _, end := plan.Next(s.deps.Settings.GuideDocument(ctx)); end == "changed" {
+					if _, end := plan.Next(s.deps.Settings.Current(ctx)); end == "changed" {
 						a.State, a.Code = end, reason(end)
 					}
 				}
@@ -197,7 +197,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			return
 		}
 		step.Binding = outcome.Binding
-		after := s.deps.Settings.GuideDocument(ctx)
+		after := s.deps.Settings.Current(ctx)
 		if end = plan.Accept(step, before, after); end != "" {
 			a.State, a.Code = end, reason(end)
 			return

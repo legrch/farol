@@ -6,6 +6,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // When Farol may stop the connector for work of its own, and that stop: nothing
@@ -123,7 +124,10 @@ func (s *Capability) drain(decided *document.Object, returns bool) (drain, *docu
 		}
 		s.restoring()
 	}
-	recorded := s.deps.Records.RecordDrained(kept)
+	// A confirmed stop Farol made itself: the runtime stays saved, unreachable and
+	// owed back.
+	recorded := s.deps.Records.Record(kept,
+		request.Stopped(connector.Stop{Purpose: connector.StopForVerification}, s.deps.Now()))
 	switch recorded.Status {
 	case connector.RecordDone:
 		return drainDone, recorded.Document

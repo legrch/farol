@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -277,11 +278,11 @@ func (s *Capability) giveUp(decided *document.Object) reverified {
 		if err != nil {
 			return s.wait()
 		}
-		recorded := s.deps.Checks.Check(context.WithoutCancel(s.ctx), settings.CheckCommand{
+		recorded := s.deps.Checks.Record(context.WithoutCancel(s.ctx), request.Checked(settings.CheckCommand{
 			WorkspaceID: folder.WorkspaceID, ExpectedGeneration: state.Computer.Generation,
 			Expected: state.Evidence(state.Folder(folder.WorkspaceID)),
 			BuildID:  s.deps.BuildID, RootIdentity: *folder.RootIdentity,
-		})
+		}))
 		switch recorded.Status {
 		case connector.RecordRefused:
 			return s.wait()

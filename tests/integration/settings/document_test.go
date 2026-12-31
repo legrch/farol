@@ -58,6 +58,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
@@ -673,7 +674,9 @@ func (d *desktop) run(ctx context.Context) (string, settingscap.Status) {
 	case "originalStop":
 		return d.stop(ctx)
 	case "clearPendingWorkspaceEdit":
-		return word(d.service.Clear(ctx, d.text(0)))
+		cleared := d.service.Clear(ctx, d.text(0))
+		return word(settingscap.Outcome{Status: map[connector.RecordStatus]settingscap.Status{connector.RecordDone: settingscap.Done,
+			connector.RecordRefused: settingscap.Refused, connector.RecordUnknown: settingscap.Unknown}[cleared.Status], Code: cleared.Code})
 	}
 	// A change of the authority is the owner's write. Where the recorded desktop asked nothing, the owner here
 	// would still publish an owed approval: the replay keeps to what was recorded.

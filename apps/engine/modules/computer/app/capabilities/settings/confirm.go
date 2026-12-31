@@ -34,7 +34,7 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 	if owner == nil {
 		return nil
 	}
-	current := presented(ctx, owner)
+	current := owner.Current(ctx)
 	if current == nil {
 		return nil
 	}
@@ -52,6 +52,6 @@ func (r Confirmations) Prepare(ctx context.Context, connectorGeneration string) 
 			return
 		}
 		defer release()
-		owner.made(ctx, request.Confirmed(*call, r.Now()), sourced)
+		owner.Record(ctx, request.Confirmed(*call, r.Now()))
 	}
 }

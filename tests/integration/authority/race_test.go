@@ -27,6 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
@@ -154,7 +155,7 @@ func (idleJournal) ForgetReleasedStop(context.Context) error { return nil }
 type around struct {
 	*racing
 	saved   *owner.Capability
-	records owner.Starts
+	records *owner.Capability
 	changes *authoritycap.Capability
 	// reservation is the one holder of a change.
 	reservation *reservationcap.Capability
@@ -193,11 +194,11 @@ func composed(t *testing.T) *around {
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
 	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: slot, Stops: idleJournal{}, Starts: &a.stops,
-		Records: owner.Authorities{Settings: a.saved}})
-	a.changes = authoritycap.New(authoritycap.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
+		Records: a.saved})
+	a.changes = authoritycap.New(authoritycap.Dependencies{Records: a.saved, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
 		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
 		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
-	a.records = owner.Starts{Settings: a.saved}
+	a.records = a.saved
 	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world, Recovery: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
@@ -290,7 +291,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if stopped := a.stops.Stop(ctx, capability.ConnectionStop{Owner: true}); stopped.Status != connector.RecordDone {
 		t.Fatal(stopped, err)
 	}
-	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
+	if withdrawn := a.records.Record(ctx, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, time.Now())); withdrawn.Status != connector.RecordDone {
 		t.Fatal(withdrawn.Code)
 	}
 
@@ -373,7 +374,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		if stopped := stops.Stop(ctx, capability.ConnectionStop{Owner: true}); stopped.Status != connector.RecordDone {
 			t.Fatal(round, stopped, err)
 		}
-		if withdrawn := records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
+		if withdrawn := records.Record(ctx, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, time.Now())); withdrawn.Status != connector.RecordDone {
 			t.Fatal(round, withdrawn.Code)
 		}
 	}

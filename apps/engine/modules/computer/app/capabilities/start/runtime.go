@@ -5,6 +5,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // unreachable records a step that failed in a known way. A step that a
@@ -77,7 +78,7 @@ func (a *attempt) keep(evidence connection.Evidence) capability.ConnectionAnswer
 			if !a.permitted() {
 				return a.withdrawn()
 			}
-			if recorded := a.note(s.deps.Records.App(a.kept, *selection)); recorded.Status != connector.RecordDone {
+			if recorded := a.note(s.deps.Records.Record(a.kept, request.App(*selection))); recorded.Status != connector.RecordDone {
 				return a.unrecorded(recorded)
 			}
 		}

@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
@@ -28,7 +29,7 @@ func TestAFolderThatChangedDuringTheInspectionIsNotVerified(t *testing.T) {
 // it: the mark stays until a check that began after it.
 func TestACheckEndsNoMarkThatWasMadeDuringIt(t *testing.T) {
 	w, s := opened(t, "ready")
-	w.during = func() { w.MarkUnknown(context.Background(), folderA) }
+	w.during = func() { w.Record(context.Background(), request.Uncertain(folderA)) }
 	expect(t, verify(t, s, authority.Verification{WorkspaceID: folderA}).Outcome(), connector.RecordRefused, rules.CodeVerification)
 	if !w.doc.Flag("setup.computer.outcomeUnknown") || w.called("withdraw") != 0 {
 		t.Fatal("the mark went", w.calls)
@@ -88,10 +89,12 @@ func TestARefusalAfterABindingSaysSomethingWasWritten(t *testing.T) {
 
 type changedAfterBind struct{ *world }
 
-func (w changedAfterBind) Bind(ctx context.Context, command settings.BindCommand) connector.Recorded {
-	bound := w.world.Bind(ctx, command)
-	w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
-	return bound
+func (w changedAfterBind) Record(ctx context.Context, change request.Change) connector.Recorded {
+	recorded := w.world.Record(ctx, change)
+	if change.Kind == "bind" {
+		w.doc = w.doc.With("computer.generation", w.doc.Count("computer.generation")+1).With("revision", w.doc.Count("revision")+1)
+	}
+	return recorded
 }
 
 func TestGuideVerificationFollowsOnlyItsOwnBinding(t *testing.T) {

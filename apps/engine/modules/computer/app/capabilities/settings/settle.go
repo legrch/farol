@@ -7,11 +7,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// Settle publishes the stop of a connector whose saved runtime is of unknown
+// Settle answers settleTurn as a neighbour keeps it.
+func (s *Capability) Settle(ctx context.Context) connector.Recorded {
+	return s.settleTurn(ctx).recorded()
+}
+
+// settleTurn publishes the stop of a connector whose saved runtime is of unknown
 // outcome. Whoever asks states that the tunnel client of that start has ended:
 // nothing here can see it. A saved runtime that is not unknown is done with
 // nothing written.
-func (s *Capability) Settle(ctx context.Context) Outcome {
+func (s *Capability) settleTurn(ctx context.Context) Outcome {
 	s.turn.lock()
 	defer s.turn.unlock()
 	if !s.readable() {

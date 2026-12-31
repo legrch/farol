@@ -165,7 +165,7 @@ type around struct {
 	capability.OriginalStops
 	capability.ExecutionLifecycle
 	repo.ContinuityCustody
-	settingscap.Authorities
+	capability.AuthorityRecords
 	slot        *admission.Slot
 	unconfirmed *bool
 }
@@ -262,11 +262,11 @@ func compose(t *testing.T) *composed {
 	settingscap.Attach(c.owner, documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
 
-	records := settingscap.Folders{Settings: c.owner}
+	records := c.owner
 	measured, err := folderrepo.Roots{}.Identity(work)
 	must(t, err)
-	if added := records.Add(ctx, settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
-		Home: house, Access: authority.ReadAccess, RootIdentity: &measured}); added.Status != connector.RecordDone {
+	if added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: composedFolder, Root: work, Label: "Work",
+		Home: house, Access: authority.ReadAccess, RootIdentity: &measured})); added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
 	// Root-scoped files and workspace commands: a passed check gives Shell, so
@@ -294,7 +294,7 @@ func compose(t *testing.T) *composed {
 	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
-	beside.Authorities = settingscap.Authorities{Settings: c.owner}
+	beside.AuthorityRecords = c.owner
 	reservation.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
 	c.reservation = reservation.Capability
 	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
@@ -306,7 +306,7 @@ func compose(t *testing.T) *composed {
 	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, claim))
 	must(t, err)
 	c.resume = resumesvc.New(resumesvc.Dependencies{
-		Records: settingscap.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
+		Records: c.owner, Now: time.Now, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   c.authority,
 		Authority: reservation.Capability,
@@ -437,7 +437,7 @@ func TestAResumeSettlesItsCheckByReadingTheFileAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			c := compose(t)
-			marked := settingscap.Folders{Settings: c.owner}.MarkUnknown(ctx, composedFolder)
+			marked := c.owner.Record(ctx, request.Uncertain(composedFolder))
 			if marked.Status != connector.RecordDone || !c.saved().Flag("setup.computer.outcomeUnknown") {
 				t.Fatal(marked.Status, marked.Code)
 			}
@@ -500,7 +500,7 @@ func TestAnApprovalComesBackAfterAWriteTheDiskRefused(t *testing.T) {
 	}
 	full(true)
 	// The resume is told that it may not start a connector yet.
-	records := settingscap.Resumes{Settings: c.owner, Now: time.Now}
+	records := c.owner
 	for range 2 {
 		if !c.stays() || !records.Owed(ctx) {
 			t.Fatal("published on a full volume")
@@ -721,7 +721,7 @@ func TestCommandConsentOrder(t *testing.T) {
 				pause := &pausedGrant{GuideAuthority: c.authority, entered: make(chan struct{}), release: make(chan struct{})}
 				release := sync.OnceFunc(func() { close(pause.release) })
 				defer release()
-				owner := guide.New(guide.Dependencies{Settings: settingscap.NewGuide(c.owner), Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
+				owner := guide.New(guide.Dependencies{Settings: c.owner, Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
 				started, err := owner.Guide(t.Context(), guide.GuideCommand{Request: choice})
 				must(t, err)
 				if started.State != "running" {

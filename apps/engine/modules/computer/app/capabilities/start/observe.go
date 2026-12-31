@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // Observe checks the transport once, with the recovery that follows, and nothing
@@ -167,10 +168,10 @@ func (s *Capability) uncertain(ctx context.Context, original transport, epoch co
 		!s.claim(epoch, original.key()) {
 		return
 	}
-	recorded := run.note(s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
+	recorded := run.note(s.deps.Records.Record(run.kept, request.Runtime(connector.RuntimeObservation{
 		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
 		ComputerGeneration: original.ComputerGeneration, BuildID: s.deps.BuildID,
-	}, s.deps.Now()))
+	}, s.deps.Now())))
 	if recorded.Status != connector.RecordDone {
 		s.lose()
 	}

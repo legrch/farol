@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // ObserveQuery asks what became of the undelivered edit.
@@ -81,7 +82,7 @@ func (s *Service) uncertain(ctx context.Context, workspaceID string) connector.O
 	if marked, _ := s.marked(kept, workspaceID); marked {
 		return connector.Uncertain(rules.CodeMutationUnknown)
 	}
-	written := s.deps.Records.MarkUnknown(kept, workspaceID)
+	written := s.deps.Records.Record(kept, request.Uncertain(workspaceID))
 	// An uncertain write is settled by what the document then reads.
 	marked, shown := s.marked(kept, workspaceID)
 	switch {

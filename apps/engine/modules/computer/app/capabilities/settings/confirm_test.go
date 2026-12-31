@@ -8,16 +8,17 @@ import (
 
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 func TestACallOfChatGPTIsSavedOnce(t *testing.T) {
 	ctx := context.Background()
 	records, file := credentialRecords(t)
-	records.SaveTunnel(ctx, "tunnel_fixture")
+	records.Record(ctx, request.Tunnel("tunnel_fixture"))
 	generation := strconv.FormatUint(file.saved.Count("connectors.secureMcp.generation"), 10)
 	free, holds, released := false, 0, 0
 	confirmations := app.Confirmations{
-		Settings: func() *app.Capability { return records.Settings },
+		Settings: func() *app.Capability { return records },
 		Hold: func(context.Context) (func(), bool) {
 			holds++
 			return func() { released++ }, free
@@ -68,11 +69,11 @@ func TestConfirmationsWithoutAWriterRecordNothing(t *testing.T) {
 func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 	ctx := context.Background()
 	records, file := credentialRecords(t)
-	records.SaveTunnel(ctx, "tunnel_fixture")
+	records.Record(ctx, request.Tunnel("tunnel_fixture"))
 	generation := file.saved.Count("connectors.secureMcp.generation")
 	choose := func(name string) {
 		t.Helper()
-		result := (app.Starts{Settings: records.Settings}).App(ctx, connector.AppSelection{TunnelID: "tunnel_fixture", ConnectorGeneration: generation, Name: name})
+		result := records.Record(ctx, request.App(connector.AppSelection{TunnelID: "tunnel_fixture", ConnectorGeneration: generation, Name: name}))
 		if result.Status != connector.RecordDone {
 			t.Fatal(result.Status)
 		}
@@ -80,7 +81,7 @@ func TestSelectionBetweenDisclosureAndWrite(t *testing.T) {
 	choose("Farol")
 
 	confirmations := app.Confirmations{
-		Settings: func() *app.Capability { return records.Settings },
+		Settings: func() *app.Capability { return records },
 		Hold: func(context.Context) (func(), bool) {
 			return func() {}, true
 		},

@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -106,14 +107,14 @@ func (c *Capability) retunnel(ctx context.Context, tunnelID string) capability.K
 	}
 	if !stored {
 		// The request is refused whether or not the absence can be noted.
-		c.deps.Records.SaveCredential(ctx, connector.CredentialMissing)
+		c.deps.Records.Record(ctx, request.Credential(connector.CredentialMissing))
 		return c.refused(ctx, codeRequired)
 	}
-	if saved := c.deps.Records.SaveTunnel(ctx, tunnelID); saved.Status != connector.RecordDone {
+	if saved := c.deps.Records.Record(ctx, request.Tunnel(tunnelID)); saved.Status != connector.RecordDone {
 		return c.passed(ctx, saved)
 	}
 	// The tunnel is saved: the step after it cannot read as refused.
-	return c.unrecorded(ctx, c.deps.Records.SaveCredential(ctx, connector.CredentialStored))
+	return c.unrecorded(ctx, c.deps.Records.Record(ctx, request.Credential(connector.CredentialStored)))
 }
 
 // replace writes a new key behind the fence. The settings own that admission
@@ -122,7 +123,7 @@ func (c *Capability) retunnel(ctx context.Context, tunnelID string) capability.K
 // the key again.
 func (c *Capability) replace(ctx context.Context, tunnelID string, key connector.Secret, binding *connector.KeyBinding) capability.KeyAnswer {
 	before := c.deps.Records.Current(ctx)
-	begun := c.deps.Records.BeginCredential(ctx, binding)
+	begun := c.deps.Records.Record(ctx, request.KeyBegun(binding))
 	if begun.Status != connector.RecordDone {
 		// A failed readback may still have published the fence. When the document
 		// is exactly the begin step's output, the key file never ran.
@@ -154,7 +155,7 @@ func (c *Capability) replace(ctx context.Context, tunnelID string, key connector
 // settle completes the fence over a stored key, which is retained until then.
 func (c *Capability) settle(ctx context.Context, stored retained) capability.KeyAnswer {
 	c.retain(&stored)
-	completed := c.deps.Records.CompleteCredential(ctx, stored.tunnelID, stored.generation, stored.revision)
+	completed := c.deps.Records.Record(ctx, request.KeyCompleted(stored.tunnelID, stored.generation, stored.revision))
 	if completed.Status == connector.RecordDone || completed.SourceChanged {
 		c.retain(nil)
 	}

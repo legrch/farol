@@ -13,6 +13,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // world is every owner around the connection, in memory. It notes each effect in
@@ -109,15 +110,33 @@ func (w *world) Current(context.Context) *document.Object {
 	return w.document
 }
 
-func (w *world) Stopped(_ context.Context, stop connector.Stop, _ time.Time) connector.Recorded {
-	w.note("record " + string(stop.Purpose))
+// Record notes a stop by what it is for.
+func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
+	if change.Kind != "publishStop" {
+		w.note(change.Kind)
+	} else {
+		w.note("record " + string(w.purpose(change)))
+	}
 	if w.recording != nil {
 		w.recording()
 	}
 	return connector.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }
 
-func (w *world) Settled(context.Context) connector.Recorded {
+// purpose is what a stop is for, as it shows over a ready runtime: only a drain
+// for verification keeps one.
+func (w *world) purpose(change request.Change) connector.StopPurpose {
+	next, err := change.Applied(runs("ready").With("revision", w.Current(context.Background()).Get("revision")))
+	switch {
+	case err != nil:
+		return ""
+	case next.Get("connectors.secureMcp.runtime") == nil:
+		return connector.StopRequested
+	}
+	return connector.StopForVerification
+}
+
+func (w *world) Settle(context.Context) connector.Recorded {
 	w.note("settle")
 	return connector.Recorded{Status: w.stopped, Code: w.unsaved, Document: w.document}
 }

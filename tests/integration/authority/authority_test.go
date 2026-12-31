@@ -18,7 +18,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -40,6 +39,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
@@ -451,7 +451,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
 	deps := authoritycap.Dependencies{
-		Records: owner.Authorities{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
+		Records: d.owner, Stops: d, Continuity: d, Lifecycle: d,
 		Starts: over(d, d, tunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
 		Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
@@ -765,8 +765,8 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Capability
 		d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
-			Starts: idle, Records: owner.Authorities{Settings: d.owner}})
-		changes := authoritycap.New(authoritycap.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d, Reservation: d.reservation,
+			Starts: idle, Records: d.owner})
+		changes := authoritycap.New(authoritycap.Dependencies{Records: d.owner, Stops: d, Reservation: d.reservation,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

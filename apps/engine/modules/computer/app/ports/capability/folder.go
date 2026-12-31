@@ -7,38 +7,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // FolderRecords is the settings document's owner as the folder commands use it.
 // Every change is one turn of that owner.
 type FolderRecords interface {
-	// Current is the document, nil where the settings cannot be shown. It waits
-	// for no turn.
-	Current(context.Context) *document.Object
-	Add(context.Context, settings.AddCommand) connector.Recorded
-	Check(context.Context, settings.CheckCommand) connector.Recorded
-	Bind(context.Context, settings.BindCommand) connector.Recorded
-	Verify(context.Context, FolderVerification) connector.Recorded
-	// Withdraw withdraws folders found gone or changed. closed is the
-	// desktop's admission: once it is closed nothing is written.
-	Withdraw(ctx context.Context, observations []settings.Observation, closed bool) connector.Recorded
-	// MarkUnknown records that an edit of the workspace may have taken effect.
-	MarkUnknown(ctx context.Context, workspaceID string) connector.Recorded
-	// ClearEdit acknowledges an undelivered edit of the historical journal.
-	ClearEdit(ctx context.Context, operationID string) connector.Recorded
-	// ReleaseEdit ends the writer's hold of one admitted edit; without a hold
-	// it does nothing.
-	ReleaseEdit(ctx context.Context, operationID string)
-}
-
-// FolderVerification is one verification to record. A Revision narrows it: it
-// is written over exactly that document or not at all.
-type FolderVerification struct {
-	Revision *uint64
-	Command  settings.VerifyCommand
+	SettingsRecord
+	// Clear acknowledges an undelivered edit of the historical journal.
+	Clear(ctx context.Context, operationID string) connector.Recorded
+	// Release ends the writer's hold of one admitted edit; without a hold it
+	// does nothing.
+	Release(ctx context.Context, operationID string)
 }
 
 // FolderCheckCommand checks access to one approved folder. CheckID correlates the

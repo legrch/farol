@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -36,7 +35,7 @@ func (d *desktop) unknownStart() {
 
 func (d *desktop) saved() connector.Settings {
 	d.t.Helper()
-	held, err := settings.Held(owner.Starts{Settings: d.owner}.Current(context.Background()))
+	held, err := settings.Held(d.owner.Current(context.Background()))
 	must(d.t, err)
 	return held
 }
@@ -144,7 +143,7 @@ func (slot) Stop() func() { return func() {} }
 func (d *desktop) halts(by connectiondomain.Stopper) *connection.StopResult {
 	d.t.Helper()
 	around := connection.New(connection.Dependencies{
-		Records: owner.Starts{Settings: d.owner}, Starts: d.service,
+		Records: d.owner, Starts: d.service,
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
 	})

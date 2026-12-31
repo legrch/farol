@@ -3,6 +3,7 @@ package start
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -64,10 +65,10 @@ func (a *attempt) rebind(shipped tunnel.Executable) (capability.ConnectionAnswer
 	if !a.permitted() {
 		return a.withdrawn(), false
 	}
-	recorded := a.note(deps.Records.Client(a.kept, connector.ClientSelection{
+	recorded := a.note(deps.Records.Record(a.kept, request.Client(connector.ClientSelection{
 		ExecutablePath: probed.Executable.Path, ExecutableSHA256: probed.Executable.SHA256,
 		Version: probed.Version, Protocol: "openai-tunnel-client/v1",
-	}, deps.Now()))
+	}, deps.Now())))
 	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded), false
 	}
@@ -87,8 +88,7 @@ func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) 
 			if !a.permitted() {
 				return a.withdrawn()
 			}
-			recorded := a.note(deps.Records.Stopped(a.kept,
-				connector.Stop{Refusal: refusal, Purpose: connector.StopRequested}, deps.Now()))
+			recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{Refusal: refusal, Purpose: connector.StopRequested}, deps.Now())))
 			if recorded.Status != connector.RecordDone {
 				return a.failed(recorded)
 			}
@@ -110,7 +110,7 @@ func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) 
 				return a.withdrawn()
 			}
 			// The start is refused whether or not the absence can be noted.
-			a.note(deps.Records.CredentialMissing(a.kept))
+			a.note(deps.Records.Record(a.kept, request.Credential(connector.CredentialMissing)))
 		}
 		return a.end(outcome.Refusal)
 	}

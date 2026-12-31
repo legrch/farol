@@ -31,6 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
@@ -66,9 +67,12 @@ func (a *around) Quiet() (func(), bool) { panic("a check takes no quiet") }
 
 // The authority's ports.
 func (a *around) Current(ctx context.Context) *document.Object {
-	return app.Folders{Settings: a.owner}.Current(ctx)
+	return a.owner.Current(ctx)
 }
-func (a *around) Missed(context.Context) {}
+func (a *around) Miss(context.Context) {}
+func (a *around) Record(context.Context, request.Change) connector.Recorded {
+	panic("the authority records nothing in a check")
+}
 func (a *around) Stop(context.Context, capability.StoppedPublication) (connector.Recorded, journal.StopSettingsReceipt) {
 	panic("a check stops nothing")
 }
@@ -161,9 +165,9 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	file := &memory{}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
 	owner.Initialize(ctx, false)
-	records := app.Folders{Settings: owner}
-	added := records.Add(ctx, settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
-		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured})
+	records := owner
+	added := records.Record(ctx, request.Added(settings.AddCommand{WorkspaceID: workspace, Root: root, Label: "Work",
+		Home: "/nonexistent-home", Access: authority.ReadAccess, RootIdentity: &measured}))
 	if added.Status != connector.RecordDone {
 		t.Fatal(added.Status, added.Code)
 	}
@@ -176,7 +180,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
 func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authoritycap.Capability) {
-	records := app.Folders{Settings: a.owner}
+	records := a.owner
 	deps := folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
 		Now:         func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
@@ -430,8 +434,8 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
 			folders, a, _ := checking(t)
-			records := app.Folders{Settings: a.owner}
-			if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
+			records := a.owner
+			if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			state, err := settings.Read(a.Current(ctx))
@@ -444,7 +448,7 @@ func TestARenewalThatWasNotReadBackIsUnknownToTheResume(t *testing.T) {
 					Connector: unused{}, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home", Now: time.Now, WithTimeout: context.WithTimeout}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+			resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
 			t.Cleanup(func() { _ = resume.Close(context.Background()) })
 			before := a.Current(ctx).Count("revision")
@@ -513,8 +517,8 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 			if answer := sound.Verify(ctx, capability.ResumeVerification{WorkspaceID: workspace}); answer.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(answer)
 			}
-			records := app.Folders{Settings: a.owner}
-			if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone || !a.verified(t) {
+			records := a.owner
+			if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone || !a.verified(t) {
 				t.Fatal(marked.Status, marked.Code)
 			}
 			left := losses
@@ -522,7 +526,7 @@ func TestAnInspectionThatDoesNotEndWithdrawsNothing(t *testing.T) {
 				deps.Browser = losing{browser{a: a}, &left}
 			})
 			check, timer := &counted{ResumeFolders: folders}, manual{make(chan time.Time)}
-			resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+			resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 				Folders: check, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: timer, BuildID: strings.Repeat("a", 64)})
 			t.Cleanup(func() { _ = resume.Close(context.Background()) })
 			launched, err := resume.Launch(ctx, capability.ConnectionLaunch{Environment: "preview", BuildEnvironment: "preview",
@@ -599,8 +603,8 @@ func (f failing) Identity(root string) (authority.RootIdentity, error) {
 func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 	ctx := context.Background()
 	_, a, _ := checking(t)
-	records := app.Folders{Settings: a.owner}
-	if marked := records.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
+	records := a.owner
+	if marked := records.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	disk := failing{hangs: &atomic.Bool{}, entered: make(chan struct{}, 1), mounted: make(chan struct{})}
@@ -618,7 +622,7 @@ func TestAMeasurementThatHangsDoesNotHoldTheResume(t *testing.T) {
 			return bounded, end
 		}
 	})
-	resume := resumeapp.New(resumeapp.Dependencies{Records: app.Resumes{Settings: a.owner, Now: time.Now}, Checks: records, Connector: idle{},
+	resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now, Checks: records, Connector: idle{},
 		Folders: unchecked{folders}, Desktop: a, Authority: idle{}, Slot: idle{}, Timers: systemclock.System{},
 		BuildID: strings.Repeat("a", 64)})
 	within, stop := context.WithTimeout(ctx, 5*time.Second)

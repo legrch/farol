@@ -13,6 +13,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -130,7 +131,8 @@ type timerWait struct {
 func compose(t *testing.T, held *document.Object) *world {
 	w := &world{t: t, held: held, taken: map[string]bool{}, inode: "98",
 		recorded: connector.RecordDone, withdraw: connector.RecordDone}
-	w.service = New(Dependencies{Records: w, Checks: w, Connector: w, Folders: w, Desktop: w, Changed: w.Changed,
+	w.service = New(Dependencies{Now: func() time.Time { return time.Date(2026, 10, 1, 1, 0, 0, 0, time.UTC) },
+		Records: w, Checks: w, Connector: w, Folders: w, Desktop: w, Changed: w.Changed,
 		Authority: &hold{w, "authority"}, Slot: &hold{w, "slot"}, Timers: w, BuildID: build})
 	t.Cleanup(w.close)
 	return w
@@ -205,8 +207,11 @@ func (w *world) Owed(context.Context) bool {
 	return w.unpublished
 }
 
-// RecordDrained writes what Go's stop rule publishes for a drain.
-func (w *world) RecordDrained(context.Context) connector.Recorded {
+// Record writes what a drain publishes, or withdraws the check of a folder.
+func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
+	if change.Kind == "check" {
+		return w.withdrawn(change)
+	}
 	w.note("record")
 	if w.drained != nil {
 		defer w.drained()
@@ -216,9 +221,7 @@ func (w *world) RecordDrained(context.Context) connector.Recorded {
 	if w.recorded != connector.RecordDone {
 		return connector.Recorded{Status: w.recorded}
 	}
-	next, err := settings.Recorded(func(s connector.Settings) (connector.Delta, error) {
-		return connector.PublishStop(s, connector.Stop{Purpose: connector.StopForVerification}, "2026-10-01T01:00:00.000Z")
-	})(w.held)
+	next, err := change.Applied(w.held)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused}
 	}
@@ -226,28 +229,39 @@ func (w *world) RecordDrained(context.Context) connector.Recorded {
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (w *world) Check(_ context.Context, command settings.CheckCommand) connector.Recorded {
-	w.note("withdraw:" + command.WorkspaceID)
+func (w *world) withdrawn(change request.Change) connector.Recorded {
+	before := w.document()
+	next, err := change.Applied(before)
+	if err != nil {
+		w.t.Error("not a withdrawal", err)
+		return connector.Recorded{Status: connector.RecordRefused}
+	}
+	// The folder is the one whose check the change takes away.
+	checks := map[string]bool{}
+	for _, member := range next.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		checks[folder.Text("workspaceId")] = folder.Get("accessCheck") != nil
+	}
+	workspaceID := ""
+	for _, member := range before.List("computer.workspaces") {
+		folder := member.(*document.Object)
+		if folder.Get("accessCheck") != nil && !checks[folder.Text("workspaceId")] {
+			workspaceID += folder.Text("workspaceId")
+		}
+	}
+	w.note("withdraw:" + workspaceID)
 	if w.withdrawing != nil {
 		defer w.withdrawing()
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if command.Success {
+	if workspaceID == "" {
 		w.t.Error("not a withdrawal")
 	}
 	if w.withdraw != connector.RecordDone {
 		return connector.Recorded{Status: w.withdraw}
 	}
-	workspaces := []any{}
-	for _, member := range w.held.List("computer.workspaces") {
-		folder := member.(*document.Object)
-		if folder.Text("workspaceId") == command.WorkspaceID {
-			folder = folder.Without("accessCheck")
-		}
-		workspaces = append(workspaces, folder)
-	}
-	w.held = revised(w.held).With("computer.workspaces", workspaces)
+	w.held = next
 	return connector.Recorded{Status: connector.RecordDone, Document: w.held}
 }
 

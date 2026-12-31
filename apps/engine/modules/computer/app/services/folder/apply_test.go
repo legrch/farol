@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -28,9 +29,9 @@ func TestAPreviewEnds(t *testing.T) {
 		"time":     {func(w *world) { w.now = w.now.Add(rules.PreviewLifetime) }, rules.CodePreviewExpired},
 		"no owner": {func(w *world) { w.notReady = context.Canceled }, rules.CodeMutationFailed},
 		"the folder": {func(w *world) {
-			w.Add(context.Background(), settings.AddCommand{WorkspaceID: "00000000-0000-4000-8000-0000000000aa",
+			w.Record(context.Background(), request.Added(settings.AddCommand{WorkspaceID: "00000000-0000-4000-8000-0000000000aa",
 				Root: "/farol-folders/other", Label: "other", Home: "/farol-folders/home", Access: authority.ReadAccess,
-				RootIdentity: &authority.RootIdentity{Device: "1", Inode: "50"}})
+				RootIdentity: &authority.RootIdentity{Device: "1", Inode: "50"}}))
 		}, rules.CodeUnverified},
 	} {
 		w, s := opened(t, "write")

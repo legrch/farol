@@ -1,51 +1,24 @@
 package settings
 
 import (
-	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
-
-// What the ports of the neighbours share: each of them is answered by a type of
-// its own, named for who asks.
-
-// presented is the document the owner shows, nil where it shows none.
-func presented(ctx context.Context, s *Capability) *document.Object {
-	return s.Snapshot(ctx).Document
-}
 
 // stamp is a moment as the saved settings spell it.
 func stamp(at time.Time) string { return at.UTC().Format("2006-01-02T15:04:05.000Z") }
 
-var recorded = map[Status]connector.RecordStatus{
+var statuses = map[Status]connector.RecordStatus{
 	Done: connector.RecordDone, Refused: connector.RecordRefused, Unknown: connector.RecordUnknown,
 }
 
-// unanswered is a call the owner answered nothing to. It answers every outcome
-// as a result, so no answer says nothing about the file.
-var unanswered = connector.Recorded{Status: connector.RecordUnknown, Code: codeWriteFailed}
-
-// said is the owner's answer as a neighbour records it.
-func said(outcome Outcome) connector.Recorded {
-	status, known := recorded[outcome.Status]
+// recorded is the owner's answer as a neighbour keeps it, with what a credential
+// settlement found.
+func (o Outcome) recorded() connector.Recorded {
+	status, known := statuses[o.Status]
 	if !known {
 		status = connector.RecordUnknown
 	}
-	return connector.Recorded{Status: status, Code: outcome.Code, Document: outcome.Document}
-}
-
-// sourced is said with what a credential settlement found, which the records of
-// the key and of the folders carry.
-func sourced(outcome Outcome) connector.Recorded {
-	out := said(outcome)
-	out.SourceChanged = outcome.SourceChanged
-	return out
-}
-
-// made has the owner make one change and answers it as answer reads it.
-func (s *Capability) made(ctx context.Context, change request.Change, answer func(Outcome) connector.Recorded) connector.Recorded {
-	return answer(s.Change(ctx, change))
+	return connector.Recorded{Status: status, Code: o.Code, Document: o.Document, SourceChanged: o.SourceChanged}
 }

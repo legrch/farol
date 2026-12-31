@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
 // maxAsks bounds how often Farol looks, once a supervision period, whether an
@@ -132,9 +133,9 @@ func (s *Capability) recordOwed(ctx context.Context, owed *debt) (connector.Stop
 	recorded := connector.Recorded{Status: Done}
 	switch {
 	case s.clientEnded(ctx):
-		recorded = s.deps.Records.Settled(ctx)
+		recorded = s.deps.Records.Settle(ctx)
 	case owed.owner:
-		recorded = s.deps.Records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, s.deps.Now())
+		recorded = s.deps.Records.Record(ctx, request.Stopped(connector.Stop{Purpose: connector.StopRequested}, s.deps.Now()))
 	}
 	switch {
 	case !owed.owner:

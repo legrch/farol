@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -153,43 +154,29 @@ func (w *world) write(kind string, change settings.Change) connector.Recorded {
 	return connector.Recorded{Status: connector.RecordDone, Document: next}
 }
 
-func (w *world) Add(_ context.Context, c settings.AddCommand) connector.Recorded {
-	return w.write("add", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Add(s, c) }))
+// named is how a change is noted.
+func named(change request.Change) string {
+	if change.Kind == "drift" {
+		return "withdraw"
+	}
+	return change.Kind
 }
 
-func (w *world) Check(_ context.Context, c settings.CheckCommand) connector.Recorded {
-	return w.write("check", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Check(s, c) }))
-}
-
-func (w *world) Bind(_ context.Context, c settings.BindCommand) connector.Recorded {
-	return w.write("bind", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Bind(s, c) }))
-}
-
-func (w *world) Verify(_ context.Context, c capability.FolderVerification) connector.Recorded {
-	if c.Revision != nil && *c.Revision != w.doc.Count("revision") {
-		w.note("verify")
+// Record notes the change by its kind and applies it. One decided over another
+// revision, or while the admission is closed, writes nothing.
+func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
+	if change.Closed || change.Revision != nil && *change.Revision != w.doc.Count("revision") {
+		w.note(named(change))
 		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
 	}
-	return w.write("verify", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.Verify(s, c.Command) }))
+	return w.write(named(change), change.Applied)
 }
 
-func (w *world) Withdraw(_ context.Context, o []settings.Observation, closed bool) connector.Recorded {
-	if closed {
-		w.note("withdraw")
-		return connector.Recorded{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS", Document: w.doc}
-	}
-	return w.write("withdraw", settings.Withdrawal(o))
-}
-
-func (w *world) MarkUnknown(_ context.Context, workspaceID string) connector.Recorded {
-	return w.write("uncertain", settings.Ruled(func(s settings.State) (settings.Delta, error) { return settings.MarkUnknown(s, workspaceID) }))
-}
-
-func (w *world) ClearEdit(context.Context, string) connector.Recorded {
+func (w *world) Clear(context.Context, string) connector.Recorded {
 	return w.write("clear", settings.ClearEdit)
 }
 
-func (w *world) ReleaseEdit(context.Context, string) { w.note("release") }
+func (w *world) Release(context.Context, string) { w.note("release") }
 
 func (w *world) Identity(root string) (authority.RootIdentity, error) {
 	if mounted := w.hung[root]; mounted != nil {
@@ -310,30 +297,12 @@ func (l limited) seen(ctx context.Context, kind string) {
 	}
 }
 
-func (l limited) Add(ctx context.Context, c settings.AddCommand) connector.Recorded {
-	l.seen(ctx, "add")
-	return l.world.Add(ctx, c)
-}
-
-func (l limited) Check(ctx context.Context, c settings.CheckCommand) connector.Recorded {
-	l.seen(ctx, "check")
-	return l.world.Check(ctx, c)
-}
-
-func (l limited) Bind(ctx context.Context, c settings.BindCommand) connector.Recorded {
-	l.seen(ctx, "bind")
-	return l.world.Bind(ctx, c)
-}
-
-func (l limited) Verify(ctx context.Context, c capability.FolderVerification) connector.Recorded {
-	l.seen(ctx, "verify")
-	return l.world.Verify(ctx, c)
-}
-
-func (l limited) Withdraw(ctx context.Context, o []settings.Observation, closed bool) connector.Recorded {
-	l.leave()
-	l.seen(ctx, "withdraw")
-	return l.world.Withdraw(ctx, o, closed)
+func (l limited) Record(ctx context.Context, change request.Change) connector.Recorded {
+	if named(change) == "withdraw" {
+		l.leave()
+	}
+	l.seen(ctx, named(change))
+	return l.world.Record(ctx, change)
 }
 
 func verify(t *testing.T, s *Capability, asked authority.Verification, facts ...rules.Facts) connector.AuthorityVerified {

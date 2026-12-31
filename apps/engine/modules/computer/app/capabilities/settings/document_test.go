@@ -62,19 +62,11 @@ func owned(file *memory) *app.Capability {
 func TestEveryNeighbourShowsTheOwnersDocument(t *testing.T) {
 	ctx := context.Background()
 	owner := owned(&memory{})
-	current := []func(context.Context) *document.Object{
-		app.Starts{Settings: owner}.Current, app.Resumes{Settings: owner}.Current, app.Credentials{Settings: owner}.Current,
-		app.Folders{Settings: owner}.Current, app.Authorities{Settings: owner}.Current,
-	}
-	for i, shown := range current {
-		if shown(ctx) != nil {
-			t.Fatal(i, "shows a document before the owner read the file")
-		}
+	if owner.Current(ctx) != nil {
+		t.Fatal("shows a document before the owner read the file")
 	}
 	owner.Initialize(ctx, false)
-	for i, shown := range current {
-		if got := shown(ctx); got == nil || got.Count("revision") != current[0](ctx).Count("revision") {
-			t.Fatal(i, got)
-		}
+	if got := owner.Current(ctx); got == nil || got.Count("revision") != owner.Snapshot(ctx).Document.Count("revision") {
+		t.Fatal(got)
 	}
 }

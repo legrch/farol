@@ -209,11 +209,11 @@ func process(
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
 	continuity.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
-		Stops: stops, Records: owner.Authorities{Settings: configured},
+		Stops: stops, Records: configured,
 		Starts: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
 	continuity.service = authoritycap.New(authoritycap.Dependencies{
 		Reservation: continuity.reservation,
-		Records:     owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
+		Records:     configured, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Starts:  over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Session: continuity, Slot: benchSlot{bench: continuity}, Ended: func(bool) {},
 		Desktop: continuity, Now: clock{}.Now,

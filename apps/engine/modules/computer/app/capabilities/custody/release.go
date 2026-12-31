@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -14,7 +15,7 @@ import (
 // gone or no longer this owner's.
 func (c *Capability) release(ctx context.Context, generation, revision uint64) connector.Recorded {
 	c.retain(&retained{generation: generation, revision: revision})
-	released := c.deps.Records.ReleaseCredential(ctx, generation, revision)
+	released := c.deps.Records.Record(ctx, request.KeyReleased(generation, revision))
 	if released.Status == connector.RecordDone || released.SourceChanged {
 		c.retain(nil)
 	} else {
@@ -39,7 +40,7 @@ func (c *Capability) complete(ctx context.Context, held retained, named bool, tu
 	if !stored || digest != held.digest {
 		return c.supersede(ctx, held, named, tunnelID, key)
 	}
-	completed := c.deps.Records.CompleteCredential(ctx, held.tunnelID, held.generation, held.revision)
+	completed := c.deps.Records.Record(ctx, request.KeyCompleted(held.tunnelID, held.generation, held.revision))
 	if completed.Status == connector.RecordDone || completed.SourceChanged {
 		c.retain(nil)
 	} else {

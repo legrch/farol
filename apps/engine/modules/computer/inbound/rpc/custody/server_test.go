@@ -95,7 +95,7 @@ func route(t *testing.T) routed {
 }
 
 // over are the methods over records, opened as boot does.
-func over(t *testing.T, records app.Credentials) routed {
+func over(t *testing.T, records *app.Capability) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
@@ -195,11 +195,11 @@ func (m *memory) Room() error { return nil }
 // Approved says no approval was ever held: a first run.
 func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 
-func records(t *testing.T) (app.Credentials, *memory) {
+func records(t *testing.T) (*app.Capability, *memory) {
 	t.Helper()
 	file := &memory{}
 	owner := app.New(app.Dependencies{Documents: file, History: file, NewID: func() string { return "00000000-0000-4000-8000-000000000001" }})
-	out := app.Credentials{Settings: owner}
+	out := owner
 	if out.Current(context.Background()) != nil {
 		t.Fatal("nothing is shown before the owner read the file")
 	}

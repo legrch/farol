@@ -7,11 +7,11 @@ import (
 	"time"
 
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	systemclock "github.com/legrch/farol/pkg/clock"
 )
@@ -173,9 +173,9 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		`"00000000-0000-4000-8000-000000000001"`, `"`+workspace+`"`,
 		`/tmp/farol-onboarding-fixture`, a.root,
 		`"device": "1"`, `"device": "`+a.measured.Device+`"`, `"inode": "2"`, `"inode": "`+a.measured.Inode+`"`))
-	a.owner = records.Settings
-	folderRecords := settingscap.Folders{Settings: a.owner}
-	if marked := folderRecords.MarkUnknown(ctx, workspace); marked.Status != connector.RecordDone {
+	a.owner = records
+	folderRecords := a.owner
+	if marked := folderRecords.Record(ctx, request.Uncertain(workspace)); marked.Status != connector.RecordDone {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	// One owner of the holds stands behind the drain, the check and the start.
@@ -191,7 +191,7 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		}
 	}
 	check := &counted{ResumeFolders: folders}
-	resume := resumeapp.New(resumeapp.Dependencies{Records: settingscap.Resumes{Settings: a.owner, Now: time.Now},
+	resume := resumeapp.New(resumeapp.Dependencies{Records: a.owner, Now: time.Now,
 		Checks: folderRecords, Connector: c, Folders: check, Desktop: a,
 		Authority: outer.reservation, Slot: outer.slot,
 		Timers: systemclock.System{}, BuildID: strings.Repeat("a", 64)})

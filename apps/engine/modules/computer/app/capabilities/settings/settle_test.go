@@ -29,7 +29,7 @@ func unsettled(t *testing.T) *document.Object {
 
 func settle(t *testing.T, s *Capability) Outcome {
 	t.Helper()
-	result := s.Settle(context.Background())
+	result := s.settleTurn(context.Background())
 	return result
 }
 
