@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/evidence"
@@ -111,7 +112,7 @@ func (s *Service) publish(ctx context.Context, cmd PublishCommand, decide func()
 	if err != nil {
 		return nil, err
 	}
-	name, err := s.Files.Replace(ctx, cmd.Target, content, decide)
+	name, err := s.Files.Replace(ctx, repo.ReplaceParams{Target: cmd.Target, Content: content}, decide)
 	if err != nil {
 		return nil, err
 	}

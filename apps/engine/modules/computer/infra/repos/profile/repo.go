@@ -29,8 +29,8 @@ func (Repo) AdmitHome(home string) error {
 }
 
 // Open opens the profile of the state directory for the Computer.
-func (Repo) Open(directory, computerID string) (repo.OpenedProfile, error) {
-	opened, err := nativeprofile.Open(directory, computerID)
+func (Repo) Open(p repo.OpenParams) (repo.OpenedProfile, error) {
+	opened, err := nativeprofile.Open(p.Directory, p.ComputerID)
 	if err != nil {
 		return repo.OpenedProfile{}, err
 	}

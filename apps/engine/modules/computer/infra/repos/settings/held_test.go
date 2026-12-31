@@ -134,7 +134,7 @@ func TestTheSettingsAreReadBesideAMark(t *testing.T) {
 	if loaded, err := file.Load(); err != nil || loaded != nil {
 		t.Fatal(loaded, err)
 	}
-	if _, err := file.Save(first, repo.DocumentFence{}); err != nil {
+	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
 	for name, read := range map[string]func() (*document.Object, error){"load": file.Load, "existing": file.Existing} {

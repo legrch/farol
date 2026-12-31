@@ -185,12 +185,12 @@ type documents struct {
 	d *desktop
 }
 
-func (s documents) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (s documents) Save(p repo.SaveParams) (bool, error) {
 	if s.d.save {
 		s.d.save = false
 		return false, errSynthetic
 	}
-	attempted, err := s.Repo.Save(next, fence)
+	attempted, err := s.Repo.Save(p)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}

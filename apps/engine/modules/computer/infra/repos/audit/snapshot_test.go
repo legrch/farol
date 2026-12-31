@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -19,7 +20,7 @@ func TestAnOperationWithoutAnObservationStaysPendingAfterRestart(t *testing.T) {
 	appendedAt(t, directory, start, entry)
 	before := named(t, directory, ".jsonl")
 	reopened := New(directory, audit.Kept, clockAt(start+1))
-	read := reopened.Read(nil)
+	read := reopened.Read(repo.ReadParams{Labels: nil})
 	got := audit.Settle(read.Entries, audit.Kept.Entries)
 	if read.Incomplete || read.Corrupt != 0 || !reflect.DeepEqual(got, []audit.Entry{entry}) {
 		t.Fatalf("unfinished operation after restart %+v", got)
@@ -50,7 +51,7 @@ func TestDamageInsideASegmentCutsItThere(t *testing.T) {
 	if err := errors.Join(err, file.Close()); err != nil {
 		t.Fatal(err)
 	}
-	read := New(directory, audit.Kept, clockAt(start+1000)).Read(nil)
+	read := New(directory, audit.Kept, clockAt(start+1000)).Read(repo.ReadParams{Labels: nil})
 	if read.Corrupt != 1 || len(read.Entries) != 2 || len(read.Undamaged) != 1 || !read.Undamaged[entryAt(2, 0).ID] {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
 	}
@@ -65,7 +66,7 @@ func TestASegmentThatCannotBeReadCutsWhatPrecedesIt(t *testing.T) {
 	if err := os.Chmod(segments(t, directory)[1], 0o644); err != nil {
 		t.Fatal(err)
 	}
-	read := New(directory, audit.Kept, clockAt(start+10_000)).Read(nil)
+	read := New(directory, audit.Kept, clockAt(start+10_000)).Read(repo.ReadParams{Labels: nil})
 	if read.Corrupt != 1 || len(read.Entries) != 2 || len(read.Undamaged) != 1 || !read.Undamaged[entryAt(3, 0).ID] {
 		t.Fatal(read.Corrupt, len(read.Entries), read.Undamaged)
 	}

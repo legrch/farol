@@ -54,7 +54,7 @@ func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Sto
 		}
 		return s.unmoved(original)
 	}
-	written := s.deps.Documents.SaveConditional(original, candidate, repo.DocumentFence{BeforeWrite: holds, BeforePublication: holds})
+	written := s.deps.Documents.SaveConditional(repo.SaveConditionalParams{Expected: original, Next: candidate, Fence: repo.DocumentFence{BeforeWrite: holds, BeforePublication: holds}})
 	switch {
 	case written.Publication == settings.DocumentNotWritten:
 		return refused()

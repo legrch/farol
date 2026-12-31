@@ -100,17 +100,17 @@ func content(file *os.File, size int64) ([]byte, error) {
 }
 
 // SaveCounters replaces one writer's diagnostics file.
-func (r *Repo) SaveCounters(writer string, counters audit.Counters) error {
+func (r *Repo) SaveCounters(p repo.SaveCountersParams) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !audit.Writer(writer) {
+	if !audit.Writer(p.Writer) {
 		return errFile
 	}
 	if err := r.prepare(); err != nil {
 		return err
 	}
-	if counters.RecentRejections == nil {
-		counters.RecentRejections = []audit.Rejection{}
+	if p.Counters.RecentRejections == nil {
+		p.Counters.RecentRejections = []audit.Rejection{}
 	}
-	return r.replace(writer+".diagnostics.json", audit.Marshal(counters))
+	return r.replace(p.Writer+".diagnostics.json", audit.Marshal(p.Counters))
 }

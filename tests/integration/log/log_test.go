@@ -19,6 +19,7 @@ import (
 	"time"
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	auditrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/audit"
 )
@@ -85,7 +86,7 @@ func opened(t *testing.T, now clock) (*auditcap.Capability, *auditrepo.Repo) {
 func same(t *testing.T, repository *auditrepo.Repo, want []row) {
 	t.Helper()
 	var written []row
-	for _, entry := range repository.Read(nil).Entries {
+	for _, entry := range repository.Read(repo.ReadParams{Labels: nil}).Entries {
 		found := row{Source: entry.Source, Kind: entry.Kind, Outcome: entry.Outcome, Code: entry.Code}
 		if entry.Lifecycle != nil {
 			found.Phase = &entry.Lifecycle.Phase
@@ -139,9 +140,9 @@ type counted struct {
 	reads int
 }
 
-func (c *counted) Read(labels []audit.Label, exclude ...string) audit.Read {
+func (c *counted) Read(p repo.ReadParams) audit.Read {
 	c.reads++
-	return c.Repo.Read(labels, exclude...)
+	return c.Repo.Read(p)
 }
 
 // Whatever changes what the log answers - this core, another writer, the
@@ -210,13 +211,13 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 	step("an empty log", true, func() {})
 	step("an append", true, appended)
 	step("another writer's append", true, func() {
-		entry := other.Read(nil).Entries[0]
+		entry := other.Read(repo.ReadParams{Labels: nil}).Entries[0]
 		entry.ID, entry.At = other.NewID(), now.UnixMilli()
 		must(other.Append([]audit.Entry{entry}))
 	})
 	for _, dropped := range []int64{1, 2} {
 		step("another writer's counts", true, func() {
-			must(other.SaveCounters(other.Writer(), audit.Counters{DroppedEntries: dropped}))
+			must(other.SaveCounters(repo.SaveCountersParams{Writer: other.Writer(), Counters: audit.Counters{DroppedEntries: dropped}}))
 		})
 	}
 	step("a segment opened up", false, func() { must(os.Chmod(segment(1), 0o644)) })

@@ -140,7 +140,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := &unreadable{Repo: opened}
-	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
+	if _, err := files.Save(repo.SaveParams{Document: checkedDocument(t), Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()
@@ -258,7 +258,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
+	if _, err := files.Save(repo.SaveParams{Document: checkedDocument(t), Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
 	tasks, models := taskReaders()

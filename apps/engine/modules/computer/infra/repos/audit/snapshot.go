@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -157,7 +158,7 @@ func (r *Repo) Mark(exclude ...string) (string, bool) {
 }
 
 // Read is the directory as it is now, without pruning it.
-func (r *Repo) Read(labels []audit.Label, exclude ...string) audit.Read {
+func (r *Repo) Read(p repo.ReadParams) audit.Read {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out audit.Read
@@ -176,19 +177,19 @@ func (r *Repo) Read(labels []audit.Label, exclude ...string) audit.Read {
 	}
 	now := r.now().UnixMilli()
 	cutoff := r.limits.Cutoff(now)
-	fingerprint := string(audit.Marshal(labels))
+	fingerprint := string(audit.Marshal(p.Labels))
 	until, whole := int64(math.MaxInt64), true
 	// Segment names are in the order of writing, so what follows the last
 	// damage was written after it.
 	cut := 0
 	for _, name := range names {
-		if !r.listed(name, now, exclude) {
+		if !r.listed(name, now, p.Exclude) {
 			continue
 		}
 		if audit.DiagnosticsFile(name) {
 			until = min(until, audit.StaleFrom(name, r.limits))
 		}
-		read, opened := r.readFile(name, fingerprint, labels)
+		read, opened := r.readFile(name, fingerprint, p.Labels)
 		whole = whole && opened
 		for n, entry := range read.Entries {
 			if n == read.before {

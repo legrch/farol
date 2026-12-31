@@ -47,7 +47,7 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read([]audit.Label, ...string) audit.Read {
+func (m *memory) Read(repo.ReadParams) audit.Read {
 	return audit.Read{Entries: slices.Clone(m.entries), Until: start.Add(audit.Day).UnixMilli()}
 }
 
@@ -55,11 +55,11 @@ func (m *memory) Mark(...string) (string, bool) { return "", false }
 
 func (m *memory) Labels() []audit.Label { return nil }
 
-func (m *memory) SaveCounters(name string, counters audit.Counters) error {
+func (m *memory) SaveCounters(p repo.SaveCountersParams) error {
 	if m.counters == nil {
 		m.counters = map[string]audit.Counters{}
 	}
-	m.counters[name] = counters
+	m.counters[p.Writer] = p.Counters
 	return nil
 }
 

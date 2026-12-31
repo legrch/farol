@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -94,7 +95,7 @@ func TestTheNewWriterStoresTheBytesTheOldOneDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	counters, ok := audit.ParseCounters([]byte(suffixed(g.Files, ".diagnostics.json")))
-	if !ok || r.SaveCounters(r.Writer(), counters) != nil {
+	if !ok || r.SaveCounters(repo.SaveCountersParams{Writer: r.Writer(), Counters: counters}) != nil {
 		t.Fatal("counters")
 	}
 	for suffix, want := range map[string]string{
@@ -132,7 +133,7 @@ func segments(t *testing.T, directory string) []string {
 
 func TestOnlyAWritersNameNamesDiagnostics(t *testing.T) {
 	r := New(private(t), audit.Kept, clockAt(start))
-	if r.SaveCounters("../x", audit.Counters{}) == nil {
+	if r.SaveCounters(repo.SaveCountersParams{Writer: "../x", Counters: audit.Counters{}}) == nil {
 		t.Fatal("named outside the directory")
 	}
 	if !audit.Writer(r.Writer()) || len(r.NewID()) != 36 || r.Append(nil) != nil {
@@ -152,10 +153,10 @@ func TestTwoWritersShareTheDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := errors.Join(one.SaveCounters(one.Writer(), audit.Counters{WriteFailures: 1}), two.SaveCounters(two.Writer(), audit.Counters{WriteFailures: 2})); err != nil {
+	if err := errors.Join(one.SaveCounters(repo.SaveCountersParams{Writer: one.Writer(), Counters: audit.Counters{WriteFailures: 1}}), two.SaveCounters(repo.SaveCountersParams{Writer: two.Writer(), Counters: audit.Counters{WriteFailures: 2}})); err != nil {
 		t.Fatal(err)
 	}
-	read := one.Read(nil, one.Writer())
+	read := one.Read(repo.ReadParams{Labels: nil, Exclude: []string{one.Writer()}})
 	if len(segments(t, directory)) != 2 || len(read.Entries) != 4 || read.Counters.WriteFailures != 2 {
 		t.Fatalf("%+v", read)
 	}

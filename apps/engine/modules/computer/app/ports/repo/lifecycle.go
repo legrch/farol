@@ -18,7 +18,7 @@ type Lifecycle interface {
 	Ensure() error
 	// Lock ensures the directory and takes the lifetime lock: shared by every
 	// member, alone for whoever proves that none lives. It waits up to wait.
-	Lock(ctx context.Context, exclusive bool, wait time.Duration) (LifetimeLock, error)
+	Lock(context.Context, LockParams) (LifetimeLock, error)
 	// Marker reports whether a marker is there, and refuses one that is not
 	// whole and private.
 	Marker(name string) (bool, error)
@@ -38,4 +38,9 @@ type Lifecycle interface {
 	Fenced() ([]string, error)
 	// Identity answers a new random identity.
 	Identity() (string, error)
+}
+
+type LockParams struct {
+	Exclusive bool
+	Wait      time.Duration
 }

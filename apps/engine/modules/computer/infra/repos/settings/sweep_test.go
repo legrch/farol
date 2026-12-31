@@ -23,7 +23,7 @@ func TestSweepRemovesOnlyTheLeftoversOfItsOwnWrites(t *testing.T) {
 	for name, content := range map[string]string{"whole": "", "missing": "-", "damaged": "{"} {
 		t.Run(name, func(t *testing.T) {
 			root, file, first := folder(t)
-			if _, err := file.Save(first, repo.DocumentFence{}); err != nil {
+			if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
 				t.Fatal(err)
 			}
 			put := func(name, text string, mode os.FileMode) {
@@ -76,7 +76,7 @@ func TestSweepRemovesOnlyTheLeftoversOfItsOwnWrites(t *testing.T) {
 // The names of the pattern are those that a write gives.
 func TestSweepKnowsTheNamesOfItsWrites(t *testing.T) {
 	root, file, first := folder(t)
-	if _, err := file.Save(first, repo.DocumentFence{}); err != nil {
+	if _, err := file.Save(repo.SaveParams{Document: first, Fence: repo.DocumentFence{}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, of := range []string{name, heldName} {

@@ -11,15 +11,25 @@ type Audit interface {
 	Prune() error
 	// Read never prunes. The diagnostics files of the excluded writers, whose
 	// counters the caller holds, are not counted.
-	Read(labels []audit.Label, exclude ...string) audit.Read
+	Read(ReadParams) audit.Read
 	// Mark tells the files Read would read by what the filesystem says of them,
 	// without reading one: after any change to them it is another. It reports
 	// false where it cannot tell.
 	Mark(exclude ...string) (string, bool)
 	Labels() []audit.Label
 	SaveLabels(labels []audit.Label) error
-	SaveCounters(writer string, counters audit.Counters) error
+	SaveCounters(SaveCountersParams) error
 	// Writer is the name of this writer's own diagnostics.
 	Writer() string
 	NewID() string
+}
+
+type ReadParams struct {
+	Labels  []audit.Label
+	Exclude []string
+}
+
+type SaveCountersParams struct {
+	Writer   string
+	Counters audit.Counters
 }

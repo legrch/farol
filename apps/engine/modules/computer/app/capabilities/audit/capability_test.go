@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
@@ -66,8 +67,8 @@ func (m *memory) Prune() error {
 	return nil
 }
 
-func (m *memory) Read(labels []audit.Label, exclude ...string) audit.Read {
-	m.named, m.excluded, m.reads = labels, exclude, m.reads+1
+func (m *memory) Read(p repo.ReadParams) audit.Read {
+	m.named, m.excluded, m.reads = p.Labels, p.Exclude, m.reads+1
 	if m.during != nil {
 		m.during()
 	}
@@ -76,7 +77,7 @@ func (m *memory) Read(labels []audit.Label, exclude ...string) audit.Read {
 		read.Until = start.Add(audit.Day).UnixMilli()
 	}
 	for name, counters := range m.counters {
-		if !slices.Contains(exclude, name) {
+		if !slices.Contains(p.Exclude, name) {
 			read.Counters.Add(counters)
 		}
 	}
@@ -95,7 +96,7 @@ func (m *memory) SaveLabels(labels []audit.Label) error {
 	return nil
 }
 
-func (m *memory) SaveCounters(name string, counters audit.Counters) error {
+func (m *memory) SaveCounters(p repo.SaveCountersParams) error {
 	m.saves++
 	if m.failSave {
 		return errors.New("counters")
@@ -103,7 +104,7 @@ func (m *memory) SaveCounters(name string, counters audit.Counters) error {
 	if m.counters == nil {
 		m.counters = map[string]audit.Counters{}
 	}
-	m.counters[name] = counters
+	m.counters[p.Writer] = p.Counters
 	return nil
 }
 

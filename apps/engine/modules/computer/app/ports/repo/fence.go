@@ -41,6 +41,11 @@ type Fence interface {
 	// Private refuses an entry others can reach or that is not one plain file.
 	Private(name string) error
 	Exists(name string) (bool, error)
-	Rename(from, to string) error
+	Rename(RenameParams) error
 	Sync() error
+}
+
+type RenameParams struct {
+	From string
+	To   string
 }

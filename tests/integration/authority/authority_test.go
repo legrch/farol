@@ -179,12 +179,12 @@ type documents struct {
 	d *bench
 }
 
-func (s documents) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+func (s documents) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if s.d.save {
 		s.d.save = false
 		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
-	written := s.Repo.SaveConditional(expected, next, fence)
+	written := s.Repo.SaveConditional(p)
 	if s.d.lost && written.Publication == settings.DocumentCommitted {
 		s.d.lost = false
 		return repo.DocumentWrite{Publication: settings.DocumentUnknown}

@@ -38,18 +38,18 @@ func (l *lease) Release() error {
 // Lock is the proof about other processes: a member holds it shared for as long
 // as it lives, and the kernel drops it when the member dies, however it dies.
 // Every failure to take it answers that the lifetime is not verified.
-func (r *Repo) Lock(ctx context.Context, exclusive bool, wait time.Duration) (repo.LifetimeLock, error) {
+func (r *Repo) Lock(ctx context.Context, p repo.LockParams) (repo.LifetimeLock, error) {
 	if err := r.Ensure(); err != nil {
 		return nil, err
 	}
-	if wait <= 0 {
-		wait = released
+	if p.Wait <= 0 {
+		p.Wait = released
 	}
 	how := unix.LOCK_SH
-	if exclusive {
+	if p.Exclusive {
 		how = unix.LOCK_EX
 	}
-	for deadline := time.Now().Add(wait); ; {
+	for deadline := time.Now().Add(p.Wait); ; {
 		fd, err := r.take(how)
 		if err == nil {
 			return &lease{fd: fd}, nil

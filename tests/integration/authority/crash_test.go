@@ -149,8 +149,8 @@ type written struct {
 	f *fuse
 }
 
-func (w written) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
-	out := w.Repo.SaveConditional(expected, next, fence)
+func (w written) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
+	out := w.Repo.SaveConditional(p)
 	if out.Publication == settings.DocumentCommitted {
 		w.f.after("settings:write")
 	}

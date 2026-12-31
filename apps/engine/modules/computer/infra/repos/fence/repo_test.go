@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 	"golang.org/x/sys/unix"
@@ -27,11 +28,11 @@ func fixture(t *testing.T) *Repo {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := New(root)
+	files, err := New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return repo
+	return files
 }
 
 func put(t *testing.T, path, text string, mode fs.FileMode) {
@@ -60,38 +61,38 @@ func TestNewTakesAnAbsoluteRootAndTouchesNothing(t *testing.T) {
 }
 
 func TestAnAbsentDirectoryHasNoEntries(t *testing.T) {
-	repo := fixture(t)
-	names, present, err := repo.Entries()
+	files := fixture(t)
+	names, present, err := files.Entries()
 	if err != nil || present || len(names) != 0 {
 		t.Fatal(names, present, err)
 	}
-	if removed, err := repo.Remove("x"); removed || err != nil {
+	if removed, err := files.Remove("x"); removed || err != nil {
 		t.Fatal(removed, err)
 	}
-	if found, err := repo.Exists("x"); found || err != nil {
+	if found, err := files.Exists("x"); found || err != nil {
 		t.Fatal(found, err)
 	}
 }
 
 func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
-	repo := fixture(t)
+	files := fixture(t)
 	elsewhere := fixture(t)
-	if err := os.Mkdir(repo.directory, 0o700); err != nil {
+	if err := os.Mkdir(files.directory, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	put(t, filepath.Join(repo.directory, "b"), "", 0o600)
-	put(t, filepath.Join(repo.directory, "a"), "", 0o644)
-	names, present, err := repo.Entries()
+	put(t, filepath.Join(files.directory, "b"), "", 0o600)
+	put(t, filepath.Join(files.directory, "a"), "", 0o644)
+	names, present, err := files.Entries()
 	if err != nil || !present || !slices.Equal(names, []string{"a", "b"}) {
 		t.Fatal(names, present, err)
 	}
-	if err := repo.Private("a"); !errors.Is(err, domain.ErrFenceLock) {
+	if err := files.Private("a"); !errors.Is(err, domain.ErrFenceLock) {
 		t.Fatal(err)
 	}
-	if err := repo.Private("b"); err != nil {
+	if err := files.Private("b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(repo.directory, elsewhere.directory); err != nil {
+	if err := os.Symlink(files.directory, elsewhere.directory); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := elsewhere.Entries(); err == nil {
@@ -100,21 +101,21 @@ func TestEntriesAreReachedThroughTheDirectoryItself(t *testing.T) {
 	if removed, err := elsewhere.Remove("b"); removed || err == nil {
 		t.Fatal("removed through a link")
 	}
-	if err := repo.Rename("b", "c"); err != nil {
+	if err := files.Rename(repo.RenameParams{From: "b", To: "c"}); err != nil {
 		t.Fatal(err)
 	}
-	if found, err := repo.Exists("c"); !found || err != nil {
+	if found, err := files.Exists("c"); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if err := repo.Sync(); err != nil {
+	if err := files.Sync(); err != nil {
 		t.Fatal(err)
 	}
-	if removed, err := repo.Remove("c"); !removed || err != nil {
+	if removed, err := files.Remove("c"); !removed || err != nil {
 		t.Fatal(removed, err)
 	}
 }
 
-// unclosable makes the repo's directory report that it could not be closed,
+// unclosable makes the files's directory report that it could not be closed,
 // after it closed it.
 func unclosable(r *Repo) error {
 	failed := errors.New("close")
@@ -133,7 +134,7 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 	}{
 		"write": {change: func(r *Repo) error { return r.Write(record) },
 			left: func(r *Repo) string { return fence.Name("op") }},
-		"rename": {change: func(r *Repo) error { return r.Rename("there", "moved") },
+		"rename": {change: func(r *Repo) error { return r.Rename(repo.RenameParams{From: "there", To: "moved"}) },
 			left: func(*Repo) string { return "moved" }},
 		"remove": {change: func(r *Repo) error {
 			removed, err := r.Remove("there")
@@ -144,16 +145,16 @@ func TestAChangeWhoseDirectoryCannotBeClosedIsUnknown(t *testing.T) {
 		}, left: func(*Repo) string { return "there" }, gone: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo := fixture(t)
-			if err := os.Mkdir(repo.directory, 0o700); err != nil {
+			files := fixture(t)
+			if err := os.Mkdir(files.directory, 0o700); err != nil {
 				t.Fatal(err)
 			}
-			put(t, filepath.Join(repo.directory, "there"), "x", 0o600)
-			failed := unclosable(repo)
-			if err := test.change(repo); !errors.Is(err, failed) || failure.Of(fence.Refused(err)) != failure.Unknown {
+			put(t, filepath.Join(files.directory, "there"), "x", 0o600)
+			failed := unclosable(files)
+			if err := test.change(files); !errors.Is(err, failed) || failure.Of(fence.Refused(err)) != failure.Unknown {
 				t.Fatal(err)
 			}
-			_, err := os.Lstat(filepath.Join(repo.directory, test.left(repo)))
+			_, err := os.Lstat(filepath.Join(files.directory, test.left(files)))
 			if test.gone != errors.Is(err, fs.ErrNotExist) {
 				t.Fatal("the change is not on the disk", err)
 			}

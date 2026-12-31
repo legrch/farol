@@ -19,11 +19,11 @@ import (
 var errChanged = errors.New("SETTINGS_CONDITIONAL_SOURCE_CHANGED")
 
 // Save replaces the document.
-func (f *Repo) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (f *Repo) Save(p repo.SaveParams) (bool, error) {
 	if f.unknown.Load() {
 		return false, domain.ErrSettingsWriteUnknown
 	}
-	validated, err := document.Parse(next)
+	validated, err := document.Parse(p.Document)
 	if err != nil {
 		return false, err
 	}
@@ -49,16 +49,16 @@ func (f *Repo) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 	if err := f.current(); err != nil {
 		return false, err
 	}
-	if fence.BeforeWrite != nil {
-		if err := fence.BeforeWrite(); err != nil {
+	if p.Fence.BeforeWrite != nil {
+		if err := p.Fence.BeforeWrite(); err != nil {
 			return false, err
 		}
 	}
 	if f.unknown.Load() {
 		return false, domain.ErrSettingsWriteUnknown
 	}
-	if fence.BeforePublication != nil {
-		if err := fence.BeforePublication(); err != nil {
+	if p.Fence.BeforePublication != nil {
+		if err := p.Fence.BeforePublication(); err != nil {
 			return false, err
 		}
 	}
@@ -138,31 +138,31 @@ func (f *Repo) holds(expected *document.Object) error {
 // is a replacement under the one writer, not a compare-and-swap of the file
 // system against strangers. Once the replacement was submitted, a failure is
 // unknown and no later write of this store is admitted.
-func (f *Repo) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
+func (f *Repo) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if f.unknown.Load() {
 		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
 	refused := repo.DocumentWrite{Publication: settings.DocumentNotWritten}
-	before, err := document.Parse(expected)
+	before, err := document.Parse(p.Expected)
 	if err != nil {
 		return refused
 	}
-	candidate, err := document.Parse(next)
+	candidate, err := document.Parse(p.Next)
 	if err != nil || candidate.Count("revision") != before.Count("revision")+1 || f.holds(before) != nil {
 		return refused
 	}
-	attempted, err := f.Save(candidate, repo.DocumentFence{
+	attempted, err := f.Save(repo.SaveParams{Document: candidate, Fence: repo.DocumentFence{
 		BeforeWrite: func() error {
 			if err := f.holds(before); err != nil {
 				return err
 			}
-			if fence.BeforeWrite != nil {
-				return fence.BeforeWrite()
+			if p.Fence.BeforeWrite != nil {
+				return p.Fence.BeforeWrite()
 			}
 			return nil
 		},
-		BeforePublication: fence.BeforePublication,
-	})
+		BeforePublication: p.Fence.BeforePublication,
+	}})
 	if err == nil {
 		var saved *document.Object
 		if saved, err = f.Load(); err == nil && saved != nil && document.Same(saved, candidate) {

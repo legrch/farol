@@ -109,7 +109,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			return nil, err
 		}
 		called = true
-		written := s.deps.Documents.SaveConditional(original, candidate, repo.DocumentFence{
+		written := s.deps.Documents.SaveConditional(repo.SaveConditionalParams{Expected: original, Next: candidate, Fence: repo.DocumentFence{
 			BeforeWrite: func() error {
 				if lease != nil && !lease.Verify(ctx) {
 					return errLease
@@ -119,7 +119,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 			BeforePublication: func() error {
 				return errors.Join(s.unmoved(original), ctx.Err())
 			},
-		})
+		}})
 		if written.Publication == settings.DocumentNotWritten {
 			return publication(settings.DocumentNotWritten), nil
 		}
