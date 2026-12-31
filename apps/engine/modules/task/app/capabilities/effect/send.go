@@ -69,10 +69,24 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 	var receipt task.Receipt
 	var grant *capability.HandoffGrant
 	if stored != nil {
+		// A party learns nothing of a folder that is hidden from it, and no Codex
+		// is looked for or started for one.
+		if !by.OwnWay {
+			execution, cancel := c.d.Budget.Execution(ctx)
+			_, err := c.d.Access.Reading(execution, by, stored.Intent.Binding)
+			cancel()
+			if err != nil {
+				return none, nil, task.ErrUnknown
+			}
+		}
 		if grant, err = c.replaying(ctx, by, stored, effect.Action); err != nil {
 			return none, nil, task.ErrUnknown
 		}
 		receipt, err = c.replay(ctx, grant, stored, effect)
+		// A conflict is an answer about the stored operation too.
+		if errors.Is(err, task.ErrConflict) && c.d.Access.Disclose(ctx, by, grant) != nil {
+			err = task.ErrUnknown
+		}
 	} else {
 		if over == nil && !by.OwnWay {
 			over = c.stored(by, effect)

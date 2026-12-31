@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -87,4 +88,141 @@ func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the wait outlived the Stop")
 	}
+}
+
+// storedInA is two tasks in two folders, A and B, and an operation "once" of the
+// action stored on the task of A, which this run of the engine started. No saved
+// route is left.
+func storedInA(t *testing.T, action task.Action) (e *engine, w *handofffixture.Ways, inA, inB string) {
+	t.Helper()
+	made, inB, inA := handofffixture.Elsewhere(t)
+	e = &engine{made}
+	if action == task.Continue {
+		e.Codex.End("second", task.Completed, "")
+	}
+	w = e.Ways()
+	if receipt, err := e.change(action, inA, "second", "once"); err != nil || receipt.State != task.Known {
+		t.Fatal(action, receipt, err)
+	}
+	return e, w, inA, inB
+}
+
+// The folders of A and B.
+const (
+	folderA = "/fixture/other"
+	folderB = "/fixture/project"
+)
+
+// only lets the party read and execute in that folder alone.
+func (e *engine) only(root string) {
+	e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+		if q.Root != root {
+			return false, task.ErrAgentWorkspace
+		}
+		return true, nil
+	}
+}
+
+type retry struct {
+	name          string
+	action        task.Action
+	taskID, other string
+}
+
+// retries of the stored operation: the same request and three others under its ID.
+func retries(action task.Action, inA, inB string) []retry {
+	another := task.Cancel
+	if action == task.Cancel {
+		another = task.Message
+	}
+	out := []retry{{name: "identical", action: action, taskID: inA}, {name: "another task", action: action, taskID: inB},
+		{name: "another action", action: another, taskID: inA}}
+	if action != task.Cancel {
+		out = append(out, retry{name: "another message", action: action, taskID: inA, other: "something else"})
+	}
+	return out
+}
+
+func (e *engine) retried(by capability.HandoffParty, r retry) (task.Receipt, error) {
+	sent := handofffixture.Following(r.action, r.taskID, "second", "once")
+	if r.other != "" {
+		sent.Message = r.other
+	}
+	if r.action != task.Cancel {
+		return e.Effects.Follow(context.Background(), by, sent)
+	}
+	stopped, err := e.Effects.Stop(context.Background(), by, handofffixture.Stopping(r.taskID, "second", "once"))
+	return stopped.Receipt, err
+}
+
+func TestAReplayIsToldOnlyToWhoMayReadTheFolderOfTheStoredOperation(t *testing.T) {
+	for _, action := range actions {
+		e, w, inA, inB := storedInA(t, action)
+		e.only(folderB)
+		looks, executed, sent := w.Looks(), w.Executed, e.Codex.Sent()
+		for _, r := range retries(action, inA, inB) {
+			if _, err := e.retried(e.connector(), r); !errors.Is(err, task.ErrUnknown) {
+				t.Fatal(action, r.name, err)
+			}
+			if w.Looks() != looks || w.Executed != executed || e.Codex.Sent() != sent {
+				t.Fatal(action, r.name, "Codex was asked", w.Looks(), w.Executed, e.Codex.Sent())
+			}
+		}
+	}
+}
+
+func TestAPartyThatStillCoversTheFolderKeepsItsReceiptAndItsConflict(t *testing.T) {
+	for _, action := range actions {
+		e, _, inA, inB := storedInA(t, action)
+		e.only(folderA)
+		sent := e.Codex.Sent()
+		for _, r := range retries(action, inA, inB) {
+			receipt, err := e.retried(e.connector(), r)
+			if r.name == "identical" && (err != nil || receipt.State != task.Known) || r.name != "identical" && !errors.Is(err, task.ErrConflict) {
+				t.Fatal(action, r.name, receipt, err)
+			}
+		}
+		if e.Codex.Sent() != sent {
+			t.Fatal(action, "sent again")
+		}
+	}
+}
+
+func TestAConflictIsNotToldOnceTheAccessIsWithdrawn(t *testing.T) {
+	for _, action := range actions {
+		e, w, _, inB := storedInA(t, action)
+		w.Stale = task.ErrIdentity
+		if _, err := e.retried(e.connector(), retry{action: action, taskID: inB}); !errors.Is(err, task.ErrUnknown) {
+			t.Fatal(action, err)
+		}
+	}
+}
+
+func TestTheOwnersConflictPassesDisclosureToo(t *testing.T) {
+	e := start(t)
+	first := e.Created("op")
+	way := &handofffixture.OwnerWay{E: e.Engine}
+	by := capability.HandoffParty{Caller: handofffixture.Allowed, Project: e.Project, Grants: ownerGrants{way, e.Grant.Selection.Binding()}, OwnWay: true}
+	stop := handofffixture.Stopping(first, "op", "once")
+	if _, err := e.Effects.Stop(context.Background(), by, stop); err != nil {
+		t.Fatal(err)
+	}
+	stop.TaskID = "t-000000000000000000000000"
+	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, task.ErrConflict) {
+		t.Fatal(err)
+	}
+	e.Recheck = task.ErrIdentity
+	if _, err := e.Effects.Stop(context.Background(), by, stop); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
+	}
+}
+
+// ownerGrants is the owner's way for one binding.
+type ownerGrants struct {
+	way     *handofffixture.OwnerWay
+	binding task.Binding
+}
+
+func (g ownerGrants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
+	return g.way.Owner(ctx, g.binding)
 }

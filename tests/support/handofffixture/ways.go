@@ -30,6 +30,8 @@ type Ways struct {
 	// Journals counts the reading grants asked, Begins has what each look for a
 	// Codex may start and Free whether the turnstile was free then.
 	Journals int
+	// Executed counts the grants of work asked for a Codex.
+	Executed int
 	Begins   []bool
 	Free     []bool
 }
@@ -85,6 +87,9 @@ func (w *Ways) Stored(ctx context.Context, binding task.Binding, begin bool) (pu
 }
 
 func (w *Ways) Execute(_ context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
+	w.mu.Lock()
+	w.Executed++
+	w.mu.Unlock()
 	grant := w.read(candidate.Binding, true)
 	grant.Authority = rechecked{w}
 	grant.Capabilities = task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}
