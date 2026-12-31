@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -261,9 +263,11 @@ func TestNativeFreshShellChild(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("original terminal publication missing")
 	}
-	viewMutations(r.computer().mutations).fixture().Gate().Lock()
-	receipt := viewMutations(r.computer().mutations).fixture().Records()[op].Process.Publication()
-	viewMutations(r.computer().mutations).fixture().Gate().Unlock()
+	var receipt string
+	commandsLedger(viewMutations(r.computer().mutations)).With(func(held repo.LedgerHeld[*commandcap.Attempt]) {
+		attempt, _ := held.Attempt(op)
+		receipt = attempt.Publication()
+	})
 	data, err := os.ReadFile(filepath.Join(f.Workspace, fmt.Sprintf("shell-%d.txt", f.Generation)))
 	if err != nil || string(data) != "native" {
 		t.Fatal("actual Shell write absent", err)

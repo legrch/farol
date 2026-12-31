@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -540,9 +541,11 @@ func chatMutationDependencies() (computerMutationDependencies, *chatMutationJour
 // Snapshot before releasing a controlled child so the wait cannot contend with
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
-	s.mutations().fixture().Gate().Lock()
-	done := s.mutations().fixture().Records()[operation].Process.CollectionDone()
-	s.mutations().fixture().Gate().Unlock()
+	var done <-chan struct{}
+	commandsLedger(s.mutations()).With(func(held computerrepo.LedgerHeld[*commandcap.Attempt]) {
+		attempt, _ := held.Attempt(operation)
+		done = attempt.CollectionDone()
+	})
 	return done
 }
 

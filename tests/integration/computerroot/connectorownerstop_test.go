@@ -9,6 +9,7 @@ import (
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -77,9 +78,9 @@ func TestOwnerStoppedHealthRefusesMissingCrossedOrObsoleteOrigin(t *testing.T) {
 			case "backend-dead":
 				s.Cancel()
 			case "pending-operation":
-				s.mutations().fixture().Put("pending", &settingsMutationOperation{Pending: true})
+				pendEdit(s.mutations(), "pending")
 			case "unknown-operation":
-				s.mutations().fixture().Put("unknown", &settingsMutationOperation{})
+				endEdit(s.mutations(), "unknown", ledgerdomain.Outcome{})
 			case "missing-ledger":
 				s.root.mutations = nil
 			case "cancelled":

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -791,9 +792,10 @@ func TestOwnerStoppedHealthIsRecheckedAfterTheOwnerObserved(t *testing.T) {
 					if read != 2 { // the owner's own clock read, between the two recovery checks
 						return
 					}
-					s.mutations().fixture().Gate().Lock()
-					defer s.mutations().fixture().Gate().Unlock()
-					s.mutations().fixture().Put("late", &settingsMutationOperation{Pending: mode == "operation pending after the observation"})
+					admission := pendEdit(s.mutations(), "late")
+					if mode != "operation pending after the observation" {
+						admission.Finish(context.Background(), ledgerdomain.Outcome{}, nil)
+					}
 				}
 			case "expected instance of another runtime":
 				query.ExpectedInstanceId = "another-runtime"

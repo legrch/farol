@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -372,11 +373,10 @@ func (t connectorProbedTransport) Close(ctx context.Context) error {
 }
 
 // connectorPendLedger leaves one pending operation in the recovery ledger, so
-// the next recovery checkpoint finds it unsettled.
+// the next recovery checkpoint finds it unsettled. It is admitted past the
+// reservation, which the admissions of the owners respect.
 func connectorPendLedger(s *computerConnector) {
-	s.mutations().fixture().Gate().Lock()
-	s.mutations().fixture().Put("raced-pending", &settingsMutationOperation{Pending: true})
-	s.mutations().fixture().Gate().Unlock()
+	admitAttempt(writesLedger(s.mutations()), "raced-pending", new(writecap.Attempt))
 }
 
 func connectorRecoveryReserved(s *computerConnector) bool {

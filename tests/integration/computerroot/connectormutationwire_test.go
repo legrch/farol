@@ -140,7 +140,7 @@ func TestConnectorMutationWireRejectsEveryCrossedExecution(t *testing.T) {
 		s, _, journal, native, _ := connectorMutationFixture(t)
 		in := connectorWireWrite(t, s)
 		change(&in.Execution)
-		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || len(s.mutations().fixture().Records()) != 0 {
+		if out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in); out.Status == "ok" || native.calls != 0 || journal.admits != 0 || ledgerSize(s.mutations()) != 0 {
 			t.Fatal("request selected different execution")
 		}
 		read := wire.ComputerConnectorMutationRead{Execution: in.Execution, CallId: "observe", OperationId: "operation", WorkspaceId: in.WorkspaceId, RelativePath: in.RelativePath}
@@ -189,7 +189,7 @@ func TestConnectorMutationWireRejectsMalformedBeforeOwner(t *testing.T) {
 				raw = []byte(strings.Replace(string(raw), `"new"`, `"\ud800"`, 1))
 			}
 			out, err := connectorEndpointOf(t, s).methods[method].Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
-			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || len(s.mutations().fixture().Records()) != 0 {
+			if err != nil || out == nil || out.Status == "ok" || journal.admits != 0 || journal.loads != 0 || native.calls != 0 || ledgerSize(s.mutations()) != 0 {
 				t.Fatal("invalid request reached owner", out, err)
 			}
 		})
@@ -270,7 +270,7 @@ func TestConnectorMutationWireLateDisclosureIsUnknown(t *testing.T) {
 	native.after = func() { access.clock.now = access.clock.now.Add(16 * time.Second) }
 	in := connectorWireWrite(t, s)
 	out := connectorMutationInvoke(t, s, "computer.workspace.write", "operation", in)
-	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || s.mutations().fixture().Records()["operation"].Settled {
+	if out.Status != "unknown" || journal.saves != 1 || native.calls != 1 || ledgerSettled(s.mutations(), "operation") {
 		t.Fatalf("possible effect misclassified: status=%s code=%s saves=%d native=%d", out.Status, out.Code, journal.saves, native.calls)
 	}
 	reconnectMutationFixture(t, s, launch)
@@ -495,7 +495,7 @@ func TestConnectorMutationWireRefusesUnusableSlotWithStoreUnavailable(t *testing
 				} else if err != nil || out == nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
 					t.Fatal("unusable slot not refused as store unavailable", out, err)
 				}
-				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || len(mutations.fixture().Records()) != 0 {
+				if native.calls != 0 || journal.admits != 0 || journal.saves != 0 || journal.loads != 0 || ledgerSize(mutations) != 0 {
 					t.Fatal("refused request reached the mutation owner")
 				}
 				if request.operation != "" && s.root.claim(request.operation) != nil {
@@ -590,7 +590,7 @@ func TestConnectorMutationWireWaitsForAdmission(t *testing.T) {
 	}
 	// The slot stays open: each call succeeds after release.
 	state := func() string {
-		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, len(s.mutations().fixture().Records()))
+		return fmt.Sprint(native.calls, journal.admits, journal.saves, journal.loads, ledgerSize(s.mutations()))
 	}
 	read := connectorMutationWireRequests(execution, "gate")[3]
 	read.body = wire.ComputerConnectorMutationRead{Execution: execution, CallId: "gate-read", OperationId: original.operation, WorkspaceId: "work", RelativePath: "note.md"}
@@ -660,13 +660,8 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 	unknown := envelope.Outcome{Status: "unknown", Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}
 	refused := func(code string) envelope.Outcome { return envelope.Outcome{Status: "refused", Code: code} }
 	invalid := refused("invalid_ingress_request")
-	insert := func(s *computerConnector, id string, record *settingsMutationOperation) {
-		s.mutations().fixture().Gate().Lock()
-		s.mutations().fixture().Put(id, record)
-		s.mutations().fixture().Gate().Unlock()
-	}
-	state := func(s *computerConnector, change func(*ledgerdomain.State)) {
-		editLedgerState(s.mutations(), change)
+	mutated := func(s *computerConnector, id, path string, outcome ledgerdomain.Outcome) {
+		endAttempt(writesLedger(s.mutations()), id, unranMutation(t, s, path), outcome)
 	}
 	read := func(s *computerConnector, id, path string) wire.ComputerConnectorMutationRead {
 		return wire.ComputerConnectorMutationRead{Execution: connectorEndpointOf(t, s).current(t).Execution, CallId: "read-call", OperationId: id, WorkspaceId: "work", RelativePath: path}
@@ -712,22 +707,26 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "claimed", connectorWireWrite(t, s)
 		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), claimed: true},
 		{name: "write-duplicate", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "duplicate", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md"})
+			endAttempt(commandsLedger(s.mutations()), "duplicate", new(commandcap.Attempt), settled)
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "duplicate", connectorWireWrite(t, s)
-		}, want: unknown},
+		}, want: unknown, claimed: true},
 		{name: "write-frozen", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			state(s, func(v *ledgerdomain.State) { v.Frozen = true })
+			if err := s.mutations().freezeForRetirement(); err != nil {
+				t.Fatal(err)
+			}
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "frozen", connectorWireWrite(t, s)
 		}, want: unknown},
 		{name: "write-reserved", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			state(s, func(v *ledgerdomain.State) { v.Reserved = true })
+			if !reserveRecovery(s) {
+				t.Fatal("the settled ledger refused the reservation")
+			}
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "reserved", connectorWireWrite(t, s)
 		}, want: unknown},
 		{name: "write-draining", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			state(s, func(v *ledgerdomain.State) { v.Draining = true })
+			editLedgerState(s.mutations(), func(v *ledgerdomain.State) { v.Draining = true })
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
 		}, want: envelope.Outcome{Status: "ok"}, claimed: true, effects: 1},
@@ -737,32 +736,32 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.write", "unsettled", connectorWireWrite(t, s)
 		}, want: unknown, claimed: true},
 		{name: "read-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "pending", &settingsMutationOperation{ConnectorScope: true, Pending: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md")})
+			admitAttempt(writesLedger(s.mutations()), "pending", unranMutation(t, s, "note.md"))
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "pending", "note.md")
 		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
 		{name: "read-other-path", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "other-path", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "other.md", Mutation: unranMutation(t, s, "other.md")})
+			mutated(s, "other-path", "other.md", settled)
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Process: new(commandcap.Attempt)})
+			endAttempt(commandsLedger(s.mutations()), "process", new(commandcap.Attempt), settled)
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-settings-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "settings", &settingsMutationOperation{Settled: true, Workspace: "work", Path: "note.md"})
+			endEdit(s.mutations(), "settings", settled)
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "refused", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md"), Failure: authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")})
+			mutated(s, "refused", "note.md", ledgerdomain.Outcome{Failure: authority.Fail("AUTHORITY_PATH_DENIED", "task-grant"), Settled: true})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
 		}, want: refused("AUTHORITY_PATH_DENIED")},
 		{name: "read-ownerless-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "ownerless", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md")})
+			mutated(s, "ownerless", "note.md", settled)
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "ownerless", "note.md")
 		}, want: refused("COMPUTER_INVALID_REQUEST")},

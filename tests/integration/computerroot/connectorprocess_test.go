@@ -15,6 +15,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	capability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -277,19 +279,9 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client
 }
 
 // ledgerGateFree reports whether the caller runs outside the ledger gate. A
-// release holds it for a moment on its own goroutine, so a taken gate is tried
-// again: one that the caller itself holds never comes free.
-func ledgerGateFree(s *computerConnector) bool {
-	for deadline := time.Now().Add(time.Second); ; time.Sleep(time.Millisecond) {
-		if tryLedger(s.mutations()) {
-			s.mutations().fixture().Gate().Unlock()
-			return true
-		}
-		if time.Now().After(deadline) {
-			return false
-		}
-	}
-}
+// release holds it for a moment on its own goroutine, so a taken gate is waited
+// for: one that the caller itself holds never comes free.
+func ledgerGateFree(s *computerConnector) bool { return ledgerFree(s.mutations()) }
 
 func (n *connectorProcessNativeDouble) unlocked() bool {
 	return ledgerGateFree(n.s) && connectorGuardFree(n.s)
@@ -377,14 +369,14 @@ func connectorProcessFixture(t *testing.T, stored ...*storedProcessJournalDouble
 	n := &connectorProcessNativeDouble{s: s, journal: j, completed: make(chan struct{}), waiting: make(chan struct{}), seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/disposable", Cwd: "/disposable", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}
 	t.Cleanup(func() {
 		s.Cancel()
-		s.mutations().fixture().Gate().Lock()
 		var waits []<-chan struct{}
-		for _, operation := range s.mutations().fixture().Records() {
-			if operation.Process != nil && operation.Process.CollectionDone() != nil {
-				waits = append(waits, operation.Process.CollectionDone())
+		heldLedger(s.mutations(), func(held computerrepo.LedgerHeld[*commandcap.Attempt]) {
+			for _, attempt := range held.Attempts() {
+				if attempt.CollectionDone() != nil {
+					waits = append(waits, attempt.CollectionDone())
+				}
 			}
-		}
-		s.mutations().fixture().Gate().Unlock()
+		})
 		for _, done := range waits {
 			select {
 			case <-done:
@@ -463,7 +455,7 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	if s.mutations().freezeForRetirement() == nil {
 		t.Fatal("memory terminal became durable retirement proof")
 	}
-	if len(s.mutations().fixture().Records()) != 1 || journal.loads != 0 || journal.saves != 0 {
+	if ledgerSize(s.mutations()) != 1 || journal.loads != 0 || journal.saves != 0 {
 		t.Fatal("second registry or cold result lookup")
 	}
 }
@@ -499,7 +491,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 			case "no-record":
 				start.OperationID = "absent"
 			case "file-record":
-				s.mutations().fixture().Put("file", &settingsMutationOperation{ConnectorScope: true, Settled: true})
+				endAttempt(writesLedger(s.mutations()), "file", new(writecap.Attempt), settled)
 				start.OperationID = "file"
 			}
 			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
@@ -739,10 +731,7 @@ type ledgerProbeGate struct {
 }
 
 func (g *ledgerProbeGate) Lock() {
-	free := tryLedger(g.ledger)
-	if free {
-		g.ledger.fixture().Gate().Unlock()
-	}
+	free := ledgerFree(g.ledger)
 	g.root.Lock()
 	g.free = append(g.free, free)
 }

@@ -312,7 +312,7 @@ func TestARestedRecordKeepsNoTarget(t *testing.T) {
 func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 	refused := errors.New("refused")
 	unstarted := ledger.Process{}
-	type fields = Fields[*fileAttempt, *processAttempt]
+	type fields = row[*fileAttempt, *processAttempt]
 	for name, test := range map[string]struct {
 		record        fields
 		earlier, kept bool
@@ -330,7 +330,7 @@ func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 			if got := record.Entry().Earlier; got != test.earlier {
 				t.Fatal("earlier", got)
 			}
-			kept, ok := (*row[*fileAttempt, *processAttempt])(&record).Rest()
+			kept, ok := record.Rest()
 			if !ok || !kept.Rested || (kept.Failure == refused) != test.kept || kept.Failure != nil && !test.kept {
 				t.Fatal(kept, ok)
 			}

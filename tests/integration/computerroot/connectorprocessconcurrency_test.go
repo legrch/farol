@@ -17,7 +17,8 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 			s.mutations().dependencies.Repository = publisher
 			start := processWireStarted(t, s)
-			p := s.mutations().fixture().Records()[start.OperationId].Process
+			started, _ := processSnapshot(s, start.OperationId)
+			p := started.Process
 			entered, proceed := make(chan struct{}), make(chan struct{})
 			release := sync.OnceFunc(func() { close(proceed) })
 			held := func() { close(entered); <-proceed }
@@ -57,10 +58,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 			if err := awaitEnded(t, finished); err != nil {
 				t.Fatal("busy refusal disturbed the original owner", err)
 			}
-			s.mutations().fixture().Gate().Lock()
-			unknown := p.Process().Unknown
-			s.mutations().fixture().Gate().Unlock()
-			if unknown {
+			if after, _ := processSnapshot(s, start.OperationId); after.Facts.Unknown {
 				t.Fatal("busy refusal poisoned the original operation")
 			}
 		})
@@ -126,13 +124,13 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			collectionDone := processCollectionDone(s, start.OperationId)
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
-			record := s.mutations().fixture().Records()[start.OperationId]
+			record, snapshot := processSnapshot(s, start.OperationId)
 			// Nothing was published, so only the lost cancel answers a control
 			// of the original slot as unknown.
 			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-collection", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
 				t.Fatal("collection cleared the lost cancellation ACK", out, err)
 			}
-			if !record.Process.Process().Unknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
+			if !record.Facts.Unknown || record.Settled || snapshot.CollectionErr == nil || child.reads != 0 ||
 				child.spawns != 1 || journal.reserves != 1 || s.Commands().DrainProcesses(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
 			}

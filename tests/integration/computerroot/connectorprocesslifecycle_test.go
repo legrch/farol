@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
@@ -67,9 +69,11 @@ func awaitEnded(t *testing.T, ended <-chan error) (err error) {
 // Snapshot before releasing a controlled child so the wait cannot contend with
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
-	s.mutations().fixture().Gate().Lock()
-	done := s.mutations().fixture().Records()[operation].Process.CollectionDone()
-	s.mutations().fixture().Gate().Unlock()
+	var done <-chan struct{}
+	heldLedger(s.mutations(), func(held repo.LedgerHeld[*commandcap.Attempt]) {
+		record, _ := readOperation(held, operation)
+		done = record.Process.CollectionDone()
+	})
 	return done
 }
 
@@ -122,13 +126,13 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); err != nil || out.State != processdomain.Terminal {
 		t.Fatal("controlled terminal read failed", err)
 	}
-	if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationID].Settled {
+	if publisher.publishes != 0 || ledgerSettled(s.mutations(), start.OperationID) {
 		t.Fatal("READ published or settled original process")
 	}
 	collectionDone := processCollectionDone(s, start.OperationID)
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
-	if publisher.publishes != 1 || !s.mutations().fixture().Records()[start.OperationID].Settled {
+	if publisher.publishes != 1 || !ledgerSettled(s.mutations(), start.OperationID) {
 		t.Fatal("completion did not publish independently")
 	}
 }
@@ -154,7 +158,7 @@ func TestConnectorProcessLifecycleLostStartDisclosureRetainsOriginal(t *testing.
 	collectionDone := processCollectionDone(s, "process-operation")
 	close(child.completed)
 	awaitProcessCollectionDone(t, collectionDone)
-	if publisher.publishes != 1 || publisher.result == nil || !s.mutations().fixture().Records()["process-operation"].Settled || child.spawns != 1 || journal.reserves != 1 {
+	if publisher.publishes != 1 || publisher.result == nil || !ledgerSettled(s.mutations(), "process-operation") || child.spawns != 1 || journal.reserves != 1 {
 		t.Fatal("lost disclosure forgot child or repeated execution")
 	}
 }
@@ -182,7 +186,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			collectionDone := processCollectionDone(s, start.OperationID)
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
-			if s.mutations().fixture().Records()[start.OperationID].Settled || s.mutations().fixture().Records()[start.OperationID].Process.CollectionErr() == nil {
+			if record, snapshot := processSnapshot(s, start.OperationID); record.Settled || snapshot.CollectionErr == nil {
 				t.Fatal("unknown collection became settlement")
 			}
 			published := publisher.publishes
@@ -264,9 +268,11 @@ func TestConnectorProcessLifecycleUncompletedQuitRemainsFenced(t *testing.T) {
 func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *testing.T) {
 	s, _, _, child, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, child)
-	s.mutations().fixture().Gate().Lock()
-	originalDone := s.mutations().fixture().Records()[start.OperationID].Process.CollectionDone()
-	s.mutations().fixture().Gate().Unlock()
+	var originalDone <-chan struct{}
+	heldLedger(s.mutations(), func(held repo.LedgerHeld[*commandcap.Attempt]) {
+		attempt, _ := held.Attempt(start.OperationID)
+		originalDone = attempt.CollectionDone()
+	})
 	collectionDone := processCollectionDone(s, start.OperationID)
 	if collectionDone != originalDone {
 		t.Fatal("waiter did not select the original collection notification")
@@ -286,18 +292,18 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 	case <-time.After(ownerBound):
 		t.Fatal("original process collection did not complete")
 	}
-	s.mutations().fixture().Gate().Lock()
-	defer s.mutations().fixture().Gate().Unlock()
-	waited := make(chan struct{})
-	go func() {
-		defer close(waited)
-		awaitProcessCollectionDone(t, collectionDone)
-	}()
-	select {
-	case <-waited:
-	case <-time.After(2 * time.Second):
-		t.Fatal("collection waiter acquired the ledger gate")
-	}
+	heldLedger(s.mutations(), func(repo.LedgerHeld[*commandcap.Attempt]) {
+		waited := make(chan struct{})
+		go func() {
+			defer close(waited)
+			awaitProcessCollectionDone(t, collectionDone)
+		}()
+		select {
+		case <-waited:
+		case <-time.After(2 * time.Second):
+			t.Fatal("collection waiter acquired the ledger gate")
+		}
+	})
 }
 
 func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
@@ -333,7 +339,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				t.Fatal("original control outcome changed or repeated", result.err)
 			}
 			if unknown {
-				if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationId].Settled || s.Commands().DrainProcesses(context.Background()) == nil {
+				if publisher.publishes != 0 || ledgerSettled(s.mutations(), start.OperationId) || s.Commands().DrainProcesses(context.Background()) == nil {
 					t.Fatal("unknown cancel was upgraded by terminal output")
 				}
 			} else if publisher.publishes != 1 || result.out == nil || result.out.Status != processdomain.CancelStatusRequested || s.Commands().DrainProcesses(context.Background()) != nil {
@@ -413,7 +419,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
 			record, _ := processSnapshot(s, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || record.Process.Process().Unknown || !record.Settled || publisher.publishes != 1 {
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Facts.Busy || record.Facts.Unknown || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})

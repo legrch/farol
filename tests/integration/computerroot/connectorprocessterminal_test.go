@@ -57,15 +57,15 @@ func completeProcess(t *testing.T, s *computerConnector, child *connectorProcess
 // processSnapshot takes operation's record and one snapshot of its process
 // attempt under the ledger gate. A live collector writes the attempt under
 // that gate, so a helper reads it only here and uses the copies after.
-func processSnapshot(s *computerConnector, operation string) (*settingsMutationOperation, processState) {
-	s.mutations().fixture().Gate().Lock()
-	defer s.mutations().fixture().Gate().Unlock()
-	record := s.mutations().fixture().Records()[operation]
-	if record == nil || record.Process == nil {
-		return record, processState{}
-	}
-	p, facts := record.Process, record.Process.Process()
-	return record, processState{Service: facts.Service, Released: facts.Released, Publication: p.Publication(), CollectionErr: p.CollectionErr(), Result: p.Result()}
+func processSnapshot(s *computerConnector, operation string) (record ledgerOperation, snapshot processState) {
+	heldLedger(s.mutations(), func(held repo.LedgerHeld[*commandcap.Attempt]) {
+		record, _ = readOperation(held, operation)
+		if p := record.Process; p != nil {
+			snapshot = processState{Service: record.Facts.Service, Released: record.Facts.Released, Publication: p.Publication(),
+				CollectionErr: p.CollectionErr(), Result: p.Result()}
+		}
+	})
+	return record, snapshot
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processdomain.Completion) (string, error) {

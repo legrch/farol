@@ -68,6 +68,9 @@ type ComputerIngress struct {
 	// built, and the connector reads them when it calls.
 	mutations *SettingsMutationIngress
 	processes computercapability.ShellSelection
+	// records, when set, is the ledger the connector's writer names in place of
+	// the mutation owner's own.
+	records writecap.Records
 }
 
 // shared is this root as its owners share it.
@@ -123,7 +126,11 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 // lateEdits and lateCommands ask the mutation owner the root has when they are
 // called.
 func (s *ComputerIngress) lateEdits() writecap.Writer {
-	return s.mutations.owned().EditWriter(mutationcap.RootOf(s.root))
+	writer := s.mutations.owned().EditWriter(mutationcap.RootOf(s.root))
+	if s.records != nil {
+		writer.Records = s.records
+	}
+	return writer
 }
 
 func (s *ComputerIngress) lateCommands() commandcap.Writer {

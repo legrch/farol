@@ -1337,9 +1337,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		if connectorAdmissionHeld(s) != 1 {
 			t.Error("gate released while start-window requests were queued")
 		}
-		s.mutations().fixture().Gate().Lock()
-		operations := len(s.mutations().fixture().Records())
-		s.mutations().fixture().Gate().Unlock()
+		operations := ledgerSize(s.mutations())
 		if operations != 0 || native.calls != 0 || journal.admits != 0 || journal.saves != 0 || selections.Load() != 0 || len(asynchronous) != 0 {
 			t.Errorf("an effect happened while the slot was incomplete: operations=%d native=%d admits=%d saves=%d selections=%d answered=%d",
 				operations, native.calls, journal.admits, journal.saves, selections.Load(), len(asynchronous))
@@ -1396,9 +1394,7 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 			t.Fatal("a start-window handler never finished")
 		}
 	}
-	s.mutations().fixture().Gate().Lock()
-	operations := len(s.mutations().fixture().Records())
-	s.mutations().fixture().Gate().Unlock()
+	operations := ledgerSize(s.mutations())
 	if operations != 4 || native.calls != 3 || journal.admits != 3 || journal.saves != 3 || selections.Load() != 0 {
 		t.Fatalf("after Open: operations=%d native=%d admits=%d saves=%d selections=%d", operations, native.calls, journal.admits, journal.saves, selections.Load())
 	}

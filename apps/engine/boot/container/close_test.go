@@ -419,16 +419,12 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 		"process-drain": {failed: 5, fault: func(_ *testing.T, o *owners) {
 			ledger := viewMutations(o.runtime.computer().mutations)
 			// An attempt without a collector cannot be joined.
-			underLedgerGate(ledger, func() {
-				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: new(commandcap.Attempt)})
-			})
+			endCommand(t, ledger, "unjoined", new(commandcap.Attempt))
 		}},
 		"mutations": {failed: 6, fault: func(t *testing.T, o *owners) {
 			ledger := viewMutations(o.runtime.computer().mutations)
 			// A record that never ended keeps the retirement unknown.
-			underLedgerGate(ledger, func() {
-				ledger.fixture().Put("unsettled", &settingsMutationOperation{Pending: true})
-			})
+			admitEdit(t, ledger, "unsettled")
 		}},
 		"chat-admissions": {failed: 7, fault: func(t *testing.T, o *owners) {
 			other := composeHandoff(t, nil)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -88,7 +89,7 @@ func TestConnectorStoredProcessReadsOriginalWithoutChildOrSettlement(t *testing.
 	if err != nil || out == nil || out.State != processdomain.Terminal || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 {
 		t.Fatal("retained value not disclosed", err)
 	}
-	if store.loads != 1 || physical.reads != 0 || physical.spawns != 0 || store.reserves != 0 || len(s.mutations().fixture().Records()) != 0 || store.value.Scope != original.Scope || store.value.Intent != original.Intent {
+	if store.loads != 1 || physical.reads != 0 || physical.spawns != 0 || store.reserves != 0 || ledgerSize(s.mutations()) != 0 || store.value.Scope != original.Scope || store.value.Intent != original.Intent {
 		t.Fatal("cold read reconstructed, renewed or settled work")
 	}
 	*out.Observation.ExitCode = 99
@@ -105,9 +106,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			original := lostPublicationAttempt(t)
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
-				s.mutations().fixture().Gate().Lock()
-				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: original, Failure: connectorProcessUnknown()})
-				s.mutations().fixture().Gate().Unlock()
+				endAttempt(commandsLedger(s.mutations()), "process-operation", original, ledgerdomain.Outcome{Failure: connectorProcessUnknown()})
 			}
 			switch fault {
 			case "unknown-before":
@@ -144,7 +143,7 @@ func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 			if (fault == "unknown-before" || fault == "withdraw-before" || fault == "original-before") && store.loads != 0 {
 				t.Fatal("preflight refusal entered repository")
 			}
-			if (fault == "original-before" || fault == "original-load" || fault == "original-physical") && s.mutations().fixture().Records()["process-operation"].Settled {
+			if (fault == "original-before" || fault == "original-load" || fault == "original-physical") && ledgerSettled(s.mutations(), "process-operation") {
 				t.Fatal("saved bytes settled retained UNKNOWN")
 			}
 		})
@@ -201,7 +200,7 @@ func TestConnectorProcessLatePublicationFenceWinsDuringObservation(t *testing.T)
 				}
 			} else {
 				var failure *processdomain.Failure
-				if out != nil || !errors.As(err, &failure) || !failure.Unknown || s.mutations().fixture().Records()[start.OperationID].Settled {
+				if out != nil || !errors.As(err, &failure) || !failure.Unknown || ledgerSettled(s.mutations(), start.OperationID) {
 					t.Fatal("late unknown publication disclosed a live terminal result or lost its classification", err)
 				}
 			}
@@ -267,10 +266,9 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 			case <-time.After(2 * time.Second):
 				t.Fatal("read neither awaited original publication nor completed")
 			}
-			if !tryLedger(s.mutations()) {
+			if !ledgerFree(s.mutations()) {
 				t.Fatal("wait holds ledger gate")
 			}
-			s.mutations().fixture().Gate().Unlock()
 			gate := connectorGuardGate(s, connectorSlotHandle(t, s).Attachment().Guard)
 			if !gate.TryLock() {
 				t.Fatal("wait holds connector gate")
@@ -308,7 +306,7 @@ func TestConnectorProcessReadWaitsForOriginalPublication(t *testing.T) {
 					t.Fatal("lost ACK classification changed", got.err)
 				}
 			}
-			if (fault == "cancelled-read" || fault == "lease-deadline") && !s.mutations().fixture().Records()[start.OperationID].Settled {
+			if (fault == "cancelled-read" || fault == "lease-deadline") && !ledgerSettled(s.mutations(), start.OperationID) {
 				t.Fatal("cancelled read tainted original publication")
 			}
 			if publisher.publishes != 1 || child.spawns != 1 || journal.reserves != 1 {
