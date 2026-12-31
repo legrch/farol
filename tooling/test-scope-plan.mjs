@@ -141,7 +141,7 @@ export function classifyTests(files) {
       ) {
         goUnit.add("./" + directory);
       } else if (
-        /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine|support))(\/|$)/u.test(
+        /^(apps\/engine|gen|pkg|tests\/(native|fixtures|integration|engine|support|tooling))(\/|$)/u.test(
           directory,
         )
       ) {
