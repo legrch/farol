@@ -3941,6 +3941,8 @@ type Task struct {
 \trun struct{ Phase string }
 \tuntil time.Time; Until time.Time
 \t*Owner
+\tclock.Clock
+\t*fence.Fence
 }
 type Owner struct{ Name string }
 type Stored struct{ ID string }
@@ -3968,6 +3970,9 @@ func New(d Deps) *Service { return nil }
       open("Page.Items", "apps/engine/modules/task/domain/page/page.go"),
       open("Task.ID"),
       open("Task.Until"),
+      open("Task.Owner"),
+      open("Task.Clock"),
+      open("Task.Fence"),
     ]);
   });
 

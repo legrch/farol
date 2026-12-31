@@ -179,3 +179,27 @@ func TestAnUnknownOperationIsNeverResubmitted(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatASessionGivesOutDoesNotChangeIt(t *testing.T) {
+	text := func() *string { return new("kept") }
+	held := func() Session {
+		return Session{binding: ThreadBinding("owner", "profile", "thread", "model"), epoch: 2, phase: Blocked,
+			operation:        &Operation{Request: Request{OperationID: "kept"}, CheckpointID: text(), HostContextRef: text()},
+			lastCheckpointID: text(), lastCompletedOperationID: text(), lastCompletedRequest: &Request{OperationID: "kept"},
+			blockedCode: text()}
+	}
+	s := held()
+	operation := s.Operation()
+	for _, given := range []*string{operation.CheckpointID, operation.HostContextRef, &operation.OperationID,
+		s.LastCheckpointID(), s.LastCompletedOperationID(), &s.LastCompletedRequest().OperationID, s.BlockedCode()} {
+		*given = "changed"
+	}
+	if !reflect.DeepEqual(s, held()) {
+		t.Fatal(Encode(s.Value()))
+	}
+	empty := New(s.binding)
+	if empty.Operation() != nil || empty.LastCheckpointID() != nil || empty.LastCompletedOperationID() != nil ||
+		empty.LastCompletedRequest() != nil || empty.BlockedCode() != nil {
+		t.Fatal("made up a value")
+	}
+}

@@ -72,14 +72,39 @@ func New(binding Binding) Session {
 	return Session{binding: binding, epoch: 1, phase: Active}
 }
 
-func (s Session) Binding() Binding                  { return s.binding }
-func (s Session) Epoch() int64                      { return s.epoch }
-func (s Session) Phase() Phase                      { return s.phase }
-func (s Session) Operation() *Operation             { return s.operation }
-func (s Session) LastCheckpointID() *string         { return s.lastCheckpointID }
-func (s Session) LastCompletedOperationID() *string { return s.lastCompletedOperationID }
-func (s Session) LastCompletedRequest() *Request    { return s.lastCompletedRequest }
-func (s Session) BlockedCode() *string              { return s.blockedCode }
+// What a getter points to is a copy, so that a session changes only by a move.
+func (s Session) Binding() Binding { return s.binding }
+func (s Session) Epoch() int64     { return s.epoch }
+func (s Session) Phase() Phase     { return s.phase }
+
+func (s Session) LastCheckpointID() *string {
+	return owned(s.lastCheckpointID)
+}
+
+func (s Session) LastCompletedOperationID() *string {
+	return owned(s.lastCompletedOperationID)
+}
+
+func (s Session) BlockedCode() *string {
+	return owned(s.blockedCode)
+}
+
+func (s Session) Operation() *Operation {
+	if s.operation == nil {
+		return nil
+	}
+	copy := *s.operation
+	copy.CheckpointID, copy.HostContextRef = owned(copy.CheckpointID), owned(copy.HostContextRef)
+	return &copy
+}
+
+func (s Session) LastCompletedRequest() *Request {
+	if s.lastCompletedRequest == nil {
+		return nil
+	}
+	copy := *s.lastCompletedRequest
+	return &copy
+}
 
 // SummaryAsk identifies the open summary, including its original boundary.
 func (s Session) SummaryAsk() (SummaryAsk, bool) {

@@ -733,7 +733,11 @@ function entityReports(file, tokens, report) {
     for (let k = open + 2; k < end; k++) {
       if (openers.has(tokens[k].value)) k = closing(tokens, k);
       else if (k === open + 2 || boundary(tokens, k)) {
-        const names = [k];
+        // An embedded *Owner or pkg.Owner is a field named Owner.
+        const embedded = tokens[k].value === "*" ? k + 1 : k;
+        const names = [
+          tokens[embedded + 1]?.value === "." ? embedded + 2 : embedded,
+        ];
         while (tokens[names.at(-1) + 1]?.value === ",")
           names.push(names.at(-1) + 2);
         for (const at of names)

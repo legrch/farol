@@ -82,21 +82,21 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 
 func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	store, code := newMemory(), "D"
-	recovered, odd := session.StoredBinding("task"), session.StoredBinding("odd")
+	recovered, fresh := session.StoredBinding("task"), session.StoredBinding("fresh")
 	done := session.Request{OperationID: "done", Source: session.RetainedAgent, SourceBoundary: "boundary"}
 	store.sessions[recovered] = retained.Stored(session.New(recovered),
 		codec.Member{Name: "epoch", Value: 2.0}, codec.Member{Name: "phase", Value: string(session.Blocked)}, codec.Member{Name: "blockedCode", Value: code},
 		codec.Member{Name: "lastCompletedOperationId", Value: done.OperationID}, codec.Member{Name: "lastCompletedRequest", Value: done.Value()})
-	store.sessions[odd] = session.New(odd)
+	store.sessions[fresh] = session.New(fresh)
 	var swept []session.Inventory
 	var deleted []string
 	tabs := launch(Deps{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
-	got, err := tabs.Recover(context.Background(), []string{"task", "odd"}, true)
+	got, err := tabs.Recover(context.Background(), []string{"task", "fresh"}, true)
 	want := map[string]conversation.ContextSummary{
-		"task": {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
-		"odd":  {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive},
+		"task":  {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
+		"fresh": {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive},
 	}
-	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(swept) != 1 || !swept[0].Loaded || !reflect.DeepEqual(swept[0].Tasks, []string{"task", "odd"}) {
+	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(swept) != 1 || !swept[0].Loaded || !reflect.DeepEqual(swept[0].Tasks, []string{"task", "fresh"}) {
 		t.Fatal(got, swept, err)
 	}
 	if err := tabs.Delete(context.Background(), "task"); err != nil || !slices.Equal(deleted, []string{"task"}) {

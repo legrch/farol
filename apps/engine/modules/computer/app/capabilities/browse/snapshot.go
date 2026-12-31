@@ -20,7 +20,6 @@ import (
 // The bound of the bytes on the wire the desktop reads through.
 const snapshotBytes = 262144
 
-// content identifies the raw bytes of one file.
 // Snapshot identifies the raw bytes of one file and returns none of them.
 func (c *Capability) Snapshot(ctx context.Context, scope capability.FolderScope) (*capability.FolderContent, error) {
 	reads, err := c.open(ctx, scope)
