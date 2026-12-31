@@ -39,8 +39,7 @@ func (s *owner) offer(ctx context.Context, pending delivery.Pending) (*receipt, 
 		if a.result.Publication == "durable" {
 			retention = durable
 		}
-		s.nextReceipt++
-		a.receipt = &receipt{id: s.nextReceipt, pending: a.binding, result: *a.result.Clone(), retention: retention}
+		a.receipt = &receipt{pending: a.binding, result: *a.result.Clone(), retention: retention}
 	}
 	return a.receipt, nil
 }

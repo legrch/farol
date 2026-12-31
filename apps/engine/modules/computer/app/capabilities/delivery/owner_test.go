@@ -264,14 +264,14 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 
 func TestRetentionBoundAndDistinctReceiptProjection(t *testing.T) {
 	s, store, o := setup(t)
-	ids := map[uint64]bool{}
+	seen := map[*receipt]bool{}
 	for i := range maxAttempts {
 		p := begin(t, s, fmt.Sprintf("op-%d", i))
 		r := offered(t, s, o, p)
-		if ids[r.id] {
-			t.Fatal("duplicate receipt projection")
+		if seen[r] {
+			t.Fatal("one receipt for two edits")
 		}
-		ids[r.id] = true
+		seen[r] = true
 		if err := s.ack(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}

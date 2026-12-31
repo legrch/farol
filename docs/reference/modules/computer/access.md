@@ -83,7 +83,7 @@ The root assembler drains admitted work, then calls `Close` once. The current
 store has no background worker or provider/process execution. This lock protects
 this exact private state; it is not a general profile process mutex.
 
-Every approval update, admission, delegation and revocation uses this same owner
+Every approval update, admission and revocation uses this same owner
 and its mutex. `WithSnapshot` verifies durable bytes, obtains independent values,
 and calls its synchronous callback exactly once while that mutex remains held.
 The callback must perform no repository mutation or reentrant call. Only the
@@ -125,7 +125,9 @@ The existing `authority.Derive`, `Create`, `Delegate`, `Narrow` and authorizatio
 rules remain the policy mechanism. Raw participants cannot be put into this
 store. Restore validates binding, structural limits, counters, roles, scopes,
 lineage and inherited exclusions. Store-generated input/output values do not
-alias its current state.
+alias its current state. The store delegates to nobody. A participant that an
+earlier version delegated is still restored, checked against its parent and
+revoked with its lineage.
 
 The trusted approval producer must supply current owner-approved, physically
 bound workspace identities. The trusted task/participant owner supplies the
@@ -181,7 +183,7 @@ connector generation resume one participant, so the bound counts generations,
 backend lifetimes and other admissions, not reconnects. Workspace, exclusion
 and exact-path bounds retain the existing admission limits.
 
-Participants are kept until an admission, a delegation or an approval would
+Participants are kept until an admission or an approval would
 pass a write bound. A larger approval can do so by itself, and no connection
 admits anyone before it is saved. Only then are the ones that are provably gone
 removed, in the same commit: a revoked participant, and one that was already

@@ -72,6 +72,32 @@ func raced(t *testing.T, dir string, first, second func(*Repo) error) (error, er
 	return <-one, <-two
 }
 
+// Whoever holds the context's owner lock finishes before a save or a release.
+func TestSaveAndReleaseWaitForTheOwnerOfTheContext(t *testing.T) {
+	for name, call := range map[string]func(*Repo, *flight) error{
+		"save": func(s *Repo, f *flight) error {
+			return s.Save(ctx, repo.ContextSaveParams{Next: retained.Unknown(f.current, "LATE"), Grant: &f.grant})
+		},
+		"release": func(s *Repo, f *flight) error { return s.Release(ctx, f.grant) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := opened(t, root(t))
+			f, _ := pending(t, s)
+			waiting, done := make(chan struct{}), make(chan error, 1)
+			s.contended = func() { close(waiting) }
+			unlock := s.owner(binding)
+			go func() { done <- call(s, f) }()
+			select {
+			case <-waiting:
+			case err := <-done:
+				t.Fatal("answered beside the owner", err)
+			}
+			unlock()
+			check(t, <-done)
+		})
+	}
+}
+
 // A task that is deleted beside an admission keeps what was admitted.
 func TestASecondCallerCannotRollEvidenceBack(t *testing.T) {
 	t.Run("deleted task", func(t *testing.T) {

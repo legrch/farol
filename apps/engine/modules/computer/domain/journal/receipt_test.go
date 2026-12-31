@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
-func TestStopCertificateRequiresOriginalACKsAndCleanup(t *testing.T) {
+func TestACompleteStopRequiresOriginalACKsAndCleanup(t *testing.T) {
 	r := stopTestRequest(1)
 	l := stopCompleteFixture(t, r)
 	e, _ := l.Find(r.OperationID)

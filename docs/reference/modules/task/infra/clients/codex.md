@@ -354,8 +354,8 @@ one. The probe gives it only for a version of Codex
 [proven to keep to the turn](../../handoff.md#what-the-grant-offers), 0.180.0 or
 newer. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
 refused before any host check or launch. `AuthoritySnapshot` and
-`ProfileSelection` carry the witness to the profile lifetime's clients, and
-`ProfileSelection.Interrupts` reports it. It is absent by default:
+`ProfileSelection` carry the witness to the profile lifetime's clients; a zero
+`Interrupt` there means that there is none. It is absent by default:
 `inspectCodexInterruptHostContract` proves it from the generated schema and only
 the publications of a launch that may control tasks carry it, as told above for
 the message witness. No launch turns that on yet. Granting or withdrawing it

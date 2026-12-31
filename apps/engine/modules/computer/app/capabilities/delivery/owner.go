@@ -47,10 +47,8 @@ const (
 )
 
 // receipt binds the original pending, exact offered result and retention.
-// Pointer identity is authority; id is a bounded owner-local correlation
-// number ONLY. A copied receipt or an ID from the wire cannot authorize ACK.
+// Pointer identity is authority: a copied receipt cannot authorize ACK.
 type receipt struct {
-	id                      uint64
 	pending                 delivery.Pending
 	result                  mutation.Outcome
 	retention               retention
@@ -101,7 +99,6 @@ type owner struct {
 	clock                     clock.Clock
 	attempts                  map[string]*attempt
 	publicationFence, retired bool
-	nextReceipt               uint64
 }
 
 // newOwner injects all identity, storage, outcome and clock sources. The owner has

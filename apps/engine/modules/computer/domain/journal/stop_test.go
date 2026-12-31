@@ -53,7 +53,7 @@ func stopCompleteFixture(t *testing.T, r StopRequest) StopLedger {
 	return stopNext(t, l, e)
 }
 
-// The stop prerequisite ledger and the certificate projected from it.
+// The stop prerequisite ledger.
 func TestStopRecordsGoldenBytes(t *testing.T) {
 	request := StopRequest{OperationID: "operation", RequestDigest: "request", CommandKind: "computer.rebind-workspace", CommandDigest: "command", Purpose: "workspace-change", ProfileID: "profile", OwnerID: "owner", ComputerID: "computer", WorkspaceID: "workspace", Root: "/Users/a<b>&c\u2028ж", ConsentDigest: "consent", ExpectedRevision: "18446744073709551615", ComputerGeneration: "2", ConnectorGeneration: "3", SettingsDigest: "settings", BootUUID: "boot", HostLifetimeID: "host", BackendGeneration: "backend", RuntimeID: "runtime", BuildID: "build", StopEffectID: "stop", SettingsEffectID: "set", CleanupEffectID: "cleanup", ChildOperationID: "child", ChildMode: "enrolled-rebind", ChildIntentDigest: "intent"}
 	bare := request

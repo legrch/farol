@@ -58,7 +58,7 @@ func TestOfferAndACKExactReceipt(t *testing.T) {
 	if store.snapshot.Pending == nil || store.saves != 1 {
 		t.Fatal("offer/forged receipt cleared pending")
 	}
-	if r.id == 0 || r.Retention() != durable || r.Binding() != p.Binding() {
+	if r.Retention() != durable || r.Binding() != p.Binding() {
 		t.Fatal("receipt correlation lost")
 	}
 	// Caller edits to the projected result never change offered receipt authority.

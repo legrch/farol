@@ -831,10 +831,11 @@ includes profile, verified backend incarnation, owner, session, task, turn and
 turn generation. Sequence counters never wrap. Core's wire mapping must encode
 64-bit counters losslessly; these types do not redefine the Desktop envelope.
 
-Retention preserves full replay of retained frames, including acknowledged frames.
+An acknowledged frame stays retained until its room is needed, and `After` returns
+the retained frames that follow a sequence, or reports a gap.
 Only acknowledged frames may be evicted; saturation is sticky and preserves
 unacknowledged content. An explicit `After` gap requires the future authoritative
-observation/snapshot path. Neither replay nor reconnect dispatches a provider.
+observation/snapshot path. Neither a repeated read nor a reconnect dispatches a provider.
 Terminal is the last append, while its retained frame remains available for
 redelivery. Reading, writing and client acknowledgement are different facts.
 
