@@ -254,10 +254,7 @@ that thread, with pinned model/effort and policy, publishes the new exact pair,
 and requires the history prefix to be `[new turn, parent]`, the parent ended as
 observed before the write, before a known ACK. The vendor method has no parent CAS;
 a concurrent mutation or contradictory post-effect history becomes sticky unknown.
-The client accepts completed, failed and interrupted parents, while
-`app/services/profile` `Selector.Continue` currently selects only a completed
-task with a closed admission, so neither a failed turn nor a stopped one is
-followed up through it.
+The client accepts completed, failed and interrupted parents.
 Partial/lost ACKs, persistence callback failure and post-effect grant/epoch changes
 retain available lineage and fence all later mutations. No reconnect is attempted.
 

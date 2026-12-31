@@ -19,8 +19,8 @@ import (
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -115,7 +115,7 @@ type taskArea struct {
 	read tasklaunch.Read
 
 	codex  assembly.Once[taskCodex]
-	shared assembly.Once[*profilecap.Shared[capability.Profile]]
+	shared assembly.Once[capability.Lifetime]
 }
 
 // compose wires the handoff of a launch over its one lifetime.
@@ -135,10 +135,10 @@ func (a *taskArea) codexOf() taskCodex {
 }
 
 // sharedLifetime is the run's one Task lifetime and its scratch.
-func (a *taskArea) sharedLifetime() *profilecap.Shared[capability.Profile] {
-	return a.shared.Get(func() *profilecap.Shared[capability.Profile] {
+func (a *taskArea) sharedLifetime() capability.Lifetime {
+	return a.shared.Get(func() capability.Lifetime {
 		qualified, chats, clients := a.owned.profile, a.owned.chat().conversations, a.codexOf().native.Clients
-		return profilecap.NewShared(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (capability.Profile, error) {
+		return lifetimecap.New(scratch.Selected{Resource: scratch.New(a.read.TrustedTemp)}, func() (capability.Profile, error) {
 			return OpenProfile(qualified, chats.Peer(), chats.Owner(), chats, clients)
 		}, context.WithTimeout)
 	})

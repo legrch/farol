@@ -1,0 +1,117 @@
+package lifetime
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
+func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
+	lifetime := &stalled{entered: make(chan struct{}), release: make(chan struct{})}
+	defer close(lifetime.release)
+	directory := &working{}
+	shared := New(directory, func() (capability.Profile, error) { return lifetime, nil }, context.WithTimeout)
+	if _, err := shared.Open(); err != nil {
+		t.Fatal(err)
+	}
+	if err := retiredWithin(t, joinedAll(shared)); err != task.ErrUnknown {
+		t.Fatal("a stalled end was not told as unknown", err)
+	}
+	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
+	defer close(held.release)
+	stuck := New(held, func() (capability.Profile, error) { return nil, nil }, context.WithTimeout)
+	go func() { _, _ = stuck.Scratch(context.Background()) }()
+	<-held.entered
+	// The release has a budget of its own, which the caller's does not shorten.
+	began := time.Now()
+	for range 2 {
+		if err := stuck.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) {
+			t.Fatal("an opening of the scratch that outlasts the release was not told", err)
+		}
+	}
+	if took := time.Since(began); took < releaseBudget || took > 2*releaseBudget {
+		t.Fatal("the release did not keep to its budget", took)
+	}
+}
+
+// What an opening left in doubt reaches the end of the run; a plain refusal of
+// the opening does not.
+func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
+	for name, c := range map[string]struct {
+		err     error
+		unknown bool
+	}{
+		"refused":     {&opening{"TASK_RUNTIME_UNAVAILABLE", true}, false},
+		"unavailable": {task.ErrUnavailable, false},
+		"unknown":     {&opening{"TASK_RUNTIME_OUTCOME_UNKNOWN", false}, true},
+		"refused over a journal that did not close": {errors.Join(&opening{"TASK_RUNTIME_OWNER_UNAVAILABLE", true}, task.ErrUnknown), true},
+		"anything else": {task.ErrState, true},
+	} {
+		directory := &working{}
+		shared := New(directory, func() (capability.Profile, error) { return nil, c.err }, context.WithTimeout)
+		if _, err := shared.Open(); err != c.err {
+			t.Fatal(name, err)
+		}
+		if _, err := shared.Scratch(context.Background()); err != nil {
+			t.Fatal(name, err)
+		}
+		err := shared.Retire(context.Background(), returned)
+		if errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
+			t.Fatal(name, "told", err)
+		}
+		if directory.closed[0].ClientsExited == c.unknown {
+			t.Fatal(name, "the scratch was told", directory.closed)
+		}
+	}
+}
+
+func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
+	directory := &working{err: task.ErrState}
+	opens := 0
+	refused := &opening{"TASK_RUNTIME_UNAVAILABLE", true}
+	shared := New(directory, func() (capability.Profile, error) { opens++; return nil, refused }, context.WithTimeout)
+	for range 2 {
+		if got, err := shared.Open(); got != nil || err != error(refused) {
+			t.Fatal(got, err)
+		}
+		if _, err := shared.Scratch(context.Background()); err != task.ErrState {
+			t.Fatal(err)
+		}
+	}
+	if opens != 1 || directory.opens != 1 {
+		t.Fatal("a failed opening was tried again", opens, directory.opens)
+	}
+	unopened := &working{}
+	untouched := New(unopened, func() (capability.Profile, error) { t.Fatal("opened to retire"); return nil, nil }, context.WithTimeout)
+	for _, s := range []*Capability{shared, untouched} {
+		if err := s.Retire(context.Background(), returned); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if unopened.opens != 0 || len(unopened.closed) != 0 {
+		t.Fatal("a scratch nobody asked for was opened or released", unopened.opens, unopened.closed)
+	}
+}
+
+func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
+	directory, lifetime := &working{}, &ending{err: task.ErrUnknown}
+	shared := New(directory, func() (capability.Profile, error) { return lifetime, task.ErrState }, context.WithTimeout)
+	// A lifetime answered beside an error is still ended.
+	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
+		t.Fatal(got, err)
+	}
+	if _, err := shared.Scratch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if err := shared.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) || lifetime.closes != 1 {
+		t.Fatal(err, lifetime.closes)
+	}
+	if len(directory.closed) != 1 || directory.closed[0] != (store.ScratchJoins{CallsReturned: true}) {
+		t.Fatal(directory.closed)
+	}
+}

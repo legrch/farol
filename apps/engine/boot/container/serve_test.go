@@ -37,7 +37,6 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	taskcapability "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -93,7 +92,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	area := newAuthority(run, t.TempDir(), t.TempDir(), new(settingscap.Capability))
 	area.compose()
 	owned.computer().mutations = keptOnce(t, "mutations", settings.mutations)
-	keptOnce(t, "task lifetime", func() (*profilecap.Shared[taskcapability.Profile], error) { return tasks.sharedLifetime(), nil })
+	keptOnce(t, "task lifetime", func() (taskcapability.Lifetime, error) { return tasks.sharedLifetime(), nil })
 }
 
 // startProbe is a start context that sees which module constructor consults

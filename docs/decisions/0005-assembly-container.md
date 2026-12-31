@@ -31,7 +31,8 @@ Read on `e08982934`.
   stores and journals, claims a fresh session, checks the roots again and starts
   the connector.
 - `boot` also holds behavior: `ComputerIngress` renews approval and keeps the
-  publication claim, and `TaskProfile` opens and closes a child journal.
+  publication claim, and `TaskProfile` opens and closes a child journal. (That
+  type is gone: the lifetime of a profile is a capability of Task.)
 - Shutdown has two protocols, and neither is the reverse of the start order.
 - 146 test files and `testdata` live in `boot`; most reach unexported fields.
 

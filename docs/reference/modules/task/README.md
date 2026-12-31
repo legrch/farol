@@ -55,13 +55,17 @@ perform no provider calls and own no cross-operation singleton state. Chat
 model turns and browser slots remain outside this module. No nested Go module or private transport is
 introduced.
 
-`app/services/profile` owns one backend's Task lifetime: the one journal, one
+`app/capabilities/profile` owns one backend's Task lifetime: the one journal, one
 owner per Task ID, the original lazy clients, the recheck before a dispatch
-writes, the scratch of its clients, the turns of the handoff and close.
-It reaches the journal and the client
+writes, the turns of the handoff and close. It is consumed as
+`capability.Profile`. It reaches the journal and the client
 through passive `app/ports` values; composition only constructs it. A
-selection that opens a client and then does not register it closes that client
+call that opens a client and then does not register it closes that client
 once; a failed close is reported by the lifetime's close.
+
+`app/capabilities/lifetime` owns the one opening of such a lifetime in an engine
+run, the scratch its clients work in and the one end of both
+(`capability.Lifetime`).
 
 Chat owns the [live ChatGPT tabs](../chat/README.md#live-task-file-and-promotion-lease).
 The desktop still calls `task.registry.*` for them.
@@ -142,8 +146,8 @@ For the same reason a cancellation whose route was fenced or revoked while its
 own intention was being written is still claimed and sent. Every other action
 whose route closed during that write is not sent.
 
-A journal that failed a read also refuses every further profile selection of a
-turn (`app/services/profile` `Select`, and a `Selector` follow-up) with
+A journal that failed a read also refuses every further route of a turn, which
+`app/capabilities/profile` asks the task's owner for, with
 `TASK_RUNTIME_UNAVAILABLE`; earlier routes keep their retained reads.
 
 One journal serves several tasks. Once any of them leaves it uncertain, or it is

@@ -92,14 +92,11 @@ never handed in or out through a command or result.
 
 Where the object belongs to one call (a slot, the recheck of a caller), a package
 function `For(service, object)` binds it for that call. The baseline lists what is
-not moved yet. Two of its groups stay on purpose:
-
-- the current turn, its send authorization and the live conversation of a chat
-  (`chat/app/capabilities/lifecycle` and `chat/app/services/turn`): the object is the proof that the
-  caller still holds this very turn. A lookup by its number could reach the turn
-  that replaced it;
-- the profile of a task (`task/app/services/profile`): its commands get their form
-  when tasks are started and continued from a chat.
+not moved yet. One of its groups stays on purpose: the current turn, its send
+authorization and the live conversation of a chat
+(`chat/app/capabilities/lifecycle` and `chat/app/services/turn`). The object is
+the proof that the caller still holds this very turn. A lookup by its number
+could reach the turn that replaced it.
 
 A port may name a type of a lower kind, in this order only: `repo`, `store`,
 then `peer` and `client`, then `capability`. The opposite direction, and any

@@ -27,7 +27,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	agentapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
-	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
+	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -559,8 +559,8 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			granted := f.publication.f.task.Pipe.Selection.GrantedAt
 			return taskCodex{verifier, &codexclient.Native{Verifier: verifier, Clients: f.publication.f.clients}, func() time.Time { return granted.Add(time.Minute) }}
 		})
-		area.shared.Get(func() *profilecap.Shared[capability.Profile] {
-			return profilecap.NewShared(h.directory, func() (capability.Profile, error) {
+		area.shared.Get(func() capability.Lifetime {
+			return lifetimecap.New(h.directory, func() (capability.Profile, error) {
 				h.openings.Add(1)
 				if h.opening != nil {
 					return nil, h.opening

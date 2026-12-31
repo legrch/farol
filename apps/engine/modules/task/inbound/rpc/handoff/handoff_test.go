@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
@@ -216,7 +217,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 type engine struct {
 	codex       *server
 	publication *approved
-	shared      *profilecap.Shared[capability.Profile]
+	shared      capability.Lifetime
 	run         *handoffcap.Capability
 	methods     map[string]envelope.Method
 	opens       int
@@ -246,7 +247,7 @@ func running(t *testing.T) *engine {
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
 	var kept *taskrepo.Profile
-	e.shared = profilecap.NewShared(nil, func() (capability.Profile, error) {
+	e.shared = lifetimecap.New(nil, func() (capability.Profile, error) {
 		e.opens++
 		kept = journal(t)
 		made, err := profilecap.New(profilecap.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",

@@ -1,4 +1,4 @@
-package profile
+package lifetime
 
 import (
 	"context"
@@ -10,30 +10,30 @@ import (
 // Scratch is the directory the clients of this lifetime work in: it is opened
 // once, for an original opening asks an empty directory and clients may be
 // working in it by the next call. Retire releases it.
-func (s *Shared[L]) Scratch(ctx context.Context) (store.Scratch, error) {
-	s.mu.lock()
-	if s.ended {
-		s.mu.unlock()
+func (c *Capability) Scratch(ctx context.Context) (store.Scratch, error) {
+	c.mu.lock()
+	if c.ended {
+		c.mu.unlock()
 		return store.Scratch{}, task.ErrUnavailable
 	}
-	scratching := s.scratching
+	scratching := c.scratching
 	first := scratching == nil
 	if first {
 		scratching = make(chan struct{})
-		s.scratching = scratching
+		c.scratching = scratching
 	}
-	s.mu.unlock()
+	c.mu.unlock()
 	if first {
 		// The directory outlives the call that happened to open it.
-		root, err := s.directory.Open(context.WithoutCancel(ctx))
-		s.mu.lock()
-		s.scratch, s.missing = root, err
+		root, err := c.directory.Open(context.WithoutCancel(ctx))
+		c.mu.lock()
+		c.scratch, c.missing = root, err
 		close(scratching)
-		s.mu.unlock()
+		c.mu.unlock()
 	} else if !await(ctx, scratching) {
 		return store.Scratch{}, task.ErrUnavailable
 	}
-	s.mu.lock()
-	defer s.mu.unlock()
-	return s.scratch, s.missing
+	c.mu.lock()
+	defer c.mu.unlock()
+	return c.scratch, c.missing
 }
