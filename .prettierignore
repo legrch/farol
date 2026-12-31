@@ -37,3 +37,5 @@ tests/fixtures/release-vocabulary/release.json
 apps/engine/modules/release/infra/native/install/testdata/installer-custody-record.json
 # Recorded from the JavaScript Computer MCP server, byte for byte; Go replays it.
 tests/integration/computer/testdata/mcp/sessions.json
+# Transition journals as an earlier version stored them, byte for byte.
+apps/engine/modules/computer/infra/repos/access/testdata/
