@@ -1,6 +1,8 @@
 package turn
 
-import "github.com/legrch/farol/apps/engine/kernel/domain/id"
+import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/id"
+)
 
 // TurnBinding is captured by the Chat owner when it actually admits and binds a
 // turn. TaskEpoch and ParticipantID belong to that admission, not provider/body
@@ -34,4 +36,9 @@ func (b TurnBinding) Named() bool {
 // Valid checks the complete admission used for account consent and delivery.
 func (b TurnBinding) Valid() bool {
 	return b.Named() && b.TaskEpoch > 0
+}
+
+type Binding struct {
+	Reservation Reservation
+	Document    Document
 }

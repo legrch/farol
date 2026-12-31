@@ -50,181 +50,6 @@ const (
 	UnknownOutcome   Outcome = "unknown"
 )
 
-// Identity never contains a slot ordinal. Generation identifies the logical turn.
-type Identity struct {
-	ProfileID   string
-	OwnerID     string
-	SessionID   string
-	TaskID      string
-	TurnID      string
-	OperationID string
-	Generation  uint64
-}
-
-func (i Identity) sameTask(other Identity) bool {
-	return i.OwnerID == other.OwnerID && i.SessionID == other.SessionID && i.TaskID == other.TaskID
-}
-
-func (i Identity) valid() bool {
-	return opaque.Valid(i.ProfileID) && opaque.Valid(i.OwnerID) && opaque.Valid(i.SessionID) && opaque.Valid(i.TaskID) &&
-		opaque.Valid(i.TurnID) && opaque.Valid(i.OperationID) && i.Generation > 0
-}
-
-// Reservation is a scheduler lease, not a durable task or native view identity.
-type Reservation struct {
-	Identity          Identity
-	Ordinal           uint8
-	Generation        uint64
-	BackendGeneration string
-}
-
-// Document names the exact Desktop-owned surface and navigation observation.
-// ConversationID is a validated opaque provider handle, never a caller URL.
-type ProviderState string
-
-const (
-	ProviderHome  ProviderState = "home"
-	ProviderBound ProviderState = "bound"
-)
-
-type Document struct {
-	ProviderState      ProviderState
-	ViewID             string
-	ViewGeneration     uint64
-	DocumentGeneration uint64
-	ConversationID     string
-}
-
-// EffectiveProviderState preserves only legacy already-bound values. Home is never inferred.
-func (d Document) EffectiveProviderState() ProviderState {
-	if d.ProviderState == "" && opaque.Valid(d.ConversationID) {
-		return ProviderBound
-	}
-	return d.ProviderState
-}
-func (d Document) valid() bool {
-	if !opaque.Valid(d.ViewID) || d.ViewGeneration == 0 || d.DocumentGeneration == 0 {
-		return false
-	}
-	switch d.EffectiveProviderState() {
-	case ProviderHome:
-		return d.ConversationID == ""
-	case ProviderBound:
-		return opaque.Valid(d.ConversationID)
-	}
-	return false
-}
-
-type Binding struct {
-	Reservation Reservation
-	Document    Document
-}
-
-// QuiescenceEvidence is mapped only from a validated Desktop Quiescent event.
-// The application correlates that event to the exact retained result; a result,
-// hidden view, disconnect or cancellation intent alone is not this evidence.
-type QuiescenceEvidence struct {
-	Binding   Binding
-	ResultID  string
-	Sequence  uint64
-	Confirmed bool
-}
-
-// DisposalEvidence is mapped only from a confirmed Dispose response for the
-// exact reservation. It covers cleanup when Prepare never bound a document.
-// No program makes that step now; stored journals and retirements hold the value.
-type DisposalEvidence struct {
-	Reservation Reservation
-	ResultID    string
-	Confirmed   bool
-}
-
-// Result is metadata only. Answer bytes belong to the bounded delivery owner.
-// Code is a classified identifier; raw errors, prompts and answers are excluded.
-type Result struct {
-	ID      string
-	Outcome Outcome
-	Code    string
-}
-
-// Valid checks the metadata shared by the queue and both result stores.
-func (r Result) Valid() bool {
-	if !opaque.Valid(r.ID) || !code(r.Code) {
-		return false
-	}
-	switch r.Outcome {
-	case Completed, Refused, Failed, CancelledOutcome, UnknownOutcome:
-		return true
-	default:
-		return false
-	}
-}
-
-// Snapshot is an Activity projection. Reading or rendering it acknowledges nothing.
-type Snapshot struct {
-	Identity             Identity
-	Phase                Phase
-	Reserved             bool
-	Reservation          Reservation
-	Bound                bool
-	Binding              Binding
-	SendIntent           bool
-	Accepted             bool
-	DeltaCount           uint64
-	LastSequence         uint64
-	OutstandingCallID    string // no program requests a call now; stored journals hold it
-	HasResult            bool
-	Result               Result
-	DeliveryAcknowledged bool
-	LifecycleSettled     bool
-}
-
-// Live reports whether the turn is still under way. An unknown effect is
-// Unsettled; a phase that disagrees with the presence of a result is Invalid.
-func (s Snapshot) Live() (bool, error) {
-	if s.Phase == Unknown || (s.HasResult && s.Result.Outcome == UnknownOutcome) {
-		return false, Unsettled
-	}
-	switch s.Phase {
-	case Admitted, Pending, Running, AwaitingOwner:
-		if s.HasResult {
-			return false, Invalid
-		}
-		return true, nil
-	case ResultReady, Delivered, Cancelled:
-		if !s.HasResult {
-			return false, Invalid
-		}
-		return false, nil
-	default:
-		return false, Invalid
-	}
-}
-
-// NotSent is the code of a turn that Failed because its page is known not to have
-// sent the message.
-const NotSent = "SEND_NOT_SENT"
-
-// Followable reports a completed turn that was delivered and settled, with no
-// call left open.
-func (s Snapshot) Followable() bool {
-	return s.HasResult && s.Result.Outcome == Completed && s.DeliveryAcknowledged && s.LifecycleSettled && s.OutstandingCallID == ""
-}
-
-// Bare reports an admission that nothing has moved yet: not queued, without a
-// page, a Send, a result or an outstanding call.
-func (s Snapshot) Bare() bool {
-	return s.Phase == Admitted && !s.Reserved && !s.Bound && !s.SendIntent && !s.HasResult && s.OutstandingCallID == ""
-}
-
-// Unsent reports whether the turn ended without its message: it was cancelled
-// before its Send, or its page is known not to have sent it. A turn that was
-// accepted was sent, whatever its result says.
-func (s Snapshot) Unsent() bool {
-	return s.HasResult && !s.Accepted &&
-		(s.Result.Outcome == CancelledOutcome || s.Result.Outcome == Failed && s.Result.Code == NotSent)
-}
-
 // MaxComputerCalls bounds deduplication state without evicting used call IDs.
 const MaxComputerCalls = 128
 
@@ -258,14 +83,6 @@ func New(identity Identity, digest string) (Turn, error) {
 }
 
 func (t *Turn) identity() Identity { return t.question.to.run }
-
-func (t Turn) Snapshot() Snapshot {
-	return Snapshot{Identity: t.identity(), Phase: t.phase, Reserved: t.reserved,
-		Reservation: t.reservation, Bound: t.bound, Binding: t.binding, SendIntent: t.question.Sent(),
-		Accepted: t.accepted, DeltaCount: t.deltaCount, LastSequence: t.lastSequence,
-		OutstandingCallID: t.callID, HasResult: t.hasResult, Result: t.result, DeliveryAcknowledged: t.acknowledged,
-		LifecycleSettled: t.settled}
-}
 
 func (t Turn) wait() (Turn, error) {
 	if t.phase != Admitted {
@@ -408,6 +225,7 @@ func (t Turn) RequestComputer(b Binding, callID string) (Turn, error) {
 	t.callID = callID
 	return t, nil
 }
+
 func (t Turn) ResolveComputer(b Binding, callID string) (Turn, error) {
 	if !t.matches(b) || t.callID == "" || t.callID != callID {
 		return t, Correlation
@@ -419,49 +237,20 @@ func (t Turn) ResolveComputer(b Binding, callID string) (Turn, error) {
 	return t, nil
 }
 
-func (t Turn) Finish(b Binding, result Result) (Turn, error) {
-	if !t.matches(b) {
-		return t, Correlation
+func code(value string) bool {
+	if len(value) < 1 || len(value) > 120 {
+		return false
 	}
-	if !result.Valid() {
-		return t, Invalid
-	}
-	if t.hasResult {
-		if t.result == result {
-			return t, nil
+	for n, ch := range value {
+		if ch >= 'A' && ch <= 'Z' {
+			continue
 		}
-		return t, Conflict
-	}
-	if t.phase != Pending && t.phase != Running && t.phase != AwaitingOwner {
-		return t, Transition
-	}
-	switch result.Outcome {
-	case Completed:
-		if t.phase != Running || !t.accepted || t.callID != "" {
-			return t, Transition
+		if n > 0 && ((ch >= '0' && ch <= '9') || ch == '_') {
+			continue
 		}
-		if t.deltaCount == 0 {
-			return t, NoDelta
-		}
-	case UnknownOutcome:
-		if !t.question.Sent() {
-			return t, Transition
-		}
-	case CancelledOutcome:
-		// Generic provider results cannot prove cancellation/disposal. The current
-		// Cancel path preserves the legacy unknown-after-Send policy; a future
-		// confirmed cancellation path requires its own correlated evidence API.
-		return t, Transition
-	case Refused, Failed:
-	default:
-		return t, Invalid
+		return false
 	}
-	t.hasResult, t.result, t.callID = true, result, ""
-	t.phase = ResultReady
-	if result.Outcome == UnknownOutcome {
-		t.phase = Unknown
-	}
-	return t, nil
+	return true
 }
 
 // Cancel records local intent. After Send it cannot claim provider cancellation.
@@ -486,76 +275,4 @@ func (t Turn) Cancel(resultID string) (Turn, error) {
 	}
 	t.hasResult, t.callID = true, ""
 	return t, nil
-}
-
-func (t Turn) Acknowledge(identity Identity, resultID string) (Turn, error) {
-	if t.question.Recipient() != Run(identity) || !t.hasResult || resultID != t.result.ID {
-		return t, Correlation
-	}
-	t.acknowledged = true
-	if t.phase == ResultReady {
-		t.phase = Delivered
-	}
-	// An acknowledged unknown remains unknown, never idle or reusable.
-	return t, nil
-}
-
-// Settle requires affirmative, correlated quiescence after the latest delta.
-// Unknown outcomes cannot be reconciled by ordinary cleanup observations.
-func (t Turn) Settle(evidence QuiescenceEvidence) (Turn, error) {
-	if !t.matches(evidence.Binding) {
-		return t, Correlation
-	}
-	if !t.hasResult || t.result.Outcome == UnknownOutcome {
-		return t, Unsettled
-	}
-	if evidence.ResultID != t.result.ID {
-		return t, Correlation
-	}
-	if !evidence.Confirmed {
-		return t, Unsettled
-	}
-	if evidence.Sequence <= t.lastSequence {
-		return t, Sequence
-	}
-	t.settled = true
-	return t, nil
-}
-
-// SettlePrepared requires confirmed disposal before a document was bound.
-func (t Turn) SettlePrepared(evidence DisposalEvidence) (Turn, error) {
-	if !t.reserved || t.reservation != evidence.Reservation {
-		return t, Correlation
-	}
-	if t.bound || t.question.Sent() || !t.hasResult || t.result.Outcome != CancelledOutcome {
-		return t, Unsettled
-	}
-	if evidence.ResultID != t.result.ID {
-		return t, Correlation
-	}
-	if !evidence.Confirmed {
-		return t, Unsettled
-	}
-	t.settled = true
-	return t, nil
-}
-
-func (t Turn) Reusable() bool {
-	return t.hasResult && t.result.Outcome != UnknownOutcome && t.acknowledged && t.settled
-}
-
-func code(value string) bool {
-	if len(value) < 1 || len(value) > 120 {
-		return false
-	}
-	for n, ch := range value {
-		if ch >= 'A' && ch <= 'Z' {
-			continue
-		}
-		if n > 0 && ((ch >= '0' && ch <= '9') || ch == '_') {
-			continue
-		}
-		return false
-	}
-	return true
 }
