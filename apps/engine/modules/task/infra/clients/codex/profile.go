@@ -7,7 +7,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 )
 
 // ProfileSelection is the comparable selection a profile lifetime seals.
@@ -93,24 +92,4 @@ func ProfileCurrent(o SelectionAuthorityOptions) (clientport.ProfileSelection, f
 // Profile seals the selection and proofs of this snapshot.
 func (s AuthoritySnapshot) Profile() ProfileSelection {
 	return ProfileSelection{Selection: s.Selection, Followup: s.Followup, Interrupt: s.Interrupt, Message: s.Message, Measured: s.Measured}
-}
-
-// ForChat is the provider of a Chat turn's task in a profile lifetime. The
-// lifetime's write hook refuses a stop of such a task, and an admitted stop that
-// is never sent stays unknown for good, so none is advertised. Whoever stops
-// tasks of its own composes its service over the client itself. An absent
-// provider stays absent.
-func ForChat(provider clientport.Provider) clientport.Provider {
-	if child.Missing(provider) {
-		return provider
-	}
-	return chatCodex{provider}
-}
-
-type chatCodex struct{ clientport.Provider }
-
-func (c chatCodex) Supports(ctx context.Context, binding task.Binding) (task.Capabilities, error) {
-	out, err := c.Provider.Supports(ctx, binding)
-	out.Cancel = false
-	return out, err
 }

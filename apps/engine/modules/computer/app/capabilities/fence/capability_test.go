@@ -255,7 +255,7 @@ func TestMain(m *testing.M) {
 		os.Exit(3)
 	}
 	// An earlier version marked its commands with this file.
-	if err := os.WriteFile(filepath.Join(root, domain.Directory, domain.Shell("cmd")), []byte(`{"schema":1,"operationId":"cmd"}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, domain.Directory, "shell-"+domain.Name("cmd")), []byte(`{"schema":1,"operationId":"cmd"}`), 0o600); err != nil {
 		os.Exit(4)
 	}
 	_, _ = os.Stdout.WriteString("held\n")

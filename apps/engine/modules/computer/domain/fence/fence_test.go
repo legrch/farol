@@ -36,7 +36,7 @@ func TestNamesAndKinds(t *testing.T) {
 	if len(name) != len(digest)+5 || !Recorded(name) || Marked(name) || Preserved(name) {
 		t.Fatal(name)
 	}
-	if !Marked(Shell("c")) || Recorded(Shell("c")) || !Preserved(History(Shell("c"))) || Marked(History(Shell("c"))) {
+	if !Marked(shellMarker("c")) || Recorded(shellMarker("c")) || !Preserved(History(shellMarker("c"))) || Marked(History(shellMarker("c"))) {
 		t.Fatal("shell names")
 	}
 	if Recorded(name+".123.tmp") || Recorded(Admission) || Marked("shell-old") {
@@ -58,3 +58,6 @@ func TestARecordBoundsItsIdentitiesInUTF16Units(t *testing.T) {
 		t.Fatal("empty")
 	}
 }
+
+// shellMarker is the marker file an earlier version wrote for a shell command.
+func shellMarker(operation string) string { return "shell-" + Name(operation) }

@@ -97,13 +97,3 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 	}
 	return ErrUnavailable
 }
-
-type reader interface {
-	Known() *rules.Known
-}
-
-// Carried reads the Task selection while the caller holds the state gate.
-// A root without a publication carries none.
-func Carried(owner reader) any {
-	return owner.Known().Carried()
-}

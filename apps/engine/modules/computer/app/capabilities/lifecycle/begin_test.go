@@ -104,7 +104,7 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	_, _, root := fixture(t)
 	shells := filepath.Join(root, fences.Directory)
-	if err := errors.Join(os.Mkdir(shells, 0o700), os.WriteFile(filepath.Join(shells, fences.Shell("left")), nil, 0o600)); err != nil {
+	if err := errors.Join(os.Mkdir(shells, 0o700), os.WriteFile(filepath.Join(shells, "shell-"+fences.Name("left")), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	var asked []bool

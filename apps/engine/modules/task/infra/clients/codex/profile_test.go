@@ -10,7 +10,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/child"
 )
 
 type foreignSelection struct{ clientport.ProfileSelection }
@@ -138,23 +137,6 @@ func TestProfileCurrentNamesTheGrantOfItsAuthority(t *testing.T) {
 	}
 	if a, err := authority(); err != nil || a == nil {
 		t.Fatal(a, err)
-	}
-}
-
-type profileTestStoppable struct{ *Client }
-
-func (profileTestStoppable) Supports(context.Context, task.Binding) (task.Capabilities, error) {
-	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
-}
-
-func TestChatCodexOffersNoStop(t *testing.T) {
-	stoppable := profileTestStoppable{&Client{}}
-	got, err := ForChat(stoppable).Supports(context.Background(), task.Binding{})
-	if err != nil || got != (task.Capabilities{Create: true, Continue: true, Message: true}) {
-		t.Fatal(got, err)
-	}
-	if !child.Missing(ForChat(nil)) || !child.Missing(ForChat((*Client)(nil))) {
-		t.Fatal("an absent provider was wrapped into a present one")
 	}
 }
 

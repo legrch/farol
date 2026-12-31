@@ -104,9 +104,6 @@ func Name(operation string) string {
 	return hex.EncodeToString(digest[:]) + ".json"
 }
 
-// Shell is the marker file of a shell command.
-func Shell(operation string) string { return "shell-" + Name(operation) }
-
 // History is the name a marker is preserved under.
 func History(marker string) string { return "unresolved-" + marker }
 

@@ -76,7 +76,7 @@ func TestTheBorrowedHistoryIsTheArchive(t *testing.T) {
 		t.Fatal(interrupted, err)
 	}
 	directory := filepath.Join(root, domain.Directory)
-	if err := errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, domain.Shell("c")), nil, 0o600)); err != nil {
+	if err := errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, "shell-"+domain.Name("c")), nil, 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	if interrupted, err := s.Preserve(ctx); !interrupted || err != nil {

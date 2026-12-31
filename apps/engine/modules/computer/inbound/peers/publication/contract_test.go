@@ -259,27 +259,6 @@ func TestAWithdrawalThatWaitsIsTold(t *testing.T) {
 	<-done
 }
 
-func TestCarriedReadsTheHeldSelection(t *testing.T) {
-	service, _ := published(t)
-	if got := Carried(service); got != "carried" {
-		t.Fatal(got)
-	}
-	if got := Carried(root(t, func() authority.PublicationIdentity { return authority.PublicationIdentity{} })); got != nil {
-		t.Fatal(got)
-	}
-}
-
-// unrecorded is an owner without a publication.
-type unrecorded struct{}
-
-func (unrecorded) Known() *rules.Known { return nil }
-
-func TestCarriedDropsTheAnswerOfAFailedRead(t *testing.T) {
-	if got := Carried(unrecorded{}); got != nil {
-		t.Fatal(got)
-	}
-}
-
 // renewed is the Store of one owner approval that takes its renewal.
 type renewed struct {
 	acknowledging

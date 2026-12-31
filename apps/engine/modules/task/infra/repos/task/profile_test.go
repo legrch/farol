@@ -32,11 +32,8 @@ func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if original := ProfileRoute(route); original == nil || repo.SelectedJournal(original) != route || original.Selection() != ownerSelection() {
-		t.Fatal("original route lost", original)
-	}
-	if ProfileRoute(nil) != nil {
-		t.Fatal("absent route became concrete")
+	if original, ok := route.(*Route); !ok || original.Selection() != ownerSelection() {
+		t.Fatal("original route lost", route)
 	}
 }
 

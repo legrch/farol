@@ -216,7 +216,7 @@ type observedOwner struct {
 func (o observedOwner) Select(scope task.CurrentBinding) (repo.SelectedJournal, error) {
 	route, err := o.ProfileOwner.Select(scope)
 	if err == nil {
-		o.profile.routes[scope] = taskrepo.ProfileRoute(route)
+		o.profile.routes[scope], _ = route.(*taskrepo.Route)
 	}
 	return route, err
 }

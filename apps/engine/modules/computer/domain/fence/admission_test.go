@@ -13,12 +13,12 @@ func TestAdmit(t *testing.T) {
 		want    error
 	}{
 		"nothing":                           {nil, Unreadable, nil},
-		"only other entries":                {[]string{Admission, "notes", one + ".9.tmp", History(Shell("mine"))}, Unreadable, nil},
+		"only other entries":                {[]string{Admission, "notes", one + ".9.tmp", History(shellMarker("mine"))}, Unreadable, nil},
 		"raised":                            {[]string{one}, Raised, ErrActive},
 		"unreadable":                        {[]string{one}, Unreadable, ErrUnread},
 		"lowered meanwhile":                 {[]string{one, two}, Gone, nil},
-		"a shell marker":                    {[]string{Shell("other")}, Gone, ErrUnread},
-		"a shell marker outweighs a record": {[]string{one, Shell("other")}, Raised, ErrUnread},
+		"a shell marker":                    {[]string{shellMarker("other")}, Gone, ErrUnread},
+		"a shell marker outweighs a record": {[]string{one, shellMarker("other")}, Raised, ErrUnread},
 	} {
 		got := Admit(each.entries, func(string) Entry { return each.read })
 		if !errors.Is(got, each.want) || (each.want == nil && got != nil) {
@@ -29,7 +29,7 @@ func TestAdmit(t *testing.T) {
 
 func TestAStartRemovesNeitherTheLockNorShellState(t *testing.T) {
 	keep := map[string]Operation{Name("1"): {ID: "1"}}
-	for _, name := range []string{Name("1"), Admission, Shell("c"), History(Shell("c"))} {
+	for _, name := range []string{Name("1"), Admission, shellMarker("c"), History(shellMarker("c"))} {
 		if Stale(name, keep) {
 			t.Error(name)
 		}
@@ -42,10 +42,10 @@ func TestAStartRemovesNeitherTheLockNorShellState(t *testing.T) {
 }
 
 func TestArchiveMovesMarkersAndRefusesWhatOnlyLooksLikeOne(t *testing.T) {
-	if move, interrupted, err := Archive(Shell("c")); !move || !interrupted || err != nil {
+	if move, interrupted, err := Archive(shellMarker("c")); !move || !interrupted || err != nil {
 		t.Fatal("marker")
 	}
-	if move, interrupted, err := Archive(History(Shell("c"))); move || !interrupted || err != nil {
+	if move, interrupted, err := Archive(History(shellMarker("c"))); move || !interrupted || err != nil {
 		t.Fatal("history")
 	}
 	for _, name := range []string{"shell-old", "unresolved-shell-old"} {
