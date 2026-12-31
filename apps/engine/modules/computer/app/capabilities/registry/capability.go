@@ -23,8 +23,8 @@ type Dependencies struct {
 	Journals client.JournalEntry
 }
 
-// Entry opens a registry for each connection.
-type Entry struct{ dependencies Dependencies }
+// Capability opens a registry for each connection.
+type Capability struct{ dependencies Dependencies }
 
 // New returns the entry over its dependencies.
-func New(dependencies Dependencies) *Entry { return &Entry{dependencies: dependencies} }
+func New(dependencies Dependencies) *Capability { return &Capability{dependencies: dependencies} }

@@ -9,7 +9,7 @@ import (
 )
 
 // Open starts the log of a connection and asks for the names of the workspaces.
-func (e *Entry) Open(ctx context.Context, member client.Member, binding wire.Binding) (client.MemberJournal, error) {
+func (e *Capability) Open(ctx context.Context, member client.Member, binding wire.Binding) (client.MemberJournal, error) {
 	id, err := e.dependencies.IDs.NewID()
 	if err != nil {
 		return nil, err

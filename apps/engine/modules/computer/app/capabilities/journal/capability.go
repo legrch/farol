@@ -25,8 +25,8 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Entry opens a journal for each connection.
-type Entry struct{ dependencies Dependencies }
+// Capability opens a journal for each connection.
+type Capability struct{ dependencies Dependencies }
 
 // New returns the entry over its dependencies.
-func New(dependencies Dependencies) *Entry { return &Entry{dependencies: dependencies} }
+func New(dependencies Dependencies) *Capability { return &Capability{dependencies: dependencies} }

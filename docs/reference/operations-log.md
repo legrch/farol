@@ -579,7 +579,7 @@ name order, lost answers, a missing core, Quit with a batch in flight, snapshot
 deadlines, privacy over an in-memory log
 (`tests/support/operations-log.ts`).
 The rows of `farol computer-mcp` are made in the engine:
-`apps/engine/modules/computer/app/services/registry/execution_test.go` holds the
+`apps/engine/modules/computer/app/capabilities/registry/execution_test.go` holds the
 target each call gives the log, and the golden transcripts
 ([Computer MCP golden transcripts](../development/mcp-golden.md)) the events the
 server sends. These are policy and adapter fixtures, not live providers, native
