@@ -63,14 +63,15 @@ type FolderReads interface {
 }
 
 // FolderPublication is the root's publication as the folder commands use it. A
-// refusal, which alone proves that nothing happened, is a *folder.Failure that
-// is not Unknown; any other failure leaves the read or the edit open.
+// refusal, which alone proves that nothing happened, is a *publication.Refusal,
+// which folder.Unpublished answers in the folder commands' form; any other
+// failure leaves the read or the edit open.
 type FolderPublication interface {
-	// Published is the receipt of the publication in force at the generation. It
-	// renews nothing.
-	Published(ctx context.Context, generation uint64) (wire.Publication, error)
-	// Renew refreshes the owner approval.
-	Renew(context.Context) error
+	// Acknowledged is the receipt of the publication in force at the generation.
+	// It renews nothing.
+	Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error)
+	// Refresh renews the owner approval.
+	Refresh(context.Context) error
 	// Lease takes the approval of exactly that publication, so it reads nothing
 	// once the publication is withdrawn or replaced.
 	Lease(context.Context, wire.Publication) (CurrentOwnerApproval, error)

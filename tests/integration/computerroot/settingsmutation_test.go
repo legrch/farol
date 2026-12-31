@@ -17,12 +17,12 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -444,7 +444,7 @@ func (s *ComputerIngress) withRenewalCurrent(ctx context.Context, scope *publica
 
 // poison marks the root unknown, as a Store effect of unknown outcome does.
 func (s *ComputerIngress) poison() {
-	_, _ = s.root.Poison(context.Background(), publication.PoisonCommand{})
+	s.root.Poison()
 }
 
 // revoked reads the root's revocation as its claim set does.

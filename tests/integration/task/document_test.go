@@ -17,10 +17,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -148,7 +148,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource)
+	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
 	if !settingssvc.Attach(writer, served) {
 		t.Fatal("not bound")
 	}
@@ -269,7 +269,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	if out, err := writer.Initialize(ctx, settingssvc.InitializeCommand{}); err != nil || out.Status != settingssvc.Done {
 		t.Fatal(out, err)
 	}
-	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource)
+	served := container.SettingsDocuments(ingress.shared(), ingress.root, ingress.taskCurrentSource, nil)
 	if !settingssvc.Attach(writer, served) {
 		t.Fatal("not bound")
 	}
@@ -289,7 +289,7 @@ func TestARemovedFolderEndsAReadUnderWayAtOnce(t *testing.T) {
 	// reader is one Settings read of a receipt: each call is a check it makes
 	// while its native IO runs.
 	reader := func(receipt wire.ComputerAuthorityPublication) func() error {
-		held, err := (publication.Folders{Root: ingress.root}).Lease(ctx, mapping.PublicationFromWire(receipt))
+		held, err := ingress.root.Lease(ctx, mapping.PublicationFromWire(receipt))
 		if err != nil {
 			t.Fatal(err)
 		}

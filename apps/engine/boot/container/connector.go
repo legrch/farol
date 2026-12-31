@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -15,7 +16,6 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -77,7 +77,7 @@ type Connector struct {
 
 	// root is the publication state of the root and claims consumes one
 	// ingress operation ID in its one claim set.
-	root     *publication.Service
+	root     *publication.Capability
 	claims   func(string) error
 	identify func() computerclient.ConnectorIdentity
 	// status is the Access Store's current approval generation.
@@ -128,7 +128,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // Its admission is constructed here, once per backend lifetime. edits, commands,
 // shell, codex and handoff answer with what the root has when the connector is
 // called. A nil originalStop or restriction refuses the Close that needs it.
-func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Service, typed workspacerpc.Typed,
+func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Capability, typed workspacerpc.Typed,
 
 	edits func() mutationsvc.Writer, commands func() processsvc.Writer, shell func() computercapability.ShellSelection,
 	codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
@@ -144,7 +144,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		root: root, claims: held.Claim, identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
 		status: held.SessionStatus,
 		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
-		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: publication.CurrentAuthority(root, held.Native),
+		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: root.Approval,
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorcap.Capability { return p.Owner }, Unavailable: workspacedomain.Unavailable}}}
 	c.home = connectorHome(c)

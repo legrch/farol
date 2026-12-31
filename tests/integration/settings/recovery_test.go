@@ -21,7 +21,9 @@ import (
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -31,7 +33,6 @@ import (
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -193,7 +194,7 @@ type composed struct {
 	later       time.Duration
 	file        *unreadable
 	owner       *service.Service
-	root        *publicationsvc.Service
+	root        *publicationsvc.Capability
 	authority   *authoritycap.Capability
 	reservation *reservationcap.Capability
 	folders     *foldercap.Capability
@@ -234,11 +235,11 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	c.root, err = publicationsvc.New(publicationsvc.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{},
 		Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Claims: func(publicationsvc.Gate, func() bool) (publicationsvc.Claims, error) {
-			return publicationsvc.ClaimFunc(func(operation string) error {
+		Claims: func(publicationsvc.Gate, func() bool) (func(string) error, error) {
+			return func(operation string) error {
 				_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
 				return err
-			}), nil
+			}, nil
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorinfra.Digest{},
@@ -246,7 +247,8 @@ func compose(t *testing.T) *composed {
 			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationrules.Unknown})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationrules.Unknown,
+		Native: func() bool { return true }})
 	must(t, err)
 	d := &desktop{t: t}
 	var reservation struct{ *reservationcap.Capability }
@@ -256,7 +258,7 @@ func compose(t *testing.T) *composed {
 		Publication: func(ctx context.Context) (func(), string) { return reservation.HoldPublication(ctx) },
 		Now:         func() time.Time { return time.Now().Add(c.later) }})
 	answered(c.owner.Initialize(ctx, service.InitializeCommand{}))
-	service.Attach(c.owner, publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
+	service.Attach(c.owner, documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: noTasks{c.file}, NewID: envelope.NewID, Now: time.Now}))
 
 	records := service.Folders{Settings: c.owner}
@@ -286,7 +288,7 @@ func compose(t *testing.T) *composed {
 	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
-	c.browser = browsecap.New(browsecap.Dependencies{Publication: publicationsvc.Folders{Root: c.root},
+	c.browser = browsecap.New(browsecap.Dependencies{Publication: c.root,
 		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
 	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,

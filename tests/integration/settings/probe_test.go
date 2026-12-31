@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
+	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -103,7 +103,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
 		Codex: probepeer.Codex{Task: probect.New(probesvc.New(probesvc.Dependencies{Probe: client}))}})
 	answered(next.Initialize(t.Context(), service.InitializeCommand{}))
-	service.Attach(next, publicationsvc.NewDocuments(publicationsvc.DocumentDependencies{Root: c.root,
+	service.Attach(next, documentcap.New(documentcap.Dependencies{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))
 	answered(next.Enable(t.Context(), service.EnableCommand{On: true}))
 	published := answered(next.Publish(t.Context(), service.PublishCommand{}))

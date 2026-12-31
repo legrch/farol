@@ -29,7 +29,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -211,9 +210,7 @@ func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
 	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ingress.root.Poison(ctx, publication.PoisonCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	ingress.root.Poison()
 	if ingress.claim("root") == nil {
 		t.Fatal("the closed root still claims")
 	}

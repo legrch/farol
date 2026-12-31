@@ -153,10 +153,10 @@ type looks struct {
 	look func(context.Context, uint64) (wire.Publication, error)
 }
 
-func (l *looks) Published(ctx context.Context, generation uint64) (wire.Publication, error) {
+func (l *looks) Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error) {
 	return l.look(ctx, generation)
 }
-func (*looks) Renew(context.Context) error { return errors.New("SYNTHETIC_RENEWAL") }
+func (*looks) Refresh(context.Context) error { return errors.New("SYNTHETIC_RENEWAL") }
 func (*looks) Lease(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 	return nil, errors.New("SYNTHETIC_LEASE")
 }

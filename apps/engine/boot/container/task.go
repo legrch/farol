@@ -10,8 +10,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -111,7 +111,7 @@ func selectedRead(hostID string, reader thread.Reader) *selection.HostRead {
 // current publication under the slot owner's gate; each socket operation takes
 // its own read lease of the slot. The handoff is served beside it; handoff is nil
 // where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Service, read *selection.HostRead, handoff *handoffsvc.Run, slot *sessionsvc.Slot[*ConnectorParts]) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
+func codexMethods(lifetime context.Context, root *publication.Capability, read *selection.HostRead, handoff *handoffsvc.Run, slot *sessionsvc.Slot[*ConnectorParts]) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
 	parts := slot.Attachment()
 	sealed := read.Open(lifetime, selection.SlotDependencies{WithDeadline: context.WithDeadline, Lease: parts.LendRead, Owner: codexclient.PublishedOwner(connectorcap.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
 		return publicationpeer.Named(publicationct.Carried(root))

@@ -140,12 +140,13 @@ func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, err
 		return nil, s.deps.Unavailable()
 	}
 	s.deps.State.Lock()
-	publication, approval, known := s.deps.Root.Known()
+	known := s.deps.Root.Known()
 	duplicate := s.tasks[cmd.TaskID] || s.turns[cmd.TurnID]
 	s.deps.State.Unlock()
-	if !known || publication != cmd.Publication || duplicate {
+	if known == nil || known.Publication != cmd.Publication || duplicate {
 		return nil, s.deps.Unavailable()
 	}
+	approval := known.Approval
 	fence, _ := strconv.ParseUint(cmd.Publication.Fence, 10, 64)
 	revision, _ := strconv.ParseUint(cmd.Publication.StoreRevision, 10, 64)
 	if !s.deps.Root.Inactive(fence) {

@@ -13,7 +13,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -215,11 +214,11 @@ type withdrawn struct{ Fence, StoreRevision string }
 
 // Deactivate withdraws the owner's authority at this root.
 func (s *ComputerIngress) Deactivate(ctx context.Context, operation string) (*withdrawn, error) {
-	out, err := s.root.Deactivate(ctx, publication.DeactivateCommand{OperationID: operation})
+	fence, revision, err := s.root.Deactivate(ctx, operation)
 	if err != nil {
 		return nil, err
 	}
-	return &withdrawn{Fence: strconv.FormatUint(out.Fence, 10), StoreRevision: strconv.FormatUint(out.StoreRevision, 10)}, nil
+	return &withdrawn{Fence: strconv.FormatUint(fence, 10), StoreRevision: strconv.FormatUint(revision, 10)}, nil
 }
 
 // publishing is one publication of these tests, in the engine's own values.
@@ -234,19 +233,19 @@ type publishing struct {
 // Publish publishes an approval at this root, with what Task derives from its
 // facts, and answers with the receipt a window is shown.
 func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publishing) (*wire.ComputerAuthorityPublication, error) {
-	publisher := publication.Publisher{Root: s.root, Prepare: func(ctx context.Context) (*publicationrules.Prepared, error) {
+	prepare := func(ctx context.Context) (*publicationrules.Prepared, error) {
 		carried, err := TaskCarrier(s.peer.ProfileId, s.taskCurrentSource).Carry(ctx, in.Facts, in.Approval)
 		if err != nil {
 			return nil, err
 		}
 		return &publicationrules.Prepared{Approval: in.Approval, Task: carried, Fence: in.Fence, ExpectedRevision: in.StoreRevision,
 			SettingsRevision: in.SettingsRevision, Renewable: in.Renewable}, nil
-	}}
-	out, err := publisher.Publish(ctx, publication.PublishCommand{OperationID: operation})
+	}
+	out, err := s.root.Publish(ctx, operation, prepare)
 	if err != nil {
 		return nil, err
 	}
-	receipt := mapping.PublicationToWire(out.Publication)
+	receipt := mapping.PublicationToWire(out)
 	return &receipt, nil
 }
 

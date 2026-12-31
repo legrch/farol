@@ -682,10 +682,10 @@ type published struct {
 	excluded string
 }
 
-func (p published) Published(context.Context, uint64) (wire.Publication, error) {
+func (p published) Acknowledged(context.Context, uint64) (wire.Publication, error) {
 	return wire.Publication{}, p.err
 }
-func (p published) Renew(context.Context) error { return p.err }
+func (p published) Refresh(context.Context) error { return p.err }
 func (p published) Lease(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
 	now := time.UnixMilli(1800000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1,

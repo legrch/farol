@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // world is every port of one Service. Each port call is logged, and then runs
@@ -66,9 +67,12 @@ func (w *world) approval() authority.Approval {
 var publication = wire.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
 
 // Root.
-func (w *world) Known() (wire.Publication, authority.Approval, bool) {
+func (w *world) Known() *rules.Known {
 	_ = w.at("known")
-	return publication, w.approval(), !w.unpublished
+	if w.unpublished {
+		return nil
+	}
+	return &rules.Known{Publication: publication, Approval: w.approval()}
 }
 
 func (w *world) Unknown() bool { return w.unknown }

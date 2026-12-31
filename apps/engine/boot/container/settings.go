@@ -10,8 +10,10 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	documentcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/document"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -19,7 +21,6 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -135,8 +136,8 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		return err
 	}
 	// connect: the authority of the approval the writer publishes.
-	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource)
-	served.Published = func() { r.task().handoff.Wake() }
+	served := SettingsDocuments(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.taskCurrentSource,
+		func() { r.task().handoff.Wake() })
 	settingssvc.Attach(area.writer, served)
 	r.computer().settings, r.computer().settingsClaim = area.writer, settingsrpc.Claims()
 	// wire: the owner of the connector key, over that writer.
@@ -166,22 +167,17 @@ func (a *settingsArea) readShell() (computercapability.ShellSelection, process.N
 	return shellinfra.Selection(a.lifetime, host, accessrepo.Clock{}, filesystem.ProtectedRoot(computer.Path, computer.Device, computer.Inode), envelope.ValidID)
 }
 
-// SettingsSource is the Settings authority over the parts a root holds now.
-func SettingsSource(held rootinfra.Root, root *publication.Service) publication.Source {
-	return publication.Source{Root: root, Native: held.Native()}
-}
-
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
-func SettingsReads(held rootinfra.Root, root *publication.Service, browsing *browsecap.Capability) *browsesvc.Service {
-	return browsesvc.New(browsesvc.Dependencies{Folders: browsing, Renew: publication.Attached(root),
-		Lease: publication.CurrentAuthority(root, held.Native)})
+func SettingsReads(held rootinfra.Root, root *publication.Capability, browsing *browsecap.Capability) *browsesvc.Service {
+	return browsesvc.New(browsesvc.Dependencies{Folders: browsing, Renew: root.Refresh,
+		Lease: root.Approval})
 }
 
 // Browsing is the reading of approved folders over the parts a root holds when a
 // call reads them.
-func Browsing(held rootinfra.Root, root *publication.Service) *browsecap.Capability {
-	return browsecap.New(browsecap.Dependencies{Publication: publication.Folders{Root: root},
+func Browsing(held rootinfra.Root, root *publication.Capability) *browsecap.Capability {
+	return browsecap.New(browsecap.Dependencies{Publication: root,
 		Native: func() computerstore.Folders { return held.Native() }, Clock: held.Clock})
 }
 
@@ -246,9 +242,8 @@ func (r *container) openSettings(ctx context.Context, area *settingsArea) error 
 // before anything is saved.
 func (r *container) startFolders(area *settingsArea, directory string) error {
 	settingssvc.BindShell(area.writer, r.computer().connector.shellRefusal)
-	published := publication.Folders{Root: r.computer().ingress.root}
 	edits, err := computerdelivery.NewFolders(r.computer().mutations, settingssvc.Deliveries{Settings: area.writer,
-		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, published)
+		Scope: settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}}, r.computer().ingress.root)
 	if err != nil {
 		return err
 	}
@@ -274,18 +269,19 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 }
 
 // SettingsDocuments serves the approval of the saved settings at a root, with
-// what one publication carries for Task over source.
-func SettingsDocuments(held rootinfra.Root, root *publication.Service, source publicationpeer.Resolver) *publication.Documents {
-	return publication.NewDocuments(publication.DocumentDependencies{Root: root, Gate: new(sync.Mutex),
-		Tasks: TaskCarrier(held.Identity().ProfileID, source), NewID: envelope.NewID, Now: time.Now})
+// what one publication carries for Task over source. published is told of each
+// acknowledged publication.
+func SettingsDocuments(held rootinfra.Root, root *publication.Capability, source publicationpeer.Resolver, published func()) *documentcap.Capability {
+	return documentcap.New(documentcap.Dependencies{Root: root, Gate: new(sync.Mutex),
+		Tasks: TaskCarrier(held.Identity().ProfileID, source), Published: published, NewID: envelope.NewID, Now: time.Now})
 }
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Service, operations *claimcap.Capability, writes computercapability.MutationOwners) (*writeOwner, error) {
+func SettingsMutations(held rootinfra.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*writeOwner, error) {
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}
-	return WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(root), Identity: held.Identity, Renew: publication.Attached(root),
-		Authority: publication.CurrentAuthority(root, held.Native), Clock: held.Clock, Fallback: accessrepo.Clock{}, Writes: writes}, held.Claim, operations)
+	return WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
+		Authority: root.Approval, Clock: held.Clock, Fallback: accessrepo.Clock{}, Writes: writes}, held.Claim, operations)
 }

@@ -12,13 +12,13 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/container"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -36,7 +36,7 @@ import (
 // and the shell are fields a test changes afterwards.
 type connectorInputs struct {
 	ctx      context.Context
-	root     *publication.Service
+	root     *publication.Capability
 	edits    func() mutationsvc.Writer
 	commands func() processsvc.Writer
 	shell    func() computercapability.ShellSelection

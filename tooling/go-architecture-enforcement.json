@@ -309,6 +309,61 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Capability.Deactivate"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.GuardGate"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.Renewal"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.SetActive"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.SetExhausted"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.SetKnown"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.SetRevision"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.SetUnknown"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses Fixture.WithRenewalCurrent"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
+      "file": "apps/engine/modules/computer/app/capabilities/publication",
+      "detail": "No other production package uses FixtureOf"
+    },
+    {
+      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/resume",
       "detail": "No other production package uses Capability.Idle"
     },
@@ -386,81 +441,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Slotted.ForStart"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Amendment"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.GuardGate"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.Renewal"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.SetActive"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.SetExhausted"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.SetKnown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.SetRevision"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.SetUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Fixture.WithRenewalCurrent"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Publisher"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.Deactivate"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.DeactivateAfterAdmission"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Service.Refresh"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

@@ -22,7 +22,6 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
@@ -92,7 +91,7 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
-	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: publication.Borrow(r.computer().ingress.root).Acknowledged,
+	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.computer().slot, &r.computer().starting

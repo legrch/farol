@@ -15,13 +15,13 @@ import (
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -358,19 +358,20 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 	store := &lossy{PublicationStore: accessrepo.NewPublication(func() accessrepo.Held { return held })}
 	root, err := publicationapp.New(publicationapp.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State: &sync.Mutex{},
-		Claims: func(publicationapp.Gate, func() bool) (publicationapp.Claims, error) {
-			return publicationapp.ClaimFunc(func(string) error { return nil }), nil
+		Claims: func(publicationapp.Gate, func() bool) (func(string) error, error) {
+			return func(string) error { return nil }, nil
 		},
 		Store: store, Codec: digested{}, Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { return "renewal", nil },
-		Unavailable: workspacedomain.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") }})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") },
+		Native: func() bool { return true }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	withdrawn, err := root.Deactivate(ctx, publicationapp.DeactivateCommand{OperationID: "withdraw"})
+	fence, revision, err := root.Deactivate(ctx, "withdraw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,14 +379,14 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: workspace, Root: a.root, Access: authority.ReadAccess, RootIdentity: a.measured}},
 		Capabilities: []authority.Capability{authority.Read, authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.UnixMilli(time.Now().Add(time.Minute).UnixMilli())}
-	if _, err := (publicationapp.Publisher{Root: root, Prepare: func(context.Context) (*publicationrules.Prepared, error) {
-		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(withdrawn.Fence),
-			ExpectedRevision: fmt.Sprint(withdrawn.StoreRevision), SettingsRevision: "1", Renewable: true}, nil
-	}}).Publish(ctx, publicationapp.PublishCommand{OperationID: "publish"}); err != nil {
+	if _, err := root.Publish(ctx, "publish", func(context.Context) (*publicationrules.Prepared, error) {
+		return &publicationrules.Prepared{Approval: approval, Fence: fmt.Sprint(fence),
+			ExpectedRevision: fmt.Sprint(revision), SettingsRevision: "1", Renewable: true}, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	native := filesystem.New(a.root)
-	return browsecap.New(browsecap.Dependencies{Publication: publicationapp.Folders{Root: root},
+	return browsecap.New(browsecap.Dependencies{Publication: root,
 		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }}), store
 }
 

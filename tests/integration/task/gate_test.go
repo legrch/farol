@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -31,8 +31,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 		},
 		"admit": func() error { _, err := root.Admit(ctx, "gate-admit", readIntentAdmission{}); return err },
 		"refresh": func() error {
-			_, err := root.root.Refresh(ctx, publication.RefreshCommand{Attached: true})
-			return err
+			return root.root.Refresh(ctx)
 		},
 		"hold": func() error {
 			return (publication.Session[*container.ConnectorParts]{Publications: root.root}).HoldPublication(func() error { return nil })
@@ -50,7 +49,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 	free := []func() error{
 		func() error { _, err := root.Deactivate(ctx, "gate-deactivate"); return err },
 		func() error {
-			_, _ = container.SettingsSource(root.shared(), root.root).Approval(ctx, mapping.PublicationFromWire(*receipt))
+			_, _ = root.root.Approval(ctx, mapping.PublicationFromWire(*receipt))
 			return nil
 		},
 		func() error { _, _ = root.currentCodexAuthority(ctx, p.input.HostID, p.input.ScratchRoot); return nil },

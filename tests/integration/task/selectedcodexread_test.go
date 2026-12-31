@@ -23,7 +23,6 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -367,11 +366,11 @@ func TestSelectedCodexReadWireHoldsWhenProofsJoinThePublication(t *testing.T) {
 			facts := p.sourceFacts(t, &source, &sourcect.ReadReference{ThreadID: "thread-exact", TurnID: "turn-1"})
 			facts.Controls = &settings.Controls{ExecutableSHA256: source.ExecutableSHA256,
 				Message: proof(codexclient.MessageSchemaKind), Interrupt: proof(codexclient.InterruptSchemaKind)}
-			amendment := publication.Amendment{Root: s.root.root, Select: func(ctx context.Context, approval authority.Approval) (any, error) {
+			choose := func(ctx context.Context, approval authority.Approval) (any, error) {
 				return container.TaskCarrier(s.root.peer.ProfileId, s.root.taskCurrentSource).Carry(ctx, facts, approval)
-			}}
-			amended, err := amendment.Amend(context.Background(), publication.AmendCommand{Publication: s.root.known().Publication})
-			if held := s.root.task().Codex; err != nil || !amended.Amended || held.Message == (codexclient.MessageQualification{}) || held.Interrupt == (codexclient.InterruptQualification{}) {
+			}
+			amended, err := s.root.root.Amend(context.Background(), s.root.known().Publication, choose)
+			if held := s.root.task().Codex; err != nil || !amended || held.Message == (codexclient.MessageQualification{}) || held.Interrupt == (codexclient.InterruptQualification{}) {
 				t.Fatal("the publication was not amended with its proofs", amended, err, held)
 			}
 			read("on the slot opened before them")

@@ -15,7 +15,6 @@ import (
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -124,7 +123,7 @@ func (r *container) withdrawAndCloseRead() error {
 	computers, tasks := r.computer(), r.task()
 	tasks.handoff.Settle(context.Background())
 	withdrawn := desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
-		_, err := s.root.Withdraw(context.Background(), publication.WithdrawCommand{})
+		_, err := s.root.Withdraw()
 		return err
 	})()
 	return errors.Join(withdrawn, r.closeCodexRead())

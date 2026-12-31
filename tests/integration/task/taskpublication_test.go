@@ -21,7 +21,6 @@ import (
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -539,7 +538,7 @@ func TestRootAdmissionIsNotCrossedByTheDocumentsWithdrawal(t *testing.T) {
 			done := make(chan error, 1)
 			arrange(p, func() {
 				go func() {
-					_, err := p.ingress.root.DeactivateAfterAdmission(ctx, publication.DeactivateAfterAdmissionCommand{OperationID: "document-change"})
+					_, _, err := p.ingress.root.DeactivateAfterAdmission(ctx, "document-change")
 					done <- err
 				}()
 				select {
@@ -601,10 +600,10 @@ func pendingWithdrawal(t *testing.T, root *ComputerIngress) <-chan error {
 	t.Helper()
 	done := make(chan error, 1)
 	go func() {
-		_, err := root.root.DeactivateAfterAdmission(context.Background(), publication.DeactivateAfterAdmissionCommand{OperationID: "document-change"})
+		_, _, err := root.root.DeactivateAfterAdmission(context.Background(), "document-change")
 		done <- err
 	}()
-	for deadline := time.Now().Add(time.Second); !publication.Borrow(root.root).Withdrawing(); time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(time.Second); !root.root.Withdrawing(); time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Error("withdrawal never barred the fence")
 			break

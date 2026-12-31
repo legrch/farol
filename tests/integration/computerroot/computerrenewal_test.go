@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -703,9 +703,8 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			if attached == "foreign-publication" {
 				other.Publication = connectorwire.Publication{}
 			}
-			if _, err := publication.For(s.root.root, &other).AttachRenewal(context.Background(), publication.AttachRenewalCommand{}); err != nil {
-				t.Fatal(err)
-			}
+			publication.Session[*publication.Renewals]{Publications: s.root.root, Slot: func(held *publication.Renewals) *publication.Renewals { return held }}.
+				AttachRenewal(&publication.Renewals{Built: &other})
 			store.clock.now = store.approval.ExpiresAt
 			ctx := context.Background()
 			if lease, err := parts.Route.Admit(ctx, authority.List); lease != nil || err == nil || store.updates != 0 {

@@ -91,7 +91,8 @@ func (e Folders) open(ctx context.Context) error {
 // withdrawal after the look is refused there. A refusal here is before anything
 // is saved or sent.
 func (e Folders) published(ctx context.Context, generation uint64) (wire.Publication, error) {
-	found, err := e.Publication.Published(ctx, generation)
+	found, err := e.Publication.Acknowledged(ctx, generation)
+	err = rules.Unpublished(err)
 	var refusal *rules.Failure
 	if errors.As(err, &refusal) && !refusal.Unknown {
 		err = fmt.Errorf("%w: %w", capability.EditUnsent, err)

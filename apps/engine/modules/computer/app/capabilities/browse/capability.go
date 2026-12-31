@@ -66,16 +66,16 @@ func (c *Capability) open(ctx context.Context, scope capability.FolderScope) (*r
 	native := c.d.Native()
 	// The look comes first: no renewal is spent on a generation nobody
 	// published.
-	found, err := c.d.Publication.Published(ctx, scope.Generation)
+	found, err := c.d.Publication.Acknowledged(ctx, scope.Generation)
 	if err != nil {
-		return nil, lower(err)
+		return nil, lower(rules.Unpublished(err))
 	}
-	if err = c.d.Publication.Renew(ctx); err != nil {
-		return nil, lower(err)
+	if err = c.d.Publication.Refresh(ctx); err != nil {
+		return nil, lower(rules.Unpublished(err))
 	}
 	lease, err := c.d.Publication.Lease(ctx, found)
 	if err != nil {
-		return nil, lower(err)
+		return nil, lower(rules.Unpublished(err))
 	}
 	return c.under(lease, native), nil
 }
