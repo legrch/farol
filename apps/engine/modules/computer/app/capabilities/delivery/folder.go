@@ -144,7 +144,7 @@ func saved(held capability.FolderPending) Pending {
 		SubmittedAt: held.SubmittedAt}
 }
 
-var retentions = map[Retention]string{Durable: "durable", MemoryOnly: "memory_only"}
+var retentions = map[Retention]string{durable: "durable", memoryOnly: "memory_only"}
 
 func shown(found Offer) *capability.FolderOffer {
 	held := found.Pending

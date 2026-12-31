@@ -19,7 +19,7 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 	if ctx == nil || c == nil || c.models == nil || account == nil || account.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
 	}
-	model := &Model{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
+	model := &capturedModel{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
 	err := account.Grant.WithCurrent(ctx, cmd.Scope, account.ApprovalID, cmd.Observation, func(approval domainaccount.Approval) error {
 		var err error
 		model.approval = approval
@@ -41,10 +41,10 @@ var (
 	errModelCrossed    = errors.New("chat_model_selection_crossed")
 )
 
-// Model is the Browser route's detached policy capture, not a catalogue
+// capturedModel is the Browser route's detached policy capture, not a catalogue
 // discovery result or SIWC entitlement. The private account grant remains the
 // authority; no model value can reconstruct it.
-type Model struct {
+type capturedModel struct {
 	owner       *Capability
 	clock       client.AccountClock
 	capture     domainselection.Capture
@@ -54,18 +54,18 @@ type Model struct {
 }
 
 // Approval and Observation are the facts the capture was made against.
-func (m *Model) Approval() domainaccount.Approval { return m.approval }
+func (m *capturedModel) Approval() domainaccount.Approval { return m.approval }
 
-func (m *Model) Observation() approval.AccountObservation { return m.observation }
+func (m *capturedModel) Observation() approval.AccountObservation { return m.observation }
 
 // Original is the mapping captured at admission.
-func (m *Model) Original() client.BrowserModel { return m.original }
+func (m *capturedModel) Original() client.BrowserModel { return m.original }
 
 // Dispatch runs under the SAME account gate. It mints only a per-turn detached
 // model correlation value from fresh verification facts; it cannot change the
 // account, model, configuration epoch or capability evidence chosen at
 // admission. The returned check is the final one, inside the Chat guard.
-func (m *Model) Dispatch(approval domainaccount.Approval, observation approval.AccountObservation) (func() error, error) {
+func (m *capturedModel) Dispatch(approval domainaccount.Approval, observation approval.AccountObservation) (func() error, error) {
 	if m == nil || m.clock == nil || approval != m.approval {
 		return nil, errApprovalCrossed
 	}

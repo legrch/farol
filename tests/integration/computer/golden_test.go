@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -305,7 +306,7 @@ func lifecycle(t *testing.T, root string) owner {
 		}
 		return now.Revision
 	}
-	var member *lifetimes.Member
+	var member *lifetimes.Connection
 	// The waits the TypeScript side bounds with a millisecond.
 	const short = time.Millisecond
 	return func(method string, args []string) string {
@@ -315,16 +316,17 @@ func lifecycle(t *testing.T, root string) owner {
 			_, err := current.Prepare(ctx, lifetimes.PrepareCommand{Digest: first, Seen: seen()})
 			return said(err, "done")
 		case "join":
-			result, err := current.Join(ctx, lifetimes.JoinCommand{Digest: first})
+			joining := lifetimes.Connect(current, lifetimes.ConnectionDependencies{Gate: &sync.Mutex{}})
+			_, err := joining.Admit(ctx, lifetimes.AdmitCommand{Digest: first})
 			if err == nil {
-				member = result.Member
+				member = joining
 			}
 			return said(err, "done")
 		case "leave":
 			if member == nil {
 				return "done"
 			}
-			_, err := lifetimes.ForMember(current, member).Leave(ctx, lifetimes.LeaveCommand{EffectsUnresolved: first == "unresolved"})
+			_, err := member.Depart(ctx, lifetimes.DepartCommand{EffectsUnresolved: first == "unresolved"})
 			return said(err, "done")
 		case "stop":
 			_, err := current.Stop(ctx, lifetimes.StopCommand{})

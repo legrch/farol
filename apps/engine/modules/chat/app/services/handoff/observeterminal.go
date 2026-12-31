@@ -47,8 +47,8 @@ func (o observer) ObserveTerminal(ctx context.Context, cmd ObserveTerminalComman
 	return &ObserveTerminalResult{Head: *head}, nil
 }
 
-// For binds the host's confirmation to one terminal observation.
-func For(s *Service, confirm func(context.Context) error) observer {
+// observerFor binds the host's confirmation to one terminal observation.
+func observerFor(s *Service, confirm func(context.Context) error) observer {
 	return observer{service: s, confirm: confirm}
 }
 

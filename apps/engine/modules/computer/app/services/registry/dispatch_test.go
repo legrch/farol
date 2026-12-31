@@ -166,7 +166,7 @@ func replayed(t *testing.T, line *document.Object) int {
 // Only the Task route expires. The Computer member stays connected.
 type expiringRoute struct {
 	*engine
-	clock   *clock
+	clock   *paced
 	expires time.Time
 }
 

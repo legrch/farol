@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -21,6 +22,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
+	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -399,14 +402,23 @@ func (r *recordedConsent) Capture(ctx context.Context, cmd capability.CaptureMod
 	return captured, err
 }
 
+// consentCapture is what these tests read of a capture that consent made. The
+// type itself is private to it.
+type consentCapture interface {
+	Approval() domainaccount.Approval
+	Observation() domainapproval.AccountObservation
+	Original() client.BrowserModel
+	Dispatch(domainaccount.Approval, domainapproval.AccountObservation) (func() error, error)
+}
+
 // capture is the n-th capture of the starts, counted from the first.
-func (r *recordedConsent) capture(t *testing.T, n int) *consent.Model {
+func (r *recordedConsent) capture(t *testing.T, n int) consentCapture {
 	t.Helper()
 	if n >= len(r.captured) {
 		t.Fatal("no such capture", n, len(r.captured))
 	}
-	captured, ok := r.captured[n].(*consent.Model)
-	if !ok || captured == nil {
+	captured, ok := r.captured[n].(consentCapture)
+	if !ok || reflect.TypeOf(captured).String() != "*consent.capturedModel" || reflect.ValueOf(captured).IsNil() {
 		t.Fatal("ordinary startup retained another capture", r.captured[n])
 	}
 	return captured

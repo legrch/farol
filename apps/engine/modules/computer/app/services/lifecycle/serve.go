@@ -33,9 +33,9 @@ func (c *Connection) Serve(ctx context.Context, class Class, saysOutcome bool, r
 type Class uint8
 
 const (
-	// Working runs inside the fence. Every call that is not known as another
+	// working runs inside the fence. Every call that is not known as another
 	// class is one.
-	Working Class = iota
+	working Class = iota
 	// Recording records or flushes what a member did. It starts no effect and
 	// finds nothing out, so neither a summary nor a Stop refuses it.
 	Recording

@@ -22,7 +22,7 @@ func TestTheClassesOfTheCalls(t *testing.T) {
 	for class, names := range map[app.Class][]string{
 		app.Recording: {"operation.log.append", "operation.log.labels", "operation.log.flush"},
 		app.Searching: {"computer.workspace.search"},
-		app.Working:   {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
+		app.Class(0):  {"computer.workspace.edit", "computer.workspace.write", "computer.workspace.remove", "computer.process.start", "operation.log.lookup", "computer.workspace.read", "computer.process.cancel", "task.handoff.create"},
 	} {
 		for _, name := range names {
 			settling := app.Settling

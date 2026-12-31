@@ -23,9 +23,9 @@ func (c *Capability) Bind(cmd capability.BindConversationCommand) (capability.Se
 	if c == nil {
 		return nil, errAuthorizationInvalid
 	}
-	var model *Model
+	var model *capturedModel
 	if cmd.Model != nil {
-		captured, ok := cmd.Model.(*Model)
+		captured, ok := cmd.Model.(*capturedModel)
 		if !ok || captured == nil || captured.owner != c {
 			return nil, errAuthorizationInvalid
 		}
@@ -53,7 +53,7 @@ type sendGuard struct {
 	account  client.ApprovedAccount
 	original turn.TurnBinding
 	selected string
-	model    *Model
+	model    *capturedModel
 }
 
 // Authorize is the final Send guard. The Chat owner calls it once per physical

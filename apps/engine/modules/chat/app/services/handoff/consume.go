@@ -9,9 +9,9 @@ import (
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 )
 
-// Successor holds one shared, single-use proof for the exact consumed scope.
+// successor holds one shared, single-use proof for the exact consumed scope.
 // Copies must share the same spent flag, even when the journal constructor fails.
-type Successor struct {
+type successor struct {
 	*retainedOrigin
 	scope   journal.Scope
 	History *HistoryOrigin
@@ -19,15 +19,15 @@ type Successor struct {
 
 // Succeed hands the journal the original proof and its paired scope.
 // The journal consumes the proof under the handoff guard after publication.
-func (s *Successor) Succeed(ctx context.Context, opening repo.JournalOpening) error {
+func (s *successor) Succeed(ctx context.Context, opening repo.JournalOpening) error {
 	return opening.Succeed(ctx, s.scope, s.retainedOrigin)
 }
 
 // Scope identifies the only generation admitted by this consumption.
-func (s *Successor) Scope() journal.Scope { return s.scope }
+func (s *successor) Scope() journal.Scope { return s.scope }
 
-// Consume durably claims the terminated publication for one successor.
-func Consume(ctx context.Context, s *Service, p domainhandoff.Publication, c domainhandoff.Consumption) (*Successor, error) {
+// consume durably claims the terminated publication for one successor.
+func consume(ctx context.Context, s *Service, p domainhandoff.Publication, c domainhandoff.Consumption) (*successor, error) {
 	if s == nil || s.guard == nil {
 		return nil, Invalid
 	}
@@ -48,7 +48,7 @@ func Consume(ctx context.Context, s *Service, p domainhandoff.Publication, c dom
 	if err != nil {
 		return nil, err
 	}
-	return &Successor{
+	return &successor{
 		retainedOrigin: &retainedOrigin{receipt: domainhandoff.CopyRecord(r).Receipt, guard: s.guard},
 		scope:          c.Next,
 		History:        &HistoryOrigin{owner: s, anchor: repo.HistoryAnchor{HeadDigest: published.Digest, Consumption: c}},

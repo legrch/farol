@@ -32,7 +32,7 @@ func (s *served) done(probed *ProbeResult) Done {
 func TestALongCallAnswersAJobAndDeliversThroughTheQueue(t *testing.T) {
 	s := serve(t)
 	probed := s.done(s.probe(ProbeCommand{Host: host, Selection: tunnel.Selection{Path: "/picked"}}))
-	if probed.End != EndOK || probed.Probed.Executable.Path != "/client" || probed.Probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
+	if probed.End != endOK || probed.Probed.Executable.Path != "/client" || probed.Probed.Version != "1.0.0" || s.owner.selected[0].Expected != nil {
 		t.Fatal(probed)
 	}
 	expected := tunnel.Executable{Path: "/client", SHA256: "digest"}
@@ -65,7 +65,7 @@ func TestAChoiceOfAClientIsJudgedAroundItsProbe(t *testing.T) {
 	}
 	s := serve(t)
 	s.judge.after = "CONNECTOR_STOP_REQUIRED"
-	if done := s.done(s.probe(picked)); done.End != EndRefused || done.Code != "CONNECTOR_STOP_REQUIRED" || done.Probed != (tunnel.Probed{}) {
+	if done := s.done(s.probe(picked)); done.End != endRefused || done.Code != "CONNECTOR_STOP_REQUIRED" || done.Probed != (tunnel.Probed{}) {
 		t.Fatalf("%+v", done)
 	}
 }
@@ -76,11 +76,11 @@ func TestAFailureKeepsItsClass(t *testing.T) {
 		end  end
 		code string
 	}{
-		{failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING"), EndRefused, "CONNECTOR_ALREADY_RUNNING"},
-		{failure.New(failure.Unavailable, "CONNECTOR_BUSY"), EndRefused, "CONNECTOR_BUSY"},
-		{failure.New(failure.Unknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"), EndUnknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"},
-		{failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED"), EndFailed, "CONNECTOR_DOCTOR_FAILED"},
-		{errors.New("unclassified /private/text"), EndUnknown, ""},
+		{failure.New(failure.Refused, "CONNECTOR_ALREADY_RUNNING"), endRefused, "CONNECTOR_ALREADY_RUNNING"},
+		{failure.New(failure.Unavailable, "CONNECTOR_BUSY"), endRefused, "CONNECTOR_BUSY"},
+		{failure.New(failure.Unknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"), endUnknown, "CONNECTOR_CONFIGURE_OUTCOME_UNKNOWN"},
+		{failure.New(failure.Failed, "CONNECTOR_DOCTOR_FAILED"), endFailed, "CONNECTOR_DOCTOR_FAILED"},
+		{errors.New("unclassified /private/text"), endUnknown, ""},
 	} {
 		if got := ended(c.err); got.End != c.end || got.Code != c.code {
 			t.Error(c.err, got)

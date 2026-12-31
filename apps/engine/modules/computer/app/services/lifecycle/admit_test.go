@@ -39,7 +39,7 @@ func TestALaunchWithoutARootAdmitsNobody(t *testing.T) {
 	if _, err := c.Admit(ctx, AdmitCommand{Digest: a}); !errors.Is(err, domain.ErrAbsent) {
 		t.Fatal(err)
 	}
-	if err := c.Serve(ctx, Working, false, nil); !errors.Is(err, domain.ErrUnjoined) {
+	if err := c.Serve(ctx, working, false, nil); !errors.Is(err, domain.ErrUnjoined) {
 		t.Fatal(err)
 	}
 	if _, err := c.Watch(ctx, WatchQuery{}); !errors.Is(err, domain.ErrUnjoined) {

@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-// HistoryOrigin is minted only by a known successful Consume. It is not a live
+// HistoryOrigin is minted only by a known successful consume. It is not a live
 // conversation or execution capability. Trusted boot must not expose a reader
 // until the exact paired journal successor and other startup owners open.
 type HistoryOrigin struct {

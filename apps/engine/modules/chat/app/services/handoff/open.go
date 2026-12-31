@@ -65,14 +65,14 @@ func (s Opening) succeed(ctx context.Context, head *handoff.Head, cmd OpenComman
 		return nil, err
 	}
 	next := journal.Scope{ProfileID: cmd.Binding.ProfileID, BackendGeneration: cmd.Binding.BackendGeneration}
-	successor, err := Consume(ctx, s.service, head.Record.Publication, handoff.Consumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt})
+	proof, err := consume(ctx, s.service, head.Record.Publication, handoff.Consumption{PreviousHostDrainConfirmed: cmd.PreviousHostDrainConfirmed, Next: next, NextBinding: cmd.Binding, AttemptID: attempt})
 	if err != nil {
 		return nil, err
 	}
-	// Consume fences this exact attempt before journal/open/handshake. Any later
+	// consume fences this exact attempt before journal/open/handshake. Any later
 	// error retains that fence; no constructor fallback or replacement generation.
-	if err := successor.Succeed(ctx, s.journal); err != nil {
+	if err := proof.Succeed(ctx, s.journal); err != nil {
 		return nil, err
 	}
-	return &OpenResult{History: successor.History}, nil
+	return &OpenResult{History: proof.History}, nil
 }

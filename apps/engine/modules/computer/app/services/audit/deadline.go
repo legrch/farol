@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -139,4 +140,19 @@ func (c *calls) join(ctx context.Context) {
 	case <-idle:
 	case <-ctx.Done():
 	}
+}
+
+// within is ctx that also ends once bound has passed.
+func within(ctx context.Context, timers client.Timers, bound time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(ctx)
+	due, stop := timers.Timer(bound)
+	go func() {
+		defer stop()
+		select {
+		case <-due:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	return ctx, cancel
 }

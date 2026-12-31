@@ -18,7 +18,7 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending := *f.store.snapshot.Pending
-	want := Offer{Pending: pending, ReceiptID: "receipt-1", Outcome: completed(pending), Retention: Durable}
+	want := Offer{Pending: pending, ReceiptID: "receipt-1", Outcome: completed(pending), Retention: durable}
 	if !reflect.DeepEqual(out.Offer, want) || f.outcomes.executes != 1 || f.store.saves != 1 {
 		t.Fatalf("%+v", out.Offer)
 	}

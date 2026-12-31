@@ -11,7 +11,7 @@ import (
 )
 
 func TestAMemberDoesNotLeaveUnderItsOwnCalls(t *testing.T) {
-	for _, class := range []Class{Working, Recording, Searching, Settling} {
+	for _, class := range []Class{working, Recording, Searching, Settling} {
 		m := joined(t)
 		err := m.Serve(ctx, class, false, func(context.Context, Under) {
 			if err := depart(m.Connection); !errors.Is(err, domain.ErrBusy) {

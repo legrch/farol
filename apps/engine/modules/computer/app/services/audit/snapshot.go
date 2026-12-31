@@ -77,6 +77,12 @@ func (s *Service) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotR
 	return page(read, "", 0), nil
 }
 
+// Snapshot is that of the log. The work of a call that only reads ends with its
+// answer.
+func (l *Lifetime) Snapshot(ctx context.Context, query SnapshotQuery) (*SnapshotResult, error) {
+	return reading(ctx, l.calls, func(ctx context.Context) (*SnapshotResult, error) { return l.Log.Snapshot(ctx, query) })
+}
+
 // heldLimit is how many snapshots stay pageable: one per reader that may be in
 // the middle of one.
 const heldLimit = 4

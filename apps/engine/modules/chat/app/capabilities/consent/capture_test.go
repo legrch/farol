@@ -106,11 +106,11 @@ func take(ctx context.Context, by *Capability, account *client.ApprovedAccount, 
 }
 
 // capture takes a model under the capability that will have to bind it.
-func capture(t *testing.T, by *Capability, trace *[]string, now *clock) *Model {
+func capture(t *testing.T, by *Capability, trace *[]string, now *clock) *capturedModel {
 	t.Helper()
 	account := &client.ApprovedAccount{Grant: grant{trace: trace, approval: approved}, ApprovalID: "approval"}
 	out, err := take(context.Background(), by, account, now)
-	model, ok := out.(*Model)
+	model, ok := out.(*capturedModel)
 	if err != nil || !ok {
 		t.Fatal(out, err)
 	}
@@ -200,7 +200,7 @@ func TestDispatchRefusesACrossedApprovalOrSelection(t *testing.T) {
 	calls := m.calls
 	for name, dispatch := range map[string]func() (func() error, error){
 		"replaced": func() (func() error, error) { return captured.Dispatch(replaced, observation) },
-		"nil":      func() (func() error, error) { return (*Model)(nil).Dispatch(approved, observation) },
+		"nil":      func() (func() error, error) { return (*capturedModel)(nil).Dispatch(approved, observation) },
 	} {
 		if check, err := dispatch(); check != nil || err == nil || err.Error() != "chat_model_approval_crossed" || m.calls != calls {
 			t.Fatal(name, err)

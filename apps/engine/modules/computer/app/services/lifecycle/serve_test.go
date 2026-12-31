@@ -12,7 +12,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
-var fencedClasses = []Class{Working, Searching, Settling}
+var fencedClasses = []Class{working, Searching, Settling}
 
 func never(t *testing.T) func(context.Context, Under) {
 	return func(context.Context, Under) { t.Error("a refused call ran") }
@@ -67,7 +67,7 @@ func TestAStopUnderACall(t *testing.T) {
 		says  bool
 		want  error
 	}{
-		{Working, false, domain.ErrOvertaken}, {Working, true, domain.ErrOvertaken},
+		{working, false, domain.ErrOvertaken}, {working, true, domain.ErrOvertaken},
 		{Searching, false, domain.ErrStopping}, {Settling, false, domain.ErrOvertaken}, {Settling, true, nil},
 	} {
 		m := joined(t)

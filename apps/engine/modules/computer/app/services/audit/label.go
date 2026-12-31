@@ -53,3 +53,8 @@ func (s *Service) Label(ctx context.Context, command LabelCommand) (*LabelResult
 	}
 	return result, nil
 }
+
+// Label is that of the log.
+func (l *Lifetime) Label(ctx context.Context, command LabelCommand) (*LabelResult, error) {
+	return writing(ctx, l.calls, func(ctx context.Context, _ func() bool) (*LabelResult, error) { return l.Log.Label(ctx, command) })
+}

@@ -31,6 +31,6 @@ type departure struct {
 	member  *Member
 }
 
-func ForMember(s *Service, member *Member) departure {
+func forMember(s *Service, member *Member) departure {
 	return departure{service: s, member: member}
 }

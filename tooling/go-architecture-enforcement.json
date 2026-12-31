@@ -424,26 +424,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/capabilities/consent",
-      "detail": "No other production package uses Model"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses Consume"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses For"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/chat/app/services/handoff",
-      "detail": "No other production package uses Successor"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/claim",
       "detail": "No other production package uses Fixture"
     },
@@ -451,16 +431,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/claim",
       "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses Durable"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/delivery",
-      "detail": "No other production package uses MemoryOnly"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -506,16 +476,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/lifecycle",
-      "detail": "No other production package uses ForMember"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/lifecycle",
-      "detail": "No other production package uses Working"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1074,26 +1034,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/tunnel",
-      "detail": "No other production package uses EndFailed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/tunnel",
-      "detail": "No other production package uses EndOK"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/tunnel",
-      "detail": "No other production package uses EndRefused"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/tunnel",
-      "detail": "No other production package uses EndUnknown"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
     },
@@ -1136,11 +1076,6 @@
       "code": "GO_SERVICE_FILE",
       "file": "apps/engine/modules/computer/app/services/registry/service.go",
       "detail": "service.go declares no type Service"
-    },
-    {
-      "code": "GO_USECASE_ORDER",
-      "file": "apps/engine/modules/computer/app/services/audit/lifetime.go",
-      "detail": "One use case for each file: Lifetime.Append, Lifetime.Label, Lifetime.Notice, Lifetime.Flush, Lifetime.Snapshot"
     }
   ]
 }

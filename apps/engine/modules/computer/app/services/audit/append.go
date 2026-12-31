@@ -93,6 +93,14 @@ func (s *Service) Append(ctx context.Context, command AppendCommand) (*AppendRes
 	return s.writerFor(nil).Append(ctx, command)
 }
 
+// Append is that of the log. The work of a call that writes does not end with
+// its caller, and goes on past an answer that was given up.
+func (l *Lifetime) Append(ctx context.Context, command AppendCommand) (*AppendResult, error) {
+	return writing(ctx, l.calls, func(ctx context.Context, givenUp func() bool) (*AppendResult, error) {
+		return l.Log.writerFor(givenUp).Append(ctx, command)
+	})
+}
+
 // batchWriter binds the abandonment check to a single batch. A nil check
 // means the writer always waits for the answer.
 type batchWriter struct {
