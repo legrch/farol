@@ -50,7 +50,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 		t.Fatal("released during native run")
 	case <-waited:
 		t.Fatal("wait finished during native run")
-	default:
+	case <-time.After(50 * time.Millisecond):
 	}
 	if _, err := ledger.beginSelfTestStage(context.Background(), id); err == nil {
 		t.Fatal("same operation admitted twice")
