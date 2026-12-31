@@ -1,15 +1,13 @@
 package document
 
 import (
-	"errors"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
-)
 
-// ErrSyntax is text that is not one JSON document.
-var ErrSyntax = errors.New("settings document is not JSON")
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
 
 // Decode reads one JSON value as JSON.parse does: a repeated key keeps its
 // first place and its last value, array-index keys come first, and an unpaired
@@ -22,7 +20,7 @@ func Decode(raw []byte) (any, error) {
 	}
 	p.space()
 	if p.at != len(p.text) {
-		return nil, ErrSyntax
+		return nil, domain.ErrDocumentSyntax
 	}
 	return value, nil
 }
@@ -53,7 +51,7 @@ func (p *parser) take(c byte) bool {
 func (p *parser) value(depth int) (any, error) {
 	p.space()
 	if p.at >= len(p.text) || depth > maximumDepth {
-		return nil, ErrSyntax
+		return nil, domain.ErrDocumentSyntax
 	}
 	switch c := p.text[p.at]; {
 	case c == '{':
@@ -71,7 +69,7 @@ func (p *parser) value(depth int) (any, error) {
 			return value, nil
 		}
 	}
-	return nil, ErrSyntax
+	return nil, domain.ErrDocumentSyntax
 }
 
 func (p *parser) object(depth int) (any, error) {
@@ -83,11 +81,11 @@ func (p *parser) object(depth int) (any, error) {
 	for {
 		p.space()
 		if p.at >= len(p.text) || p.text[p.at] != '"' {
-			return nil, ErrSyntax
+			return nil, domain.ErrDocumentSyntax
 		}
 		key, err := p.string()
 		if err != nil || !p.take(':') {
-			return nil, ErrSyntax
+			return nil, domain.ErrDocumentSyntax
 		}
 		value, err := p.value(depth + 1)
 		if err != nil {
@@ -99,7 +97,7 @@ func (p *parser) object(depth int) (any, error) {
 			return object, nil
 		}
 		if !p.take(',') {
-			return nil, ErrSyntax
+			return nil, domain.ErrDocumentSyntax
 		}
 	}
 }
@@ -120,7 +118,7 @@ func (p *parser) array(depth int) (any, error) {
 			return list, nil
 		}
 		if !p.take(',') {
-			return nil, ErrSyntax
+			return nil, domain.ErrDocumentSyntax
 		}
 	}
 }
@@ -141,12 +139,12 @@ func (p *parser) number() (any, error) {
 	if p.at < len(p.text) && p.text[p.at] == '0' {
 		p.at++
 	} else if !p.digits() {
-		return nil, ErrSyntax
+		return nil, domain.ErrDocumentSyntax
 	}
 	if p.at < len(p.text) && p.text[p.at] == '.' {
 		p.at++
 		if !p.digits() {
-			return nil, ErrSyntax
+			return nil, domain.ErrDocumentSyntax
 		}
 	}
 	if p.at < len(p.text) && (p.text[p.at] == 'e' || p.text[p.at] == 'E') {
@@ -155,7 +153,7 @@ func (p *parser) number() (any, error) {
 			p.at++
 		}
 		if !p.digits() {
-			return nil, ErrSyntax
+			return nil, domain.ErrDocumentSyntax
 		}
 	}
 	// An overflow is infinity to JSON.parse too.
@@ -182,7 +180,7 @@ func (p *parser) string() (string, error) {
 		case c == '"':
 			return string(out), nil
 		case c < 0x20:
-			return "", ErrSyntax
+			return "", domain.ErrDocumentSyntax
 		case c != '\\':
 			out = append(out, c)
 			continue
@@ -197,11 +195,11 @@ func (p *parser) string() (string, error) {
 			continue
 		}
 		if escaped != 'u' {
-			return "", ErrSyntax
+			return "", domain.ErrDocumentSyntax
 		}
 		r, ok := p.hex()
 		if !ok {
-			return "", ErrSyntax
+			return "", domain.ErrDocumentSyntax
 		}
 		if utf16.IsSurrogate(r) {
 			if r < 0xDC00 && strings.HasPrefix(p.text[p.at:], `\u`) {
@@ -218,7 +216,7 @@ func (p *parser) string() (string, error) {
 		}
 		out = utf8.AppendRune(out, r)
 	}
-	return "", ErrSyntax
+	return "", domain.ErrDocumentSyntax
 }
 
 // Replaced is the text Node reads from the bytes: each ill-formed sequence

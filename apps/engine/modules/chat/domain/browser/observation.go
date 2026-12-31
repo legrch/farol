@@ -3,6 +3,8 @@ package browser
 import (
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 )
 
@@ -13,19 +15,6 @@ const MaxObserveEvents = 128
 const MaxObserveTextBytes = 64 * 1024
 
 const MaxObservePageBytes = 256 * 1024
-
-type ObserveCode string
-
-func (c ObserveCode) Error() string {
-	return string(c)
-}
-
-const (
-	ObserveInvalid     ObserveCode = "CHAT_OBSERVE_INVALID"
-	ObserveCorrelation ObserveCode = "CHAT_OBSERVE_CORRELATION"
-	ObserveSequence    ObserveCode = "CHAT_OBSERVE_SEQUENCE"
-	ObserveGap         ObserveCode = "CHAT_OBSERVE_GAP"
-)
 
 type ObserveRequest struct {
 	Binding       Binding
@@ -76,43 +65,43 @@ func ValidateObserveResponse(request ObserveRequest, response *ObserveResponse) 
 		limit = MaxObserveEvents
 	}
 	if limit < 1 || limit > MaxObserveEvents || response == nil || len(response.Events) > limit {
-		return ObserveInvalid
+		return domain.ErrObserveInvalid
 	}
 	if response.Gap {
-		return ObserveGap
+		return domain.ErrObserveGap
 	}
 	sequence := request.AfterSequence
 	bytes := 0
 	for _, event := range response.Events {
 		if event.Binding != request.Binding {
-			return ObserveCorrelation
+			return domain.ErrObserveCorrelation
 		}
 		if sequence == ^uint64(0) || event.Sequence != sequence+1 {
-			return ObserveSequence
+			return domain.ErrObserveSequence
 		}
 		switch event.Kind {
 		case Accepted, AnswerDelta, Commentary, Status, AwaitingOwner, Completed, Refused, OutcomeUnknown, Quiescent:
 		default:
-			return ObserveInvalid
+			return domain.ErrObserveInvalid
 		}
 		if !optionalObservationID(event.ProviderConversationID) || (event.Kind != Accepted && event.ProviderConversationID != "") {
-			return ObserveInvalid
+			return domain.ErrObserveInvalid
 		}
 		if event.Kind == Accepted {
 			if request.Binding.ProviderState == ProviderHome && (!opaque.Valid(event.ProviderConversationID) || !opaque.Valid(event.UserTurnID)) {
-				return ObserveCorrelation
+				return domain.ErrObserveCorrelation
 			}
 			if request.Binding.ProviderState == ProviderBound && event.ProviderConversationID != "" && event.ProviderConversationID != request.Binding.ConversationID {
-				return ObserveCorrelation
+				return domain.ErrObserveCorrelation
 			}
 		}
 		if !utf8.ValidString(event.Text) || len(event.Text) > MaxObserveTextBytes || !classifiedObserveCode(event.Code) || !optionalObservationID(event.UserTurnID) || !optionalObservationID(event.ReplyID) || !optionalObservationID(event.SegmentID) {
-			return ObserveInvalid
+			return domain.ErrObserveInvalid
 		}
 		// The page bound includes selected text and classified-code bytes.
 		bytes += len(event.ProviderConversationID) + len(event.Text) + len(event.Code) + len(event.UserTurnID) + len(event.ReplyID) + len(event.SegmentID)
 		if bytes > MaxObservePageBytes {
-			return ObserveInvalid
+			return domain.ErrObserveInvalid
 		}
 		sequence = event.Sequence
 	}

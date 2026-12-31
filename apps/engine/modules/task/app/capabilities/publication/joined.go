@@ -3,8 +3,8 @@ package publication
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // Joined is what the publication of facts carries for this profile: nil facts
@@ -18,16 +18,16 @@ func (c *Capability) Joined(ctx context.Context, facts *publication.Facts, grant
 		return nil, nil
 	}
 	if c.sources == nil || ctx == nil || ctx.Err() != nil || facts.NowMillis < -int64(publication.MaxGeneration) || facts.NowMillis > int64(publication.MaxGeneration) {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	source, err := c.sources.Source(ctx, facts.Snapshot, facts.NowMillis, grant.JournalOnly)
 	if ctx.Err() != nil || err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if source != nil {
 		// Nothing of the controls is saved: they come beside the saved facts.
 		if !source.WellFormed(grant.JournalOnly) || !facts.Controls.WellFormed() {
-			return nil, task.ErrUnavailable
+			return nil, domain.ErrUnavailable
 		}
 		source = source.With(facts.Controls)
 	}

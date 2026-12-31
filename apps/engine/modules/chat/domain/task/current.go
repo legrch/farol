@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -30,13 +31,13 @@ func (t Task) Current(facts Facts, at time.Time) Verdict {
 	readonly := t.Kind == operation.Readonly
 	if t.Expired(at) {
 		if readonly {
-			return Refused(ErrReadExpired, true)
+			return Refused(domain.ErrReadExpired, true)
 		}
-		return Refused(ErrAttachmentExpired, true)
+		return Refused(domain.ErrAttachmentExpired, true)
 	}
 	settings := facts.Settings
 	if settings == nil {
-		return Refused(ErrSettings, false)
+		return Refused(domain.ErrSettings, false)
 	}
 	account := settings.Account == t.Account
 	stands := account && (!readonly || settings.Generation == t.Generation)
@@ -44,11 +45,11 @@ func (t Task) Current(facts Facts, at time.Time) Verdict {
 	switch {
 	case settings.ReviewRequired:
 		// The copies of an attachment task wait for the review with it.
-		verdict.Code, verdict.Drop = ErrReview.Code(), readonly
+		verdict.Code, verdict.Drop = domain.ErrTaskReview.Code(), readonly
 	case !account:
-		verdict.Code, verdict.Drop = ErrAccount.Code(), true
+		verdict.Code, verdict.Drop = domain.ErrAccountUnverified.Code(), true
 	case readonly && (settings.Generation != t.Generation || !settings.verified(t.Workspace)):
-		verdict.Code, verdict.Drop = ErrUnidentified.Code(), true
+		verdict.Code, verdict.Drop = domain.ErrWorkspaceUnidentified.Code(), true
 	}
 	if verdict.Code != "" {
 		verdict.Confirmable = false

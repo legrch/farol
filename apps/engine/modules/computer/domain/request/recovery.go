@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // Operation records observations only. An answer can arrive after another send.

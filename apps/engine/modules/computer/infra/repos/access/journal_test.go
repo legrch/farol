@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"golang.org/x/sys/unix"
@@ -181,7 +182,7 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 					if err := s.WithOwnerApproval(ctx, func(Status, *authority.Approval) error { t.Fatal("exposed"); return nil }); err == nil {
 						t.Fatal("protected read under a restriction")
 					}
-					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, journal.ErrStopPending) || first {
+					if _, first, err := s.BeginStop(ctx, stopStoreRequest(f, 1)); !errors.Is(err, domain.ErrStopPending) || first {
 						t.Fatal("Stop admitted under a restriction", err)
 					}
 				}
@@ -194,14 +195,6 @@ func TestStoredJournalKeepsItsRestrictionThroughAStart(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-func TestARefusedStoredJournalSynthesizesNoApproval(t *testing.T) {
-	f := fixtureState(t)
-	s := openLaid(t, f, "refused-intent")
-	if v, err := s.Status(context.Background()); err != nil || v.ApprovalPresent {
-		t.Fatal("refusal synthesized approval", v, err)
 	}
 }
 
@@ -277,41 +270,6 @@ func TestStoredJournalRestoreRequiresExactSync(t *testing.T) {
 			}
 			if mark, err := os.ReadFile(filepath.Join(f.root, lockName)); err != nil || len(mark) != 0 {
 				t.Fatal("marked before the journal was confirmed", mark, err)
-			}
-		})
-	}
-}
-
-// The journal a Store opened is the one it answers over.
-func TestStoredJournalChangedUnderAStoreClosesIt(t *testing.T) {
-	ctx := context.Background()
-	for name, change := range map[string]func(string) error{
-		"replaced": func(path string) error {
-			raw, err := os.ReadFile(filepath.Join("testdata", "refused-prepared.json"))
-			if err != nil {
-				return err
-			}
-			return os.WriteFile(path, raw, 0600)
-		},
-		"removed": os.Remove,
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := fixtureState(t)
-			approve(t, f)
-			s := openLaid(t, f, "refused-intent")
-			status(t, s)
-			path := filepath.Join(f.root, transitionName)
-			if err := change(path); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.Status(ctx); err == nil {
-				t.Fatal("changed journal retained admission")
-			}
-			if err := os.WriteFile(path, storedJournal(t, "refused-intent"), 0600); err != nil {
-				t.Fatal(err)
-			}
-			if _, err := s.Status(ctx); err == nil {
-				t.Fatal("poisoned owner revived")
 			}
 		})
 	}

@@ -8,7 +8,7 @@ import (
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
@@ -77,14 +77,14 @@ func (s *acknowledging) Status(context.Context) (access.Status, error) {
 // record's receipt names, as production publishes it. store is the Store the
 // root asks; it is replaced for this one call, so nothing else may ask it
 // meanwhile. The answer is the acknowledged receipt.
-func (s State) Publish(store *access.Held, record publication.Known) (wire.Publication, error) {
+func (s State) Publish(store *access.Held, record publication.Known) (identity.Publication, error) {
 	written, err := strconv.ParseUint(record.Publication.StoreRevision, 10, 64)
 	if err != nil {
-		return wire.Publication{}, err
+		return identity.Publication{}, err
 	}
 	fence, err := s.root.Withdraw()
 	if err != nil {
-		return wire.Publication{}, err
+		return identity.Publication{}, err
 	}
 	saved := *store
 	*store = &acknowledging{Held: saved}

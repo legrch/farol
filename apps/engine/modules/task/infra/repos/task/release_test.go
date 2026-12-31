@@ -3,6 +3,7 @@ package task
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,10 +25,10 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	stale := target
 	stale.Revision--
 	count := m.writes
-	if _, err := j.Release(t.Context(), "owner", stale, 111); err != task.ErrConflict {
+	if _, err := j.Release(t.Context(), "owner", stale, 111); err != domain.ErrConflict {
 		t.Fatal(err)
 	}
-	if _, err := j.Release(t.Context(), "other", target, 111); err != task.ErrNotFound || count != m.writes {
+	if _, err := j.Release(t.Context(), "other", target, 111); err != domain.ErrNotFound || count != m.writes {
 		t.Fatal(err)
 	}
 	for _, at := range []uint64{123, 456} {
@@ -47,7 +48,7 @@ func TestReleaseComparesTheImageAndPreservesTheOperation(t *testing.T) {
 	chat, prepared := filesystemCreate(task.Codex)
 	chat.OperationID, chat.TaskID, chat.Admission.TaskID = "other", "chat", "chat"
 	prepared.ID, prepared.Admission.Binding = chat.TaskID, chat.Admission
-	if _, err := j.Admit(t.Context(), chat, 0, prepared); err != task.ErrBusy || m.writes != count+2 {
+	if _, err := j.Admit(t.Context(), chat, 0, prepared); err != domain.ErrBusy || m.writes != count+2 {
 		t.Fatal(err, m.writes)
 	}
 }
@@ -68,10 +69,10 @@ func TestAReleaseWhoseWriteIsUnknownFencesTheJournal(t *testing.T) {
 	}
 	m.failAfter = true
 	writes := m.writes
-	if at, err := j.Release(t.Context(), "owner", rows[0].Release, 123); at != 0 || err != task.ErrUnknown || !j.Fenced() || m.writes != writes+1 {
+	if at, err := j.Release(t.Context(), "owner", rows[0].Release, 123); at != 0 || err != domain.ErrUnknown || !j.Fenced() || m.writes != writes+1 {
 		t.Fatal(at, err)
 	}
-	if _, err := j.List(t.Context()); err != task.ErrUnknown {
+	if _, err := j.List(t.Context()); err != domain.ErrUnknown {
 		t.Fatal(err)
 	}
 }
@@ -87,13 +88,13 @@ func TestRejectUnstartedComparesSnapshotAndLineage(t *testing.T) {
 	stale := a.Snapshot
 	stale.Revision++
 	writes := m.writes
-	if err := j.RejectUnstarted(t.Context(), stale); err != task.ErrConflict || m.writes != writes {
+	if err := j.RejectUnstarted(t.Context(), stale); err != domain.ErrConflict || m.writes != writes {
 		t.Fatal(err)
 	}
 	if err := j.Progress(t.Context(), i.OperationID, task.Reference{ThreadID: "thread"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := j.RejectUnstarted(t.Context(), a.Snapshot); err != task.ErrConflict || m.writes != writes+1 {
+	if err := j.RejectUnstarted(t.Context(), a.Snapshot); err != domain.ErrConflict || m.writes != writes+1 {
 		t.Fatal(err)
 	}
 }

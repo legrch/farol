@@ -3,12 +3,12 @@ package discover
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Close begins no read any more, cancels those under way, given up or waited
 // for, and waits for them until ctx ends. Then one may still run, which is
-// task.ErrUnknown; a later Close waits for it again.
+// domain.ErrUnknown; a later Close waits for it again.
 func (c *Capability) Close(ctx context.Context) error {
 	c.mu.lock()
 	c.closed = true
@@ -23,7 +23,7 @@ func (c *Capability) Close(ctx context.Context) error {
 		case <-r.over:
 		case <-ctx.Done():
 			if !r.done() {
-				return task.ErrUnknown
+				return domain.ErrUnknown
 			}
 		}
 	}

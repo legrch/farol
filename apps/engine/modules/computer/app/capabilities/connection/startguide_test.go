@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -25,7 +27,7 @@ func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
 	}
 	// Even if an intervening Connect and another change reopened GivesBack,
 	// the guide started before this Disconnect has no claim on it.
-	if got := g.StartGuide(ctx, before); got.Status != "refused" || got.Code != string(connector.RefusedDisconnected) || slices.Contains(w.noted(), "gives back") {
+	if got := g.StartGuide(ctx, before); got.Status != "refused" || got.Code != string(domain.ErrConnectorDisconnected) || slices.Contains(w.noted(), "gives back") {
 		t.Fatal(got, w.noted())
 	}
 	if got := g.StartGuide(ctx, g.OwnerStops()); got.Status != "done" || !slices.Contains(w.noted(), "start change") {
@@ -57,9 +59,9 @@ type returning struct {
 
 func (r *returning) Ended(live bool) { r.owed = r.owed || live }
 
-func (r *returning) GivesBack() connector.Refusal {
+func (r *returning) GivesBack() domain.ConnectorRefusal {
 	if !r.owed {
-		return connector.RefusedStart
+		return domain.ErrConnectorStart
 	}
 	r.owed = false
 	return ""

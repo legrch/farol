@@ -4,13 +4,15 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // Evidence reads Task source evidence as a saved document holds it.
 func Evidence(value any) (*Object, error) {
 	out, _, ok := taskEvidence(value, true)
 	if !ok {
-		return nil, ErrShape
+		return nil, domain.ErrDocumentShape
 	}
 	return out.(*Object), nil
 }
@@ -37,7 +39,7 @@ func TestEvidenceAgreesWithItself(t *testing.T) {
 		"another host":     New(Pair{"handoff", handoff}, Pair{"followup", absent.With("executablePath", "/y")}),
 		"base contract":    New(Pair{"handoff", handoff.With("contract.schemaSha256", digest("b"))}, Pair{"followup", absent}),
 	} {
-		if _, err := Evidence(evidence); !errors.Is(err, ErrShape) {
+		if _, err := Evidence(evidence); !errors.Is(err, domain.ErrDocumentShape) {
 			t.Error(name)
 		}
 	}

@@ -245,6 +245,10 @@ const catchAllNames = new Set([
   "base",
   "impl",
 ]);
+// The one file, with its test, that lies directly in the domain of a module: every
+// error value of that domain, so a caller writes domain.ErrNotFound.
+const domainErrors = /\/modules\/[^/]+\/domain\/errors(?:_test)?\.go$/u;
+
 // Go applies these file-name constraints itself (go/build goodOSArchFile with
 // internal/syslist at Go 1.27.3). "unix" is a build tag, never a file suffix.
 const toolchainOS = new Set(
@@ -628,6 +632,7 @@ function nameReports(file, zone, tokens, report) {
     );
   else if (
     !words.has(stem) &&
+    !domainErrors.test(file) &&
     !(inEngine(directory) === "boot" && bootFiles.has(stem)) &&
     !(inEngine(directory) === "boot/container" && containerFiles.has(stem)) &&
     !namesOwnFunction(tokens, stem)
@@ -1767,6 +1772,40 @@ function pure(zone) {
   return (
     ["domain", "app", "peers"].includes(zone.layer) || zone.kind === "generated"
   );
+}
+
+// ADR-0002: the errors of a domain stand in domain/errors.go alone. That file
+// imports no entity, so every entity may import it.
+function domainErrorReports(row, file, tokens, dependencies) {
+  const own = /\/modules\/[^/]+\/domain\/(.+)$/u.exec(file)?.[1];
+  if (!own) return;
+  if (!own.includes("/")) {
+    if (!domainErrors.test(file))
+      row("Only errors.go lies directly in a domain");
+    for (const { specifier } of dependencies)
+      if (specifier.includes("/modules/"))
+        row(`errors.go imports no package of a module: ${specifier}`);
+    return;
+  }
+  const makers = new Set(["errors.New", "fmt.Errorf", "failure.New"]);
+  let depth = 0;
+  let declared = false;
+  for (let k = 0; k < tokens.length; k++) {
+    const { value } = tokens[k];
+    if (value === "func" && depth === 0) declared = false;
+    if (value === "var" && depth === 0) declared = true;
+    if (["(", "{", "["].includes(value)) depth++;
+    if ([")", "}", "]"].includes(value)) depth--;
+    if (
+      declared &&
+      depth <= 1 &&
+      tokens[k + 1]?.value === "=" &&
+      makers.has(
+        [2, 3, 4].map((step) => tokens[k + step]?.value ?? "").join(""),
+      )
+    )
+      row(`${value} is an error of the domain: it stands in domain/errors.go`);
+  }
 }
 
 // ADR-0002: the expressions that the kernel's predicates replace, in both
@@ -3848,6 +3887,12 @@ export function checkGoArchitecture(root, options = {}) {
       continue;
     }
     parsedFiles.push({ name: file, tokens: parsed.tokens, dependencies });
+    domainErrorReports(
+      (detail) => add("GO_DOMAIN_ERROR", file, detail),
+      file,
+      parsed.tokens,
+      dependencies,
+    );
     edges.push({
       directory,
       targets: buildTargets.filter((target) => builtFor(name, source, target)),

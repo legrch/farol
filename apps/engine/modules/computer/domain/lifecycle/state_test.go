@@ -3,6 +3,8 @@ package lifecycle
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestOnlyTheNewestStopOfThisOwnerIsConfirmed(t *testing.T) {
@@ -20,12 +22,12 @@ func TestOnlyTheNewestStopOfThisOwnerIsConfirmed(t *testing.T) {
 	state.Stop()
 	seen := state.Observed()
 	state.Stop()
-	if err := state.Confirm(seen); !errors.Is(err, ErrStop) || !state.Unconfirmed(true) {
+	if err := state.Confirm(seen); !errors.Is(err, domain.ErrLifecycleStop) || !state.Unconfirmed(true) {
 		t.Fatal("an older stop confirmed", err)
 	}
 	seen = state.Observed()
 	admit(t, &state)
-	if err := state.Confirm(seen); !errors.Is(err, ErrStop) {
+	if err := state.Confirm(seen); !errors.Is(err, domain.ErrLifecycleStop) {
 		t.Fatal("confirmed over a preparation", err)
 	}
 	if err := state.Confirm(state.Observed()); err != nil {
@@ -88,7 +90,7 @@ func TestAPublishingPreparationTakesAConfirmationBack(t *testing.T) {
 	if _, ok := s.Proof(); ok {
 		t.Fatal("the confirmation stayed")
 	}
-	if err := s.Confirm(seen); !errors.Is(err, ErrStop) {
+	if err := s.Confirm(seen); !errors.Is(err, domain.ErrLifecycleStop) {
 		t.Fatal(err)
 	}
 	if err := s.Confirm(s.Observed()); err != nil {
@@ -111,13 +113,13 @@ func TestARevisionOlderThanTheNewestStopIsOvertaken(t *testing.T) {
 	if err := s.Confirm(s.Observed()); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Prepare(0); !errors.Is(err, ErrStopped) {
+	if err := s.Prepare(0); !errors.Is(err, domain.ErrLifecycleStopped) {
 		t.Fatal(err)
 	}
 	if _, ok := s.Proof(); !ok {
 		t.Fatal("a refused preparation forgot the confirmation")
 	}
-	if _, err := s.Confirming(0); !errors.Is(err, ErrStop) {
+	if _, err := s.Confirming(0); !errors.Is(err, domain.ErrLifecycleStop) {
 		t.Fatal(err)
 	}
 	if seen, err := s.Confirming(1); err != nil || seen != s.Observed() {

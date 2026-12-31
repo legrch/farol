@@ -14,7 +14,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"golang.org/x/sys/unix"
@@ -81,7 +81,7 @@ func private(info os.FileInfo) bool {
 func (f *Repo) prepare() error {
 	err := durable.Private(f.root)
 	if errors.Is(err, durable.ErrForeign) {
-		return settings.Unsafe
+		return domain.ErrSettingsUnsafe
 	}
 	if err != nil {
 		return err
@@ -99,5 +99,5 @@ func (f *Repo) current() error {
 	case err != nil:
 		return err
 	}
-	return settings.RenameRequired
+	return domain.ErrSettingsRename
 }

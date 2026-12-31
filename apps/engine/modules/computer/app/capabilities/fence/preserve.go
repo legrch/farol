@@ -3,6 +3,7 @@ package fence
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -25,7 +26,7 @@ func (s *Capability) Preserve(ctx context.Context) (bool, error) {
 	if !present && !held {
 		return false, nil
 	}
-	lock, err := s.exclusive(ctx, fence.ErrBusy)
+	lock, err := s.exclusive(ctx, domain.ErrFenceBusy)
 	if err != nil {
 		return false, err
 	}
@@ -73,7 +74,7 @@ func (s *Capability) preserve(name string) (interrupted, moved bool, err error) 
 		return false, false, err
 	}
 	if taken {
-		return false, false, fence.ErrShell
+		return false, false, domain.ErrFenceShell
 	}
 	if err := s.files.Rename(name, fence.History(name)); err != nil {
 		return false, false, err

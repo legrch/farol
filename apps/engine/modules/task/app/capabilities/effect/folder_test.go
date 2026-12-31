@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -13,7 +14,7 @@ import (
 func TestCreateSeesThatTheTaskBeforeHasEnded(t *testing.T) {
 	e := start(t)
 	e.Created("first")
-	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 1 {
 		t.Fatal("a second active task", err)
 	}
 	e.Codex.End("first", task.Completed, "done")
@@ -32,7 +33,7 @@ func TestCreateRefusesATaskThatAChatStartsMeanwhile(t *testing.T) {
 		}
 	}
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
-	if !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 0 {
+	if !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 0 {
 		t.Fatal("two workers in one folder", out, err)
 	}
 	if op, err := e.Store.Lookup(context.Background(), "op"); op != nil || err != nil {

@@ -8,15 +8,15 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
@@ -245,11 +245,11 @@ func (u unmodelled) Bind(cmd capability.BindConversationCommand) (capability.Sen
 type unissued struct{}
 
 func (unissued) AccountSnapshot(context.Context) (approval.AccountObservation, error) {
-	return approval.AccountObservation{}, lifecycle.Invalid
+	return approval.AccountObservation{}, domain.ErrLifecycleInvalid
 }
 
 func (unissued) WithCurrent(context.Context, func(turn.TurnBinding) error) error {
-	return lifecycle.Invalid
+	return domain.ErrLifecycleInvalid
 }
 
 // refusing is a grant whose owner refuses it before any inspection: one it never
@@ -465,9 +465,9 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 			principal, owner, clock := chatAccountAuthorizationApproval(t, scope)
 			switch variant {
 			case "unminted-grant":
-				principal.Grant = refusing{approval.Invalid}
+				principal.Grant = refusing{domain.ErrApprovalInvalid}
 			case "copied-grant":
-				principal.Grant = refusing{approval.Stale}
+				principal.Grant = refusing{domain.ErrApprovalStale}
 			case "selected-approval-id":
 				principal.ApprovalID = "unapproved"
 			case "selected-account":
@@ -487,7 +487,7 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				verified++
 				switch variant {
 				case "missing-observation":
-					f.physical.account = bridge.AccountObservation{}
+					f.physical.account = approval.AccountObservation{}
 				case "unknown-observation":
 					f.physical.account.State = "unknown"
 				case "changed-principal":
@@ -580,7 +580,7 @@ func TestChatAccountAuthorizationRejectsCrossedStableLineage(t *testing.T) {
 			if err := h.Send(context.Background(), 10000); err != nil {
 				t.Fatal("known crossed-lineage settlement", err)
 			}
-			if calls != 1 || !errors.Is(refused, approval.Unavailable) {
+			if calls != 1 || !errors.Is(refused, domain.ErrApprovalUnavailable) {
 				t.Fatal("crossed live Chat callback did not refuse", calls, refused)
 			}
 			assertRefusedSend(t, f, h, input.Binding, 0)
@@ -625,7 +625,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				next.Selection.AccountID = strings.Repeat("d", 64)
 				next.Resolution.Resolved = next.Selection
 				follow, err := f.follow(ctx, h, next)
-				if follow != nil || !errors.Is(err, lifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
+				if follow != nil || !errors.Is(err, domain.LifecycleCode("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
 					t.Fatal("Follow accepted a changed requested account", follow, err)
 				}
 				return

@@ -3,6 +3,7 @@ package registry
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -25,7 +26,7 @@ func (s *Service) Edit(ctx context.Context, cmd EditCommand) (*EditResult, error
 		case cmd.Label == nil && cmd.Pinned != nil:
 			return r.Pin(cmd.ID, *cmd.Pinned)
 		}
-		return r, conversation.ErrValue
+		return r, domain.ErrConversationValue
 	})})
 	if err != nil {
 		return nil, err

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -52,15 +53,15 @@ func TestCatalogueSaysWhyItIsEmpty(t *testing.T) {
 		change func(*engine)
 		reason error
 	}{
-		"nothing listed": {func(e *engine) { e.Listed = []publication.Candidate{} }, task.ErrAgentProject},
+		"nothing listed": {func(e *engine) { e.Listed = []publication.Candidate{} }, domain.ErrAgentProject},
 		"none covered": {func(e *engine) {
 			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, nil }
-		}, task.ErrAgentProject},
+		}, domain.ErrAgentProject},
 		"a folder refused for itself": {func(e *engine) {
-			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrIdentity }
-		}, task.ErrAgentProject},
-		"no full access":   {func(e *engine) { e.ListFail = task.ErrFullAccess }, task.ErrFullAccess},
-		"no fit workspace": {func(e *engine) { e.ListFail = task.ErrAgentWorkspace }, task.ErrAgentWorkspace},
+			e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrIdentity }
+		}, domain.ErrAgentProject},
+		"no full access":   {func(e *engine) { e.ListFail = domain.ErrFullAccess }, domain.ErrFullAccess},
+		"no fit workspace": {func(e *engine) { e.ListFail = domain.ErrAgentWorkspace }, domain.ErrAgentWorkspace},
 	} {
 		e := start(t)
 		c.change(e)
@@ -124,7 +125,7 @@ func TestALaunchThatMayNotStartAsksNoCodex(t *testing.T) {
 	e := start(t)
 	e.rights = task.HandoffRights{See: true}
 	out, err := e.catalogued()
-	if err != nil || len(out.Projects) != 0 || out.Reason != task.ErrUnsupported.Error() || e.Lists != 0 {
+	if err != nil || len(out.Projects) != 0 || out.Reason != domain.ErrUnsupported.Error() || e.Lists != 0 {
 		t.Fatal(out, err, e.Lists)
 	}
 }
@@ -136,15 +137,15 @@ func TestCatalogueTellsNothingToACallerThatLeft(t *testing.T) {
 	e.Listing = func(context.Context) { gone = true }
 	caller := func(context.Context) error {
 		if gone {
-			return task.ErrState
+			return domain.ErrState
 		}
 		return nil
 	}
-	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, task.ErrUnavailable) {
+	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(out, err)
 	}
 	e.Lists = 0
-	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, task.ErrUnavailable) || e.Lists != 0 {
+	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, domain.ErrUnavailable) || e.Lists != 0 {
 		t.Fatal(out, err, e.Lists)
 	}
 }

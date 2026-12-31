@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // A start reads every original Stop, and reads no answer as no Stop.
@@ -22,7 +22,7 @@ func TestAStartReadsTheOriginalStops(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := stops.Status(ended); !errors.Is(err, journal.ErrStopRefused) {
+	if _, err := stops.Status(ended); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal(err)
 	}
 }

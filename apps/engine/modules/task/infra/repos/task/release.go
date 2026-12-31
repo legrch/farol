@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -35,24 +36,24 @@ func (j *Filesystem) Release(ctx context.Context, owner string, target task.Rele
 	err := j.update(ctx, func(image *filesystemImage) (bool, error) {
 		op, found := image.Operations[target.OperationID]
 		if !found || op.Intent.Parent != (task.Parent{}) || op.Intent.Admission.OwnerID != owner {
-			return false, task.ErrNotFound
+			return false, domain.ErrNotFound
 		}
 		if op.target(target.Revision) != target {
-			return false, task.ErrIdentity
+			return false, domain.ErrIdentity
 		}
 		if op.Released.At != 0 {
 			if target.Revision != op.Released.Revision {
-				return false, task.ErrConflict
+				return false, domain.ErrConflict
 			}
 			recorded = op.Released.At
 			return false, nil
 		}
 		if target.Revision != image.Revision {
-			return false, task.ErrConflict
+			return false, domain.ErrConflict
 		}
 		row := image.Tasks[target.TaskID]
 		if op.Settled || row.Pending != target.OperationID || !row.Task.Releasable(op.Intent.Action, op.Lineage) {
-			return false, task.ErrState
+			return false, domain.ErrState
 		}
 		op.Released = task.Released{Revision: target.Revision, At: at}
 		image.Operations[target.OperationID] = op

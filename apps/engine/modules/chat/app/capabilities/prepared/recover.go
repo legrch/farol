@@ -3,7 +3,7 @@ package prepared
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // Recover leaves the copies of a task that is already held or being copied. One that cannot be
@@ -19,7 +19,7 @@ func (c *Capability) Recover(ctx context.Context) error {
 	}
 	if err := c.parts.Files.Sweep(ctx); err != nil {
 		c.broken = true
-		return task.ErrStaging
+		return domain.ErrAttachmentStaging
 	}
 	return nil
 }

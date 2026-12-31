@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/tests/support/kinds"
@@ -16,7 +18,7 @@ func TestAChangeAppliedOverOneDocument(t *testing.T) {
 	wrong := revision + 7
 	other := generation + 7
 	same := func(before *document.Object) (*document.Object, error) { return before, nil }
-	refusing := func(*document.Object) (*document.Object, error) { return nil, settings.FolderMissing }
+	refusing := func(*document.Object) (*document.Object, error) { return nil, domain.ErrFolderMissing }
 	for name, row := range map[string]struct {
 		change Change
 		code   string

@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 )
@@ -69,10 +70,10 @@ func (j *fakeJournal) Admit(_ context.Context, i task.Intent, revision uint64, i
 	}
 	snapshot, exists := j.tasks[i.TaskID]
 	if (i.Action == task.Create && exists) || (i.Action != task.Create && !exists) || snapshot.Revision != revision {
-		return nil, task.ErrConflict
+		return nil, domain.ErrConflict
 	}
 	if snapshot.Pending != "" {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	if !exists {
 		snapshot.Task = initial
@@ -95,7 +96,7 @@ func (j *fakeJournal) Progress(_ context.Context, id string, ref task.Reference)
 	op := j.ops[id]
 	s := j.tasks[op.Intent.TaskID]
 	if s.Pending != id || !j.lineage[id].Extend(ref, op.Intent.Binding.Provider) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	j.lineage[id] = ref
 	op.Lineage = ref
@@ -112,10 +113,10 @@ func (j *fakeJournal) Finish(_ context.Context, id string, r task.Receipt, next 
 	op := j.ops[id]
 	s := j.tasks[op.Intent.TaskID]
 	if s.Pending != id || op.Settled {
-		return task.ErrConflict
+		return domain.ErrConflict
 	}
 	if r.State == task.Known && op.Intent.Action != task.Deliver && !j.lineage[id].Extend(r.Reference, op.Intent.Binding.Provider) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	op.Receipt = r
 	op.Settled = true
@@ -135,7 +136,7 @@ func (j *fakeJournal) Observe(_ context.Context, before repo.Snapshot, next task
 	defer j.mu.Unlock()
 	s := j.tasks[next.ID]
 	if j.failObserve || s.Revision != before.Revision || s.Pending != "" || s.Task.Reference != next.Reference {
-		return task.ErrConflict
+		return domain.ErrConflict
 	}
 	s.Task = next
 	s.Revision++
@@ -168,7 +169,7 @@ func (a *fakeAuthority) Recheck(context.Context, task.Binding) error {
 	defer a.mu.Unlock()
 	a.checks++
 	if a.denied || (a.denyAt > 0 && a.checks >= a.denyAt) {
-		return task.ErrState
+		return domain.ErrState
 	}
 	return nil
 }
@@ -481,7 +482,7 @@ func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
 		{nil, within}, {provider.NewProgress, nil},
 	} {
 		s, err := New(deps.progress, deps.budget)
-		if s != nil || !errors.Is(err, task.ErrUnavailable) {
+		if s != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatalf("constructor: %+v %v", s, err)
 		}
 	}
@@ -496,7 +497,7 @@ func (j *fakeJournal) Invalidate(_ context.Context, before repo.Snapshot) error 
 	defer j.mu.Unlock()
 	current, ok := j.tasks[before.Task.ID]
 	if !ok || current.Revision != before.Revision || current.Task.Admission.Binding != before.Task.Admission.Binding {
-		return task.ErrConflict
+		return domain.ErrConflict
 	}
 	current.Task.Admission.State = task.AdmissionRevoked
 	current.Revision++
@@ -592,7 +593,7 @@ func (f *windowFixture) mutate() (*answer, error) {
 		}
 		return &answer{out.OperationID, out.TaskID, out.Receipt}, err
 	}
-	return nil, task.ErrUnsupported
+	return nil, domain.ErrUnsupported
 }
 
 func windowCases() []struct {
@@ -660,7 +661,7 @@ func current(r capability.CurrentTaskAdmission) (*task.CurrentBinding, error) {
 func requireAbsent(t *testing.T, r capability.CurrentTaskAdmission, unavailable bool) {
 	t.Helper()
 	b, err := current(r)
-	if b != nil || (unavailable && !errors.Is(err, task.ErrUnavailable)) || (!unavailable && err != nil) {
+	if b != nil || (unavailable && !errors.Is(err, domain.ErrUnavailable)) || (!unavailable && err != nil) {
 		t.Fatalf("admission=%+v error=%v unavailable=%v", b, err, unavailable)
 	}
 }

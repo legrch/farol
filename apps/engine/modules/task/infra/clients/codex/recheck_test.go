@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -73,7 +74,7 @@ func TestSelectionAuthorityWrongBindingNilAndCancelledInputs(t *testing.T) {
 	a, f := authorityFixture(t, s)
 	other := s.Selection.Binding
 	other.HostID = "another"
-	if err := a.Recheck(context.Background(), other); !errors.Is(err, task.ErrIdentity) {
+	if err := a.Recheck(context.Background(), other); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatalf("binding mismatch: %v", err)
 	}
 	var absent *SelectionAuthority

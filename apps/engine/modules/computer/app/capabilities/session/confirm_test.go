@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -29,32 +29,32 @@ func TestConfirmMutationSlotConfirmsOnlyTheExactLiveSlot(t *testing.T) {
 	h := newHarness(t)
 	h.ports.composition = client.ConnectorComposition{Write: true}
 	slot := h.openedWith("first", mutationExecution)
-	confirm := func(handle SlotHandle, execution wire.Execution) error {
+	confirm := func(handle SlotHandle, execution identity.Execution) error {
 		return h.service.confirmMutationSlot(context.Background(), handle, execution)
 	}
 	if err := confirm(slot, mutationExecution); err != nil {
 		t.Fatal("exact slot refused", err)
 	}
 	var typedNil *Slot[parts]
-	for name, arrange := range map[string]func() (SlotHandle, wire.Execution){
-		"no handle":                   func() (SlotHandle, wire.Execution) { return nil, mutationExecution },
-		"typed nil handle":            func() (SlotHandle, wire.Execution) { return typedNil, mutationExecution },
-		"other slot with equal state": func() (SlotHandle, wire.Execution) { return h.copyCurrent(), mutationExecution },
-		"owner":                       func() (SlotHandle, wire.Execution) { e := mutationExecution; e.OwnerID = "other"; return slot, e },
-		"session": func() (SlotHandle, wire.Execution) {
+	for name, arrange := range map[string]func() (SlotHandle, identity.Execution){
+		"no handle":                   func() (SlotHandle, identity.Execution) { return nil, mutationExecution },
+		"typed nil handle":            func() (SlotHandle, identity.Execution) { return typedNil, mutationExecution },
+		"other slot with equal state": func() (SlotHandle, identity.Execution) { return h.copyCurrent(), mutationExecution },
+		"owner":                       func() (SlotHandle, identity.Execution) { e := mutationExecution; e.OwnerID = "other"; return slot, e },
+		"session": func() (SlotHandle, identity.Execution) {
 			e := mutationExecution
 			e.SessionID = "other"
 			return slot, e
 		},
-		"task":       func() (SlotHandle, wire.Execution) { e := mutationExecution; e.TaskID = "other"; return slot, e },
-		"task epoch": func() (SlotHandle, wire.Execution) { e := mutationExecution; e.TaskEpoch = "2"; return slot, e },
-		"participant": func() (SlotHandle, wire.Execution) {
+		"task":       func() (SlotHandle, identity.Execution) { e := mutationExecution; e.TaskID = "other"; return slot, e },
+		"task epoch": func() (SlotHandle, identity.Execution) { e := mutationExecution; e.TaskEpoch = "2"; return slot, e },
+		"participant": func() (SlotHandle, identity.Execution) {
 			e := mutationExecution
 			e.ParticipantID = "other"
 			return slot, e
 		},
-		"turn":       func() (SlotHandle, wire.Execution) { e := mutationExecution; e.TurnID = "other"; return slot, e },
-		"generation": func() (SlotHandle, wire.Execution) { e := mutationExecution; e.Generation = "2"; return slot, e },
+		"turn":       func() (SlotHandle, identity.Execution) { e := mutationExecution; e.TurnID = "other"; return slot, e },
+		"generation": func() (SlotHandle, identity.Execution) { e := mutationExecution; e.Generation = "2"; return slot, e },
 	} {
 		handle, execution := arrange()
 		if err := confirm(handle, execution); !errors.Is(err, errUnavailable) {
@@ -185,7 +185,7 @@ func TestConfirmMutationSlotWaitsForTheAdmissionAndRefusesEndedContexts(t *testi
 	}
 }
 
-var mutationExecution = wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+var mutationExecution = identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
 
 func (a *leaveHook) Leave() {
 	a.Admission.Leave()
@@ -201,7 +201,7 @@ func (p *homeProbe) Composition() client.ConnectorComposition {
 }
 
 // openedWith installs a started slot that reports execution, as Open leaves it.
-func (h *harness) openedWith(name string, execution wire.Execution) *Slot[parts] {
+func (h *harness) openedWith(name string, execution identity.Execution) *Slot[parts] {
 	h.t.Helper()
 	slot := h.open(name)
 	slot.opened.Execution = execution

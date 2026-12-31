@@ -1,0 +1,15 @@
+package journal
+
+// Identity names one directory by device, inode and owning user. It carries no
+// path. String wire forms of the same facts stay in their contracts.
+type Identity struct {
+	Device, Inode uint64
+	OwnerUID      uint32
+}
+
+// Valid reports whether the identity names an object: device and inode are
+// both nonzero. The owner is not part of validity because a root owned by uid 0
+// is a real object.
+func (i Identity) Valid() bool {
+	return i.Device != 0 && i.Inode != 0
+}

@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -34,7 +34,7 @@ type HealthResult struct {
 // snapshot; a nil snapshot is an unobserved snapshot. It carries detached
 // observations only, never authority or trusted owner-stop, recovery or
 // reconnecting state.
-func (s *Capability[A]) Health(ctx context.Context, binding wire.Binding, expectedInstanceID string, snapshot *connection.Sample) (*HealthResult, error) {
+func (s *Capability[A]) Health(ctx context.Context, binding identity.Binding, expectedInstanceID string, snapshot *connection.Sample) (*HealthResult, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}
@@ -60,7 +60,7 @@ func (s *Capability[A]) Health(ctx context.Context, binding wire.Binding, expect
 // origin's recovery must be settled both before and after the owner's
 // observation. A new Open retires the origin's owner stop, so a replaced
 // slot never answers for its predecessor.
-func (s *Capability[A]) stoppedHealth(ctx context.Context, binding wire.Binding, expectedInstanceID string, snapshot *connection.Sample) (*HealthResult, error) {
+func (s *Capability[A]) stoppedHealth(ctx context.Context, binding identity.Binding, expectedInstanceID string, snapshot *connection.Sample) (*HealthResult, error) {
 	if s.closed == nil {
 		return nil, s.unavailable()
 	}

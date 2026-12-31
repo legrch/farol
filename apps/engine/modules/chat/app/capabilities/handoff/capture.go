@@ -3,6 +3,8 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -15,7 +17,7 @@ import (
 func (s *Capability) Capture(ctx context.Context, binding handoff.Binding, handoffID string, origin repo.CleanRetirement) (*handoff.Publication, error) {
 	b, id := binding, handoffID
 	if s == nil || s.guard == nil {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -23,21 +25,21 @@ func (s *Capability) Capture(ctx context.Context, binding handoff.Binding, hando
 		return nil, err
 	}
 	if origin == nil || !b.Valid() || !opaque.Valid(id) {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	var receipt journal.RetirementReceipt
 	calls := 0
 	err := origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		calls++
 		if calls != 1 || r == nil {
-			return handoff.Invalid
+			return domain.ErrHandoffInvalid
 		}
 		receipt = *r
 		receipt.Write = journal.CopyRetirement(r.Write)
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	p := handoff.Publication{Binding: b, HandoffID: id, ReceiptDigest: receipt.PublicationDigest}
 	r := handoff.Record{Version: 1, Stage: handoff.Captured, Origin: handoff.LiveOwner, Publication: p, Receipt: receipt}

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestHoldLetsOneInAndGivesUpWithItsCall(t *testing.T) {
@@ -20,7 +20,7 @@ func TestHoldLetsOneInAndGivesUpWithItsCall(t *testing.T) {
 	waited := make(chan error, 1)
 	go func() { _, err := f.profile.Hold(ctx); waited <- err }()
 	cancel()
-	if err := <-waited; err != task.ErrUnavailable {
+	if err := <-waited; err != domain.ErrUnavailable {
 		t.Fatal("entered beside another", err)
 	}
 	release()

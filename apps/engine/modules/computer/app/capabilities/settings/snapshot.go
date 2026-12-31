@@ -3,10 +3,10 @@ package settings
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // Shown is the document, or why it cannot be shown.

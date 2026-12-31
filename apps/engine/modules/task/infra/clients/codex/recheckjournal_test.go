@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
@@ -42,14 +42,14 @@ func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 				t.Fatal(name, at, "stored work was withheld", err, reads)
 			}
 			current, reads = s, 0
-			if err := a.Recheck(ctx, s.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+			if err := a.Recheck(ctx, s.Selection.Binding); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal(name, at, "an effect passed over another server", err)
 			}
 			// Nothing but the server is waived.
 			current, reads = s, 0
 			current.ComputerGeneration++
 			current.GrantComputerGeneration, current.VerifiedComputerGeneration = current.ComputerGeneration, current.ComputerGeneration
-			if err := a.RecheckJournal(ctx, s.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+			if err := a.RecheckJournal(ctx, s.Selection.Binding); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal(name, at, "another publication was read", err)
 			}
 		}

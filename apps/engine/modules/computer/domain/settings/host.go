@@ -3,6 +3,8 @@ package settings
 import (
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -35,7 +37,7 @@ func (h Host) Replaces(d *document.Object) error {
 	if path := saved.Text("executablePath"); path == h.ExecutablePath || path == h.SelectedPath || path == h.MissingPath {
 		return nil
 	}
-	return HostIncompatible
+	return domain.ErrHostIncompatible
 }
 
 // step writes the common members of one setup step.
@@ -250,7 +252,7 @@ func RecordRoute(route *document.Object, revision uint64, now string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		at, err := time.ParseInLocation(instant, now, time.UTC)
 		if err != nil || d.Count("revision") != revision {
-			return nil, InputInvalid
+			return nil, domain.ErrSettingsInput
 		}
 		id := route.Text("workspaceId")
 		workspace, _ := folderAt(d.List("computer.workspaces"), id)
@@ -265,7 +267,7 @@ func RecordRoute(route *document.Object, revision uint64, now string) Change {
 			workspace.At("gitMetadata") == nil || workspace.Text("gitMetadata.commonDirectory") != route.Text("gitCommonDirectory") ||
 			route.Text("execution.sandbox") == "workspace-write" && workspace.Text("access") != "write" ||
 			expires <= millis || expires > millis+routeLifetime.Milliseconds() {
-			return nil, InputInvalid
+			return nil, domain.ErrSettingsInput
 		}
 		return bumped(d).With("nativeHosts.taskRoute", route), nil
 	}

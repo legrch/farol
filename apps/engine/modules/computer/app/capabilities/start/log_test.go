@@ -11,6 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -23,8 +25,8 @@ func closedRow(kind string, end connectorEnd) string {
 }
 
 var (
-	failedStart  = connectorEnd{code: string(connector.RefusedStart)}
-	unknownStart = connectorEnd{code: string(connector.RefusedUnknown), lost: true}
+	failedStart  = connectorEnd{code: string(domain.ErrConnectorStart)}
+	unknownStart = connectorEnd{code: string(domain.ErrConnectorUnknown), lost: true}
 )
 
 // sentAndWithdrawn runs a start which is withdrawn while its client starts.
@@ -32,7 +34,7 @@ func sentAndWithdrawn(t *testing.T) (*world, *Capability) {
 	t.Helper()
 	w, s := newWorld(t, "stopped")
 	w.hooks["start"] = func() { withdraw(t, w, s) }
-	if outcome := run(t, s, connector.StartByOwner); outcome.Code != string(connector.RefusedUnknown) {
+	if outcome := run(t, s, connector.StartByOwner); outcome.Code != string(domain.ErrConnectorUnknown) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	clear(w.hooks)
@@ -66,12 +68,12 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 					}
 					started := run(t, s, intent)
 					outcome := <-stopped
-					if started.Code != string(connector.RefusedUnknown) || (outcome.Status == connector.RecordDone) != (fails == "") {
+					if started.Code != string(domain.ErrConnectorUnknown) || (outcome.Status == connector.RecordDone) != (fails == "") {
 						t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
 					}
 					stopEnded := connectorEnd{}
 					if fails != "" {
-						stopEnded = connectorEnd{code: string(connector.RefusedStopUnconfirmed), lost: true}
+						stopEnded = connectorEnd{code: string(domain.ErrConnectorStopUnconfirmed), lost: true}
 					}
 					w.wrote(t, opened(logOwner, kind), opened(logOwner, logStop),
 						closedRow(logStop, stopEnded), closedRow(kind, end))
@@ -103,7 +105,7 @@ func TestAStartWhichEndsAfterItsHaltStillEndsItsRow(t *testing.T) {
 		cancel()
 		unconfirmedStop(t, "a start that does not end in time", <-stopped)
 		w.wrote(t, opened(logOwner, logStart), opened(logOwner, logStop),
-			closedRow(logStop, connectorEnd{code: string(connector.RefusedStopUnconfirmed), lost: true}))
+			closedRow(logStop, connectorEnd{code: string(domain.ErrConnectorStopUnconfirmed), lost: true}))
 		close(release)
 		<-started
 		w.wrote(t, closedRow(logStart, unknownStart))

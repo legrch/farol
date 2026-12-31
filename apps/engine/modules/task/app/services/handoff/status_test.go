@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -53,7 +54,7 @@ func TestStatusReadsWhatAnEndedTurnReportedOnlyWhenAsked(t *testing.T) {
 	}
 	// What was read is told only under a grant that still holds.
 	e.Codex.Reported = &task.TurnEvidence{CommandCount: 2}
-	e.Codex.Reading = func() { e.Recheck = task.ErrIdentity }
+	e.Codex.Reading = func() { e.Recheck = domain.ErrIdentity }
 	if out, err := e.call(handofffixture.Allowed).Status(context.Background(), asking); err == nil {
 		t.Fatal("told after the grant was withdrawn", out)
 	}
@@ -252,7 +253,7 @@ func TestALostTurnIsLookedForInItsThread(t *testing.T) {
 				if receipt, err := send(); err != nil || (receipt.State == task.Known) != found || !found && receipt.State != task.Uncertain {
 					t.Fatal(action, name, restarted, receipt, err)
 				}
-				if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != sent {
+				if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != sent {
 					t.Fatal(action, name, restarted, "sent again, or the folder was given away", err)
 				}
 			}
@@ -693,7 +694,7 @@ func TestEveryOfferedActionIsAdmittedByAChange(t *testing.T) {
 
 	e.Grant.Capabilities = task.Capabilities{Message: true}
 	offers("route that only steers", task.Capabilities{Message: true})
-	if _, err := call.Stop(ctx, stopping(id, "op", "refused")); err != task.ErrUnsupported {
+	if _, err := call.Stop(ctx, stopping(id, "op", "refused")); err != domain.ErrUnsupported {
 		t.Fatal("a stop that was not offered", err)
 	}
 	e.Grant.Capabilities = saved.Capabilities
@@ -721,7 +722,7 @@ func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 		during func(*engine, context.CancelFunc)
 		want   task.Capabilities
 	}{
-		"route withdrawn": {func(e *engine, _ context.CancelFunc) { e.Published = task.ErrUnavailable }, task.Capabilities{}},
+		"route withdrawn": {func(e *engine, _ context.CancelFunc) { e.Published = domain.ErrUnavailable }, task.Capabilities{}},
 		"time spent":      {func(_ *engine, spend context.CancelFunc) { spend() }, task.Capabilities{}},
 	} {
 		e := start(t)
@@ -771,7 +772,7 @@ func TestMayNeedApprovalFollowsTheSavedRouteOfTheRow(t *testing.T) {
 	other.Bound.Model = "another"
 	e.Grant.ApprovalPolicy, e.Grant.Selection = "never", other
 	told("route of another binding", true)
-	e.Published, e.Grant.Selection = task.ErrUnavailable, saved.Selection
+	e.Published, e.Grant.Selection = domain.ErrUnavailable, saved.Selection
 	told("route lost", true)
 }
 
@@ -875,9 +876,9 @@ func TestACallerThatLeftDuringTheLookIsToldNothing(t *testing.T) {
 	ctx, leave := context.WithCancel(context.Background())
 	w.Missing = func(task.Binding) error {
 		leave()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
-	if out, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); out != nil || err != task.ErrUnavailable {
+	if out, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); out != nil || err != domain.ErrUnavailable {
 		t.Fatal(out, err)
 	}
 }

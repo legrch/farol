@@ -4,20 +4,7 @@
 // or matched.
 package approval
 
-type Code string
-
-func (c Code) Error() string {
-	return string(c)
-}
-
 const (
-	Invalid     Code = "CHAT_ACCOUNT_APPROVAL_INVALID"
-	Mismatch    Code = "CHAT_ACCOUNT_APPROVAL_MISMATCH"
-	Unavailable Code = "CHAT_ACCOUNT_APPROVAL_UNAVAILABLE"
-	Stale       Code = "CHAT_ACCOUNT_APPROVAL_STALE"
-	Cancelled   Code = "CHAT_ACCOUNT_APPROVAL_CANCELLED"
-	Capacity    Code = "CHAT_ACCOUNT_APPROVAL_CAPACITY"
-
 	MaxApprovalIDs      = 1024
 	MaxObservationAgeMs = uint64(5000)
 )

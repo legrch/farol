@@ -59,7 +59,7 @@ type HandoffGrant struct {
 }
 
 // HandoffGrants reads the live publication on every call. Without a current
-// route it answers task.ErrUnavailable.
+// route it answers domain.ErrUnavailable.
 type HandoffGrants interface {
 	Current(context.Context) (*HandoffGrant, error)
 }
@@ -98,11 +98,11 @@ type HandoffTurn interface {
 	// known, which names no turn when its thread was new. MessageID is what that
 	// send named its message, its operation ID. Not found says that the thread was
 	// read and does not tell, never that there is no turn: Codex may still run what
-	// it took. A thread that could not be read is task.ErrUnknown.
+	// it took. A thread that could not be read is domain.ErrUnknown.
 	NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (turnID string, found bool, err error)
 	// Steered looks in the turn for the message that steered it. Not found is a
 	// whole read without it. A read that failed or was cut short is
-	// task.ErrUnknown, and a Codex that names no message is task.ErrUnsupported.
+	// domain.ErrUnknown, and a Codex that names no message is domain.ErrUnsupported.
 	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }
 

@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/durable"
@@ -20,7 +21,7 @@ var errChanged = errors.New("SETTINGS_CONDITIONAL_SOURCE_CHANGED")
 // Save replaces the document.
 func (f *Repo) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
 	if f.unknown.Load() {
-		return false, settings.WriteUnknown
+		return false, domain.ErrSettingsWriteUnknown
 	}
 	validated, err := document.Parse(next)
 	if err != nil {
@@ -31,14 +32,14 @@ func (f *Repo) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 	}
 	raw := document.File(validated)
 	if len(raw) > maximum {
-		return false, settings.TooLarge
+		return false, domain.ErrSettingsTooLarge
 	}
 	switch info, err := os.Lstat(f.path()); {
 	case errors.Is(err, fs.ErrNotExist):
 	case err != nil:
 		return false, err
 	case !private(info):
-		return false, settings.Unsafe
+		return false, domain.ErrSettingsUnsafe
 	}
 	temporary, err := f.stage(name, raw)
 	if err != nil {
@@ -54,7 +55,7 @@ func (f *Repo) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 		}
 	}
 	if f.unknown.Load() {
-		return false, settings.WriteUnknown
+		return false, domain.ErrSettingsWriteUnknown
 	}
 	if fence.BeforePublication != nil {
 		if err := fence.BeforePublication(); err != nil {

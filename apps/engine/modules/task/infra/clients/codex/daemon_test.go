@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // daemonFixture is a stand-in Codex whose daemon commands run what a test
@@ -232,7 +232,7 @@ func TestCloseSaysUnknownOfACommandItCannotJoinInTime(t *testing.T) {
 	bounded, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer stop()
 	began := time.Now()
-	if err := f.daemon.Close(bounded); err != task.ErrUnknown || time.Since(began) > time.Second {
+	if err := f.daemon.Close(bounded); err != domain.ErrUnknown || time.Since(began) > time.Second {
 		t.Fatal(err, time.Since(began))
 	}
 	f.closed()

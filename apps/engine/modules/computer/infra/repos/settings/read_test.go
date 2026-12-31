@@ -10,9 +10,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func TestLoadRefusesAFileItMayNotTrust(t *testing.T) {
@@ -24,22 +23,22 @@ func TestLoadRefusesAFileItMayNotTrust(t *testing.T) {
 	}{
 		"others can read": {func(_, path string) error {
 			return errors.Join(os.WriteFile(path, text, 0o600), os.Chmod(path, 0o644))
-		}, settings.Unsafe},
+		}, domain.ErrSettingsUnsafe},
 		"a link": {func(root, path string) error {
 			other := filepath.Join(root, "other")
 			return errors.Join(os.WriteFile(other, text, 0o600), os.Symlink(other, path))
-		}, settings.Unsafe},
+		}, domain.ErrSettingsUnsafe},
 		"two names": {func(root, path string) error {
 			return errors.Join(os.WriteFile(path, text, 0o600), os.Link(path, filepath.Join(root, "other")))
-		}, settings.Unsafe},
-		"a folder": {func(_, path string) error { return os.Mkdir(path, 0o700) }, settings.Unsafe},
+		}, domain.ErrSettingsUnsafe},
+		"a folder": {func(_, path string) error { return os.Mkdir(path, 0o700) }, domain.ErrSettingsUnsafe},
 		"too large": {func(_, path string) error {
 			return os.WriteFile(path, append(text, strings.Repeat(" ", maximum)...), 0o600)
-		}, settings.Corrupt},
-		"not a document": {func(_, path string) error { return os.WriteFile(path, []byte("{"), 0o600) }, settings.Corrupt},
+		}, domain.ErrSettingsCorrupt},
+		"not a document": {func(_, path string) error { return os.WriteFile(path, []byte("{"), 0o600) }, domain.ErrSettingsCorrupt},
 		"an older preview": {func(root, _ string) error {
 			return os.WriteFile(filepath.Join(root, legacy), []byte("{}"), 0o600)
-		}, settings.RenameRequired},
+		}, domain.ErrSettingsRename},
 	} {
 		root, file, _ := folder(t)
 		if err := os.Mkdir(root, 0o700); err != nil {
@@ -77,7 +76,7 @@ func TestExistingRepairsNothing(t *testing.T) {
 	if err := os.Chmod(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := file.Existing(); !errors.Is(err, settings.Unsafe) {
+	if _, err := file.Existing(); !errors.Is(err, domain.ErrSettingsUnsafe) {
 		t.Fatal(err)
 	}
 	// Load makes the folder private instead.
@@ -94,7 +93,7 @@ func TestExistingRepairsNothing(t *testing.T) {
 func TestTheReadingItselfIsBounded(t *testing.T) {
 	grown := strings.NewReader(strings.Repeat(" ", 4*maximum))
 	raw, err := bounded(grown)
-	if !errors.Is(err, settings.Corrupt) || raw != nil {
+	if !errors.Is(err, domain.ErrSettingsCorrupt) || raw != nil {
 		t.Fatal("an oversized reading was accepted", len(raw), err)
 	}
 	if taken := 4*maximum - grown.Len(); taken > maximum+1 {
@@ -129,7 +128,7 @@ func TestSavedComputer(t *testing.T) {
 	if id, err := SavedComputer(root); id != "" || err != nil || len(listed()) != 0 {
 		t.Fatal(id, err, listed())
 	}
-	if id, err := SavedComputer(filepath.Join(root, "absent")); id != "" || err != profile.Storage {
+	if id, err := SavedComputer(filepath.Join(root, "absent")); id != "" || err != domain.ErrProfileStorage {
 		t.Fatal(id, err)
 	}
 	const computer = "0b0f8d5e-6c1a-4f0e-9d3b-1a2b3c4d5e6f"
@@ -197,7 +196,7 @@ func TestExistingDetectsReplacementAndModification(t *testing.T) {
 				if err != nil || got == nil || !bytes.Equal(document.File(got), raw) {
 					t.Fatal(got, err)
 				}
-			} else if got != nil || !errors.Is(err, settings.Unsafe) {
+			} else if got != nil || !errors.Is(err, domain.ErrSettingsUnsafe) {
 				t.Fatal(got, err)
 			}
 		})

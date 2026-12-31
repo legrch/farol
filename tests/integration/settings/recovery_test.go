@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
@@ -35,22 +37,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	computeraccess "github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -175,7 +177,7 @@ func (around) Quiet() (func(), bool)                              { return func(
 func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
 func (around) Running() bool                                      { return false }
 func (around) State() connector.Process                           { return connector.Process{} }
-func (around) Binding() (computerwire.Binding, bool)              { return computerwire.Binding{}, false }
+func (around) Binding() (identity.Binding, bool)                  { return identity.Binding{}, false }
 func (around) StopIdle(context.Context) (bool, error)             { return true, nil }
 func (a around) HasUnconfirmedStop(context.Context) (bool, error) { return *a.unconfirmed, nil }
 func (around) Status(context.Context) (journal.StopLedger, error) {
@@ -227,8 +229,8 @@ func compose(t *testing.T) *composed {
 	file, err := settingsrepo.Open(config)
 	must(t, err)
 	c := &composed{t: t, base: base, file: &unreadable{Repo: file}, slot: slot.New(&sync.Mutex{})}
-	held, err := access.Create(grant, access.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
-		ComputerID: composedComputer}, access.Clock{})
+	held, err := accessrepo.Create(grant, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
+		ComputerID: composedComputer}, accessrepo.Clock{})
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
 	claims, err := claim.New(claim.Deps{Gate: new(sync.Mutex), Revoked: func() bool { return false },
@@ -242,12 +244,12 @@ func compose(t *testing.T) *composed {
 				return err
 			}, nil
 		},
-		Store: access.NewPublication(func() access.Held { return held }),
+		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }),
 		Codec: connectorclient.Digest{},
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: scope.ProfileID, BackendGeneration: "backend", OwnerID: scope.OwnerID, ComputerID: composedComputer}
 		},
-		Clock: func() clock.Clock { return access.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
+		Clock: func() clock.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
 		Unavailable: workspace.Unavailable, PublicationUnknown: publication.Unknown,
 		Native: func() bool { return true }})
 	must(t, err)
@@ -288,7 +290,7 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
 	c.browser = browse.New(browse.Deps{Publication: c.root,
-		Native: func() client.Folders { return native }, Clock: func() clock.Clock { return access.Clock{} }})
+		Native: func() client.Folders { return native }, Clock: func() clock.Clock { return accessrepo.Clock{} }})
 	c.folders = folder.New(folder.Deps{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &booking, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
@@ -662,7 +664,7 @@ func TestDirectCommandConsent(t *testing.T) {
 	c.off("withdraw")
 	for id, generation := range map[string]*uint64{"missing": nil, "stale": &old} {
 		got := c.commands(id, "workspace", generation)
-		if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) {
+		if got.Status != "refused" || got.Code == nil || *got.Code != string(domain.ErrAuthorityMoved) {
 			t.Fatal(id, got.Status, got.Code)
 		}
 		c.assertOff()
@@ -681,7 +683,7 @@ type pausedGrant struct {
 
 func (*pausedGrant) OwnerStops() uint64 { return 0 }
 func (*pausedGrant) OwesGuide() bool    { return false }
-func (p *pausedGrant) ApplyGuide(ctx context.Context, step computeraccess.Step) capability.GuideOutcome {
+func (p *pausedGrant) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
 	if step.Kind == "commands" {
 		close(p.entered)
 		<-p.release
@@ -689,9 +691,9 @@ func (p *pausedGrant) ApplyGuide(ctx context.Context, step computeraccess.Step) 
 	return p.GuideAuthority.ApplyGuide(ctx, step)
 }
 
-func (c *composed) choice(level string) computeraccess.Request {
+func (c *composed) choice(level string) access.Request {
 	d := c.saved()
-	return computeraccess.Request{OperationID: "choice", WorkspaceID: composedFolder, FolderIDs: []string{composedFolder},
+	return access.Request{OperationID: "choice", WorkspaceID: composedFolder, FolderIDs: []string{composedFolder},
 		BuildID: composedBuild, Credential: "missing", ConnectorGeneration: d.Count("connectors.secureMcp.generation"),
 		CommandGeneration: new(d.Count("computer.commandGeneration")), Generation: d.Count("computer.generation"), Commands: level, PreviousCommands: d.Text("computer.commands")}
 }
@@ -780,7 +782,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	ctx := t.Context()
 	c := compose(t)
 	choice := c.choice("full")
-	plan, state := computeraccess.New(choice, composedBuild, c.saved(), false)
+	plan, state := access.New(choice, composedBuild, c.saved(), false)
 	if state != "" {
 		t.Fatal(state)
 	}
@@ -802,7 +804,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	}
 	c.unconfirmed = true
 	got := c.commands("workspace", "workspace", new(shown.Document.Count("computer.commandGeneration")))
-	if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) || !document.Same(c.saved(), before) {
+	if got.Status != "refused" || got.Code == nil || *got.Code != string(domain.ErrAuthorityMoved) || !document.Same(c.saved(), before) {
 		t.Fatal(got.Status, got.Code, c.saved().Text("computer.commands"))
 	}
 	if current := c.owner.Snapshot(ctx); current.Unread || current.Document.Text("computer.commands") != "none" {

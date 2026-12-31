@@ -6,14 +6,14 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
 // Exchange hands command out at most once and waits for its answer. An error that
 // is client.ErrNotHandedOut proves that no poll was given the command; after any
 // other error it may have run.
-func (b *Client) Exchange(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
+func (b *Client) Exchange(ctx context.Context, command browser.Command) (browser.Reply, error) {
 	call, err := b.submit(ctx, command)
 	if err != nil {
 		return nil, unsent{err}
@@ -38,7 +38,7 @@ func (b *Client) Exchange(ctx context.Context, command bridge.Command) (bridge.R
 
 // awaitPeer reports whether the call is to be waited for: a desktop has polled,
 // or the call ended first. It is false once the window passed without a poll.
-func (b *Client) awaitPeer(call *exchange.Call[bridge.Reply]) bool {
+func (b *Client) awaitPeer(call *exchange.Call[browser.Reply]) bool {
 	window := time.NewTimer(attachWindow)
 	defer window.Stop()
 	select {
@@ -52,7 +52,7 @@ func (b *Client) awaitPeer(call *exchange.Call[bridge.Reply]) bool {
 }
 
 // submit queues command. Its every error precedes the queue.
-func (b *Client) submit(ctx context.Context, command bridge.Command) (*exchange.Call[bridge.Reply], error) {
+func (b *Client) submit(ctx context.Context, command browser.Command) (*exchange.Call[browser.Reply], error) {
 	if ctx == nil || ctx.Err() != nil || b.ctx.Err() != nil {
 		return nil, errExchangeUnavailable
 	}

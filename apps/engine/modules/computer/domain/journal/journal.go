@@ -8,7 +8,6 @@ import (
 	"regexp"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/observation"
 )
 
 const maxEntries = 32
@@ -119,7 +118,7 @@ type Journal struct {
 func validRequest(v Request) bool {
 	return uuid.MatchString(v.OperationID) && digest.Valid(v.RequestDigest) && digest.Valid(v.ConsentDigest) &&
 		identity.MatchString(v.ProfileID) && identity.MatchString(v.OwnerID) && identity.MatchString(v.ComputerID) && identity.MatchString(v.WorkspaceID) &&
-		observation.CanonicalPath(v.Root) &&
+		CanonicalPath(v.Root) &&
 		decimal(v.ExpectedRevision) && decimal(v.ExpectedGeneration) && uuid.MatchString(v.BootUUID) &&
 		identity.MatchString(v.HostLifetimeID) && (v.RecoveryParent == "" || uuid.MatchString(v.RecoveryParent))
 }

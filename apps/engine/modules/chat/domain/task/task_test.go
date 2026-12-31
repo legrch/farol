@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
@@ -56,7 +57,7 @@ func TestDispatchRequiresTheStagedPreviewOfThisOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := held.Dispatch(id); err != operation.ErrTransition {
+	if _, err := held.Dispatch(id); err != domain.ErrOperationTransition {
 		t.Fatal("sent before staging", err)
 	}
 	held = held.Preview([]File{{Name: "one.txt"}}, made)

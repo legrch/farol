@@ -10,7 +10,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"golang.org/x/sys/unix"
 )
 
@@ -74,7 +75,7 @@ func newGitMetadataReader(ctx context.Context) *gitMetadataReader {
 
 func (r *gitMetadataReader) check() error {
 	if r == nil || r.ctx == nil || r.closed {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return r.ctx.Err()
 }
@@ -91,13 +92,13 @@ func (r *gitMetadataReader) hold(fd int, parent *gitMetadataHeld, name string, d
 	f := os.NewFile(uintptr(fd), name)
 	if f == nil {
 		_ = unix.Close(fd)
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	var s unix.Stat_t
 	if unix.Fstat(fd, &s) != nil || (directory && s.Mode&unix.S_IFMT != unix.S_IFDIR) ||
 		(!directory && (s.Mode&unix.S_IFMT != unix.S_IFREG || s.Nlink != 1 || s.Size <= 0 || s.Size > limit)) {
 		_ = f.Close()
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	h := &gitMetadataHeld{file: f, parent: parent, name: name, stamp: gitMetadataIdentity(s), directory: directory}
 	r.held = append(r.held, h)
@@ -109,19 +110,19 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 		return nil, err
 	}
 	if path != "/" && !canonical(path) {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	if held := r.dirs[path]; held != nil {
 		return held, nil
 	}
 	if len(r.held) >= gitMetadataMaxDescriptors {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	flags := unix.O_RDONLY | unix.O_DIRECTORY | unix.O_NOFOLLOW | unix.O_NONBLOCK | unix.O_CLOEXEC
 	if path == "/" {
 		fd, err := unix.Open("/", flags, 0)
 		if err != nil {
-			return nil, task.ErrIdentity
+			return nil, domain.ErrIdentity
 		}
 		h, err := r.hold(fd, nil, "/", true, 0)
 		if err == nil {
@@ -134,11 +135,11 @@ func (r *gitMetadataReader) directory(path string) (*gitMetadataHeld, error) {
 		return nil, err
 	}
 	if len(r.held) >= gitMetadataMaxDescriptors {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	fd, err := unix.Openat(int(parent.file.Fd()), filepath.Base(path), flags, 0)
 	if err != nil {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	h, err := r.hold(fd, parent, filepath.Base(path), true, 0)
 	if err == nil {
@@ -160,11 +161,11 @@ func (r *gitMetadataReader) upTo(path string, limit int64) ([]byte, error) {
 		return nil, err
 	}
 	if !canonical(path) || len(r.held) >= gitMetadataMaxDescriptors {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	fd, err := unix.Openat(int(parent.file.Fd()), filepath.Base(path), unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	h, err := r.hold(fd, parent, filepath.Base(path), false, limit)
 	if err != nil {
@@ -184,12 +185,12 @@ func (r *gitMetadataReader) bytes(h *gitMetadataHeld) ([]byte, error) {
 	}
 	var before, after unix.Stat_t
 	if unix.Fstat(int(h.file.Fd()), &before) != nil || gitMetadataIdentity(before) != h.stamp {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	data := make([]byte, int(h.stamp.size)+1)
 	n, err := h.file.ReadAt(data, 0)
 	if n != int(h.stamp.size) || err != io.EOF || unix.Fstat(int(h.file.Fd()), &after) != nil || gitMetadataIdentity(after) != h.stamp {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	if err := r.check(); err != nil {
 		return nil, err
@@ -203,10 +204,10 @@ func (r *gitMetadataReader) unchanged(held *gitMetadataHeld) error {
 	}
 	var opened, named unix.Stat_t
 	if unix.Fstat(int(held.file.Fd()), &opened) != nil || !held.matches(opened) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if held.parent != nil && (unix.Fstatat(int(held.parent.file.Fd()), held.name, &named, unix.AT_SYMLINK_NOFOLLOW) != nil || !held.matches(named)) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -225,7 +226,7 @@ func (r *gitMetadataReader) verify() error {
 				return err
 			}
 			if !bytes.Equal(current, held.data) {
-				return task.ErrIdentity
+				return domain.ErrIdentity
 			}
 		}
 	}
@@ -235,7 +236,7 @@ func (r *gitMetadataReader) verify() error {
 		}
 		var s unix.Stat_t
 		if err := unix.Fstatat(int(absent.parent.file.Fd()), absent.name, &s, unix.AT_SYMLINK_NOFOLLOW); !errors.Is(err, unix.ENOENT) {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 	}
 	// Recheck the held directory names after the metadata reads, from leaves

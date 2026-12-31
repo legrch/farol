@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -15,17 +16,17 @@ func (r *Route) Finish(ctx context.Context, id string, receipt task.Receipt, nex
 		return err
 	}
 	if op == nil || op.Settled {
-		return task.ErrState
+		return domain.ErrState
 	}
 	if next.ID != o.taskID || next.Admission.Binding != r.binding {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	current, err := r.Read(ctx, o.taskID)
 	if err != nil {
 		return err
 	}
 	if current == nil || current.Pending != id || current.Task.Admission.Binding != r.binding {
-		return task.ErrState
+		return domain.ErrState
 	}
 	// A completion after durable revoke must retain the revoked admission even
 	// when its known provider receipt still reports a running task.
@@ -34,11 +35,11 @@ func (r *Route) Finish(ctx context.Context, id string, receipt task.Receipt, nex
 	}
 	if receipt.State != task.Known && receipt.State != task.Rejected {
 		r.Fence()
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if !next.Admission.State.Valid() || (next.Admission.State == task.AdmissionActive && (next.Lifecycle.Terminal() || next.Lifecycle == task.Refused || next.CancelRequested)) {
 		r.Fence()
-		return task.ErrState
+		return domain.ErrState
 	}
 	terminal := next.Admission.State != task.AdmissionActive
 	version, err := r.begin(false, terminal, false)

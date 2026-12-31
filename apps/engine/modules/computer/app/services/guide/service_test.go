@@ -6,11 +6,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // Synthetic document owner. No native folder or connector is touched.
@@ -125,9 +127,9 @@ func (p *permission) Stop(context.Context) error {
 
 func (p *permission) OwesGuide() bool { return p.owed && !p.stopped }
 
-func (p *permission) GivesBack() connector.Refusal {
+func (p *permission) GivesBack() domain.ConnectorRefusal {
 	if !p.OwesGuide() {
-		return connector.RefusedStart
+		return domain.ErrConnectorStart
 	}
 	p.owed = false
 	return ""

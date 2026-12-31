@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -61,7 +62,7 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
 		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
 	switch {
-	case errors.Is(err, settings.ConnectorUnknown):
+	case errors.Is(err, domain.ErrSettingsConnectorUnknown):
 		return s.refused(codeUncertain)
 	case err != nil:
 		return s.refused(codeInvalid)
@@ -214,7 +215,7 @@ func (one *saving) fence() repo.DocumentFence {
 func (one *saving) publish(saved *document.Object) error {
 	s, ctx, w := one.s, one.ctx, one.w
 	if s.lost() {
-		return settings.WriteUnknown
+		return domain.ErrSettingsWriteUnknown
 	}
 	// The saved document ends what it no longer grants, and the owner's word
 	// for it ends everything, also where a Stop keeps it unpublished.
@@ -246,7 +247,7 @@ func (one *saving) publish(saved *document.Object) error {
 // settle adopts the saved document.
 func (one *saving) settle(saved *document.Object) error {
 	if !one.s.adopt(saved) {
-		return settings.WriteUnknown
+		return domain.ErrSettingsWriteUnknown
 	}
 	return nil
 }

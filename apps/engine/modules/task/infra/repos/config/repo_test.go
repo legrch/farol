@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
 
@@ -146,7 +147,7 @@ func TestLinks(t *testing.T) {
 	if err := os.Symlink(victim, f.path); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, f, "refused"); got.Code != config.ErrLink.Error() {
+	if got := run(t, f, "refused"); got.Code != domain.ErrConfigLink.Error() {
 		t.Fatal(got)
 	}
 	if err := os.Rename(f.path, f.path+backups[0]); err != nil {
@@ -167,7 +168,7 @@ func TestLinks(t *testing.T) {
 	if err := os.Symlink(victim, f.path); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.Is(f.Save(before, "after"), config.ErrLink) {
+	if !errors.Is(f.Save(before, "after"), domain.ErrConfigLink) {
 		t.Fatal("link swap accepted")
 	}
 }
@@ -178,7 +179,7 @@ func TestNoPartialEdit(t *testing.T) {
 		put(t, f.path, bad)
 		put(t, f.path+backups[0], provider)
 		got := run(t, f, "refused")
-		if got.Code != config.ErrMalformed.Error() || contents(t, f.path) != bad || contents(t, f.path+backups[0]) != provider {
+		if got.Code != domain.ErrConfigMalformed.Error() || contents(t, f.path) != bad || contents(t, f.path+backups[0]) != provider {
 			t.Fatal(got)
 		}
 	}
@@ -240,7 +241,7 @@ func TestChangedBackup(t *testing.T) {
 	path := f.path + backups[0]
 	put(t, path, provider)
 	err := f.Backups(func(string) (string, error) { put(t, path, "owner"); return "discarded", nil })
-	if !errors.Is(err, config.ErrChanged) || contents(t, path) != "owner" {
+	if !errors.Is(err, domain.ErrConfigChanged) || contents(t, path) != "owner" {
 		t.Fatal("changed backup", err)
 	}
 	entries, err := os.ReadDir(filepath.Dir(path))
@@ -320,7 +321,7 @@ func TestPrivateLinks(t *testing.T) {
 			if err := os.Symlink(target, link); err != nil {
 				t.Fatal(err)
 			}
-			if got := run(t, f, "refused"); got.Code != config.ErrLink.Error() || contents(t, account) != provider || contents(t, account+backups[0]) != provider {
+			if got := run(t, f, "refused"); got.Code != domain.ErrConfigLink.Error() || contents(t, account) != provider || contents(t, account+backups[0]) != provider {
 				t.Fatal(build, part, got)
 			}
 		}
@@ -452,7 +453,7 @@ func TestChangedBeforeSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, f.path, "replacement")
-	if err := f.Save(before, ""); !errors.Is(err, config.ErrChanged) {
+	if err := f.Save(before, ""); !errors.Is(err, domain.ErrConfigChanged) {
 		t.Fatal(err)
 	}
 	if contents(t, filepath.Join(home+".old", "config.toml")) != provider || contents(t, f.path) != "replacement" {

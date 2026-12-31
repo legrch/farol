@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -41,11 +42,11 @@ var _ capability.AgentGrants = (*AgentGrants)(nil)
 // now. Its authority reads the publication anew at every check.
 func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candidate) (*capability.HandoffGrant, error) {
 	if g.Scratch == nil || g.Verifier == nil || g.Now == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	root, err := g.Scratch(ctx)
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	origin := g.Agents.Publication.Origin()
 	first, err := g.fit(ctx, origin, candidate)
@@ -60,20 +61,20 @@ func (g *AgentGrants) Execute(ctx context.Context, candidate publication.Candida
 			return none, err
 		}
 		if facts.Host != first.Host || !bytes.Equal(facts.Policy, first.Policy) {
-			return none, task.ErrIdentity
+			return none, domain.ErrIdentity
 		}
 		// A scratch that was replaced makes another selection, which the
 		// authority refuses.
 		scratch, err := g.Scratch(ctx)
 		if err != nil {
-			return none, task.ErrUnavailable
+			return none, domain.ErrUnavailable
 		}
 		return g.composed(candidate, from, scratch), nil
 	}
 	snapshot := g.composed(candidate, from, root)
 	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier(), Now: g.Now})
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	g.Retained.retain(snapshot, agent, g.Now())
 	selected := snapshot.Selection
@@ -93,28 +94,28 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 	}
 	switch facts.Refusal() {
 	case "":
-	case task.ErrFullAccess.Error():
-		return none, task.ErrFullAccess
-	case task.ErrAgentWorkspace.Error():
-		return none, task.ErrAgentWorkspace
+	case domain.ErrFullAccess.Error():
+		return none, domain.ErrFullAccess
+	case domain.ErrAgentWorkspace.Error():
+		return none, domain.ErrAgentWorkspace
 	default:
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	binding := candidate.Binding
 	workspace, approved := facts.Workspace(binding.Writer.Path)
 	switch {
 	case !approved:
-		return none, task.ErrAgentWorkspace
+		return none, domain.ErrAgentWorkspace
 	case workspace.WorkspaceID != binding.WorkspaceID, binding.Project != binding.Writer,
 		facts.HostGeneration != candidate.HostGeneration, facts.Grant.Generation != candidate.ComputerGeneration,
 		candidate.Socket != codex.ControlSocket(g.Home):
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	// The proven server has to be the one at the path still: a replaced one ends
 	// the grant, and the next look prepares anew.
 	case candidate.Server == (codex.ServerIdentity{}), codexclient.ServerOf(candidate.Socket) != candidate.Server:
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	case candidate.Program.Joined().Delegable() != nil:
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	return facts, nil
 }
@@ -154,7 +155,7 @@ func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, 
 // be made of it.
 func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
 	if g.Now == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	origin := g.Agents.Publication.Origin()
 	first, err := g.stored(ctx, origin, binding)
@@ -164,17 +165,17 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 	from := g.from()
 	current := func(ctx context.Context) error {
 		if now := g.Now(); now.Before(from) || !now.Before(from.Add(stopWindow)) {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		facts, err := g.stored(ctx, origin, binding)
 		if err == nil && facts.Grant.Generation != first.Grant.Generation {
-			err = task.ErrIdentity
+			err = domain.ErrIdentity
 		}
 		return err
 	}
 	recheck := func(ctx context.Context, asked task.Binding) error {
 		if asked != binding {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		if err := current(ctx); err != nil {
 			return classified(err)
@@ -187,7 +188,7 @@ func (g *AgentGrants) Journal(ctx context.Context, binding task.Binding) (*capab
 		for _, folder := range []task.Root{binding.Project, binding.Writer} {
 			now, err := folders.Measure(folder.Path)
 			if err != nil {
-				return task.ErrIdentity
+				return domain.ErrIdentity
 			}
 			now.GitCommonDirectory = folder.GitCommonDirectory
 			if err := folders.Shares(ctx, now); err != nil {
@@ -215,11 +216,11 @@ func (g *AgentGrants) stored(ctx context.Context, origin codex.ProfileOrigin, bi
 	workspace, approved := facts.ReadableWorkspace(binding.Writer.Path)
 	switch {
 	case facts.Grant.Generation == 0:
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	case !approved:
-		return none, task.ErrAgentWorkspace
+		return none, domain.ErrAgentWorkspace
 	case workspace.WorkspaceID != binding.WorkspaceID:
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	return facts, nil
 }
@@ -233,7 +234,7 @@ func (g *AgentGrants) facts(ctx context.Context, origin codex.ProfileOrigin, bin
 		return none, err
 	}
 	if g.Agents.Publication.Origin() != origin || binding.Provider != task.Codex || binding.ProfileID != origin.ProfileID || binding.HostID != g.HostID {
-		return none, task.ErrIdentity
+		return none, domain.ErrIdentity
 	}
 	return facts, nil
 }
@@ -251,21 +252,21 @@ func classified(err error) error {
 	if err == nil {
 		return nil
 	}
-	for _, known := range []error{task.ErrFullAccess, task.ErrAgentWorkspace, task.ErrIdentity} {
+	for _, known := range []error{domain.ErrFullAccess, domain.ErrAgentWorkspace, domain.ErrIdentity} {
 		if errors.Is(err, known) {
 			return known
 		}
 	}
-	return task.ErrUnavailable
+	return domain.ErrUnavailable
 }
 
 // journalOnly is the authority of a grant that reads stored work alone.
 type journalOnly struct{}
 
 func (journalOnly) Resolve(context.Context, task.Selection) (task.Binding, error) {
-	return task.Binding{}, task.ErrUnavailable
+	return task.Binding{}, domain.ErrUnavailable
 }
 
 func (journalOnly) Recheck(context.Context, task.Binding) error {
-	return task.ErrUnavailable
+	return domain.ErrUnavailable
 }

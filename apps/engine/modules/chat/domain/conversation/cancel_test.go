@@ -3,6 +3,7 @@ package conversation
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -45,10 +46,10 @@ func TestACancelOfAnotherAdmissionWritesNothing(t *testing.T) {
 	r := atLifecycle(t, Running)
 	old := cancel(t, r)
 	closed := ok(t)(r.Close("task-1"))
-	refused(t, closed, ErrMissing)(closed.FinishCancel(old, turn.CancelConfirmed))
+	refused(t, closed, domain.ErrConversationMissing)(closed.FinishCancel(old, turn.CancelConfirmed))
 	again := ok(t)(ok(t)(closed.AdmitOwner("task-1", "session-1", "turn-again")).Observe("task-1", ActivityRunning))
-	refused(t, again, ErrStale)(again.FinishCancel(old, turn.CancelConfirmed))
-	refused(t, again, ErrStale)(again.FinishCancel(old, turn.CancelUnknown))
+	refused(t, again, domain.ErrStale)(again.FinishCancel(old, turn.CancelConfirmed))
+	refused(t, again, domain.ErrStale)(again.FinishCancel(old, turn.CancelUnknown))
 }
 
 func TestOnlyRunningWorkIsCancelled(t *testing.T) {
@@ -60,17 +61,17 @@ func TestOnlyRunningWorkIsCancelled(t *testing.T) {
 	}
 	for _, lifecycle := range lifecycles {
 		if lifecycle != Running {
-			want(atLifecycle(t, lifecycle), ErrIdle)
+			want(atLifecycle(t, lifecycle), domain.ErrIdle)
 		}
 	}
 	r := atLifecycle(t, Running)
 	want(r, nil)
-	if _, err := r.StartCancel("missing"); err != ErrMissing {
+	if _, err := r.StartCancel("missing"); err != domain.ErrConversationMissing {
 		t.Fatal(err)
 	}
 }
 
 func TestRefusesACancelResultItDoesNotKnow(t *testing.T) {
 	r := atLifecycle(t, Running)
-	refused(t, r, ErrValue)(r.FinishCancel(cancel(t, r), "not_running"))
+	refused(t, r, domain.ErrConversationValue)(r.FinishCancel(cancel(t, r), "not_running"))
 }

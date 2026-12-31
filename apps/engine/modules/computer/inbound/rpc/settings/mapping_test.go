@@ -2,9 +2,10 @@ package settings
 
 import (
 	"encoding/json"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"

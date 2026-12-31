@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -52,7 +53,7 @@ func reach(t *testing.T, ctx context.Context, agents *agent.Capability) <-chan f
 func TestReachProvesTheManagedProgramAndAsksNoPublication(t *testing.T) {
 	w := reachable()
 	// Nothing is approved and there is no publication to say so.
-	w.factsErr, w.facts = task.ErrUnavailable, publication.AgentFacts{}
+	w.factsErr, w.facts = domain.ErrUnavailable, publication.AgentFacts{}
 	// The capability itself answers the port, and fills in nothing else.
 	var port capability.AgentReach = w.capability(t)
 	got, err := port.Reach(context.Background(), stored())
@@ -109,7 +110,7 @@ func TestReachRefusesAForeignBindingAndLooksForNothing(t *testing.T) {
 		binding := stored()
 		change(&binding)
 		got, err := w.capability(t).Reach(context.Background(), binding)
-		if got != (publication.Candidate{}) || !errors.Is(err, task.ErrIdentity) || len(w.calls) != 0 {
+		if got != (publication.Candidate{}) || !errors.Is(err, domain.ErrIdentity) || len(w.calls) != 0 {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -141,17 +142,17 @@ func TestCloseEndsAReachAndWaitsForIt(t *testing.T) {
 	// A caller that stops waiting for it is told that it may still run.
 	gone, stop := context.WithCancel(context.Background())
 	stop()
-	if err := agents.Close(gone); err != task.ErrUnknown {
+	if err := agents.Close(gone); err != domain.ErrUnknown {
 		t.Fatal(err)
 	}
 	close(release)
 	if err := await(t, closed); err != nil {
 		t.Fatal(err)
 	}
-	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
+	if got := await(t, first); !errors.Is(got.err, domain.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
-	if _, err := agents.Reach(context.Background(), stored()); !errors.Is(err, task.ErrUnavailable) || w.count("find") != 1 {
+	if _, err := agents.Reach(context.Background(), stored()); !errors.Is(err, domain.ErrUnavailable) || w.count("find") != 1 {
 		t.Fatal(err, w.calls)
 	}
 }
@@ -164,7 +165,7 @@ func TestCallersAtOnceShareOneReachWhichOneThatLeavesDoesNotEnd(t *testing.T) {
 	first := reach(t, ctx, agents)
 	await(t, entered)
 	leave()
-	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
+	if got := await(t, first); !errors.Is(got.err, domain.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
 	second := reach(t, context.Background(), agents)
@@ -173,7 +174,7 @@ func TestCallersAtOnceShareOneReachWhichOneThatLeavesDoesNotEnd(t *testing.T) {
 		t.Fatal(got, w.calls)
 	}
 	// A caller that had left before begins nothing.
-	if _, err := agents.Reach(ctx, stored()); !errors.Is(err, task.ErrUnavailable) || w.count("find") != 1 {
+	if _, err := agents.Reach(ctx, stored()); !errors.Is(err, domain.ErrUnavailable) || w.count("find") != 1 {
 		t.Fatal(err, w.calls)
 	}
 }
@@ -192,7 +193,7 @@ func TestTheBudgetCutsAReach(t *testing.T) {
 	expire := w.expired
 	w.mu.Unlock()
 	expire()
-	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
+	if got := await(t, first); !errors.Is(got.err, domain.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
 }

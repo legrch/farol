@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *testing.T) {
@@ -28,7 +28,7 @@ func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *te
 			t.Fatal(name, first, second)
 		}
 		stop(t, s)
-		if err := s.WaitForStop(within(t, time.Millisecond)); !errors.Is(err, lifecycle.ErrMember) {
+		if err := s.WaitForStop(within(t, time.Millisecond)); !errors.Is(err, domain.ErrLifecycleMember) {
 			t.Fatal(name, "the lifetime was given up", err)
 		}
 		// Its connection ending gives it up, and the departure still answers as

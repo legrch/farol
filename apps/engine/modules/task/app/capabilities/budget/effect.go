@@ -5,27 +5,27 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Effect bounds parent by the canonical decimal deadline, in Unix milliseconds,
 // that the caller fixed before queueing the request.
 func (b *Capability) Effect(parent context.Context, millis string) (context.Context, context.CancelFunc, error) {
 	if parent.Err() != nil {
-		return nil, nil, task.ErrUnavailable
+		return nil, nil, domain.ErrUnavailable
 	}
 	now := b.now()
 	value, err := strconv.ParseInt(millis, 10, 64)
 	if err != nil || value <= 0 || strconv.FormatInt(value, 10) != millis || value > now.UnixMilli()+29000 {
-		return nil, nil, task.ErrInvalid
+		return nil, nil, domain.ErrInvalid
 	}
 	settlement := time.UnixMilli(value)
 	if !settlement.After(now) {
-		return nil, nil, task.ErrInvalid
+		return nil, nil, domain.ErrInvalid
 	}
 	execution := settlement.Add(-reserve)
 	if !execution.After(now) {
-		return nil, nil, task.ErrInvalid
+		return nil, nil, domain.ErrInvalid
 	}
 	// Preserve the original absolute budget. WithDeadline retains any earlier
 	// caller ceiling without moving this metadata or restarting either budget.

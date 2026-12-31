@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
@@ -77,11 +79,11 @@ func TestRecoverConcludes(t *testing.T) {
 		fails  bool
 		open   int
 	}{
-		"blocked by its turn":    {blocked(session.Blocked, session.ContentOversized.Error(), "sent"), false, 0},
-		"a cleanup that fails":   {blocked(session.Blocked, session.ContentInvalid.Error(), "sent"), true, 1},
+		"blocked by its turn":    {blocked(session.Blocked, domain.ErrCheckpointContentOversized.Error(), "sent"), false, 0},
+		"a cleanup that fails":   {blocked(session.Blocked, domain.ErrCheckpointContentInvalid.Error(), "sent"), true, 1},
 		"blocked otherwise":      {blocked(session.Blocked, "CONTEXT_SUMMARY_STORE_FAILED", "sent"), false, 1},
-		"another operation":      {blocked(session.Blocked, session.ContentInvalid.Error(), "other"), false, 1},
-		"an unknown outcome":     {blocked(session.OutcomeUnknown, session.ContentInvalid.Error(), "sent"), false, 1},
+		"another operation":      {blocked(session.Blocked, domain.ErrCheckpointContentInvalid.Error(), "other"), false, 1},
+		"an unknown outcome":     {blocked(session.OutcomeUnknown, domain.ErrCheckpointContentInvalid.Error(), "sent"), false, 1},
 		"no session to prove it": {session.Session{}, false, 1},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -26,7 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	custodyrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/custody"
@@ -233,7 +232,7 @@ func ruled(t *testing.T, command string) settings.Change {
 	if err != nil || read == nil {
 		t.Fatal(command, err)
 	}
-	change, err := policy.Change(read.Text("kind"), read.Text("now"), read.At("input"))
+	change, err := request.Decide(read.Text("kind"), read.Text("now"), read.At("input"))
 	if err != nil {
 		t.Fatal(command, err)
 	}

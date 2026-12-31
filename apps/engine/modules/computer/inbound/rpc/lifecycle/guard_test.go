@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
-	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -83,7 +83,7 @@ func TestEveryToolCallRunsInsideTheFence(t *testing.T) {
 	c := p.connect(t)
 	expect(t, c.join(t, a), "ok")
 	done := c.hold(t)
-	if err := p.raise(); !errors.Is(err, fence.ErrBusy) {
+	if err := p.raise(); !errors.Is(err, domain.ErrFenceBusy) {
 		t.Fatal("a phase was raised under an effect", err)
 	}
 	expect(t, done(), "ok")
@@ -326,7 +326,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 
 // waited admits only once it is let, so that something happens meanwhile.
 type waited struct {
-	*fencecap.Capability
+	*fence.Capability
 	asked, let chan struct{}
 }
 

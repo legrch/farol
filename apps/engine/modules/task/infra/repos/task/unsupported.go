@@ -2,12 +2,14 @@
 
 package task
 
-import "github.com/legrch/farol/apps/engine/modules/task/domain/task"
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 func openFilesystemStorage(FilesystemRoot) (filesystemStorage, error) {
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }
 
 func peekImage(FilesystemRoot) ([]byte, error) {
-	return nil, task.ErrUnavailable
+	return nil, domain.ErrUnavailable
 }

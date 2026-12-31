@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -44,13 +46,13 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 		return &PromoteResult{Handle: *c.promoted}, nil
 	}
 	if c.withdrawn {
-		return nil, intent.Refusal("read_intent_withdrawn")
+		return nil, domain.IntentRefusal("read_intent_withdrawn")
 	}
 	if c.account == nil {
-		return nil, intent.Refusal("read_intent_account_not_approved")
+		return nil, domain.IntentRefusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture == nil || c.modelCapture.Selection != in.Selection || c.modelCapture.Resolution != in.Resolution || c.modelCapture.Required != in.Required {
-		return nil, intent.Refusal("read_intent_selection_not_owned")
+		return nil, domain.IntentRefusal("read_intent_selection_not_owned")
 	}
 	if err = s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
@@ -64,7 +66,7 @@ func (s *Service) Promote(ctx context.Context, cmd PromoteCommand) (*PromoteResu
 	}
 	turn, err := c.owner.Promote(ctx, in, c.authorize)
 	// A refusal captured nothing: the preview may still be promoted.
-	var refused intent.Refusal
+	var refused domain.IntentRefusal
 	if errors.As(err, &refused) {
 		return nil, refused
 	}

@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -11,7 +12,7 @@ type OperationQuery struct {
 }
 
 // OperationResult is always Accepted: an operation that is not in the journal
-// answers task.ErrNotFound.
+// answers domain.ErrNotFound.
 type OperationResult struct {
 	OperationID, TaskID string
 	Action              task.Action
@@ -27,11 +28,11 @@ func (s *Service) Operation(ctx context.Context, q OperationQuery) (*OperationRe
 			return nil, err
 		}
 		if !task.ID(q.OperationID) {
-			return nil, task.ErrInvalid
+			return nil, domain.ErrInvalid
 		}
 		op, err := one.Journal.Lookup(ctx, q.OperationID)
 		if err != nil {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		if op == nil || !one.own(op.Intent.Binding, op.Intent.Parent, op.Intent.Admission) {
 			return nil, task.Absent(one.Journal.Fenced())

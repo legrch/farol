@@ -8,10 +8,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -46,7 +47,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	if _, err := s.queue.Clone().Admit(i.Binding.Identity(), intentDigest); err != nil {
 		t.Fatal("original queue admission was rewritten", err)
 	}
-	if _, err := s.queue.Clone().Admit(i.Binding.Identity(), canonical); !errors.Is(err, turn.Conflict) {
+	if _, err := s.queue.Clone().Admit(i.Binding.Identity(), canonical); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal("conversation digest reinterpreted initial admission", err)
 	}
 	writes := j.count()
@@ -203,10 +204,10 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			expectUnavailable(t, h)
 			writes := j.count()
 			j.fault = ""
-			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, lifecycle.Unsettled) || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != writes {
 				t.Fatal("unknown promotion retried", c, err)
 			}
-			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, lifecycle.Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
+			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
 				t.Fatal("unknown withdrawn", err)
 			}
 		})
@@ -221,13 +222,13 @@ func TestReadIntentPendingPromotionRefusesOtherMoves(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := promoteOn(s, context.Background(), h, input("1")); done <- err }()
 	<-entered
-	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, lifecycle.Busy) {
+	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domain.ErrLifecycleBusy) {
 		t.Fatal("pending promotion replay", err)
 	}
-	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, lifecycle.Busy) {
+	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domain.ErrLifecycleBusy) {
 		t.Fatal("pending withdrawal", err)
 	}
-	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, turn.Transition) {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
 	close(release)
@@ -253,7 +254,7 @@ func TestReadIntentPromotionCannotReinterpretOrdinaryCreateAsDuplicate(t *testin
 		t.Fatal(err)
 	}
 	writes := j.count()
-	if got, err := promoteOn(s, context.Background(), c.handle, i); got != nil || !errors.Is(err, turn.Transition) || j.count() != writes || c.handle.readPromoted {
+	if got, err := promoteOn(s, context.Background(), c.handle, i); got != nil || !errors.Is(err, domain.ErrTurnTransition) || j.count() != writes || c.handle.readPromoted {
 		t.Fatal("ordinary Create became promotion replay", got, err)
 	}
 }
@@ -270,7 +271,7 @@ func TestReadIntentCreateUsesSnapshotBeforePromotionAtUnlock(t *testing.T) {
 		return func() { promoted, promotionErr = promoteOn(s, context.Background(), h, i) }
 	}
 	c, err := createAuthorized(s, context.Background(), i, sendPermitted)
-	if !errors.Is(err, turn.Conflict) || c != nil || promotionErr != nil || promoted == nil || j.count() != 2 {
+	if !errors.Is(err, domain.ErrTurnConflict) || c != nil || promotionErr != nil || promoted == nil || j.count() != 2 {
 		t.Fatal("Create read promotion fields after releasing Gate", c, err, promotionErr)
 	}
 	if duplicate, err := createAuthorized(s, context.Background(), i, sendPermitted); err != nil || duplicate != promoted || j.count() != 2 {
@@ -289,7 +290,7 @@ func TestReadIntentSendValidatesPromotionSnapshotInsideStage(t *testing.T) {
 		_, prepareErr = prepareOn(s, context.Background(), 100)
 	}
 	view, err := sendOn(s, context.Background(), h, "crossed prompt", 100, "failure")
-	if promotionErr != nil || prepareErr != nil || !errors.Is(err, lifecycle.Mismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
+	if promotionErr != nil || prepareErr != nil || !errors.Is(err, domain.ErrLifecycleMismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
 		t.Fatal("Send missed promotion before protected stage", view, err, promotionErr, prepareErr)
 	}
 	if err := h.conversation.Send(context.Background(), 100); err != nil || len(b.sent) != 1 || b.sent[0].Prompt != i.Prompt || b.sent[0].IntentDigest != h.digest {
@@ -323,7 +324,7 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 		}()
 		close(start)
 		wg.Wait()
-		if promotionErr != nil || promoted == nil || (createErr == nil && created != promoted) || (createErr != nil && !errors.Is(createErr, lifecycle.Busy) && !errors.Is(createErr, turn.Conflict)) || sendErr == nil || len(b.sent) != 0 || j.count() != 2 {
+		if promotionErr != nil || promoted == nil || (createErr == nil && created != promoted) || (createErr != nil && !errors.Is(createErr, domain.ErrLifecycleBusy) && !errors.Is(createErr, domain.ErrTurnConflict)) || sendErr == nil || len(b.sent) != 0 || j.count() != 2 {
 			t.Fatal("concurrent promotion lost coherent owner", promotionErr, createErr, sendErr)
 		}
 	}

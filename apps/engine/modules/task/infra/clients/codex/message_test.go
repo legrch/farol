@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -61,7 +62,7 @@ func requireNoMessageRetry(t *testing.T, c *Client, f *pipeFixture, d client.Dis
 	if created.State != task.Uncertain || len(f.seen("turn/steer")) != steers || len(f.seen("turn/start")) != 0 || len(f.seen("thread/start")) != 0 || f.launches.Load() != launches {
 		t.Fatal("steer uncertainty permitted another effect or connection")
 	}
-	if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+	if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("uncertain capability resurrected")
 	}
 }
@@ -134,7 +135,7 @@ func TestSourceOnlyMessageRejectsBeforeEffect(t *testing.T) {
 			case "physical":
 				f.valid.Store(false)
 			case "grant":
-				c.recheck = func(context.Context, task.Binding) error { return task.ErrIdentity }
+				c.recheck = func(context.Context, task.Binding) error { return domain.ErrIdentity }
 			case "expired":
 				c.now = func() time.Time { return c.selection.ExpiresAt }
 			}
@@ -225,11 +226,11 @@ func TestSourceOnlyMessageUncertaintyRetainsTargetAndFences(t *testing.T) {
 				}
 				switch mode {
 				case "callback":
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				case "panic":
 					panic("controlled persistence failure")
 				case "grant":
-					c.recheck = func(context.Context, task.Binding) error { return task.ErrIdentity }
+					c.recheck = func(context.Context, task.Binding) error { return domain.ErrIdentity }
 				case "physical":
 					f.valid.Store(false)
 				case "expiry":
@@ -333,16 +334,16 @@ func TestSourceOnlyMessagePreWriteGuardAndCompletion(t *testing.T) {
 				checks.Add(1)
 				if !reflect.DeepEqual(got, d.Intent) {
 					t.Error("crossed owner intent")
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				}
 				switch mode {
 				case "refuse":
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				case "panic":
 					panic("controlled owner refusal")
 				case "cancel-error":
 					cancel()
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				case "cancel-nil":
 					cancel()
 				case "close":
@@ -380,7 +381,7 @@ func TestSourceOnlyMessageInvalidationWhileWriteLockQueued(t *testing.T) {
 			c.dispatchRecheck = func(context.Context, task.Intent) error {
 				checks.Add(1)
 				if revoked.Load() {
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				}
 				return nil
 			}
@@ -655,7 +656,7 @@ func TestSourceOnlyMessageCannotBypassMutationWriteGuard(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := c.connection.request(context.Background(), "turn/steer", map[string]any{"threadId": completeRef().ThreadID, "expectedTurnId": completeRef().TurnID, "input": []any{}})
-	if !errors.Is(err, task.ErrUnsupported) || len(f.seen("turn/steer")) != 0 {
+	if !errors.Is(err, domain.ErrUnsupported) || len(f.seen("turn/steer")) != 0 {
 		t.Fatal("unguarded raw steer permitted", err)
 	}
 }

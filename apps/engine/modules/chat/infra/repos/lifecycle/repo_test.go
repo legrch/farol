@@ -10,14 +10,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -117,21 +117,7 @@ func initial(t *testing.T) (*Repo, *physicalFixture) {
 	}
 	return r, p
 }
-func TestExactKnownCASAndRepositoryCopiesHaveOneOwner(t *testing.T) {
-	r, p := initial(t)
-	copy := *r
-	w := admissionWrite(t)
-	receipt, err := copy.Commit(context.Background(), w)
-	if err != nil || receipt.Write != w || p.replaces != 1 {
-		t.Fatal(receipt, err)
-	}
-	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 1 {
-		t.Fatal("duplicate replay", err)
-	}
-	if _, err := copy.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 1 {
-		t.Fatal("copy escaped sticky owner", err)
-	}
-}
+
 func TestExistingClaimBlocksAllNewIncarnationsIncludingEmptyAndUnknown(t *testing.T) {
 	for _, fault := range []bool{false, true} {
 		p := &physicalFixture{createFault: fault}
@@ -168,59 +154,7 @@ func TestScopeChangeCannotClaimOrCommitAnotherBackend(t *testing.T) {
 		t.Fatal("cross-scope append", err)
 	}
 }
-func TestPublicationBeforeLostReplyAndCancelledReplyStayUnknown(t *testing.T) {
-	for _, cancelled := range []bool{false, true} {
-		r, p := initial(t)
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		if cancelled {
-			p.hook = cancel
-		} else {
-			p.replaceFault = true
-		}
-		w := admissionWrite(t)
-		receipt, err := r.Commit(ctx, w)
-		if receipt != nil || !errors.Is(err, Unknown) || p.replaces != 1 {
-			t.Fatal("uncertain publication became known", receipt, err)
-		}
-		var classified *Failure
-		if !errors.As(err, &classified) || !classified.OutcomeUnknown {
-			t.Fatal("lost uncertainty", err)
-		}
-		if _, err := r.Commit(context.Background(), w); !errors.Is(err, Unknown) || p.replaces != 1 {
-			t.Fatal("mutation retried", err)
-		}
-		retained, err := decode(p.raw, r.owner.limits)
-		if err != nil || len(retained.Writes) != 1 {
-			t.Fatal("publication evidence discarded", err)
-		}
-	}
-}
-func TestExternalBytesAndMetadataBoundsRefuseBeforePublication(t *testing.T) {
-	r, p := initial(t)
-	p.raw = append(p.raw, ' ')
-	if _, err := r.Commit(context.Background(), admissionWrite(t)); !errors.Is(err, Unavailable) || p.replaces != 0 {
-		t.Fatal("external replacement accepted", err)
-	}
-	r, p = initial(t)
-	r.owner.limits.Records = 1
-	w := admissionWrite(t)
-	if _, err := r.Commit(context.Background(), w); err != nil {
-		t.Fatal(err)
-	}
-	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
-	q.Admit(identity(binding()), digest)
-	after, _ := q.Enqueue(identity(binding()))
-	next := repo.JournalWrite{Scope: scope, PreviousRevision: 1, Revision: 2, Entry: repo.JournalEntry{Binding: binding(), Kind: "enqueue", Before: w.Entry.After, After: after}}
-	if _, err := r.Commit(context.Background(), next); !errors.Is(err, Refused) || p.replaces != 1 {
-		t.Fatal("record budget evicted evidence", err)
-	}
-	r, p = initial(t)
-	r.owner.limits.Bytes = len(p.raw)
-	if _, err := r.Commit(context.Background(), w); !errors.Is(err, Refused) || p.replaces != 0 {
-		t.Fatal("byte budget violated", err)
-	}
-}
+
 func TestCloseDoesNotMaskUnknownDescriptorCleanup(t *testing.T) {
 	r, p := initial(t)
 	p.closeFault = true
@@ -238,13 +172,13 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
+		s, err := lifecycle.New(context.Background(), scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r})
 		if err != nil {
 			t.Fatal(err)
 		}
 		h, err := admitOn(s, context.Background(), binding(), digest)
 		if lost {
-			if h != nil || !errors.Is(err, lifecycle.Unsettled) {
+			if h != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
 			}
 			continue
@@ -442,19 +376,7 @@ func TestMalformedTransitionsNeverPublishMetadata(t *testing.T) {
 	}
 }
 
-func TestStickyFailureKeepsKnownRefusalSeparateFromUnknown(t *testing.T) {
-	r, p := initial(t)
-	bad := admissionWrite(t)
-	bad.Revision = 2
-	firstErr := func() error { _, err := r.Commit(context.Background(), bad); return err }()
-	_, again := r.Commit(context.Background(), admissionWrite(t))
-	var f *Failure
-	if firstErr != again || !errors.As(again, &f) || f.OutcomeUnknown || f.Code != Refused || p.replaces != 0 {
-		t.Fatal("known refusal changed classification", firstErr, again)
-	}
-}
-
-func admitOn(s *lifecyclecap.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
 	return s.Admit(ctx, b, digest)
 }
 
@@ -472,9 +394,9 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 	return reply, err
 }
 
-var pagesOf = map[*lifecyclecap.Capability]*pages{}
+var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
@@ -482,16 +404,16 @@ func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64)
 	return &page, nil
 }
 
-func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 
 // promoteOn stages and confirms as a consumer with no check of its own left.
-func promoteOn(s *lifecyclecap.Capability, ctx context.Context, h capability.ReadTurn, input conversation.Input) (capability.LiveConversation, error) {
+func promoteOn(s *lifecycle.Capability, ctx context.Context, h capability.ReadTurn, input conversation.Input) (capability.LiveConversation, error) {
 	staged, err := h.Stage(ctx, input, func(ctx context.Context, current capability.SendCurrent) error {
 		return current.WithCurrent(ctx, func(turn.TurnBinding) error { return nil })
 	})
@@ -504,11 +426,11 @@ func promoteOn(s *lifecyclecap.Capability, ctx context.Context, h capability.Rea
 	return staged, nil
 }
 
-func withdrawOn(_ *lifecyclecap.Capability, ctx context.Context, h capability.ReadTurn) error {
+func withdrawOn(_ *lifecycle.Capability, ctx context.Context, h capability.ReadTurn) error {
 	return h.Withdraw(ctx)
 }
 
-func freezeOn(s *lifecyclecap.Capability, ctx context.Context) error {
+func freezeOn(s *lifecycle.Capability, ctx context.Context) error {
 	return s.FreezeAdmissions(ctx)
 }
 

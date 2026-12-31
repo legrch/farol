@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -175,7 +176,7 @@ func TestSourceOnlyEvidenceLeavesItsCallerTimeToAnswer(t *testing.T) {
 	defer cancel()
 	_, err := c.Evidence(ctx, c.selection.Binding, completeRef())
 	deadline, _ := ctx.Deadline()
-	if left := time.Until(deadline); !errors.Is(err, task.ErrUnknown) || ctx.Err() != nil || left < closing || len(f.seen("thread/items/list")) != 1 {
+	if left := time.Until(deadline); !errors.Is(err, domain.ErrUnknown) || ctx.Err() != nil || left < closing || len(f.seen("thread/items/list")) != 1 {
 		t.Fatal("the read used what its caller answers in", left, ctx.Err(), err)
 	}
 
@@ -183,7 +184,7 @@ func TestSourceOnlyEvidenceLeavesItsCallerTimeToAnswer(t *testing.T) {
 	evidencePages(lf, "completed", paged([]any{}))
 	short, stop := context.WithTimeout(context.Background(), closing+time.Second)
 	defer stop()
-	if _, err := late.Evidence(short, late.selection.Binding, completeRef()); !errors.Is(err, task.ErrUnknown) || lf.launches.Load() != 0 {
+	if _, err := late.Evidence(short, late.selection.Binding, completeRef()); !errors.Is(err, domain.ErrUnknown) || lf.launches.Load() != 0 {
 		t.Fatal("a read was started without time for it", lf.launches.Load(), err)
 	}
 }
@@ -274,7 +275,7 @@ func TestSourceOnlyEvidenceRefusesAChangeItCannotRead(t *testing.T) {
 			rows := []any{evidenceItem("change", "fileChange", map[string]any{"status": "completed", "changes": changes})}
 			evidencePages(f, "completed", paged(rows))
 			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
-			if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
+			if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 				t.Fatalf("disclosed in doubt: %+v %v", got, err)
 			}
 		})
@@ -297,7 +298,7 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 				fields["exitCode"], fields["changes"] = 0, []any{}
 				evidencePages(f, "completed", paged([]any{evidenceItem("item", kind, fields)}))
 				got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
-				if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
+				if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 					t.Fatalf("disclosed in doubt: %+v %v", got, err)
 				}
 			})
@@ -310,7 +311,7 @@ func TestSourceOnlyEvidenceRefusesAStatusItCannotRead(t *testing.T) {
 func TestSourceOnlyEvidenceNeedsTheMessageWitness(t *testing.T) {
 	c, f := newFixture(t)
 	got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
-	if !errors.Is(err, task.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) || len(f.requests) != 0 {
+	if !errors.Is(err, domain.ErrUnknown) || !reflect.DeepEqual(got, task.TurnEvidence{}) || len(f.requests) != 0 {
 		t.Fatalf("unqualified read: %+v %v %d", got, err, len(f.requests))
 	}
 }
@@ -436,9 +437,9 @@ func TestSourceOnlyEvidenceDisclosesNothingInDoubt(t *testing.T) {
 				}
 			}
 			got, err := c.Evidence(context.Background(), c.selection.Binding, completeRef())
-			want := task.ErrUnknown
+			want := domain.ErrUnknown
 			if mode == "running" {
-				want = task.ErrState
+				want = domain.ErrState
 			}
 			if !errors.Is(err, want) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 				t.Fatalf("disclosed in doubt: %+v %v", got, err)
@@ -455,7 +456,7 @@ func TestSourceOnlyEvidenceRefusesAnotherTargetWithoutLaunch(t *testing.T) {
 		binding task.Binding
 		ref     task.Reference
 	}{{other, completeRef()}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact"}}, {c.selection.Binding, task.Reference{ThreadID: "thread-exact", TurnID: "turn/other"}}} {
-		if got, err := c.Evidence(context.Background(), test.binding, test.ref); !errors.Is(err, task.ErrIdentity) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
+		if got, err := c.Evidence(context.Background(), test.binding, test.ref); !errors.Is(err, domain.ErrIdentity) || !reflect.DeepEqual(got, task.TurnEvidence{}) {
 			t.Fatalf("foreign target: %+v %v", got, err)
 		}
 	}

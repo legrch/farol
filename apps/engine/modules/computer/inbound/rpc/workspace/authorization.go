@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
@@ -40,7 +40,7 @@ func authorizeRead(ctx context.Context, take taking, in *computerv1.ReadRequest)
 // whole tells whether in is a read of a whole file that the wire would admit.
 func whole(in *computerv1.ReadRequest) bool {
 	for _, id := range []string{in.GetOwnerId(), in.GetSessionId(), in.GetTaskId(), in.GetParticipantId(), in.GetTurnId(), in.GetCallId(), in.GetWorkspaceId()} {
-		if !wire.ValidID(id) {
+		if !identity.ValidID(id) {
 			return false
 		}
 	}

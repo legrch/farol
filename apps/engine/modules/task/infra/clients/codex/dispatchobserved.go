@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -43,14 +44,14 @@ func (c *Client) DispatchObserved(ctx context.Context, d client.Dispatch, progre
 			install(ref, c.connection.epoch.Load())
 		}
 		if c.events != route || c.connection.epoch.Load()+1 != route.generation || c.guard(checks) != nil {
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 		if ref.Complete(task.Codex) {
 			// Validate the ENTIRE pending queue before publishing any prefix.
 			// A crossed turn remains unknown even if it arrived after valid facts.
 			for _, e := range route.queued {
 				if e.Reference != ref {
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				}
 			}
 		}

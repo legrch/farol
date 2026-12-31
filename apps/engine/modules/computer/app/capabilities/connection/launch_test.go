@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -154,7 +156,7 @@ func TestAStartOfTheOwnerDuringTheWithdrawalKeepsTheLaunchFromStarting(t *testin
 		}, []string{"folders", "supersede", "gives back", "launch", "launched"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			w := &world{run: runSkipped, folders: fine(), taken: true, keeps: connector.RefusedStart}
+			w := &world{run: runSkipped, folders: fine(), taken: true, keeps: domain.ErrConnectorStart}
 			s := serve(t, w)
 			w.looking = func() {
 				if status := row.asks(s); status != Refused {

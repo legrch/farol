@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
@@ -166,7 +166,7 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 }
 
 // startQualifiedShell starts one shell process on slot for current.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current wire.Execution, operation, call string, request connectorShellRequest, selectLaunch capability.ShellSelection) (*processsvc.StartResult, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current identity.Execution, operation, call string, request connectorShellRequest, selectLaunch capability.ShellSelection) (*processsvc.StartResult, error) {
 	on := processsvc.For(s.Runs(), s.SlotPort(slot), selectLaunch)
 	start := on.ForStart(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
 	out, err := start.Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Input: request})

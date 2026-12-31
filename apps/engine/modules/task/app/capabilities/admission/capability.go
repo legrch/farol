@@ -6,6 +6,7 @@ package admission
 import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -60,10 +61,10 @@ func (o *Capability) change() (release func()) {
 // New makes the owner of one task. seen is an empty cell of this owner alone.
 func New(journal repo.AdmissionJournal, taskID string, seen client.AdmissionStanding) (*Capability, error) {
 	if journal == nil || seen == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if !task.ID(taskID) {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	return &Capability{store: journal, taskID: taskID, write: make(gate, 1), gate: make(gate, 1), seen: seen}, nil
 }

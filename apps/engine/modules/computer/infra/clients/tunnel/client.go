@@ -139,32 +139,6 @@ func supervisor(config Config) *Client {
 	}
 }
 
-func (s *Client) State() tunnel.State {
-	s.mutex.Lock()
-	current := s.current
-	state := tunnel.State{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
-	lost := false
-	if current != nil {
-		state.RuntimeGeneration, state.Exit, lost = current.generation, detached(current.exit), current.lost
-	}
-	s.mutex.Unlock()
-	if current != nil && (!lost || !s.proven(current)) {
-		state.Running = true
-	}
-	return state
-}
-
-// Ready probes the endpoint observed for this exact client, and answers false
-// once anything about it changed.
-func (s *Client) Ready(ctx context.Context) bool {
-	current, base := s.endpoint()
-	if current == nil || !s.system.ready(ctx, base+"/readyz") {
-		return false
-	}
-	again, same := s.endpoint()
-	return again == current && same == base
-}
-
 // Health reads the tunnel's own report once. The first instance it names is
 // kept for the life of this tunnel, for diagnostics only.
 func (s *Client) Health(ctx context.Context) *tunnel.Health {

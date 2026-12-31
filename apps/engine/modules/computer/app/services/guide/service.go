@@ -4,7 +4,7 @@ package guide
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
 type Deps struct {

@@ -14,6 +14,7 @@ import (
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -111,8 +112,8 @@ func serve(ctx context.Context, args []string, input io.Reader, output io.Writer
 			return err
 		}
 		saved, err := file.Existing()
-		if errors.Is(err, settings.TooLarge) {
-			return settings.Corrupt
+		if errors.Is(err, domain.ErrSettingsTooLarge) {
+			return domain.ErrSettingsCorrupt
 		}
 		if err != nil {
 			return err

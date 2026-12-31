@@ -3,6 +3,8 @@ package fence
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestAdmit(t *testing.T) {
@@ -14,11 +16,11 @@ func TestAdmit(t *testing.T) {
 	}{
 		"nothing":                           {nil, Unreadable, nil},
 		"only other entries":                {[]string{Admission, "notes", one + ".9.tmp", History(shellMarker("mine"))}, Unreadable, nil},
-		"raised":                            {[]string{one}, Raised, ErrActive},
-		"unreadable":                        {[]string{one}, Unreadable, ErrUnread},
+		"raised":                            {[]string{one}, Raised, domain.ErrFenceActive},
+		"unreadable":                        {[]string{one}, Unreadable, domain.ErrFenceUnread},
 		"lowered meanwhile":                 {[]string{one, two}, Gone, nil},
-		"a shell marker":                    {[]string{shellMarker("other")}, Gone, ErrUnread},
-		"a shell marker outweighs a record": {[]string{one, shellMarker("other")}, Raised, ErrUnread},
+		"a shell marker":                    {[]string{shellMarker("other")}, Gone, domain.ErrFenceUnread},
+		"a shell marker outweighs a record": {[]string{one, shellMarker("other")}, Raised, domain.ErrFenceUnread},
 	} {
 		got := Admit(each.entries, func(string) Entry { return each.read })
 		if !errors.Is(got, each.want) || (each.want == nil && got != nil) {
@@ -49,7 +51,7 @@ func TestArchiveMovesMarkersAndRefusesWhatOnlyLooksLikeOne(t *testing.T) {
 		t.Fatal("history")
 	}
 	for _, name := range []string{"shell-old", "unresolved-shell-old"} {
-		if _, _, err := Archive(name); !errors.Is(err, ErrShell) {
+		if _, _, err := Archive(name); !errors.Is(err, domain.ErrFenceShell) {
 			t.Error(name)
 		}
 	}

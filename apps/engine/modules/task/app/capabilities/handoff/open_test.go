@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -12,7 +12,7 @@ import (
 // nothing.
 func TestAFailedOpeningIsKept(t *testing.T) {
 	for name, c := range map[string]struct{ err, want error }{
-		"unproved": {task.ErrState, task.ErrUnknown}, "refused": {task.ErrUnavailable, task.ErrUnavailable}, "without ports": {nil, task.ErrUnavailable},
+		"unproved": {domain.ErrState, domain.ErrUnknown}, "refused": {domain.ErrUnavailable, domain.ErrUnavailable}, "without ports": {nil, domain.ErrUnavailable},
 	} {
 		opens, d := 0, parts()
 		d.Open = func(func()) (capability.HandoffParts, error) { opens++; return capability.HandoffParts{}, c.err }
@@ -45,7 +45,7 @@ func TestAnOpeningWithoutItsLifetimeServesNothing(t *testing.T) {
 		d, ports := parts(), whole
 		missing(&ports)
 		d.Open = func(func()) (capability.HandoffParts, error) { return ports, nil }
-		if out, err := New(d).Open(); out != nil || err != task.ErrUnavailable {
+		if out, err := New(d).Open(); out != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, out, err)
 		}
 	}

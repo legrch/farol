@@ -2,7 +2,7 @@ package preview
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // Take reserves the preview for one command and names it. A second command is
@@ -12,7 +12,7 @@ func (c *Capability) Take() (*capability.Preview, error) {
 	c.gate.Lock()
 	defer c.gate.Unlock()
 	if c.busy {
-		return nil, read.ErrBusy
+		return nil, domain.ErrPreviewBusy
 	}
 	c.busy = true
 	return c.held, nil

@@ -2,6 +2,8 @@ package journal
 
 import (
 	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 type StopLedger struct {
@@ -83,26 +85,26 @@ func (l StopLedger) Clone() StopLedger {
 
 func (l StopLedger) Begin(r StopRequest) (StopLedger, bool, error) {
 	if !l.Valid() || !ValidStopRequest(r) {
-		return StopLedger{}, false, ErrStopRefused
+		return StopLedger{}, false, domain.ErrStopRefused
 	}
 	if old, ok := l.Find(r.OperationID); ok {
 		if old.Request != r {
-			return StopLedger{}, false, ErrStopRefused
+			return StopLedger{}, false, domain.ErrStopRefused
 		}
 		return l.Clone(), false, nil
 	}
 	if l.Pending() {
-		return StopLedger{}, false, ErrStopPending
+		return StopLedger{}, false, domain.ErrStopPending
 	}
 	// At most one entry is unfinished on disk: a released one goes in the same
 	// write that admits its successor.
 	next, _ := l.WithoutReleased()
 	if len(next.Entries) >= MaxStopEntries {
-		return StopLedger{}, false, ErrStopCapacity
+		return StopLedger{}, false, domain.ErrStopCapacity
 	}
 	next.Entries = append(next.Entries, StopEntry{Request: r, Phase: StopAdmissionIntent})
 	if !next.Valid() {
-		return StopLedger{}, false, ErrStopRefused
+		return StopLedger{}, false, domain.ErrStopRefused
 	}
 	return next, true, nil
 }
@@ -128,7 +130,7 @@ func (l StopLedger) Retire(kept func(operationID string) bool) (StopLedger, bool
 // is observation-only and cannot produce a fresh effect permit.
 func (l StopLedger) Update(id string, next StopEntry) (StopLedger, error) {
 	if !l.Valid() || !next.Valid() || next.Request.OperationID != id {
-		return StopLedger{}, ErrStopRefused
+		return StopLedger{}, domain.ErrStopRefused
 	}
 	out := l.Clone()
 	for i, old := range out.Entries {
@@ -136,36 +138,36 @@ func (l StopLedger) Update(id string, next StopEntry) (StopLedger, error) {
 			continue
 		}
 		if old.Request != next.Request || old.Terminal() || old.Phase == StopUnresolved {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		if next.Phase == StopRefusedBeforeDispatch {
 			if old.Phase != StopAdmissionIntent {
-				return StopLedger{}, ErrStopRefused
+				return StopLedger{}, domain.ErrStopRefused
 			}
 		} else if next.Phase == StopUnresolved {
 			if next.UnresolvedAt != old.Phase {
-				return StopLedger{}, ErrStopRefused
+				return StopLedger{}, domain.ErrStopRefused
 			}
 		} else if stopRank(next.Phase) != stopRank(old.Phase)+1 {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		if old.Closure != nil && (next.Closure == nil || *old.Closure != *next.Closure) {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		if old.SettingsIntent != nil && (next.SettingsIntent == nil || *old.SettingsIntent != *next.SettingsIntent) {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		if old.SettingsAck != nil && (next.SettingsAck == nil || *old.SettingsAck != *next.SettingsAck) {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		if old.CleanupAck != nil && (next.CleanupAck == nil || *old.CleanupAck != *next.CleanupAck) {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		out.Entries[i] = next.Clone()
 		if !out.Valid() {
-			return StopLedger{}, ErrStopRefused
+			return StopLedger{}, domain.ErrStopRefused
 		}
 		return out, nil
 	}
-	return StopLedger{}, ErrStopRefused
+	return StopLedger{}, domain.ErrStopRefused
 }

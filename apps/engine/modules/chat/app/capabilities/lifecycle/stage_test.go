@@ -6,8 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -35,11 +36,11 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 		"changed input": func() (*liveConversation, error) { return stageConversation(ctx, s, h, changed, sendPermitted) },
 		"second create": func() (*liveConversation, error) { return createOn(s, ctx, i) },
 	} {
-		if c, err := replay(); c != nil || !errors.Is(err, turn.Conflict) {
+		if c, err := replay(); c != nil || !errors.Is(err, domain.ErrTurnConflict) {
 			t.Fatal(name, c, err)
 		}
 	}
-	if _, err := admitOn(s, ctx, h.fixed, strings.Repeat("b", 64)); !errors.Is(err, turn.Conflict) {
+	if _, err := admitOn(s, ctx, h.fixed, strings.Repeat("b", 64)); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal("second admission in its place", err)
 	}
 	for name, move := range map[string]func() error{
@@ -55,7 +56,7 @@ func TestReadIntentStagedTurnTakesNoOtherTransition(t *testing.T) {
 		"events":          func() error { _, err := staged.Events(ctx, 0); return err },
 		"acknowledge one": func() error { _, err := staged.AcknowledgeFrame(ctx, 1); return err },
 	} {
-		if err := move(); !errors.Is(err, turn.Transition) {
+		if err := move(); !errors.Is(err, domain.ErrTurnTransition) {
 			t.Fatal(name, err)
 		}
 	}
@@ -88,7 +89,7 @@ func TestReadIntentStagedTurnKeepsRetirementUnsettled(t *testing.T) {
 	}
 	journal := &retirementJournal{}
 	s.deps.Journal = journal
-	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, lifecycle.Unsettled) || journal.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || journal.retireCalls != 0 {
 		t.Fatal("retired over a staged turn", err)
 	}
 }
@@ -97,7 +98,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	ctx := context.Background()
 	h := admit(t, s, "1")
-	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, lifecycle.Invalid) || h.staged != nil {
+	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, domain.ErrLifecycleInvalid) || h.staged != nil {
 		t.Fatal("unguarded stage", err)
 	}
 	created, err := createOn(s, ctx, input("2"))
@@ -105,22 +106,22 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	writes := j.count()
-	if err := created.Confirm(ctx, keepPromotion); !errors.Is(err, turn.Transition) {
+	if err := created.Confirm(ctx, keepPromotion); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("an ordinary conversation was confirmed", err)
 	}
 	staged, err := stageConversation(ctx, s, h, input("1"), sendPermitted)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := staged.Confirm(ctx, nil); !errors.Is(err, lifecycle.Invalid) || h.staged == nil {
+	if err := staged.Confirm(ctx, nil); !errors.Is(err, domain.ErrLifecycleInvalid) || h.staged == nil {
 		t.Fatal("unanswerable confirmation", err)
 	}
 	forged := *staged
-	if err := forged.Confirm(ctx, keepPromotion); !errors.Is(err, turn.Transition) {
+	if err := forged.Confirm(ctx, keepPromotion); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("a copy was confirmed", err)
 	}
 	var absent *liveConversation
-	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, lifecycle.Invalid) || j.count() != writes {
+	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, domain.ErrLifecycleInvalid) || j.count() != writes {
 		t.Fatal(err)
 	}
 }

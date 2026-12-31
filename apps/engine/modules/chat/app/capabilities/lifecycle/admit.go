@@ -3,10 +3,11 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -24,10 +25,10 @@ func (s *Capability) Admit(ctx context.Context, binding turn.TurnBinding, digest
 
 func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest string, conversation *liveConversation) (*handle, error) {
 	if s == nil || ctx == nil {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	if !binding.Named() || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
-		return nil, lifecycle.Mismatch
+		return nil, domain.ErrLifecycleMismatch
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
@@ -38,18 +39,18 @@ func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest
 		defer s.deps.Gate.Unlock()
 		if conversation != nil {
 			if !existing.replays(binding, digest, conversation) {
-				return nil, turn.Conflict
+				return nil, domain.ErrTurnConflict
 			}
 			return existing, nil
 		}
 		if existing.fixed != binding || existing.digest != digest || existing.closed {
-			return nil, turn.Conflict
+			return nil, domain.ErrTurnConflict
 		}
 		return existing, nil
 	}
 	if conversation != nil && conversation.previous != nil && (!conversation.previous.member() || !conversation.previous.followable()) {
 		s.deps.Gate.Unlock()
-		return nil, turn.Conflict
+		return nil, domain.ErrTurnConflict
 	}
 	candidate := s.queue.Clone()
 	after, err := candidate.Admit(binding.Identity(), digest)
@@ -63,7 +64,7 @@ func (s *Capability) admit(ctx context.Context, binding turn.TurnBinding, digest
 		h.sendAuthorization = conversation.sendAuthorization
 		conversation.input.Prompt = ""
 		conversation.handle = h
-		h.unqueued = lifecycle.Busy
+		h.unqueued = domain.ErrLifecycleBusy
 		h.output = output.New(OutputBytesLimit, conversation.target.PreviousUserTurnID, conversation.target.PreviousReplyID)
 		h.frames, err = stream.New(stream.ScopeOf(binding), stream.DefaultLimits())
 		if err != nil {

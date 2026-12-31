@@ -11,6 +11,7 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -73,7 +74,7 @@ func (c *CodexClient) Ended() task.Reference       { return task.Reference{} }
 func (c *CodexClient) Close(context.Context) error { c.Closed.Store(true); return nil }
 func (c *CodexClient) Supports(context.Context, task.Binding) (task.Capabilities, error) {
 	if c.Blocked.Load() || c.Closed.Load() {
-		return task.Capabilities{}, task.ErrUnknown
+		return task.Capabilities{}, domain.ErrUnknown
 	}
 	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
 }
@@ -184,14 +185,14 @@ func (c *CodexClient) Observe(ctx context.Context, binding task.Binding, at task
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || !at.Complete(task.Codex) {
-		return client.Observation{}, task.ErrIdentity
+		return client.Observation{}, domain.ErrIdentity
 	}
 	if c.Hang != nil {
 		c.Hang <- struct{}{}
 		<-ctx.Done()
 	}
 	if c.ObserveFails || !c.connected(ctx) {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	if c.Seen != nil {
 		c.Seen()
@@ -212,11 +213,11 @@ func (c *CodexClient) Steered(ctx context.Context, binding task.Binding, at task
 	defer c.mu.Unlock()
 	switch {
 	case binding != c.binding || !at.Complete(task.Codex):
-		return false, task.ErrIdentity
+		return false, domain.ErrIdentity
 	case c.Unnamed:
-		return false, task.ErrUnsupported
+		return false, domain.ErrUnsupported
 	case c.Unread || !c.connected(ctx):
-		return false, task.ErrUnknown
+		return false, domain.ErrUnknown
 	}
 	return slices.Contains(c.steered[at.TurnID], messageID), nil
 }
@@ -231,10 +232,10 @@ func (c *CodexClient) NewTurn(ctx context.Context, binding task.Binding, known t
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if binding != c.binding || known.ThreadID == "" {
-		return "", false, task.ErrIdentity
+		return "", false, domain.ErrIdentity
 	}
 	if !c.connected(ctx) {
-		return "", false, task.ErrUnknown
+		return "", false, domain.ErrUnknown
 	}
 	found, passed := []string{}, known.TurnID == ""
 	for _, id := range c.Order {
@@ -276,7 +277,7 @@ func (c *CodexClient) Evidence(_ context.Context, _ task.Binding, at task.Refere
 		c.Reading()
 	}
 	if c.Reported == nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	return *c.Reported, nil
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -72,7 +73,7 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 		// must still be searched.
 		lifecycle, err := turn.Lifecycle(ctx, binding, i.Expected)
 		if err == nil && lifecycle != task.Running && !lifecycle.Terminal() {
-			err = task.ErrIdentity
+			err = domain.ErrIdentity
 		}
 		if err != nil {
 			return unknown, false, err
@@ -84,7 +85,7 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 			if found && err == nil {
 				return taken, false, nil
 			}
-			if err != nil && !errors.Is(err, task.ErrUnsupported) {
+			if err != nil && !errors.Is(err, domain.ErrUnsupported) {
 				unread = err
 			}
 		}
@@ -110,7 +111,7 @@ func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Bindin
 		}
 		at.TurnID = started
 		if !at.Complete(task.Codex) {
-			return unknown, false, task.ErrIdentity
+			return unknown, false, domain.ErrIdentity
 		}
 		// The start is proved even if the separate observation fails.
 		if err := record(at); err != nil {

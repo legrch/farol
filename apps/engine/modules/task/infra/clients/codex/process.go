@@ -11,7 +11,7 @@ import (
 	"sync"
 	"syscall"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // NativeBoundary implements the actual filesystem/Git/proxy boundary on
@@ -53,31 +53,31 @@ func (b *nativeBoundary) Launch(ctx context.Context, s Selection) (Process, erro
 		return nil, err
 	}
 	if ctx.Err() != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	cmd := exec.Command(s.ExecutablePath, "app-server", "proxy", "--sock", socket)
 	cmd.Dir = s.ScratchRoot
 	cmd.Env = []string{"HOME=" + s.ScratchRoot, "PATH=" + childPath, "NO_COLOR=1", "TERM=dumb"}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		_ = stdin.Close()
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if err := cmd.Start(); err != nil {
 		_ = stdin.Close()
 		_ = stdout.Close()
 		_ = stderr.Close()
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	p := &nativeProcess{cmd: cmd, stdin: stdin, stdout: stdout, stderr: stderr, done: make(chan struct{})}
 	go func() {
@@ -120,7 +120,7 @@ func (p *nativeProcess) Close() error {
 		// A child that is already gone refused nothing: it can end between the
 		// check above and the signal, and Wait alone says whether its exit was seen.
 		if err := p.cmd.Process.Signal(syscall.SIGTERM); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			p.closeErr = task.ErrUnknown
+			p.closeErr = domain.ErrUnknown
 		}
 	})
 	return p.closeErr
@@ -130,10 +130,10 @@ func (p *nativeProcess) Wait(ctx context.Context) error {
 	select {
 	case <-p.done:
 		if !p.exited {
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 		return nil
 	case <-ctx.Done():
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 }

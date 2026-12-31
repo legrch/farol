@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -24,7 +24,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	} {
 		d := whole
 		missing(&d)
-		if c, err := access.New(d); c != nil || err != task.ErrUnavailable {
+		if c, err := access.New(d); c != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, c, err)
 		}
 	}

@@ -1,21 +1,9 @@
 package settings
 
 import (
-	"errors"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-)
-
-// The states of the settings file that no write may replace.
-var (
-	Corrupt        = errors.New("SETTINGS_CORRUPT")
-	Unsafe         = errors.New("SETTINGS_UNSAFE")
-	RenameRequired = errors.New("CONFIG_RENAME_REQUIRED")
-	TooLarge       = errors.New("SETTINGS_TOO_LARGE")
-	// WriteUnknown refuses every later write through a store whose conditional
-	// publication may or may not have happened.
-	WriteUnknown = errors.New("SETTINGS_WRITE_OUTCOME_UNKNOWN")
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Write says how one change is admitted into the document.
@@ -44,11 +32,11 @@ type Write struct {
 func Publication(before *document.Object, change Change, write Write) (*document.Object, error) {
 	answered, err := change(before)
 	if err != nil {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	transformed, err := document.Parse(answered)
 	if err != nil {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	candidate, moved := transformed, false
 	// A step that has nothing to do answers the document it was given.
@@ -66,16 +54,16 @@ func Publication(before *document.Object, change Change, write Write) (*document
 		step(source(candidate), nil) &&
 		(write.Fresh || step(Floored(candidate, write.Floor), nil))
 	if !ok {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	if moved && candidate.Get("revision") == before.Get("revision") {
 		candidate = candidate.With("revision", before.Count("revision")+1)
 	}
 	if candidate, err = document.Parse(candidate); err != nil {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	if !(write.Settling && settles(before, candidate)) && erases(before, candidate, write.Proven) {
-		return nil, ConnectorUnknown
+		return nil, domain.ErrSettingsConnectorUnknown
 	}
 	return candidate, nil
 }
@@ -87,13 +75,13 @@ func erases(before, candidate *document.Object, proven bool) bool {
 	runtime := candidate.Get("connectors.secureMcp.runtime")
 	// A new file mark, and access taken away, move only the runtime's Computer
 	// generation: the same uncertain write is still recorded.
-	identity := func(value any) string {
+	named := func(value any) string {
 		if held, _ := value.(*document.Object); held != nil && (marks(before, candidate) || narrows(before, candidate)) {
 			value = held.With("computerGeneration", 0.0)
 		}
 		return string(document.Compact(value))
 	}
-	changed := identity(runtime) != identity(original)
+	changed := named(runtime) != named(original)
 	unknown := before.Flag("setup.connect.outcomeUnknown")
 	cleared := unknown && !candidate.Flag("setup.connect.outcomeUnknown")
 	if before.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" && (changed || cleared) {
@@ -140,5 +128,5 @@ const (
 // explicit empty approval, or one that grants folders.
 type Served struct {
 	Kind        string
-	Publication *wire.Publication
+	Publication *identity.Publication
 }

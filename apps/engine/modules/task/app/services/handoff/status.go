@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -65,7 +66,7 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 	if found.Pending != "" {
 		op, err := one.Observation.Operation(ctx, reader, found.Pending)
 		if err != nil {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		stored.Pending = op.Intent.Action
 	}

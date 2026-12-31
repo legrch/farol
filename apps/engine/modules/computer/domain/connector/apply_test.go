@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestApplyAnswersLikeTheDesktop(t *testing.T) {
@@ -102,7 +104,7 @@ var writers = map[string]func(Settings) []func() (Delta, error){
 			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopRequested}, recordNow) },
 			func() (Delta, error) { return PublishStop(s, Stop{Purpose: StopForVerification}, recordNow) },
 			func() (Delta, error) {
-				return PublishStop(s, Stop{Purpose: StopRequested, Refusal: RefusedClientStale}, recordNow)
+				return PublishStop(s, Stop{Purpose: StopRequested, Refusal: domain.ErrConnectorClientStale}, recordNow)
 			},
 		}
 	},
@@ -158,7 +160,7 @@ func TestNoExportedRuleDropsAnUnknownProcess(t *testing.T) {
 				after := merged(t, state, delta)
 				if !same(after.Connector.Runtime, state.Connector.Runtime) ||
 					state.Connect.OutcomeUnknown && !after.Connect.OutcomeUnknown ||
-					AdmitStart(after, clear) != error(RefusedUnknown) {
+					AdmitStart(after, clear) != error(domain.ErrConnectorUnknown) {
 					t.Errorf("%s over computer %d, connector %d, flag %t, confirmed %t: %+v", name,
 						state.Computer.Generation, state.Connector.Generation, state.Connect.OutcomeUnknown,
 						state.Connector.Confirmed(), after.Connector.Runtime)

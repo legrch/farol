@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // ApplyGuide sends each change through the same admission and journal as Apply.

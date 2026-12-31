@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -20,7 +20,7 @@ func TestBorrowedReadsTheRootUnderTheCallersGates(t *testing.T) {
 	if root.Known() != nil || root.Unknown() || root.Retiring() {
 		t.Fatal("empty root")
 	}
-	h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
+	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "4"}, Approval: authority.Approval{OwnerID: "owner", Capabilities: []authority.Capability{authority.Read}}}
 	h.svc.unknown, h.svc.retiring = true, true
 	known := root.Known()
 	unknown, retiring := root.Unknown(), root.Retiring()
@@ -39,7 +39,7 @@ func TestHeldReadsOnlyTheNamedGates(t *testing.T) {
 	h.fence.Lock()
 	h.state.Lock()
 	h.svc.unknown, h.svc.retiring, h.svc.admissionBarred = true, true, true
-	h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "4"}, RefreshCount: 2}
+	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "4"}, RefreshCount: 2}
 	known, unknown, retiring, barred := h.svc.Known(), h.svc.Unknown(), h.svc.Retiring(), h.svc.AdmissionBarred()
 	h.state.Unlock()
 	h.fence.Unlock()

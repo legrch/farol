@@ -3,6 +3,8 @@ package task
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type refusing bool
@@ -16,12 +18,12 @@ func TestOnlyAPlainRefusalOfAnOpeningProvesThatNothingIsLeft(t *testing.T) {
 		unproved bool
 	}{
 		"opened":           {nil, false},
-		"unavailable":      {ErrUnavailable, false},
+		"unavailable":      {domain.ErrUnavailable, false},
 		"refused":          {refusing(true), false},
 		"not refused":      {refusing(false), true},
-		"joined":           {errors.Join(refusing(true), ErrUnknown), true},
-		"joined and plain": {errors.Join(ErrUnavailable), true},
-		"foreign":          {ErrState, true},
+		"joined":           {errors.Join(refusing(true), domain.ErrUnknown), true},
+		"joined and plain": {errors.Join(domain.ErrUnavailable), true},
+		"foreign":          {domain.ErrState, true},
 	} {
 		if got := Unproved(c.err); got != c.unproved {
 			t.Error(name, got)

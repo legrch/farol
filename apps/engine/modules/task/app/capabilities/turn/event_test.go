@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -28,7 +29,7 @@ func TestLateMetadataChecksAuthorityWithoutChangingTerminalResult(t *testing.T) 
 func TestRecordExecutionRefusesMalformedEventsBeforeAnyJournalRead(t *testing.T) {
 	s, _, _, _ := setup(task.Codex)
 	err := s.recordExecution(ctx, task.ExecutionEvent{})
-	if !errors.Is(err, task.ErrInvalid) {
+	if !errors.Is(err, domain.ErrInvalid) {
 		t.Fatalf("empty event accepted: %v", err)
 	}
 }

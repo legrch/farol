@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 const savedPolicy = `{"defaultHarness":"codex","harnesses":{"codex":{"defaultModel":"small","models":{"small":{"model":"saved-model"}}}}}`
@@ -64,13 +64,13 @@ func TestEffectiveRefusesAndNeverFallsBack(t *testing.T) {
 		"no default":          {Models: []codex.RuntimeModel{{ID: "a", Model: "first-model"}}},
 		"odd effort":          {Models: []codex.RuntimeModel{{ID: "a", Model: "m", Default: true, DefaultEffort: new(string)}}},
 	} {
-		if got, err := modelPolicy().Effective(context.Background(), query); got != nil || !errors.Is(err, task.ErrAgentModel) {
+		if got, err := modelPolicy().Effective(context.Background(), query); got != nil || !errors.Is(err, domain.ErrAgentModel) {
 			t.Error(name, got, err)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if got, err := modelPolicy().Effective(ctx, policy.EffectiveQuery{Models: runtimeModels()}); got != nil || !errors.Is(err, task.ErrUnavailable) {
+	if got, err := modelPolicy().Effective(ctx, policy.EffectiveQuery{Models: runtimeModels()}); got != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Error("cancelled", got, err)
 	}
 }

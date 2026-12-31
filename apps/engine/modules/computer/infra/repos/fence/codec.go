@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
@@ -51,7 +53,7 @@ func contents(fd int, name string, bound int64) ([]byte, error) {
 	info, err := descriptor.Stat(fd)
 	var raw []byte
 	if err == nil && uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG {
-		err = fence.ErrRecord
+		err = domain.ErrFenceRecord
 	}
 	if err == nil {
 		raw, err = limit.Read(file, bound)
@@ -67,7 +69,7 @@ func (r *Repo) Inspect(name string) (record fence.Record, entry fence.Entry) {
 			return err
 		}
 		if uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG || info.Size > fence.Limit {
-			return fence.ErrRecord
+			return domain.ErrFenceRecord
 		}
 		fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 		if err != nil {

@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type fixture struct {
@@ -44,12 +44,12 @@ func TestRefusalOrder(t *testing.T) {
 		file                 fixture
 		status, code, events string
 	}{
-		{"link first", fixture{text: "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand", read: config.ErrLink}, "refused", "MODEL_CONFIG_SYMLINK", "read "},
+		{"link first", fixture{text: "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand", read: domain.ErrConfigLink}, "refused", "MODEL_CONFIG_SYMLINK", "read "},
 		{"read", fixture{read: fault}, "refused", rollbackFailed, "read "},
 		{"bad selection", fixture{text: "# BEGIN FAROL MANAGED MODEL_PROVIDER SELECTION — do not edit by hand\n" + block}, "refused", "MODEL_CONFIG_MALFORMED", "read "},
 		{"bad block", fixture{text: selection + "# BEGIN FAROL MANAGED BLOCK — do not edit by hand"}, "refused", "MODEL_CONFIG_MALFORMED", "read "},
-		{"link at save", fixture{text: block, save: config.ErrLink}, "refused", "MODEL_CONFIG_SYMLINK", "read save "},
-		{"changed before save", fixture{text: block, save: config.ErrChanged}, "refused", rollbackFailed, "read save "},
+		{"link at save", fixture{text: block, save: domain.ErrConfigLink}, "refused", "MODEL_CONFIG_SYMLINK", "read save "},
+		{"changed before save", fixture{text: block, save: domain.ErrConfigChanged}, "refused", rollbackFailed, "read save "},
 		{"lost write", fixture{text: selection + block, save: fault}, "unknown", rollbackUnknown, "read save "},
 		{"sweep", fixture{text: block, sweep: fault}, "unknown", rollbackUnknown, "read save sweep backups"},
 		{"backup", fixture{text: selection, backups: fault}, "unknown", rollbackUnknown, "read save sweep backups"},

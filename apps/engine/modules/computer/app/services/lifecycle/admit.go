@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // AdmitCommand carries the digest of the launch file the connection serves.
@@ -17,9 +17,9 @@ func (c *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	defer c.deps.Gate.Unlock()
 	switch {
 	case c.member != nil || c.left:
-		return nil, lifecycle.ErrJoined
+		return nil, domain.ErrLifecycleJoined
 	case c.deps.Root == nil:
-		return nil, lifecycle.ErrAbsent
+		return nil, domain.ErrLifecycleAbsent
 	}
 	joined, err := c.deps.Root.Join(ctx, cmd.Digest)
 	if err != nil {

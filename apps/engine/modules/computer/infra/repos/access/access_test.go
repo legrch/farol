@@ -6,16 +6,17 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
-	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
-	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
+	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -161,13 +162,13 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					Identity: func() authority.PublicationIdentity {
 						return authority.PublicationIdentity{ProfileID: testBinding.ProfileID, OwnerID: "owner", ComputerID: "computer"}
 					},
-					Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+					Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 						return nativePublicationApproval{f.store}, nil
 					},
 				})
 				var execute func() error
 				if route == "settings" {
-					s, err := engine.Open(ctx, "op", 3, wire.Publication{})
+					s, err := engine.Open(ctx, "op", 3, identity.Publication{})
 					if err != nil {
 						t.Fatal(err)
 					}

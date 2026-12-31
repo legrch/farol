@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -54,10 +55,10 @@ func (j *eventJournal) Admit(_ context.Context, i task.Intent, revision uint64, 
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op != nil {
-		return nil, task.ErrConflict
+		return nil, domain.ErrConflict
 	}
 	if revision != 0 {
-		return nil, task.ErrConflict
+		return nil, domain.ErrConflict
 	}
 	j.op = &repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 	j.snapshot = &repo.Snapshot{Task: next, Pending: i.OperationID, Revision: 1}
@@ -67,7 +68,7 @@ func (j *eventJournal) Progress(_ context.Context, id string, ref task.Reference
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || id != j.snapshot.Pending || !j.op.Lineage.Extend(ref, task.Codex) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	j.op.Lineage = ref
 	return nil
@@ -76,7 +77,7 @@ func (j *eventJournal) Finish(_ context.Context, id string, receipt task.Receipt
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || id != j.snapshot.Pending || j.op.Settled {
-		return task.ErrState
+		return domain.ErrState
 	}
 	j.op.Settled = true
 	j.op.Receipt = receipt
@@ -89,7 +90,7 @@ func (j *eventJournal) Observe(_ context.Context, before repo.Snapshot, next tas
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if before.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || next.Reference != j.snapshot.Task.Reference {
-		return task.ErrState
+		return domain.ErrState
 	}
 	j.snapshot.Task = next
 	j.snapshot.Revision++
@@ -106,10 +107,10 @@ func (j *eventJournal) RecordEvent(_ context.Context, e task.ExecutionEvent) err
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.failEvent {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if j.op == nil || e.Reference != j.op.Lineage || e.RunID != j.op.Intent.TaskID || e.DispatchID != j.op.Intent.OperationID {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	next, err := j.op.Events.Append(e, task.Codex)
 	if err == nil {
@@ -128,7 +129,7 @@ func (a *eventAuthority) Resolve(context.Context, task.Selection) (task.Binding,
 }
 func (a *eventAuthority) Recheck(_ context.Context, b task.Binding) error {
 	if a.denied || b != a.binding {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -211,7 +212,7 @@ func TestAHungGrantCheckOfAnEventEndsWithTheCallBudget(t *testing.T) {
 		"before it is recorded":      {hangs: 2},
 		"after it has been recorded": {hangs: 3, recorded: 1},
 	} {
-		for answer, late := range map[string]error{"refused": task.ErrIdentity, "granted too late": nil} {
+		for answer, late := range map[string]error{"refused": domain.ErrIdentity, "granted too late": nil} {
 			t.Run(name+"/"+answer, func(t *testing.T) {
 				synctest.Test(t, func(t *testing.T) {
 					c, _ := newFixture(t)

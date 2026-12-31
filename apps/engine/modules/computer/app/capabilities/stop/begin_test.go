@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -31,7 +32,7 @@ func TestOriginalStopOwnerUnknownFirstIntentCannotDispatchStop(t *testing.T) {
 	owner, store, _ := originalStopService()
 	store.unknown = true
 	_, first, err := owner.Begin(context.Background(), originalStopSelection())
-	if !errors.Is(err, journal.ErrStopUnknown) || first || store.advances != 0 {
+	if !errors.Is(err, domain.ErrStopUnknown) || first || store.advances != 0 {
 		t.Fatal("unknown admission was treated as Stop permit", err)
 	}
 }
@@ -40,7 +41,7 @@ func TestOriginalStopOwnerRefusesAnotherConnectorGeneration(t *testing.T) {
 	owner, store, _ := originalStopService()
 	other := originalStopSelection()
 	other.ConnectorGeneration = "99"
-	if _, first, err := owner.Begin(context.Background(), other); !errors.Is(err, journal.ErrStopRefused) || first || store.begins != 0 {
+	if _, first, err := owner.Begin(context.Background(), other); !errors.Is(err, domain.ErrStopRefused) || first || store.begins != 0 {
 		t.Fatal("another generation was recorded", err)
 	}
 }

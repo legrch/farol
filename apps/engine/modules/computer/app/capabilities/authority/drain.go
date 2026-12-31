@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -25,7 +25,7 @@ type drain struct {
 	// The settings the change was admitted over, as current reads them.
 	revision, computer, connector uint64
 	consent                       string
-	binding                       wire.Binding
+	binding                       identity.Binding
 	request                       journal.StopRequest
 	// admitted says the journal was asked to hold the stop: from there a
 	// change that is not applied reads as unknown, not as refused.

@@ -3,6 +3,8 @@ package start
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -23,7 +25,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 		ConnectorGeneration: held.Connector.Generation,
 	}.Digest()
 	if err != nil {
-		return a.end(connector.RefusedStart)
+		return a.end(domain.ErrConnectorStart)
 	}
 	request := capability.OpenRequest{
 		RequestID: deps.NewID(), OperationID: deps.NewID(), RuntimeID: runtimeID,

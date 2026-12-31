@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -17,7 +18,7 @@ func (a *SelectionAuthority) Resolve(ctx context.Context, req task.Selection) (t
 	b := a.selected.Selection.Binding
 	if req.Provider != b.Provider || req.ProjectID != b.ProjectID || req.WorkspaceID != b.WorkspaceID ||
 		req.ModelAlias != b.ModelAlias || req.Effort != b.Effort {
-		return task.Binding{}, task.ErrIdentity
+		return task.Binding{}, domain.ErrIdentity
 	}
 	if err := a.Recheck(ctx, b); err != nil {
 		return task.Binding{}, err

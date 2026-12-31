@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"

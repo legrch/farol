@@ -24,9 +24,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -42,7 +42,7 @@ import (
 type racing struct {
 	mu                         sync.Mutex
 	serving, running, changing bool
-	binding                    *computerwire.Binding
+	binding                    *identity.Binding
 	crossed                    []string
 	// configuring runs while the client of a start is configured.
 	configuring func()
@@ -63,17 +63,17 @@ func (r *racing) Open(_ context.Context, asked capability.OpenRequest) (capabili
 	r.serves("open")
 	r.set(func() {
 		r.serving = true
-		r.binding = &computerwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+		r.binding = &identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 			RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
 	})
 	// Each launch has a contract of its own.
 	return capability.Opened{LaunchFile: "/controlled/launch.json", LaunchSHA256: asked.IntentDigest}, nil
 }
-func (r *racing) Binding() (computerwire.Binding, bool) {
+func (r *racing) Binding() (identity.Binding, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.binding == nil {
-		return computerwire.Binding{}, false
+		return identity.Binding{}, false
 	}
 	return *r.binding, true
 }

@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -31,7 +31,7 @@ func renewable(t *testing.T) *harness {
 	h.now = renewalNow
 	h.identity = authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
 	stored := renewalApproval(renewalNow.Add(time.Minute))
-	h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
+	h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: stored.Clone(), Renewable: true}
 	h.owner = func(read int) (repo.ApprovalStatus, *authority.Approval) {
 		if read == 1 {
 			copy := stored.Clone()

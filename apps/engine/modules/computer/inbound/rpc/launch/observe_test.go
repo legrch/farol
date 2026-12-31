@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
@@ -103,27 +104,27 @@ func TestEveryRefusalKeepsItsStatusAndCode(t *testing.T) {
 		err  error
 		want string
 	}{
-		{lifecycle.ErrAbsent, "unavailable COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
-		{fence.ErrBusy, "refused EXECUTION_FENCE_ACTIVE_COMPUTER_WORK"},
+		{domain.ErrLifecycleAbsent, "unavailable COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
+		{domain.ErrFenceBusy, "refused EXECUTION_FENCE_ACTIVE_COMPUTER_WORK"},
 		// A lock that could not be given up beside the refusal: not known.
-		{errors.Join(fence.ErrBusy, disk), "unknown EXECUTION_FENCE_ACTIVE_COMPUTER_WORK"},
-		{fence.ErrHeld, "refused EXECUTION_FENCE_MUTATION_HELD"},
-		{fence.ErrRoot, "refused EXECUTION_FENCE_ROOT_NOT_ABSOLUTE"},
-		{fence.ErrUnsafe, "refused COMPUTER_EXECUTION_FENCE_ROOT_UNSAFE"},
-		{fence.ErrLock, "refused EXECUTION_FENCE_LOCK_UNSAFE"},
-		{fence.ErrSupport, "refused EXECUTION_FENCE_LOCK_UNSUPPORTED"},
-		{fence.ErrShell, "refused EXECUTION_FENCE_UNVERIFIED_SHELL"},
-		{fence.ErrRecord, "refused EXECUTION_FENCE_RECORD_INVALID"},
-		{fence.ErrActive, "refused COMPUTER_SUMMARY_PHASE_ACTIVE"},
-		{fence.ErrUnread, "refused COMPUTER_EXECUTION_FENCE_UNREADABLE"},
-		{fence.ErrRelease, "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"},
+		{errors.Join(domain.ErrFenceBusy, disk), "unknown EXECUTION_FENCE_ACTIVE_COMPUTER_WORK"},
+		{domain.ErrFenceHeld, "refused EXECUTION_FENCE_MUTATION_HELD"},
+		{domain.ErrFenceRoot, "refused EXECUTION_FENCE_ROOT_NOT_ABSOLUTE"},
+		{domain.ErrFenceUnsafe, "refused COMPUTER_EXECUTION_FENCE_ROOT_UNSAFE"},
+		{domain.ErrFenceLock, "refused EXECUTION_FENCE_LOCK_UNSAFE"},
+		{domain.ErrFenceSupport, "refused EXECUTION_FENCE_LOCK_UNSUPPORTED"},
+		{domain.ErrFenceShell, "refused EXECUTION_FENCE_UNVERIFIED_SHELL"},
+		{domain.ErrFenceRecord, "refused EXECUTION_FENCE_RECORD_INVALID"},
+		{domain.ErrFenceActive, "refused COMPUTER_SUMMARY_PHASE_ACTIVE"},
+		{domain.ErrFenceUnread, "refused COMPUTER_EXECUTION_FENCE_UNREADABLE"},
+		{domain.ErrFenceRelease, "unknown COMPUTER_EXECUTION_FENCE_RELEASE_FAILED"},
 		{fence.Refused(disk), "refused EXECUTION_FENCE_UNAVAILABLE"},
 		{fence.Doubtful(disk), "unknown EXECUTION_FENCE_UNCONFIRMED"},
-		{lifecycle.ErrRoot, "refused COMPUTER_MCP_LIFECYCLE_ROOT_INVALID"},
-		{lifecycle.ErrUnsafe, "refused COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE"},
-		{lifecycle.ErrSupport, "refused COMPUTER_MCP_LIFECYCLE_UNSUPPORTED"},
-		{lifecycle.ErrLock, "refused COMPUTER_MCP_LIFECYCLE_LOCK_UNSAFE"},
-		{lifecycle.ErrMarker, "refused COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"},
+		{domain.ErrLifecycleRoot, "refused COMPUTER_MCP_LIFECYCLE_ROOT_INVALID"},
+		{domain.ErrLifecycleUnsafe, "refused COMPUTER_MCP_LIFECYCLE_ROOT_UNSAFE"},
+		{domain.ErrLifecycleSupport, "refused COMPUTER_MCP_LIFECYCLE_UNSUPPORTED"},
+		{domain.ErrLifecycleLock, "refused COMPUTER_MCP_LIFECYCLE_LOCK_UNSAFE"},
+		{domain.ErrLifecycleMarker, "refused COMPUTER_MCP_LIFECYCLE_MARKER_UNSAFE"},
 		{lifecycle.Refused(disk), "refused COMPUTER_MCP_LIFECYCLE_UNAVAILABLE"},
 		{lifecycle.Doubtful(disk), "unknown COMPUTER_MCP_LIFECYCLE_UNCONFIRMED"},
 	} {

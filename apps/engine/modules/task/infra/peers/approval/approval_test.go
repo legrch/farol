@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestGrantMapsEveryValueInOrder(t *testing.T) {
@@ -36,7 +36,7 @@ func TestGrantMapsEveryValueInOrder(t *testing.T) {
 }
 
 func TestProjectFailsClosedWithoutTheBoundSlot(t *testing.T) {
-	if _, err := Project(approval.Server{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
+	if _, err := Project(approval.Server{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != domain.ErrUnavailable {
 		t.Fatal(err)
 	}
 }
@@ -61,11 +61,11 @@ func TestAFolderThatMayNotBeReadIsRefusedAsItsOwn(t *testing.T) {
 		issuer issued
 		want   error
 	}{
-		"excluded":           {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git, Access: excluded}}, task.ErrAgentWorkspace},
-		"not allowed":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git}}, task.ErrAgentWorkspace},
-		"another generation": {issued{answer: execution.AgentResult{Generation: 2, GitCommonDirectory: git, Access: excluded}}, task.ErrUnavailable},
-		"another git":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: "/other/.git", Access: excluded}}, task.ErrIdentity},
-		"no issuer":          {issued{err: errors.New("gone")}, task.ErrUnavailable},
+		"excluded":           {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git, Access: excluded}}, domain.ErrAgentWorkspace},
+		"not allowed":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git}}, domain.ErrAgentWorkspace},
+		"another generation": {issued{answer: execution.AgentResult{Generation: 2, GitCommonDirectory: git, Access: excluded}}, domain.ErrUnavailable},
+		"another git":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: "/other/.git", Access: excluded}}, domain.ErrIdentity},
+		"no issuer":          {issued{err: errors.New("gone")}, domain.ErrUnavailable},
 	} {
 		_, err := Project(approval.New(c.issuer))(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work", GitCommonDirectory: git, Sandbox: "read-only"})
 		if err != c.want {

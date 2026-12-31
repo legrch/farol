@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -38,7 +39,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 			}
 			close(store.release)
 			err := <-done
-			if !fence && err != nil || fence && !errors.Is(err, task.ErrUnknown) {
+			if !fence && err != nil || fence && !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			after, _ := j.Read(filesystemCtx, "task")
@@ -51,7 +52,7 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 				t.Fatal("incorrect projection", active, err)
 			}
 			if fence {
-				if err := route.RecordEvent(filesystemCtx, event); !errors.Is(err, task.ErrUnavailable) {
+				if err := route.RecordEvent(filesystemCtx, event); !errors.Is(err, domain.ErrUnavailable) {
 					t.Fatal("fenced metadata retried", err)
 				}
 			}
@@ -77,7 +78,7 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	if err != nil || !out.Settled || !out.Receipt.Lifecycle.Terminal() || out.Receipt.Result != "final" {
 		t.Fatal(out, err)
 	}
-	if _, err := current.Lookup(filesystemCtx, "create"); !errors.Is(err, task.ErrIdentity) {
+	if _, err := current.Lookup(filesystemCtx, "create"); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("old dispatch became current", err)
 	}
 	if err := current.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error {
@@ -90,7 +91,7 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	}
 	selection.ParticipantID = "foreign"
 	foreign, _ := o.Select(selection)
-	if _, err := foreign.LookupRetained(filesystemCtx, "create"); !errors.Is(err, task.ErrIdentity) {
+	if _, err := foreign.LookupRetained(filesystemCtx, "create"); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("foreign retained access", err)
 	}
 }

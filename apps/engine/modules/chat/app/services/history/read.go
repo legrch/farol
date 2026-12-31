@@ -3,6 +3,8 @@ package history
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -18,14 +20,14 @@ type ReadResult struct{ Result conversation.Result }
 func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
 	key := handoff.HistoryKey(query)
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	lease, scope, err := r.admit(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if r.deps.Origin == nil || key.BackendGeneration == scope.BackendGeneration {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	var match *repo.HistoryMatch
 	err = r.deps.Origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
@@ -39,11 +41,11 @@ func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, err
 	}
 	if match == nil {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	v := *match
 	if !r.match(v, scope) || v.Turn.Binding.BackendGeneration != key.BackendGeneration || v.Turn.Binding.OperationID != key.OperationID {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	retained, err := r.readRetained(ctx, lease, scope, v)
 	if err != nil {
@@ -69,7 +71,7 @@ func (r *Service) readRetained(ctx context.Context, lease capability.HistoryRead
 		return nil, err
 	}
 	if retained == nil || retained.Binding != read.Binding || retained.Result != read.Result || len(retained.Payload) > r.deps.ResultBytesLimit || !retained.Conversation.Valid(retained.Result, retained.Payload) || !retained.Conversation.Complete || retained.Conversation.ProviderConversationID != v.Turn.Snapshot.Binding.Document.ConversationID {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	return retained, nil
 }

@@ -5,16 +5,16 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
 func TestCancelPreservesUnknownAndRefusesACrossedReply(t *testing.T) {
 	for _, fault := range []string{"binding", "code", "unknown"} {
 		t.Run(fault, func(t *testing.T) {
 			a, e, _ := adapterFixture(t)
-			e.hook = func(_ context.Context, cmd bridge.Command) (bridge.Reply, error) {
-				r := cmd.(bridge.CancelCommand)
-				reply := bridge.CancelledReply{Binding: r.Binding, Status: "unknown"}
+			e.hook = func(_ context.Context, cmd browser.Command) (browser.Reply, error) {
+				r := cmd.(browser.CancelCommand)
+				reply := browser.CancelledReply{Binding: r.Binding, Status: "unknown"}
 				if fault == "binding" {
 					reply.Binding.DocumentGeneration++
 				}

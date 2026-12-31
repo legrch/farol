@@ -3,6 +3,8 @@ package settings
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -34,7 +36,7 @@ func TestVerifyEndsNoMarkMadeDuringIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Step.OutcomeUnknown = true
-	if _, err := Verify(state, cmd); err != CheckOutdated {
+	if _, err := Verify(state, cmd); err != domain.ErrCheckOutdated {
 		t.Fatal(err)
 	}
 	cmd.Unmarked = false
@@ -73,7 +75,7 @@ func TestCheckRefusesSupersededEvidence(t *testing.T) {
 	} {
 		before := *w
 		change()
-		if delta, err := Check(state, cmd); err != RootChanged || delta.Revision != nil || len(delta.Folders) != 0 {
+		if delta, err := Check(state, cmd); err != domain.ErrRootChanged || delta.Revision != nil || len(delta.Folders) != 0 {
 			t.Fatal("superseded success", err, delta)
 		}
 		*w = before

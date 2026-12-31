@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -16,14 +17,14 @@ func TestJudge(t *testing.T) {
 	}{
 		"none":                       {nil, nil},
 		"unknown methods":            {[]string{"core.other", "core.other"}, nil},
-		"part of the mutations":      {mutations[:2], ErrMutations},
-		"part of the processes":      {processes[1:], ErrProcesses},
-		"task effect, not all reads": {set(taskReads[1:], taskEffect[:1]), ErrTasks},
-		"task effect alone":          {taskEffect[:1], ErrTasks},
-		"a task method twice":        {set(taskReads, taskReads[:1]), ErrTasks},
+		"part of the mutations":      {mutations[:2], domain.ErrMutations},
+		"part of the processes":      {processes[1:], domain.ErrProcesses},
+		"task effect, not all reads": {set(taskReads[1:], taskEffect[:1]), domain.ErrTasks},
+		"task effect alone":          {taskEffect[:1], domain.ErrTasks},
+		"a task method twice":        {set(taskReads, taskReads[:1]), domain.ErrTasks},
 		"part of the task reads":     {taskReads[:2], nil},
-		"tasks before mutations":     {set(taskEffect, mutations[:1]), ErrTasks},
-		"mutations before processes": {set(processes[:1], mutations[:1]), ErrMutations},
+		"tasks before mutations":     {set(taskEffect, mutations[:1]), domain.ErrTasks},
+		"mutations before processes": {set(processes[:1], mutations[:1]), domain.ErrMutations},
 	} {
 		offer, err := Judge(test.capabilities)
 		if !errors.Is(err, test.want) || test.want == nil && err != nil {

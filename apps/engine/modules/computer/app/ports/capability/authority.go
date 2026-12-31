@@ -7,10 +7,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -163,7 +163,7 @@ type AuthorityStarts interface {
 // asks about it.
 type AuthoritySession interface {
 	// Binding is the running connector's; false where none runs.
-	Binding() (wire.Binding, bool)
+	Binding() (identity.Binding, bool)
 }
 
 // AuthoritySlot is the connector's one slot as a change of the authority uses

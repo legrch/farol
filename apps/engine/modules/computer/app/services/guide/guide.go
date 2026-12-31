@@ -4,11 +4,12 @@ import (
 	"context"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 type GuideCommand struct{ Request access.Request }
@@ -139,7 +140,7 @@ func (s *Service) follow(r *run, a access.Answer, plan *access.Plan, state strin
 			pending = slices.Delete(pending, i, i+1)
 		}
 		outcome := s.execute(ctx, step, r.stops)
-		if step.CommandGeneration != nil && outcome.Status == "refused" && outcome.Code == string(settings.AuthorityMoved) {
+		if step.CommandGeneration != nil && outcome.Status == "refused" && outcome.Code == string(domain.ErrAuthorityMoved) {
 			a.State, a.Code = "changed", reason("changed")
 			return
 		}

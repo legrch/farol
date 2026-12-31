@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // One operation lowering its fence leaves every other one up.
@@ -27,7 +27,7 @@ func TestAFenceIsLoweredOnlyByItsOwnOperation(t *testing.T) {
 	if err := s.Release(ctx, "task1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := admitted(t, s); !errors.Is(err, fence.ErrActive) {
+	if err := admitted(t, s); !errors.Is(err, domain.ErrFenceActive) {
 		t.Fatal("the other fence fell", err)
 	}
 	repo.sync = errDisk

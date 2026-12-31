@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -14,7 +15,7 @@ func TestACreateOfAnotherOwnerIsNotRejected(t *testing.T) {
 	e := handofffixture.Start(t)
 	before := repo.Snapshot{Pending: "operation"}
 	before.Task.Admission.Binding.OwnerID = "another"
-	if err := e.Observation.Reject(context.Background(), before); err != task.ErrNotFound {
+	if err := e.Observation.Reject(context.Background(), before); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}
 	if e.Served.Claimed("operation") {
@@ -55,7 +56,7 @@ func TestARejectionThatBeganIsWrittenWhole(t *testing.T) {
 	e.Records.ProfileJournal = journal
 	left, gone := context.WithCancel(t.Context())
 	gone()
-	if err := e.Observation.Reject(left, *stored); err != task.ErrUnavailable || journal.rejected != 0 {
+	if err := e.Observation.Reject(left, *stored); err != domain.ErrUnavailable || journal.rejected != 0 {
 		t.Fatal("a caller that left began a write", err, journal.rejected)
 	}
 	if err := e.Observation.Reject(ctx, *stored); err != nil || journal.rejected != 1 {

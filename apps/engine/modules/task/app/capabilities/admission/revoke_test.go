@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
@@ -17,7 +18,7 @@ func TestRevokeWithoutTaskIsNotFound(t *testing.T) {
 	_, m := filesystemFixture(t)
 	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(ownerSelection())
-	if err := r.Revoke(filesystemCtx); !errors.Is(err, task.ErrNotFound) {
+	if err := r.Revoke(filesystemCtx); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -118,7 +119,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			if _, err := observed(expired, x.r, filesystemProvider{filesystemReference(task.Codex, "create")}, "task"); err == nil {
 				t.Error("expired read answered")
 			}
-			if err := x.r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
+			if err := x.r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, domain.ErrUnavailable) {
 				t.Error("expired read did not fence the route", err)
 			}
 		}, sent: true},

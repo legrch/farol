@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,8 +25,8 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 		}
 	}
 	read(nil, 1)
-	read(task.ErrConflict, 1)
-	if len(f.opened) != 1 || f.effects[0] || f.dispatch(ctx, task.Intent{}) != task.ErrUnsupported {
+	read(domain.ErrConflict, 1)
+	if len(f.opened) != 1 || f.effects[0] || f.dispatch(ctx, task.Intent{}) != domain.ErrUnsupported {
 		t.Fatal("read client replaced or able to dispatch")
 	}
 	scope.Turn.TurnID = "another"
@@ -35,7 +36,7 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 	scope.Grant.Selection = fixtureSelection{binding: fixtureBinding(), socket: "renewed"}
 	read(nil, 1)
 	// Only a client that was there before may have lost its connection.
-	read(task.ErrUnknown, 2)
+	read(domain.ErrUnknown, 2)
 	if len(f.opened) != 5 || len(f.retained(t).Clients) != 0 {
 		t.Fatal("client crossed runs or grants", len(f.opened))
 	}
@@ -44,7 +45,7 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 			t.Fatal("client not retired once")
 		}
 	}
-	read(task.ErrUnknown, 1)
+	read(domain.ErrUnknown, 1)
 	if len(f.opened) != 6 {
 		t.Fatal("lost client reused")
 	}

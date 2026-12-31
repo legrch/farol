@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -16,7 +17,7 @@ func TestContinueDoesNotShareTheFolder(t *testing.T) {
 	id := e.Created("op")
 	e.Codex.End("op", task.Completed, "")
 	e.Created("second")
-	if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), following(id, "op", "next")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 2 {
+	if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), following(id, "op", "next")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 2 {
 		t.Fatal("two workers in one folder", err)
 	}
 	e.Codex.End("second", task.Completed, "")
@@ -34,7 +35,7 @@ func TestContinueCannotReuseThePreviousCommandGrant(t *testing.T) {
 		return access.Covers(q.Sandbox), nil
 	}
 	out, err := e.call(handofffixture.Allowed).Continue(context.Background(), following(id, "first", "next"))
-	if err != task.ErrUnsupported || out != nil || e.Codex.Sent() != 1 {
+	if err != domain.ErrUnsupported || out != nil || e.Codex.Sent() != 1 {
 		t.Fatal(out, err, e.Codex.Sent())
 	}
 }

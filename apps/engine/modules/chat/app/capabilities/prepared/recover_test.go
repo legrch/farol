@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestTheStartRemovesEarlierCopies(t *testing.T) {
@@ -25,10 +25,10 @@ func TestTheStartRemovesEarlierCopies(t *testing.T) {
 func TestACleanUpThatFailsEndsTheTakingInOfFiles(t *testing.T) {
 	s, e := started(t)
 	e.fail["sweep"] = errors.New("busy")
-	if err := s.Recover(ctx); err != task.ErrStaging {
+	if err := s.Recover(ctx); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
-	if _, err := prepare(ctx, s, attach(one)); err != task.ErrStaging {
+	if _, err := prepare(ctx, s, attach(one)); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 }
@@ -43,7 +43,7 @@ func TestRestartDoesNotRestorePreviewApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := submit(restarted)
-	if err != nil || got.Granted || got.Verdict.Code != task.ErrAttachmentAbsent.Code() || got.Files != nil {
+	if err != nil || got.Granted || got.Verdict.Code != domain.ErrAttachmentAbsent.Code() || got.Files != nil {
 		t.Fatal(got, err)
 	}
 	did(t, e, "sweep", "remove")

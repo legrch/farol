@@ -4,6 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -28,7 +30,7 @@ func TestASuccessorsStartCountsWithTheRestarts(t *testing.T) {
 			}
 			continue
 		}
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedRecovery) || !state.KeepsStopping ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorRecovery) || !state.KeepsStopping ||
 			state.Restarts != restarts || w.runtime(t) != nil || len(w.opened) != 0 {
 			t.Fatal(outcome.Status, outcome.Code, state, w.calls())
 		}

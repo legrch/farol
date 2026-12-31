@@ -1,13 +1,16 @@
 package settings
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
 
 // RecoverObservation compares the time of the result, never the time of
 // redelivery. A live check wins a tie. Older documents dated only verification.
 func RecoverObservation(state, code, partition, build, at string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		if !document.CanonicalTime(at) {
-			return nil, InputInvalid
+			return nil, domain.ErrSettingsInput
 		}
 		if d.Text("setup.chatgpt.observedAt") >= at || d.Text("setup.chatgpt.verified.verifiedAt") >= at {
 			return d, nil
@@ -17,10 +20,10 @@ func RecoverObservation(state, code, partition, build, at string) Change {
 			switch partition {
 			case "persist:farol-app-chatgpt", "persist:farol-dev-chatgpt", "persist:farol-owner-preview-chatgpt":
 			default:
-				return nil, InputInvalid
+				return nil, domain.ErrSettingsInput
 			}
 			if build == "" {
-				return nil, InputInvalid
+				return nil, domain.ErrSettingsInput
 			}
 			seen.Profile = "chatgpt.app-partition/1"
 			seen.RuntimeGeneration = partition + ":" + build

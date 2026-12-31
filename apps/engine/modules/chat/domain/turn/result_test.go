@@ -3,6 +3,8 @@ package turn
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
@@ -23,13 +25,13 @@ func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
 	if err != nil || same != turn {
 		t.Fatal("retained result replay is not idempotent")
 	}
-	if _, err := turn.Acknowledge(identity("b"), result.ID); !errors.Is(err, Correlation) {
+	if _, err := turn.Acknowledge(identity("b"), result.ID); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
-	if _, err := turn.Acknowledge(turn.identity(), "foreign"); !errors.Is(err, Correlation) {
+	if _, err := turn.Acknowledge(turn.identity(), "foreign"); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
-	if _, err := turn.Finish(b, Result{ID: "different", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, Conflict) {
+	if _, err := turn.Finish(b, Result{ID: "different", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal(err)
 	}
 	unknown, b := running(t)
@@ -37,16 +39,16 @@ func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := unknown.Settle(QuiescenceEvidence{Binding: b, ResultID: "unknown-a", Sequence: 1, Confirmed: true}); !errors.Is(err, Unsettled) {
+	if _, err := unknown.Settle(QuiescenceEvidence{Binding: b, ResultID: "unknown-a", Sequence: 1, Confirmed: true}); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
-	if _, err := unknown.Finish(b, result); !errors.Is(err, Conflict) {
+	if _, err := unknown.Finish(b, result); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal(err)
 	}
-	if _, err := unknown.Delta(b, 1); !errors.Is(err, Transition) {
+	if _, err := unknown.Delta(b, 1); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
-	if _, err := unknown.Dispatch(b); !errors.Is(err, Transition) {
+	if _, err := unknown.Dispatch(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
 }

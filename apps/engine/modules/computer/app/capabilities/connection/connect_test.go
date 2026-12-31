@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -68,7 +70,7 @@ func TestSavingAndConnectingEndsAtTheFirstStepThatIsNotDone(t *testing.T) {
 			[]string{"reserve", "supersede", "changing", "key tunnel", "start held", "started", "release", "answered"}},
 		"write refused after save": {func(w *world) { w.start = capability.ConnectionAnswer{Status: Refused, Code: "SETTINGS_WRITE_FAILED"} }, Refused, connection.StepConnecting, "SETTINGS_NOT_SAVED_KEY_SAVED",
 			[]string{"reserve", "supersede", "changing", "key tunnel", "start held", "release", "answered"}},
-		"no current runtime": {func(*world) {}, Refused, connection.StepHealth, string(connector.RefusedAppChanged),
+		"no current runtime": {func(*world) {}, Refused, connection.StepHealth, string(domain.ErrConnectorAppChanged),
 			[]string{"reserve", "supersede", "changing", "key tunnel", "start held", "started", "release", "answered"}},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -12,8 +13,6 @@ import (
 // Change is one change of the owner's document. It answers the document it
 // would be, and the same one when it changes nothing.
 type Change func(before *document.Object) (*document.Object, error)
-
-var errNothing = errors.New("settings: nothing was stated")
 
 // absent are the members the file leaves out instead of writing null.
 var absent = map[string]bool{"gitMetadata": true, "chatgptApp": true}
@@ -47,7 +46,7 @@ func record(d *document.Object) (connector.Settings, error) {
 // as reads one object of a parsed input as the value of the same member names.
 func as[T any](object *document.Object) (value T, err error) {
 	if object == nil {
-		return value, errNothing
+		return value, domain.ErrSettingsNothing
 	}
 	return value, json.Unmarshal(document.Compact(object), &value)
 }
@@ -75,11 +74,11 @@ func Leaves(d *document.Object, change Change) bool {
 func Inherited(before *document.Object, change Change) (candidate *document.Object, takes, unknown bool) {
 	candidate, err := change(before)
 	switch {
-	case errors.Is(err, FolderMissing):
+	case errors.Is(err, domain.ErrFolderMissing):
 		// The folder is not in the document: there is nothing to take from it.
-	case errors.Is(err, HostIncompatible):
+	case errors.Is(err, domain.ErrHostIncompatible):
 		// The rule refuses it over this document, so the saved Codex stays chosen.
-	case errors.Is(err, AuthorityMoved):
+	case errors.Is(err, domain.ErrAuthorityMoved):
 		// The saved choice already excludes the requested grant.
 	case err != nil:
 		return candidate, false, true
@@ -161,7 +160,7 @@ func Withdrawal(observations []Observation) Change {
 		if err != nil {
 			return nil, err
 		}
-		saved := Connector{ConnectUnknown: held.Connect.OutcomeUnknown}
+		saved := ConnectorRuntime{ConnectUnknown: held.Connect.OutcomeUnknown}
 		if runtime := held.Connector.Runtime; runtime != nil {
 			saved.Runtime = Runtime(runtime.State)
 		}
@@ -205,7 +204,7 @@ func assign(into, changes *document.Object) *document.Object {
 // for a folder the document does not hold.
 func Patched(d, patch *document.Object) (*document.Object, error) {
 	if revision, ok := patch.Member("revision"); ok && revision != d.Get("revision") && patch.Count("revision") != d.Count("revision")+1 {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	held := func(id string) bool {
 		_, at := folderAt(d.List("computer.workspaces"), id)
@@ -213,11 +212,11 @@ func Patched(d, patch *document.Object) (*document.Object, error) {
 	}
 	removed, removes := patch.Member("removed")
 	if removes && !held(patch.Text("removed")) {
-		return nil, FolderMissing
+		return nil, domain.ErrFolderMissing
 	}
 	for _, member := range patch.List("folders") {
 		if change, _ := member.(*document.Object); !held(change.Text("workspaceId")) {
-			return nil, FolderMissing
+			return nil, domain.ErrFolderMissing
 		}
 	}
 	if len(patch.Keys()) == 0 {
@@ -250,7 +249,7 @@ func Patched(d, patch *document.Object) (*document.Object, error) {
 		change, _ := member.(*document.Object)
 		workspace, at := folderAt(workspaces, change.Text("workspaceId"))
 		if at < 0 {
-			return nil, FolderMissing
+			return nil, domain.ErrFolderMissing
 		}
 		workspace = assign(workspace, change.Without("workspaceId"))
 		// A folder that gains its identity saves its missing check as absent.

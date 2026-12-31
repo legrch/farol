@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -39,7 +40,7 @@ func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T)
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
-	if err := admitted(t, s); !errors.Is(err, fence.ErrActive) {
+	if err := admitted(t, s); !errors.Is(err, domain.ErrFenceActive) {
 		t.Fatal(err)
 	}
 }
@@ -50,7 +51,7 @@ func TestRaiseExcludesAnAdmittedEffect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "1", "t"); !errors.Is(err, fence.ErrBusy) {
+	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrFenceBusy) {
 		t.Fatal(err)
 	}
 	if err := held.Release(); err != nil {
@@ -131,7 +132,7 @@ func TestWhatTheNextStartFindsAfterAHolderDied(t *testing.T) {
 	if line, err := bufio.NewReader(output).ReadString('\n'); err != nil || line != "held\n" {
 		t.Fatal(line, err)
 	}
-	if err := admitted(t, s); !errors.Is(err, fence.ErrActive) {
+	if err := admitted(t, s); !errors.Is(err, domain.ErrFenceActive) {
 		t.Fatal("an effect ran beside the holder", err)
 	}
 	if err := child.Process.Kill(); err != nil {
@@ -141,7 +142,7 @@ func TestWhatTheNextStartFindsAfterAHolderDied(t *testing.T) {
 	if err := admitted(t, s); err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "1", "t"); !errors.Is(err, fence.ErrHeld) {
+	if err := raise(s, "1", "t"); !errors.Is(err, domain.ErrFenceHeld) {
 		t.Fatal(err)
 	}
 	if _, err := s.Preserve(ctx); err != nil {

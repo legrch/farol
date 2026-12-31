@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -85,7 +87,7 @@ func TestBrowserPortKeepsTheCaptureAndItsOriginalDeadline(t *testing.T) {
 	if err := assistant.Recheck(101); err != nil {
 		t.Fatal(err)
 	}
-	if err := assistant.Recheck(f.source.Observation.ExpiresAtMillis); err != approval.Stale {
+	if err := assistant.Recheck(f.source.Observation.ExpiresAtMillis); err != domain.ErrApprovalStale {
 		t.Fatal("recheck renewed the observation", err)
 	}
 	refused, err := models.Correlate(selection.Capture{}, f.source.Approval, f.source.Observation, 100)

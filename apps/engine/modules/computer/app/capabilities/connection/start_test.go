@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -183,7 +185,7 @@ func TestTheFolderFlowsStartIsAdmittedByTheResume(t *testing.T) {
 		t.Fatal(got)
 	}
 	expect(t, w, "gives back", "supersede", "changing", "start change", "answered")
-	w = &world{keeps: connector.RefusedDisconnected}
+	w = &world{keeps: domain.ErrConnectorDisconnected}
 	s = serve(t, w)
 	if got := s.Start(ctx, StartCommand{Resume: true}); got.Status != Refused || got.Code != "CONNECTOR_STOPPED_BY_OWNER" {
 		t.Fatal(got)

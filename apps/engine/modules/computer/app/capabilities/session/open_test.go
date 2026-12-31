@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -82,14 +82,14 @@ func (p *openPorts) step(format string, args ...any) {
 	p.calls.add(format, args...)
 }
 
-func (p *openPorts) SettingsCurrent(_ context.Context, publication wire.Publication) error {
+func (p *openPorts) SettingsCurrent(_ context.Context, publication identity.Publication) error {
 	p.step("settings " + publication.Fence)
 	return p.settingsErr
 }
 
 func (p *openPorts) RefreshApproval(context.Context) error { p.step("refresh"); return p.refreshErr }
 
-func (p *openPorts) WithApproval(_ context.Context, publication wire.Publication, inspect func(*authority.Approval) error) error {
+func (p *openPorts) WithApproval(_ context.Context, publication identity.Publication, inspect func(*authority.Approval) error) error {
 	p.step("approval " + publication.Fence)
 	if p.approvalErr != nil {
 		return p.approvalErr
@@ -155,7 +155,7 @@ func (p *openPorts) WithSnapshot(ctx context.Context, id string, inspect func(au
 	return inspect(authority.Snapshot{Participant: p.live})
 }
 
-func (p *openPorts) Guard(host connector.Host, publication wire.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
+func (p *openPorts) Guard(host connector.Host, publication identity.Publication, fence uint64) (parts, capability.ConnectorRevocation) {
 	p.step("guard %s %s %d", host.RuntimeID, publication.Fence, fence)
 	return parts{"opened"}, guardDouble{p.calls}
 }
@@ -175,7 +175,7 @@ func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.Executio
 	return p.routeErr
 }
 
-func (p *openPorts) Start(lifetime context.Context, a parts, binding wire.Binding) (client.ConnectorTransport, error) {
+func (p *openPorts) Start(lifetime context.Context, a parts, binding identity.Binding) (client.ConnectorTransport, error) {
 	p.step("start %s %s", a.name, binding.RuntimeID)
 	p.startLifetime = lifetime
 	if p.startNil {
@@ -331,7 +331,7 @@ func (l *ledgerDouble) ReleaseRecovery() {
 }
 
 func (h *harness) openCommand(operation string) connector.OpenCommand {
-	return connector.OpenCommand{OperationID: operation, Publication: wire.Publication{Generation: "3", Fence: "9"}, RuntimeID: "runtime",
+	return connector.OpenCommand{OperationID: operation, Publication: identity.Publication{Generation: "3", Fence: "9"}, RuntimeID: "runtime",
 		ConnectorGeneration: "7", LaunchDigest: "launch"}
 }
 
@@ -382,7 +382,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	launchFile, launchDigest := "launch.json", "launch-digest"
 	want := connector.Opened{Endpoint: connector.Endpoint{Binding: binding, SocketPath: "/open.sock", Token: "token"}, AdmissionOperationID: "open",
 		LaunchFile: &launchFile, LaunchSHA256: &launchDigest,
-		Execution: wire.Execution{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: "1", ParticipantID: "id-4", TurnID: "id-5", Generation: "1"}}
+		Execution: identity.Execution{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: "1", ParticipantID: "id-4", TurnID: "id-5", Generation: "1"}}
 	if out.Opened.Endpoint != want.Endpoint || out.Opened.Execution != want.Execution || out.Opened.AdmissionOperationID != "open" ||
 		*out.Opened.LaunchFile != launchFile || *out.Opened.LaunchSHA256 != launchDigest {
 		t.Fatalf("opened %+v", out.Opened)
@@ -544,7 +544,7 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 		{"start", func(h *harness, _ *connector.OpenCommand) { h.ports.startErr = cause }, "start opened runtime*"},
 		{"no endpoint", func(h *harness, _ *connector.OpenCommand) { h.ports.startNil = true }, "start opened runtime*"},
 		{"endpoint binding", func(h *harness, _ *connector.OpenCommand) {
-			h.ports.endpoint = &connector.Endpoint{Binding: wire.Binding{RuntimeID: "other"}}
+			h.ports.endpoint = &connector.Endpoint{Binding: identity.Binding{RuntimeID: "other"}}
 		}, "start opened runtime*"},
 		{"endpoint shape", func(h *harness, _ *connector.OpenCommand) { h.ports.invalidEndpoint = true }, "start opened runtime*"},
 		{"encode", func(h *harness, cmd *connector.OpenCommand) {

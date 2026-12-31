@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -70,7 +72,7 @@ func TestOpenCreatesOnlyOverANeverUsedHandoff(t *testing.T) {
 	s, m, _ = terminated(t)
 	records = &journalOpenings{}
 	calls := m.calls
-	if out, err = open(s, records, &attempts, openStart(handoff.StoreCreate)); out != nil || err != handoff.Refused || records.creates != 0 || m.calls != calls {
+	if out, err = open(s, records, &attempts, openStart(handoff.StoreCreate)); out != nil || err != domain.ErrHandoffRefused || records.creates != 0 || m.calls != calls {
 		t.Fatal("recorded handoff created over", out, err, records.creates)
 	}
 }
@@ -83,7 +85,7 @@ func TestOpenReportsTheStoreAnswerWithoutTouchingTheJournal(t *testing.T) {
 			want  error
 		}{
 			"error":    {loadStore{memoryStore: &memoryStore{}, err: lost}, lost},
-			"nil-head": {loadStore{memoryStore: &memoryStore{}}, handoff.Refused},
+			"nil-head": {loadStore{memoryStore: &memoryStore{}}, domain.ErrHandoffRefused},
 		} {
 			records, attempts := &journalOpenings{}, 0
 			s, _ := New(c.store)
@@ -101,7 +103,7 @@ func TestOpenRefusesAnUnlistedModeAndANeverUsedSuccessor(t *testing.T) {
 	s, _ := New(m)
 	for _, mode := range []handoff.StoreMode{"", "recover", handoff.StoreOpen} {
 		out, err := open(s, records, &attempts, openStart(mode))
-		if out != nil || err != handoff.Refused {
+		if out != nil || err != domain.ErrHandoffRefused {
 			t.Fatal(mode, out, err)
 		}
 	}
@@ -116,7 +118,7 @@ func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
 	calls := m.calls
 	undrained := openStart(handoff.StoreOpen)
 	undrained.PreviousHostDrainConfirmed = false
-	if out, err := open(s, records, &attempts, undrained); out != nil || err != handoff.Refused || attempts != 0 {
+	if out, err := open(s, records, &attempts, undrained); out != nil || err != domain.ErrHandoffRefused || attempts != 0 {
 		t.Fatal("undrained successor", out, err, attempts)
 	}
 	same := openStart(handoff.StoreOpen)
@@ -148,7 +150,7 @@ func TestOpenNeverRetriesAFailedConsumptionOrJournal(t *testing.T) {
 		s, m, _ := terminated(t)
 		m.fault = "error"
 		records, attempts := &journalOpenings{}, 0
-		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Unknown {
+		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != domain.ErrHandoffUnknown {
 			t.Fatal("lost consumption", out, err)
 		}
 		if records.succeeds != 0 || !m.fenced {
@@ -163,7 +165,7 @@ func TestOpenNeverRetriesAFailedConsumptionOrJournal(t *testing.T) {
 			t.Fatal("journal failure", out, err)
 		}
 		calls := m.calls
-		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Refused {
+		if out, err := open(s, records, &attempts, openStart(handoff.StoreOpen)); out != nil || err != domain.ErrHandoffRefused {
 			t.Fatal("consumed handoff reopened", out, err)
 		}
 		if records.succeeds != 1 || m.calls != calls {
@@ -183,7 +185,7 @@ func TestProofFailureCannotReplay(t *testing.T) {
 	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return sentinel }); err != sentinel {
 		t.Fatal(err)
 	}
-	if err = copyOfNext.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != handoff.Refused {
+	if err = copyOfNext.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != domain.ErrHandoffRefused {
 		t.Fatal("failed launch replay", err)
 	}
 }
@@ -246,7 +248,7 @@ func TestPersistedTerminalCannotReplaceIndependentHostDrainWitness(t *testing.T)
 	}
 	attempt := consumption()
 	attempt.PreviousHostDrainConfirmed = false
-	if proof, err := consumeOnce(fresh, context.Background(), publication, attempt); !errors.Is(err, handoff.Refused) || proof != nil {
+	if proof, err := consumeOnce(fresh, context.Background(), publication, attempt); !errors.Is(err, domain.ErrHandoffRefused) || proof != nil {
 		t.Fatal("unknown host completion minted successor", err)
 	}
 	if disk.calls != 3 {
@@ -284,12 +286,12 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := successor.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != handoff.Refused {
+		if err := successor.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != domain.ErrHandoffRefused {
 			t.Fatal("cross-build proof replay", err)
 		}
 		calls := m.calls
 		fresh, _ := New(m)
-		if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != handoff.Refused || m.calls != calls {
+		if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != domain.ErrHandoffRefused || m.calls != calls {
 			t.Fatal("cross-build consumption replay", err)
 		}
 		b, s = c.NextBinding, fresh
@@ -326,7 +328,7 @@ func TestCrossBuildConsumeRefusesNonemptyCurrentOrAncestorBeforePublication(t *t
 			c.NextBinding.BuildID = "new-build"
 			before, calls := m.head.Digest, m.calls
 			fresh, _ := New(m)
-			if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != handoff.Refused || m.calls != calls || m.fenced || m.head.Digest != before {
+			if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != domain.ErrHandoffRefused || m.calls != calls || m.fenced || m.head.Digest != before {
 				t.Fatal("incompatible prefix published or became unknown", err)
 			}
 		})
@@ -343,14 +345,14 @@ func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
 			c := consumption()
 			c.NextBinding.BuildID = "new-build"
 			m.fault = fault
-			if got, err := consumeOnce(s, ctx, p, c); got != nil || err != handoff.Unknown {
+			if got, err := consumeOnce(s, ctx, p, c); got != nil || err != domain.ErrHandoffUnknown {
 				t.Fatal("unknown cross-build consumption minted proof", err)
 			}
 			calls := m.calls
 			m.fault = ""
 			fresh, _ := New(m)
 			c.NextBinding.BuildID = "another-build"
-			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != handoff.Unknown || m.calls != calls || !m.fenced {
+			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != domain.ErrHandoffUnknown || m.calls != calls || !m.fenced {
 				t.Fatal("new build erased uncertainty", err)
 			}
 		})
@@ -370,7 +372,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == "before-ACK" {
-				if err := observe(ctx, s, terminal(*p, [32]byte{1})); !errors.Is(err, handoff.Refused) || m.calls != 1 {
+				if err := observe(ctx, s, terminal(*p, [32]byte{1})); !errors.Is(err, domain.ErrHandoffRefused) || m.calls != 1 {
 					t.Fatal("missing host ACK accepted", err)
 				}
 				return
@@ -388,7 +390,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				if err := bad.Validate(); err != nil {
 					t.Fatal("fixture must otherwise be admissible", err)
 				}
-				if err := bad.ValidateTransition(m.head.Record, d); !errors.Is(err, handoff.Refused) {
+				if err := bad.ValidateTransition(m.head.Record, d); !errors.Is(err, domain.ErrHandoffRefused) {
 					t.Fatal("original receipt replaced", err)
 				}
 				return
@@ -424,7 +426,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 			case "cross-root":
 				c.NextBinding.ChatRoot.Inode++
 			}
-			if next, err := consumeOnce(s, ctx, *p, c); next != nil || !errors.Is(err, handoff.Refused) || m.calls != 3 {
+			if next, err := consumeOnce(s, ctx, *p, c); next != nil || !errors.Is(err, domain.ErrHandoffRefused) || m.calls != 3 {
 				t.Fatal("unsafe successor accepted", err)
 			}
 		})

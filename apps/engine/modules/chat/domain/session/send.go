@@ -1,10 +1,12 @@
 package session
 
+import "github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 // TurnOver says of the code a session is blocked with that only a completed
 // turn gives it: nothing of that summary is still running.
 func TurnOver(code string) bool {
 	switch code {
-	case ContentInvalid.Error(), ContentOversized.Error(), QuestionsOverflow.Error(),
+	case domain.ErrCheckpointContentInvalid.Error(), domain.ErrCheckpointContentOversized.Error(), domain.ErrCheckpointQuestionsOverflow.Error(),
 		"SUMMARY_CHECKPOINT_REFUSED", "SUMMARY_SOURCE_CURSOR_MISSING", "CONTEXT_SUMMARY_CLEANUP_FAILED":
 		return true
 	}

@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Renewal joins one live connector slot to the publication it renews: the
@@ -14,7 +14,7 @@ import (
 // its execution ceiling. Its pointer identity is the attached renewal.
 type Renewal struct {
 	Owner       peer.CurrentTaskAdmission
-	Publication wire.Publication
+	Publication identity.Publication
 	Host        connector.Host
 	Seal        connector.ExecutionCeiling
 }

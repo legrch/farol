@@ -1,6 +1,10 @@
 package operation
 
-import "time"
+import (
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 // Every step takes what the journal holds, found false for nothing, and answers
 // what the journal must hold. write false says that it already does.
@@ -10,19 +14,19 @@ import "time"
 func Prepare(held Record, found bool, id string, kind Kind, at time.Time) (Record, bool, error) {
 	switch {
 	case !Identifier(id):
-		return Record{}, false, ErrValue
+		return Record{}, false, domain.ErrOperationValue
 	case found && held.Phase == Acknowledged && held.HasResult && held.ID == id:
 		// Delivery never renews the send, even for an unknown result.
-		return Record{}, false, ErrConflict
+		return Record{}, false, domain.ErrOperationConflict
 	case found && held.Phase != Acknowledged:
 		if held.Phase == Prepared && held.ID == id && held.Kind == kind {
 			return held, false, nil
 		}
-		return Record{}, false, ErrActive
+		return Record{}, false, domain.ErrOperationActive
 	}
 	next := Record{ID: id, Kind: kind, Phase: Prepared, Created: at, Updated: at}
 	if !next.Valid() {
-		return Record{}, false, ErrValue
+		return Record{}, false, domain.ErrOperationValue
 	}
 	return next, true, nil
 }
@@ -38,12 +42,12 @@ func Intend(held Record, found bool, id string, at time.Time) (Record, bool, err
 		return held, false, nil
 	case Prepared:
 		if held.HasResult {
-			return Record{}, false, ErrConflict
+			return Record{}, false, domain.ErrOperationConflict
 		}
 		held.Phase, held.Updated = Intended, at
 		return held, true, nil
 	}
-	return Record{}, false, ErrTransition
+	return Record{}, false, domain.ErrOperationTransition
 }
 
 // Retain keeps the result of a Send.
@@ -52,24 +56,24 @@ func Retain(held Record, found bool, id string, result Result, at time.Time) (Re
 		return Record{}, false, err
 	}
 	if result.State == SendRequested {
-		return Record{}, false, ErrTransition
+		return Record{}, false, domain.ErrOperationTransition
 	}
 	if !result.Valid() {
-		return Record{}, false, ErrValue
+		return Record{}, false, domain.ErrOperationValue
 	}
 	switch held.Phase {
 	case Retained:
 		if held.HasResult && held.Result == result {
 			return held, false, nil
 		}
-		return Record{}, false, ErrConflict
+		return Record{}, false, domain.ErrOperationConflict
 	case Intended:
 		if held.HasResult && held.Result != result {
-			return Record{}, false, ErrConflict
+			return Record{}, false, domain.ErrOperationConflict
 		}
 		return retained(held, result, at), true, nil
 	}
-	return Record{}, false, ErrTransition
+	return Record{}, false, domain.ErrOperationTransition
 }
 
 // Refuse keeps the result of an operation that stopped before its intent: it is
@@ -79,11 +83,11 @@ func Refuse(held Record, found bool, id string, result Result, at time.Time) (Re
 		return Record{}, false, err
 	}
 	if held.Phase != Prepared || held.HasResult || result.State != FailedBeforeSubmit && result.State != NotAuthenticated {
-		return Record{}, false, ErrTransition
+		return Record{}, false, domain.ErrOperationTransition
 	}
 	result.Attachments, result.Bytes, result.Cleanup = 0, 0, NoCleanup
 	if !result.Valid() {
-		return Record{}, false, ErrValue
+		return Record{}, false, domain.ErrOperationValue
 	}
 	return retained(held, result, at), true, nil
 }
@@ -97,7 +101,7 @@ func Acknowledge(held Record, found bool, id string, at time.Time) (Record, bool
 	case held.Phase == Acknowledged:
 		return held, false, nil
 	case held.Phase != Retained || !held.HasResult:
-		return Record{}, false, ErrTransition
+		return Record{}, false, domain.ErrOperationTransition
 	}
 	return acknowledged(held, at), true, nil
 }
@@ -113,15 +117,15 @@ func Discard(held Record, found bool, id string, at time.Time) (Record, bool, er
 	case Prepared:
 		return acknowledged(held, at), true, nil
 	}
-	return Record{}, false, ErrTransition
+	return Record{}, false, domain.ErrOperationTransition
 }
 
 func require(held Record, found bool, id string) error {
 	switch {
 	case !Identifier(id):
-		return ErrValue
+		return domain.ErrOperationValue
 	case !found || held.ID != id:
-		return ErrNotFound
+		return domain.ErrOperationNotFound
 	}
 	return nil
 }

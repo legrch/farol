@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -22,7 +24,7 @@ func TestCallCannotConfirmAnotherIdentity(t *testing.T) {
 	refused := func(call *Call, current connector.Connector) {
 		t.Helper()
 		delta, err := call.Confirm(connector.Settings{Connector: current}, "later")
-		if !errors.Is(err, connector.RefusedAppChanged) || !delta.Unchanged() {
+		if !errors.Is(err, domain.ErrConnectorAppChanged) || !delta.Unchanged() {
 			t.Fatal("late call changed the record", delta, err)
 		}
 	}

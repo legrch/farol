@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func identity(n string) Identity {
@@ -113,7 +115,7 @@ func TestFixtures(t *testing.T) {
 
 func TestActivationAcceptanceAndCompletion(t *testing.T) {
 	turn, b := prepared(t)
-	if _, err := turn.Accept(b); !errors.Is(err, Transition) {
+	if _, err := turn.Accept(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatalf("accept before send: %v", err)
 	}
 	turn, err := turn.Dispatch(b)
@@ -123,17 +125,17 @@ func TestActivationAcceptanceAndCompletion(t *testing.T) {
 	if turn.accepted || !turn.question.Sent() {
 		t.Fatal("send and acceptance collapsed")
 	}
-	if _, err := turn.Dispatch(b); !errors.Is(err, Transition) {
+	if _, err := turn.Dispatch(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatalf("repeated send: %v", err)
 	}
-	if _, err := turn.Delta(b, 1); !errors.Is(err, Transition) {
+	if _, err := turn.Delta(b, 1); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatalf("delta before acceptance: %v", err)
 	}
 	turn, err = turn.Accept(b)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := turn.Finish(b, Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, NoDelta) {
+	if _, err := turn.Finish(b, Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, domain.ErrTurnNoDelta) {
 		t.Fatalf("empty completion: %v", err)
 	}
 }
@@ -159,7 +161,7 @@ func TestExactBindingAndSequence(t *testing.T) {
 		foreign := b
 		mutate(&foreign)
 		changed, err := turn.Delta(foreign, 1)
-		if !errors.Is(err, Correlation) || changed != turn {
+		if !errors.Is(err, domain.ErrTurnCorrelation) || changed != turn {
 			t.Fatalf("foreign event changed turn: %+v %v", foreign, err)
 		}
 	}
@@ -169,7 +171,7 @@ func TestExactBindingAndSequence(t *testing.T) {
 	}
 	for _, seq := range []uint64{0, 8, 9} {
 		changed, err := first.Delta(b, seq)
-		if !errors.Is(err, Sequence) || changed != first {
+		if !errors.Is(err, domain.ErrTurnSequence) || changed != first {
 			t.Fatalf("sequence %d: %v", seq, err)
 		}
 	}
@@ -188,19 +190,19 @@ func TestOwnerWaitDoesNotResetSend(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := turn.Dispatch(b); !errors.Is(err, Transition) {
+	if _, err := turn.Dispatch(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatalf("owner wait allowed resend: %v", err)
 	}
 }
 
 func TestValidation(t *testing.T) {
 	for _, invalid := range []Identity{{}, func() Identity { i := identity("a"); i.Generation = 0; return i }(), func() Identity { i := identity("a"); i.TaskID = "has space"; return i }()} {
-		if _, err := New(invalid, digest); !errors.Is(err, Invalid) {
+		if _, err := New(invalid, digest); !errors.Is(err, domain.ErrTurnInvalid) {
 			t.Fatal(err)
 		}
 	}
 	for _, d := range []string{"", strings.Repeat("A", 64), strings.Repeat("g", 64)} {
-		if _, err := New(identity("a"), d); !errors.Is(err, Invalid) {
+		if _, err := New(identity("a"), d); !errors.Is(err, domain.ErrTurnInvalid) {
 			t.Fatal(err)
 		}
 	}
@@ -215,15 +217,15 @@ func TestComputerResultBindsExactCallAndLostAckNeverResumes(t *testing.T) {
 	if turn.Snapshot().OutstandingCallID != "call-a" {
 		t.Fatal("Activity lost pending tool")
 	}
-	if _, err := turn.Delta(b, 1); !errors.Is(err, Transition) {
+	if _, err := turn.Delta(b, 1); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("delta while waiting for tool", err)
 	}
-	if _, err := turn.ResolveComputer(b, "foreign-call"); !errors.Is(err, Correlation) {
+	if _, err := turn.ResolveComputer(b, "foreign-call"); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
 	foreign := b
 	foreign.Reservation.Identity.Generation++
-	if _, err := turn.ResolveComputer(foreign, "call-a"); !errors.Is(err, Correlation) {
+	if _, err := turn.ResolveComputer(foreign, "call-a"); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
 	resolved, err := turn.ResolveComputer(b, "call-a")
@@ -240,13 +242,13 @@ func TestComputerResultBindsExactCallAndLostAckNeverResumes(t *testing.T) {
 	if unknown.Snapshot().OutstandingCallID != "" || unknown.phase != Unknown {
 		t.Fatal("unknown kept a resumable call")
 	}
-	if _, err := unknown.ResolveComputer(b, "call-a"); !errors.Is(err, Correlation) {
+	if _, err := unknown.ResolveComputer(b, "call-a"); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
-	if _, err := unknown.RequestComputer(b, "call-a"); !errors.Is(err, Transition) {
+	if _, err := unknown.RequestComputer(b, "call-a"); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
-	if _, err := unknown.Dispatch(b); !errors.Is(err, Transition) {
+	if _, err := unknown.Dispatch(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
 }
@@ -268,15 +270,15 @@ func TestComputerHistoryIsBoundedWithoutEvictingOldIDs(t *testing.T) {
 		}
 	}
 	unchanged, err := turn.RequestComputer(b, "one-more-call")
-	if !errors.Is(err, Capacity) || unchanged != turn {
+	if !errors.Is(err, domain.ErrTurnCapacity) || unchanged != turn {
 		t.Fatal("deduplication capacity was exceeded", err)
 	}
 	unchanged, err = turn.RequestComputer(b, "call-0")
-	if !errors.Is(err, Conflict) || unchanged != turn {
+	if !errors.Is(err, domain.ErrTurnConflict) || unchanged != turn {
 		t.Fatal("old call ID was evicted at capacity", err)
 	}
 	unchanged, err = turn.ResolveComputer(b, "call-0")
-	if !errors.Is(err, Correlation) || unchanged != turn {
+	if !errors.Is(err, domain.ErrTurnCorrelation) || unchanged != turn {
 		t.Fatal("resolved call ACK became live again", err)
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,7 +21,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 	record := c.tasks[intent.TaskID]
 	if record == nil || record.selection.Binding() != intent.Binding || intent.Parent != (task.Parent{}) || !a.Valid() || a.TaskID != intent.TaskID || !record.dispatches(intent, selectedClient, scope) {
 		c.d.Gate.Unlock()
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	selected, ok := record.turns[scope]
 	var sent client.ProfileFlag
@@ -29,14 +30,14 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 	}
 	c.d.Gate.Unlock()
 	if !ok {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	operation, err := selected.route.Lookup(ctx, intent.OperationID)
 	if err != nil {
 		return err
 	}
 	if operation == nil || operation.Settled || operation.Intent != intent {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if intent.Action == task.Message || intent.Action == task.Cancel {
 		// Steer and stop control the existing running dispatch, never a newly
@@ -51,7 +52,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 			return readErr
 		}
 		if snapshot == nil || snapshot.Pending != intent.OperationID || snapshot.Task.ID != intent.TaskID || snapshot.Task.Binding != intent.Binding || snapshot.Task.Parent != intent.Parent || snapshot.Task.Reference != intent.Expected || !intent.Expected.Complete(task.Codex) || snapshot.Task.Lifecycle != task.Running || snapshot.Task.CancelRequested || snapshot.Task.Admission.Binding != a || snapshot.Task.Admission.State != state || (intent.ExactDispatchID != "" && snapshot.Task.DispatchID != intent.ExactDispatchID) {
-			return task.ErrState
+			return domain.ErrState
 		}
 	}
 	if err = selected.authority.Recheck(ctx, intent.Binding); err != nil {
@@ -60,7 +61,7 @@ func (c *Capability) recheckDispatch(ctx context.Context, intent task.Intent, se
 	if intent.Action != task.Cancel {
 		err = selected.route.WithCurrent(ctx, func(current *task.CurrentBinding) error {
 			if current == nil || *current != scope {
-				return task.ErrState
+				return domain.ErrState
 			}
 			return nil
 		})

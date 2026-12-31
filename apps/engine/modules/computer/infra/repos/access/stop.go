@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -126,14 +127,14 @@ func (s *Repo) admission(request journal.StopRequest) (journal.StopLedger, []byt
 			if encoded == nil && stopCompletionCapacity(raw, next.Entries[len(next.Entries)-1]) {
 				return next, raw, nil
 			}
-			err = journal.ErrStopCapacity
+			err = domain.ErrStopCapacity
 		}
-		if !errors.Is(err, journal.ErrStopCapacity) {
+		if !errors.Is(err, domain.ErrStopCapacity) {
 			return journal.StopLedger{}, nil, err
 		}
 		var retired bool
 		if history, retired = history.Retire(s.certifies); !retired {
-			return journal.StopLedger{}, nil, journal.ErrStopCapacity
+			return journal.StopLedger{}, nil, domain.ErrStopCapacity
 		}
 	}
 }
@@ -143,59 +144,6 @@ func (s *Repo) certifies(operationID string) bool {
 	return slices.ContainsFunc(s.journal.Entries, func(e journal.Entry) bool {
 		return e.Parent != nil && e.Parent.ParentOperationID == operationID
 	})
-}
-
-// BeginStop admits only the original parent. The FIRST durable witness and
-// admission record both finish readback before returning first=true. Existing
-// identity is strictly observational; competing requests cannot dispatch.
-func (s *Repo) BeginStop(ctx context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return journal.StopEntry{}, false, err
-	}
-	if request.ProfileID != s.binding.ProfileID || request.OwnerID != s.binding.OwnerID ||
-		request.ComputerID != s.binding.ComputerID || !journal.ValidStopRequest(request) {
-		return journal.StopEntry{}, false, journal.ErrStopRefused
-	}
-	if previous, ok := s.stops.Find(request.OperationID); ok {
-		if previous.Request != request {
-			return journal.StopEntry{}, false, journal.ErrStopRefused
-		}
-		return previous, false, nil
-	}
-	// Even though the prerequisite is independently owned, a current or
-	// unresolved C4 transition may not acquire another Stop parent.
-	if s.transitionRestricted() {
-		return journal.StopEntry{}, false, journal.ErrStopPending
-	}
-	next, raw, err := s.admission(request)
-	if err != nil {
-		return journal.StopEntry{}, false, err
-	}
-	if !s.stopPresent {
-		err = s.disk.beginStopLedger(raw)
-	} else {
-		err = s.disk.updateStopLedger(raw, s.stopLedgerDigest)
-	}
-	if err != nil {
-		s.poisoned = true
-		return journal.StopEntry{}, false, err
-	}
-	s.stops, s.stopLedgerDigest, s.stopPresent = next, digest(raw), true
-	if ctx.Err() != nil {
-		// A late confirmed publication after cancellation is not permission
-		// to start Stop; retain the original fenced record on disk.
-		s.poisoned = true
-		return journal.StopEntry{}, false, journal.ErrStopUnknown
-	}
-	// Only this confirmed first admission in this store lifetime holds the
-	// ephemeral right to advance the original. Neither restore nor duplicate
-	// BeginStop, a matching visible digest, or a terminal certificate grants it.
-	s.activeStopID = request.OperationID
-	s.stopWithdrawn = false
-	entry, _ := next.Find(request.OperationID)
-	return entry, true, nil
 }
 
 // STOP custody is entirely separate from current native Computer authority.

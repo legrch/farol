@@ -18,10 +18,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -63,12 +63,12 @@ type deliveryUnderTest struct {
 
 func deliveryUnder(t *testing.T) *deliveryUnderTest {
 	t.Helper()
-	identity := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	f := &deliveryUnderTest{store: &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: identity, Folders: approved()}}, outcomes: &outcomePort{}, gate: &heldGate{}, identity: identity}
-	f.publication = &looks{func(context.Context, uint64) (wire.Publication, error) { return published(), nil }}
+	named := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
+	f := &deliveryUnderTest{store: &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: named, Folders: approved()}}, outcomes: &outcomePort{}, gate: &heldGate{}, identity: named}
+	f.publication = &looks{func(context.Context, uint64) (identity.Publication, error) { return published(), nil }}
 	f.mint = func() (string, error) { f.minted++; return "receipt-" + strconv.Itoa(f.minted), nil }
 	f.outcomes.executeHook = func() { f.outcomes.out = completed(*f.store.snapshot.Pending) }
-	f.dependencies = DeliveryDeps{Identity: delivery.Identity{ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID},
+	f.dependencies = DeliveryDeps{Identity: delivery.Identity{ProfileID: named.ProfileID, OwnerID: named.OwnerID, ComputerID: named.ComputerID},
 		Gate: f.gate, Store: f.store, Outcomes: f.outcomes, Publication: f.publication, Clock: fixedClock{}, NewID: func() (string, error) { return f.mint() }}
 	var err error
 	if f.Capability, err = New(f.dependencies); err != nil {
@@ -92,8 +92,8 @@ func (f *deliveryUnderTest) ack(id string, p folder.Pending) error {
 }
 
 // published is the publication in force for the edits of these tests.
-func published() wire.Publication {
-	return wire.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "7", ApprovalDigest: "digest", PublishOperationID: "publish"}
+func published() identity.Publication {
+	return identity.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "7", ApprovalDigest: "digest", PublishOperationID: "publish"}
 }
 
 func folderEdit(id string) capability.FolderEdit {
@@ -301,7 +301,7 @@ func TestDeliveryReadsAgainAfterACancelledFirstLoad(t *testing.T) {
 // dispatches it, and only this identity is begun or observed.
 func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 	f := deliveryUnder(t)
-	f.publication.look = func(context.Context, uint64) (wire.Publication, error) {
+	f.publication.look = func(context.Context, uint64) (identity.Publication, error) {
 		found := published()
 		found.Generation = "07"
 		return found, nil
@@ -312,7 +312,7 @@ func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 	}
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	got, err := s.execute(context.Background(), p, wire.Publication{Generation: "4"})
+	got, err := s.execute(context.Background(), p, identity.Publication{Generation: "4"})
 	if err != nil || !reflect.DeepEqual(got, p.Binding().Unknown()) || o.executes != 0 {
 		t.Fatal("execute generation", got, err)
 	}
@@ -582,16 +582,16 @@ func (p *pended) Observe(context.Context, capability.EditSelection, capability.E
 // looks is what the delivery asks of the publication: a look, answered by the
 // function of the moment.
 type looks struct {
-	look func(context.Context, uint64) (wire.Publication, error)
+	look func(context.Context, uint64) (identity.Publication, error)
 }
 
-func (l *looks) Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error) {
+func (l *looks) Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error) {
 	return l.look(ctx, generation)
 }
 
 func (*looks) Refresh(context.Context) error { return errors.New("SYNTHETIC_RENEWAL") }
 
-func (*looks) Lease(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+func (*looks) Lease(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 	return nil, errors.New("SYNTHETIC_LEASE")
 }
 
@@ -604,8 +604,8 @@ func edits(t *testing.T) (*Capability, *pended) {
 		Identity: delivery.Identity{ProfileID: profile, OwnerID: "owner", ComputerID: computer},
 		Gate:     &sync.Mutex{}, Store: port, Outcomes: port, Clock: noon{},
 		NewID: func() (string, error) { made++; return "receipt-" + strconv.Itoa(made), nil },
-		Publication: &looks{func(_ context.Context, generation uint64) (wire.Publication, error) {
-			return wire.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4",
+		Publication: &looks{func(_ context.Context, generation uint64) (identity.Publication, error) {
+			return identity.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4",
 				Generation: strconv.FormatUint(generation, 10), ApprovalDigest: "digest", PublishOperationID: "publish"}, nil
 		}},
 	})
@@ -688,13 +688,13 @@ func answered(t *testing.T, label string, got connector.Outcome, status connecto
 
 // sought is a publication that waits for the request to end.
 func sought(e *Capability, end func()) {
-	e.dependencies.Publication.(*looks).look = func(ctx context.Context, _ uint64) (wire.Publication, error) {
+	e.dependencies.Publication.(*looks).look = func(ctx context.Context, _ uint64) (identity.Publication, error) {
 		end()
 		select {
 		case <-ctx.Done():
-			return wire.Publication{}, ctx.Err()
+			return identity.Publication{}, ctx.Err()
 		case <-time.After(2 * time.Second):
-			return wire.Publication{}, errors.New("SYNTHETIC_STALLED")
+			return identity.Publication{}, errors.New("SYNTHETIC_STALLED")
 		}
 	}
 }

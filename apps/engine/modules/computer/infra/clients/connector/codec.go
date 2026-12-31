@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -18,12 +18,12 @@ import (
 const launchSchema = "farol-go-connector/1"
 
 // BindingToWire is the wire's form of a binding.
-func BindingToWire(b computerwire.Binding) wire.ComputerConnectorBinding {
+func BindingToWire(b identity.Binding) wire.ComputerConnectorBinding {
 	return wire.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 }
 
-func bindingFromWire(b wire.ComputerConnectorBinding) computerwire.Binding {
-	return computerwire.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
+func bindingFromWire(b wire.ComputerConnectorBinding) identity.Binding {
+	return identity.Binding{BuildID: b.BuildId, ProfileID: b.ProfileId, BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeId, ConnectorGeneration: b.ConnectorGeneration}
 }
 
 func openedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
@@ -33,7 +33,7 @@ func openedFromWire(o wire.ComputerConnectorOpened) connector.Opened {
 			Binding:    bindingFromWire(o.Endpoint.Binding),
 			SocketPath: o.Endpoint.SocketPath, Token: o.Endpoint.Token,
 		},
-		Execution:            computerwire.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
+		Execution:            identity.Execution{OwnerID: e.OwnerId, SessionID: e.SessionId, TaskID: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantID: e.ParticipantId, TurnID: e.TurnId, Generation: e.Generation},
 		AdmissionOperationID: o.AdmissionOperationId,
 		Commands:             authority.Commands(o.Commands),
 		ShellRefusal:         pointer(o.ShellRefusal, same),
@@ -48,7 +48,7 @@ func endpointToWire(e connector.Endpoint) wire.ComputerConnectorEndpoint {
 }
 
 // ExecutionToWire is the wire's form of an execution.
-func ExecutionToWire(e computerwire.Execution) wire.ComputerConnectorExecution {
+func ExecutionToWire(e identity.Execution) wire.ComputerConnectorExecution {
 	return wire.ComputerConnectorExecution{OwnerId: e.OwnerID, SessionId: e.SessionID, TaskId: e.TaskID, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantID, TurnId: e.TurnID, Generation: e.Generation}
 }
 

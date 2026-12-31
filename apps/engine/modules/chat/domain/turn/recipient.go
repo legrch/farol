@@ -1,6 +1,9 @@
 package turn
 
-import "github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 // Recipient names either the owner's preview or the exact turn of a run.
 // Their operation IDs may coincide. They never authorize one another.
@@ -27,10 +30,10 @@ type Question struct {
 func Prepare(to Recipient) (Question, error) {
 	if to.preview != "" {
 		if !uuid.V4(to.preview) || to.run != (Identity{}) {
-			return Question{}, Invalid
+			return Question{}, domain.ErrTurnInvalid
 		}
 	} else if !to.run.valid() {
-		return Question{}, Invalid
+		return Question{}, domain.ErrTurnInvalid
 	}
 	return Question{to: to}, nil
 }
@@ -49,10 +52,10 @@ func (q Question) Recipient() Recipient { return q.to }
 // Dispatch returns a candidate. Only the writer that commits its intent can send.
 func (q Question) Dispatch(to Recipient) (Question, error) {
 	if q.to == (Recipient{}) || q.to != to {
-		return q, Correlation
+		return q, domain.ErrTurnCorrelation
 	}
 	if q.sent {
-		return q, Transition
+		return q, domain.ErrTurnTransition
 	}
 	q.sent = true
 	return q, nil

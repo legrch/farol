@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissionapi "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
@@ -88,7 +88,7 @@ func TestCurrentCallbackSerializesEntireDisclosureAgainstCancel(t *testing.T) {
 		}
 	}
 	expectCurrent(t, h, false)
-	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, turn.Conflict) {
+	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal("closed handle rebound", err)
 	}
 }
@@ -110,7 +110,7 @@ func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := h.WithCurrent(ctx, func(*capability.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, lifecycle.Cancelled) {
+	if err := h.WithCurrent(ctx, func(*capability.CurrentTurn) error { t.Fatal("cancelled inspection"); return nil }); !errors.Is(err, domain.ErrLifecycleCancelled) {
 		t.Fatal(err)
 	}
 }

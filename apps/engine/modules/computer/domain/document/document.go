@@ -11,6 +11,7 @@ import (
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // Parse checks a value against the schema of config.json and answers it in the
@@ -18,7 +19,7 @@ import (
 func Parse(value any) (*Object, error) {
 	out, _, ok := settings(value, true)
 	if !ok {
-		return nil, ErrShape
+		return nil, domain.ErrDocumentShape
 	}
 	return retired(out.(*Object)), nil
 }

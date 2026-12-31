@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -28,7 +29,7 @@ func TestFilesystemPrepareContinueNeedsNewerClosedAdmission(t *testing.T) {
 	stale := i
 	stale.Admission.TaskEpoch = 1
 	prepared.Admission.Binding = stale.Admission
-	if err := filesystemPrepare(&filesystemImage{}, before, prepared, stale); !errors.Is(err, task.ErrState) {
+	if err := filesystemPrepare(&filesystemImage{}, before, prepared, stale); !errors.Is(err, domain.ErrState) {
 		t.Fatal("non-advancing epoch accepted", err)
 	}
 }
@@ -43,11 +44,11 @@ func TestFilesystemPrepareRefusesDriftedBindingAndUnknownAction(t *testing.T) {
 	i.Action, i.Expected = task.Message, before.Reference
 	drift := before
 	drift.Binding.Model = "other"
-	if err := filesystemPrepare(&filesystemImage{}, before, drift, i); !errors.Is(err, task.ErrIdentity) {
+	if err := filesystemPrepare(&filesystemImage{}, before, drift, i); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 	i.ExactDispatchID = "foreign"
-	if err := filesystemPrepare(&filesystemImage{}, before, before, i); !errors.Is(err, task.ErrIdentity) {
+	if err := filesystemPrepare(&filesystemImage{}, before, before, i); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 }
@@ -67,11 +68,11 @@ func TestFilesystemFinishRejectedCreateRefusesAndKnownMustMatchReceipt(t *testin
 		t.Fatal(err)
 	}
 	known.Result = "forged"
-	if err := filesystemFinish(before, i, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, known); !errors.Is(err, task.ErrIdentity) {
+	if err := filesystemFinish(before, i, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, known); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 	i.Action = task.Action("bogus")
-	if err := filesystemFinish(before, i, task.Receipt{State: task.Known}, before); !errors.Is(err, task.ErrInvalid) {
+	if err := filesystemFinish(before, i, task.Receipt{State: task.Known}, before); !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(err)
 	}
 }

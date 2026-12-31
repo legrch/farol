@@ -1,5 +1,7 @@
 package connector
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 // StopPurpose is why a stopped connector is published.
 type StopPurpose string
 
@@ -15,8 +17,8 @@ const drainedForVerification = "CONNECTOR_UPDATE_DRAINED"
 // Stop describes one stopped publication.
 type Stop struct {
 	// Refusal is why the saved client cannot resume, empty when it can.
-	Refusal Refusal     `json:"refusal,omitempty"`
-	Purpose StopPurpose `json:"purpose"`
+	Refusal domain.ConnectorRefusal `json:"refusal,omitempty"`
+	Purpose StopPurpose             `json:"purpose"`
 	// Revision, when present, is the only document this publication may follow.
 	Revision *uint64 `json:"revision,omitempty"`
 }
@@ -26,10 +28,10 @@ type Stop struct {
 // never readiness, and never over an unknown outcome.
 func PublishStop(settings Settings, stop Stop, now string) (Delta, error) {
 	if stop.Revision != nil && settings.Revision != *stop.Revision {
-		return Delta{}, RefusedAuthority
+		return Delta{}, domain.ErrConnectorAuthority
 	}
 	if settings.Uncertain() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	connector := settings.Connector
 	if connector.Runtime == nil && stop.Refusal == "" {

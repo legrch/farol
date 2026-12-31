@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -50,7 +50,7 @@ func TestOpenChildComparesTheChildBeforeAndAfterOpening(t *testing.T) {
 		"unbound":    {false, childDouble{}, nil, "TASK_RUNTIME_INPUT_INVALID", 0, 0, nil},
 		"unreadable": {true, childDouble{roots: []profile.Root{root}, errs: []error{broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
 		"crossed":    {true, childDouble{roots: []profile.Root{{ProfileID: "other"}}, errs: []error{nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 1, 0, nil},
-		"unknown":    {true, childDouble{roots: []profile.Root{root}, errs: []error{nil}}, task.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
+		"unknown":    {true, childDouble{roots: []profile.Root{root}, errs: []error{nil}}, domain.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN", 1, 0, nil},
 		"moved":      {true, childDouble{roots: []profile.Root{root, moved}, errs: []error{nil, nil}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
 		"lost":       {true, childDouble{roots: []profile.Root{root, root}, errs: []error{nil, broken}}, nil, "TASK_RUNTIME_OWNER_UNAVAILABLE", 2, 1, broken},
 		// A journal that was released leaves a plain refusal behind.

@@ -6,9 +6,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 )
@@ -166,7 +167,7 @@ func TestOriginalObservationCannotRefreshCapturedModelLifetime(t *testing.T) {
 	f := existingOwners(t)
 	captured := prepare(t, f)
 	for _, now := range []uint64{0, 89, 5091, 9000, 1 << 53} {
-		if err := model.RecheckBrowser(captured, f.capture, f.source, now); err != approval.Stale {
+		if err := model.RecheckBrowser(captured, f.capture, f.source, now); err != domain.ErrApprovalStale {
 			t.Fatalf("invalid/stale time %d accepted: %v", now, err)
 		}
 	}
@@ -189,7 +190,7 @@ func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	called := false
 	err := f.grant.WithCurrent(context.Background(), f.source.Approval.Scope, f.source.Approval.ApprovalID, f.source.Observation,
 		func(account.Approval) error { called = true; return nil })
-	if err != approval.Stale || called {
+	if err != domain.ErrApprovalStale || called {
 		t.Fatal("detached models pin replaced original revoked account authority")
 	}
 }

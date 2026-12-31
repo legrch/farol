@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
@@ -299,7 +300,7 @@ func TestTheSharedSequences(t *testing.T) {
 							t.Fatal(label, err)
 						}
 					case next.Expect == "invalid":
-						if !errors.Is(err, operation.ErrValue) {
+						if !errors.Is(err, domain.ErrOperationValue) {
 							t.Fatal(label, err)
 						}
 					case !errors.As(err, &failed) || failed.Code() != next.Expect || failure.Of(err) != failure.Refused:
@@ -363,7 +364,7 @@ func TestACommandThatNamesNothingTouchesNothing(t *testing.T) {
 		run  func() error
 		want error
 	}{
-		"no operation": {func() error { return prepare(s, "x") }, operation.ErrValue},
+		"no operation": {func() error { return prepare(s, "x") }, domain.ErrOperationValue},
 		"a caller that gave up": {func() error {
 			_, _, err := s.Intent(gone, one)
 			return err
@@ -564,7 +565,7 @@ func TestTwoWriters(t *testing.T) {
 			if !strings.Contains(d.file(), ids[i]) {
 				t.Error("the winner is not stored")
 			}
-		case !errors.Is(err, operation.ErrActive) && !errors.Is(err, errExcluded):
+		case !errors.Is(err, domain.ErrOperationActive) && !errors.Is(err, errExcluded):
 			t.Error(err)
 		}
 	}
@@ -855,7 +856,7 @@ func TestAWrongKeyDoesNotPublish(t *testing.T) {
 	must(t, prepare(s, other))
 	must(t, intent(s, other))
 	must(t, retain(s, other))
-	if !errors.Is(acknowledge(s, one), operation.ErrNotFound) {
+	if !errors.Is(acknowledge(s, one), domain.ErrOperationNotFound) {
 		t.Fatal("another id")
 	}
 }
@@ -876,7 +877,7 @@ func TestAReplacementDuringTheSaveIsNotDelivered(t *testing.T) {
 	}
 	s, _ = d.opened()
 	replace = true
-	if err := acknowledge(s, one); !errors.Is(err, operation.ErrNotFound) {
+	if err := acknowledge(s, one); !errors.Is(err, domain.ErrOperationNotFound) {
 		t.Fatal(err)
 	}
 	held, _, err := s.Read(background)

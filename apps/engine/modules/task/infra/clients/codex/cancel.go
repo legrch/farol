@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -13,7 +14,7 @@ import (
 // running, and only an observation says how it ended.
 func (c *Client) Cancel(parent context.Context, d client.Dispatch, progress func(task.Reference) error) (task.Receipt, error) {
 	if !c.interrupt.valid(c.selection) {
-		return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
+		return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 	}
 	i := d.Intent
 	receipt, err := c.control(parent, d, progress, turnControl{

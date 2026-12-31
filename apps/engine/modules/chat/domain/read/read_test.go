@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // The cases are the prompts that the desktop wrote before the core did.
@@ -43,7 +45,7 @@ func TestAPromptOfTheLimitFitsAndOneByteMoreDoesNot(t *testing.T) {
 		t.Fatal(len(got.Text), err)
 	}
 	for _, text := range []string{strings.Repeat("a", room+1), strings.Repeat("a", ContextLimit+1)} {
-		if got, err := Compose("w", "p", text); err != ErrTooLarge || got != (Prompt{}) {
+		if got, err := Compose("w", "p", text); err != domain.ErrPromptTooLarge || got != (Prompt{}) {
 			t.Fatal(len(text), got.Characters, err)
 		}
 	}

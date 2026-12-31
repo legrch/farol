@@ -2,6 +2,7 @@ package start
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -17,7 +18,7 @@ func (a *attempt) startClient(intent connector.StartIntent) capability.Connectio
 		return a.end(codeUnavailable)
 	}
 	if err := connector.AdmitLaunch(held); err != nil {
-		return a.end(connector.Refusal(err.Error()))
+		return a.end(domain.ConnectorRefusal(err.Error()))
 	}
 	// The old owner is stopped above. The shipped client replaces a saved one
 	// that differs without replaying anything.
@@ -38,7 +39,7 @@ func (a *attempt) startClient(intent connector.StartIntent) capability.Connectio
 		}
 	}
 	if held.Connector.TunnelClient == nil || held.Connector.TunnelID == nil {
-		return a.end(connector.RefusedConfigure)
+		return a.end(domain.ErrConnectorConfigure)
 	}
 	return a.launch(held, intent)
 }
@@ -53,9 +54,9 @@ func (a *attempt) rebind(shipped tunnel.Executable) (capability.ConnectionAnswer
 			return a.withdrawn(), false
 		}
 		switch refusal := code(err); refusal {
-		case string(connector.RefusedClientStale), "TUNNEL_CLIENT_SELECTION_INVALID",
-			string(connector.RefusedClientUnsafe), "TUNNEL_CLIENT_INCOMPATIBLE":
-			return a.end(connector.Refusal(refusal)), false
+		case string(domain.ErrConnectorClientStale), "TUNNEL_CLIENT_SELECTION_INVALID",
+			string(domain.ErrConnectorClientUnsafe), "TUNNEL_CLIENT_INCOMPATIBLE":
+			return a.end(domain.ConnectorRefusal(refusal)), false
 		}
 		return a.end("TUNNEL_CLIENT_PROBE_FAILED"), false
 	}

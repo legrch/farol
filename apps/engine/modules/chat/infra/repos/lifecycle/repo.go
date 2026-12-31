@@ -164,52 +164,6 @@ func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.Journa
 	return &repo.JournalHead{Scope: scope, Root: s.root}, nil
 }
 
-// Commit never replays a known or uncertain write. Scope, revision, canonical
-// metadata and exact queue semantics are checked before native publication.
-func (r *Repo) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
-	if r == nil || r.owner == nil || ctx == nil {
-		return nil, failure(Invalid, false)
-	}
-	s := r.owner
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if err := s.checkContext(ctx); err != nil {
-		return nil, err
-	}
-	if !s.opened {
-		return nil, s.reject(Refused, false)
-	}
-	visible, err := s.disk.read(s.limits.Bytes)
-	if err != nil {
-		return nil, s.storageFailure(err)
-	}
-	if sha256.Sum256(visible) != s.digest {
-		return nil, s.reject(Unavailable, false)
-	}
-	candidate := s.current
-	kept := s.current.Writes
-	if undoes(kept, w) {
-		kept = kept[:len(kept)-1]
-	}
-	candidate.Writes = append(append([]repo.JournalWrite(nil), kept...), w)
-	raw, err := encode(candidate, s.limits)
-	if err != nil {
-		return nil, s.reject(Refused, false)
-	}
-	if ctx.Err() != nil {
-		return nil, s.reject(Cancelled, false)
-	}
-	if err = s.disk.replace(ctx, raw, s.digest, s.limits.Bytes); err != nil {
-		return nil, s.storageFailure(err)
-	}
-	visible, err = s.disk.read(s.limits.Bytes)
-	if err != nil || sha256.Sum256(visible) != sha256.Sum256(raw) || ctx.Err() != nil {
-		return nil, s.reject(Unknown, true)
-	}
-	s.current, s.digest = candidate, sha256.Sum256(raw)
-	return &repo.JournalReceipt{Write: w}, nil
-}
-
 // undoes reports a write that takes the last one's place: the cancel of the very
 // turn whose prepare intent is pending, as it was before that intent. The owner
 // proved that no browser was given the intent, so nothing followed from it. What

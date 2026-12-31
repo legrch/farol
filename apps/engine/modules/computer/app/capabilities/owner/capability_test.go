@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
@@ -50,7 +50,7 @@ func complete(t *testing.T) inputs {
 			return authority.PublicationIdentity{ProfileID: "00000000-0000-4000-8000-000000000001", OwnerID: "owner", ComputerID: "00000000-0000-4000-8000-000000000002"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, nil
 		},
 		Clock: func() clock.Clock { return nil }, Fallback: testClock{},

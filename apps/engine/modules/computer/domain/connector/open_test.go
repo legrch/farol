@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	desktop "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -19,11 +19,11 @@ var limits = []string{"", "a", "0", "01", "7", "-1", "9007199254740991", "900719
 // refuses it.
 func TestACommandHasTheShapeOfItsWire(t *testing.T) {
 	root, parent := "/profile/launch", "parent"
-	from := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "7"}
-	open := OpenCommand{Publication: wire.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
+	from := identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "7"}
+	open := OpenCommand{Publication: identity.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, RuntimeID: "runtime", ConnectorGeneration: "7",
 		LaunchDigest: strings.Repeat("b", 64)}
-	bindingOf := func(b wire.Binding) desktop.ComputerConnectorBinding {
+	bindingOf := func(b identity.Binding) desktop.ComputerConnectorBinding {
 		return desktop.ComputerConnectorBinding{BuildId: b.BuildID, ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration,
 			RuntimeId: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}
 	}

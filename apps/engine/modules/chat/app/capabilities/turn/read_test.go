@@ -4,8 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestReadsAnswerForTheirTurn(t *testing.T) {
@@ -56,10 +57,10 @@ func TestAnEarlierAnswerCannotBeReadOrAcknowledgedAsTheNext(t *testing.T) {
 		t.Fatal(err)
 	}
 	later.state.Binding = first.Binding
-	if _, _, err := r.Read(ctx, handle); err != turn.Correlation {
+	if _, _, err := r.Read(ctx, handle); err != domain.ErrTurnCorrelation {
 		t.Fatal(err)
 	}
-	if err := r.Acknowledge(ctx, handle, "first"); err != turn.Correlation {
+	if err := r.Acknowledge(ctx, handle, "first"); err != domain.ErrTurnCorrelation {
 		t.Fatal(err)
 	}
 	if _, out, err := r.Read(ctx, first.Handle); err != nil || out.ResultID != "first" {

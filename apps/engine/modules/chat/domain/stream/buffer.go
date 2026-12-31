@@ -6,22 +6,10 @@ package stream
 import (
 	"math"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-)
-
-type Code string
-
-func (c Code) Error() string {
-	return string(c)
-}
-
-const (
-	Invalid     Code = "CHAT_STREAM_INVALID"
-	Correlation Code = "CHAT_STREAM_CORRELATION"
-	Overflow    Code = "CHAT_STREAM_OVERFLOW"
-	Gap         Code = "CHAT_STREAM_GAP"
-	Closed      Code = "CHAT_STREAM_CLOSED"
 )
 
 // Scope includes backend incarnation. A stale reconnect cannot acknowledge a new one.
@@ -109,7 +97,7 @@ type Buffer struct {
 
 func New(scope Scope, limits Limits) (*Buffer, error) {
 	if !scope.valid() || !limits.valid() {
-		return nil, Invalid
+		return nil, domain.ErrStreamInvalid
 	}
 	return &Buffer{scope: scope, limits: limits}, nil
 }
@@ -126,17 +114,17 @@ func clone(f Frame) Frame {
 // reinterpret lost client delivery as provider failure or authorize another Send.
 func (b *Buffer) Append(kind Kind, data []byte) (Frame, error) {
 	if b.failed {
-		return Frame{}, Overflow
+		return Frame{}, domain.ErrStreamOverflow
 	}
 	if b.terminal {
-		return Frame{}, Closed
+		return Frame{}, domain.ErrStreamClosed
 	}
 	if !kind.valid() || len(data) > b.limits.FrameBytes {
-		return Frame{}, Invalid
+		return Frame{}, domain.ErrStreamInvalid
 	}
 	if b.sequence == math.MaxUint64 {
 		b.failed = true
-		return Frame{}, Overflow
+		return Frame{}, domain.ErrStreamOverflow
 	}
 	remaining, bytes := len(b.frames), b.bytes
 	evict := make([]bool, len(b.frames))
@@ -152,7 +140,7 @@ func (b *Buffer) Append(kind Kind, data []byte) (Frame, error) {
 	}
 	if remaining >= b.limits.Frames || bytes+len(data) > b.limits.Bytes {
 		b.failed = true
-		return Frame{}, Overflow
+		return Frame{}, domain.ErrStreamOverflow
 	}
 	kept := make([]retained, 0, remaining+1)
 	for n, item := range b.frames {
@@ -178,7 +166,7 @@ const (
 
 func (b *Buffer) Acknowledge(scope Scope, sequence uint64) (AckStatus, error) {
 	if scope != b.scope {
-		return "", Correlation
+		return "", domain.ErrStreamCorrelation
 	}
 	for n, item := range b.frames {
 		if item.frame.Sequence != sequence {
@@ -197,10 +185,10 @@ func (b *Buffer) Acknowledge(scope Scope, sequence uint64) (AckStatus, error) {
 // Reading a result, reconnecting and successful socket writes acknowledge nothing.
 func (b *Buffer) Replay(scope Scope) ([]Frame, error) {
 	if scope != b.scope {
-		return nil, Correlation
+		return nil, domain.ErrStreamCorrelation
 	}
 	if b.failed {
-		return nil, Overflow
+		return nil, domain.ErrStreamOverflow
 	}
 	frames := make([]Frame, 0, len(b.frames))
 	for _, item := range b.frames {
@@ -213,13 +201,13 @@ func (b *Buffer) Replay(scope Scope) ([]Frame, error) {
 // It cannot silently promise a contiguous replay after acknowledged eviction.
 func (b *Buffer) After(scope Scope, sequence uint64) ([]Frame, error) {
 	if scope != b.scope {
-		return nil, Correlation
+		return nil, domain.ErrStreamCorrelation
 	}
 	if b.failed {
-		return nil, Overflow
+		return nil, domain.ErrStreamOverflow
 	}
 	if sequence > b.sequence {
-		return nil, Gap
+		return nil, domain.ErrStreamGap
 	}
 	frames := make([]Frame, 0, len(b.frames))
 	next := sequence
@@ -228,13 +216,13 @@ func (b *Buffer) After(scope Scope, sequence uint64) ([]Frame, error) {
 			continue
 		}
 		if next == math.MaxUint64 || item.frame.Sequence != next+1 {
-			return nil, Gap
+			return nil, domain.ErrStreamGap
 		}
 		next = item.frame.Sequence
 		frames = append(frames, clone(item.frame))
 	}
 	if next != b.sequence {
-		return nil, Gap
+		return nil, domain.ErrStreamGap
 	}
 	return frames, nil
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -34,10 +35,10 @@ func TestAClientThatDoesNotCloseHoldsBackNoEffect(t *testing.T) {
 func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 	f := newHandoffFixture(t)
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
-		return task.Receipt{}, task.ErrUnknown
+		return task.Receipt{}, domain.ErrUnknown
 	}
 	for n := range 3 {
-		if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrUnavailable {
+		if _, err := f.run(t, f.scope("task"), task.Create); err != domain.ErrUnavailable {
 			t.Fatal(err)
 		}
 		if got := f.retained(t); got.Tasks != 0 || got.Routes != 0 || len(got.Clients) != 0 || f.opened[n].closes != 1 {
@@ -45,9 +46,9 @@ func TestDispatchForgetsAnEffectThatNeverReachedTheJournal(t *testing.T) {
 		}
 	}
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
-		return task.Receipt{}, task.ErrUnsupported
+		return task.Receipt{}, domain.ErrUnsupported
 	}
-	if _, err := f.run(t, f.scope("task"), task.Message); err != task.ErrUnsupported {
+	if _, err := f.run(t, f.scope("task"), task.Message); err != domain.ErrUnsupported {
 		t.Fatal("refusal replaced", err)
 	}
 	if got := f.retained(t); got.Tasks != 1 || len(got.Clients) != 0 {
@@ -63,13 +64,13 @@ func TestARefusedContinueLeavesNoRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
-		return task.Receipt{}, task.ErrState
+		return task.Receipt{}, domain.ErrState
 	}
 	scope := f.scope("task")
 	scope.Turn.TaskEpoch = 2
 	used := map[uint64]bool{}
 	for range 3 {
-		if _, err := f.run(t, scope, task.Continue); err != task.ErrState {
+		if _, err := f.run(t, scope, task.Continue); err != domain.ErrState {
 			t.Fatal(err)
 		}
 		epoch := f.routes[len(f.routes)-1].scope.TaskEpoch
@@ -79,7 +80,7 @@ func TestARefusedContinueLeavesNoRoute(t *testing.T) {
 		used[epoch] = true
 	}
 	// A control has the route of its turn, which may be read right now.
-	if _, err := f.run(t, f.scope("task"), task.Message); err != task.ErrState || f.retained(t).Routes != 1 {
+	if _, err := f.run(t, f.scope("task"), task.Message); err != domain.ErrState || f.retained(t).Routes != 1 {
 		t.Fatal("a refused message took the route of the turn", err)
 	}
 }
@@ -115,7 +116,7 @@ func TestAStopIsNotAskedForATurnWhoseEndAClientWasTold(t *testing.T) {
 			}
 			for range 2 {
 				_, err := f.stop(t, scope, turn)
-				if c.refused && (err != task.ErrState || applied != 0) || !c.refused && (err != nil || applied == 0) {
+				if c.refused && (err != domain.ErrState || applied != 0) || !c.refused && (err != nil || applied == 0) {
 					t.Fatal(err, applied)
 				}
 			}
@@ -137,7 +138,7 @@ func TestAClientGivenUpLeavesTheEndItWasTold(t *testing.T) {
 		t.Fatal(got, err, f.opened[0].closes)
 	}
 	f.found = nil
-	if _, err := f.stop(t, scope, turn); err != task.ErrState || applied != 1 {
+	if _, err := f.stop(t, scope, turn); err != domain.ErrState || applied != 1 {
 		t.Fatal("a stop of a turn known to have ended was asked", err, applied)
 	}
 }

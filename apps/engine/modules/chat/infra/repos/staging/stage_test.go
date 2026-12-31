@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
@@ -25,9 +26,9 @@ func TestSourcesThatAreNotPlainSmallFilesAreRefused(t *testing.T) {
 		source string
 		want   error
 	}{
-		{link, task.ErrSelection}, {linked, task.ErrSelection}, {filepath.Dir(text), task.ErrSelection},
-		{"relative.txt", task.ErrSelection}, {pick("empty.txt", ""), task.ErrSelection},
-		{text + ".absent", task.ErrMissing}, {pick("a.bin", "x"), task.ErrType}, {oversized, task.ErrSize},
+		{link, domain.ErrAttachmentSelection}, {linked, domain.ErrAttachmentSelection}, {filepath.Dir(text), domain.ErrAttachmentSelection},
+		{"relative.txt", domain.ErrAttachmentSelection}, {pick("empty.txt", ""), domain.ErrAttachmentSelection},
+		{text + ".absent", domain.ErrAttachmentMissing}, {pick("a.bin", "x"), domain.ErrAttachmentType}, {oversized, domain.ErrAttachmentSize},
 	} {
 		_, err := r.Stage(ctx, operationID, []string{row.source})
 		if err != row.want {
@@ -51,10 +52,10 @@ func TestTheBudgetLeavesNoPartialOperation(t *testing.T) {
 		paths []string
 		want  error
 	}{
-		{[]string{pick("a.txt", "x"), same}, task.ErrSelection},
-		{[]string{pick("1.txt", nearly), pick("2.txt", nearly), pick("3.txt", "xxx")}, task.ErrSize},
-		{[]string{pick("p.txt", "x"), pick("q.txt", "x"), pick("r.txt", "x"), pick("s.txt", "x"), pick("t.txt", "x")}, task.ErrSelection},
-		{nil, task.ErrSelection},
+		{[]string{pick("a.txt", "x"), same}, domain.ErrAttachmentSelection},
+		{[]string{pick("1.txt", nearly), pick("2.txt", nearly), pick("3.txt", "xxx")}, domain.ErrAttachmentSize},
+		{[]string{pick("p.txt", "x"), pick("q.txt", "x"), pick("r.txt", "x"), pick("s.txt", "x"), pick("t.txt", "x")}, domain.ErrAttachmentSelection},
+		{nil, domain.ErrAttachmentSelection},
 	} {
 		if _, err := r.Stage(ctx, operationID, row.paths); err != row.want {
 			t.Error(len(row.paths), err)
@@ -80,7 +81,7 @@ func TestAFailedCopyThatCannotBeTakenBackSaysSo(t *testing.T) {
 	}}
 	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
 	files, err := r.Stage(stops, operationID, []string{pick("a.txt", "x"), pick("b.txt", "y")})
-	if files != nil || err != task.ErrLeftover {
+	if files != nil || err != domain.ErrAttachmentLeftover {
 		t.Fatal(files, err)
 	}
 	if _, err := os.Lstat(filepath.Join(own, "a.txt")); err != nil {

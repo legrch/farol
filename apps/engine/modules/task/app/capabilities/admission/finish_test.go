@@ -4,13 +4,14 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 	_, m := filesystemFixture(t)
 	_, r, i, next := reservationOwner(t, m)
-	if err := r.Progress(filesystemCtx, "missing", task.Reference{}); !errors.Is(err, task.ErrState) {
+	if err := r.Progress(filesystemCtx, "missing", task.Reference{}); !errors.Is(err, domain.ErrState) {
 		t.Fatal(err)
 	}
 	ref := filesystemReference(task.Claude, i.OperationID)
@@ -18,7 +19,7 @@ func TestProgressAndFinishNeedPendingOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Running, i.OperationID
-	if err := r.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Uncertain}, next); !errors.Is(err, task.ErrUnknown) {
+	if err := r.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Uncertain}, next); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("unknown receipt finished", err)
 	}
 	reservationCurrent(t, r, false)

@@ -2,10 +2,6 @@
 // retirement and its publications are identified by.
 package journal
 
-import (
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/root"
-)
-
 // Scope is pinned by trusted boot, never a request-body incarnation.
 // One fresh backend incarnation has exactly one owning journal writer.
 type Scope struct {
@@ -14,7 +10,7 @@ type Scope struct {
 
 // Root identifies the qualified physical profile root; it carries no path.
 // Trusted boot pins this association before the live owner is constructed.
-type Root = root.Identity
+type Root = Identity
 
 // Kind names the transition of one journal write. It is stored as written.
 type Kind string

@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -19,12 +21,12 @@ import (
 // The rows were recorded from the TypeScript service while it still decided.
 // They are value evidence only, and nothing records them again.
 type row struct {
-	Name      string          `json:"name"`
-	State     savedState      `json:"state"`
-	Command   command         `json:"command"`
-	Refusal   Refusal         `json:"refusal"`
-	Unchanged bool            `json:"unchanged"`
-	Patch     json.RawMessage `json:"patch"`
+	Name      string                 `json:"name"`
+	State     savedState             `json:"state"`
+	Command   command                `json:"command"`
+	Refusal   domain.SettingsRefusal `json:"refusal"`
+	Unchanged bool                   `json:"unchanged"`
+	Patch     json.RawMessage        `json:"patch"`
 }
 
 type savedState struct {
@@ -215,7 +217,7 @@ func (c command) run(t *testing.T, state State) (Delta, error) {
 		for _, o := range c.Drifted {
 			observations = append(observations, Observation{WorkspaceID: o.WorkspaceID, Root: o.Root, RootIdentity: o.RootIdentity.value(), AccessCheck: o.Evidence.AccessCheck.value(), Verified: o.Evidence.Verified.value()})
 		}
-		return Withdraw(state, observations, Connector{Runtime: c.Connector.Runtime, ConnectUnknown: c.Connector.ConnectUnknown})
+		return Withdraw(state, observations, ConnectorRuntime{Runtime: c.Connector.Runtime, ConnectUnknown: c.Connector.ConnectUnknown})
 	case "load":
 		return settle(state, state), nil
 	}
@@ -345,7 +347,7 @@ func TestRulesReplayDesktopRows(t *testing.T) {
 			if !reflect.DeepEqual(state, r.State.value()) {
 				t.Fatal("the saved state was changed")
 			}
-			var refusal Refusal
+			var refusal domain.SettingsRefusal
 			if err != nil && !errors.As(err, &refusal) {
 				t.Fatal("unclassified failure", err)
 			}
@@ -372,7 +374,7 @@ func TestRulesReplayDesktopRows(t *testing.T) {
 
 // A refusal declared here without a desktop row would be a rule nothing pins.
 func TestEveryRefusalHasARow(t *testing.T) {
-	file, err := parser.ParseFile(token.NewFileSet(), "refusal.go", nil, 0)
+	file, err := parser.ParseFile(token.NewFileSet(), "../errors.go", nil, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +383,7 @@ func TestEveryRefusalHasARow(t *testing.T) {
 	// check began: TestVerifyEndsNoMarkMadeDuringIt does. The rows have no change of
 	// a Codex host: TestWhichHostMayReplaceAProvenOne pins the refusal of one, and
 	// TestACheckOfTheSavedCodexIsNoneOfAnother that of a check that is late.
-	seen := map[Refusal]bool{FoldersFull: true, CheckOutdated: true, HostIncompatible: true, AuthorityMoved: true}
+	seen := map[domain.SettingsRefusal]bool{domain.ErrFoldersFull: true, domain.ErrCheckOutdated: true, domain.ErrHostIncompatible: true, domain.ErrAuthorityMoved: true}
 	for _, r := range rows(t) {
 		seen[r.Refusal] = true
 	}
@@ -392,7 +394,7 @@ func TestEveryRefusalHasARow(t *testing.T) {
 			return true
 		}
 		// The fallback code and the list of what a rule may answer are no rule.
-		if kind, typed := spec.Type.(*ast.Ident); !typed || kind.Name != "Refusal" {
+		if kind, typed := spec.Type.(*ast.Ident); !typed || kind.Name != "SettingsRefusal" {
 			return true
 		}
 		for _, value := range spec.Values {
@@ -401,7 +403,7 @@ func TestEveryRefusalHasARow(t *testing.T) {
 				t.Fatal(err)
 			}
 			declared++
-			if !seen[Refusal(code)] {
+			if !seen[domain.SettingsRefusal(code)] {
 				t.Error("no row refuses with", code)
 			}
 		}

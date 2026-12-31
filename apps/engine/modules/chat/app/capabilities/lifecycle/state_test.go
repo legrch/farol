@@ -5,9 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
@@ -55,7 +56,7 @@ func TestInvocationSelectionEvidenceRemainsImmutableWhileQueued(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := createOn(s, ctx, i); err != turn.Conflict {
+	if _, err := createOn(s, ctx, i); err != domain.ErrTurnConflict {
 		t.Fatal("historical selection rewritten")
 	}
 }

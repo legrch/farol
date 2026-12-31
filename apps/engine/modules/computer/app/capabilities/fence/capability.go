@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -90,7 +91,7 @@ func (s *Capability) exclusive(ctx context.Context, why error) (repo.FenceLock, 
 		return nil, fence.Refused(err)
 	}
 	if busy {
-		return nil, fence.ErrBusy
+		return nil, domain.ErrFenceBusy
 	}
 	return lock, nil
 }

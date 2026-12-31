@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func cancel(t *testing.T, s *Capability, id string, keep bool) bool {
@@ -70,7 +70,7 @@ func TestACopyThatStaysEndsTheTakingInOfFiles(t *testing.T) {
 		t.Fatal("reported removed")
 	}
 	did(t, e, "remove", "discard")
-	if _, err := prepare(ctx, s, attach(other)); err != task.ErrStaging {
+	if _, err := prepare(ctx, s, attach(other)); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	did(t, e)

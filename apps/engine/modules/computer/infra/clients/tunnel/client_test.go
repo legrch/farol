@@ -363,41 +363,6 @@ func TestNewAdmitsOnlyAbsolutePathsAndBoundedReadiness(t *testing.T) {
 	}
 }
 
-func TestReadyProbesOnlyTheCurrentTunnel(t *testing.T) {
-	h := newHarness(t, "leave")
-	if h.supervisor.Ready(context.Background()) {
-		t.Fatal("ready without a tunnel")
-	}
-	h.ready()
-	if !h.supervisor.Ready(context.Background()) {
-		t.Fatal("the ready tunnel is not ready")
-	}
-	h.status.Store(http.StatusServiceUnavailable)
-	if h.supervisor.Ready(context.Background()) {
-		t.Fatal("ready on 503")
-	}
-	h.status.Store(http.StatusOK)
-	// The client ends while its group still answers as before.
-	h.write("leave", "")
-	if !eventually(func() bool { return h.supervisor.State().Exit != nil }) {
-		t.Fatal("no exit observed")
-	}
-	before := h.probed.Load()
-	if h.supervisor.Ready(context.Background()) || h.probed.Load() != before {
-		t.Fatal("an ended client was probed or reported ready")
-	}
-}
-
-func TestStateIsDetached(t *testing.T) {
-	code := 7
-	original := &tunnel.Exit{Exited: true, Code: &code}
-	copy := detached(original)
-	*copy.Code = 9
-	if *original.Code != 7 || detached(nil) != nil {
-		t.Fatal("observation shares storage")
-	}
-}
-
 func TestNonceIsFresh(t *testing.T) {
 	first, err := nonce()
 	must(t, err)

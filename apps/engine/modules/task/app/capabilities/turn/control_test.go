@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -37,7 +38,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 	create(t, s, task.Codex)
 	complete(t, s)
 	req := continueCommand{"follow-up", "task-1", "next", "create-1"}
-	if _, err := s.ContinueExact(ctx, req); !errors.Is(err, task.ErrState) {
+	if _, err := s.ContinueExact(ctx, req); !errors.Is(err, domain.ErrState) {
 		t.Fatal("closed epoch revived", err)
 	}
 	if f.calls != 1 {
@@ -71,7 +72,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 		t.Fatal(err)
 	}
 	thirdService := ownedService(t, third, a, f)
-	if _, err := thirdService.ContinueExact(ctx, continueCommand{"third", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrIdentity) {
+	if _, err := thirdService.ContinueExact(ctx, continueCommand{"third", "task-1", "next", "create-1"}); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("old parent replaced with latest", err)
 	}
 	if f.calls != 2 {
@@ -117,7 +118,7 @@ func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	thirdService := ownedService(t, third, a, f)
-	if _, err := thirdService.ContinueExact(ctx, continueCommand{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
+	if _, err := thirdService.ContinueExact(ctx, continueCommand{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("pending work replayed under fresh epoch", err)
 	}
 	if f.calls != 2 {
@@ -169,10 +170,10 @@ func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) 
 					before, _ := j.Read(ctx, "task-1")
 					calls, reads := p.calls, p.reads
 					_, err := guardedMutation(s, ctx, "guarded", dispatch, ref)
-					want := task.ErrIdentity
+					want := domain.ErrIdentity
 					if change == "missing-reference" || change == "missing-dispatch" ||
 						kind == task.Codex && (change == "session" || change == "invocation") {
-						want = task.ErrInvalid
+						want = domain.ErrInvalid
 					}
 					after, _ := j.Read(ctx, "task-1")
 					op, _ := j.Lookup(ctx, "guarded")
@@ -205,7 +206,7 @@ func TestExactGuardRejectsSuccessorAfterConsumerRead(t *testing.T) {
 			_, err := guardedMutation(s, ctx, "stale-control", original.Task.DispatchID, original.Task.Reference)
 			after, _ := j.Read(ctx, "task-1")
 			op, _ := j.Lookup(ctx, "stale-control")
-			if !errors.Is(err, task.ErrIdentity) || *after != *before || op != nil || p.calls != 2 {
+			if !errors.Is(err, domain.ErrIdentity) || *after != *before || op != nil || p.calls != 2 {
 				t.Fatal("successor was substituted", err, op, after)
 			}
 		})
@@ -248,7 +249,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 						dispatch string
 						ref      task.Reference
 					}{{"", ref}, {"create-1", task.Reference{}}} {
-						if disclosure, err := guardedMutation(s, ctx, "guarded", target.dispatch, target.ref); !errors.Is(err, task.ErrInvalid) || disclosure != nil {
+						if disclosure, err := guardedMutation(s, ctx, "guarded", target.dispatch, target.ref); !errors.Is(err, domain.ErrInvalid) || disclosure != nil {
 							t.Fatal("missing guard disclosed original operation", disclosure, err)
 						}
 					}
@@ -269,12 +270,12 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 						dispatch string
 						ref      task.Reference
 					}{{"foreign", ref}, {"create-1", changed}} {
-						if _, err := guardedMutation(s, ctx, "guarded", target.dispatch, target.ref); !errors.Is(err, task.ErrConflict) {
+						if _, err := guardedMutation(s, ctx, "guarded", target.dispatch, target.ref); !errors.Is(err, domain.ErrConflict) {
 							t.Fatal("changed guard replayed", err)
 						}
 					}
 					_, _, err = s.replay(ctx, capability.HandoffEffect{Action: action, OperationID: "guarded", TaskID: "task-1"}, "", nil)
-					if !errors.Is(err, task.ErrConflict) {
+					if !errors.Is(err, domain.ErrConflict) {
 						t.Fatal("legacy replay discarded exact guard", err)
 					}
 					fresh, err := owner.Select(selection(2, "not-original-turn"))
@@ -283,11 +284,11 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 					}
 					// Lookup through a foreign selected epoch retains the existing
 					// service contract: classified read uncertainty, no disclosure.
-					if disclosure, err := guardedMutation(ownedService(t, fresh, a, p), ctx, "guarded", "create-1", ref); !errors.Is(err, task.ErrUnknown) || disclosure != nil {
+					if disclosure, err := guardedMutation(ownedService(t, fresh, a, p), ctx, "guarded", "create-1", ref); !errors.Is(err, domain.ErrUnknown) || disclosure != nil {
 						t.Fatal("fresh epoch disclosed old mutation", disclosure, err)
 					}
 					a.denied = true
-					if disclosure, err := guardedMutation(s, ctx, "guarded", "create-1", ref); !errors.Is(err, task.ErrState) || disclosure != nil {
+					if disclosure, err := guardedMutation(s, ctx, "guarded", "create-1", ref); !errors.Is(err, domain.ErrState) || disclosure != nil {
 						t.Fatal("revoked parent received mutation receipt", disclosure, err)
 					}
 					after, _ := j.Lookup(ctx, "guarded")
@@ -301,7 +302,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 						}
 					}
 					// A receipt replay may not regain a positive admission.
-					if b, err := current(route); b != nil || err != nil && !errors.Is(err, task.ErrUnavailable) {
+					if b, err := current(route); b != nil || err != nil && !errors.Is(err, domain.ErrUnavailable) {
 						t.Fatal("replay restored admission", b, err)
 					}
 				})
@@ -328,7 +329,7 @@ func TestExactGuardCannotReplayLegacyOperation(t *testing.T) {
 					t.Fatal(err)
 				}
 				before, _ := j.Lookup(ctx, "legacy")
-				if _, err := guardedMutation(s, ctx, "legacy", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrConflict) {
+				if _, err := guardedMutation(s, ctx, "legacy", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, domain.ErrConflict) {
 					t.Fatal("exact guard adopted legacy operation", err)
 				}
 				after, _ := j.Lookup(ctx, "legacy")
@@ -369,7 +370,7 @@ func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
 				if replay, err := guardedMutation(s, ctx, "original-control", "create-1", reference(task.Codex, "turn-1")); err != nil || *replay != *out {
 					t.Fatal("old receipt replaced by new dispatch", replay, err)
 				}
-				if _, err := guardedMutation(s, ctx, "original-control", "successor", reference(task.Codex, "turn-2")); !errors.Is(err, task.ErrConflict) {
+				if _, err := guardedMutation(s, ctx, "original-control", "successor", reference(task.Codex, "turn-2")); !errors.Is(err, domain.ErrConflict) {
 					t.Fatal("same operation retargeted successor", err)
 				}
 				after, _ := j.Read(ctx, "task-1")
@@ -421,7 +422,7 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 						t.Fatal(out, err)
 					}
 					original, _ := j.Lookup(ctx, "delivery")
-					want := task.ErrState
+					want := domain.ErrState
 					switch withdrawal {
 					case "binding":
 						a.denied = true
@@ -527,7 +528,7 @@ func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 			create(t, s, task.Codex)
 			p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
 			j.afterFinish = func() { a.denied = true }
-			if out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrState) || out != nil {
+			if out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, domain.ErrState) || out != nil {
 				t.Fatal("refusal became another outcome", out, err)
 			}
 		})
@@ -559,7 +560,7 @@ func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
 			}
 			original, _ := j.Lookup(ctx, "same-operation")
 			close(barrier.release)
-			if err := awaitError(t, done); !errors.Is(err, task.ErrConflict) {
+			if err := awaitError(t, done); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal("retained mismatching race intent was not an operation conflict", err)
 			}
 			retained, _ := j.Lookup(ctx, "same-operation")
@@ -581,7 +582,7 @@ func TestControlRefusesInvalidCommandsBeforeAnyEffect(t *testing.T) {
 		"continue without dispatch": {OperationID: "op-3", TaskID: "task-1", Message: "text", Action: task.Continue},
 		"cancel without dispatch":   {OperationID: "op-4", TaskID: "task-1", Expected: reference(task.Codex, "turn-1"), Action: task.Cancel},
 	} {
-		if receipt, err := s.Apply(ctx, e); receipt != (task.Receipt{}) || !errors.Is(err, task.ErrInvalid) {
+		if receipt, err := s.Apply(ctx, e); receipt != (task.Receipt{}) || !errors.Is(err, domain.ErrInvalid) {
 			t.Fatalf("%s: %+v %v", name, receipt, err)
 		}
 	}
@@ -599,7 +600,7 @@ func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
 		if action == task.Cancel {
 			_, err = s.change(ctx, command{"control-" + string(action), "task-1", "", action})
 		}
-		if !errors.Is(err, task.ErrUnsupported) {
+		if !errors.Is(err, domain.ErrUnsupported) {
 			t.Fatal(action, err)
 		}
 	}
@@ -643,7 +644,7 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 			t.Fatalf("%+v %v", r, err)
 		}
 		_, err = s.change(ctx, command{"new-key", "task-1", "next", task.Continue})
-		if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
+		if !errors.Is(err, domain.ErrUnknown) || f.calls != 2 {
 			t.Fatal(err, f.calls)
 		}
 	}
@@ -679,7 +680,7 @@ func TestMessageMustAcknowledgeExactActiveTurn(t *testing.T) {
 		t.Fatal(r, err)
 	}
 	_, err = s.change(ctx, command{"another-steer", "task-1", "adjust task", task.Message})
-	if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
+	if !errors.Is(err, domain.ErrUnknown) || f.calls != 2 {
 		t.Fatal(err, f.calls)
 	}
 }
@@ -729,9 +730,9 @@ func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) 
 			before, _ := j.Read(ctx, "task-1")
 			supports := p.supports
 			_, err := s.ContinueExact(ctx, continueCommand{"next", "task-1", "next", parent})
-			want := task.ErrIdentity
+			want := domain.ErrIdentity
 			if !task.ID(parent) {
-				want = task.ErrInvalid
+				want = domain.ErrInvalid
 			}
 			if !errors.Is(err, want) {
 				t.Fatal(err, want)
@@ -770,10 +771,10 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 	}
 	changed := req
 	changed.ExpectedDispatchID = "follow-up"
-	if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
-	if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
+	if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("unguarded replay bypassed guard", err)
 	}
 	if f.calls != 2 {
@@ -813,7 +814,7 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	complete(t, winner)
 	before, _ := j.Read(ctx, "task-1")
 	close(blocked.release)
-	if err := awaitError(t, done); !errors.Is(err, task.ErrUnknown) {
+	if err := awaitError(t, done); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("changed snapshot accepted", err)
 	}
 	after, _ := j.Read(ctx, "task-1")
@@ -848,7 +849,7 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 			req := continueCommand{"follow-up", "task-1", "next", "create-1"}
 			first, err := s.ContinueExact(ctx, req)
 			if window == "admit" {
-				if !errors.Is(err, task.ErrUnknown) {
+				if !errors.Is(err, domain.ErrUnknown) {
 					t.Fatal(first, err)
 				}
 			} else if err != nil || first.Receipt.State != task.Uncertain && window != "rejected" || window == "rejected" && first.Receipt.State != task.Rejected {
@@ -873,10 +874,10 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 			}
 			changed := req
 			changed.ExpectedDispatchID = "foreign"
-			if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
+			if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal(err)
 			}
-			if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
+			if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal(err)
 			}
 			if f.calls != calls {
@@ -900,7 +901,7 @@ func TestContinueExactConcurrentSameOperationHasOneEffect(t *testing.T) {
 	}
 	close(start)
 	for n := 0; n < 2; n++ {
-		if err := awaitError(t, done); err != nil && !errors.Is(err, task.ErrUnknown) && !errors.Is(err, task.ErrIdentity) {
+		if err := awaitError(t, done); err != nil && !errors.Is(err, domain.ErrUnknown) && !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(err)
 		}
 	}
@@ -932,7 +933,7 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 	if err := s.unguarded(ctx, req); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ContinueExact(ctx, continueCommand{req.OperationID, req.TaskID, req.Message, "create-1"}); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.ContinueExact(ctx, continueCommand{req.OperationID, req.TaskID, req.Message, "create-1"}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal("legacy operation upgraded implicitly", err)
 	}
 	if f.calls != 2 {
@@ -950,9 +951,9 @@ func TestMessageExactRefusesStaleDispatchBeforeProviderOrPublication(t *testing.
 			before, _ := j.Read(ctx, "task-1")
 			supports := p.supports
 			_, err := s.MessageExact(ctx, messageCommand{"steer", "task-1", "adjust", dispatch})
-			want := task.ErrIdentity
+			want := domain.ErrIdentity
 			if !task.ID(dispatch) {
-				want = task.ErrInvalid
+				want = domain.ErrInvalid
 			}
 			after, _ := j.Read(ctx, "task-1")
 			op, _ := j.Lookup(ctx, "steer")
@@ -986,10 +987,10 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 			}
 			changed := req
 			changed.ExpectedDispatchID = "steer"
-			if _, err := s.MessageExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
+			if _, err := s.MessageExact(ctx, changed); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal("changed dispatch bypassed fingerprint", err)
 			}
-			if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Message}); !errors.Is(err, task.ErrConflict) {
+			if err := s.unguarded(ctx, command{req.OperationID, req.TaskID, req.Message, task.Message}); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal("legacy replay bypassed exact fingerprint", err)
 			}
 			snapshot, _ := j.Read(ctx, "task-1")
@@ -1023,7 +1024,7 @@ func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *te
 	}
 	before, _ := j.Read(ctx, "task-1")
 	close(blocked.release)
-	if err := awaitError(t, done); !errors.Is(err, task.ErrUnknown) {
+	if err := awaitError(t, done); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("stale snapshot was admitted", err)
 	}
 	after, _ := j.Read(ctx, "task-1")
@@ -1052,7 +1053,7 @@ func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
 	}
 	before, _ := j.Read(ctx, "task-1")
 	close(blocked.release)
-	if err := awaitError(t, done); !errors.Is(err, task.ErrUnknown) {
+	if err := awaitError(t, done); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("old snapshot was admitted", err)
 	}
 	after, _ := j.Read(ctx, "task-1")
@@ -1063,7 +1064,7 @@ func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
 }
 
 func TestAFailedReadSaysOnlyThatNothingWasFoundOrKnown(t *testing.T) {
-	if classifiedRead(task.ErrNotFound) != task.ErrNotFound || classifiedRead(errors.New("disk")) != task.ErrUnknown {
+	if classifiedRead(domain.ErrNotFound) != domain.ErrNotFound || classifiedRead(errors.New("disk")) != domain.ErrUnknown {
 		t.Fatal("read classification")
 	}
 }

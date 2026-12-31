@@ -13,6 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -167,7 +168,7 @@ func TestAStopReachesATurnWhoseFolderIsGone(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("another!")
-	if err := grant.Authority.Recheck(ctx, s.binding); !errors.Is(err, task.ErrIdentity) {
+	if err := grant.Authority.Recheck(ctx, s.binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("another file passed", err)
 	}
 }
@@ -195,7 +196,7 @@ func TestAStopLooksAgainOnceTheReachedProgramWasReplaced(t *testing.T) {
 	// Without a Codex to find, what is refused is no way.
 	write("a third")
 	f.err = &codex.Failure{Code: codex.DaemonUnavailable}
-	if got, err := s.way.Stopping(ctx, s.binding); got != nil || err != task.ErrUnavailable || f.asked != 3 {
+	if got, err := s.way.Stopping(ctx, s.binding); got != nil || err != domain.ErrUnavailable || f.asked != 3 {
 		t.Fatal(got, err, f.asked)
 	}
 }
@@ -213,7 +214,7 @@ func TestAStopThatFindsNoCodexHasNoWay(t *testing.T) {
 		"unmade":    func() { f.err, f.unmade = nil, errors.New("unmade") },
 	} {
 		fail()
-		if got, err := s.way.Stopping(context.Background(), s.binding); got != nil || err != task.ErrUnavailable || opened != 0 {
+		if got, err := s.way.Stopping(context.Background(), s.binding); got != nil || err != domain.ErrUnavailable || opened != 0 {
 			t.Fatal(name, got, err, opened)
 		}
 	}
@@ -254,7 +255,7 @@ func TestAStopRemembersNothingOfAServerThatWasNotTheProvenOne(t *testing.T) {
 		s, f, replace := reproved(t)
 		change(s, f, replace)
 		got, err := s.way.Stopping(context.Background(), s.binding)
-		if _, _, held := s.way.Grants.Retained.of(s.binding); got != nil || err != task.ErrUnavailable || held || f.asked != 1 {
+		if _, _, held := s.way.Grants.Retained.of(s.binding); got != nil || err != domain.ErrUnavailable || held || f.asked != 1 {
 			t.Fatal(name, got, err, held, f.asked)
 		}
 	}
@@ -305,7 +306,7 @@ func TestAnAgentsReadStopsOnlyAtTheServerItWasProvenFor(t *testing.T) {
 		for way, ask := range map[string]func(context.Context, task.Binding) (*capability.HandoffGrant, error){
 			"owner": remembered.Owner, "stopping": remembered.Stopping,
 		} {
-			if got, err := ask(ctx, binding); got != nil || err != task.ErrUnavailable {
+			if got, err := ask(ctx, binding); got != nil || err != domain.ErrUnavailable {
 				t.Fatal(name, way, got, err)
 			}
 		}
@@ -344,7 +345,7 @@ func TestASavedRouteOfAnotherMeasuredFileIsRefusedAsBefore(t *testing.T) {
 		return strings.Repeat("9", 64), codexclient.InterruptSchemaWitness{}, true
 	}
 	s.refused(t, "another file", s.binding)
-	if got, err := s.way.Stopping(context.Background(), s.binding); got != nil || err != task.ErrUnavailable {
+	if got, err := s.way.Stopping(context.Background(), s.binding); got != nil || err != domain.ErrUnavailable {
 		t.Fatal(got, err)
 	}
 	// With a way to look for Codex, the stop goes over what was found instead.

@@ -3,6 +3,8 @@ package connector
 import (
 	"slices"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // PollingState is what the tunnel client's own poll counters say.
@@ -51,10 +53,10 @@ func (s Settings) names(runtime string) bool {
 func AdmitHealth(settings Settings, buildID, runtime string) error {
 	saved := settings.Connector.Runtime
 	if saved == nil || saved.State != RuntimeReady || saved.BuildID != buildID || !settings.names(saved.RuntimeGeneration) {
-		return RefusedAppNotReady
+		return domain.ErrConnectorAppNotReady
 	}
 	if saved.RuntimeGeneration != runtime {
-		return RefusedAppChanged
+		return domain.ErrConnectorAppChanged
 	}
 	return nil
 }
@@ -75,22 +77,22 @@ type HealthSample struct {
 func JudgeHealth(settings Settings, sample HealthSample) error {
 	ended := sample.Seen != nil && sample.Seen.State != tunnelRunning
 	if !settings.names(sample.Runtime) || ended && sample.Seen.RuntimeGeneration != sample.Runtime {
-		return RefusedAppChanged
+		return domain.ErrConnectorAppChanged
 	}
 	switch TransportVerdict(sample.Seen, sample.Runtime, sample.Ready) {
 	case TransportHealthy:
 		if settings.Connector.Runtime.State != RuntimeReady || sample.Polled != sample.Runtime {
-			return RefusedAppChanged
+			return domain.ErrConnectorAppChanged
 		}
 		return nil
 	case TransportExited:
-		return RefusedExited
+		return domain.ErrConnectorExited
 	case TransportUnknown:
 		if ended {
-			return RefusedUnknown
+			return domain.ErrConnectorUnknown
 		}
 	}
-	return RefusedDoctor
+	return domain.ErrConnectorDoctor
 }
 
 // TunnelObservation is a terminal observation of one tunnel process; nil while

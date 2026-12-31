@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/profile"
@@ -60,7 +60,7 @@ func directory(parent int, name string) (int, error) {
 	if err != nil {
 		var info unix.Stat_t
 		if unix.Fstatat(parent, name, &info, unix.AT_SYMLINK_NOFOLLOW) == nil && info.Mode&unix.S_IFMT == unix.S_IFLNK {
-			return -1, config.ErrLink
+			return -1, domain.ErrConfigLink
 		}
 	}
 	return fd, err
@@ -79,14 +79,14 @@ func (b *binding) open() (int, error) {
 	root, err := directory(unix.AT_FDCWD, b.root)
 	if err != nil {
 		if errors.Is(err, unix.ENOENT) && !errors.Is(b.err, unix.ENOENT) {
-			return -1, config.ErrChanged
+			return -1, domain.ErrConfigChanged
 		}
 		return -1, err
 	}
 	defer unix.Close(root)
 	info, err := descriptor.Stat(root)
 	if err != nil || b.err != nil || !descriptor.Same(b.identity, info) {
-		return -1, config.ErrChanged
+		return -1, domain.ErrConfigChanged
 	}
 	return privateHome(root)
 }
@@ -118,7 +118,7 @@ func accountHome(home string) (int, error) {
 	physical, pathErr := (profile.Native{}).PhysicalPath(fd)
 	if statErr != nil || info.Uid != uint32(os.Geteuid()) || pathErr != nil || !accountDirectory(physical) {
 		unix.Close(fd)
-		return -1, config.ErrLink
+		return -1, domain.ErrConfigLink
 	}
 	return fd, nil
 }
@@ -143,7 +143,7 @@ func (f *Repo) openDirectory() (*os.File, error) {
 	}
 	if f.absentAtLaunch {
 		unix.Close(fd)
-		return nil, config.ErrChanged
+		return nil, domain.ErrConfigChanged
 	}
 	return os.NewFile(uintptr(fd), home), nil
 }
@@ -168,16 +168,16 @@ func (f *Repo) verify() error {
 		return nil
 	}
 	if err != nil {
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	}
 	defer current.Close()
 	if f.dir == nil {
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	}
 	before, err := descriptor.Stat(int(f.dir.Fd()))
 	after, statErr := descriptor.Stat(int(current.Fd()))
 	if err != nil || statErr != nil || !descriptor.Same(before, after) {
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	}
 	return nil
 }

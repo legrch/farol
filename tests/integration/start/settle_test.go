@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -122,7 +124,7 @@ func (quiet) Started(context.Context)                                           
 func (quiet) Stop(context.Context) error                                          { return nil }
 func (quiet) Stopped(connector.StopRecord)                                        {}
 func (quiet) Ended(bool)                                                          {}
-func (quiet) GivesBack() connector.Refusal                                        { return "" }
+func (quiet) GivesBack() domain.ConnectorRefusal                                  { return "" }
 func (quiet) Suspend()                                                            {}
 func (quiet) Wake()                                                               {}
 func (quiet) View(context.Context) (connector.FolderCheck, bool) {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type reply struct {
@@ -47,27 +47,27 @@ func (p *proxy) connect(ctx context.Context, home string) error {
 	case err := <-ready:
 		if err != nil {
 			p.fail()
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 	case <-ctx.Done():
 		p.fail()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	case <-p.done:
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	go p.receive()
 	m, err := p.request(ctx, "initialize", map[string]any{"clientInfo": map[string]any{"name": "farol-shared-handoff", "version": "1"}, "capabilities": map[string]any{"experimentalApi": true}})
 	if err != nil || !equals(m, "codexHome", home) || !equals(m, "platformFamily", "unix") || !equals(m, "platformOs", "macos") {
 		p.fail()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if _, ok := str(m, "userAgent"); !ok {
 		p.fail()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if err := p.notify(ctx, map[string]any{"method": "initialized", "params": map[string]any{}}); err != nil {
 		p.fail()
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }
@@ -98,15 +98,15 @@ func (p *proxy) request(ctx context.Context, method string, params any) (map[str
 }
 func (p *proxy) requestChecked(ctx context.Context, method string, params any, beforeWrite func() error) (map[string]json.RawMessage, error) {
 	if mutationMethod(method) && beforeWrite == nil {
-		return nil, task.ErrUnsupported
+		return nil, domain.ErrUnsupported
 	}
 	if !allowed(method) || p.stopOnly && !stopping(method) || ctx.Err() != nil || p.lost.Load() {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	p.mu.Lock()
 	if p.pending != nil || p.nextID > 9007199254740991 {
 		p.mu.Unlock()
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	id := p.nextID
 	p.nextID++
@@ -117,7 +117,7 @@ func (p *proxy) requestChecked(ctx context.Context, method string, params any, b
 	raw, err := json.Marshal(map[string]any{"id": id, "method": method, "params": params})
 	if err != nil || len(raw) > maxMessageBytes {
 		p.fail()
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	if err := p.sendChecked(ctx, raw, beforeWrite); err != nil {
 		return nil, err
@@ -127,15 +127,15 @@ func (p *proxy) requestChecked(ctx context.Context, method string, params any, b
 		return r.value, r.err
 	case <-ctx.Done():
 		p.fail()
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	case <-p.done:
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 }
 func (p *proxy) notify(ctx context.Context, v any) error {
 	raw, err := json.Marshal(v)
 	if err != nil {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return p.send(ctx, raw)
 }
@@ -144,7 +144,7 @@ func (p *proxy) send(ctx context.Context, raw []byte) error {
 }
 func (p *proxy) sendChecked(ctx context.Context, raw []byte, beforeWrite func() error) error {
 	if ctx.Err() != nil || p.lost.Load() {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	written := make(chan error, 1)
 	go func() {
@@ -152,7 +152,7 @@ func (p *proxy) sendChecked(ctx context.Context, raw []byte, beforeWrite func() 
 			// A cancelled/lost request queued behind the write lock must never
 			// write later, even if the outer send already returned unknown.
 			if ctx.Err() != nil || p.lost.Load() {
-				return task.ErrUnknown
+				return domain.ErrUnknown
 			}
 			if beforeWrite != nil {
 				if err := beforeWrite(); err != nil {
@@ -160,7 +160,7 @@ func (p *proxy) sendChecked(ctx context.Context, raw []byte, beforeWrite func() 
 				}
 			}
 			if ctx.Err() != nil || p.lost.Load() {
-				return task.ErrUnknown
+				return domain.ErrUnknown
 			}
 			return nil
 		})
@@ -169,14 +169,14 @@ func (p *proxy) sendChecked(ctx context.Context, raw []byte, beforeWrite func() 
 	case err := <-written:
 		if err != nil {
 			p.fail()
-			return task.ErrUnknown
+			return domain.ErrUnknown
 		}
 		return nil
 	case <-ctx.Done():
 		p.fail()
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	case <-p.done:
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 }
 func consent(method string) bool {
@@ -262,13 +262,13 @@ func (p *proxy) receive() {
 		p.mu.Unlock()
 		if hasError { // Even a valid RPC error is not a no-effect mutation receipt.
 			p.fail()
-			ch <- reply{err: task.ErrUnknown}
+			ch <- reply{err: domain.ErrUnknown}
 			return
 		}
 		out, err := parse(m["result"])
 		if err != nil {
 			p.fail()
-			ch <- reply{err: task.ErrUnknown}
+			ch <- reply{err: domain.ErrUnknown}
 			return
 		}
 		ch <- reply{value: out}

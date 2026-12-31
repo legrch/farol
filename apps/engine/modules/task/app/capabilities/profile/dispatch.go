@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -12,10 +13,10 @@ func (c *Capability) Dispatch(ctx context.Context, in capability.HandoffScope, e
 		return task.Receipt{}, err
 	}
 	if !in.Grant.Control {
-		return task.Receipt{}, task.ErrUnsupported
+		return task.Receipt{}, domain.ErrUnsupported
 	}
 	if effect.OperationID == "" || effect.TaskID != in.Turn.TaskID {
-		return task.Receipt{}, task.ErrInvalid
+		return task.Receipt{}, domain.ErrInvalid
 	}
 	ctx = context.WithoutCancel(ctx)
 	if effect.Action == task.Continue {

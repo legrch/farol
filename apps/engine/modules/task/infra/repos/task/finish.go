@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -16,7 +17,7 @@ func (j *Filesystem) Progress(ctx context.Context, id string, ref task.Reference
 			return false, err
 		}
 		if !filesystemProgress(op.Intent, ref) || !op.Lineage.Extend(ref, op.Intent.Binding.Provider) || image.reusesLaunch(op.Intent, ref) {
-			return false, task.ErrIdentity
+			return false, domain.ErrIdentity
 		}
 		if op.Lineage == ref {
 			return false, nil
@@ -41,7 +42,7 @@ func (j *Filesystem) RejectUnstarted(ctx context.Context, before repo.Snapshot) 
 			return false, err
 		}
 		if current != before || !op.unstarted() {
-			return false, task.ErrConflict
+			return false, domain.ErrConflict
 		}
 		receipt := task.Receipt{State: task.Rejected, Code: task.NotStarted}
 		next, err := task.Pending(current.Task, op.Intent).Apply(receipt)
@@ -66,7 +67,7 @@ func (image *filesystemImage) finish(id string, receipt task.Receipt, next task.
 	}
 	snapshot := image.Tasks[next.ID]
 	if snapshot.Revision == ^uint64(0) {
-		return false, task.ErrUnavailable
+		return false, domain.ErrUnavailable
 	}
 	snapshot.Revision++
 	image.Tasks[next.ID] = snapshot
@@ -79,26 +80,26 @@ func (j *Filesystem) Observe(ctx context.Context, before repo.Snapshot, next tas
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
 		current, found := image.Tasks[before.Task.ID]
 		if !found || current != before {
-			return false, task.ErrConflict
+			return false, domain.ErrConflict
 		}
 		if current.Pending != "" {
-			return false, task.ErrUnknown
+			return false, domain.ErrUnknown
 		}
 		if current.Task.Lifecycle != task.Running {
-			return false, task.ErrState
+			return false, domain.ErrState
 		}
 		if !next.Lifecycle.Valid() || next.Lifecycle == task.Unknown || next.Lifecycle == task.Refused || !filesystemText(next.Result) {
-			return false, task.ErrInvalid
+			return false, domain.ErrInvalid
 		}
 		expected, err := current.Task.Observe(next.Reference, next.Lifecycle, next.Result)
 		if err != nil {
 			return false, err
 		}
 		if next != expected {
-			return false, task.ErrIdentity
+			return false, domain.ErrIdentity
 		}
 		if current.Revision == ^uint64(0) {
-			return false, task.ErrUnavailable
+			return false, domain.ErrUnavailable
 		}
 		current.Task, current.Revision = next, current.Revision+1
 		image.Tasks[next.ID] = current
@@ -116,13 +117,13 @@ func (j *Filesystem) Invalidate(ctx context.Context, before repo.Snapshot) error
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
 		current, found := image.Tasks[before.Task.ID]
 		if !found || current != before {
-			return false, task.ErrConflict
+			return false, domain.ErrConflict
 		}
 		if !current.Task.Admission.Binding.Valid() {
-			return false, task.ErrIdentity
+			return false, domain.ErrIdentity
 		}
 		if current.Revision == ^uint64(0) {
-			return false, task.ErrUnavailable
+			return false, domain.ErrUnavailable
 		}
 		current.Task.Admission.State = task.AdmissionRevoked
 		current.Revision++

@@ -3,6 +3,8 @@ package task
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestASelectionIsOneToFourDistinctFiles(t *testing.T) {
@@ -10,7 +12,7 @@ func TestASelectionIsOneToFourDistinctFiles(t *testing.T) {
 		t.Fatal("refused")
 	}
 	for _, paths := range [][]string{nil, {"/a", "/b", "/c", "/d", "/e"}, {"/a", "/b", "/a"}} {
-		if Selection(paths) != ErrSelection {
+		if Selection(paths) != domain.ErrAttachmentSelection {
 			t.Error(paths)
 		}
 	}
@@ -33,7 +35,7 @@ func TestTheTypeOfAFile(t *testing.T) {
 		{"a", "RIFF0000WAVE", ""},
 	} {
 		got, err := MIME(row.name, []byte(row.data))
-		if got != row.want || (row.want == "") != errors.Is(err, ErrType) {
+		if got != row.want || (row.want == "") != errors.Is(err, domain.ErrAttachmentType) {
 			t.Error(row.name, row.data, got, err)
 		}
 	}

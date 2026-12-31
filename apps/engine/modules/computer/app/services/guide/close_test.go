@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
 func TestCloseJoinsDispatchedStepAndAdmitsNoMore(t *testing.T) {

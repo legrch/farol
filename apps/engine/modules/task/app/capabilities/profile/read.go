@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func (c *Capability) Read(ctx context.Context, in capability.HandoffScope, read func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error) error {
@@ -13,7 +13,7 @@ func (c *Capability) Read(ctx context.Context, in capability.HandoffScope, read 
 		return err
 	}
 	reused, err := c.observe(ctx, in, read)
-	if reused && errors.Is(err, task.ErrUnknown) && ctx.Err() == nil {
+	if reused && errors.Is(err, domain.ErrUnknown) && ctx.Err() == nil {
 		// The client may have lost its connection long before this call.
 		_, err = c.observe(ctx, in, read)
 	}

@@ -6,7 +6,8 @@ import (
 	"errors"
 	"os"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
 )
@@ -16,12 +17,12 @@ import (
 func Parent(in profile.Binding) (fd int, err error) {
 	fd, err = unix.Open(in.Root, profile.OpenFlags, 0)
 	if err != nil {
-		return -1, handoff.Refused
+		return -1, domain.ErrHandoffRefused
 	}
 	var s unix.Stat_t
 	if unix.Fstat(fd, &s) != nil || uint64(s.Dev) != in.Device || s.Ino != in.Inode || s.Uid != uint32(os.Geteuid()) || uint32(s.Mode)&07777 != 0700 {
 		unix.Close(fd)
-		return -1, handoff.Refused
+		return -1, domain.ErrHandoffRefused
 	}
 	return fd, nil
 }
@@ -35,12 +36,12 @@ func RefusePending(binding profile.Binding) (resultErr error) {
 	}
 	defer func() {
 		if unix.Close(fd) != nil {
-			resultErr = handoff.Unknown
+			resultErr = domain.ErrHandoffUnknown
 		}
 	}()
 	var s unix.Stat_t
 	if !errors.Is(unix.Lstat(PendingPath(binding.Root), &s), unix.ENOENT) {
-		return handoff.Refused
+		return domain.ErrHandoffRefused
 	}
 	return nil
 }

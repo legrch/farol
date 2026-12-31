@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -137,7 +138,7 @@ func TestLookupThatLosesTheHostIsAnError(t *testing.T) {
 	second, _ := f.client(t)
 	f.server.drop("thread/turns/list")
 	turnID, found, err := second.NewTurn(context.Background(), f.selection.Binding, task.Reference{ThreadID: thread}, d.Intent.OperationID)
-	if turnID != "" || found || !errors.Is(err, task.ErrUnknown) {
+	if turnID != "" || found || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(turnID, found, err)
 	}
 }

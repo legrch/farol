@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
@@ -17,7 +18,7 @@ func (s *Capability) Inherit(ctx context.Context, patience time.Duration) error 
 	if err := s.proven(ctx, patience, nil); err != nil {
 		return err
 	}
-	err := error(lifecycle.ErrStop)
+	err := error(domain.ErrLifecycleStop)
 	s.with(func(state *lifecycle.State) {
 		if state.Stops() == 0 {
 			state.Fresh()

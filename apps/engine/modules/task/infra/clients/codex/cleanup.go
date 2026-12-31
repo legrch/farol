@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // clientProcess retains the original termination result even when proxy.fail
@@ -33,7 +33,7 @@ func (c *Client) scheduleCleanup() {
 	conn, launchErr, ctx, cancel := c.connection, c.launchErr, c.closeCtx, c.closeCancel
 	if conn == nil {
 		if launchErr != nil {
-			c.closeErr = task.ErrUnknown
+			c.closeErr = domain.ErrUnknown
 		}
 		close(c.closeDone)
 		c.mu.Unlock()
@@ -52,7 +52,7 @@ func (c *Client) scheduleCleanup() {
 		// Timer cancellation delivery may lag the deadline. A late proof is
 		// still late even when the original context has not notified us yet.
 		if launchErr != nil || terminationErr != nil || exitErr != nil || ctx.Err() != nil || bounded && !time.Now().Before(deadline) {
-			c.closeErr = task.ErrUnknown
+			c.closeErr = domain.ErrUnknown
 		}
 		// A caller's earlier unproved timeout/cancellation remains unknown even
 		// if the original child supplies exit proof after that caller returned.

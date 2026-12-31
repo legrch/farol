@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
@@ -41,16 +43,16 @@ type StartGate struct {
 func AdmitStart(settings Settings, gate StartGate) error {
 	switch {
 	case !gate.OriginalStopClear:
-		return RefusedAuthority
+		return domain.ErrConnectorAuthority
 	case gate.Unresolved, settings.Uncertain():
-		return RefusedUnknown
+		return domain.ErrConnectorUnknown
 	case gate.Fence.Refuses():
-		return RefusedFence
+		return domain.ErrConnectorFence
 	case gate.Running && !gate.Repair:
-		return RefusedRunning
+		return domain.ErrConnectorRunning
 	// A client over nothing served ends as one of unknown outcome.
 	case gate.Withheld:
-		return RefusedWithheld
+		return domain.ErrConnectorWithheld
 	}
 	return nil
 }
@@ -61,12 +63,12 @@ func AdmitLaunch(settings Settings) error {
 	connector := settings.Connector
 	switch {
 	case settings.Uncertain():
-		return RefusedUnknown
+		return domain.ErrConnectorUnknown
 	case connector.TunnelClient == nil || connector.TunnelID == nil:
-		return RefusedConfigure
+		return domain.ErrConnectorConfigure
 	// A key reference alone is not a committed admission.
 	case connector.Credential != CredentialStored:
-		return RefusedCredential
+		return domain.ErrConnectorCredential
 	}
 	return nil
 }
@@ -105,32 +107,32 @@ type StartOutcome struct {
 	// Runtime is the observation to save, empty when nothing is recorded.
 	Runtime RuntimeState `json:"runtime,omitempty"`
 	// Credential is the key record to save, empty when it is left alone.
-	Credential Credential `json:"credential,omitempty"`
-	Refusal    Refusal    `json:"refusal,omitempty"`
+	Credential Credential              `json:"credential,omitempty"`
+	Refusal    domain.ConnectorRefusal `json:"refusal,omitempty"`
 }
 
 // ClassifyStart classifies the end of a start step. An effect that may have
 // happened is recorded as unknown, never as unreachable or refused, whatever
 // else the step reported.
 func ClassifyStart(fault StartFault) StartOutcome {
-	unknown := StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
+	unknown := StartOutcome{Runtime: RuntimeUnknown, Refusal: domain.ErrConnectorUnknown}
 	switch fault.Stage {
 	// Checking the client and reading the key have no effect to lose.
 	case StageVerify:
-		if fault.Code == string(RefusedClientStale) {
-			return StartOutcome{Refusal: RefusedClientStale}
+		if fault.Code == string(domain.ErrConnectorClientStale) {
+			return StartOutcome{Refusal: domain.ErrConnectorClientStale}
 		}
-		return StartOutcome{Refusal: RefusedClientUnsafe}
+		return StartOutcome{Refusal: domain.ErrConnectorClientUnsafe}
 	case StageCredential:
 		if fault.Code == "CONNECTOR_CREDENTIAL_MISSING" {
-			return StartOutcome{Credential: CredentialMissing, Refusal: RefusedCredential}
+			return StartOutcome{Credential: CredentialMissing, Refusal: domain.ErrConnectorCredential}
 		}
-		return StartOutcome{Refusal: RefusedCredentialStore}
+		return StartOutcome{Refusal: domain.ErrConnectorCredentialStore}
 	}
 	// Withdrawal ends the waiting, not the ownership of the child: the owner's
 	// Stop decides closure, so nothing is published here.
 	if fault.Stage == StageLaunch && fault.Withdrawn {
-		return StartOutcome{Refusal: RefusedStart}
+		return StartOutcome{Refusal: domain.ErrConnectorStart}
 	}
 	if fault.Unknown {
 		return unknown
@@ -139,17 +141,17 @@ func ClassifyStart(fault StartFault) StartOutcome {
 	case StageOpen:
 		return classifyOpen(fault)
 	case StageConfigure:
-		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedConfigure}
+		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorConfigure}
 	case StageDoctor:
-		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedDoctor}
+		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorDoctor}
 	case StageLaunch:
-		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedStart}
+		return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorStart}
 	case StageObserved:
 		switch fault.Observed {
 		case RuntimeReady:
 			return StartOutcome{Runtime: RuntimeReady}
 		case RuntimeUnreachable:
-			return StartOutcome{Runtime: RuntimeUnreachable, Refusal: RefusedUnreachable}
+			return StartOutcome{Runtime: RuntimeUnreachable, Refusal: domain.ErrConnectorUnreachable}
 		}
 	}
 	// A step or an observation this rule does not know may have had an effect.
@@ -159,15 +161,15 @@ func ClassifyStart(fault StartFault) StartOutcome {
 func classifyOpen(fault StartFault) StartOutcome {
 	switch {
 	case fault.Classified:
-		return StartOutcome{Refusal: RefusedStart}
+		return StartOutcome{Refusal: domain.ErrConnectorStart}
 	case strings.HasPrefix(fault.Code, "COMPUTER_MCP_"):
-		return StartOutcome{Refusal: RefusedStopUnconfirmed}
+		return StartOutcome{Refusal: domain.ErrConnectorStopUnconfirmed}
 	case fault.Code == "SECURE_MCP_WORKSPACE_REQUIRED":
-		return StartOutcome{Refusal: RefusedWorkspace}
+		return StartOutcome{Refusal: domain.ErrConnectorWorkspace}
 	case fault.Code == "SECURE_MCP_WORKSPACE_LIMIT":
-		return StartOutcome{Refusal: RefusedWorkspaceLimit}
+		return StartOutcome{Refusal: domain.ErrConnectorWorkspaceLimit}
 	}
-	return StartOutcome{Refusal: RefusedStart}
+	return StartOutcome{Refusal: domain.ErrConnectorStart}
 }
 
 // OpenError says how an open ended without a session.

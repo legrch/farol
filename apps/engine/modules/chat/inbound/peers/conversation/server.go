@@ -6,12 +6,11 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -42,10 +41,10 @@ func failure(err error) error {
 		return nil
 	}
 	code := "CHAT_CONVERSATION_UNAVAILABLE"
-	var l lifecycle.Code
-	var t turn.Code
-	var o output.Code
-	var s stream.Code
+	var l domain.LifecycleCode
+	var t domain.TurnCode
+	var o domain.OutputCode
+	var s domain.StreamCode
 	switch {
 	case errors.As(err, &l):
 		code = string(l)
@@ -93,7 +92,7 @@ func toSelection(s Selection) selection.Selection {
 // BusyCode is the Failure code with which StageReadIntent and Confirm say that
 // work in flight holds them off. Both answer it before they write or change
 // anything.
-const BusyCode = string(lifecycle.Busy)
+const BusyCode = string(domain.ErrLifecycleBusy)
 
 // Confirm queues a staged turn and holds Chat's writer until live answers: true
 // publishes the turn, false cancels it before any preparation could reserve it.
@@ -101,7 +100,7 @@ const BusyCode = string(lifecycle.Busy)
 // Confirm may be repeated; every other error is unknown and it is not.
 func (h *Handle) Confirm(ctx context.Context, live func() bool) error {
 	if h == nil || h.current == nil {
-		return failure(lifecycle.Invalid)
+		return failure(domain.ErrLifecycleInvalid)
 	}
 	return failure(h.current.Confirm(ctx, live))
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -30,7 +31,7 @@ func TestSourceOnlyFailedConnectionNeverRelaunches(t *testing.T) {
 				t.Fatal("client relaunched after failure/close")
 			}
 			if mode == "cleanup" {
-				if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
+				if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 					t.Fatal("missing cleanup proof accepted")
 				}
 			}
@@ -104,7 +105,7 @@ func (p *clientCloseProcess) Wait(ctx context.Context) error {
 	case <-p.exited:
 		return nil
 	case <-ctx.Done():
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 }
 
@@ -121,14 +122,14 @@ type clientCloseBoundary struct {
 
 func (b *clientCloseBoundary) Verify(ctx context.Context, s Selection) error {
 	if ctx.Err() != nil || s != b.selection {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
 
 func (b *clientCloseBoundary) Launch(ctx context.Context, s Selection) (Process, error) {
 	if s != b.selection {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	b.launches.Add(1)
 	close(b.started)
@@ -190,7 +191,7 @@ func TestClientCleanupLateExitBeforeTimerDeliveryRemainsUnknown(t *testing.T) {
 	c.mu.Unlock()
 	c.scheduleCleanup()
 	clientCloseAwait(t, c.closeDone)
-	if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
+	if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("late exit used pending timer delivery to pass the original deadline", err)
 	}
 	if b.launches.Load() != 1 || p.closes.Load() != 1 || p.waits.Load() != 1 {

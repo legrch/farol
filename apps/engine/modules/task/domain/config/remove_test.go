@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestRedaction(t *testing.T) {
@@ -101,7 +103,7 @@ func TestBackups(t *testing.T) {
 	if got, err := Clean(raw); err != nil || got != raw {
 		t.Fatal("owner text changed")
 	}
-	if got, err := Clean(block.begin + "\n" + raw); err != ErrMalformed || got != block.begin+"\n"+raw {
+	if got, err := Clean(block.begin + "\n" + raw); err != domain.ErrConfigMalformed || got != block.begin+"\n"+raw {
 		t.Fatal("owner text changed")
 	}
 }

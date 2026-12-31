@@ -3,7 +3,7 @@ package client
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
 // Exchange sends exactly one already-bounded command and returns one typed reply.
@@ -11,7 +11,7 @@ import (
 // bytes before decoding, and never retry unknown/refused work. Any error returns
 // nil Reply.
 type Exchange interface {
-	Exchange(context.Context, bridge.Command) (bridge.Reply, error)
+	Exchange(context.Context, browser.Command) (browser.Reply, error)
 }
 
 // Handout is one encoded command as the page is given it, once.

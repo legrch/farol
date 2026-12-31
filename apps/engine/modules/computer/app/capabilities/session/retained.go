@@ -6,7 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // participant is the known live durable participant of one slot. A clean
@@ -21,7 +21,7 @@ import (
 type participant struct {
 	background  *background
 	Generation  string
-	Publication wire.Publication
+	Publication identity.Publication
 	Admission   authority.Admission
 	Identity    authority.ParticipantAdmission
 	Seal        authority.Participant

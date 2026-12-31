@@ -3,6 +3,8 @@ package handoff
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -27,7 +29,7 @@ func TestTransitionRequiresAdjacentStepsAndKnownDigest(t *testing.T) {
 		digest [32]byte
 		want   error
 	}{
-		{nil, r, [32]byte{}, nil}, {nil, ack, digest, Refused}, {&r, ack, digest, nil}, {&r, done, digest, Refused}, {&ack, done, digest, nil}, {&ack, done, [32]byte{2}, Refused}, {&Record{}, Record{}, digest, Invalid},
+		{nil, r, [32]byte{}, nil}, {nil, ack, digest, domain.ErrHandoffRefused}, {&r, ack, digest, nil}, {&r, done, digest, domain.ErrHandoffRefused}, {&ack, done, digest, nil}, {&ack, done, [32]byte{2}, domain.ErrHandoffRefused}, {&Record{}, Record{}, digest, domain.ErrHandoffInvalid},
 	} {
 		if got := tc.next.ValidateTransition(tc.prev, tc.digest); got != tc.want {
 			t.Fatalf("transition to %s at %x got %v, want %v", tc.next.Stage, tc.digest, got, tc.want)

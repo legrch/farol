@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -51,7 +52,7 @@ func (j *Filesystem) Unreadable() bool {
 func (j *Filesystem) damaged() (*filesystemImage, error) {
 	j.fenced.Store(true)
 	j.unreadable.Store(true)
-	return nil, task.ErrUnknown
+	return nil, domain.ErrUnknown
 }
 
 var _ repo.AdmissionJournal = (*Filesystem)(nil)
@@ -68,7 +69,7 @@ func OpenFilesystem(root FilesystemRoot) (*Filesystem, error) {
 	j, err := newFilesystem(storage, root.ProfileID)
 	if err != nil {
 		if storage.Close() != nil {
-			return nil, task.ErrUnknown
+			return nil, domain.ErrUnknown
 		}
 		return nil, err
 	}
@@ -95,7 +96,7 @@ type filesystemStorage interface {
 
 func newFilesystem(storage filesystemStorage, chosen string) (*Filesystem, error) {
 	if storage == nil || !task.ID(chosen) {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	j := &Filesystem{storage: storage, chosen: chosen}
 	_, err := j.load(context.Background())
@@ -106,7 +107,7 @@ func newFilesystem(storage filesystemStorage, chosen string) (*Filesystem, error
 }
 func (j *Filesystem) load(ctx context.Context) (*filesystemImage, error) {
 	if j.closed {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -138,14 +139,14 @@ func (j *Filesystem) updateWithin(ctx context.Context, size int, change func(*fi
 		return err
 	}
 	if j.fenced.Load() {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	changed, err := change(image)
 	if err != nil || !changed {
 		return err
 	}
 	if image.Revision == ^uint64(0) {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	image.Revision++
 	bytes, err := filesystemEncode(image)
@@ -153,18 +154,18 @@ func (j *Filesystem) updateWithin(ctx context.Context, size int, change func(*fi
 		return err
 	}
 	if len(bytes) > size {
-		return task.ErrFull
+		return domain.ErrFull
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if err := j.storage.Publish(bytes); err != nil {
 		j.fenced.Store(true)
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if ctx.Err() != nil {
 		j.fenced.Store(true)
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }
@@ -173,12 +174,12 @@ func (j *Filesystem) Close() error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.closed {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	j.closed = true
 	j.fenced.Store(true)
 	if j.storage.Close() != nil {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }

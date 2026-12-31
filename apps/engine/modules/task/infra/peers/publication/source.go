@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -30,16 +31,16 @@ var _ capability.TaskPublicationSources = Sources{}
 // contradicts itself are refusals, never an absent source.
 func (s Sources) Source(ctx context.Context, snapshot []byte, nowMillis int64, journalOnly bool) (*publication.Source, error) {
 	if s.Owner == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	result, err := s.Owner.Resolve(ctx, source.Request{Settings: snapshot, NowMillis: nowMillis, JournalOnly: journalOnly})
 	switch {
 	case err != nil || result == nil:
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	case result.Status == absent && result.Source == nil:
 		return nil, nil
 	case result.Status != available || result.Source == nil:
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return published(result.Source), nil
 }

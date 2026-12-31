@@ -1,11 +1,9 @@
 package journal
 
 import (
-	"errors"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/observation"
 )
 
 // StopLedger is original prerequisite custody, not Computer authority. Native
@@ -27,14 +25,6 @@ const (
 	StopRefusedBeforeDispatch   StopPhase = "refused_before_stop"
 	StopUnresolved              StopPhase = "unresolved"
 )
-
-var ErrStopRefused = errors.New("COMPUTER_STOP_PREREQUISITE_REFUSED")
-
-var ErrStopPending = errors.New("COMPUTER_STOP_PREREQUISITE_PENDING")
-
-var ErrStopCapacity = errors.New("COMPUTER_STOP_PREREQUISITE_CAPACITY")
-
-var ErrStopUnknown = errors.New("COMPUTER_STOP_PREREQUISITE_UNKNOWN")
 
 type StopEntry struct {
 	Request        StopRequest          `json:"request"`
@@ -63,7 +53,7 @@ func stopDecimal(s string, zero bool) bool {
 
 func validStopRoot(root string) bool {
 	// Share the migration's canonical path predicate without consulting a host.
-	return observation.CanonicalPath(root)
+	return CanonicalPath(root)
 }
 
 func stopRank(p StopPhase) int {

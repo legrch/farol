@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
@@ -167,52 +168,13 @@ func (s *Repo) check(ctx context.Context) error {
 		// The refusal names a pending original Stop, so that who was refused
 		// need not ask afterwards, when the Stop may be over.
 		if s.stopPresent && s.stops.Pending() {
-			return refuse(journal.ErrStopPending)
+			return refuse(domain.ErrStopPending)
 		}
 		return unavailable()
 	}
 	return nil
 }
-func (s *Repo) Status(ctx context.Context) (Status, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.check(ctx); err != nil {
-		return Status{}, err
-	}
-	return Status{s.current.Revision, s.current.Generation, s.current.Approval != nil}, nil
-}
 
-// Approved says whether this Store ever held an approval. A revocation keeps
-// the answer, and so does a pending continuity transition, which fences grants
-// and not this history.
-func (s *Repo) Approved(ctx context.Context) (bool, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		return false, err
-	}
-	return s.current.SeenApproval, nil
-}
-func (s *Repo) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.check(ctx); err != nil {
-		return err
-	}
-	if inspect == nil {
-		return unavailable()
-	}
-	snapshot := authority.Snapshot{}
-	if current, ok := s.current.Participants[id]; ok && !current.Revoked {
-		p := participant(current.Value)
-		snapshot.Participant = &p
-		if s.current.Approval != nil {
-			a := approval(*s.current.Approval)
-			snapshot.Approval = &a
-		}
-	}
-	return inspect(snapshot)
-}
 func (s *Repo) Close() error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()

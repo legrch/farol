@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -93,7 +93,7 @@ type OpenRequest struct {
 	ComputerGeneration, ConnectorGeneration uint64
 	IntentDigest                            string
 	// RecoveryFrom is the closed binding a recovery replaces.
-	RecoveryFrom *wire.Binding
+	RecoveryFrom *identity.Binding
 }
 
 // Opened is the launch contract of an opened session.
@@ -119,7 +119,7 @@ type StartSession interface {
 	// a start then.
 	LimitReached(context.Context) (reopens time.Time, reached bool)
 	// Binding is the open session's; false where none is open.
-	Binding() (wire.Binding, bool)
+	Binding() (identity.Binding, bool)
 	// Last is the open session or the last one closed, from memory.
 	Last() connector.Session
 	// Close closes the session. Nothing open is no error, but refuses an order

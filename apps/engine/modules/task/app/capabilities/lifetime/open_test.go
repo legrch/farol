@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testing.T) {
@@ -20,7 +20,7 @@ func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testi
 	go func() { _, err := shared.Open(); opened <- err }()
 	<-entered
 	go func() { _, err := shared.Open(); opened <- err }()
-	if err := retiredWithin(t, joinedAll(shared)); err != task.ErrUnknown {
+	if err := retiredWithin(t, joinedAll(shared)); err != domain.ErrUnknown {
 		t.Fatal("a stalled opening was not told as unknown", err)
 	}
 	if directory.closed[0].ClientsExited {
@@ -28,7 +28,7 @@ func TestRetireDoesNotWaitForAStalledOpeningAndTheOpenerEndsWhatArrives(t *testi
 	}
 	close(release)
 	for range 2 {
-		if err := <-opened; err != task.ErrUnavailable {
+		if err := <-opened; err != domain.ErrUnavailable {
 			t.Fatal("a lifetime that arrived after the end was handed out", err)
 		}
 	}

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -39,7 +40,7 @@ func Root(stateDirectory string) string {
 // New takes the launch root.
 func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {
-		return nil, lifecycle.ErrRoot
+		return nil, domain.ErrLifecycleRoot
 	}
 	return &Repo{root: root, directory: filepath.Join(root, lifecycle.Directory), sync: unix.Fsync, close: unix.Close}, nil
 }
@@ -64,7 +65,7 @@ func (r *Repo) Ensure() error {
 			return err
 		}
 		if kind(info) != unix.S_IFDIR || !descriptor.Owned(info) || !canonical(name) {
-			return lifecycle.ErrUnsafe
+			return domain.ErrLifecycleUnsafe
 		}
 	}
 	return nil

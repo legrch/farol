@@ -3,8 +3,9 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 )
 
 // WithConversation exposes only content-free live state under the owning gate.
@@ -15,19 +16,19 @@ func (c *liveConversation) WithConversation(ctx context.Context, inspect func(co
 
 func (c *liveConversation) withConversation(ctx context.Context, inspect func(conversation.State) error) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || inspect == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return err
 	}
 	if h.observing {
-		return lifecycle.Busy
+		return domain.ErrLifecycleBusy
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
@@ -45,7 +46,7 @@ func (c *liveConversation) withConversation(ctx context.Context, inspect func(co
 		return err
 	}
 	if ctx.Err() != nil {
-		return lifecycle.Cancelled
+		return domain.ErrLifecycleCancelled
 	}
 	return nil
 }

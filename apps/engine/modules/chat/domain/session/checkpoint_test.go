@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
@@ -99,7 +101,7 @@ func TestRowsCoverEveryCheckpointCode(t *testing.T) {
 			}
 		}
 	}
-	want := declared(t, "Code", "checkpoint.go")
+	want := declaredCodes(t, "The refusals of checkpoint validation and reconciliation.")
 	if got := slices.Sorted(maps.Keys(seen)); !slices.Equal(got, want) {
 		t.Errorf("rows %v declared %v", got, want)
 	}
@@ -109,12 +111,12 @@ func TestRowsCoverEveryCheckpointCode(t *testing.T) {
 func TestContentBudget(t *testing.T) {
 	content, _ := rowInput(t)
 	size := len(Encode(content.Value()))
-	for maximum, want := range map[int]error{size: nil, size - 1: ContentOversized, 0: ContentOversized, -1: ContentOversized, largest: nil, largest + 1: ContentOversized} {
+	for maximum, want := range map[int]error{size: nil, size - 1: domain.ErrCheckpointContentOversized, 0: domain.ErrCheckpointContentOversized, -1: domain.ErrCheckpointContentOversized, largest: nil, largest + 1: domain.ErrCheckpointContentOversized} {
 		if _, err := ValidateContent(content.Value(), maximum); err != want {
 			t.Errorf("%d: %v", maximum, err)
 		}
 	}
-	if _, err := ValidateContent(nil, 3); err != ContentOversized {
+	if _, err := ValidateContent(nil, 3); err != domain.ErrCheckpointContentOversized {
 		t.Error("size comes first")
 	}
 }

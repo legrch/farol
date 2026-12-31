@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -39,7 +39,7 @@ func TestPublishedIsOnlyTheRecordInForceAtTheGeneration(t *testing.T) {
 		out, err := h.svc.Acknowledged(asked, generation)
 		var refusal *publication.Refusal
 		var uncertain *publication.Uncertain
-		if out != (wire.Publication{}) || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") ||
+		if out != (identity.Publication{}) || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") ||
 			errors.As(err, &uncertain) != (name == "unknown") || h.ownerReads != 0 {
 			t.Error(name, out, err)
 		}

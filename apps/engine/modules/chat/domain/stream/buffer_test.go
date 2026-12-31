@@ -5,6 +5,8 @@ import (
 	"math"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -52,10 +54,10 @@ func TestReplayCopiesAndExactAcknowledgement(t *testing.T) {
 	}
 	replay[0].Data[0] = 'Z'
 	for _, foreign := range []Scope{func() Scope { s := scope(); s.BackendGeneration = "old"; return s }(), func() Scope { s := scope(); s.TaskID = "other"; return s }(), func() Scope { s := scope(); s.TurnGeneration++; return s }()} {
-		if _, err := b.Acknowledge(foreign, 1); !errors.Is(err, Correlation) {
+		if _, err := b.Acknowledge(foreign, 1); !errors.Is(err, domain.ErrStreamCorrelation) {
 			t.Fatal(err)
 		}
-		if _, err := b.Replay(foreign); !errors.Is(err, Correlation) {
+		if _, err := b.Replay(foreign); !errors.Is(err, domain.ErrStreamCorrelation) {
 			t.Fatal(err)
 		}
 	}
@@ -81,17 +83,17 @@ func TestOverflowKeepsUnacknowledgedResultsAndFailsClosed(t *testing.T) {
 	b := buffer(t, Limits{Frames: 2, FrameBytes: 4, Bytes: 8})
 	appendFrame(t, b, "one")
 	appendFrame(t, b, "two")
-	if _, err := b.Append(Delta, []byte("tri")); !errors.Is(err, Overflow) {
+	if _, err := b.Append(Delta, []byte("tri")); !errors.Is(err, domain.ErrStreamOverflow) {
 		t.Fatal(err)
 	}
 	s := b.Snapshot()
 	if !s.Failed || s.LastSequence != 2 || s.RetainedFrames != 2 || s.RetainedBytes != 6 {
 		t.Fatalf("lost result on overflow: %+v", s)
 	}
-	if _, err := b.Replay(scope()); !errors.Is(err, Overflow) {
+	if _, err := b.Replay(scope()); !errors.Is(err, domain.ErrStreamOverflow) {
 		t.Fatal(err)
 	}
-	if _, err := b.Append(Terminal, []byte("end")); !errors.Is(err, Overflow) {
+	if _, err := b.Append(Terminal, []byte("end")); !errors.Is(err, domain.ErrStreamOverflow) {
 		t.Fatal(err)
 	}
 }
@@ -105,7 +107,7 @@ func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
 	if third.Sequence != 3 {
 		t.Fatal("sequence reset after eviction")
 	}
-	if _, err := b.After(scope(), 0); !errors.Is(err, Gap) {
+	if _, err := b.After(scope(), 0); !errors.Is(err, domain.ErrStreamGap) {
 		t.Fatal("silent reconnect gap")
 	}
 	replay, err := b.Replay(scope())
@@ -115,7 +117,7 @@ func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
 	if len(replay) != 2 || replay[0].Sequence != 2 {
 		t.Fatal("incorrect retained history")
 	}
-	if _, err := b.After(scope(), 4); !errors.Is(err, Gap) {
+	if _, err := b.After(scope(), 4); !errors.Is(err, domain.ErrStreamGap) {
 		t.Fatal(err)
 	}
 	if frames, err := b.After(scope(), 1); err != nil || len(frames) != 2 {
@@ -125,17 +127,17 @@ func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
 
 func TestSizeAndCounterBoundsDoNotWrap(t *testing.T) {
 	b := buffer(t, Limits{Frames: 2, FrameBytes: 4, Bytes: 8})
-	if _, err := b.Append(Delta, []byte("12345")); !errors.Is(err, Invalid) {
+	if _, err := b.Append(Delta, []byte("12345")); !errors.Is(err, domain.ErrStreamInvalid) {
 		t.Fatal(err)
 	}
 	if b.Snapshot().LastSequence != 0 {
 		t.Fatal("invalid event allocated sequence")
 	}
-	if _, err := b.Append(Kind("arbitrary"), nil); !errors.Is(err, Invalid) {
+	if _, err := b.Append(Kind("arbitrary"), nil); !errors.Is(err, domain.ErrStreamInvalid) {
 		t.Fatal(err)
 	}
 	b.sequence = math.MaxUint64
-	if _, err := b.Append(Delta, nil); !errors.Is(err, Overflow) {
+	if _, err := b.Append(Delta, nil); !errors.Is(err, domain.ErrStreamOverflow) {
 		t.Fatal("wrapped event counter")
 	}
 }
@@ -147,7 +149,7 @@ func TestTerminalIsLastButRemainsAvailableForDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.Append(Delta, []byte("late")); !errors.Is(err, Closed) {
+	if _, err := b.Append(Delta, []byte("late")); !errors.Is(err, domain.ErrStreamClosed) {
 		t.Fatal("frame after terminal", err)
 	}
 	if s := b.Snapshot(); !s.Terminal || s.Failed || s.LastSequence != terminal.Sequence {

@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -15,7 +17,7 @@ func TestNoStartReachesAClientWhileAccessIsWithheld(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.withheld = true
 		outcome := run(t, s, command)
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedWithheld) || len(w.opened) != 0 ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorWithheld) || len(w.opened) != 0 ||
 			!slices.Equal(w.calls(), []string{"original-stop"}) {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -29,7 +31,7 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		w.answers["original-stop"] = "released"
 		outcome := run(t, s, command)
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorStopUnconfirmed) ||
 			len(w.opened) != 0 || w.called("forget-stop") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -37,7 +39,7 @@ func TestOnlyTheOwnersStartConnectsOverAReleasedStop(t *testing.T) {
 	w, s, original := lost(t)
 	w.answers["original-stop"] = "released"
 	recovered := recovery(t, s, original)
-	if recovered.Status == connector.RecordDone || recovered.Code != string(connector.RefusedStopUnconfirmed) || len(w.opened) != 0 || w.called("forget-stop") {
+	if recovered.Status == connector.RecordDone || recovered.Code != string(domain.ErrConnectorStopUnconfirmed) || len(w.opened) != 0 || w.called("forget-stop") {
 		t.Fatal(recovered.Status, recovered.Code, w.calls())
 	}
 	w, s = newWorld(t, "stopped")
@@ -67,7 +69,7 @@ func TestAHeldStartRequiresWhatItsCallerHolds(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		hold(w)
 		outcome := run(t, s, connector.StartWithKey)
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorAuthority) || len(w.calls()) != 0 {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
 	}
@@ -114,7 +116,7 @@ func TestAPendingOriginalStopRefusesEveryStart(t *testing.T) {
 	}{
 		"the owner's": {connector.StartByOwner, codeStopUnfinished},
 		"a repair":    {connector.RepairByOwner, codeStopUnfinished},
-		"of a launch": {connector.ResumeAtLaunch, string(connector.RefusedAuthority)},
+		"of a launch": {connector.ResumeAtLaunch, string(domain.ErrConnectorAuthority)},
 	} {
 		w, s := newWorld(t, "stopped")
 		w.answers["original-stop"] = "restricted"

@@ -1,5 +1,9 @@
 package journal
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
+
 // StopClosure is positive evidence supplied by the original native owners.
 // Go composition also checks ClosureOperationID/Digest against its own retained
 // connector-close receipt, not just a desktop's claim that the process stopped.
@@ -54,7 +58,7 @@ type StopCertificate struct {
 
 func (e StopEntry) Certificate() (StopCertificate, error) {
 	if !e.Valid() || e.Phase != StopComplete {
-		return StopCertificate{}, ErrStopRefused
+		return StopCertificate{}, domain.ErrStopRefused
 	}
 	return StopCertificate{Request: e.Request, Closure: *e.Closure, Settings: *e.SettingsAck, Cleanup: *e.CleanupAck}, nil
 }

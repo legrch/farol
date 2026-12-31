@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -19,26 +20,26 @@ import (
 func (c *Client) observe(parent context.Context, b task.Binding, ref task.Reference, final bool) (client.Observation, error) {
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	defer leave()
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !codex.Identifier(ref.ThreadID) || !codex.Identifier(ref.TurnID) {
-		return client.Observation{}, task.ErrIdentity
+		return client.Observation{}, domain.ErrIdentity
 	}
 	if err := c.verify(ctx); err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	if err := c.ensure(ctx); err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	epoch := c.connection.epoch.Load()
 	read := c.rpc
 	if err := c.member(ctx, read, b, ref.ThreadID); err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	lifecycle, err := readTurn(ctx, read, ref)
 	if err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	text, unreadable := "", false
 	if lifecycle == task.Completed && final {
@@ -58,20 +59,20 @@ func (c *Client) observe(parent context.Context, b task.Binding, ref task.Refere
 			// thread cannot be asked again. Nothing of the page is told, and the
 			// turn's end was read under the check above.
 			if c.verify(ctx) != nil || c.connection.epoch.Load() != epoch {
-				return client.Observation{}, task.ErrUnknown
+				return client.Observation{}, domain.ErrUnknown
 			}
 			return client.Observation{Reference: ref, Lifecycle: lifecycle, Unreadable: true}, nil
 		case err != nil:
-			return client.Observation{}, task.ErrUnknown
+			return client.Observation{}, domain.ErrUnknown
 		}
 	}
 	// History is a non-atomic read. Check exact membership again after awaited
 	// turn/item pages; a changed project/writer/model cannot disclose the result.
 	if err := c.member(ctx, read, b, ref.ThreadID); err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	if err := c.current(ctx, epoch); err != nil {
-		return client.Observation{}, task.ErrUnknown
+		return client.Observation{}, domain.ErrUnknown
 	}
 	return client.Observation{Reference: ref, Lifecycle: lifecycle, Result: text, Unreadable: unreadable}, nil
 }
@@ -96,7 +97,7 @@ func namedThread(ctx context.Context, read historyRead, id string) (map[string]j
 	}
 	thread, ok := object(m, "thread")
 	if !ok || !equals(thread, "id", id) {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	return thread, nil
 }
@@ -107,7 +108,7 @@ func readThread(ctx context.Context, read historyRead, b task.Binding, id string
 		return err
 	}
 	if !equals(thread, "projectId", b.ProjectID) || !equals(thread, "cwd", b.Writer.Path) || !equals(thread, "model", b.Model) {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }
@@ -153,7 +154,7 @@ func readTurn(ctx context.Context, read historyRead, ref task.Reference) (task.L
 			if matches == 1 {
 				return lifecycle, nil
 			}
-			return task.Unknown, task.ErrUnknown
+			return task.Unknown, domain.ErrUnknown
 		}
 		if seen[n] {
 			return task.Unknown, protocolError()
@@ -196,7 +197,7 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 	for page := 0; page < pages; page++ {
 		if page > 0 && spent() {
 			// A later observation may have time to reach the final page.
-			return "", task.ErrUnknown
+			return "", domain.ErrUnknown
 		}
 		m, err := read(ctx, "thread/items/list", map[string]any{"threadId": ref.ThreadID, "turnId": ref.TurnID, "cursor": cursor, "limit": limit})
 		if err != nil {

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Scratch is the directory the clients of this lifetime work in: it is opened
@@ -14,7 +14,7 @@ func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
 	c.mu.lock()
 	if c.ended {
 		c.mu.unlock()
-		return repo.Scratch{}, task.ErrUnavailable
+		return repo.Scratch{}, domain.ErrUnavailable
 	}
 	scratching := c.scratching
 	first := scratching == nil
@@ -31,7 +31,7 @@ func (c *Capability) Scratch(ctx context.Context) (repo.Scratch, error) {
 		close(scratching)
 		c.mu.unlock()
 	} else if !await(ctx, scratching) {
-		return repo.Scratch{}, task.ErrUnavailable
+		return repo.Scratch{}, domain.ErrUnavailable
 	}
 	c.mu.lock()
 	defer c.mu.unlock()

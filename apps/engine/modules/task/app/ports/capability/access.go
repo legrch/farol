@@ -12,7 +12,7 @@ import (
 // over Codex.
 type HandoffAccess interface {
 	// Current reads the live grant of a route. One that is not whole, of another
-	// lifetime, without sight or expired is task.ErrUnavailable.
+	// lifetime, without sight or expired is domain.ErrUnavailable.
 	Current(ctx context.Context, route HandoffGrants) (*HandoffGrant, error)
 	// Enter asks the party's caller, then reads the live grant of its route and
 	// checks its folder. Its Control is what both of them give.

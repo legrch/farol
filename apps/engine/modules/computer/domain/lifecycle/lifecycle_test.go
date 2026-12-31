@@ -8,21 +8,22 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestClassification(t *testing.T) {
-	if got := Refused(fs.ErrPermission); failure.Of(got) != failure.Refused || got.Error() != codeFiles {
+	if got := Refused(fs.ErrPermission); failure.Of(got) != failure.Refused || got.Error() != domain.ErrLifecycleAbsent.Code() {
 		t.Fatal(got)
 	}
-	doubt := Doubtful(ErrReused)
-	if failure.Of(doubt) != failure.Unknown || doubt.Error() != ErrReused.Error() || Refused(doubt) != doubt {
+	doubt := Doubtful(domain.ErrLifecycleReused)
+	if failure.Of(doubt) != failure.Unknown || doubt.Error() != domain.ErrLifecycleReused.Error() || Refused(doubt) != doubt {
 		t.Fatal(doubt)
 	}
 	if got := Doubtful(fs.ErrPermission); got.Error() != codeDoubtful || failure.Of(got) != failure.Unknown {
 		t.Fatal(got)
 	}
 	held := Unverified(fs.ErrPermission)
-	if !errors.Is(held, ErrMember) || !errors.Is(held, fs.ErrPermission) || failure.Of(held) != failure.Refused || held.Error() != ErrMember.Error() {
+	if !errors.Is(held, domain.ErrLifecycleMember) || !errors.Is(held, fs.ErrPermission) || failure.Of(held) != failure.Refused || held.Error() != domain.ErrLifecycleMember.Error() {
 		t.Fatal(held)
 	}
 	if Refused(nil) != nil || Doubtful(nil) != nil {
@@ -38,7 +39,7 @@ func TestRevocations(t *testing.T) {
 		return nil
 	}
 	err := Revocations([]string{Lock, Prepared(a), Revoked(b), "prepared-old", Prepared(b)}, revoke)
-	if !errors.Is(err, ErrMarker) || !slices.Equal(got, []string{Prepared(a), Revoked(a)}) {
+	if !errors.Is(err, domain.ErrLifecycleMarker) || !slices.Equal(got, []string{Prepared(a), Revoked(a)}) {
 		t.Fatal(err, got)
 	}
 	if err := Revocations([]string{Prepared(a)}, func(string, string) error { return fs.ErrPermission }); !errors.Is(err, fs.ErrPermission) {
@@ -52,19 +53,19 @@ func TestWhatTheEntriesAllow(t *testing.T) {
 	if err != nil || !slices.Equal(members, []string{Instance(id)}) {
 		t.Fatal(members, err)
 	}
-	if _, err := Members([]string{"active-old"}); !errors.Is(err, ErrMarker) {
+	if _, err := Members([]string{"active-old"}); !errors.Is(err, domain.ErrLifecycleMarker) {
 		t.Fatal(err)
 	}
 	if err := Settled([]string{"retired-" + id, Stopping}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Settled([]string{"reconciling-" + id}); !errors.Is(err, ErrPending) {
+	if err := Settled([]string{"reconciling-" + id}); !errors.Is(err, domain.ErrLifecyclePending) {
 		t.Fatal(err)
 	}
 	if err := Clean([]string{"admission.lock", "unresolved-shell-x.json"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := Clean([]string{"shell-x"}); !errors.Is(err, ErrShell) {
+	if err := Clean([]string{"shell-x"}); !errors.Is(err, domain.ErrLifecycleShell) {
 		t.Fatal(err)
 	}
 	if !Digest(strings.Repeat("0", 64)) || Digest(strings.Repeat("A", 64)) || Digest("a") {

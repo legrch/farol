@@ -9,7 +9,7 @@ import (
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
 // Real pure approval and adapter, injected exchange only: no boot/live approval.
@@ -27,25 +27,25 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			snapshot := bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
+			snapshot := approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 10, ExpiresAtMillis: 60000}
 			if variant == "changed" {
 				snapshot.PrincipalKey = strings.Repeat("d", 64)
 			}
 			if variant == "omitted" {
-				snapshot = bridge.AccountObservation{}
+				snapshot = approval.AccountObservation{}
 			}
-			e.hook = func(ctx context.Context, command bridge.Command) (bridge.Reply, error) {
-				if r, ok := command.(bridge.VerifySendCommand); ok {
-					return bridge.VerifiedReply{Verification: bridge.Verification{Account: snapshot, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-operation"}}, nil
+			e.hook = func(ctx context.Context, command browser.Command) (browser.Reply, error) {
+				if r, ok := command.(browser.VerifySendCommand); ok {
+					return browser.VerifiedReply{Verification: browser.SendVerification{Account: snapshot, Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-operation"}}, nil
 				}
-				r, ok := command.(bridge.SendCommand)
+				r, ok := command.(browser.SendCommand)
 				if !ok {
 					t.Fatal("unexpected command")
 				}
 				if r.Verification.Account != snapshot {
 					t.Fatal("account changed before Send")
 				}
-				return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+				return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
 			}
 			proof, err := a.VerifySend(verifyFixture())
 			if err != nil {

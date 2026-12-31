@@ -14,13 +14,13 @@ import (
 	"sync"
 	"testing"
 
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
@@ -83,20 +83,20 @@ func nativeRetirementScope(root Root, generation string) journal.Scope {
 	return journal.Scope{ProfileID: root.ProfileID, BackendGeneration: generation}
 }
 
-func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits Limits) (*Repo, *lifecyclecap.Capability) {
+func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits Limits) (*Repo, *lifecycle.Capability) {
 	t.Helper()
 	r, err := New(context.Background(), root, limits)
 	if err != nil {
 		t.Fatalf("native New: %v", err)
 	}
-	s, err := lifecyclecap.New(context.Background(), scope, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
+	s, err := lifecycle.New(context.Background(), scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatalf("actual owner OpenFresh: %v", err)
 	}
 	return r, s
 }
 
-func nativeKnownTerminalTurn(t *testing.T, s *lifecyclecap.Capability, scope journal.Scope) capability.ReadTurn {
+func nativeKnownTerminalTurn(t *testing.T, s *lifecycle.Capability, scope journal.Scope) capability.ReadTurn {
 	t.Helper()
 	b := turn.TurnBinding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: "native-owner", SessionID: "native-session", TaskID: "native-task", TaskEpoch: 7, ParticipantID: "native-participant", TurnID: "turn-" + scope.BackendGeneration, OperationID: "operation-" + scope.BackendGeneration, TurnGeneration: 1}
 	h, err := admitOn(s, context.Background(), b, strings.Repeat("a", 64))
@@ -120,7 +120,7 @@ func nativeKnownTerminalTurn(t *testing.T, s *lifecyclecap.Capability, scope jou
 	return h
 }
 
-func nativeKnownRetirement(t *testing.T, s *lifecyclecap.Capability) (repo.CleanRetirement, journal.RetirementReceipt) {
+func nativeKnownRetirement(t *testing.T, s *lifecycle.Capability) (repo.CleanRetirement, journal.RetirementReceipt) {
 	t.Helper()
 	origin, err := retired(s, context.Background())
 	if err != nil || origin == nil {
@@ -167,13 +167,13 @@ func nativeRetirementPublication(t *testing.T, root Root, limits Limits) (record
 	return value, sha256.Sum256(raw)
 }
 
-func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repo, *lifecyclecap.Capability) {
+func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repo, *lifecycle.Capability) {
 	t.Helper()
 	r, err := NewAfterRetirement(context.Background(), root, next, limits, origin)
 	if err != nil {
 		t.Fatalf("native qualified successor: %v", err)
 	}
-	s, err := lifecyclecap.New(context.Background(), next, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r})
+	s, err := lifecycle.New(context.Background(), next, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatalf("actual fresh empty incarnation: %v", err)
 	}
@@ -287,12 +287,12 @@ func nativeLostRetirementACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	records := &nativeLostACKJournal{repository: r}
-	owner, err := lifecyclecap.New(context.Background(), nativeRetirementScope(root, "lost-ack"), lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: records})
+	owner, err := lifecycle.New(context.Background(), nativeRetirementScope(root, "lost-ack"), lifecycle.Deps{Gate: &sync.Mutex{}, Journal: records})
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := nativeKnownTerminalTurn(t, owner, nativeRetirementScope(root, "lost-ack"))
-	if proof, err := retired(owner, context.Background()); proof != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if proof, err := retired(owner, context.Background()); proof != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("lost ACK minted a qualified live-owner proof", err)
 	}
 	value, before := nativeRetirementPublication(t, root, limits)
@@ -636,7 +636,7 @@ func TestNativeStagedPromotionJournalReopens(t *testing.T) {
 					t.Fatal("preparation", operation, prepared, err)
 				}
 			}
-			if _, err := prepareOn(n.service, ctx, 100); !errors.Is(err, turn.NotFound) {
+			if _, err := prepareOn(n.service, ctx, 100); !errors.Is(err, domain.ErrTurnNotFound) {
 				t.Fatal("an unqueued turn was reserved", err)
 			}
 			kinds := []string{}
@@ -665,7 +665,7 @@ func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
 			t.Error(err)
 		}
 		return false
-	}); !errors.Is(err, lifecycle.Unsettled) {
+	}); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal(err)
 	}
 	writes := n.reopen(t)
@@ -702,7 +702,7 @@ func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
 	// As today, no later owner restores this journal's queue.
 	if r, err := New(ctx, n.root, n.limits); err == nil {
 		defer func() { _ = r.Close() }()
-		if _, err := lifecyclecap.New(ctx, scope, n.dependencies(r)); err == nil {
+		if _, err := lifecycle.New(ctx, scope, n.dependencies(r)); err == nil {
 			t.Fatal("a later owner adopted the journal")
 		}
 	}
@@ -714,13 +714,13 @@ type promotionJournal struct {
 	root       Root
 	limits     Limits
 	repository *Repo
-	service    *lifecyclecap.Capability
+	service    *lifecycle.Capability
 	staged     capability.StagedTurn
 	input      conversation.Input
 }
 
-func (n *promotionJournal) dependencies(r *Repo) lifecyclecap.Deps {
-	return lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}}
+func (n *promotionJournal) dependencies(r *Repo) lifecycle.Deps {
+	return lifecycle.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: Codec{}}
 }
 
 func newPromotionJournal(t *testing.T) *promotionJournal {
@@ -746,7 +746,7 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 	deps := n.dependencies(n.repository)
 	routes := &pages{Browser: deps.Browser}
 	deps.Browser = routes
-	n.service, err = lifecyclecap.New(ctx, scope, deps)
+	n.service, err = lifecycle.New(ctx, scope, deps)
 	if err != nil {
 		t.Fatal(err)
 	}

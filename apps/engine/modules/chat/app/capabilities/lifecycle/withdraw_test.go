@@ -6,8 +6,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -91,10 +92,10 @@ func TestReadIntentWithdrawalUnknownCancelOrAckCannotRetry(t *testing.T) {
 				expectUnavailable(t, h)
 				writes := j.count()
 				j.hook, j.fault = nil, ""
-				if err := withdrawOn(s, context.Background(), h); !errors.Is(err, lifecycle.Unsettled) || j.count() != writes {
+				if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != writes {
 					t.Fatal("unknown withdrawal retried", err)
 				}
-				if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, lifecycle.Unsettled) || j.count() != writes {
+				if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) || j.count() != writes {
 					t.Fatal("unknown withdrawal promoted", err)
 				}
 			})
@@ -119,10 +120,10 @@ func TestReadIntentWithdrawalPendingRejectsMutationReplay(t *testing.T) {
 			<-entered
 			expectUnavailable(t, h)
 			writes := j.count()
-			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, lifecycle.Busy) || j.count() != writes {
+			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domain.ErrLifecycleBusy) || j.count() != writes {
 				t.Fatal("pending withdrawal replayed", err)
 			}
-			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, lifecycle.Busy) || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domain.ErrLifecycleBusy) || j.count() != writes {
 				t.Fatal("pending withdrawal promoted", err)
 			}
 			close(release)
@@ -205,7 +206,7 @@ func TestReadIntentWithdrawalKeepsWriterBetweenKnownCancelAndACK(t *testing.T) {
 	if stoleWriter {
 		prepareErr = <-prepareDone
 	}
-	if err != nil || !interleaved || stoleWriter || !errors.Is(prepareErr, lifecycle.Busy) {
+	if err != nil || !interleaved || stoleWriter || !errors.Is(prepareErr, domain.ErrLifecycleBusy) {
 		t.Fatalf("cancel-to-ACK writer gap: withdrawal=%v interleaved=%v stolen=%v prepare=%v", err, interleaved, stoleWriter, prepareErr)
 	}
 	if j.count() != int(cancelRevision+1) || j.writes[cancelRevision-1].Entry.Kind != "cancel" || j.writes[cancelRevision].Entry.Kind != "acknowledge" || h.ackRevision != cancelRevision+1 {

@@ -8,12 +8,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // healthQuery is what one Health names.
 type healthQuery struct {
-	Binding            wire.Binding
+	Binding            identity.Binding
 	ExpectedInstanceID string
 	Snapshot           *connection.Sample
 }
@@ -79,18 +79,18 @@ func TestHealthReturnsTheOwnersRefusalUnchanged(t *testing.T) {
 // own binding answers; every other request is the Service's refusal and no
 // owner is asked. This includes a closed slot: its health is never current.
 func TestHealthRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
-	foreign := func(change func(*wire.Binding)) func(*harness, *healthQuery) {
+	foreign := func(change func(*identity.Binding)) func(*harness, *healthQuery) {
 		return func(_ *harness, q *healthQuery) { change(&q.Binding) }
 	}
 	for name, arrange := range map[string]func(*harness, *healthQuery){
 		"no slot":            func(h *harness, _ *healthQuery) { h.service.current = nil },
 		"closing":            func(h *harness, _ *healthQuery) { h.service.current.closing = true },
 		"startup uncertain":  func(h *harness, _ *healthQuery) { h.service.current.startupUncertain = true },
-		"foreign build":      foreign(func(b *wire.Binding) { b.BuildID = "foreign" }),
-		"foreign profile":    foreign(func(b *wire.Binding) { b.ProfileID = "foreign" }),
-		"foreign backend":    foreign(func(b *wire.Binding) { b.BackendGeneration = "foreign" }),
-		"foreign runtime":    foreign(func(b *wire.Binding) { b.RuntimeID = "foreign" }),
-		"foreign generation": foreign(func(b *wire.Binding) { b.ConnectorGeneration = "1" }),
+		"foreign build":      foreign(func(b *identity.Binding) { b.BuildID = "foreign" }),
+		"foreign profile":    foreign(func(b *identity.Binding) { b.ProfileID = "foreign" }),
+		"foreign backend":    foreign(func(b *identity.Binding) { b.BackendGeneration = "foreign" }),
+		"foreign runtime":    foreign(func(b *identity.Binding) { b.RuntimeID = "foreign" }),
+		"foreign generation": foreign(func(b *identity.Binding) { b.ConnectorGeneration = "1" }),
 		"closed by ordinary close": func(h *harness, _ *healthQuery) {
 			if _, err := h.close("close", nil); err != nil {
 				h.t.Fatal(err)

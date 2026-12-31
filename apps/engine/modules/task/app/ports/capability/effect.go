@@ -19,7 +19,7 @@ type HandoffStopped struct {
 }
 
 // HandoffEffects is the one way a change is admitted, stored and sent once,
-// whoever asks. An error other than task.ErrUnknown or ErrHandoffHeld says that
+// whoever asks. An error other than domain.ErrUnknown or ErrHandoffHeld says that
 // the call stored nothing.
 type HandoffEffects interface {
 	// Create starts one worker per OperationID and names its task.

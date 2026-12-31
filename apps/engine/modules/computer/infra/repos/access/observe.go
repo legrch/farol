@@ -3,6 +3,7 @@ package access
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -16,7 +17,7 @@ func (s *Repo) ObserveOriginalStop(ctx context.Context, id string) (journal.Stop
 	}
 	entry, ok := s.stops.Find(id)
 	if !ok {
-		return journal.StopEntry{}, journal.ErrStopRefused
+		return journal.StopEntry{}, domain.ErrStopRefused
 	}
 	return entry, nil
 }

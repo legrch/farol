@@ -3,10 +3,11 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -16,26 +17,26 @@ import (
 func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.Result, payload []byte, observed *output.State) (*turn.Snapshot, error) {
 	s := h.owner
 	if s == nil || s.deps.Results == nil {
-		return nil, lifecycle.Unavailable
+		return nil, domain.ErrLifecycleUnavailable
 	}
 	if len(payload) > s.deps.ResultBytesLimit {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	var metadata conversation.Retained
 	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 		if before.HasResult {
-			return repo.JournalEntry{}, turn.Transition
+			return repo.JournalEntry{}, domain.ErrTurnTransition
 		}
 		if binding.Reservation.Identity != h.fixed.Identity() {
-			return repo.JournalEntry{}, lifecycle.Mismatch
+			return repo.JournalEntry{}, domain.ErrLifecycleMismatch
 		}
 		if h.conversation != nil {
 			if observed == nil || observed.Text() != string(payload) {
-				return repo.JournalEntry{}, lifecycle.Invalid
+				return repo.JournalEntry{}, domain.ErrLifecycleInvalid
 			}
 			metadata = retainedConversation(h, *observed)
 			if !metadata.Valid(result, payload) {
-				return repo.JournalEntry{}, lifecycle.Invalid
+				return repo.JournalEntry{}, domain.ErrLifecycleInvalid
 			}
 		}
 		after, err := q.Finish(binding, result)
@@ -79,7 +80,7 @@ func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload
 		if current != nil {
 			return current
 		}
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	copy := *receipt
 	m.retained = &copy

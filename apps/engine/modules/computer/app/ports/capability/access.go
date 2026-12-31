@@ -3,8 +3,8 @@ package capability
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
 // GuideOutcome is the answer to one attempt. A failed operation recorded

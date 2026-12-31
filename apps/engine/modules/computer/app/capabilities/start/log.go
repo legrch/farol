@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -141,7 +143,7 @@ func (s *Capability) row(ctx context.Context, intent connector.StartIntent) func
 func startEnd(outcome capability.ConnectionAnswer) connectorEnd {
 	end := connectorEnd{code: outcome.Code, lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
 	if outcome.Status != connector.RecordDone && end.code == "" {
-		end.code = string(connector.RefusedStart)
+		end.code = string(domain.ErrConnectorStart)
 	}
 	return end
 }
@@ -150,9 +152,9 @@ func startEnd(outcome capability.ConnectionAnswer) connectorEnd {
 // where the halt was confirmed, and one of unknown outcome otherwise.
 func haltedEnd(end halting) connectorEnd {
 	if end == haltConfirmed {
-		return connectorEnd{code: string(connector.RefusedStart)}
+		return connectorEnd{code: string(domain.ErrConnectorStart)}
 	}
-	return connectorEnd{code: string(connector.RefusedUnknown), lost: true}
+	return connectorEnd{code: string(domain.ErrConnectorUnknown), lost: true}
 }
 
 // leaveRow leaves the end of the row of the attempt under way to a halt. One

@@ -56,7 +56,7 @@ after that deadline, and ending the hold waits for no other settings change.
 
 The window sends one command, `computer.guide-folder`, and shows its answer. The
 engine follows it in `app/services/guide`; the order of the steps and what a saved
-document proves are rules of `domain/settings/access`.
+document proves are rules of `domain/access`.
 
 - The request identifies the folders, generations, build and connection the owner
   saw when the controls were drawn. A picker or removal may continue only

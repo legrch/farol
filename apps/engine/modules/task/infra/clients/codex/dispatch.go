@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,5 +21,5 @@ func (c *Client) Dispatch(ctx context.Context, d client.Dispatch, progress func(
 	case task.Cancel:
 		return c.Cancel(ctx, d, progress)
 	}
-	return refused("TASK_CONTROL_NOT_QUALIFIED"), task.ErrUnsupported
+	return refused("TASK_CONTROL_NOT_QUALIFIED"), domain.ErrUnsupported
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +22,7 @@ func (c *Capability) Evidence(ctx context.Context, in capability.HandoffScope, a
 	select {
 	case c.evidence <- struct{}{}:
 	default:
-		return task.TurnEvidence{}, task.ErrUnavailable
+		return task.TurnEvidence{}, domain.ErrUnavailable
 	}
 	free := true
 	defer func() {
@@ -35,7 +36,7 @@ func (c *Capability) Evidence(ctx context.Context, in capability.HandoffScope, a
 	c.d.Gate.Lock()
 	if c.d.Closed.Load() {
 		c.d.Gate.Unlock()
-		return task.TurnEvidence{}, task.ErrUnavailable
+		return task.TurnEvidence{}, domain.ErrUnavailable
 	}
 	err := selected.open(lasting, c, false)
 	if err == nil {

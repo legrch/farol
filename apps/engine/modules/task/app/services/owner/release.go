@@ -3,6 +3,7 @@ package owner
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +22,7 @@ func (s *Service) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult
 	defer leave()
 	target := c.Target
 	if !task.ID(target.OperationID) || !task.ID(target.TaskID) || target.Revision == 0 || target.Binding == "" {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	done, err := parts.Lifetime.Claim(target.OperationID, owner)
 	if err != nil {
@@ -30,7 +31,7 @@ func (s *Service) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult
 	defer done()
 	at := s.d.Clock.Now().UnixMilli()
 	if at <= 0 {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	recorded, err := parts.Journal.Release(ctx, parts.Origin.OwnerID, target, uint64(at))
 	if err != nil {

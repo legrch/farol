@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
@@ -11,7 +12,7 @@ import (
 // anything. It holds the shared lifetime until it leaves or dies.
 func (s *Capability) Join(ctx context.Context, digest string) (capability.LaunchMember, error) {
 	if !lifecycle.Digest(digest) {
-		return nil, lifecycle.ErrDigest
+		return nil, domain.ErrLifecycleDigest
 	}
 	lock, err := s.files.Lock(ctx, false, 0)
 	if err != nil {
@@ -30,7 +31,7 @@ func (s *Capability) join(digest string) (string, bool, error) {
 		return "", false, err
 	}
 	if !prepared {
-		return "", false, lifecycle.ErrPrepared
+		return "", false, domain.ErrLifecyclePrepared
 	}
 	for _, name := range []string{lifecycle.Stopping, lifecycle.Revoked(digest)} {
 		closed, err := s.files.Marker(name)
@@ -38,7 +39,7 @@ func (s *Capability) join(digest string) (string, bool, error) {
 			return "", false, err
 		}
 		if closed {
-			return "", false, lifecycle.ErrRevoked
+			return "", false, domain.ErrLifecycleRevoked
 		}
 	}
 	id, err := s.files.Identity()

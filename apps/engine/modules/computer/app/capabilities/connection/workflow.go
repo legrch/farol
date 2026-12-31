@@ -3,6 +3,8 @@ package connection
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -59,9 +61,9 @@ func (w *workflow) enter(step connection.Step) bool {
 	w.result.Step = step
 	switch {
 	case w.ctx.Err() != nil:
-		w.result.Outcome = connection.Refused(connector.RefusedDisconnected)
+		w.result.Outcome = connection.Refused(domain.ErrConnectorDisconnected)
 	case w.connection.deps.Desktop.Facts().Closed:
-		w.result.Outcome = connection.Refused(connector.RefusedAuthority)
+		w.result.Outcome = connection.Refused(domain.ErrConnectorAuthority)
 	default:
 		return true
 	}
@@ -83,7 +85,7 @@ func (w *workflow) admit() func() {
 		return nil
 	}
 	if w.command.AfterStops != nil && *w.command.AfterStops != w.owner.ownerStops {
-		w.result.Outcome = connection.Refused(connector.RefusedDisconnected)
+		w.result.Outcome = connection.Refused(domain.ErrConnectorDisconnected)
 		return nil
 	}
 	w.connection.overtake()
@@ -104,7 +106,7 @@ func (w *workflow) loadSettings() bool {
 	held, denial := connection.Admit(origin, w.binding(), w.command.TunnelID, w.command.Key, w.command.Recovery)
 	if denial != "" {
 		w.result.Outcome = connection.Refused(denial)
-		if denial == connector.RefusedUnknown {
+		if denial == domain.ErrConnectorUnknown {
 			w.result.Status = Unknown
 		}
 		return false
@@ -162,7 +164,7 @@ func (w *workflow) stopForReplacement() bool {
 	if halted.Status != Done || halted.Code != "" {
 		w.result.Outcome = halted.Outcome
 		w.result.StopSettles = halted.Status == Unknown &&
-			(halted.Code == string(connector.RefusedStopUnconfirmed) || halted.Code == client.TunnelEarlierClient)
+			(halted.Code == string(domain.ErrConnectorStopUnconfirmed) || halted.Code == client.TunnelEarlierClient)
 		return false
 	}
 	if halted.revision == 0 {
@@ -218,7 +220,7 @@ func (w *workflow) start() bool {
 	plan := c.PlanStart(w.connection.deps.BuildID, w.command.Key != nil)
 	switch plan {
 	case connection.Unresolved:
-		w.result.Outcome = connection.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
+		w.result.Outcome = connection.Outcome{Status: Unknown, Code: string(domain.ErrConnectorUnknown)}
 		return false
 	case connection.CheckRunning:
 		return true
@@ -252,7 +254,7 @@ func (w *workflow) checkHealth() {
 	shown, read := w.connection.saved(w.ctx)
 	c := connection.Connection{Saved: shown, Process: w.connection.deps.Starts.State()}
 	if !read || !c.CanSample(w.connection.deps.BuildID, evidence) {
-		w.result.Outcome = connection.Refused(connector.RefusedAppChanged)
+		w.result.Outcome = connection.Refused(domain.ErrConnectorAppChanged)
 		return
 	}
 	polling, code := w.connection.health(w.ctx, c.Process)
@@ -263,7 +265,7 @@ func (w *workflow) checkHealth() {
 	latest, read := w.connection.saved(w.ctx)
 	if w.ctx.Err() != nil || !read || latest.Revision != shown.Revision ||
 		!c.Accepts(w.connection.deps.Starts.State(), polling) {
-		w.result.Outcome = connection.Refused(connector.RefusedAppChanged)
+		w.result.Outcome = connection.Refused(domain.ErrConnectorAppChanged)
 		return
 	}
 	polling.ComputerGeneration = shown.Computer.Generation

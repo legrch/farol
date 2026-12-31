@@ -1,6 +1,10 @@
 package task
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 // Kept is what the journal has of an effect.
 type Kept uint8
@@ -24,10 +28,10 @@ type Journaled struct {
 func Outcome(err error, operation *Journaled, lookup error, abandoned bool) (Receipt, Kept, error) {
 	switch {
 	case lookup != nil || operation == nil && err == nil:
-		return Receipt{}, Unsettled, ErrUnknown
+		return Receipt{}, Unsettled, domain.ErrUnknown
 	case operation == nil:
-		if errors.Is(err, ErrUnknown) || abandoned {
-			err = ErrUnavailable
+		if errors.Is(err, domain.ErrUnknown) || abandoned {
+			err = domain.ErrUnavailable
 		}
 		return Receipt{}, Nothing, err
 	case !operation.Settled:

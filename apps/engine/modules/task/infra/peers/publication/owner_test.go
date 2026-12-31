@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -30,12 +31,12 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 	other := binding
 	other.Model = "other"
 	scratch.opens = 0
-	if got, err := way.Owner(ctx, other); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
+	if got, err := way.Owner(ctx, other); got != nil || err != domain.ErrUnavailable || scratch.opens != 0 {
 		t.Fatal("another task's way", got, err, scratch.opens)
 	}
 	late := g
 	late.Now = func() time.Time { return time.Unix(2000, 0) }
-	if got, err := (Owners{Grants: late}).Owner(ctx, binding); got != nil || err != task.ErrUnavailable {
+	if got, err := (Owners{Grants: late}).Owner(ctx, binding); got != nil || err != domain.ErrUnavailable {
 		t.Fatal("an expired route is a way", got)
 	}
 	live := source.current
@@ -48,13 +49,13 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 		source.current = live
 		change(&source.current)
 		scratch.opens = 0
-		if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
+		if got, err := way.Owner(ctx, binding); got != nil || err != domain.ErrUnavailable || scratch.opens != 0 {
 			t.Error(name, got, err, scratch.opens)
 		}
 	}
 	source.current = publication.Current{Revision: 4}
 	scratch.opens = 0
-	if got, err := way.Owner(ctx, binding); got != nil || err != task.ErrUnavailable || scratch.opens != 0 {
+	if got, err := way.Owner(ctx, binding); got != nil || err != domain.ErrUnavailable || scratch.opens != 0 {
 		t.Fatal("a withdrawn route is a way", got, err, scratch.opens)
 	}
 }
@@ -64,7 +65,7 @@ func TestTheOwnersWayNeedsNoRightButACurrentRouteOfTheTask(t *testing.T) {
 func TestTheWayThatOnlyStopsStandsBesideACurrentRoute(t *testing.T) {
 	ctx := context.Background()
 	s := approved(t, true)
-	if got, err := s.way.Stopping(ctx, s.binding); got != nil || err != task.ErrUnavailable {
+	if got, err := s.way.Stopping(ctx, s.binding); got != nil || err != domain.ErrUnavailable {
 		t.Fatal("a route nobody read", got, err)
 	}
 	s.seen(t)
@@ -82,7 +83,7 @@ func TestTheWayThatOnlyStopsStandsBesideACurrentRoute(t *testing.T) {
 	}
 	other := s.binding
 	other.Model = "other"
-	if got, err := s.way.Stopping(ctx, other); got != nil || err != task.ErrUnavailable {
+	if got, err := s.way.Stopping(ctx, other); got != nil || err != domain.ErrUnavailable {
 		t.Fatal("another task's way", got, err)
 	}
 }
@@ -105,7 +106,7 @@ func TestAStopIsOfTheServerThatListensNow(t *testing.T) {
 	if err := next.Authority.Recheck(ctx, s.binding); err != nil {
 		t.Fatal(err)
 	}
-	if err := first.Authority.Recheck(ctx, s.binding); !errors.Is(err, task.ErrIdentity) {
+	if err := first.Authority.Recheck(ctx, s.binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("the stop of the former server still writes", err)
 	}
 }

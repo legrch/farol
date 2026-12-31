@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -43,7 +43,7 @@ type Deps struct {
 	// Renew refreshes the current approval; Authority resolves the settings
 	// authority of a publication.
 	Renew     func(context.Context) error
-	Authority func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
+	Authority func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error)
 	// Clock is the root's; Fallback serves a root without one.
 	Clock    func() clock.Clock
 	Fallback clock.Clock

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestAChangedOrMissingCopyIsRefused(t *testing.T) {
@@ -22,12 +22,12 @@ func TestAChangedOrMissingCopyIsRefused(t *testing.T) {
 		change func() error
 		want   error
 	}{
-		{func() error { return os.WriteFile(path, []byte("other"), 0o600) }, task.ErrMissing},
-		{func() error { return os.WriteFile(path, []byte("longer content"), 0o600) }, task.ErrMissing},
-		{func() error { return errors.Join(os.WriteFile(path, []byte("first"), 0o600), os.Chmod(path, 0o640)) }, task.ErrStaging},
-		{func() error { return errors.Join(os.Chmod(path, 0o600), os.Link(path, path+".second")) }, task.ErrStaging},
-		{func() error { return errors.Join(os.Remove(path), os.Symlink(path+".second", path)) }, task.ErrStaging},
-		{func() error { return os.Remove(path) }, task.ErrMissing},
+		{func() error { return os.WriteFile(path, []byte("other"), 0o600) }, domain.ErrAttachmentMissing},
+		{func() error { return os.WriteFile(path, []byte("longer content"), 0o600) }, domain.ErrAttachmentMissing},
+		{func() error { return errors.Join(os.WriteFile(path, []byte("first"), 0o600), os.Chmod(path, 0o640)) }, domain.ErrAttachmentStaging},
+		{func() error { return errors.Join(os.Chmod(path, 0o600), os.Link(path, path+".second")) }, domain.ErrAttachmentStaging},
+		{func() error { return errors.Join(os.Remove(path), os.Symlink(path+".second", path)) }, domain.ErrAttachmentStaging},
+		{func() error { return os.Remove(path) }, domain.ErrAttachmentMissing},
 	} {
 		if err := row.change(); err != nil {
 			t.Fatal(err)
@@ -53,14 +53,14 @@ func TestACopyThatCannotBeRemovedStaysAndKeepsItsOperation(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(own, 0o700) })
-	if err := r.Remove(ctx, operationID); err != task.ErrStaging {
+	if err := r.Remove(ctx, operationID); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	// What stayed is whole, and no second staging takes its place.
 	if err := r.Verify(ctx, files); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.Stage(ctx, operationID, []string{source}); err != task.ErrStaging {
+	if _, err := r.Stage(ctx, operationID, []string{source}); err != domain.ErrAttachmentStaging {
 		t.Fatal(err)
 	}
 	if _, err := r.Stage(ctx, otherID, []string{source}); err != nil {

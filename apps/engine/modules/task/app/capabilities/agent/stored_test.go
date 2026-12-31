@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/agent"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -74,7 +75,7 @@ func TestStoredProvesTheBindingAnewAndAsksCodexForNoList(t *testing.T) {
 	for _, begin := range []bool{false, true} {
 		w := newWorld()
 		// The model and the project are gone from the lists.
-		w.modelErr, w.listErr, w.projects = task.ErrAgentModel, task.ErrUnavailable, nil
+		w.modelErr, w.listErr, w.projects = domain.ErrAgentModel, domain.ErrUnavailable, nil
 		got, err := w.capability(t).Stored(context.Background(), stored(), begin)
 		if err != nil {
 			t.Fatal(err)
@@ -107,7 +108,7 @@ func TestStoredRefusesAnotherBindingAndReadsNothing(t *testing.T) {
 		binding := stored()
 		change(&binding)
 		got, err := w.capability(t).Stored(context.Background(), binding, true)
-		if got != (publication.Candidate{}) || !errors.Is(err, task.ErrIdentity) || w.factsRead != 0 || len(w.calls) != 0 {
+		if got != (publication.Candidate{}) || !errors.Is(err, domain.ErrIdentity) || w.factsRead != 0 || len(w.calls) != 0 {
 			t.Error(name, err, w.factsRead, w.calls)
 		}
 	}
@@ -118,11 +119,11 @@ func TestStoredRefusesWhatIsNotApprovedBeforeAnyProcess(t *testing.T) {
 		change func(*publication.AgentFacts)
 		want   error
 	}{
-		"commands":          {func(f *publication.AgentFacts) { f.Grant.FullShell = false }, task.ErrFullAccess},
-		"journal only":      {func(f *publication.AgentFacts) { f.Grant.JournalOnly = true }, task.ErrFullAccess},
-		"another folder":    {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].Root = "/elsewhere" }, task.ErrAgentWorkspace},
-		"read access alone": {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].Access = "read" }, task.ErrAgentWorkspace},
-		"another workspace": {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].WorkspaceID = "other" }, task.ErrIdentity},
+		"commands":          {func(f *publication.AgentFacts) { f.Grant.FullShell = false }, domain.ErrFullAccess},
+		"journal only":      {func(f *publication.AgentFacts) { f.Grant.JournalOnly = true }, domain.ErrFullAccess},
+		"another folder":    {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].Root = "/elsewhere" }, domain.ErrAgentWorkspace},
+		"read access alone": {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].Access = "read" }, domain.ErrAgentWorkspace},
+		"another workspace": {func(f *publication.AgentFacts) { f.Grant.Workspaces[0].WorkspaceID = "other" }, domain.ErrIdentity},
 	} {
 		w := newWorld()
 		c.change(&w.facts)
@@ -138,13 +139,13 @@ func TestStoredRefusesAFolderThatIsNotTheBoundOneAndStartsNothing(t *testing.T) 
 		change func(*world)
 		want   error
 	}{
-		"refused": {func(w *world) { w.unfit["/work/repo"] = true }, task.ErrAgentProject},
+		"refused": {func(w *world) { w.unfit["/work/repo"] = true }, domain.ErrAgentProject},
 		"another common directory": {func(w *world) {
 			w.root = func(r task.Root) task.Root { r.GitCommonDirectory = "/work/other/.git"; return r }
-		}, task.ErrIdentity},
+		}, domain.ErrIdentity},
 		"another path": {func(w *world) {
 			w.root = func(r task.Root) task.Root { r.Path = "/work/other"; return r }
-		}, task.ErrIdentity},
+		}, domain.ErrIdentity},
 	} {
 		w := newWorld()
 		c.change(w)
@@ -200,7 +201,7 @@ func TestStoredRefusesFactsThatMovedWhileItPrepared(t *testing.T) {
 			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 		}
 		got, err := w.capability(t).Stored(context.Background(), stored(), true)
-		if got != (publication.Candidate{}) || !errors.Is(err, task.ErrUnavailable) || w.count("select "+served.Path) != 1 {
+		if got != (publication.Candidate{}) || !errors.Is(err, domain.ErrUnavailable) || w.count("select "+served.Path) != 1 {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -275,7 +276,7 @@ func TestAClosedServiceReadsNoStoredWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := agents.Stored(context.Background(), stored(), true)
-	if !errors.Is(err, task.ErrUnavailable) || len(w.calls) != 0 {
+	if !errors.Is(err, domain.ErrUnavailable) || len(w.calls) != 0 {
 		t.Fatal(err, w.calls)
 	}
 }
@@ -290,7 +291,7 @@ func TestAgentWorkAnswersTheStoredUseCase(t *testing.T) {
 	if _, err := port.Stored(context.Background(), stored(), true); err != nil || w.count("ensure") != 1 {
 		t.Fatal(err, w.calls)
 	}
-	if got, err := port.Stored(context.Background(), task.Binding{}, true); !errors.Is(err, task.ErrIdentity) || got != (publication.Candidate{}) {
+	if got, err := port.Stored(context.Background(), task.Binding{}, true); !errors.Is(err, domain.ErrIdentity) || got != (publication.Candidate{}) {
 		t.Fatal(got, err)
 	}
 }

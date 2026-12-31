@@ -9,9 +9,8 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -32,10 +31,10 @@ func (f *Repo) Load() (*document.Object, error) {
 		return nil, err
 	}
 	if !private(info) {
-		return nil, settings.Unsafe
+		return nil, domain.ErrSettingsUnsafe
 	}
 	if info.Size() > maximum {
-		return nil, settings.Corrupt
+		return nil, domain.ErrSettingsCorrupt
 	}
 	raw, err := bounded(file)
 	if err != nil {
@@ -52,7 +51,7 @@ func bounded(source io.Reader) ([]byte, error) {
 	case err != nil:
 		return nil, err
 	case len(raw) > maximum:
-		return nil, settings.Corrupt
+		return nil, domain.ErrSettingsCorrupt
 	}
 	return raw, nil
 }
@@ -63,7 +62,7 @@ func opening(err error) error {
 	case errors.Is(err, fs.ErrNotExist):
 		return nil
 	case errors.Is(err, syscall.ELOOP):
-		return settings.Unsafe
+		return domain.ErrSettingsUnsafe
 	}
 	return err
 }
@@ -71,7 +70,7 @@ func opening(err error) error {
 func parsed(raw []byte) (*document.Object, error) {
 	value, err := document.Read(raw)
 	if err != nil {
-		return nil, settings.Corrupt
+		return nil, domain.ErrSettingsCorrupt
 	}
 	return value, nil
 }
@@ -89,7 +88,7 @@ func (f *Repo) Existing() (*document.Object, error) {
 			return err
 		}
 		if !os.SameFile(before, after) {
-			return settings.Unsafe
+			return domain.ErrSettingsUnsafe
 		}
 		return nil
 	}
@@ -109,10 +108,10 @@ func (f *Repo) Existing() (*document.Object, error) {
 		return nil, err
 	}
 	if held.Mode&unix.S_IFMT != unix.S_IFREG || int(held.Uid) != os.Geteuid() || held.Nlink != 1 || held.Mode&0o7777 != 0o600 {
-		return nil, settings.Unsafe
+		return nil, domain.ErrSettingsUnsafe
 	}
 	if held.Size > maximum {
-		return nil, settings.Corrupt
+		return nil, domain.ErrSettingsCorrupt
 	}
 	raw := make([]byte, maximum+1)
 	read, err := file.ReadAt(raw, 0)
@@ -129,7 +128,7 @@ func (f *Repo) Existing() (*document.Object, error) {
 		return nil, err
 	}
 	if int64(read) != held.Size || !unchanged(held, after) || !unchanged(held, named) {
-		return nil, settings.Unsafe
+		return nil, domain.ErrSettingsUnsafe
 	}
 	if err := same(); err != nil {
 		return nil, err
@@ -139,7 +138,7 @@ func (f *Repo) Existing() (*document.Object, error) {
 	}
 	raw = raw[:read]
 	if !utf8.Valid(raw) {
-		return nil, settings.Corrupt
+		return nil, domain.ErrSettingsCorrupt
 	}
 	if len(raw) >= 3 && string(raw[:3]) == "\ufeff" {
 		raw = raw[3:]
@@ -149,7 +148,7 @@ func (f *Repo) Existing() (*document.Object, error) {
 
 // SavedComputer is the Computer the document of a state folder names, or none
 // where no document is saved. It reads as Existing does, and answers
-// profile.Storage where there is no state folder.
+// domain.ErrProfileStorage where there is no state folder.
 func SavedComputer(directory string) (string, error) {
 	f, err := Open(directory)
 	if err != nil {
@@ -157,7 +156,7 @@ func SavedComputer(directory string) (string, error) {
 	}
 	saved, err := f.Existing()
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", profile.Storage
+		return "", domain.ErrProfileStorage
 	}
 	if err != nil || saved == nil {
 		return "", err
@@ -182,7 +181,7 @@ func (f *Repo) qualify() (os.FileInfo, error) {
 		return nil, err
 	}
 	if !info.IsDir() || !owned(info) || permissions(info) != 0o700 || resolved != f.root {
-		return nil, settings.Unsafe
+		return nil, domain.ErrSettingsUnsafe
 	}
 	return info, nil
 }

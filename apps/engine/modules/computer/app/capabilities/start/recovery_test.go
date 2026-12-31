@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -45,9 +47,9 @@ func recoverOnce(
 // Only an exact, settled closure is followed by a new open.
 func TestRecoveryRequiresAnExactSettledClosure(t *testing.T) {
 	for closure, code := range map[string]string{
-		"nothing":           string(connector.RefusedStopUnconfirmed),
-		"crossed":           string(connector.RefusedStopUnconfirmed),
-		"fail":              string(connector.RefusedStopUnconfirmed),
+		"nothing":           string(domain.ErrConnectorStopUnconfirmed),
+		"crossed":           string(domain.ErrConnectorStopUnconfirmed),
+		"fail":              string(domain.ErrConnectorStopUnconfirmed),
 		"pending_operation": "CONNECTOR_RECOVERY_PENDING_OPERATION",
 		"operation_unknown": "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN",
 		"authority_unknown": "CONNECTOR_RECOVERY_AUTHORITY_UNAVAILABLE",
@@ -98,7 +100,7 @@ func TestARecoveryOfSomethingElseTouchesNothing(t *testing.T) {
 		var observed func() bool
 		change(w, &original, &observed)
 		result := recoverOnce(t, s, observed, nil, original)
-		if result.Status != connector.RecordRefused || result.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
+		if result.Status != connector.RecordRefused || result.Code != string(domain.ErrConnectorAuthority) || len(w.calls()) != 0 {
 			t.Fatal(name, result.Status, result.Code, w.calls())
 		}
 	}
@@ -155,7 +157,7 @@ func TestAnObservationThatExpiresBeforeTheLaunchStartsNothing(t *testing.T) {
 		w.verdicts = repeated(connector.TransportExited, 1)
 		w.hooks["preparing"] = func() { signal(t, s, event) }
 		reports := observe(t, s)
-		if len(reports) != 1 || reports[0].Code != string(connector.RefusedAuthority) ||
+		if len(reports) != 1 || reports[0].Code != string(domain.ErrConnectorAuthority) ||
 			w.called("start") || w.runtime(t) != nil {
 			t.Fatal(event, reports, w.calls())
 		}
@@ -167,7 +169,7 @@ func TestANewerStopOutranksARecovery(t *testing.T) {
 		w, s, original := lost(t)
 		w.hooks[step] = w.foreign
 		result := recovery(t, s, original)
-		if result.Code != string(connector.RefusedStopUnconfirmed) || w.called("configure") {
+		if result.Code != string(domain.ErrConnectorStopUnconfirmed) || w.called("configure") {
 			t.Fatal(step, result.Status, result.Code, w.calls())
 		}
 	}

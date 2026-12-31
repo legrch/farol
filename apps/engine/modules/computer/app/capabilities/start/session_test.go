@@ -3,6 +3,8 @@ package start
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -25,7 +27,7 @@ func TestARefusedAutomaticStartTakesBackTheSavedRuntime(t *testing.T) {
 		if failing != "" {
 			want = "ready"
 		}
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStopUnconfirmed) ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorStopUnconfirmed) ||
 			len(w.opened) != 0 || w.document.Text(state) != want {
 			t.Fatal(name, outcome.Status, outcome.Code, w.document.Text(state))
 		}
@@ -59,7 +61,7 @@ func TestANewerStopOutranksThePreparation(t *testing.T) {
 			asked := false
 			w.hooks[step] = func() { asked = true; w.foreign() }
 			outcome := run(t, s, c.command)
-			if !asked || outcome.Code != string(connector.RefusedStopUnconfirmed) || w.called("configure") {
+			if !asked || outcome.Code != string(domain.ErrConnectorStopUnconfirmed) || w.called("configure") {
 				t.Fatal(c.command, step, asked, outcome.Status, outcome.Code, w.calls())
 			}
 		}

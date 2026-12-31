@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"golang.org/x/sys/unix"
@@ -72,19 +73,19 @@ const settled = 2 * time.Second
 
 func metadata(p string) (os.FileInfo, *syscall.Stat_t, error) {
 	if !canonical(p) {
-		return nil, nil, task.ErrIdentity
+		return nil, nil, domain.ErrIdentity
 	}
 	st, err := os.Lstat(p)
 	if err != nil || st.Mode()&os.ModeSymlink != 0 {
-		return nil, nil, task.ErrIdentity
+		return nil, nil, domain.ErrIdentity
 	}
 	real, err := filepath.EvalSymlinks(p)
 	if err != nil || real != p {
-		return nil, nil, task.ErrIdentity
+		return nil, nil, domain.ErrIdentity
 	}
 	native, ok := st.Sys().(*syscall.Stat_t)
 	if !ok {
-		return nil, nil, task.ErrIdentity
+		return nil, nil, domain.ErrIdentity
 	}
 	return st, native, nil
 }
@@ -98,7 +99,7 @@ func (b *nativeBoundary) Verify(ctx context.Context, s Selection) error {
 // transport identities pinned by Verify.
 func (b *nativeBoundary) VerifyJournal(ctx context.Context, s Selection) error {
 	if ctx.Err() != nil || !s.valid() || s.StopOnly {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return folders(ctx, s.Binding)
 }
@@ -108,16 +109,16 @@ func folders(ctx context.Context, b task.Binding) error {
 	for _, root := range []task.Root{b.Project, b.Writer} {
 		st, n, err := metadata(root.Path)
 		if err != nil || !st.IsDir() || strconv.FormatUint(uint64(n.Dev), 10) != root.Device || strconv.FormatUint(n.Ino, 10) != root.Inode {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		common, err := gitCommon(ctx, root)
 		if err != nil || common != root.GitCommonDirectory {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 	}
 	st, _, err := metadata(b.Project.GitCommonDirectory)
 	if err != nil || !st.IsDir() {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -127,7 +128,7 @@ func folders(ctx context.Context, b task.Binding) error {
 // the path of the socket it verified.
 func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) (string, error) {
 	if ctx.Err() != nil || !s.valid() {
-		return "", task.ErrUnavailable
+		return "", domain.ErrUnavailable
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -146,12 +147,12 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 	identities["scratch"] = scratch
 	socket, err := b.sockets.find(s.SocketPath)
 	if err != nil || s.Server != (codex.ServerIdentity{}) && socket.server() != s.Server {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	identities["socket"] = socket.identity()
 	st, n, err := metadata(s.ExecutablePath)
 	if err != nil || !st.Mode().IsRegular() || n.Nlink != 1 || st.Mode().Perm()&0111 == 0 || st.Mode().Perm()&0022 != 0 || n.Uid != uint32(os.Getuid()) && n.Uid != 0 || st.Size() <= 0 {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	identities["executable"] = identity(n)
 	// A changed executable can act only by being started, so its bytes are read
@@ -165,15 +166,15 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 	}
 	// Hashing takes a while; the directory the client starts in is checked again.
 	if again, err := scratchIdentity(s); err != nil || again != identities["scratch"] {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	for key, id := range identities {
 		if existing, ok := b.identities[key]; ok && existing != id {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 	}
 	if ctx.Err() != nil {
-		return "", task.ErrUnavailable
+		return "", domain.ErrUnavailable
 	}
 	b.identities = identities
 	return socket.path, nil
@@ -197,48 +198,48 @@ func (b *nativeBoundary) measure(ctx context.Context, s Selection, st os.FileInf
 	b.read.begin()
 	f, err := os.Open(s.ExecutablePath)
 	if err != nil {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	defer f.Close()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(st, opened) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	began := time.Now()
 	var before, after unix.Stat_t
 	if unix.Fstat(int(f.Fd()), &before) != nil {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	h := sha256.New()
 	buffer := make([]byte, 32*1024)
 	var written int64
 	for {
 		if ctx.Err() != nil {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		n, err := f.Read(buffer)
 		written += int64(n)
 		if written > st.Size() {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		_, _ = h.Write(buffer[:n])
 		if err == io.EOF {
 			break
 		}
 		if err != nil || n == 0 {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 	}
 	if written != st.Size() || hex.EncodeToString(h.Sum(nil)) != s.ExecutableSHA256 {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	named, _, err := metadata(s.ExecutablePath)
 	if err != nil || !os.SameFile(st, named) || named.Size() != st.Size() || named.ModTime() != st.ModTime() || named.Mode() != st.Mode() {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	stamp := gitMetadataIdentity(before)
 	if unix.Fstat(int(f.Fd()), &after) != nil || gitMetadataIdentity(after) != stamp {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if began.Sub(time.Unix(stamp.changed.Unix())) > settled {
 		b.read.keep(measurement{s.ExecutablePath, s.ExecutableSHA256, stamp})
@@ -252,7 +253,7 @@ func scratchIdentity(s Selection) (string, error) {
 	st, n, err := metadata(s.ScratchRoot)
 	if err != nil || !st.IsDir() || st.Mode().Perm() != 0700 || n.Uid != uint32(os.Getuid()) ||
 		(s.ScratchDevice != 0 || s.ScratchInode != 0) && (uint64(n.Dev) != s.ScratchDevice || n.Ino != s.ScratchInode) {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	return identity(n), nil
 }

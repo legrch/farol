@@ -14,9 +14,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -114,7 +114,7 @@ func (o *owners) Announce(_ context.Context, change request.Change) func(bool) s
 }
 func (o *owners) Facts() host.Facts                        { return host.Facts{} }
 func (o *owners) State() connector.Process                 { return connector.Process{} }
-func (o *owners) Binding() (wire.Binding, bool)            { return wire.Binding{}, false }
+func (o *owners) Binding() (identity.Binding, bool)        { return identity.Binding{}, false }
 func (o *owners) EndChecks()                               {}
 func (o *owners) Busy() bool                               { return false }
 func (o *owners) Current(context.Context) *document.Object { return nil }

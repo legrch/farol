@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
@@ -85,7 +86,7 @@ func TestTheOwnersCallsNeedNoRightAndEndWithTheRun(t *testing.T) {
 		t.Fatal("list", out.Status, out.Code, string(out.Data))
 	}
 	press := wire.TaskHandoffStop{TaskId: "t-000000000000000000000000", DispatchId: "dispatch", DeadlineMillis: strconv.FormatInt(time.Now().Add(15*time.Second).UnixMilli(), 10)}
-	if out := runtime.Call(t, "task.owner.stop", "press", press); out.Status != "refused" || out.Code != task.ErrNotFound.Error() {
+	if out := runtime.Call(t, "task.owner.stop", "press", press); out.Status != "refused" || out.Code != domain.ErrNotFound.Error() {
 		t.Fatal("stop", out.Status, out.Code)
 	}
 	prepared := role.Data[wire.CoreRetirementPrepared](t, runtime.Prepare(t, "handoff-1"))
@@ -126,7 +127,7 @@ func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
 // of: its methods are registered and never called.
 func unasked(rights task.HandoffRights) handoff.Deps {
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
-		return time.Time{}, nil, task.ErrUnavailable
+		return time.Time{}, nil, domain.ErrUnavailable
 	}
 	return handoff.Deps{Rights: rights,
 		Run:       struct{ capability.HandoffRun }{},
@@ -135,7 +136,7 @@ func unasked(rights task.HandoffRights) handoff.Deps {
 		Revisions: struct{ client.Revisions }{},
 		Clock:     systemclock.System{}, WithDeadline: context.WithDeadline,
 		Slot: capability.HandoffSlot{Read: lease, Write: lease,
-			Project:   func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrUnavailable },
+			Project:   func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrUnavailable },
 			Published: func(context.Context) error { return nil },
 			Stopped:   func(context.Context) func(context.Context) bool { return nil }}}
 }

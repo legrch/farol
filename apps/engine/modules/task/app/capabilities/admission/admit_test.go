@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
@@ -24,12 +25,12 @@ func TestAdmitRefusesForeignTaskAndReplayIsOnlyARead(t *testing.T) {
 	}
 	changed := i
 	changed.Digest = "b" + i.Digest[1:]
-	if _, err := r.Admit(filesystemCtx, changed, 0, next); !errors.Is(err, task.ErrConflict) {
+	if _, err := r.Admit(filesystemCtx, changed, 0, next); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	foreign := i
 	foreign.TaskID = "other"
-	if _, err := r.Admit(filesystemCtx, foreign, 0, next); !errors.Is(err, task.ErrIdentity) {
+	if _, err := r.Admit(filesystemCtx, foreign, 0, next); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal(err)
 	}
 }
@@ -42,7 +43,7 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	r, _ := o.Select(ownerSelection())
 	i, next := filesystemCreate(task.Codex)
 	m.publishing = r.Fence
-	if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, task.ErrUnknown) {
+	if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("launch admitted over a closed route", out, err)
 	}
 	if op, err := j.Lookup(filesystemCtx, i.OperationID); err != nil || op == nil || op.Settled {
@@ -65,7 +66,7 @@ func (j *busyJournal) Admit(ctx context.Context, i task.Intent, revision uint64,
 	if j.meanwhile != nil {
 		j.meanwhile()
 	}
-	return nil, task.ErrBusy
+	return nil, domain.ErrBusy
 }
 
 // A launch refused for its folder was not stored, so the same turn may launch once the
@@ -81,7 +82,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 				store.meanwhile = r.Fence
 			}
 			i, next := filesystemCreate(task.Codex)
-			if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, task.ErrBusy) || m.writes.Load() != 0 {
+			if out, err := r.Admit(filesystemCtx, i, 0, next); out != nil || !errors.Is(err, domain.ErrBusy) || m.writes.Load() != 0 {
 				t.Fatal(out, err)
 			}
 			reservationCurrent(t, r, false)
@@ -121,7 +122,7 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 	i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
 	prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
 	for range 2 {
-		if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); out != nil || !errors.Is(err, task.ErrBusy) {
+		if out, err := r.Admit(filesystemCtx, i, before.Revision, prepared); out != nil || !errors.Is(err, domain.ErrBusy) {
 			t.Fatal(out, err)
 		}
 		reservationCurrent(t, r, false)
@@ -161,9 +162,9 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 		fenced  bool
 		current bool
 	}{
-		"full":                  {task.ErrFull, false, true},
-		"full and fenced since": {task.ErrFull, true, false},
-		"another refusal":       {task.ErrUnavailable, false, false},
+		"full":                  {domain.ErrFull, false, true},
+		"full and fenced since": {domain.ErrFull, true, false},
+		"another refusal":       {domain.ErrUnavailable, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			j, _ := filesystemFixture(t)

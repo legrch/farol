@@ -6,9 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 // Remove forgets the conversation. The delivery of an unsettled shared
@@ -19,12 +18,12 @@ import (
 func (c *Capability) Remove(ctx context.Context) (*capability.SavedRemoval, error) {
 	held, err := c.parts.Previews.Take()
 	if err != nil {
-		return nil, read.ErrBusy
+		return nil, domain.ErrPreviewBusy
 	}
 	defer c.parts.Previews.Release(held)
 	// A preview given to Send belongs to the turn now. Its outcome is separate.
 	if pending := held != nil && !held.Given; pending {
-		return nil, read.ErrPending
+		return nil, domain.ErrPreviewPending
 	}
 
 	// Computer must be asked before the Chat gate. Check the same observation
@@ -34,7 +33,7 @@ func (c *Capability) Remove(ctx context.Context) (*capability.SavedRemoval, erro
 		return nil, ErrUnavailable
 	}
 	if unknown {
-		return nil, task.ErrReview
+		return nil, domain.ErrTaskReview
 	}
 	c.parts.Gate.Lock()
 	defer c.parts.Gate.Unlock()

@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -117,7 +118,7 @@ func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testi
 			f.dispatch = func(func(task.Reference) error) {
 				if err := r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 					if b == nil || b.TaskID != "task-1" || b.TurnID != "initiating-turn" || b.SessionID != "authority-session" {
-						return task.ErrIdentity
+						return domain.ErrIdentity
 					}
 					b.TurnID = "mutated-copy"
 					return nil
@@ -374,7 +375,7 @@ func TestAuthorityDenialAndLostRevokeACKRemainFenced(t *testing.T) {
 func TestPrelaunchRevokeAndUnownedConstructorCannotIssueAdmission(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
-	if err := r.Revoke(ctx); !errors.Is(err, task.ErrNotFound) {
+	if err := r.Revoke(ctx); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatal(err)
 	}
 	_, _ = ownedService(t, r, a, f).Create(ctx, request(task.Codex))
@@ -449,14 +450,14 @@ type inspectionJournal struct {
 
 func (j *inspectionJournal) Read(c context.Context, id string) (*repo.Snapshot, error) {
 	if j.forbidReads {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return j.fakeJournal.Read(c, id)
 }
 
 func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.Operation, error) {
 	if j.forbidReads {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return j.fakeJournal.Lookup(c, id)
 }
@@ -474,12 +475,12 @@ func TestCurrentInspectionDoesNotUseJournalAndSerializesRevoke(t *testing.T) {
 	go func() {
 		done <- r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 			if b == nil {
-				return task.ErrState
+				return domain.ErrState
 			}
 			close(entered)
 			<-release
 			if *b != r.Selection() {
-				return task.ErrIdentity
+				return domain.ErrIdentity
 			}
 			return nil
 		})
@@ -542,7 +543,7 @@ func TestMalformedPersistenceAcknowledgementCannotAdmitProviderEffect(t *testing
 			_, j, a, f := setup(task.Codex)
 			_, r := ownerRoute(t, &corruptAdmissionJournal{j, test.change})
 			_, err := ownedService(t, r, a, f).Create(ctx, request(task.Codex))
-			if !errors.Is(err, task.ErrUnknown) || f.calls != 0 {
+			if !errors.Is(err, domain.ErrUnknown) || f.calls != 0 {
 				t.Fatalf("malformed admission: %v calls=%d", err, f.calls)
 			}
 			requireAbsent(t, r, true)
@@ -557,7 +558,7 @@ func TestRejectedProgressClosesAdmissionBeforeProviderReturns(t *testing.T) {
 	f.dispatch = func(progress func(task.Reference) error) {
 		// The provider ignores a contradictory lineage callback. Its later known
 		// receipt cannot keep native admission open in the intervening window.
-		if err := progress(task.Reference{SessionID: "foreign-session"}); !errors.Is(err, task.ErrIdentity) {
+		if err := progress(task.Reference{SessionID: "foreign-session"}); !errors.Is(err, domain.ErrIdentity) {
 			t.Error(err)
 		}
 		requireAbsent(t, r, true)
@@ -587,10 +588,10 @@ func (j refusingJournal) Admit(context.Context, task.Intent, uint64, task.Task) 
 // may hold the operation.
 func TestAFullJournalIsUnavailableAndALostOneUnknown(t *testing.T) {
 	for _, c := range []struct{ met, want error }{
-		{task.ErrFull, task.ErrUnavailable},
-		{task.ErrUnavailable, task.ErrUnknown},
-		{task.ErrUnknown, task.ErrUnknown},
-		{errors.New("lost admit acknowledgement"), task.ErrUnknown},
+		{domain.ErrFull, domain.ErrUnavailable},
+		{domain.ErrUnavailable, domain.ErrUnknown},
+		{domain.ErrUnknown, domain.ErrUnknown},
+		{errors.New("lost admit acknowledgement"), domain.ErrUnknown},
 	} {
 		_, j, a, f := setup(task.Codex)
 		s := newService(refusingJournal{j, c.met}, a, f)
@@ -748,7 +749,7 @@ func TestCompletedDispatchRejectsLateProgress(t *testing.T) {
 	var late func(task.Reference) error
 	f.dispatch = func(progress func(task.Reference) error) { late = progress }
 	create(t, s, task.Codex)
-	if err := late(task.Reference{ThreadID: "foreign"}); !errors.Is(err, task.ErrUnknown) {
+	if err := late(task.Reference{ThreadID: "foreign"}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatalf("late callback: %v", err)
 	}
 	op, _ := j.Lookup(ctx, "create-1")
@@ -831,7 +832,7 @@ func TestAStoredOperationOfAChatParentAnswersConflict(t *testing.T) {
 				Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}}
 			intent.Digest = task.Fingerprint(intent, "text", map[task.Action]string{task.Message: "create-1"}[action])
 			j.ops["old"] = repo.Operation{Intent: intent, Settled: true, Receipt: task.Receipt{State: task.Known}}
-			if receipt, err := s.Apply(ctx, e); err != task.ErrConflict || receipt != (task.Receipt{}) {
+			if receipt, err := s.Apply(ctx, e); err != domain.ErrConflict || receipt != (task.Receipt{}) {
 				t.Fatal(receipt, err)
 			}
 		})

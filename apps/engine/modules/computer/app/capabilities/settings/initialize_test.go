@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 func initialize(t *testing.T, w *world) (*Capability, Outcome) {
@@ -102,7 +102,7 @@ func TestAFileReadAgainKeepsTheWithdrawal(t *testing.T) {
 }
 
 func TestAnUnusableFileKeepsItsAnswer(t *testing.T) {
-	for _, state := range []error{settings.Corrupt, settings.Unsafe, settings.RenameRequired, errPort} {
+	for _, state := range []error{domain.ErrSettingsCorrupt, domain.ErrSettingsUnsafe, domain.ErrSettingsRename, errPort} {
 		s := New(Deps{Documents: failing{err: state}})
 		result := s.Initialize(context.Background(), false)
 		want := state.Error()

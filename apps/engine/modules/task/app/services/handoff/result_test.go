@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -56,7 +57,7 @@ func TestThreeRunsKeepTheirOwnAnswersAcrossRestart(t *testing.T) {
 	}
 	e = e.restart()
 	call := e.call(handofffixture.Allowed)
-	if _, err := call.Continue(ctx, ContinueCommand(following(id, "first", "stale"))); !errors.Is(err, task.ErrDispatch) {
+	if _, err := call.Continue(ctx, ContinueCommand(following(id, "first", "stale"))); !errors.Is(err, domain.ErrDispatch) {
 		t.Fatal("accepted a stale run", err)
 	}
 	e.Codex.Down = true

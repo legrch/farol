@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -20,7 +21,7 @@ type Profile struct {
 
 func (p *Profile) Owner(taskID string) (capability.ProfileOwner, error) {
 	if p.NewStanding == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	owner, err := New(p.Journal, taskID, p.NewStanding())
 	if err != nil {

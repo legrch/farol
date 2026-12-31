@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/tests/support/taskfixture"
@@ -128,7 +129,7 @@ type taskProfileUnclosedProcess struct{ codex.Process }
 
 func (p taskProfileUnclosedProcess) Close() error {
 	_ = p.Process.Close()
-	return task.ErrUnknown // Controlled missing termination proof.
+	return domain.ErrUnknown // Controlled missing termination proof.
 }
 
 func (b taskProfileUnclosedBoundary) Launch(ctx context.Context, s codex.Selection) (codex.Process, error) {

@@ -18,10 +18,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -194,8 +194,8 @@ func (w *world) Claim() (func(), bool) {
 	}, true
 }
 
-func (w *world) Binding() (wire.Binding, bool) {
-	return wire.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",
+func (w *world) Binding() (identity.Binding, bool) {
+	return identity.Binding{BuildID: strings.Repeat("a", 64), BackendGeneration: "backend", RuntimeID: "runtime",
 		ConnectorGeneration: cmp.Or(w.generation, "1")}, !w.failures["binding"]
 }
 
@@ -354,8 +354,8 @@ func (o *owned) StopIdle(context.Context) (bool, error) {
 	return o.did, o.err
 }
 
-func (o *owned) Binding() (wire.Binding, bool) {
-	return wire.Binding{RuntimeID: "runtime"}, !o.unbound
+func (o *owned) Binding() (identity.Binding, bool) {
+	return identity.Binding{RuntimeID: "runtime"}, !o.unbound
 }
 
 func TestEveryAnswerShowsTheSettings(t *testing.T) {

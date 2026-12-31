@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestPrepareProvesTheAskingCodexAndThenTheManagedOne(t *testing.T) {
@@ -69,7 +69,7 @@ func TestPermissionWithdrawnAfterTheFirstProofStartsNoServer(t *testing.T) {
 			return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 		}
 		_, err := w.capability(t).Prepare(context.Background())
-		if !errors.Is(err, task.ErrUnavailable) || w.count("ensure") != 0 {
+		if !errors.Is(err, domain.ErrUnavailable) || w.count("ensure") != 0 {
 			t.Error(name, err, w.calls)
 		}
 	}
@@ -85,7 +85,7 @@ func TestTheBudgetCutsAPreparation(t *testing.T) {
 	expire := w.expired
 	w.mu.Unlock()
 	expire()
-	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) || w.count("select "+served.Path) != 0 {
+	if got := await(t, first); !errors.Is(got.err, domain.ErrUnavailable) || w.count("select "+served.Path) != 0 {
 		t.Fatal(got.err, w.calls)
 	}
 }

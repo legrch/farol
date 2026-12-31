@@ -1,17 +1,20 @@
 package connector
 
-import "github.com/legrch/farol/apps/engine/kernel/domain/digest"
+import (
+	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
 
 // SelectApp saves the owner's ChatGPT app choice. Choosing another app ends the
 // confirmation, which carries no app identity.
 func SelectApp(settings Settings, selection AppSelection) (Delta, error) {
 	connector := settings.Connector
 	if settings.Connect.OutcomeUnknown || connector.runtimeUnknown() {
-		return Delta{}, RefusedAppUnknown
+		return Delta{}, domain.ErrConnectorAppUnknown
 	}
 	if connector.TunnelID == nil || *connector.TunnelID != selection.TunnelID ||
 		connector.Generation != selection.ConnectorGeneration {
-		return Delta{}, RefusedAppChanged
+		return Delta{}, domain.ErrConnectorAppChanged
 	}
 	next := settings
 	next.Revision++

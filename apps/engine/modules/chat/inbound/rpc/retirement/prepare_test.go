@@ -4,8 +4,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -29,7 +30,7 @@ func TestPrepareAdmitsOneWellFormedRequest(t *testing.T) {
 	if out.Status != "ok" || string(out.Data) != `{"handoffId":"handoff-1","receiptDigest":"`+exactDigest+`"}` || !slices.Equal(o.prepared, []retirement.PrepareCommand{{HandoffID: "handoff-1"}}) {
 		t.Fatal("prepare", out, o.prepared)
 	}
-	o.err = handoff.Refused
+	o.err = domain.ErrHandoffRefused
 	if out = call(t, o, "core.retirement.prepare", request); out.Status != "refused" || out.Code != "CHAT_HANDOFF_REFUSED" || out.Data != nil {
 		t.Fatal("refusal", out)
 	}

@@ -3,15 +3,16 @@ package filesystem
 import (
 	"context"
 	"errors"
+	"sync"
+	"testing"
+	"time"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"sync"
-	"testing"
-	"time"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 
 	"golang.org/x/sys/unix"
 
@@ -162,11 +163,11 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
-		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) { return o, nil },
+		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) { return o, nil },
 	})
 	// The settings write is an edit of texts: it makes no other change.
 	if route == "settings" {
-		s, err := engine.Open(context.Background(), "op", 7, wire.Publication{})
+		s, err := engine.Open(context.Background(), "op", 7, identity.Publication{})
 		if err != nil {
 			t.Fatal(err)
 		}

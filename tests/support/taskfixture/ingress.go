@@ -23,6 +23,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -61,13 +62,13 @@ func (p *taskIngressTestProcess) Wait(ctx context.Context) error {
 	case <-p.done:
 		return nil
 	case <-ctx.Done():
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 }
 
 func (f *TaskIngressTestPipe) Verify(ctx context.Context, s codex.Selection) error {
 	if ctx.Err() != nil || s != f.Selection {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil // A matching scripted value is not a native qualification.
 }

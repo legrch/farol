@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -34,7 +35,7 @@ type Task struct {
 func New(id string, kind operation.Kind) (Task, error) {
 	q, err := turn.Prepare(turn.Human(id))
 	if err != nil || kind != operation.Readonly && kind != operation.Attachment {
-		return Task{}, operation.ErrValue
+		return Task{}, domain.ErrOperationValue
 	}
 	return Task{question: q, Kind: kind}, nil
 }
@@ -61,7 +62,7 @@ func (t Task) Files() []File {
 // Dispatch is a candidate until the ledger grants the one send.
 func (t Task) Dispatch(id string) (Task, error) {
 	if t.Kind != operation.Attachment || t.Until.IsZero() || len(t.files) == 0 {
-		return t, operation.ErrTransition
+		return t, domain.ErrOperationTransition
 	}
 	next, err := t.question.Dispatch(turn.Human(id))
 	if err != nil {

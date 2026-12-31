@@ -3,7 +3,7 @@ package exchange
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
@@ -11,7 +11,7 @@ import (
 // reads the reply: a malformed or crossed one cannot be corrected by another Send,
 // another completion or a later request with the same call ID.
 func (b *Client) Complete(id, kind string, body []byte) error {
-	err := b.queue.Complete(id, func(sent exchange.Command) (bridge.Reply, error) {
+	err := b.queue.Complete(id, func(sent exchange.Command) (browser.Reply, error) {
 		if kind != sent.Kind {
 			return nil, errReplyKindMismatch
 		}

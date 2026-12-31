@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -47,7 +48,7 @@ func TestSourceOnlyLostMutationAcknowledgementIsSticky(t *testing.T) {
 					t.Fatalf("replay: %+v", again)
 				}
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("uncertainty did not fence capabilities")
 			}
 			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
@@ -67,7 +68,7 @@ func TestSourceOnlyCallbackFailureStopsMutation(t *testing.T) {
 			r, _ := c.Create(context.Background(), dispatch(c.selection, "callback-fails"), func(task.Reference) error {
 				calls++
 				if calls == at {
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				}
 				return nil
 			})
@@ -96,7 +97,7 @@ func TestSourceOnlyQualificationFailuresHaveNoMutation(t *testing.T) {
 			case "physical":
 				f.valid.Store(false)
 			case "grant":
-				c.recheck = func(context.Context, task.Binding) error { return task.ErrIdentity }
+				c.recheck = func(context.Context, task.Binding) error { return domain.ErrIdentity }
 			case "expired":
 				c.now = func() time.Time { return c.selection.ExpiresAt }
 			case "launch":
@@ -230,14 +231,14 @@ func TestDispatchEpochChangesBeforePhysicalWrite(t *testing.T) {
 						var f *pipeFixture
 						c, f, _ = newGuardFixture(t, followup, func(_ context.Context, got task.Intent) error {
 							if !reflect.DeepEqual(got, expected) {
-								return task.ErrIdentity
+								return domain.ErrIdentity
 							}
 							if hookCalls.Add(1) == targetHook && strings.HasPrefix(window, "hook") {
 								// Test peer injects the notification while the simulated
 								// Root hook is awaiting. There is no Chat gate or native IO.
 								if err := epochNotice(peer, c.connection, notification); err != nil {
 									t.Error(err)
-									return task.ErrUnknown
+									return domain.ErrUnknown
 								}
 							}
 							return nil // Binding and original Parent remain current.
@@ -419,10 +420,10 @@ func TestDispatchGuardQualificationWithdrawal(t *testing.T) {
 					c, f, _ := newGuardFixture(t, followup, func(_ context.Context, got task.Intent) error {
 						checked.Add(1)
 						if !reflect.DeepEqual(got, expected) {
-							return task.ErrIdentity
+							return domain.ErrIdentity
 						}
 						if withdrawn.Load() {
-							return task.ErrState
+							return domain.ErrState
 						}
 						return nil
 					})
@@ -494,7 +495,7 @@ func TestDispatchGuardWithdrawalWhileWriteLockHeld(t *testing.T) {
 				c, f, _ := newGuardFixture(t, followup, func(context.Context, task.Intent) error {
 					checks.Add(1)
 					if withdrawn.Load() {
-						return task.ErrState
+						return domain.ErrState
 					}
 					return nil
 				})
@@ -594,7 +595,7 @@ func TestAHandedOffStartThatWasKeptBackIsRefused(t *testing.T) {
 						check := checks.Add(1)
 						switch {
 						case mode == "withdrawn", mode == "withdrawn after the thread" && check == 2:
-							return task.ErrState
+							return domain.ErrState
 						case mode == "disconnected":
 							c.connection.fail()
 						case mode == "cancelled":
@@ -655,7 +656,7 @@ func TestAHandedOffControlThatWasKeptBackIsRefused(t *testing.T) {
 				c.dispatchRecheck = func(context.Context, task.Intent) error {
 					switch cause {
 					case "withdrawn":
-						return task.ErrState
+						return domain.ErrState
 					case "connection lost":
 						c.connection.fail()
 					case "time out":
@@ -697,7 +698,7 @@ func TestAHandedOffCreateThatStopsAtItsThreadIsRefused(t *testing.T) {
 				var renewed atomic.Bool
 				c.recheck = func(context.Context, task.Binding) error {
 					if renewed.Load() {
-						return task.ErrIdentity
+						return domain.ErrIdentity
 					}
 					return nil
 				}
@@ -763,7 +764,7 @@ func TestDispatchGuardMissingKeepsOnlyReads(t *testing.T) {
 		t.Run(testGuardName(followup, false), func(t *testing.T) {
 			c, f, _ := newGuardFixture(t, followup, nil)
 			caps, err := c.Supports(context.Background(), c.selection.Binding)
-			if !errors.Is(err, task.ErrUnsupported) || caps != (task.Capabilities{}) || f.launches.Load() != 0 {
+			if !errors.Is(err, domain.ErrUnsupported) || caps != (task.Capabilities{}) || f.launches.Load() != 0 {
 				t.Fatal("missing guard advertised effects", caps, err)
 			}
 			d := guardDispatch(c, followup, "unguarded")
@@ -791,11 +792,11 @@ func TestDispatchGuardImmutableOptionsAndOriginalIntent(t *testing.T) {
 				c, f, options := newGuardFixture(t, followup, func(_ context.Context, got task.Intent) error {
 					seen = append(seen, got)
 					if !reflect.DeepEqual(got, expected) {
-						return task.ErrIdentity
+						return domain.ErrIdentity
 					}
 					return nil
 				})
-				options.RecheckDispatch = func(context.Context, task.Intent) error { return task.ErrState }
+				options.RecheckDispatch = func(context.Context, task.Intent) error { return domain.ErrState }
 				_ = options
 				d := guardDispatch(c, followup, "original-intent")
 				expected = d.Intent

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"sync/atomic"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -32,7 +33,7 @@ func (c *Client) unanswered(err error, i task.Intent, ref task.Reference) (task.
 // boundary. It never stores operation authority in context or retargets a Client.
 func (c *Client) mutationRPC(ctx context.Context, method string, params any, intent task.Intent, qualified qualification) (map[string]json.RawMessage, error) {
 	if !mutationMethod(method) {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	// Set by the last check, with nothing but the transport's own between it and the
 	// write. Those refuse once ctx or the connection has ended, which is all that
@@ -51,13 +52,13 @@ func (c *Client) mutationRPC(ctx context.Context, method string, params any, int
 			return err
 		}
 		if c.dispatchRecheck == nil {
-			return task.ErrUnsupported
+			return domain.ErrUnsupported
 		}
 		if err := checkDispatch(c.dispatchRecheck, ctx, intent); err != nil {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		if ctx.Err() != nil || c.closed.Load() || !c.now().Before(c.selection.ExpiresAt) {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		// Account notifications are consumed independently while either guard
 		// awaits. Match the same connection/epoch again, just before writing.
@@ -70,7 +71,7 @@ func (c *Client) mutationRPC(ctx context.Context, method string, params any, int
 		// The guards may have waited, and the connection outlives a server that was
 		// replaced meanwhile. The one at the socket's path has to be the selected one.
 		if server := c.selection.Server; server != (codex.ServerIdentity{}) && ServerOf(c.selection.SocketPath) != server {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		if err := qualified.check(c); err != nil {
 			return err
@@ -89,7 +90,7 @@ func (c *Client) mutationRPC(ctx context.Context, method string, params any, int
 func checkDispatch(check func(context.Context, task.Intent) error, ctx context.Context, intent task.Intent) (err error) {
 	defer func() {
 		if recover() != nil {
-			err = task.ErrIdentity
+			err = domain.ErrIdentity
 		}
 	}()
 	return check(ctx, intent)
@@ -122,7 +123,7 @@ func (q qualification) check(c *Client) error {
 	same := q.connection != nil && c.connection == q.connection
 	c.mu.Unlock()
 	if !same || q.connection.lost.Load() || q.connection.epoch.Load() != q.epoch {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }
@@ -162,7 +163,7 @@ func (c *Client) current(ctx context.Context, epoch uint64) error {
 		return err
 	}
 	if c.connection.lost.Load() || c.connection.epoch.Load() != epoch {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }

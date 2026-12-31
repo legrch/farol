@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/pkg/fake"
 )
@@ -91,13 +91,13 @@ func (p *starting) WithdrawConnector(context.Context, string) error {
 
 func (p *starting) StopRestricted(context.Context) (bool, error) { return false, nil }
 
-func (p *starting) SettingsCurrent(context.Context, wire.Publication) error {
+func (p *starting) SettingsCurrent(context.Context, identity.Publication) error {
 	return p.settingsErr
 }
 
 func (p *starting) RefreshApproval(context.Context) error { return p.refreshErr }
 
-func (p *starting) WithApproval(_ context.Context, _ wire.Publication, inspect func(*authority.Approval) error) error {
+func (p *starting) WithApproval(_ context.Context, _ identity.Publication, inspect func(*authority.Approval) error) error {
 	return inspect(&authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.WriteAccess}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork,
@@ -126,7 +126,7 @@ func (p *starting) EncodeLaunch(connector.Opened, string) ([]byte, error) {
 	return []byte("launch"), nil
 }
 
-func (p *starting) Guard(connector.Host, wire.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
+func (p *starting) Guard(connector.Host, identity.Publication, uint64) (struct{}, capability.ConnectorRevocation) {
 	return struct{}{}, p
 }
 
@@ -138,7 +138,7 @@ func (p *starting) Route(struct{}, *session.Slot[struct{}], connector.ExecutionC
 	return nil
 }
 
-func (p *starting) Start(_ context.Context, _ struct{}, binding wire.Binding) (client.ConnectorTransport, error) {
+func (p *starting) Start(_ context.Context, _ struct{}, binding identity.Binding) (client.ConnectorTransport, error) {
 	return &startingTransport{p: p, binding: binding}, nil
 }
 
@@ -183,7 +183,7 @@ func (settledLedger) ReleaseRecovery() {}
 
 type startingTransport struct {
 	p       *starting
-	binding wire.Binding
+	binding identity.Binding
 	// asked: the one close was asked, and every later call observes it.
 	asked bool
 }
@@ -246,11 +246,11 @@ func started(t *testing.T) (*Capability, *starting) {
 	})
 	closes := 0
 	return New(Deps{Sessions: service, Home: p, LifecycleRoot: "/profile/launch",
-		Publication: func(_ context.Context, generation uint64) (wire.Publication, error) {
+		Publication: func(_ context.Context, generation uint64) (identity.Publication, error) {
 			if generation != 3 {
 				t.Error("the publication of another generation", generation)
 			}
-			return wire.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
+			return identity.Publication{Fence: "9", StoreRevision: "4", SettingsRevision: "8", Generation: "3",
 				ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}, p.publicationErr
 		},
 		NewID:   func() string { closes++; return "close-" + strings.Repeat("x", closes) },
@@ -332,7 +332,7 @@ func (h *heldSessions) Open(_ context.Context, command connector.OpenCommand) (c
 	}
 	file, digest := "/launch.json", strings.Repeat("d", 64)
 	return connector.Opened{LaunchFile: &file, LaunchSHA256: &digest,
-		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: wire.Binding{
+		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: identity.Binding{
 			BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: command.RuntimeID,
 			ConnectorGeneration: command.ConnectorGeneration}}}, nil
 }
@@ -392,7 +392,7 @@ func unasked[T any](t *testing.T, owner *heldSessions, done <-chan T) T {
 }
 
 // openedAs is a slot opened under a binding, with its launch contract.
-func openedAs(binding wire.Binding) connector.Opened {
+func openedAs(binding identity.Binding) connector.Opened {
 	file, digest := "/launch.json", strings.Repeat("d", 64)
 	return connector.Opened{LaunchFile: &file, LaunchSHA256: &digest,
 		Endpoint: connector.Endpoint{SocketPath: "/open.sock", Token: strings.Repeat("A", 43), Binding: binding}}

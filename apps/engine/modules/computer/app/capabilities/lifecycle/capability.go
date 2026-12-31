@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -97,7 +98,7 @@ func (s *Capability) inactive() error {
 			return err
 		}
 		if !there {
-			return lifecycle.ErrMarker
+			return domain.ErrLifecycleMarker
 		}
 	}
 	return nil
@@ -140,7 +141,7 @@ func (s *Capability) revoke(wrote *bool) error {
 func (s *Capability) marked() error {
 	there, err := s.files.Marker(lifecycle.Stopping)
 	if err == nil && !there {
-		err = lifecycle.ErrStop
+		err = domain.ErrLifecycleStop
 	}
 	return err
 }

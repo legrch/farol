@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -42,7 +41,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	if ctx == nil || on.slot == nil || on.selected == nil {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
-	request, ok := command.New(cmd.Input, cmd.Full)
+	request, ok := process.New(cmd.Input, cmd.Full)
 	if !ok {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}

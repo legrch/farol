@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -55,8 +55,8 @@ func requireInvalid(t *testing.T, name string, out *envelope.Outcome, err error)
 // slotHandle is a connector socket's own slot.
 type slotHandle struct{ name string }
 
-func (slotHandle) Binding() computerwire.Binding     { return computerwire.Binding{} }
-func (slotHandle) Execution() computerwire.Execution { return computerwire.Execution{} }
+func (slotHandle) Binding() identity.Binding     { return identity.Binding{} }
+func (slotHandle) Execution() identity.Execution { return identity.Execution{} }
 
 // registry lists each method's name and Concurrent flag.
 func registry(methods map[string]envelope.Method) []string {
@@ -74,20 +74,20 @@ func registry(methods map[string]envelope.Method) []string {
 // What the session is asked, as one value to each method.
 type (
 	healthQuery struct {
-		Binding            computerwire.Binding
+		Binding            identity.Binding
 		ExpectedInstanceID string
 		Snapshot           *connection.Sample
 	}
 	pollingQuery struct {
-		Binding                           computerwire.Binding
+		Binding                           identity.Binding
 		Cycles, Errors, LastSuccessMillis *uint64
 	}
 	verificationQuery struct {
 		Slot    session.SlotHandle
-		Binding computerwire.Binding
+		Binding identity.Binding
 	}
 	verificationResult struct {
-		State computerwire.VerificationState
+		State identity.VerificationState
 	}
 )
 
@@ -99,16 +99,16 @@ type sessionDouble struct {
 	observe func(context.Context, verificationQuery) (*verificationResult, error)
 }
 
-func (s sessionDouble) Health(ctx context.Context, binding computerwire.Binding, instance string, snapshot *connection.Sample) (*session.HealthResult, error) {
+func (s sessionDouble) Health(ctx context.Context, binding identity.Binding, instance string, snapshot *connection.Sample) (*session.HealthResult, error) {
 	return s.health(ctx, healthQuery{Binding: binding, ExpectedInstanceID: instance, Snapshot: snapshot})
 }
-func (s sessionDouble) Polling(ctx context.Context, binding computerwire.Binding, cycles, errs, last *uint64) (*client.ConnectorPolling, error) {
+func (s sessionDouble) Polling(ctx context.Context, binding identity.Binding, cycles, errs, last *uint64) (*client.ConnectorPolling, error) {
 	return s.polling(ctx, pollingQuery{Binding: binding, Cycles: cycles, Errors: errs, LastSuccessMillis: last})
 }
-func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.SlotHandle, binding computerwire.Binding) (computerwire.VerificationState, error) {
+func (s sessionDouble) ObserveVerification(ctx context.Context, slot session.SlotHandle, binding identity.Binding) (identity.VerificationState, error) {
 	out, err := s.observe(ctx, verificationQuery{Slot: slot, Binding: binding})
 	if out == nil {
-		return computerwire.VerificationState{}, err
+		return identity.VerificationState{}, err
 	}
 	return out.State, err
 }

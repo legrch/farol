@@ -3,15 +3,16 @@ package lifecycle
 import (
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 )
 
 // The methods of the port name the failures that lose nothing in the port's
 // words.
 
 func busy(err error) error {
-	return known(err, lifecycle.Busy, capability.ErrBusy)
+	return known(err, domain.ErrLifecycleBusy, capability.ErrBusy)
 }
 
 // known makes err also the port's sentinel when it is code, and leaves every

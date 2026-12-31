@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/id"
 	"golang.org/x/sys/unix"
@@ -122,7 +122,7 @@ func (f *Repo) replace(name string, before repo.ConfigFile, text string, mode os
 		if err := unix.Unlinkat(stage, "new", 0); err != nil {
 			return err
 		}
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	})
 }
 
@@ -170,7 +170,7 @@ func (f *Repo) take(dir, stage int, name string, before repo.ConfigFile) error {
 		if err := restore(dir, stage, name, got); err != nil {
 			return err
 		}
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	}
 	return nil
 }

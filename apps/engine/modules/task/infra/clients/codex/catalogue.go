@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -32,7 +33,7 @@ func (c *Client) catalogue(ctx context.Context) error {
 				// The resolved binding must already contain its effective effort.
 				// Never mutate the binding by resolving a default inside the client.
 				if c.selection.Binding.Effort == "" && len(model.SupportedEfforts) > 0 || c.selection.Binding.Effort != "" && !slices.Contains(model.SupportedEfforts, c.selection.Binding.Effort) {
-					return task.ErrUnsupported
+					return domain.ErrUnsupported
 				}
 				found = true
 			}
@@ -41,7 +42,7 @@ func (c *Client) catalogue(ctx context.Context) error {
 			if found {
 				return nil
 			}
-			return task.ErrUnsupported
+			return domain.ErrUnsupported
 		}
 		if seenCursor[n] {
 			return protocolError()
@@ -158,7 +159,7 @@ func (c *Client) project(ctx context.Context) error {
 			if matches == 1 && matched {
 				return nil
 			}
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		if seen[n] {
 			return protocolError()

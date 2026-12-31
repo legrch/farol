@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -27,7 +27,7 @@ type editProbe struct {
 	size                   int
 
 	edited   mutation.Edit
-	under    wire.Publication
+	under    identity.Publication
 	outcomes []ledger.Outcome
 	retained []repo.SettingsObserver
 	settled  []ledger.Edit
@@ -81,7 +81,7 @@ func (p *editProbe) SettleEdit(_ context.Context, _ string, edit ledger.Edit) er
 	p.settled = append(p.settled, edit)
 	return nil
 }
-func (p *editProbe) Open(_ context.Context, operation string, generation uint64, publication wire.Publication) (capability.SettingsExecution, error) {
+func (p *editProbe) Open(_ context.Context, operation string, generation uint64, publication identity.Publication) (capability.SettingsExecution, error) {
 	p.call("open")
 	p.under = publication
 	if p.open != nil || operation != "op" || generation != 3 {
@@ -148,7 +148,7 @@ var editSelected = capability.EditSelection{OperationID: "op", ComputerGeneratio
 func editInput() capability.EditInput {
 	return capability.EditInput{WorkspaceID: "work",
 		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}},
-		Authority: wire.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "3", ApprovalDigest: strings.Repeat("c", 64), PublishOperationID: "publish"}}
+		Authority: identity.Publication{Fence: "2", StoreRevision: "3", SettingsRevision: "4", Generation: "3", ApprovalDigest: strings.Repeat("c", 64), PublishOperationID: "publish"}}
 }
 
 // An owner without one of its ports refuses, and so does an ended call.

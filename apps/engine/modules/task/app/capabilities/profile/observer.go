@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 type observation struct {
@@ -49,7 +49,7 @@ func (c *Capability) observe(ctx context.Context, in capability.HandoffScope, re
 	if err != nil {
 		return held.reused, err
 	}
-	defer func() { c.giveBack(lasting, held.selected, errors.Is(err, task.ErrUnknown)) }()
+	defer func() { c.giveBack(lasting, held.selected, errors.Is(err, domain.ErrUnknown)) }()
 	return held.reused, read(ctx, held.turn, held.route)
 }
 

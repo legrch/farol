@@ -3,6 +3,8 @@ package connector
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestConfirmSavesTheCallOfThisTunnelAndKeyOnce(t *testing.T) {
@@ -17,7 +19,7 @@ func TestConfirmSavesTheCallOfThisTunnelAndKeyOnce(t *testing.T) {
 	if err != nil || !again.Unchanged() {
 		t.Fatal("a standing confirmation was written again", again, err)
 	}
-	if _, err := Confirm(Settings{}, recordNow); !errors.Is(err, RefusedInput) {
+	if _, err := Confirm(Settings{}, recordNow); !errors.Is(err, domain.ErrConnectorInput) {
 		t.Fatal("confirmed without a tunnel", err)
 	}
 }

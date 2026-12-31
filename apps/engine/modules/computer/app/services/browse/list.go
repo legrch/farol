@@ -5,13 +5,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // ListQuery reads one approved directory under the publication its caller holds;
 // it changes no state.
 type ListQuery struct {
-	Publication               wire.Publication
+	Publication               identity.Publication
 	WorkspaceID, RelativePath string
 }
 

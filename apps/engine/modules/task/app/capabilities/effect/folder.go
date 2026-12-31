@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // idle refuses while any task writes to the granted folder, or may. It counts
@@ -14,7 +14,7 @@ import (
 func (c *Capability) idle(ctx context.Context, grant *capability.HandoffGrant) error {
 	stored, err := c.d.Journal.List(ctx)
 	if err != nil {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	folder := grant.Selection.Binding().Writer
 	for _, found := range stored {
@@ -24,16 +24,16 @@ func (c *Capability) idle(ctx context.Context, grant *capability.HandoffGrant) e
 		}
 		if found.Unstarted {
 			if err := c.d.Observation.Reject(ctx, found.Snapshot); err != nil {
-				return task.ErrBusy
+				return domain.ErrBusy
 			}
 			continue
 		}
 		if !c.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
-			return task.ErrBusy
+			return domain.ErrBusy
 		}
 		// It may have ended since anybody looked.
 		if now, _, err := c.d.Observation.Refresh(ctx, grant, &found.Snapshot); err != nil || now.Task.Occupies(folder, now.Pending, false) {
-			return task.ErrBusy
+			return domain.ErrBusy
 		}
 	}
 	return nil

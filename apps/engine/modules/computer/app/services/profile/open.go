@@ -3,6 +3,7 @@ package profile
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 )
 
@@ -34,7 +35,7 @@ type OpenResult struct {
 func (s *Service) Open(_ context.Context, cmd OpenCommand) (*OpenResult, error) {
 	computer, recorded, err := s.inspect(cmd.StateDirectory, cmd.ComputerID, func() error {
 		if !cmd.Valid {
-			return profile.Invalid
+			return domain.ErrProfileBinding
 		}
 		return s.Profiles.AdmitHome(cmd.Home)
 	})
@@ -47,7 +48,7 @@ func (s *Service) Open(_ context.Context, cmd OpenCommand) (*OpenResult, error) 
 	} else if result.ComputerID == "" {
 		result.ComputerID = s.Profiles.NewID()
 	} else if !s.Profiles.ValidNewID(result.ComputerID) {
-		return nil, profile.Invalid
+		return nil, domain.ErrProfileBinding
 	}
 	opened, err := s.Profiles.Open(cmd.StateDirectory, result.ComputerID)
 	if err != nil {

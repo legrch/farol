@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func queue(t *testing.T) *Queue {
@@ -65,7 +67,7 @@ func TestFiveSlotsSixthWaitsAndReusesOnlyAfterSettlementAndAck(t *testing.T) {
 	for n := 1; n <= Slots; n++ {
 		bindings = append(bindings, bind(t, q))
 	}
-	if _, err := q.Reserve(); !errors.Is(err, Capacity) {
+	if _, err := q.Reserve(); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatalf("sixth view: %v", err)
 	}
 	s, err := q.Snapshot(identity("6"))
@@ -77,13 +79,13 @@ func TestFiveSlotsSixthWaitsAndReusesOnlyAfterSettlementAndAck(t *testing.T) {
 	}
 	b := bindings[0]
 	complete(t, q, b)
-	if err := q.Release(b.Reservation); !errors.Is(err, Unsettled) {
+	if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
 	if _, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-" + b.Reservation.Identity.TaskID, Sequence: 2, Confirmed: true}); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Release(b.Reservation); !errors.Is(err, Unsettled) {
+	if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
 	if _, err := q.Acknowledge(b.Reservation.Identity, "result-"+b.Reservation.Identity.TaskID); err != nil {
@@ -103,13 +105,13 @@ func TestFiveSlotsSixthWaitsAndReusesOnlyAfterSettlementAndAck(t *testing.T) {
 	if old.Identity != identity("1") || old.Binding != b || old.Phase != Delivered {
 		t.Fatal("history rebound to a slot")
 	}
-	if _, err := q.ActiveBinding(old.Identity); !errors.Is(err, NotFound) {
+	if _, err := q.ActiveBinding(old.Identity); !errors.Is(err, domain.ErrTurnNotFound) {
 		t.Fatal("history opened replacement")
 	}
-	if _, err := q.Delta(b, 2); !errors.Is(err, Transition) {
+	if _, err := q.Delta(b, 2); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
-	if err := q.Release(b.Reservation); !errors.Is(err, Correlation) {
+	if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
 }
@@ -127,7 +129,7 @@ func TestUnknownKeepsSlotEvenAfterAck(t *testing.T) {
 	if _, err := q.Acknowledge(i, "unknown-a"); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Release(b.Reservation); !errors.Is(err, Unsettled) {
+	if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
 	s, err := q.Snapshot(i)
@@ -137,7 +139,7 @@ func TestUnknownKeepsSlotEvenAfterAck(t *testing.T) {
 	if s.Phase != Unknown || s.LifecycleSettled {
 		t.Fatal("unknown projected as settled")
 	}
-	if _, err := q.Dispatch(b); !errors.Is(err, Transition) {
+	if _, err := q.Dispatch(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
 }
@@ -156,18 +158,18 @@ func TestDuplicateAdmissionConflictsAndIsObservationOnly(t *testing.T) {
 	if !s.SendIntent || s.Phase != Running {
 		t.Fatal("duplicate reset operation")
 	}
-	if _, err := q.Admit(i, fmt.Sprintf("%064d", 1)); !errors.Is(err, Conflict) {
+	if _, err := q.Admit(i, fmt.Sprintf("%064d", 1)); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal(err)
 	}
 	other := i
 	other.TurnID = "different"
-	if _, err := q.Admit(other, digest); !errors.Is(err, Conflict) {
+	if _, err := q.Admit(other, digest); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal(err)
 	}
-	if _, err := q.Enqueue(i); !errors.Is(err, Transition) {
+	if _, err := q.Enqueue(i); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
-	if _, err := q.Dispatch(b); !errors.Is(err, Transition) {
+	if _, err := q.Dispatch(b); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal(err)
 	}
 }
@@ -182,7 +184,7 @@ func TestQueuedCancelAndPreparedDisposal(t *testing.T) {
 	if !s.LifecycleSettled || s.SendIntent {
 		t.Fatal("queued cancel unsettled")
 	}
-	if _, err := q.Reserve(); !errors.Is(err, NotFound) {
+	if _, err := q.Reserve(); !errors.Is(err, domain.ErrTurnNotFound) {
 		t.Fatal(err)
 	}
 	i = add(t, q, "b")
@@ -196,7 +198,7 @@ func TestQueuedCancelAndPreparedDisposal(t *testing.T) {
 	if _, err := q.Acknowledge(i, "cancel-b"); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Release(r); !errors.Is(err, Unsettled) {
+	if err := q.Release(r); !errors.Is(err, domain.ErrTurnUnsettled) {
 		t.Fatal(err)
 	}
 	if _, err := q.SettlePrepared(DisposalEvidence{Reservation: r, ResultID: "cancel-b", Confirmed: true}); err != nil {
@@ -246,7 +248,7 @@ func TestBoundsAndProfileIsolation(t *testing.T) {
 	q := queue(t)
 	foreign := identity("foreign")
 	foreign.ProfileID = "another-profile"
-	if _, err := q.Admit(foreign, digest); !errors.Is(err, Correlation) {
+	if _, err := q.Admit(foreign, digest); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal(err)
 	}
 	for n := 0; n < MaxRequests; n++ {
@@ -260,10 +262,10 @@ func TestBoundsAndProfileIsolation(t *testing.T) {
 			}
 		}
 	}
-	if _, err := q.Enqueue(identity(fmt.Sprint(MaxPending))); !errors.Is(err, Capacity) {
+	if _, err := q.Enqueue(identity(fmt.Sprint(MaxPending))); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatal(err)
 	}
-	if _, err := q.Admit(identity("extra"), digest); !errors.Is(err, Capacity) {
+	if _, err := q.Admit(identity("extra"), digest); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatal(err)
 	}
 	// Saturation cannot prevent exact observation of an already admitted operation.
@@ -278,7 +280,7 @@ func TestLogicalTurnAndNativeViewCannotBeDuplicated(t *testing.T) {
 	first := bind(t, q)
 	duplicate := i
 	duplicate.OperationID = "another-operation"
-	if _, err := q.Admit(duplicate, digest); !errors.Is(err, Conflict) {
+	if _, err := q.Admit(duplicate, digest); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatalf("duplicate logical turn: %v", err)
 	}
 	add(t, q, "b")
@@ -286,7 +288,7 @@ func TestLogicalTurnAndNativeViewCannotBeDuplicated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.Bind(r, first.Document); !errors.Is(err, Conflict) {
+	if _, err := q.Bind(r, first.Document); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatalf("same physical view: %v", err)
 	}
 	s, err := q.Snapshot(r.Identity)
@@ -304,7 +306,7 @@ func TestSlotGenerationNeverWraps(t *testing.T) {
 		q.generations[n] = ^uint64(0)
 	}
 	add(t, q, "a")
-	if _, err := q.Reserve(); !errors.Is(err, Capacity) {
+	if _, err := q.Reserve(); !errors.Is(err, domain.ErrTurnCapacity) {
 		t.Fatal("wrapped slot lease")
 	}
 }
@@ -324,7 +326,7 @@ func TestGenericCancelledResultCannotReleasePreparedOrSentSlot(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := q.Finish(b, Result{ID: "unproven-cancel", Outcome: CancelledOutcome, Code: "CANCELLED"}); !errors.Is(err, Transition) {
+			if _, err := q.Finish(b, Result{ID: "unproven-cancel", Outcome: CancelledOutcome, Code: "CANCELLED"}); !errors.Is(err, domain.ErrTurnTransition) {
 				t.Fatal("unproven cancellation accepted", err)
 			}
 			after, err := q.Snapshot(i)
@@ -334,13 +336,13 @@ func TestGenericCancelledResultCannotReleasePreparedOrSentSlot(t *testing.T) {
 			if after != before {
 				t.Fatal("rejected cancellation changed state")
 			}
-			if _, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "unproven-cancel", Sequence: 1, Confirmed: true}); !errors.Is(err, Unsettled) {
+			if _, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "unproven-cancel", Sequence: 1, Confirmed: true}); !errors.Is(err, domain.ErrTurnUnsettled) {
 				t.Fatal(err)
 			}
-			if _, err := q.Acknowledge(i, "unproven-cancel"); !errors.Is(err, Correlation) {
+			if _, err := q.Acknowledge(i, "unproven-cancel"); !errors.Is(err, domain.ErrTurnCorrelation) {
 				t.Fatal(err)
 			}
-			if err := q.Release(b.Reservation); !errors.Is(err, Unsettled) {
+			if err := q.Release(b.Reservation); !errors.Is(err, domain.ErrTurnUnsettled) {
 				t.Fatal(err)
 			}
 			s, err := q.Cancel(i, "local-cancel")
@@ -385,7 +387,7 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 				if err != nil || after != before {
 					t.Fatal("rejected cleanup changed state", err)
 				}
-				if err := q.Release(r); !errors.Is(err, Unsettled) {
+				if err := q.Release(r); !errors.Is(err, domain.ErrTurnUnsettled) {
 					t.Fatal("unproven cleanup released slot", err)
 				}
 			}
@@ -393,31 +395,31 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 				good := QuiescenceEvidence{Binding: b, ResultID: "cancel-a", Sequence: 1, Confirmed: true}
 				invalid := []struct {
 					evidence QuiescenceEvidence
-					code     Code
+					code     domain.TurnCode
 				}{
-					{func() QuiescenceEvidence { e := good; e.Confirmed = false; return e }(), Unsettled},
-					{func() QuiescenceEvidence { e := good; e.Sequence = 0; return e }(), Sequence},
-					{func() QuiescenceEvidence { e := good; e.ResultID = "foreign-result"; return e }(), Correlation},
-					{func() QuiescenceEvidence { e := good; e.Binding.Reservation.Generation++; return e }(), Correlation},
+					{func() QuiescenceEvidence { e := good; e.Confirmed = false; return e }(), domain.ErrTurnUnsettled},
+					{func() QuiescenceEvidence { e := good; e.Sequence = 0; return e }(), domain.ErrTurnSequence},
+					{func() QuiescenceEvidence { e := good; e.ResultID = "foreign-result"; return e }(), domain.ErrTurnCorrelation},
+					{func() QuiescenceEvidence { e := good; e.Binding.Reservation.Generation++; return e }(), domain.ErrTurnCorrelation},
 					{func() QuiescenceEvidence {
 						e := good
 						e.Binding.Reservation.BackendGeneration = "old-backend"
 						return e
-					}(), Correlation},
-					{func() QuiescenceEvidence { e := good; e.Binding.Document.ViewGeneration++; return e }(), Correlation},
-					{func() QuiescenceEvidence { e := good; e.Binding.Document.DocumentGeneration++; return e }(), Correlation},
+					}(), domain.ErrTurnCorrelation},
+					{func() QuiescenceEvidence { e := good; e.Binding.Document.ViewGeneration++; return e }(), domain.ErrTurnCorrelation},
+					{func() QuiescenceEvidence { e := good; e.Binding.Document.DocumentGeneration++; return e }(), domain.ErrTurnCorrelation},
 					{func() QuiescenceEvidence {
 						e := good
 						e.Binding.Document.ConversationID = "foreign-conversation"
 						return e
-					}(), Correlation},
+					}(), domain.ErrTurnCorrelation},
 				}
 				for _, test := range invalid {
 					_, err := q.Settle(test.evidence)
 					unchanged(err, test.code)
 				}
 				_, err := q.SettlePrepared(DisposalEvidence{Reservation: r, ResultID: "cancel-a", Confirmed: true})
-				unchanged(err, Unsettled)
+				unchanged(err, domain.ErrTurnUnsettled)
 				if _, err := q.Settle(good); err != nil {
 					t.Fatal(err)
 				}
@@ -425,20 +427,20 @@ func TestReservedCancellationNeedsPositiveCleanupEvidence(t *testing.T) {
 				good := DisposalEvidence{Reservation: r, ResultID: "cancel-a", Confirmed: true}
 				invalid := []struct {
 					evidence DisposalEvidence
-					code     Code
+					code     domain.TurnCode
 				}{
-					{func() DisposalEvidence { e := good; e.Confirmed = false; return e }(), Unsettled},
-					{func() DisposalEvidence { e := good; e.ResultID = "foreign-result"; return e }(), Correlation},
-					{func() DisposalEvidence { e := good; e.Reservation.Generation++; return e }(), Correlation},
-					{func() DisposalEvidence { e := good; e.Reservation.BackendGeneration = "old-backend"; return e }(), Correlation},
-					{func() DisposalEvidence { e := good; e.Reservation.Ordinal++; return e }(), Correlation},
+					{func() DisposalEvidence { e := good; e.Confirmed = false; return e }(), domain.ErrTurnUnsettled},
+					{func() DisposalEvidence { e := good; e.ResultID = "foreign-result"; return e }(), domain.ErrTurnCorrelation},
+					{func() DisposalEvidence { e := good; e.Reservation.Generation++; return e }(), domain.ErrTurnCorrelation},
+					{func() DisposalEvidence { e := good; e.Reservation.BackendGeneration = "old-backend"; return e }(), domain.ErrTurnCorrelation},
+					{func() DisposalEvidence { e := good; e.Reservation.Ordinal++; return e }(), domain.ErrTurnCorrelation},
 				}
 				for _, test := range invalid {
 					_, err := q.SettlePrepared(test.evidence)
 					unchanged(err, test.code)
 				}
 				_, err := q.Settle(QuiescenceEvidence{Binding: b, ResultID: "cancel-a", Sequence: 1, Confirmed: true})
-				unchanged(err, Correlation)
+				unchanged(err, domain.ErrTurnCorrelation)
 				if _, err := q.SettlePrepared(good); err != nil {
 					t.Fatal(err)
 				}
@@ -472,7 +474,7 @@ func TestReusedComputerIDAndStaleResolutionKeepNewCallFenced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.RequestComputer(b, "call-a"); !errors.Is(err, Conflict) {
+	if _, err := q.RequestComputer(b, "call-a"); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal("resolved call ID was reused", err)
 	}
 	after, err := q.Snapshot(i)
@@ -483,18 +485,18 @@ func TestReusedComputerIDAndStaleResolutionKeepNewCallFenced(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.ResolveComputer(b, "call-a"); !errors.Is(err, Correlation) {
+	if _, err := q.ResolveComputer(b, "call-a"); !errors.Is(err, domain.ErrTurnCorrelation) {
 		t.Fatal("stale resolution cleared new call", err)
 	}
 	after, err = q.Snapshot(i)
 	if err != nil || after != before || after.OutstandingCallID != "call-b" {
 		t.Fatal("stale resolution changed current call fence", err)
 	}
-	if _, err := q.Delta(b, 1); !errors.Is(err, Transition) {
+	if _, err := q.Delta(b, 1); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("stale resolution resumed output", err)
 	}
 	result := Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}
-	if _, err := q.Finish(b, result); !errors.Is(err, Transition) {
+	if _, err := q.Finish(b, result); !errors.Is(err, domain.ErrTurnTransition) {
 		t.Fatal("stale resolution permitted completion", err)
 	}
 	if _, err := q.ResolveComputer(b, "call-b"); err != nil {
@@ -553,7 +555,7 @@ func TestCandidateCloneDoesNotMutateCommittedQueue(t *testing.T) {
 	if _, err := q.RequestComputer(originalBinding, "candidate-call"); err != nil {
 		t.Fatal("candidate call history leaked", err)
 	}
-	if _, err := candidate.RequestComputer(b, "candidate-call"); !errors.Is(err, Conflict) {
+	if _, err := candidate.RequestComputer(b, "candidate-call"); !errors.Is(err, domain.ErrTurnConflict) {
 		t.Fatal("candidate lost call tombstone", err)
 	}
 	if next, err := q.Reserve(); err != nil || next.Identity != second {

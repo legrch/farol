@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -45,7 +46,7 @@ func TestSourceOnlyInvalidSelectionIsInert(t *testing.T) {
 			case "missing-clock":
 				o.Now = nil
 			}
-			if _, err := New(o); !errors.Is(err, task.ErrInvalid) {
+			if _, err := New(o); !errors.Is(err, domain.ErrInvalid) {
 				t.Fatal("invalid selection accepted")
 			}
 			if f.launches.Load() != 0 || f.checks.Load() != 0 {

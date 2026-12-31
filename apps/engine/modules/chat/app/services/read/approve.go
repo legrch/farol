@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 // ApproveCommand is the owner's explicit confirmation of the account the page
@@ -28,7 +28,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 	}
 	defer func() { s.parts.Previews.Release(held) }()
 	if held == nil || held.ID != cmd.ID || held.Given || held.Kept {
-		return nil, read.ErrAccount
+		return nil, domain.ErrAccountUnconfirmed
 	}
 	if held.Approval == nil {
 		next := &capability.PreviewApproval{Principal: cmd.PrincipalKey, Seen: cmd.Seen}
@@ -36,7 +36,7 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 		held.Approval = next
 	}
 	if held.Approval.Principal != cmd.PrincipalKey || held.Approval.Seen != cmd.Seen {
-		return nil, read.ErrAccount
+		return nil, domain.ErrAccountUnconfirmed
 	}
 	if held.Approval.Err != nil {
 		return nil, held.Approval.Err

@@ -3,7 +3,7 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // FreezeAdmissions is monotonic. In-flight effects may finish their original
@@ -11,16 +11,16 @@ import (
 // admission, reservation and Send are refused before any IO. There is no thaw.
 func (s *Capability) FreezeAdmissions(ctx context.Context) error {
 	if s == nil || ctx == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return lifecycle.Cancelled
+		return domain.ErrLifecycleCancelled
 	}
 	s.frozen = true
 	if s.unknown {
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	return nil
 }

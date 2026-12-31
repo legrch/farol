@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -30,7 +31,7 @@ func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.Oper
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	out, ok := j.Ops[id]
 	if !ok {
@@ -43,13 +44,13 @@ func (j *TaskRuntimeTestMemory) Read(_ context.Context, id string) (*repo.Snapsh
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	if j.Snapshot == nil {
 		return nil, nil
 	}
 	if j.Snapshot.Task.ID != id {
-		return nil, task.ErrNotFound
+		return nil, domain.ErrNotFound
 	}
 	out := *j.Snapshot
 	return &out, nil
@@ -63,11 +64,11 @@ func (j *TaskRuntimeTestMemory) Admit(_ context.Context, i task.Intent, revision
 	}
 	if j.Snapshot == nil {
 		if i.Action != task.Create || revision != 0 {
-			return nil, task.ErrState
+			return nil, domain.ErrState
 		}
 		j.Snapshot = &repo.Snapshot{Task: prepared}
 	} else if i.Action == task.Create || j.Snapshot.Revision != revision || j.Snapshot.Pending != "" {
-		return nil, task.ErrConflict
+		return nil, domain.ErrConflict
 	}
 	j.Snapshot.Task = prepared
 	j.Snapshot.Pending = i.OperationID
@@ -82,7 +83,7 @@ func (j *TaskRuntimeTestMemory) Progress(_ context.Context, id string, taskRunti
 	defer j.Mu.Unlock()
 	op, ok := j.Ops[id]
 	if !ok || j.Snapshot.Pending != id || !op.Lineage.Extend(taskRuntimeTestRef, op.Intent.Binding.Provider) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	op.Lineage = taskRuntimeTestRef
 	j.Ops[id] = op
@@ -94,7 +95,7 @@ func (j *TaskRuntimeTestMemory) Finish(_ context.Context, id string, r task.Rece
 	defer j.Mu.Unlock()
 	op, ok := j.Ops[id]
 	if !ok || op.Settled || j.Snapshot.Pending != id {
-		return task.ErrState
+		return domain.ErrState
 	}
 	if j.failFinish {
 		return errors.New("private journal finish unknown")
@@ -112,7 +113,7 @@ func (j *TaskRuntimeTestMemory) Observe(_ context.Context, before repo.Snapshot,
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if *j.Snapshot != before || before.Pending != "" || before.Task.Reference != next.Reference {
-		return task.ErrConflict
+		return domain.ErrConflict
 	}
 	j.Snapshot.Task = next
 	j.Snapshot.Revision++
@@ -133,7 +134,7 @@ func (j *TaskRuntimeTestMemory) Invalidate(_ context.Context, before repo.Snapsh
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if *j.Snapshot != before {
-		return task.ErrConflict
+		return domain.ErrConflict
 	}
 	j.Snapshot.Task.Admission.State = task.AdmissionRevoked
 	j.Snapshot.Revision++
@@ -153,7 +154,7 @@ func (a *TaskRuntimeTestAuthority) Resolve(_ context.Context, q task.Selection) 
 	}
 	b := a.Binding
 	if q.Provider != b.Provider || q.ProjectID != b.ProjectID || q.WorkspaceID != b.WorkspaceID || q.ModelAlias != b.ModelAlias || q.Effort != b.Effort {
-		return task.Binding{}, task.ErrUnavailable
+		return task.Binding{}, domain.ErrUnavailable
 	}
 	return b, nil
 }
@@ -163,7 +164,7 @@ func (a *TaskRuntimeTestAuthority) Recheck(_ context.Context, b task.Binding) er
 		return a.ErrorRead
 	}
 	if b != a.Binding {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }

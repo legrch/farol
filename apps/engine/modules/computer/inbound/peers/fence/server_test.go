@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -42,7 +43,7 @@ func (r *recorded) Standing(context.Context) (bool, error) {
 
 func TestEveryCallReachesTheOwnerAndKeepsItsError(t *testing.T) {
 	ctx := context.Background()
-	for _, failed := range []error{nil, fence.ErrBusy} {
+	for _, failed := range []error{nil, domain.ErrFenceBusy} {
 		owner := &recorded{err: failed}
 		c := &Server{owner: owner}
 		phase := Phase{OperationID: "op", TaskID: "task"}

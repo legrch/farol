@@ -9,6 +9,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/durable"
@@ -74,7 +75,7 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 	entries, listed := mark.Get("reductions").([]any)
 	unknown, said := mark.Get("unknown").(bool)
 	if mark.Get("version") != heldVersion || !listed || !said || len(mark.Keys()) != 3 {
-		return settings.HeldAccess{}, settings.Corrupt
+		return settings.HeldAccess{}, domain.ErrSettingsCorrupt
 	}
 	held := settings.HeldAccess{Unknown: unknown}
 	for _, entry := range entries {
@@ -88,7 +89,7 @@ func heldFrom(raw []byte) (settings.HeldAccess, error) {
 			return settings.HeldAccess{}, err
 		}
 		if len(pair.Keys()) != 2 {
-			return settings.HeldAccess{}, settings.Corrupt
+			return settings.HeldAccess{}, domain.ErrSettingsCorrupt
 		}
 		held.Reductions = append(held.Reductions, settings.Reduction{Before: before, Lowered: lowered})
 	}

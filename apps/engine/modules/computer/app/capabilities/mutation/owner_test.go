@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -535,10 +535,10 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	m := settingsEngine()
 	m.d.Writes = capability.MutationOwners{Repository: records{MutationRepository: f.store}, Native: f.native, Digester: ownerDigest{}}
 	m.d.Clock = func() clock.Clock { return f.clock }
-	m.d.Authority = func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+	m.d.Authority = func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 		return f.source, nil
 	}
-	execution, err := m.Open(context.Background(), "owner-operation", 7, wire.Publication{})
+	execution, err := m.Open(context.Background(), "owner-operation", 7, identity.Publication{})
 	if err != nil {
 		t.Fatal(err)
 	}

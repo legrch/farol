@@ -3,6 +3,8 @@ package retirement
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -20,7 +22,7 @@ func (r *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*Ack
 	digest, err := handoff.Digest(cmd.ReceiptDigest)
 	published := r.publication
 	if err != nil || published == nil || published.HandoffID != cmd.HandoffID || published.ReceiptDigest != digest {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	// Missing/unknown cleanup never becomes an ACK, including when a late
 	// original process supplies exit proof after the first deadline.

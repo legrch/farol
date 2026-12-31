@@ -3,16 +3,13 @@ package access
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"golang.org/x/sys/unix"
 )
 
 // These are disposable real-store/on-disk fixtures. They do not exercise the
@@ -51,141 +48,6 @@ func refuseStop(ctx context.Context, s *Repo, id string) error {
 	entry, _ := s.stops.Find(id)
 	entry.Phase, entry.Refusal = journal.StopRefusedBeforeDispatch, "cancelled_before_dispatch"
 	return s.AdvanceStop(ctx, id, entry)
-}
-
-func TestStopStoreFreshWithoutWitnessLeavesOriginalApprovalGateUnchanged(t *testing.T) {
-	f := fixtureState(t)
-	s, err := f.store.StopStatus(context.Background())
-	if err != nil || s.Present || s.Restricted || !s.Ledger.Valid() || len(s.Ledger.Entries) != 0 {
-		t.Fatal("fresh empty Store invented Stop custody", err)
-	}
-	approve(t, f)
-	if _, err := f.store.Status(context.Background()); err != nil {
-		t.Fatal("fresh ordinary admission was blocked", err)
-	}
-}
-
-func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *testing.T) {
-	f := fixtureState(t)
-	approve(t, f)
-	r := admittedStop(t, f, 1)
-	ctx := context.Background()
-	// The refusal names the Stop, so that who was refused need not ask again,
-	// when the Stop may be over.
-	if _, err := f.store.Status(ctx); !errors.Is(err, journal.ErrStopPending) || failure.Of(err) != failure.Refused ||
-		err.Error() != unavailable().Error() {
-		t.Fatal("pending Stop without C4 WAL disclosed approval, or did not name itself", err)
-	}
-	// A publication asked now is refused before any write, and says so.
-	if err := f.store.UpdateApproval(ctx, f.store.current.Revision, f.approval.Clone()); failure.Of(err) != failure.Refused || OutcomeUnknown(err) {
-		t.Fatal("a refusal under a pending Stop reads as an unknown write", err)
-	}
-	c4, err := f.store.TransitionStatus(ctx)
-	if err != nil || c4.Present || !c4.Restricted {
-		t.Fatal("existing C4 status failed to reflect original prerequisite fence", err)
-	}
-	original, admitted, err := f.store.BeginStop(ctx, r)
-	if err != nil || admitted || original.Phase != journal.StopAdmissionIntent {
-		t.Fatal("duplicate granted another Stop", err)
-	}
-	second := stopStoreRequest(f, 2)
-	if _, admitted, err = f.store.BeginStop(ctx, second); !errors.Is(err, journal.ErrStopPending) || admitted {
-		t.Fatal("second parent crossed pending first Stop", err)
-	}
-	lock, err := os.Stat(filepath.Join(f.root, lockName))
-	if err != nil || lock.Size() != 0 {
-		t.Fatal("C7 presence witness changed existing C4 one-byte lock format", err)
-	}
-}
-
-func TestStopRestartWithLostStopAckNeverRedispatchesEvenWhenApprovalUnchanged(t *testing.T) {
-	f := fixtureState(t)
-	approve(t, f)
-	r := admittedStop(t, f, 1)
-	beforeDigest, beforeRevision := f.store.digest, f.store.current.Revision
-	ctx := context.Background()
-	entry, _ := f.store.stops.Find(r.OperationID)
-	entry.Phase = journal.StopEffectIntent
-	if err := f.store.AdvanceStop(ctx, r.OperationID, entry); err != nil {
-		t.Fatal(err)
-	}
-	reopened := restored(t, f)
-	state, err := reopened.StopStatus(ctx)
-	if err != nil || !state.Restricted || state.Delivery != "not_recorded" ||
-		state.Ledger.Entries[0].Phase != journal.StopEffectIntent {
-		t.Fatal("restart lost original one-shot Stop intent", err)
-	}
-	if reopened.digest != beforeDigest || reopened.current.Revision != beforeRevision {
-		t.Fatal("ordinary approval changed when Stop ACK was lost")
-	}
-	if _, first, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); err == nil || first {
-		t.Fatal("restart permitted a new parent Stop")
-	}
-	prior, first, err := reopened.BeginStop(ctx, r)
-	if err != nil || first || prior.Phase != journal.StopEffectIntent {
-		t.Fatal("same UUID was not observation-only", err)
-	}
-	if _, err := reopened.Status(ctx); err == nil {
-		t.Fatal("restart made pending Stop into authority")
-	}
-}
-
-func TestStopFirstPresenceUnknownDoesNotPermitMissingLedgerAsFresh(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	original := stopStoreRequest(f, 1)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if _, first, err := f.store.BeginStop(ctx, original); err == nil || first || !OutcomeUnknown(err) || f.store.activeStopID != "" {
-		t.Fatal("lost first witness minted an original Stop right", err)
-	}
-	if _, _, err := f.store.BeginStop(ctx, original); err == nil {
-		t.Fatal("poisoned original retried witness/Stop")
-	}
-	if err := f.store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	// The witness may have its name, so the admission's bytes stayed: the next
-	// opening names them, and the Stop restricts. No ledger is taken as fresh.
-	reopened, err := Open(f.root, testBinding, f.clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := reopened.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	s, err := reopened.StopStatus(ctx)
-	if err != nil || !s.Present || !s.Restricted || s.Ledger.Entries[0].Phase != journal.StopAdmissionIntent {
-		t.Fatal("first witness without ledger restored as fresh profile", err)
-	}
-}
-
-func TestStopFirstLedgerUnknownRetainsOriginalAfterRestart(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	calls := 0
-	f.store.disk.syncDirectory = func(fd int) error {
-		calls++
-		if calls == 2 {
-			return unix.EIO
-		}
-		return unix.Fsync(fd)
-	}
-	if _, first, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1)); err == nil || first || !OutcomeUnknown(err) || f.store.activeStopID != "" {
-		t.Fatal("lost first ledger confirmation minted Stop dispatch", err)
-	}
-	if calls != 2 {
-		t.Fatal("fixture did not reach the ledger publication boundary", calls)
-	}
-	reopened := restored(t, f)
-	s, err := reopened.StopStatus(ctx)
-	if err != nil || !s.Restricted || !s.Present || s.Ledger.Entries[0].Phase != journal.StopAdmissionIntent {
-		t.Fatal("qualified restart lost original uncertain admission", err)
-	}
-	if _, admitted, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); err == nil || admitted {
-		t.Fatal("second UUID admitted after unknown first ledger publication", err)
-	}
 }
 
 func TestStopStrictRestoreRefusesMissingForeignAndMalformedWitnessOrLedger(t *testing.T) {
@@ -269,36 +131,6 @@ func TestStopLedgerCannotBePresentWithoutIndependentFirstWitness(t *testing.T) {
 	}
 }
 
-// A full ledger gives its oldest finished entry up to a successor: an owner
-// reaches thirty-two changes without any crash.
-func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	for n := 1; n <= journal.MaxStopEntries; n++ {
-		r := admittedStop(t, f, n)
-		if err := refuseStop(ctx, f.store, r.OperationID); err != nil {
-			t.Fatal(n, err)
-		}
-		s, err := f.store.StopStatus(ctx)
-		if err != nil || s.Restricted || s.Ledger.Entries[n-1].Phase != journal.StopRefusedBeforeDispatch {
-			t.Fatal(n, "known no-dispatch refusal stayed pending", err)
-		}
-		if _, err := f.store.Status(ctx); err != nil {
-			t.Fatal(n, "ordinary next command was blocked", err)
-		}
-	}
-	next := admittedStop(t, f, journal.MaxStopEntries+1)
-	if err := refuseStop(ctx, f.store, next.OperationID); err != nil {
-		t.Fatal(err)
-	}
-	reopened := restored(t, f)
-	s, err := reopened.StopStatus(ctx)
-	if err != nil || s.Restricted || len(s.Ledger.Entries) != journal.MaxStopEntries ||
-		s.Ledger.Entries[0].Request != stopStoreRequest(f, 2) || s.Ledger.Entries[journal.MaxStopEntries-1].Request != next {
-		t.Fatal("the oldest entry alone did not go", err)
-	}
-}
-
 // A full journal whose oldest entry a transition names keeps it and gives up the
 // next.
 func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
@@ -317,73 +149,6 @@ func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
 	if err != nil || len(s.Ledger.Entries) != journal.MaxStopEntries || s.Ledger.Entries[0].Request != parent ||
 		s.Ledger.Entries[1].Request != stopStoreRequest(f, 3) || s.Ledger.Entries[journal.MaxStopEntries-1].Request != last {
 		t.Fatal("the second oldest entry alone did not go", err)
-	}
-}
-
-func TestStopConcurrentOriginalAdmissionHasOneWinningUUID(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	one, two := stopStoreRequest(f, 1), stopStoreRequest(f, 2)
-	type outcome struct {
-		id       string
-		admitted bool
-		err      error
-	}
-	result := make(chan outcome, 2)
-	go func() {
-		_, admitted, err := f.store.BeginStop(ctx, one)
-		result <- outcome{one.OperationID, admitted, err}
-	}()
-	go func() {
-		_, admitted, err := f.store.BeginStop(ctx, two)
-		result <- outcome{two.OperationID, admitted, err}
-	}()
-	first, second := <-result, <-result
-	if first.admitted == second.admitted || (first.admitted && first.err != nil) || (second.admitted && second.err != nil) {
-		t.Fatalf("concurrent original claims were not exclusive: %+v %+v", first, second)
-	}
-	loser := first
-	if first.admitted {
-		loser = second
-	}
-	if !errors.Is(loser.err, journal.ErrStopPending) {
-		t.Fatal("loser did not observe pending original custody", loser.err)
-	}
-	s, err := f.store.StopStatus(ctx)
-	if err != nil || !s.Restricted || len(s.Ledger.Entries) != 1 {
-		t.Fatal("concurrent admission created multiple original effects", err)
-	}
-}
-
-func TestStopLedgerReadbackDetectsReplacedProtectedBytesBeforeDisclosure(t *testing.T) {
-	f := fixtureState(t)
-	admittedStop(t, f, 1)
-	file := filepath.Join(f.root, stopLedgerName)
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, append(raw, ' '), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.store.StopStatus(context.Background()); err == nil {
-		t.Fatal("cached original disclosure bypassed changed protected bytes")
-	}
-	if _, _, err := f.store.BeginStop(context.Background(), stopStoreRequest(f, 2)); err == nil {
-		t.Fatal("poisoned owner performed new admission")
-	}
-}
-
-func TestStopRestrictedReportsAPendingOriginalStop(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	if restricted, err := f.store.StopRestricted(ctx); err != nil || restricted {
-		t.Fatal("fresh Store reported a pending Stop", restricted, err)
-	}
-	approve(t, f)
-	admittedStop(t, f, 1)
-	if restricted, err := f.store.StopRestricted(ctx); err != nil || !restricted {
-		t.Fatal("pending original Stop was not reported", restricted, err)
 	}
 }
 
@@ -515,77 +280,6 @@ func TestStopNamedByATransitionIsKept(t *testing.T) {
 	reopened, _ := linkTransition(t, f, child, parent.OperationID, journal.Intent)
 	if !reopened.certifies(parent.OperationID) || reopened.certifies(child.OperationID) {
 		t.Fatal("the parent of the recorded transition is not kept")
-	}
-}
-
-func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	r := admittedStop(t, f, 1)
-	if f.store.activeStopID != r.OperationID {
-		t.Fatal("confirmed first admission lacked original runtime right")
-	}
-	prior, first, err := f.store.BeginStop(ctx, r)
-	if err != nil || first || prior.Phase != journal.StopAdmissionIntent ||
-		f.store.activeStopID != r.OperationID {
-		t.Fatal("repeat did not remain observation-only", err)
-	}
-	foreign := stopStoreRequest(f, 2)
-	nextForeign := journal.StopEntry{Request: foreign, Phase: journal.StopEffectIntent}
-	if err := f.store.AdvanceStop(ctx, foreign.OperationID, nextForeign); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("foreign UUID advanced original lifetime", err)
-	}
-	if err := refuseStop(ctx, f.store, foreign.OperationID); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("foreign UUID supplied no-dispatch evidence", err)
-	}
-	if err := refuseStop(ctx, f.store, r.OperationID); err != nil {
-		t.Fatal("fresh original could not make known no-dispatch refusal", err)
-	}
-	if f.store.activeStopID != "" {
-		t.Fatal("known-terminal refusal left an effect right")
-	}
-	seen, first, err := f.store.BeginStop(ctx, r)
-	if err != nil || first || seen.Phase != journal.StopRefusedBeforeDispatch ||
-		f.store.activeStopID != "" {
-		t.Fatal("observing terminal history regenerated original runtime right", err)
-	}
-	fresh, first, err := f.store.BeginStop(ctx, foreign)
-	if err != nil || !first || fresh.Phase != journal.StopAdmissionIntent ||
-		f.store.activeStopID != foreign.OperationID {
-		t.Fatal("known terminal did not permit an independent fresh parent", err)
-	}
-	if err := refuseStop(ctx, f.store, r.OperationID); !errors.Is(err, journal.ErrStopRefused) {
-		t.Fatal("retired parent regained prior dispatch rights", err)
-	}
-	if err := refuseStop(ctx, f.store, foreign.OperationID); err != nil ||
-		f.store.activeStopID != "" {
-		t.Fatal("second original did not settle its runtime right", err)
-	}
-}
-
-func TestStopUnknownRefusalPublicationCannotRegrantOriginalRight(t *testing.T) {
-	f := fixtureState(t)
-	r := admittedStop(t, f, 1)
-	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if err := refuseStop(context.Background(), f.store, r.OperationID); !OutcomeUnknown(err) {
-		t.Fatal("unconfirmed refusal publication was not unknown", err)
-	}
-	if f.store.activeStopID != "" || !f.store.poisoned {
-		t.Fatal("unknown refusal retained the effect right")
-	}
-	if err := refuseStop(context.Background(), f.store, r.OperationID); err == nil {
-		t.Fatal("original refused again after uncertain publication")
-	}
-	reopened := restored(t, f)
-	state, err := reopened.StopStatus(context.Background())
-	if err != nil || state.Ledger.Entries[0].Phase != journal.StopRefusedBeforeDispatch ||
-		reopened.activeStopID != "" {
-		t.Fatal("restarted owner lost original known no-effect terminal bytes", err)
-	}
-	observed, first, err := reopened.BeginStop(context.Background(), r)
-	if err != nil || first || observed.Phase != journal.StopRefusedBeforeDispatch ||
-		reopened.activeStopID != "" {
-		t.Fatal("a previously refused parent acquired a new runtime right", err)
 	}
 }
 

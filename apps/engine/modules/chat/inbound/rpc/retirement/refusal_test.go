@@ -8,7 +8,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 )
@@ -35,13 +36,13 @@ func TestRefusalClassification(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		"refused":      {handoff.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
-		"invalid":      {handoff.Invalid, "refused", "CHAT_HANDOFF_INVALID"},
-		"nonempty":     {handoff.Nonempty, "refused", "CHAT_HANDOFF_NONEMPTY"},
-		"cancelled":    {handoff.Cancelled, "refused", "CHAT_HANDOFF_CANCELLED"},
-		"wrapped":      {fmt.Errorf("publish: %w", handoff.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
-		"unknown":      {handoff.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
-		"wrapped-unkn": {errors.Join(handoff.Unknown, errors.New("lost")), "unknown", "CHAT_HANDOFF_UNKNOWN"},
+		"refused":      {domain.ErrHandoffRefused, "refused", "CHAT_HANDOFF_REFUSED"},
+		"invalid":      {domain.ErrHandoffInvalid, "refused", "CHAT_HANDOFF_INVALID"},
+		"nonempty":     {domain.ErrHandoffNonempty, "refused", "CHAT_HANDOFF_NONEMPTY"},
+		"cancelled":    {domain.ErrHandoffCancelled, "refused", "CHAT_HANDOFF_CANCELLED"},
+		"wrapped":      {fmt.Errorf("publish: %w", domain.ErrHandoffRefused), "refused", "CHAT_HANDOFF_REFUSED"},
+		"unknown":      {domain.ErrHandoffUnknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
+		"wrapped-unkn": {errors.Join(domain.ErrHandoffUnknown, errors.New("lost")), "unknown", "CHAT_HANDOFF_UNKNOWN"},
 		"foreign-code": {storeCode("CHAT_HANDOFF_STORE_REFUSED"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 		"unclassified": {errors.New("lost"), "unknown", "NATIVE_RETIREMENT_UNKNOWN"},
 		"cancel":       {context.Canceled, "unknown", "NATIVE_RETIREMENT_UNKNOWN"},

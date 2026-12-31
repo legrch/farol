@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -132,7 +133,7 @@ func TestApproveRefusals(t *testing.T) {
 		"the folder replaced meanwhile":     {func(w *world, _ *ApproveCommand) { moved(w, "projects", writer) }, *codex.RefuseRoute("workspace_identity"), "shares " + writer},
 		"the project replaced meanwhile":    {func(w *world, _ *ApproveCommand) { moved(w, "same", project) }, *codex.RefuseRoute("project_root"), "shares " + project},
 		"the socket replaced meanwhile":     {fails("same", codex.SocketInvalid), codex.Failure{Code: "CODEX_SHARED_SOCKET_INVALID_TARGET", Detail: "detail"}, "close"},
-		"a proxy that was not seen to end":  {func(w *world, _ *ApproveCommand) { w.failures["close"] = task.ErrUnknown }, codex.Failure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "close"},
+		"a proxy that was not seen to end":  {func(w *world, _ *ApproveCommand) { w.failures["close"] = domain.ErrUnknown }, codex.Failure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "close"},
 		"an unlisted catalogue":             {fails("projects", codex.ProxyRPCError), codex.Failure{Code: "CODEX_SHARED_PROXY_RPC_ERROR", Detail: "detail"}, "close"},
 		"a failure that is no code of ours": {func(w *world, _ *ApproveCommand) { w.failures["attach"] = errors.New("private") }, codex.Failure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "attach"},
 	}

@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/slot"
 )
 
 // slotRecord is the settings owner as it keeps the one pending edit of its file.
@@ -51,7 +50,7 @@ func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 		}
 		return delivery.Snapshot{}, errRecord
 	}
-	snapshot := slot.Loaded(result.Slot)
+	snapshot := delivery.Loaded(result.Slot)
 	snapshot.Folders = result.Folders
 	return snapshot, nil
 }
@@ -61,8 +60,8 @@ func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
 	refused := delivery.Saved{Publication: delivery.NotWritten}
 	unknown := delivery.Saved{Publication: delivery.Unknown}
-	next, ours := slot.Stored(change.Next)
-	before, known := slot.Stored(change.Expected.Pending)
+	next, ours := delivery.Stored(change.Next)
+	before, known := delivery.Stored(change.Expected.Pending)
 	if s.Settings == nil || !ours || !known {
 		return refused, nil
 	}
@@ -77,7 +76,7 @@ func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (
 	case result.Publication == settings.DocumentNotWritten:
 		return refused, nil
 	case result.Publication == settings.DocumentCommitted:
-		readback := slot.Loaded(result.Slot)
+		readback := delivery.Loaded(result.Slot)
 		return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
 	}
 	return unknown, nil

@@ -13,6 +13,7 @@ import (
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -24,7 +25,7 @@ type scratchAt struct{ inode uint64 }
 
 func (s *scratchAt) Open(context.Context) (repo.Scratch, error) {
 	if s.inode == 0 {
-		return repo.Scratch{}, task.ErrUnavailable
+		return repo.Scratch{}, domain.ErrUnavailable
 	}
 	return repo.Scratch{Path: "/private/scratch", Device: 3, Inode: s.inode}, nil
 }
@@ -124,8 +125,8 @@ func TestAgentGrantIsOfAWritableUnattendedProject(t *testing.T) {
 	if _, _, held := c.grants.Retained.of(want); !held || c.made != 1 {
 		t.Fatal("not retained for the stop, or a verifier per check", held, c.made)
 	}
-	c.verifier.err = task.ErrIdentity
-	if err := grant.Authority.Recheck(ctx, want); !errors.Is(err, task.ErrIdentity) {
+	c.verifier.err = domain.ErrIdentity
+	if err := grant.Authority.Recheck(ctx, want); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("ignored the physical check", err)
 	}
 	// Without a follow-up proof there is no continuing, and nothing else is lost.
@@ -142,7 +143,7 @@ func TestNeverIsNotGrantedToASavedRoute(t *testing.T) {
 	}
 	src, _ := granting("never")
 	g, _, _ := grants(src)
-	if grant, err := g.Current(context.Background()); err != task.ErrUnavailable || grant != nil {
+	if grant, err := g.Current(context.Background()); err != domain.ErrUnavailable || grant != nil {
 		t.Fatal(grant, err)
 	}
 }
@@ -152,31 +153,31 @@ func TestAgentGrantRefusesWhatTheCandidateDoesNotName(t *testing.T) {
 		change func(*agentCase)
 		want   error
 	}{
-		"no handoff":            {func(c *agentCase) { c.candidate.Program.Handoff = codex.Witness{} }, task.ErrUnavailable},
-		"no message":            {func(c *agentCase) { c.candidate.Program.Message = codex.Witness{} }, task.ErrUnavailable},
-		"no interrupt":          {func(c *agentCase) { c.candidate.Program.Interrupt = codex.Witness{} }, task.ErrUnavailable},
-		"no unattended":         {func(c *agentCase) { c.candidate.Program.Unattended = codex.Witness{} }, task.ErrUnavailable},
-		"host generation":       {func(c *agentCase) { c.candidate.HostGeneration++ }, task.ErrIdentity},
-		"computer generation":   {func(c *agentCase) { c.candidate.ComputerGeneration++ }, task.ErrIdentity},
-		"another socket":        {func(c *agentCase) { c.candidate.Socket += "x" }, task.ErrIdentity},
-		"no server identity":    {func(c *agentCase) { c.candidate.Server = codex.ServerIdentity{} }, task.ErrIdentity},
-		"server replaced":       {func(c *agentCase) { c.server(true) }, task.ErrIdentity},
-		"server stopped":        {func(c *agentCase) { c.server(false) }, task.ErrIdentity},
-		"another workspace":     {func(c *agentCase) { c.candidate.Binding.WorkspaceID = "other" }, task.ErrIdentity},
-		"project is not writer": {func(c *agentCase) { c.candidate.Binding.Project.Inode = "7" }, task.ErrIdentity},
-		"another profile":       {func(c *agentCase) { c.candidate.Binding.ProfileID = "other" }, task.ErrIdentity},
-		"another host":          {func(c *agentCase) { c.candidate.Binding.HostID = "other" }, task.ErrIdentity},
+		"no handoff":            {func(c *agentCase) { c.candidate.Program.Handoff = codex.Witness{} }, domain.ErrUnavailable},
+		"no message":            {func(c *agentCase) { c.candidate.Program.Message = codex.Witness{} }, domain.ErrUnavailable},
+		"no interrupt":          {func(c *agentCase) { c.candidate.Program.Interrupt = codex.Witness{} }, domain.ErrUnavailable},
+		"no unattended":         {func(c *agentCase) { c.candidate.Program.Unattended = codex.Witness{} }, domain.ErrUnavailable},
+		"host generation":       {func(c *agentCase) { c.candidate.HostGeneration++ }, domain.ErrIdentity},
+		"computer generation":   {func(c *agentCase) { c.candidate.ComputerGeneration++ }, domain.ErrIdentity},
+		"another socket":        {func(c *agentCase) { c.candidate.Socket += "x" }, domain.ErrIdentity},
+		"no server identity":    {func(c *agentCase) { c.candidate.Server = codex.ServerIdentity{} }, domain.ErrIdentity},
+		"server replaced":       {func(c *agentCase) { c.server(true) }, domain.ErrIdentity},
+		"server stopped":        {func(c *agentCase) { c.server(false) }, domain.ErrIdentity},
+		"another workspace":     {func(c *agentCase) { c.candidate.Binding.WorkspaceID = "other" }, domain.ErrIdentity},
+		"project is not writer": {func(c *agentCase) { c.candidate.Binding.Project.Inode = "7" }, domain.ErrIdentity},
+		"another profile":       {func(c *agentCase) { c.candidate.Binding.ProfileID = "other" }, domain.ErrIdentity},
+		"another host":          {func(c *agentCase) { c.candidate.Binding.HostID = "other" }, domain.ErrIdentity},
 		"outside the folders": {func(c *agentCase) {
 			c.candidate.Binding.Writer.Path, c.candidate.Binding.Project.Path = "/elsewhere", "/elsewhere"
-		}, task.ErrAgentWorkspace},
-		"full access off": {func(c *agentCase) { c.approval.FullShell = false; c.publish() }, task.ErrFullAccess},
-		"read only":       {func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() }, task.ErrAgentWorkspace},
-		"excluded":        {func(c *agentCase) { c.approval.Excluded = []string{"other"}; c.publish() }, task.ErrAgentWorkspace},
-		"journal only":    {func(c *agentCase) { c.approval.FullShell, c.approval.JournalOnly = false, true; c.publish() }, task.ErrFullAccess},
-		"no publication":  {func(c *agentCase) { c.src.absent = true }, task.ErrUnavailable},
-		"no scratch":      {func(c *agentCase) { c.scratch.inode = 0 }, task.ErrUnavailable},
-		"no verifier":     {func(c *agentCase) { c.grants.Verifier = nil }, task.ErrUnavailable},
-		"no clock":        {func(c *agentCase) { c.grants.Now = nil }, task.ErrUnavailable},
+		}, domain.ErrAgentWorkspace},
+		"full access off": {func(c *agentCase) { c.approval.FullShell = false; c.publish() }, domain.ErrFullAccess},
+		"read only":       {func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() }, domain.ErrAgentWorkspace},
+		"excluded":        {func(c *agentCase) { c.approval.Excluded = []string{"other"}; c.publish() }, domain.ErrAgentWorkspace},
+		"journal only":    {func(c *agentCase) { c.approval.FullShell, c.approval.JournalOnly = false, true; c.publish() }, domain.ErrFullAccess},
+		"no publication":  {func(c *agentCase) { c.src.absent = true }, domain.ErrUnavailable},
+		"no scratch":      {func(c *agentCase) { c.scratch.inode = 0 }, domain.ErrUnavailable},
+		"no verifier":     {func(c *agentCase) { c.grants.Verifier = nil }, domain.ErrUnavailable},
+		"no clock":        {func(c *agentCase) { c.grants.Now = nil }, domain.ErrUnavailable},
 	} {
 		subject := agentGrants(t)
 		c.change(subject)
@@ -250,10 +251,10 @@ func TestAgentGrantStandsWhileTheApprovalLives(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.now = c.now.Add(time.Hour)
-	if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrUnavailable) {
+	if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("the grant outlived the approval", err)
 	}
-	if made, err := c.execute(); err != task.ErrUnavailable || made != nil {
+	if made, err := c.execute(); err != domain.ErrUnavailable || made != nil {
 		t.Fatal("a grant of an expired approval", made, err)
 	}
 	c.src.current.ExpiresAt = c.now.Add(time.Hour)
@@ -314,15 +315,15 @@ func TestJournalGrantReadsStoredWorkAndNothingElse(t *testing.T) {
 		if err := grant.RecheckJournal(ctx, binding); err != nil {
 			t.Fatal(name, err)
 		}
-		if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrUnavailable) {
+		if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, "stored work gave authority", err)
 		}
-		if _, err := grant.Authority.Resolve(ctx, task.Selection{}); !errors.Is(err, task.ErrUnavailable) {
+		if _, err := grant.Authority.Resolve(ctx, task.Selection{}); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal(name, "resolved", err)
 		}
 		other := binding
 		other.Model = "other"
-		if err := grant.RecheckJournal(ctx, other); err != task.ErrIdentity {
+		if err := grant.RecheckJournal(ctx, other); err != domain.ErrIdentity {
 			t.Fatal(name, "another binding", err)
 		}
 		// No client can be made of a selection that names no program.
@@ -339,13 +340,13 @@ func TestJournalGrantRefusesAnotherBinding(t *testing.T) {
 		change func(*agentCase, *task.Binding)
 		want   error
 	}{
-		"profile":        {func(_ *agentCase, b *task.Binding) { b.ProfileID = "other" }, task.ErrIdentity},
-		"host":           {func(_ *agentCase, b *task.Binding) { b.HostID = "other" }, task.ErrIdentity},
-		"workspace":      {func(_ *agentCase, b *task.Binding) { b.WorkspaceID = "other" }, task.ErrIdentity},
-		"folder":         {func(_ *agentCase, b *task.Binding) { b.Writer.Path = "/elsewhere" }, task.ErrAgentWorkspace},
-		"excluded":       {func(c *agentCase, _ *task.Binding) { c.approval.Excluded = []string{"work"}; c.publish() }, task.ErrAgentWorkspace},
-		"no publication": {func(c *agentCase, _ *task.Binding) { c.src.absent = true }, task.ErrUnavailable},
-		"no clock":       {func(c *agentCase, _ *task.Binding) { c.grants.Now = nil }, task.ErrUnavailable},
+		"profile":        {func(_ *agentCase, b *task.Binding) { b.ProfileID = "other" }, domain.ErrIdentity},
+		"host":           {func(_ *agentCase, b *task.Binding) { b.HostID = "other" }, domain.ErrIdentity},
+		"workspace":      {func(_ *agentCase, b *task.Binding) { b.WorkspaceID = "other" }, domain.ErrIdentity},
+		"folder":         {func(_ *agentCase, b *task.Binding) { b.Writer.Path = "/elsewhere" }, domain.ErrAgentWorkspace},
+		"excluded":       {func(c *agentCase, _ *task.Binding) { c.approval.Excluded = []string{"work"}; c.publish() }, domain.ErrAgentWorkspace},
+		"no publication": {func(c *agentCase, _ *task.Binding) { c.src.absent = true }, domain.ErrUnavailable},
+		"no clock":       {func(c *agentCase, _ *task.Binding) { c.grants.Now = nil }, domain.ErrUnavailable},
 	} {
 		subject, binding := stored(t)
 		c.change(subject, &binding)
@@ -422,7 +423,7 @@ func TestJournalGrantBindsAFolderByPathAndGitDirectory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := told(binding); err != task.ErrIdentity {
+	if err := told(binding); err != domain.ErrIdentity {
 		t.Fatal("another repository", err)
 	}
 	linked := binding
@@ -434,7 +435,7 @@ func TestJournalGrantBindsAFolderByPathAndGitDirectory(t *testing.T) {
 	if err := os.RemoveAll(repository); err != nil {
 		t.Fatal(err)
 	}
-	if err := told(linked); err != task.ErrIdentity {
+	if err := told(linked); err != domain.ErrIdentity {
 		t.Fatal("a missing folder", err)
 	}
 }

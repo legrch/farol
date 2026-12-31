@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
@@ -39,7 +40,7 @@ type slot struct {
 
 func (s *slot) Take() (*capability.Preview, error) {
 	if s.busy {
-		return nil, read.ErrBusy
+		return nil, domain.ErrPreviewBusy
 	}
 	s.busy = true
 	return s.held, nil
@@ -245,16 +246,16 @@ func TestAServiceNeedsAllItsPorts(t *testing.T) {
 func TestACommandDuringAnotherIsRefusedAtOnce(t *testing.T) {
 	w := approved(t)
 	w.during["promote"] = func() {
-		if _, err := w.prepare(); err != read.ErrBusy {
+		if _, err := w.prepare(); err != domain.ErrPreviewBusy {
 			t.Error("prepare", err)
 		}
-		if err := w.approve(); err != read.ErrBusy {
+		if err := w.approve(); err != domain.ErrPreviewBusy {
 			t.Error("approve", err)
 		}
-		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != read.ErrBusy {
+		if _, err := w.service.Discard(ctx, DiscardCommand{ID: id}); err != domain.ErrPreviewBusy {
 			t.Error("discard", err)
 		}
-		if _, err := w.submit(true); err != read.ErrBusy {
+		if _, err := w.submit(true); err != domain.ErrPreviewBusy {
 			t.Error("submit", err)
 		}
 	}

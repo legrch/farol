@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -15,7 +16,7 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 		for _, restarted := range []bool{false, true} {
 			e := start(t)
 			id := e.created("op")
-			if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "early"))); !errors.Is(err, task.ErrState) {
+			if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "early"))); !errors.Is(err, domain.ErrState) {
 				t.Fatal("continued a running turn", err)
 			}
 			e.Codex.End("op", end, "first result")
@@ -28,7 +29,7 @@ func TestContinueStartsTheNextTurnAfterEveryEnd(t *testing.T) {
 					t.Fatal(end, restarted, out, err)
 				}
 			}
-			if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "again"))); !errors.Is(err, task.ErrDispatch) || e.Codex.Sent() != 2 {
+			if _, err := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(id, "op", "again"))); !errors.Is(err, domain.ErrDispatch) || e.Codex.Sent() != 2 {
 				t.Fatal("continued an old turn", err)
 			}
 			if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "next", "steer")); err != nil || out.Receipt.State != task.Known {
@@ -63,7 +64,7 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	pending := e.Bytes()
 	e = e.restart()
 	call := e.call(handofffixture.Allowed)
-	if got, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "third"}); !errors.Is(err, task.ErrUnknown) || got != nil {
+	if got, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "third"}); !errors.Is(err, domain.ErrUnknown) || got != nil {
 		t.Fatal("third inherited an answer", got, err)
 	}
 	if s := e.status(id); s.Row.Pending != task.Continue || s.Row.DispatchID != "second" || s.Row.Lifecycle != task.Completed || s.Reference != second.Reference {
@@ -75,7 +76,7 @@ func TestStaleAcknowledgementCannotGiveTheThirdRunTheFirstAnswer(t *testing.T) {
 	if out, err := call.Continue(ctx, third); err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
-	if _, err := call.Create(ctx, creating("other")); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 3 || !bytes.Equal(pending, e.Bytes()) {
+	if _, err := call.Create(ctx, creating("other")); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 3 || !bytes.Equal(pending, e.Bytes()) {
 		t.Fatal("folder released, launch repeated or journal changed", err, e.Codex.Sent())
 	}
 }
@@ -96,11 +97,11 @@ func TestARefusedContinueCanBeAskedAgain(t *testing.T) {
 			command, asked := ContinueCommand(following(id, "op", "gone")), 0
 			caller := func(context.Context) error {
 				if asked++; asked > 2 {
-					return task.ErrState
+					return domain.ErrState
 				}
 				return nil
 			}
-			if out, err := e.sending(caller).Continue(context.Background(), command); err == nil || errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+			if out, err := e.sending(caller).Continue(context.Background(), command); err == nil || errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 				t.Fatal(restarted, out, err)
 			}
 		}

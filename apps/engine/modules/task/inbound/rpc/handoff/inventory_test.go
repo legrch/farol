@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -31,7 +32,7 @@ func TestOwnerListAnswersTheSharedExample(t *testing.T) {
 	if out.Status != "ok" || json.Unmarshal(out.Data, &got) != nil || !reflect.DeepEqual(got, fixture["TaskHandoffOwnedList"]) {
 		t.Fatal(out.Status, out.Code, string(out.Data))
 	}
-	owned.rows, owned.err = nil, task.ErrUnknown
+	owned.rows, owned.err = nil, domain.ErrUnknown
 	if out := callOwner(t, owned, "task.owner.list", "", struct{}{}); out.Status != "unknown" || len(out.Data) != 0 {
 		t.Fatal(out)
 	}

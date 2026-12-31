@@ -8,8 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 var fencedClasses = []Class{working, Searching, Settling}
@@ -32,7 +31,7 @@ func TestOnlyARecordPassesAStandingStopAndTheFence(t *testing.T) {
 	}
 	stop(t, m.owner)
 	for _, class := range fencedClasses {
-		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, lifecycle.ErrStopping) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrLifecycleStopping) {
 			t.Fatal(class, err)
 		}
 	}
@@ -47,13 +46,13 @@ func TestAStopDuringTheWaitForTheFenceRunsNothing(t *testing.T) {
 	for _, class := range fencedClasses {
 		m := joined(t)
 		m.fence.admitting = func() { stop(t, m.owner) }
-		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, lifecycle.ErrStopping) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrLifecycleStopping) {
 			t.Fatal(class, err)
 		}
 		m.fence.balanced(t, 1)
 		m = joined(t)
 		m.fence.admitting, m.fence.release = func() { stop(t, m.owner) }, errDisk
-		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, fence.ErrRelease) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrFenceRelease) {
 			t.Fatal(class, err)
 		}
 	}
@@ -67,8 +66,8 @@ func TestAStopUnderACall(t *testing.T) {
 		says  bool
 		want  error
 	}{
-		{working, false, lifecycle.ErrOvertaken}, {working, true, lifecycle.ErrOvertaken},
-		{Searching, false, lifecycle.ErrStopping}, {Settling, false, lifecycle.ErrOvertaken}, {Settling, true, nil},
+		{working, false, domain.ErrLifecycleOvertaken}, {working, true, domain.ErrLifecycleOvertaken},
+		{Searching, false, domain.ErrLifecycleStopping}, {Settling, false, domain.ErrLifecycleOvertaken}, {Settling, true, nil},
 	} {
 		m := joined(t)
 		err := m.Serve(ctx, row.class, row.says, func(ctx context.Context, under Under) {
@@ -96,7 +95,7 @@ func TestAStopUnderACall(t *testing.T) {
 
 // Another owner's Stop is only its marker: the look finds it.
 func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
-	for class, want := range map[Class]error{Searching: lifecycle.ErrStopping, Settling: lifecycle.ErrOvertaken} {
+	for class, want := range map[Class]error{Searching: domain.ErrLifecycleStopping, Settling: domain.ErrLifecycleOvertaken} {
 		m := joined(t)
 		done := m.looking()
 		if err := m.Serve(ctx, class, false, func(ctx context.Context, under Under) {
@@ -125,14 +124,14 @@ func TestAnotherOwnersStopReachesACallUnderWay(t *testing.T) {
 func TestASearchGivesWayToWhoeverTakesTheFenceAlone(t *testing.T) {
 	m := joined(t)
 	run := func(ctx context.Context, _ Under) {
-		m.fence.giveWay(fence.ErrActive)
+		m.fence.giveWay(domain.ErrFenceActive)
 		<-ctx.Done()
 	}
-	if err := m.Serve(ctx, Searching, false, run); !errors.Is(err, fence.ErrActive) {
+	if err := m.Serve(ctx, Searching, false, run); !errors.Is(err, domain.ErrFenceActive) {
 		t.Fatal(err)
 	}
 	m.fence.release = errDisk
-	if err := m.Serve(ctx, Searching, false, run); !errors.Is(err, fence.ErrRelease) {
+	if err := m.Serve(ctx, Searching, false, run); !errors.Is(err, domain.ErrFenceRelease) {
 		t.Fatal(err)
 	}
 }
@@ -142,7 +141,7 @@ func TestAFailedReleaseLeavesTheOutcomeUnknown(t *testing.T) {
 	for _, class := range fencedClasses {
 		m := joined(t)
 		m.fence.release = errDisk
-		if err := m.Serve(ctx, class, true, func(context.Context, Under) { stop(t, m.owner) }); !errors.Is(err, fence.ErrRelease) {
+		if err := m.Serve(ctx, class, true, func(context.Context, Under) { stop(t, m.owner) }); !errors.Is(err, domain.ErrFenceRelease) {
 			t.Fatal(class, err)
 		}
 	}
@@ -153,9 +152,9 @@ func TestAFailedReleaseLeavesTheOutcomeUnknown(t *testing.T) {
 func TestARefusedAdmissionThatStaysHeldIsSaidUnderAStop(t *testing.T) {
 	for _, class := range fencedClasses {
 		m := joined(t)
-		m.fence.refusal = errors.Join(fence.ErrRelease, fence.ErrActive, errDisk)
+		m.fence.refusal = errors.Join(domain.ErrFenceRelease, domain.ErrFenceActive, errDisk)
 		m.fence.admitting = func() { stop(t, m.owner) }
-		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, fence.ErrRelease) || failure.Of(err) != failure.Unknown {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrFenceRelease) || failure.Of(err) != failure.Unknown {
 			t.Fatal(class, err)
 		}
 	}
@@ -183,7 +182,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	m := joined(t)
 	m.deps.Root = unread{m.owner}
 	for _, class := range fencedClasses {
-		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, lifecycle.ErrStopping) {
+		if err := m.Serve(ctx, class, false, never(t)); !errors.Is(err, domain.ErrLifecycleStopping) {
 			t.Fatal(class, err)
 		}
 	}

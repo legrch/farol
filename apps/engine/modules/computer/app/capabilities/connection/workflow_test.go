@@ -5,13 +5,15 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -50,7 +52,7 @@ func (h helper) SampleHealth(context.Context, string) (*tunnel.Polling, string) 
 	return &tunnel.Polling{RuntimeGeneration: "run"}, ""
 }
 
-func (h helper) Polling(context.Context, wire.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error) {
+func (h helper) Polling(context.Context, identity.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error) {
 	h.note("poll")
 	return &client.ConnectorPolling{State: "recent", ObservedAtMillis: 1}, nil
 }
@@ -76,7 +78,7 @@ func TestAnOwnerStopDeliveredAheadOfAnOlderClickWins(t *testing.T) {
 	revision, stops := w.document.Count("revision"), uint64(0)
 	s.Stop(context.Background(), StopCommand{By: connection.Owner})
 	result := s.Connect(context.Background(), ConnectCommand{ComputerID: first().Text("computer.computerId"), TunnelID: "tunnel", Revision: revision, AfterStops: &stops})
-	if result.Status != Refused || result.Code != string(connector.RefusedDisconnected) || slices.Contains(w.noted(), "start held") {
+	if result.Status != Refused || result.Code != string(domain.ErrConnectorDisconnected) || slices.Contains(w.noted(), "start held") {
 		t.Fatal(result, w.noted())
 	}
 }
@@ -295,9 +297,9 @@ func TestAReplacementWaitsForItsOwnConfirmedStop(t *testing.T) {
 	}{
 		{Done, "", false},
 		{Refused, "", false},
-		{Unknown, string(connector.RefusedStopUnconfirmed), true},
+		{Unknown, string(domain.ErrConnectorStopUnconfirmed), true},
 		{Unknown, client.TunnelEarlierClient, true},
-		{Unknown, string(connector.RefusedUnknown), false},
+		{Unknown, string(domain.ErrConnectorUnknown), false},
 	} {
 		halt := row.status
 		w := &world{document: withClient(runs("ready")), stop: capability.ConnectionAnswer{Status: halt, Code: row.code}, stopped: Done, key: capability.KeyAnswer{Status: Unknown, Code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN"}}
@@ -395,7 +397,7 @@ func TestConnectDiscardsPollingAfterTheSavedOrLiveConnectionChanges(t *testing.T
 			fake := helper{world: w, judge: func() { w.set(func() { replace(w) }) }}
 			s.deps.Health, s.deps.Counters = fake, fake
 			got := askWindow(s, w, false)
-			if got.Status != Refused || got.Code != string(connector.RefusedAppChanged) || got.Polling != nil {
+			if got.Status != Refused || got.Code != string(domain.ErrConnectorAppChanged) || got.Polling != nil {
 				t.Fatal("late polling escaped", got)
 			}
 			expect(t, w, "reserve", "supersede", "changing", "health", "poll", "release", "answered")

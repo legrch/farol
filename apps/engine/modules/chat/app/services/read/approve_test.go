@@ -3,8 +3,8 @@ package read
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
 
 func TestAnAccountIsApprovedOnce(t *testing.T) {
@@ -18,7 +18,7 @@ func TestAnAccountIsApprovedOnce(t *testing.T) {
 		}
 		w.heard("approve")
 		// Another observation is not the one that was asked about.
-		if _, err := w.service.Approve(ctx, ApproveCommand{OperationID: "approval", ID: id, PrincipalKey: "key", Seen: approval.AccountObservation{PrincipalKey: "key", ObservedAtMillis: 1}}); err != read.ErrAccount {
+		if _, err := w.service.Approve(ctx, ApproveCommand{OperationID: "approval", ID: id, PrincipalKey: "key", Seen: approval.AccountObservation{PrincipalKey: "key", ObservedAtMillis: 1}}); err != domain.ErrAccountUnconfirmed {
 			t.Fatal(err)
 		}
 		w.heard()
@@ -27,11 +27,11 @@ func TestAnAccountIsApprovedOnce(t *testing.T) {
 
 func TestNoAccountIsApprovedForAnotherPreview(t *testing.T) {
 	w := newWorld(t)
-	if err := w.approve(); err != read.ErrAccount {
+	if err := w.approve(); err != domain.ErrAccountUnconfirmed {
 		t.Fatal(err)
 	}
 	w = previewed(t)
-	if _, err := w.service.Approve(ctx, ApproveCommand{ID: "other"}); err != read.ErrAccount {
+	if _, err := w.service.Approve(ctx, ApproveCommand{ID: "other"}); err != domain.ErrAccountUnconfirmed {
 		t.Fatal(err)
 	}
 	w.heard()

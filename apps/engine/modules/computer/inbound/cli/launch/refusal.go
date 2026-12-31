@@ -5,8 +5,7 @@ import (
 	"syscall"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	nativeprofile "github.com/legrch/farol/pkg/profile"
 )
 
@@ -46,7 +45,7 @@ func refusalCode(err error) string {
 			return string(problem.Code)
 		}
 	}
-	for _, reason := range []error{settings.Corrupt, settings.Unsafe, settings.RenameRequired, profile.SettingsUnread, profile.ComputerMismatch, profile.Invalid, profile.Storage} {
+	for _, reason := range []error{domain.ErrSettingsCorrupt, domain.ErrSettingsUnsafe, domain.ErrSettingsRename, domain.ErrProfileSettings, domain.ErrProfileComputer, domain.ErrProfileBinding, domain.ErrProfileStorage} {
 		if errors.Is(err, reason) {
 			return reason.Error()
 		}

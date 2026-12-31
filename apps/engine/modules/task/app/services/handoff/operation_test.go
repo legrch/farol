@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -28,7 +29,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	// The grant or the caller went while the answer was read.
-	e.Recheck = task.ErrState
+	e.Recheck = domain.ErrState
 	if out, err := result(); err == nil {
 		t.Fatal("disclosed after the grant went", out)
 	}
@@ -36,7 +37,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	asked := 0
 	caller := func(context.Context) error {
 		if asked++; asked > 1 {
-			return task.ErrState
+			return domain.ErrState
 		}
 		return nil
 	}
@@ -60,13 +61,13 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 			t.Fatal(q)
 		}
 		if checks == 2 {
-			return false, task.ErrUnavailable
+			return false, domain.ErrUnavailable
 		}
 		return false, nil
 	}
 	call := e.call(handofffixture.Allowed)
 	q := ResultQuery{TaskID: id, DispatchID: "op"}
-	if out, err := call.Result(ctx, q); out != nil || err != task.ErrUnavailable || checks != 2 {
+	if out, err := call.Result(ctx, q); out != nil || err != domain.ErrUnavailable || checks != 2 {
 		t.Fatal(out, err, checks)
 	}
 	page, err := call.List(ctx, ListQuery{Limit: 1})

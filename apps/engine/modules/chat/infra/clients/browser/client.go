@@ -10,7 +10,6 @@ import (
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
@@ -38,7 +37,7 @@ const MaxPromptBytes = 8192
 type Clock interface{ NowMillis() uint64 }
 type Scope struct{ ProfileID, BackendGeneration string }
 
-// Client owns only immutable composition and mapping. The live Chat owner owns
+// Client owns only immutable composition. The live Chat owner owns
 // one-shot intent/queue/result state; Root/Desktop own physical correlation and
 // witness consumption. There is no retry loop, fallback or private scheduler.
 type Client struct {
@@ -60,7 +59,7 @@ func New(ctx context.Context, scope Scope, exchange client.Exchange, clock Clock
 // call sends once. The remaining budget is relative only for ctx cancellation;
 // the command retains the exact absolute UTC deadline for Root/physical checks.
 // No goroutine is started to abandon or duplicate an Exchange that ignores ctx.
-func (a *Client) call(command bridge.Command, deadline uint64) (bridge.Reply, error) {
+func (a *Client) call(command browser.Command, deadline uint64) (browser.Reply, error) {
 	if a == nil || a.lifetime.Err() != nil {
 		return nil, Expired
 	}

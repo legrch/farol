@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
 
@@ -91,17 +91,17 @@ func TestCurrentRefusesEachUnreadableVisit(t *testing.T) {
 		// A refused root is judged before the carried value is used.
 		"unknown": {func(s *scripted) {
 			s.current = publication.Current{Unknown: true, Exhausted: true}
-		}, task.ErrUnknown},
-		"unknown-carried": {func(s *scripted) { s.current.Unknown = true }, task.ErrUnknown},
-		"exhausted":       {func(s *scripted) { s.current.Exhausted, s.current.Carried = true, nil }, task.ErrUnavailable},
-		"withdrawing":     {func(s *scripted) { s.current.Withdrawing = true }, task.ErrUnavailable},
+		}, domain.ErrUnknown},
+		"unknown-carried": {func(s *scripted) { s.current.Unknown = true }, domain.ErrUnknown},
+		"exhausted":       {func(s *scripted) { s.current.Exhausted, s.current.Carried = true, nil }, domain.ErrUnavailable},
+		"withdrawing":     {func(s *scripted) { s.current.Withdrawing = true }, domain.ErrUnavailable},
 		"unpublished": {func(s *scripted) {
 			s.current = publication.Current{Revision: 3}
-		}, task.ErrUnavailable},
-		"without-task-selection": {func(s *scripted) { s.current.Carried = &Selection{} }, task.ErrUnavailable},
-		"foreign-value":          {func(s *scripted) { s.current.Carried = "foreign" }, task.ErrUnavailable},
-		"replaced":               {func(s *scripted) { s.current.Revision++ }, task.ErrUnavailable},
-		"incomplete":             {func(s *scripted) { s.incomplete = publication.ErrUnavailable }, task.ErrUnavailable},
+		}, domain.ErrUnavailable},
+		"without-task-selection": {func(s *scripted) { s.current.Carried = &Selection{} }, domain.ErrUnavailable},
+		"foreign-value":          {func(s *scripted) { s.current.Carried = "foreign" }, domain.ErrUnavailable},
+		"replaced":               {func(s *scripted) { s.current.Revision++ }, domain.ErrUnavailable},
+		"incomplete":             {func(s *scripted) { s.incomplete = publication.ErrUnavailable }, domain.ErrUnavailable},
 	} {
 		source, _ := selected()
 		c.change(source)
@@ -127,7 +127,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 		"host":      {ctx, "other", "/private/scratch"},
 		"scratch":   {ctx, "host", "/"},
 	} {
-		if _, err := p.Current(c.ctx, c.host, c.scratch); err != task.ErrUnavailable {
+		if _, err := p.Current(c.ctx, c.host, c.scratch); err != domain.ErrUnavailable {
 			t.Fatal(name, err)
 		}
 	}
@@ -135,7 +135,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 		t.Fatal("a refused caller visited the publication", source.visits)
 	}
 	var missing *publication.Server
-	if _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != task.ErrUnavailable {
+	if _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != domain.ErrUnavailable {
 		t.Fatal("a missing root was read", err)
 	}
 }
@@ -147,7 +147,7 @@ func TestAnAbsentPublicationRefuses(t *testing.T) {
 		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal(name, "has an origin", got)
 		}
-		if _, err := p.Current(context.Background(), "host", "/scratch"); err != task.ErrUnavailable {
+		if _, err := p.Current(context.Background(), "host", "/scratch"); err != domain.ErrUnavailable {
 			t.Fatal(name, err)
 		}
 	}

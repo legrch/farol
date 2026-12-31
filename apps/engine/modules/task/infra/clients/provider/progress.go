@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -28,13 +29,13 @@ func (p *progress) Record(ctx context.Context, ref task.Reference) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	if p.failure != nil {
 		return p.failure
 	}
 	if p.record == nil {
-		p.failure = task.ErrUnavailable
+		p.failure = domain.ErrUnavailable
 	} else if err := ctx.Err(); err != nil {
 		p.failure = err
 	} else {
@@ -47,14 +48,14 @@ func (p *progress) Close(inspect func() error) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	p.closed = true
 	if p.failure != nil {
 		return p.failure
 	}
 	if p.record == nil || inspect == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return inspect()
 }

@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
@@ -42,7 +42,7 @@ func TestCurrentStopBindingRefusesEveryIncompleteSlot(t *testing.T) {
 }
 
 // slotBinding names one slot in the tests of the session's evidence.
-var slotBinding = wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+var slotBinding = identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 
 // The stop binding drops the profile and keeps every other identity field; the
 // acknowledgement keeps its argument order. Each refuses with the session's

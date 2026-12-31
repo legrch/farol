@@ -1,6 +1,10 @@
 package operation
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 func TestRecoverNeverSendsAgain(t *testing.T) {
 	for _, c := range []struct {
@@ -117,7 +121,7 @@ func TestOnlyAMessageThatMayHaveLeftIsUnsettled(t *testing.T) {
 func TestAnIntentWithAnAnswerKeepsItUntilAcknowledged(t *testing.T) {
 	held := in(Retained)
 	held.Phase = Intended
-	if _, write, err := Retain(held, true, one, Result{State: OutcomeUnknown}, now); err != ErrConflict || write {
+	if _, write, err := Retain(held, true, one, Result{State: OutcomeUnknown}, now); err != domain.ErrOperationConflict || write {
 		t.Fatal("late answer replaced the first", write, err)
 	}
 	next, write, waiting := Recover(held, true, now)
@@ -127,7 +131,7 @@ func TestAnIntentWithAnAnswerKeepsItUntilAcknowledged(t *testing.T) {
 	if again, write, waiting := Recover(next, true, now); write || !waiting || again != next {
 		t.Fatal("missing acknowledgement", again, write, waiting)
 	}
-	if _, write, err := Acknowledge(next, true, other, now); err != ErrNotFound || write {
+	if _, write, err := Acknowledge(next, true, other, now); err != domain.ErrOperationNotFound || write {
 		t.Fatal("another turn acknowledged the result", write, err)
 	}
 	if ack, write, err := Acknowledge(next, true, one, now); err != nil || !write || ack.Result != held.Result || ack.Phase != Acknowledged {

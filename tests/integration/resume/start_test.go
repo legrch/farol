@@ -19,9 +19,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -70,7 +70,7 @@ type outside struct {
 	s           *slot.Capability
 
 	running, unresolved, stuck, pending, unsafe bool
-	binding                                     *wire.Binding
+	binding                                     *identity.Binding
 	// sending runs while the tunnel client is started.
 	sending func()
 }
@@ -107,13 +107,13 @@ func (o *outside) ConfirmStop(context.Context, connector.StartRevision) error {
 	return nil
 }
 func (o *outside) Open(_ context.Context, request capability.OpenRequest) (capability.Opened, error) {
-	o.binding = &wire.Binding{BuildID: strings.Repeat("a", 64), ProfileID: "profile",
+	o.binding = &identity.Binding{BuildID: strings.Repeat("a", 64), ProfileID: "profile",
 		BackendGeneration: "successor", RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: strings.Repeat("a", 64)}, nil
 }
-func (o *outside) Binding() (wire.Binding, bool) {
+func (o *outside) Binding() (identity.Binding, bool) {
 	if o.binding == nil {
-		return wire.Binding{}, false
+		return identity.Binding{}, false
 	}
 	return *o.binding, true
 }

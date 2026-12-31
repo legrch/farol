@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -124,9 +126,9 @@ func TestPatchedAppliesAnAnswerOfARule(t *testing.T) {
 func TestPatchedRefusesAnAnswerForAnotherDocument(t *testing.T) {
 	d := rich(t)
 	for text, want := range map[string]error{
-		`{"revision":12}`:                   InputInvalid,
-		`{"removed":"x"}`:                   FolderMissing,
-		`{"folders":[{"workspaceId":"x"}]}`: FolderMissing,
+		`{"revision":12}`:                   domain.ErrSettingsInput,
+		`{"removed":"x"}`:                   domain.ErrFolderMissing,
+		`{"folders":[{"workspaceId":"x"}]}`: domain.ErrFolderMissing,
 	} {
 		if _, err := Patched(d, object(t, text)); !errors.Is(err, want) {
 			t.Errorf("%s: %v", text, err)
@@ -158,7 +160,7 @@ func TestARecordedRuleChangesOnlyWhatItAnswers(t *testing.T) {
 	if err != nil || next.Count("connectors.secureMcp.generation") != 4 || !next.Flag("setup.connect.outcomeUnknown") {
 		t.Fatal(err)
 	}
-	if _, err = Recorded(connector.BeginCredential)(next); !errors.Is(err, connector.RefusedUnknown) {
+	if _, err = Recorded(connector.BeginCredential)(next); !errors.Is(err, domain.ErrConnectorUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -190,7 +192,7 @@ func TestARuledChangeIsWrittenIntoTheDocument(t *testing.T) {
 	if err != nil || same != before {
 		t.Fatal("an empty delta changed the document", err)
 	}
-	if _, err := Ruled(func(s State) (Delta, error) { return Remove(s, "absent") })(before); !errors.Is(err, FolderMissing) {
+	if _, err := Ruled(func(s State) (Delta, error) { return Remove(s, "absent") })(before); !errors.Is(err, domain.ErrFolderMissing) {
 		t.Fatal(err)
 	}
 }
@@ -213,7 +215,7 @@ func TestAWithdrawalReadsTheConnectorOfTheDocumentItChanges(t *testing.T) {
 		t.Fatal("the authority of a gone folder was kept", string(document.Compact(next)))
 	}
 	unknown := before.With("connectors.secureMcp.runtime.state", "outcome_unknown")
-	if _, err := Withdrawal(gone)(unknown); !errors.Is(err, ConnectorUnknown) {
+	if _, err := Withdrawal(gone)(unknown); !errors.Is(err, domain.ErrSettingsConnectorUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -238,7 +240,7 @@ func TestASupersededDocumentMovesItsRevision(t *testing.T) {
 	}{
 		"nothing":        {func(d *document.Object) (*document.Object, error) { return d, nil }, 5, true, nil},
 		"its own change": {func(*document.Object) (*document.Object, error) { return renamed, nil }, 4, false, nil},
-		"refused":        {func(*document.Object) (*document.Object, error) { return nil, InputInvalid }, 0, false, InputInvalid},
+		"refused":        {func(*document.Object) (*document.Object, error) { return nil, domain.ErrSettingsInput }, 0, false, domain.ErrSettingsInput},
 	} {
 		got, err := Superseding(row.change)(d)
 		if err != row.err || err == nil && got.Count("revision") != row.revision || Leaves(d, row.change) != row.leaves {
@@ -258,10 +260,10 @@ func TestWhatAnEngineBeforeLeftIsClassified(t *testing.T) {
 	}{
 		"nothing":           {to(d, nil), false, false},
 		"something":         {to(refolded(d, "access", "read"), nil), true, false},
-		"a missing folder":  {to(nil, FolderMissing), false, false},
-		"an incompatible":   {to(nil, HostIncompatible), false, false},
-		"a moved authority": {to(nil, AuthorityMoved), false, false},
-		"any other":         {to(nil, InputInvalid), false, true},
+		"a missing folder":  {to(nil, domain.ErrFolderMissing), false, false},
+		"an incompatible":   {to(nil, domain.ErrHostIncompatible), false, false},
+		"a moved authority": {to(nil, domain.ErrAuthorityMoved), false, false},
+		"any other":         {to(nil, domain.ErrSettingsInput), false, true},
 	} {
 		candidate, takes, unknown := Inherited(d, row.change)
 		if takes != row.takes || unknown != row.unknown || takes && candidate == nil {

@@ -19,6 +19,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -410,7 +411,7 @@ func TestASaveNeverStartedIsNotSaved(t *testing.T) {
 	refused.Tasks[0].Label = ""
 	err = save(r, background, refused, stored, nil)
 	check(t, err, notSaved)
-	if !errors.Is(err, conversation.ErrValue) {
+	if !errors.Is(err, domain.ErrConversationValue) {
 		t.Fatal(err)
 	}
 	r.open = func(string) (folder, error) { return nil, repo.ErrRegistryUnsafe }

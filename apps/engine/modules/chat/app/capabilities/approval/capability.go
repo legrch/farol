@@ -10,6 +10,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -30,7 +32,7 @@ type Capability struct {
 
 func New(scope account.Scope, gate owner.Gate, clock client.AccountClock) (*Capability, error) {
 	if !validScope(scope) || gate == nil || clock == nil {
-		return nil, approval.Invalid
+		return nil, domain.ErrApprovalInvalid
 	}
 	return &Capability{scope: scope, gate: gate, clock: clock, usedIDs: make(map[string]struct{})}, nil
 }
@@ -45,20 +47,20 @@ type grant struct {
 func (g *grant) current(scope account.Scope, approvalID string) error {
 	s := g.owner
 	if s.current != g || s.revision != g.approval.Revision {
-		return approval.Stale
+		return domain.ErrApprovalStale
 	}
 	if scope != s.scope || scope != g.approval.Scope || approvalID != g.approval.ApprovalID {
-		return approval.Mismatch
+		return domain.ErrApprovalMismatch
 	}
 	return nil
 }
 
 func (s *Capability) ready(ctx context.Context) error {
 	if s == nil || s.gate == nil || s.clock == nil || s.usedIDs == nil || ctx == nil {
-		return approval.Invalid
+		return domain.ErrApprovalInvalid
 	}
 	if ctx.Err() != nil {
-		return approval.Cancelled
+		return domain.ErrApprovalCancelled
 	}
 	return nil
 }
@@ -69,16 +71,16 @@ const maxSafeMillis = approval.MaxSafeMillis
 // safe-integer checks. Rollback is refused, including between callback samples.
 // Failed observations may advance the clock watermark, never approval state.
 func (s *Capability) fresh(observation approval.AccountObservation) error {
-	if err := observation.Validate(approval.Invalid); err != nil {
+	if err := observation.Validate(domain.ErrApprovalInvalid); err != nil {
 		return err
 	}
 	now := s.clock.NowMillis()
 	if now == 0 || now > maxSafeMillis || now < s.lastNow {
-		return approval.Stale
+		return domain.ErrApprovalStale
 	}
 	s.lastNow = now
 	if !observation.FreshAt(now) {
-		return approval.Stale
+		return domain.ErrApprovalStale
 	}
 	return nil
 }

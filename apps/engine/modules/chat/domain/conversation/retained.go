@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/host"
 )
 
 // RecordKind says what the one saved conversation of a profile is: an address
@@ -106,7 +105,7 @@ func Address(text string) (string, bool) {
 		}
 		return r
 	}, strings.TrimFunc(text, codec.Blank))
-	if !schemeShape.MatchString(kept) || !host.Parses(kept) ||
+	if !schemeShape.MatchString(kept) || !Parses(kept) ||
 		len(utf16.Encode([]rune(kept))) > maxAddress {
 		return "", false
 	}

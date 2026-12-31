@@ -7,6 +7,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/profile"
 )
 
@@ -15,7 +16,7 @@ type Deps struct {
 	Profiles repo.Profiles
 	// Saved is the Computer the saved settings document of a state directory
 	// names, or none where no document is saved. It only reads, and answers
-	// profile.Storage where there is no state directory.
+	// domain.ErrProfileStorage where there is no state directory.
 	Saved func(directory string) (string, error)
 }
 
@@ -40,8 +41,8 @@ func (s *Service) inspect(directory, claimed string, validate func() error) (str
 		}
 	}
 	document, err := s.Saved(directory)
-	if errors.Is(err, profile.Storage) {
-		return "", false, profile.Storage
+	if errors.Is(err, domain.ErrProfileStorage) {
+		return "", false, domain.ErrProfileStorage
 	}
 	if err != nil {
 		return "", false, profile.DocumentFailure(err)

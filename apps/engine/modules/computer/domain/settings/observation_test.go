@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -25,7 +27,7 @@ func TestObserve(t *testing.T) {
 	for _, state := range []string{"unreachable", "unsupported", "outcome_unknown"} {
 		made(t, Observe(Sighting{State: state}, docTime, false), d)
 	}
-	if _, err := Observe(Sighting{State: "other"}, docTime, false)(d); !errors.Is(err, InputInvalid) {
+	if _, err := Observe(Sighting{State: "other"}, docTime, false)(d); !errors.Is(err, domain.ErrSettingsInput) {
 		t.Fatal(err)
 	}
 }

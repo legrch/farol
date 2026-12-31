@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -71,37 +72,37 @@ func filesystemEmpty(profile string) *filesystemImage {
 }
 func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	if !filesystemImageValid(image) {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	body, err := json.Marshal(image)
 	if err != nil {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	out, err := json.Marshal(filesystemEnvelope{*image, digest.Of(body)})
 	if err != nil {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	out = append(out, '\n')
 	if len(out) > filesystemMaxBytes {
-		return nil, task.ErrFull
+		return nil, domain.ErrFull
 	}
 	return out, nil
 }
 func filesystemDecode(data []byte) (*filesystemImage, error) {
 	if len(data) == 0 || len(data) > filesystemMaxBytes || !utf8.Valid(data) {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	var envelope filesystemEnvelope
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&envelope) != nil || !digest.Valid(envelope.SHA256) {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	canonical, err := filesystemEncode(&envelope.Image)
 	// Exact canonical bytes reject duplicate/case-aliased fields, null/missing
 	// collections, trailing JSON, invalid escape rewrites and unsupported format.
 	if err != nil || !bytes.Equal(canonical, data) {
-		return nil, task.ErrUnknown
+		return nil, domain.ErrUnknown
 	}
 	return &envelope.Image, nil
 }
@@ -294,15 +295,15 @@ func filesystemImageValid(image *filesystemImage) bool {
 }
 func filesystemPending(image *filesystemImage, id string) (filesystemOperation, repo.Snapshot, error) {
 	if !task.ID(id) {
-		return filesystemOperation{}, repo.Snapshot{}, task.ErrInvalid
+		return filesystemOperation{}, repo.Snapshot{}, domain.ErrInvalid
 	}
 	op, found := image.Operations[id]
 	if !found {
-		return filesystemOperation{}, repo.Snapshot{}, task.ErrNotFound
+		return filesystemOperation{}, repo.Snapshot{}, domain.ErrNotFound
 	}
 	snapshot := image.Tasks[op.Intent.TaskID]
 	if op.Settled || snapshot.Pending != id {
-		return filesystemOperation{}, repo.Snapshot{}, task.ErrState
+		return filesystemOperation{}, repo.Snapshot{}, domain.ErrState
 	}
 	return op, snapshot, nil
 }

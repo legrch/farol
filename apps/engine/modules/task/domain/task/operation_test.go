@@ -1,6 +1,10 @@
 package task
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 func TestContinuationRequiresSettledRunAndFreshAdmission(t *testing.T) {
 	old := AdmissionBinding{"owner", "session", "task", 1, "participant", "first"}
@@ -23,7 +27,7 @@ func TestContinuationRequiresSettledRunAndFreshAdmission(t *testing.T) {
 func TestClaudeNeverInventsProviderTurnIdentity(t *testing.T) {
 	create := Operation{intent: Intent{Action: Create, Binding: Binding{Provider: Claude}}}
 	invented := Receipt{State: Known, Reference: Reference{SessionID: "session", TurnID: "invented-turn"}}
-	if err := create.CheckReceipt(Reference{}, invented); err != ErrIdentity {
+	if err := create.CheckReceipt(Reference{}, invented); err != domain.ErrIdentity {
 		t.Fatal(err)
 	}
 }
@@ -37,7 +41,7 @@ func TestClaudeCancelNeedsExplicitCapabilityAndSameInvocation(t *testing.T) {
 	cancel := Operation{prepared: running, intent: Intent{Action: Cancel, Binding: running.Binding, Expected: at}}
 	other := at
 	other.InvocationID = "another"
-	for reference, want := range map[Reference]error{at: nil, other: ErrIdentity} {
+	for reference, want := range map[Reference]error{at: nil, other: domain.ErrIdentity} {
 		next, err := cancel.Apply(Receipt{State: Known, Reference: reference, Lifecycle: Running, CancelRequested: true})
 		if err != want || next.CancelRequested != (want == nil) {
 			t.Fatal(reference, next, err)

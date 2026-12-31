@@ -28,7 +28,7 @@ type TaskRoute struct {
 // Document is the route as it is saved, its members in the order that every saved
 // one has them.
 func (r TaskRoute) Document() *document.Object {
-	identity := func(of RouteIdentity) *document.Object {
+	named := func(of RouteIdentity) *document.Object {
 		return document.New(document.Pair{Key: "device", Value: of.Device}, document.Pair{Key: "inode", Value: of.Inode})
 	}
 	pairs := []document.Pair{
@@ -42,8 +42,8 @@ func (r TaskRoute) Document() *document.Object {
 		pairs = append(pairs, document.Pair{Key: "observeTurnId", Value: r.TurnID})
 	}
 	return document.New(append(pairs,
-		document.Pair{Key: "projectRoot", Value: r.ProjectRoot}, document.Pair{Key: "projectIdentity", Value: identity(r.Project)},
-		document.Pair{Key: "writerIdentity", Value: identity(r.Writer)}, document.Pair{Key: "gitCommonDirectory", Value: r.GitCommonDirectory},
+		document.Pair{Key: "projectRoot", Value: r.ProjectRoot}, document.Pair{Key: "projectIdentity", Value: named(r.Project)},
+		document.Pair{Key: "writerIdentity", Value: named(r.Writer)}, document.Pair{Key: "gitCommonDirectory", Value: r.GitCommonDirectory},
 		document.Pair{Key: "execution", Value: document.New(document.Pair{Key: "sandbox", Value: r.Sandbox}, document.Pair{Key: "approvalPolicy", Value: r.ApprovalPolicy})},
 		document.Pair{Key: "harness", Value: "codex"},
 		document.Pair{Key: "computerGeneration", Value: float64(r.ComputerGeneration)}, document.Pair{Key: "hostGeneration", Value: float64(r.HostGeneration)},

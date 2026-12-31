@@ -7,10 +7,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -21,9 +21,9 @@ func (s *Capability) PrepareNext(ctx context.Context, deadline uint64) (*turn.Tu
 	prepared, err := s.prepareNext(ctx, deadline)
 	if err != nil {
 		if prepared != nil {
-			return &prepared.Withdrawn, known(err, lifecycle.Unavailable, client.ErrNotHandedOut)
+			return &prepared.Withdrawn, known(err, domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
 		}
-		return nil, busy(known(err, turn.Capacity, capability.ErrFull))
+		return nil, busy(known(err, domain.ErrTurnCapacity, capability.ErrFull))
 	}
 	return &prepared.Named, nil
 }
@@ -41,10 +41,10 @@ type preparation struct {
 // positive admission stays withdrawn until exact document settlement is committed.
 func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*preparation, error) {
 	if s == nil || ctx == nil || deadlineMillis == 0 {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	if s.deps.Browser == nil {
-		return nil, lifecycle.Unavailable
+		return nil, domain.ErrLifecycleUnavailable
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
@@ -61,7 +61,7 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 	h := s.handles[reservation.Identity.OperationID]
 	if h == nil || h.closed || h.fixed.Identity() != reservation.Identity {
 		s.deps.Gate.Unlock()
-		return nil, lifecycle.Mismatch
+		return nil, domain.ErrLifecycleMismatch
 	}
 	before, err := s.queue.Snapshot(reservation.Identity)
 	if err != nil {
@@ -101,7 +101,7 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 		// pending, in the journal and here, so no other write can follow. It is
 		// not the owner's fault state, because everything that had to be
 		// written is written.
-		return nil, lifecycle.Unsettled
+		return nil, domain.ErrLifecycleUnsettled
 	}
 	if err != nil || reply == nil || reply.Binding.Lease != lease {
 		return nil, s.fail(m)
@@ -117,7 +117,7 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.ConversationID]
 			if !exists || !conversation.SameOwner(owned, h.fixed) {
-				return repo.JournalEntry{}, lifecycle.Mismatch
+				return repo.JournalEntry{}, domain.ErrLifecycleMismatch
 			}
 		}
 		after, err := q.Bind(reservation, turn.Document{ProviderState: turn.ProviderState(binding.ProviderState), ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration, ConversationID: binding.ConversationID})
@@ -154,7 +154,7 @@ func (s *Capability) withdrawPrepare(ctx context.Context, m *mutation, before *t
 	if err != nil {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return nil, lifecycle.Unsettled
+		return nil, domain.ErrLifecycleUnsettled
 	}
 	m.candidate, m.frames, m.undoes, h.closed = candidate, frames, true, true
 	m.entry = repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: m.entry.Before, After: after, Closed: true}
@@ -162,5 +162,5 @@ func (s *Capability) withdrawPrepare(ctx context.Context, m *mutation, before *t
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
 	}
-	return &preparation{Withdrawn: h.fixed}, lifecycle.Unavailable
+	return &preparation{Withdrawn: h.fixed}, domain.ErrLifecycleUnavailable
 }

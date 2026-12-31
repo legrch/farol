@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
@@ -50,16 +51,16 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 	if name == lifecycle.Stopping && kind(info) == unix.S_IFDIR {
 		target := filepath.Join(r.directory, name)
 		if !descriptor.Owned(info) || !canonical(target) {
-			return false, lifecycle.ErrMarker
+			return false, domain.ErrLifecycleMarker
 		}
 		entries, err := list(target)
 		if err == nil && len(entries) != 0 {
-			err = lifecycle.ErrMarker
+			err = domain.ErrLifecycleMarker
 		}
 		return err == nil, err
 	}
 	if !descriptor.Plain(info) {
-		return false, lifecycle.ErrMarker
+		return false, domain.ErrLifecycleMarker
 	}
 	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if err != nil {
@@ -71,7 +72,7 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 		return false, closed
 	}
 	if errors.Is(err, limit.ErrTooLarge) || err == nil && !stands(string(raw)) {
-		err = lifecycle.ErrMarker
+		err = domain.ErrLifecycleMarker
 	}
 	return err == nil, err
 }
@@ -104,7 +105,7 @@ func (r *Repo) Mark(name string) (created bool, err error) {
 			if errors.Is(err, unix.EEXIST) {
 				var there bool
 				if there, err = r.judge(dir, name, standing(name)); err == nil && !there {
-					err = lifecycle.ErrMarker
+					err = domain.ErrLifecycleMarker
 				}
 			}
 			return false, errors.Join(err, unix.Unlinkat(dir, temporary, 0))

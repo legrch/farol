@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestStopDuplicateIsObservationAndPendingBlocksOtherParent(t *testing.T) {
@@ -20,10 +22,10 @@ func TestStopDuplicateIsObservationAndPendingBlocksOtherParent(t *testing.T) {
 	}
 	changed := r
 	changed.CommandDigest = strings.Repeat("f", 64)
-	if _, _, err = l.Begin(changed); !errors.Is(err, ErrStopRefused) {
+	if _, _, err = l.Begin(changed); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal(err)
 	}
-	if _, _, err = l.Begin(stopTestRequest(2)); !errors.Is(err, ErrStopPending) {
+	if _, _, err = l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) {
 		t.Fatal(err)
 	}
 }
@@ -37,7 +39,7 @@ func TestStopUnknownCannotAdvanceOrBeRefusedBeforeStop(t *testing.T) {
 	refused := e
 	refused.Phase = StopRefusedBeforeDispatch
 	refused.Refusal = "cancelled_before_dispatch"
-	if _, err := l.Update(r.OperationID, refused); !errors.Is(err, ErrStopRefused) {
+	if _, err := l.Update(r.OperationID, refused); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("an admitted Stop cannot be declared undispatched", err)
 	}
 	e.Phase = StopUnresolved
@@ -47,13 +49,13 @@ func TestStopUnknownCannotAdvanceOrBeRefusedBeforeStop(t *testing.T) {
 	if !l.Pending() {
 		t.Fatal("lost original Stop ACK released admission")
 	}
-	if _, err := e.Certificate(); !errors.Is(err, ErrStopRefused) {
+	if _, err := e.Certificate(); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal(err)
 	}
-	if _, _, err := l.Begin(stopTestRequest(2)); !errors.Is(err, ErrStopPending) {
+	if _, _, err := l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) {
 		t.Fatal(err)
 	}
-	if _, err := l.Update(r.OperationID, e); !errors.Is(err, ErrStopRefused) {
+	if _, err := l.Update(r.OperationID, e); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("uncertain record redispatched", err)
 	}
 }
@@ -75,13 +77,13 @@ func TestStopKnownTerminalSuccessionIsBoundedWithoutEviction(t *testing.T) {
 			t.Fatal("known no-dispatch refusal remained pending")
 		}
 	}
-	if _, _, err := l.Begin(stopTestRequest(MaxStopEntries + 1)); !errors.Is(err, ErrStopCapacity) {
+	if _, _, err := l.Begin(stopTestRequest(MaxStopEntries + 1)); !errors.Is(err, domain.ErrStopCapacity) {
 		t.Fatal(err)
 	}
 	if len(l.Entries) != MaxStopEntries {
 		t.Fatal("custody evicted")
 	}
-	if _, err := l.Entries[0].Certificate(); !errors.Is(err, ErrStopRefused) {
+	if _, err := l.Entries[0].Certificate(); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("refusal created migration certificate")
 	}
 }
@@ -117,7 +119,7 @@ func TestStopUnconfirmedSettingsAndCleanupRemainPending(t *testing.T) {
 			if _, err := e.Certificate(); err == nil {
 				t.Fatal("missing original ACK supplied a certificate")
 			}
-			if _, fresh, err := l.Begin(stopTestRequest(2)); !errors.Is(err, ErrStopPending) || fresh {
+			if _, fresh, err := l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) || fresh {
 				t.Fatal("second request dispatched", err)
 			}
 			_, fresh, err := l.Begin(r)

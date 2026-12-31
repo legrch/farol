@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -81,23 +82,23 @@ func TestAChangeThatMayNotBeMadeStoresAndSendsNothing(t *testing.T) {
 			looks  int
 		}{
 			"Full access off": {func(_ *engine, w *handofffixture.Ways) {
-				w.Missing = func(task.Binding) error { return task.ErrFullAccess }
-			}, task.ErrFullAccess, 1},
+				w.Missing = func(task.Binding) error { return domain.ErrFullAccess }
+			}, domain.ErrFullAccess, 1},
 			"folder read-only": {func(_ *engine, w *handofffixture.Ways) {
-				w.Missing = func(task.Binding) error { return task.ErrAgentWorkspace }
-			}, task.ErrAgentWorkspace, 1},
+				w.Missing = func(task.Binding) error { return domain.ErrAgentWorkspace }
+			}, domain.ErrAgentWorkspace, 1},
 			"participant read-only": {func(e *engine, _ *handofffixture.Ways) {
 				e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, nil }
-			}, task.ErrUnsupported, 1},
+			}, domain.ErrUnsupported, 1},
 			"folder withdrawn": {func(_ *engine, w *handofffixture.Ways) {
-				w.Refused["/fixture/project"] = task.ErrAgentWorkspace
-			}, task.ErrNotFound, 0},
+				w.Refused["/fixture/project"] = domain.ErrAgentWorkspace
+			}, domain.ErrNotFound, 0},
 			"folder hidden from the caller": {func(e *engine, _ *handofffixture.Ways) {
-				e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, task.ErrAgentWorkspace }
-			}, task.ErrNotFound, 0},
+				e.Project = func(context.Context, publication.AgentProject) (bool, error) { return false, domain.ErrAgentWorkspace }
+			}, domain.ErrNotFound, 0},
 			"reading refused": {func(_ *engine, w *handofffixture.Ways) {
-				w.Refused["/fixture/project"] = task.ErrState
-			}, task.ErrUnavailable, 0},
+				w.Refused["/fixture/project"] = domain.ErrState
+			}, domain.ErrUnavailable, 0},
 		} {
 			e, w, id := ready(t, action)
 			c.refuse(e, w)
@@ -115,7 +116,7 @@ func TestAChangeThatMayNotBeMadeStoresAndSendsNothing(t *testing.T) {
 func TestATaskThatIsNotTheOwnersIsAbsent(t *testing.T) {
 	for _, action := range actions {
 		e, w, _ := ready(t, action)
-		if _, err := e.change(action, "t-000000000000000000000000", "op", "refused"); !errors.Is(err, task.ErrNotFound) || w.Looks() != 0 {
+		if _, err := e.change(action, "t-000000000000000000000000", "op", "refused"); !errors.Is(err, domain.ErrNotFound) || w.Looks() != 0 {
 			t.Fatal(action, err, w.Looks())
 		}
 	}
@@ -143,7 +144,7 @@ func TestAnOperationIsSentOnceAndItsIDNamesNoOther(t *testing.T) {
 				t.Fatal(action, receipt, err, e.Codex.Sent())
 			}
 		}
-		if _, err := e.change(action, "t-000000000000000000000000", "op", "once"); !errors.Is(err, task.ErrConflict) || e.Codex.Sent() != 2 {
+		if _, err := e.change(action, "t-000000000000000000000000", "op", "once"); !errors.Is(err, domain.ErrConflict) || e.Codex.Sent() != 2 {
 			t.Fatal(action, "another task", err)
 		}
 		if action == task.Cancel {
@@ -151,7 +152,7 @@ func TestAnOperationIsSentOnceAndItsIDNamesNoOther(t *testing.T) {
 		}
 		other := handofffixture.Following(action, id, "op", "once")
 		other.Message = "something else"
-		if _, err := e.Effects.Follow(context.Background(), e.connector(), other); !errors.Is(err, task.ErrConflict) || e.Codex.Sent() != 2 {
+		if _, err := e.Effects.Follow(context.Background(), e.connector(), other); !errors.Is(err, domain.ErrConflict) || e.Codex.Sent() != 2 {
 			t.Fatal(action, "another message", err)
 		}
 	}
@@ -163,7 +164,7 @@ func TestAStoredStopWhoseCodexIsGoneIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
-	if _, err := e.change(task.Cancel, id, "op", "stop"); !errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 2 || w.Begins[len(w.Begins)-1] {
+	if _, err := e.change(task.Cancel, id, "op", "stop"); !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 2 || w.Begins[len(w.Begins)-1] {
 		t.Fatal(err, w.Begins)
 	}
 }
@@ -191,17 +192,17 @@ func TestAChangeAfterTheLookStoresOrSendsNothing(t *testing.T) {
 			stale  bool
 			want   error
 		}{
-			"server replaced before the grant": {before: func(*publication.Candidate) error { return task.ErrIdentity }, want: task.ErrUnavailable},
+			"server replaced before the grant": {before: func(*publication.Candidate) error { return domain.ErrIdentity }, want: domain.ErrUnavailable},
 			"another binding is granted": {before: func(c *publication.Candidate) error {
 				c.Binding.ProjectID = "another"
 				return nil
-			}, want: task.ErrIdentity},
+			}, want: domain.ErrIdentity},
 			"publication changed before the write": {before: func(*publication.Candidate) error { return nil }, stale: true},
 		} {
 			e, w, id := ready(t, action)
 			e.Agency.AgentGrants = moving{w, c.before, func() {
 				if c.stale {
-					w.Stale = task.ErrIdentity
+					w.Stale = domain.ErrIdentity
 				}
 			}}
 			sent, stored := e.Codex.Sent(), e.Bytes()
@@ -251,7 +252,7 @@ func TestAContinueRefusesAFolderThatAnotherTaskHolds(t *testing.T) {
 	e.Created("beside")
 	e.Ways()
 	stored := e.Bytes()
-	if _, err := e.change(task.Continue, id, "op", "next"); !errors.Is(err, task.ErrBusy) || e.Codex.Sent() != 2 || !bytes.Equal(stored, e.Bytes()) {
+	if _, err := e.change(task.Continue, id, "op", "next"); !errors.Is(err, domain.ErrBusy) || e.Codex.Sent() != 2 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal(err, e.Codex.Sent())
 	}
 }
@@ -271,7 +272,7 @@ func linked(t *testing.T) (*engine, *handofffixture.Ways, string) {
 		t.Fatal(err)
 	}
 	w := e.Ways()
-	w.Missing = func(task.Binding) error { return task.ErrIdentity }
+	w.Missing = func(task.Binding) error { return domain.ErrIdentity }
 	return e, w, id
 }
 
@@ -292,12 +293,12 @@ func TestALinkedWorktreeIsChangedAndReplayedOverItsSavedRoute(t *testing.T) {
 		t.Fatal(e.Codex.Sent(), w.Looks())
 	}
 	// Without the route its replay cannot be told.
-	e.Published = task.ErrUnavailable
+	e.Published = domain.ErrUnavailable
 	for _, step := range []struct {
 		action    task.Action
 		operation string
 	}{{task.Message, "steer"}, {task.Cancel, "stop"}} {
-		if _, err := e.change(step.action, id, "op", step.operation); !errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 3 {
+		if _, err := e.change(step.action, id, "op", step.operation); !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 3 {
 			t.Fatal(step.action, err)
 		}
 	}
@@ -307,7 +308,7 @@ func TestALinkedWorktreeWithoutItsRouteIsRefused(t *testing.T) {
 	for _, action := range []task.Action{task.Message, task.Cancel} {
 		e, _, id := linked(t)
 		stored := e.Bytes()
-		if _, err := e.change(action, id, "op", "refused"); !errors.Is(err, task.ErrIdentity) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		if _, err := e.change(action, id, "op", "refused"); !errors.Is(err, domain.ErrIdentity) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 			t.Fatal(action, err)
 		}
 	}

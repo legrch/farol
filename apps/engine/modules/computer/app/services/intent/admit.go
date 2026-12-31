@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -16,7 +16,7 @@ import (
 // the whole request.
 type AdmitCommand struct {
 	OperationID               string
-	Publication               wire.Publication
+	Publication               identity.Publication
 	SessionID, TaskID, TurnID string
 	WorkspaceIDs              []string
 	Digest                    string
@@ -37,7 +37,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	if err != nil {
 		return nil, refused(err)
 	}
-	fence, revision, identity := proposed.fence, proposed.revision, proposed.identity
+	fence, revision, named := proposed.fence, proposed.revision, proposed.identity
 	approval, admission, participantID := proposed.approval, proposed.admission, proposed.participantID
 	if s.deps.Root.Withdrawing() {
 		return nil, refused(s.deps.Unavailable())
@@ -61,7 +61,7 @@ func (s *Service) Admit(ctx context.Context, cmd AdmitCommand) (*AdmitResult, er
 	// Epoch and generation 1 belong only to a newly recorded Task and Turn. They
 	// are never derived from the Computer generation, a restored ProductTask or
 	// startup metadata.
-	binding := intent.Binding{ProfileID: identity.ProfileID, BackendGeneration: identity.BackendGeneration, OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
+	binding := intent.Binding{ProfileID: named.ProfileID, BackendGeneration: named.BackendGeneration, OwnerID: named.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1, ParticipantID: participantID, TurnID: cmd.TurnID, OperationID: cmd.OperationID, TurnGeneration: 1}
 	chat := s.chat
 	if s.shared != nil {
 		chat = s.shared
@@ -171,10 +171,10 @@ func (s *Service) propose(ctx context.Context, cmd AdmitCommand) (*proposal, err
 	if err != nil || !before.ApprovalPresent || before.Revision != revision || before.Generation != approval.Generation {
 		return nil, s.deps.Unavailable()
 	}
-	identity := s.deps.Identity()
-	admission := authority.Admission{Identity: authority.Identity{OwnerID: identity.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: identity.ComputerID, ComputerGeneration: approval.Generation, Policy: policy}
+	named := s.deps.Identity()
+	admission := authority.Admission{Identity: authority.Identity{OwnerID: named.OwnerID, SessionID: cmd.SessionID, TaskID: cmd.TaskID, TaskEpoch: 1}, AuthorityID: authorityID, ComputerID: named.ComputerID, ComputerGeneration: approval.Generation, Policy: policy}
 	if _, err := authority.Derive(approval, admission, s.deps.Clock.Now()); err != nil {
 		return nil, err
 	}
-	return &proposal{fence: fence, revision: revision, identity: identity, approval: approval, admission: admission, participantID: participantID}, nil
+	return &proposal{fence: fence, revision: revision, identity: named, approval: approval, admission: admission, participantID: participantID}, nil
 }

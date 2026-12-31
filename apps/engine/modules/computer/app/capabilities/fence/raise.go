@@ -3,6 +3,7 @@ package fence
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -19,9 +20,9 @@ func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err 
 	ctx = context.WithoutCancel(ctx)
 	record := fence.Record{Operation: operation, RaisedAt: s.now().UTC().Format("2006-01-02T15:04:05.000Z")}
 	if !record.Valid() {
-		return fence.ErrRecord
+		return domain.ErrFenceRecord
 	}
-	lock, err := s.exclusive(ctx, fence.ErrActive)
+	lock, err := s.exclusive(ctx, domain.ErrFenceActive)
 	if err != nil {
 		return err
 	}
@@ -32,7 +33,7 @@ func (s *Capability) Raise(ctx context.Context, operation fence.Operation) (err 
 	}
 	for _, name := range names {
 		if fence.Marked(name) {
-			return fence.ErrShell
+			return domain.ErrFenceShell
 		}
 	}
 	return fence.Refused(s.files.Write(record))

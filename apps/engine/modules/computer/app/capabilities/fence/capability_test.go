@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 )
@@ -138,7 +139,7 @@ func TestADroppedAdmissionStillHoldsTheFence(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	err := s.Raise(ctx, fence.Operation{ID: "op", Task: "task"})
-	if !errors.Is(err, fence.ErrBusy) {
+	if !errors.Is(err, domain.ErrFenceBusy) {
 		t.Fatal("the dropped admission gave the fence up", err)
 	}
 }
@@ -150,7 +151,7 @@ func TestATakerEndsTheCallsThatOnlyRead(t *testing.T) {
 		take func(*Capability) error
 		why  error
 	}{
-		"raise": {func(s *Capability) error { return raise(s, "1", "t") }, fence.ErrActive},
+		"raise": {func(s *Capability) error { return raise(s, "1", "t") }, domain.ErrFenceActive},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _, _ := fixture(t)
@@ -194,7 +195,7 @@ func reading(t *testing.T, s *Capability) <-chan struct{} {
 
 func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 	s, _, _ := fixture(t)
-	open := s.clear(ctx, fence.ErrActive)
+	open := s.clear(ctx, domain.ErrFenceActive)
 	admitted := reading(t, s)
 	select {
 	case <-admitted:
@@ -212,7 +213,7 @@ func TestAReadWaitsWhileTheFenceIsTakenAndNoLongerThanTheTaker(t *testing.T) {
 	taker, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 	defer cancel()
 	began := time.Now()
-	s.clear(taker, fence.ErrActive)
+	s.clear(taker, domain.ErrFenceActive)
 	<-reading(t, s)
 	if took := time.Since(began); took < 200*time.Millisecond || took > time.Second {
 		t.Fatal("admitted after", took)
@@ -227,7 +228,7 @@ func TestATakerDoesNotWaitForAReadThatStays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := raise(s, "1", "task"); !errors.Is(err, fence.ErrBusy) {
+	if err := raise(s, "1", "task"); !errors.Is(err, domain.ErrFenceBusy) {
 		t.Fatal(err)
 	}
 	if err := held.Release(); err != nil {

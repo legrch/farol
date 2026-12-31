@@ -3,6 +3,8 @@ package task
 import (
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func wantFailure(t *testing.T, err error, code string) {
@@ -18,13 +20,13 @@ func TestRuntimeFailureCodesStayExact(t *testing.T) {
 		err  error
 		code string
 	}{
-		{ErrInvalid, "TASK_RUNTIME_INPUT_INVALID"},
-		{ErrIdentity, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
-		{ErrUnsupported, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
-		{ErrState, "TASK_RUNTIME_UNAVAILABLE"},
+		{domain.ErrInvalid, "TASK_RUNTIME_INPUT_INVALID"},
+		{domain.ErrIdentity, "TASK_RUNTIME_IDENTITY_MISMATCH"},
+		{domain.ErrUnknown, "TASK_RUNTIME_OUTCOME_UNKNOWN"},
+		{domain.ErrUnsupported, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
+		{domain.ErrState, "TASK_RUNTIME_UNAVAILABLE"},
 		{errors.New("private"), "TASK_RUNTIME_UNAVAILABLE"},
-		{errors.Join(errors.New("private"), ErrUnknown), "TASK_RUNTIME_OUTCOME_UNKNOWN"},
+		{errors.Join(errors.New("private"), domain.ErrUnknown), "TASK_RUNTIME_OUTCOME_UNKNOWN"},
 	} {
 		wantFailure(t, RuntimeFailure(c.err), c.code)
 	}
@@ -40,10 +42,10 @@ func TestAFailureSaysWhetherItIsAPlainRefusal(t *testing.T) {
 		err  error
 		want bool
 	}{
-		{RuntimeFailure(ErrUnavailable), true},
-		{RuntimeFailure(ErrIdentity), true},
+		{RuntimeFailure(domain.ErrUnavailable), true},
+		{RuntimeFailure(domain.ErrIdentity), true},
 		{Refuse("TASK_RUNTIME_INPUT_INVALID"), true},
-		{RuntimeFailure(ErrUnknown), false},
+		{RuntimeFailure(domain.ErrUnknown), false},
 	} {
 		refusal, ok := c.err.(interface{ Refused() bool })
 		if !ok || refusal.Refused() != c.want {

@@ -6,6 +6,8 @@ package session
 import (
 	"slices"
 	"strings"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // Phase is how far the current compaction of a session has come.
@@ -31,21 +33,6 @@ func (p Phase) Valid() bool {
 	}
 	return false
 }
-
-// Code is why the session or a checkpoint refused.
-type Code string
-
-func (c Code) Error() string {
-	return string(c)
-}
-
-const (
-	InvalidTransition Code = "CONTEXT_INVALID_TRANSITION"
-	BindingMismatch   Code = "CHECKPOINT_BINDING_MISMATCH"
-	OperationMismatch Code = "CHECKPOINT_OPERATION_MISMATCH"
-	SourceMismatch    Code = "CHECKPOINT_SOURCE_MISMATCH"
-	StaleEpoch        Code = "CHECKPOINT_STALE_EPOCH"
-)
 
 // Session is the stored state of one context. A transition returns a new value
 // and leaves its receiver unchanged.
@@ -119,7 +106,7 @@ func (s Session) in(phase Phase) bool {
 
 func (s Session) move(from, to Phase) (Session, error) {
 	if !s.in(from) {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	s.Phase = to
 	return s, nil
@@ -129,7 +116,7 @@ func (s Session) move(from, to Phase) (Session, error) {
 // never seen to leave.
 func (s Session) RestoreActiveBeforeSummaryDispatch() (Session, error) {
 	if !s.in(CheckpointRequested) || s.Operation.SummaryDispatch != NotObserved {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
 	return s, nil
@@ -140,7 +127,7 @@ func (s Session) RestoreActiveBeforeSummaryDispatch() (Session, error) {
 // outweighs it. A received result is never taken back.
 func (s Session) WithdrawUnsent() (Session, error) {
 	if !s.in(CheckpointRequested) || s.Operation.SummaryDispatch == ResultReceived {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
 	return s, nil
@@ -148,7 +135,7 @@ func (s Session) WithdrawUnsent() (Session, error) {
 
 func (s Session) MarkSummaryDispatchObserved() (Session, error) {
 	if !s.in(CheckpointRequested) {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	switch s.Operation.SummaryDispatch {
 	case Observed:
@@ -156,7 +143,7 @@ func (s Session) MarkSummaryDispatchObserved() (Session, error) {
 	case NotObserved:
 		return s.operation(func(o *Operation) { o.SummaryDispatch = Observed }), nil
 	}
-	return Session{}, InvalidTransition
+	return Session{}, domain.ErrContextTransition
 }
 
 // Unconfirmed reports a compaction whose summary is complete and whose
@@ -178,7 +165,7 @@ func (s Session) ConfirmedByHost() bool {
 // stands on stay as they were.
 func (s Session) GiveUpUnconfirmed() (Session, error) {
 	if !s.Unconfirmed() {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
 	return s, nil
@@ -188,7 +175,7 @@ func (s Session) GiveUpUnconfirmed() (Session, error) {
 // here.
 func (s Session) BlockContext(code string) (Session, error) {
 	if s.Phase == Active || s.Operation == nil || code == "" {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	s.Phase, s.BlockedCode = Blocked, &code
 	return s, nil

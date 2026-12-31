@@ -3,6 +3,8 @@ package approval
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -18,7 +20,7 @@ import (
 // imply no success. Recheck cancellation/current/time even after callback failure.
 func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID string, observation approval.AccountObservation, inspect func(account.Approval) error) error {
 	if g == nil || g.owner == nil || g.owner.gate == nil || ctx == nil || inspect == nil || !validScope(scope) || !validID(approvalID) {
-		return approval.Invalid
+		return domain.ErrApprovalInvalid
 	}
 	s := g.owner
 	s.gate.Lock()
@@ -33,7 +35,7 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 		return err
 	}
 	if observation.PrincipalKey != g.approval.PrincipalKey {
-		return approval.Mismatch
+		return domain.ErrApprovalMismatch
 	}
 	if err := s.ready(ctx); err != nil {
 		return err
@@ -52,7 +54,7 @@ func (g *grant) WithCurrent(ctx context.Context, scope account.Scope, approvalID
 		return err
 	}
 	if callbackErr != nil {
-		return approval.Unavailable
+		return domain.ErrApprovalUnavailable
 	}
 	return nil
 }

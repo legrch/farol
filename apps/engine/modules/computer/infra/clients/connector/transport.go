@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -20,7 +20,7 @@ type Listening interface {
 
 // Transport presents a listener as the endpoint of its binding.
 type Transport struct {
-	binding computerwire.Binding
+	binding identity.Binding
 	Listening
 }
 

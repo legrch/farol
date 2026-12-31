@@ -4,7 +4,7 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -12,11 +12,11 @@ import (
 // is of the asked Computer generation. A record whose fence was advanced was
 // withdrawn and is answered to nobody. The answer is a look: whoever uses the
 // receipt takes its Lease, which checks it again at every use.
-func (s *Capability) Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error) {
+func (s *Capability) Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error) {
 	if ctx == nil || ctx.Err() != nil {
-		return wire.Publication{}, s.disclosed(false, s.unavailable())
+		return identity.Publication{}, s.disclosed(false, s.unavailable())
 	}
-	var found wire.Publication
+	var found identity.Publication
 	err := s.WithCurrent(ctx, func(held publication.Current) error {
 		p := held.Known
 		if held.Unknown || held.Exhausted || held.Withdrawing || p == nil || p.Publication.Fence != strconv.FormatUint(held.Revision, 10) ||
@@ -27,7 +27,7 @@ func (s *Capability) Acknowledged(ctx context.Context, generation uint64) (wire.
 		return nil
 	})
 	if err != nil {
-		return wire.Publication{}, s.disclosed(false, err)
+		return identity.Publication{}, s.disclosed(false, err)
 	}
 	return found, nil
 }

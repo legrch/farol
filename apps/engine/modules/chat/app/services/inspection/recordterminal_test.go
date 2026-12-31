@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -86,7 +88,7 @@ func TestRecordJudgesTheObservationAfterTheStoreOpened(t *testing.T) {
 			h := &harness{}
 			in := observation()
 			change(&in)
-			if err := h.recordTerminal(context.Background(), in, func(recovery.Acknowledgement) error { return nil }); !errors.Is(err, handoff.Invalid) {
+			if err := h.recordTerminal(context.Background(), in, func(recovery.Acknowledgement) error { return nil }); !errors.Is(err, domain.ErrHandoffInvalid) {
 				t.Fatal(err)
 			}
 			requireEvents(t, h, "qualify", "store", "recorder", "store close", "profile close")
@@ -103,10 +105,10 @@ func TestRecordFencesAFailedLateOrMissingReply(t *testing.T) {
 	}{
 		{"failed", func(context.CancelFunc) func(recovery.Acknowledgement) error {
 			return func(recovery.Acknowledgement) error { return lost }
-		}, []error{handoff.Unknown, lost}},
+		}, []error{domain.ErrHandoffUnknown, lost}},
 		{"late", func(cancel context.CancelFunc) func(recovery.Acknowledgement) error {
 			return func(recovery.Acknowledgement) error { cancel(); return nil }
-		}, []error{handoff.Unknown, context.Canceled}},
+		}, []error{domain.ErrHandoffUnknown, context.Canceled}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			h := &harness{}
@@ -123,7 +125,7 @@ func TestRecordFencesAFailedLateOrMissingReply(t *testing.T) {
 	}
 	h := &harness{}
 	err := h.recordTerminal(context.Background(), observation(), nil)
-	if !errors.Is(err, handoff.Unknown) || !errors.Is(err, handoff.Invalid) {
+	if !errors.Is(err, domain.ErrHandoffUnknown) || !errors.Is(err, domain.ErrHandoffInvalid) {
 		t.Fatal(err)
 	}
 	requireEvents(t, h, "qualify", "store", "recorder", "observe", "fence", "store close", "profile close")
@@ -164,7 +166,7 @@ func TestRecordFencesAReplyThatEndsPastTheDeadline(t *testing.T) {
 			}
 			err := h.recordTerminal(pending{context.Background(), deadline}, observation(), func(recovery.Acknowledgement) error { return nil })
 			if c.late {
-				if !errors.Is(err, handoff.Unknown) {
+				if !errors.Is(err, domain.ErrHandoffUnknown) {
 					t.Fatalf("late reply returned %v", err)
 				}
 				requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "fence", "store close", "profile close")
@@ -188,7 +190,7 @@ func TestRecordWithoutAClockRefusesBeforeAnyEffect(t *testing.T) {
 	service := h.service()
 	service.deps.Now = nil
 	result, err := For(service, func(recovery.Acknowledgement) error { t.Fatal("replied"); return nil }).RecordTerminal(context.Background(), RecordTerminalCommand{Profile: profile, Observation: observation()})
-	if result != nil || !errors.Is(err, handoff.Invalid) {
+	if result != nil || !errors.Is(err, domain.ErrHandoffInvalid) {
 		t.Fatal(result, err)
 	}
 	requireEvents(t, h)
@@ -230,7 +232,7 @@ func TestRecordCompletesOnlyAConfirmedReply(t *testing.T) {
 	failure := errors.New("not completed")
 	h := &harness{fail: map[string]error{"finalize": failure}}
 	err := h.recordTerminal(context.Background(), observation(), func(recovery.Acknowledgement) error { return nil })
-	if !errors.Is(err, handoff.Unknown) || !errors.Is(err, failure) {
+	if !errors.Is(err, domain.ErrHandoffUnknown) || !errors.Is(err, failure) {
 		t.Fatal("a failed completion was not unknown", err)
 	}
 	requireEvents(t, h, "qualify", "store", "recorder", "observe", "ack", "finalize", "store close", "profile close")

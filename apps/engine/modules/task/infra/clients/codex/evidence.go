@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -39,7 +40,7 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	if deadline, ok := parent.Deadline(); ok {
 		share := (time.Until(deadline) - closeBudget) * 3 / 4
 		if share < evidenceLeast {
-			return task.TurnEvidence{}, task.ErrUnknown
+			return task.TurnEvidence{}, domain.ErrUnknown
 		}
 		bounded, cancel := context.WithTimeout(parent, share)
 		defer cancel()
@@ -47,32 +48,32 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	}
 	ctx, leave, err := c.enter(parent)
 	if err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	defer leave()
 	if b != c.selection.Binding || !ref.Complete(task.Codex) || !codex.Identifier(ref.ThreadID) || !codex.Identifier(ref.TurnID) {
-		return task.TurnEvidence{}, task.ErrIdentity
+		return task.TurnEvidence{}, domain.ErrIdentity
 	}
 	// The message witness covers the order the items are asked in.
 	if !c.message.valid(c.selection) {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	if err := c.verify(ctx); err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	if err := c.ensure(ctx); err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	epoch := c.connection.epoch.Load()
 	if err := readThread(ctx, c.rpc, b, ref.ThreadID); err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	lifecycle, err := readTurn(ctx, c.rpc, ref)
 	if err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	if lifecycle == task.Running {
-		return task.TurnEvidence{}, task.ErrState
+		return task.TurnEvidence{}, domain.ErrState
 	}
 	// Paging stops while there is still time to check what was read, so that a
 	// long turn is told as truncated and not as unknown.
@@ -80,15 +81,15 @@ func (c *Client) Evidence(parent context.Context, b task.Binding, ref task.Refer
 	reserve := time.Until(deadline) / 4
 	out, err := readEvidence(ctx, c.rpc, ref, b.Writer.Path, func() bool { return time.Until(deadline) < reserve })
 	if err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	// As in Observe: the pages are not atomic, so membership and account are
 	// checked again before anything is disclosed.
 	if err := readThread(ctx, c.rpc, b, ref.ThreadID); err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	if err := c.current(ctx, epoch); err != nil {
-		return task.TurnEvidence{}, task.ErrUnknown
+		return task.TurnEvidence{}, domain.ErrUnknown
 	}
 	out.Reference, out.Lifecycle = ref, lifecycle
 	return out, nil

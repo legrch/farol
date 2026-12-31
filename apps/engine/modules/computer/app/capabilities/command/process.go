@@ -6,7 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -27,7 +26,7 @@ type Attempt struct {
 	participant             string
 	endStart                context.CancelFunc
 	generation              uint64
-	execution               command.Execution
+	execution               process.Execution
 	service                 capability.Process
 	workspace               client.ObservationWorkspace
 	capturing               bool

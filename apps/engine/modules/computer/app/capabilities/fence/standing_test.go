@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 )
 
@@ -63,7 +64,7 @@ func TestOnlyARecordStands(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, fence.Directory), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Standing(ctx); !errors.Is(err, fence.ErrUnread) {
+	if _, err := s.Standing(ctx); !errors.Is(err, domain.ErrFenceUnread) {
 		t.Fatal(err)
 	}
 }

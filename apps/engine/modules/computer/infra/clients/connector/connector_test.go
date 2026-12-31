@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
@@ -155,7 +155,7 @@ func compose(t *testing.T) *product {
 
 func opened(endpoint connector.Endpoint) connector.Opened {
 	return connector.Opened{Endpoint: endpoint, AdmissionOperationID: "admission", Commands: "workspace",
-		Execution: computerwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
+		Execution: identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}}
 }
 
 func write(operation string) client.MemberCall {

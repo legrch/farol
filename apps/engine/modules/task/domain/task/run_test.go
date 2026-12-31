@@ -1,6 +1,10 @@
 package task
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
 
 func TestOnlyAnotherKnownLaunchOfThisTaskOwnsACompleteReference(t *testing.T) {
 	first := Intent{OperationID: "a", TaskID: "assignment", Binding: Binding{Provider: Codex}, Action: Create}
@@ -40,7 +44,7 @@ func TestRunBelongsToLaunchAndKeepsItsOwnResult(t *testing.T) {
 		t.Fatal(first, err)
 	}
 	intent.Action, intent.OperationID, intent.Expected = Continue, "second", first.Reference
-	if _, err := intent.Launch(answer); err != ErrIdentity {
+	if _, err := intent.Launch(answer); err != domain.ErrIdentity {
 		t.Fatal("reopened the first run", err)
 	}
 	answer.Reference.TurnID, answer.Lifecycle, answer.Result = "two", Running, ""
@@ -49,7 +53,7 @@ func TestRunBelongsToLaunchAndKeepsItsOwnResult(t *testing.T) {
 		t.Fatal(first, second, err)
 	}
 	intent.Action = Message
-	if _, err := intent.Launch(answer); err != ErrInvalid {
+	if _, err := intent.Launch(answer); err != domain.ErrInvalid {
 		t.Fatal("message created a run", err)
 	}
 }

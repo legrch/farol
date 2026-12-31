@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -33,7 +34,7 @@ func TestSourceOnlyUnsupportedControlsDoNotLaunch(t *testing.T) {
 		case task.Cancel:
 			r, err = c.Cancel(context.Background(), d, nil)
 		}
-		if !errors.Is(err, task.ErrUnsupported) || r.State != task.Rejected {
+		if !errors.Is(err, domain.ErrUnsupported) || r.State != task.Rejected {
 			t.Fatalf("%s: %+v %v", method, r, err)
 		}
 	}

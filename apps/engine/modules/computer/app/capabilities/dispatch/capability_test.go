@@ -11,8 +11,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -109,7 +109,7 @@ func (e *entry) Load(file string) (client.MemberLaunch, error) {
 		return client.MemberLaunch{}, errStep
 	}
 	return client.MemberLaunch{SHA256: "digest of " + file,
-		Opened: connector.Opened{Execution: wire.Execution{TaskID: "task"}}}, nil
+		Opened: connector.Opened{Execution: identity.Execution{TaskID: "task"}}}, nil
 }
 
 var errStep = failure.New(failure.Unavailable, "step")

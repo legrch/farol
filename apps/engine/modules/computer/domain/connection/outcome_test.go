@@ -5,12 +5,14 @@ import (
 	"os"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func TestARefusedAnswerCarriesItsCode(t *testing.T) {
 	want := Outcome{Status: connector.RecordRefused, Code: "CONNECTOR_START_FAILED"}
-	if got := Refused(connector.RefusedStart); got != want {
+	if got := Refused(domain.ErrConnectorStart); got != want {
 		t.Fatal(got)
 	}
 }

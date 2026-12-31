@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -74,7 +75,7 @@ func TestNewNeedsEveryPort(t *testing.T) {
 	} {
 		d := whole
 		missing(&d)
-		if c, err := observation.New(d); c != nil || err != task.ErrUnavailable {
+		if c, err := observation.New(d); c != nil || err != domain.ErrUnavailable {
 			t.Fatal(name, c, err)
 		}
 	}

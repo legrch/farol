@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -39,7 +40,7 @@ func New(state string) (*Repo, error) {
 func (r *Repo) Verify(ctx context.Context, files []task.File) error {
 	for _, file := range files {
 		if ctx.Err() != nil {
-			return task.ErrStaging
+			return domain.ErrAttachmentStaging
 		}
 		if err := verify(file); err != nil {
 			return err
@@ -55,12 +56,12 @@ func (r *Repo) Sweep(context.Context) error {
 	}
 	entries, err := os.ReadDir(r.root)
 	if err != nil {
-		return task.ErrStaging
+		return domain.ErrAttachmentStaging
 	}
 	for _, entry := range entries {
 		// Every one is tried: one that stays does not keep the others.
 		if operation.Identifier(entry.Name()) && os.RemoveAll(filepath.Join(r.root, entry.Name())) != nil {
-			err = task.ErrStaging
+			err = domain.ErrAttachmentStaging
 		}
 	}
 	return err
@@ -74,7 +75,7 @@ func (r *Repo) present() (bool, error) {
 	case errors.Is(err, fs.ErrNotExist):
 		return false, nil
 	case err != nil || !info.IsDir() || !owned(info):
-		return false, task.ErrStaging
+		return false, domain.ErrAttachmentStaging
 	}
 	return true, nil
 }
@@ -82,25 +83,25 @@ func (r *Repo) present() (bool, error) {
 func verify(held task.File) error {
 	file, err := open(held.Path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return task.ErrMissing
+		return domain.ErrAttachmentMissing
 	}
 	if err != nil {
-		return task.ErrStaging
+		return domain.ErrAttachmentStaging
 	}
 	defer file.Close()
 	info, err := file.Stat()
 	if err != nil || !single(info) || info.Mode().Perm()&0o077 != 0 {
-		return task.ErrStaging
+		return domain.ErrAttachmentStaging
 	}
 	if info.Size() != held.Bytes {
-		return task.ErrMissing
+		return domain.ErrAttachmentMissing
 	}
 	data, err := io.ReadAll(io.LimitReader(file, held.Bytes+1))
 	if err != nil {
-		return task.ErrStaging
+		return domain.ErrAttachmentStaging
 	}
 	if int64(len(data)) != held.Bytes || digest.Of(data) != held.SHA256 {
-		return task.ErrMissing
+		return domain.ErrAttachmentMissing
 	}
 	return nil
 }

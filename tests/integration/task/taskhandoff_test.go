@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -63,7 +64,7 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 		Authority: f.task.Authority, See: true, Control: true}
 	f.caller = func(context.Context) error {
 		if f.withdrawn.Load() {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return nil
 	}
@@ -415,7 +416,7 @@ func TestTaskHandoffDispatchRecheckOrder(t *testing.T) {
 					t.Fatal(result)
 				}
 			default:
-				withdrawn := errors.Is(result, task.ErrUnavailable) || cut == "closed-by-participant" && errors.Is(result, context.Canceled)
+				withdrawn := errors.Is(result, domain.ErrUnavailable) || cut == "closed-by-participant" && errors.Is(result, context.Canceled)
 				if !withdrawn || f.task.Pipe.Count("thread/start") != 0 {
 					t.Fatal("withdrawn lifetime dispatched", result)
 				}
@@ -511,7 +512,7 @@ func TestTaskHandoffCloseOrderJoinsErrorsAndWaiterStaysUnknown(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	if err := f.profile.Close(cancelled); !errors.Is(err, task.ErrUnknown) {
+	if err := f.profile.Close(cancelled); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("unfinished cleanup was not unknown", err)
 	}
 	close(release)
@@ -756,7 +757,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			receipt, err := f.send(t, bounded, action, operation)
 			after, readErr := f.task.Store.Read(ctx, "task")
 			admitted, lookup := f.task.Store.Lookup(ctx, operation)
-			if readErr != nil || lookup != nil || receipt != (task.Receipt{}) || !errors.Is(err, task.ErrUnavailable) {
+			if readErr != nil || lookup != nil || receipt != (task.Receipt{}) || !errors.Is(err, domain.ErrUnavailable) {
 				t.Fatal("expired change was not refused", receipt, err, readErr, lookup)
 			}
 			if admitted != nil {

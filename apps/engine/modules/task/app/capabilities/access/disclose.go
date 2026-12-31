@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // Disclose rechecks the publication and the live slot after the read.
@@ -13,7 +13,7 @@ func (c *Capability) Disclose(ctx context.Context, by capability.HandoffParty, g
 	if !grant.Control {
 		recheck = grant.RecheckJournal
 		if recheck == nil {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 	}
 	if err := recheck(ctx, grant.Selection.Binding()); err != nil {
@@ -21,10 +21,10 @@ func (c *Capability) Disclose(ctx context.Context, by capability.HandoffParty, g
 	}
 	control, err := c.Covers(ctx, by, grant)
 	if err != nil || grant.Control && !control {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if !c.d.Clock.Now().Before(grant.ExpiresAt) {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return by.Caller(ctx)
 }

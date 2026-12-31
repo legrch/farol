@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -32,7 +33,7 @@ func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
 		t.Fatal("an ordinary start passed the Stop", err)
 	}
 	held := func(context.Context) error {
-		if _, err := lifetime.Join(ctx, a); !errors.Is(err, lifecycle.ErrMember) {
+		if _, err := lifetime.Join(ctx, a); !errors.Is(err, domain.ErrLifecycleMember) {
 			t.Fatal("a member was not kept out of the start", err)
 		}
 		return errDisk
@@ -63,7 +64,7 @@ func TestAFreshStartWhoseHistoryFailsAfterTheAdmissionIsUnknown(t *testing.T) {
 		return errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600))
 	}
 	err := s.Begin(ctx, true, false, admit, nil)
-	if !errors.Is(err, fence.ErrShell) || failure.Of(err) != failure.Unknown {
+	if !errors.Is(err, domain.ErrFenceShell) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }
@@ -74,7 +75,7 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 	other, _, _ := at(t, root)
 	admit := func(inner error) error {
 		return other.Begin(ctx, true, false, func(ctx2 context.Context) error {
-			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, lifecycle.ErrMember) {
+			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, domain.ErrLifecycleMember) {
 				t.Fatal("a member could join during the admission", err)
 			}
 			return inner
@@ -128,7 +129,7 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return errors.Is(lifecycle.Clean(fenced), lifecycle.ErrShell)
+		return errors.Is(lifecycle.Clean(fenced), domain.ErrLifecycleShell)
 	}
 	for range 2 {
 		if result := start(t); !result.Interrupted || !marked(t) {

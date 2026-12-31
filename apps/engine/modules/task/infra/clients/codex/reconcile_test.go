@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -150,7 +151,7 @@ func TestSourceOnlyMessageQualificationBindsWholeSelection(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			q := messageQualification(s)
 			change(&q)
-			if c, err := New(options(q)); c != nil || !errors.Is(err, task.ErrInvalid) {
+			if c, err := New(options(q)); c != nil || !errors.Is(err, domain.ErrInvalid) {
 				t.Fatal("unbound message grant accepted", err)
 			}
 		})

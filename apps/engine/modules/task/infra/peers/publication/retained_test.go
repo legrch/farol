@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -69,7 +70,7 @@ func (s *stopping) withdrawn() *stopping {
 
 func (s *stopping) refused(t *testing.T, what string, binding task.Binding) {
 	t.Helper()
-	if got, err := s.way.Owner(context.Background(), binding); got != nil || !errors.Is(err, task.ErrUnavailable) {
+	if got, err := s.way.Owner(context.Background(), binding); got != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(what, got, err)
 	}
 }
@@ -113,7 +114,7 @@ func TestTheOwnersWayOutlivesTheRouteAsAStopAlone(t *testing.T) {
 		}
 		other := s.binding
 		other.Model = "other"
-		if err := grant.Authority.Recheck(ctx, other); !errors.Is(err, task.ErrIdentity) {
+		if err := grant.Authority.Recheck(ctx, other); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(name, "another binding passed", err)
 		}
 		if name != "withdrawn" {
@@ -126,7 +127,7 @@ func TestTheOwnersWayOutlivesTheRouteAsAStopAlone(t *testing.T) {
 		if s.scratch.opens != 0 {
 			t.Fatal("a scratch was opened without a route", s.scratch.opens)
 		}
-		if got, err := connector.Current(ctx); got != nil || !errors.Is(err, task.ErrUnavailable) {
+		if got, err := connector.Current(ctx); got != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("the connector has a grant", got, err)
 		}
 	}
@@ -211,8 +212,8 @@ func TestAStopsWayIsOfTheReadBindingAndFileAlone(t *testing.T) {
 	s.refused(t, "renumbered", renumbered)
 	// Its file is measured at every use.
 	grant := s.only(t, s.binding)
-	s.verifier.err = task.ErrIdentity
-	if err := grant.Authority.Recheck(context.Background(), s.binding); !errors.Is(err, task.ErrIdentity) {
+	s.verifier.err = domain.ErrIdentity
+	if err := grant.Authority.Recheck(context.Background(), s.binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("another file passed", err)
 	}
 }

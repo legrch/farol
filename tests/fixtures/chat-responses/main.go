@@ -18,9 +18,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -99,27 +100,27 @@ func (s *state) Retire(context.Context, journal.RetirementWrite) (*journal.Retir
 type clock struct{}
 
 func (clock) NowMillis() uint64 { return uint64(time.Now().UnixMilli()) }
-func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, error) {
+func (s *state) Exchange(ctx context.Context, c browser.Command) (browser.Reply, error) {
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	switch r := c.(type) {
-	case bridge.PrepareCommand:
+	case browser.PrepareCommand:
 		mode, cid := "home", ""
 		if r.Target.Mode == "owned-saved" {
 			mode, cid = "bound", r.Target.ConversationID
 		}
-		return bridge.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: bridge.Binding{ProviderState: mode, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case bridge.VerifySendCommand:
-		fact := func(v string) bridge.ControlFact {
-			return bridge.ControlFact{Value: v, Literal: v, Source: "public-control"}
+		return browser.PreparedReply{Readiness: "ready", Saved: mode == "bound", Binding: browser.Binding{ProviderState: browser.ProviderState(mode), Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browser.VerifySendCommand:
+		fact := func(v string) selection.ControlFact {
+			return selection.ControlFact{Value: v, Literal: v, Source: "public-control"}
 		}
-		connector := bridge.ControlFact{Source: "unknown"}
+		connector := selection.ControlFact{Source: "unknown"}
 		if r.Requested.ToolsEnabled {
 			connector = fact(r.Requested.ConnectorID)
 		}
-		return bridge.VerifiedReply{Verification: bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: bridge.SelectionFacts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
-	case bridge.SendCommand:
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: selection.Facts{Model: fact(r.Requested.ModelID), Effort: fact(r.Requested.Effort), Mode: fact(r.Requested.Mode), Connector: connector, ObservedAtMillis: clock{}.NowMillis()}, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID}}, nil
+	case browser.SendCommand:
 		s.mu.Lock()
 		s.receipt.PhysicalSendAttempts++
 		s.receipt.AcceptedSubmissions++
@@ -128,12 +129,12 @@ func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, e
 		if lost {
 			return nil, errors.New("fixture_reply_lost_after_accepted_send")
 		}
-		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case bridge.ObserveCommand:
+		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browser.ObserveCommand:
 		s.mu.Lock()
 		s.receipt.Observations++
 		s.mu.Unlock()
-		e := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
+		e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: clock{}.NowMillis(), UserTurnID: "user-" + r.Binding.Lease.Identity.TurnID, ReplyID: "reply-" + r.Binding.Lease.Identity.TurnID}
 		switch r.AfterSequence {
 		case 0:
 			e.Kind = "accepted"
@@ -149,9 +150,9 @@ func (s *state) Exchange(ctx context.Context, c bridge.Command) (bridge.Reply, e
 		case 4:
 			e.Kind = "quiescent"
 		default:
-			return bridge.ObservedReply{}, nil
+			return browser.ObserveResponse{}, nil
 		}
-		return bridge.ObservedReply{Events: []bridge.Observation{e}}, nil
+		return browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 	default:
 		return nil, errors.New("fixture_command_unsupported")
 	}
@@ -170,7 +171,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if scenario == "reciprocal" {
 		browserPort = exchange
 	}
-	adapter, err := browser.New(ctx, browser.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, browserPort, clock{})
+	adapter, err := browserclient.New(ctx, browserclient.Scope{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, browserPort, clock{})
 	if err != nil {
 		return nil, nil, err
 	}

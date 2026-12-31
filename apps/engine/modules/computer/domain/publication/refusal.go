@@ -1,6 +1,8 @@
 package publication
 
-import "errors"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
 
 // Refusal is a refusal made before the call claimed or wrote anything, so its
 // caller knows the request had no effect. It keeps the cause's text, identity
@@ -29,8 +31,6 @@ func (u *Uncertain) Error() string {
 // Unwrap exposes the cause.
 func (u *Uncertain) Unwrap() error { return u.Cause }
 
-var errPublicationUnknown = errors.New("COMPUTER_PUBLICATION_UNKNOWN")
-
 // Unknown is the outcome of a publication whose Store effect may have
 // happened, as composition gives it to the owner of the publication.
-func Unknown() error { return errPublicationUnknown }
+func Unknown() error { return domain.ErrPublicationUnknown }

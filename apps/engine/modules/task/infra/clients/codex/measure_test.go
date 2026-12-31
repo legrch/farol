@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestNativeBoundaryRefusesAScratchReplacedWhileTheExecutableIsHashed(t *testing.T) {
@@ -28,7 +28,7 @@ func TestNativeBoundaryRefusesAScratchReplacedWhileTheExecutableIsHashed(t *test
 	swap := &steppingContext{Context: context.Background(), at: probe.calls - 1, step: func() {
 		replaced = os.Rename(s.ScratchRoot, s.ScratchRoot+".original") == nil && os.Mkdir(s.ScratchRoot, 0700) == nil
 	}}
-	if err := boundary.Verify(swap, s); !replaced || !errors.Is(err, task.ErrIdentity) {
+	if err := boundary.Verify(swap, s); !replaced || !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("scratch replaced during verification was accepted", replaced, err)
 	}
 }
@@ -45,7 +45,7 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 	} {
 		crossed := s
 		change(&crossed)
-		if err := NativeBoundary().Verify(ctx, crossed); !errors.Is(err, task.ErrIdentity) {
+		if err := NativeBoundary().Verify(ctx, crossed); !errors.Is(err, domain.ErrIdentity) {
 			t.Error("crossed scratch identity accepted", name, err)
 		}
 	}
@@ -57,7 +57,7 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 		t.Fatal(err)
 	}
 	boundary := NativeBoundary()
-	if err := boundary.Verify(ctx, s); !errors.Is(err, task.ErrIdentity) {
+	if err := boundary.Verify(ctx, s); !errors.Is(err, domain.ErrIdentity) {
 		t.Error("replaced scratch became the first baseline", err)
 	}
 	process, err := boundary.Launch(ctx, s)
@@ -69,7 +69,7 @@ func TestNativeBoundaryRefusesAScratchReplacedBeforeItsFirstVerification(t *test
 		*retain = errors.Join(closed, process.Wait(wait)) != nil
 		t.Fatal("proxy launched into a replaced scratch")
 	}
-	if !errors.Is(err, task.ErrIdentity) {
+	if !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("replaced scratch launch was not refused", err)
 	}
 }
@@ -134,7 +134,7 @@ func TestNativeBoundariesOfOneCompositionShareOnlyTheReading(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer listener.Close()
-	if err := grant.Verify(ctx, s); !errors.Is(err, task.ErrIdentity) {
+	if err := grant.Verify(ctx, s); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("a boundary forgot the socket it had seen", err)
 	}
 	if err := boundary().Verify(ctx, s); err != nil || reads() != 1 {
@@ -157,7 +157,7 @@ func TestJournalChecksFoldersWithoutChangingThePinnedSocket(t *testing.T) {
 		if err := b.VerifyJournal(ctx, s); err != nil {
 			t.Fatal(err)
 		}
-		if err := b.Verify(ctx, s); !errors.Is(err, task.ErrIdentity) {
+		if err := b.Verify(ctx, s); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal("journal access changed provider authority", err)
 		}
 	}
@@ -171,7 +171,7 @@ func TestJournalChecksFoldersWithoutChangingThePinnedSocket(t *testing.T) {
 	if err := os.Rename(s.Binding.Project.GitCommonDirectory, s.Binding.Project.GitCommonDirectory+".old"); err != nil {
 		t.Fatal(err)
 	}
-	if err := b.VerifyJournal(ctx, s); !errors.Is(err, task.ErrIdentity) {
+	if err := b.VerifyJournal(ctx, s); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("accepted a detached project", err)
 	}
 }
@@ -210,7 +210,7 @@ func TestNativeBoundaryRefusesAChangedExecutableItHadRead(t *testing.T) {
 			if err := change(s.ExecutablePath, data, info.ModTime()); err != nil {
 				t.Fatal(err)
 			}
-			if err := b.Verify(context.Background(), s); !errors.Is(err, task.ErrIdentity) {
+			if err := b.Verify(context.Background(), s); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal("changed executable accepted", err)
 			}
 		})
@@ -245,7 +245,7 @@ func TestNativeBoundaryVerifiesAStopWithoutItsFolder(t *testing.T) {
 		if err := tc.change(s); err != nil {
 			t.Fatal(name, err)
 		}
-		if err := NativeBoundary().Verify(context.Background(), s); !errors.Is(err, task.ErrIdentity) {
+		if err := NativeBoundary().Verify(context.Background(), s); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(name, "a selection that may start a turn passed", err)
 		}
 		if err := NativeBoundary().Verify(context.Background(), stop); tc.stops != (err == nil) {
@@ -267,10 +267,10 @@ func TestNativeBoundaryHoldsToTheMeasuredServer(t *testing.T) {
 	other := s
 	other.Server.Inode++
 	// A boundary that has seen nothing refuses another server than the selected.
-	if err := NativeBoundary().Verify(ctx, other); !errors.Is(err, task.ErrIdentity) {
+	if err := NativeBoundary().Verify(ctx, other); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("another server than the measured one passed", err)
 	}
-	if p, err := NativeBoundary().Launch(ctx, other); p != nil || !errors.Is(err, task.ErrIdentity) {
+	if p, err := NativeBoundary().Launch(ctx, other); p != nil || !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("a proxy was started for another server", err)
 	}
 }

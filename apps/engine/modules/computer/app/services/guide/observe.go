@@ -3,7 +3,7 @@ package guide
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
 type ObserveQuery struct{ OperationID string }

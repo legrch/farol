@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/tests/support/kinds"
 )
 
@@ -60,7 +60,7 @@ func TestAnInputThatIsNoChangeIsNotRead(t *testing.T) {
 		// Another text would be saved in the place of half of a pair.
 		{"rename", `{"name":"a\ud83d"}`},
 	} {
-		if command, err := (Asked{Kind: row.kind, Input: []byte(row.input)}).Command(""); err != ErrInput || command.Rule != nil || command.Edit != nil {
+		if command, err := (Asked{Kind: row.kind, Input: []byte(row.input)}).Command(""); err != domain.ErrPolicyInput || command.Rule != nil || command.Edit != nil {
 			t.Errorf("%s %s was read", row.kind, row.input)
 		}
 	}
@@ -98,12 +98,12 @@ func TestTheRawInputIsReadOnce(t *testing.T) {
 // Every kind that a rule decides has its rule, and no edit of the write has one.
 func TestEveryRuledKindHasItsRule(t *testing.T) {
 	for kind := range ruled {
-		if !policy.Known(kind) {
+		if !Known(kind) {
 			t.Error("no rule for", kind)
 		}
 	}
 	for kind := range edits {
-		if policy.Known(kind) {
+		if Known(kind) {
 			t.Error("two ways to make", kind)
 		}
 	}
@@ -216,10 +216,10 @@ func TestAFirstFinishIsJudgedHere(t *testing.T) {
 
 func TestInvalidChangeHasNoCommand(t *testing.T) {
 	asked := Asked{Kind: "rename", Input: []byte("{}")}
-	if command, err := asked.Command(""); err != ErrInput || command.Decided() != nil {
+	if command, err := asked.Command(""); err != domain.ErrPolicyInput || command.Decided() != nil {
 		t.Fatal(command, err)
 	}
-	if change, err := asked.Decided(); err != ErrInput || change != nil {
+	if change, err := asked.Decided(); err != domain.ErrPolicyInput || change != nil {
 		t.Fatal(change, err)
 	}
 }

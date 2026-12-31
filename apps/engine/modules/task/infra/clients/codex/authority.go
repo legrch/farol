@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -90,7 +91,7 @@ type SelectionAuthority struct {
 // invoking the clock/verifier or acquiring native/provider resources.
 func NewSelectionAuthority(o SelectionAuthorityOptions) (*SelectionAuthority, error) {
 	if o.ReadCurrent == nil || o.Verifier == nil || o.Now == nil {
-		return nil, task.ErrInvalid
+		return nil, domain.ErrInvalid
 	}
 	if err := o.Selected.check(); err != nil {
 		return nil, err
@@ -117,22 +118,22 @@ func (s AuthoritySnapshot) admits(current AuthoritySnapshot) bool {
 func (s AuthoritySnapshot) check() error {
 	switch s.State {
 	case AuthorityUnknown:
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	case AuthorityRefused:
-		return task.ErrState
+		return domain.ErrState
 	case AuthorityJournal:
 		if s.Approved || s.Selection.StopOnly || s.Selection.FullShell || s.GrantComputerGeneration == 0 || s.GrantComputerGeneration >= s.ComputerGeneration ||
 			s.VerifiedComputerGeneration != 0 || s.VerifiedWorkspaceID != "" || s.Followup != (FollowupQualification{}) ||
 			s.Message != (MessageQualification{}) || s.Interrupt != (InterruptQualification{}) {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 	case AuthorityReady:
 		if !s.Approved || s.GrantComputerGeneration != s.ComputerGeneration ||
 			s.VerifiedWorkspaceID != s.Selection.Binding.WorkspaceID || s.VerifiedComputerGeneration != s.ComputerGeneration {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 	default:
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	x := s.Selection
 	h := s.Handoff
@@ -147,35 +148,35 @@ func (s AuthoritySnapshot) check() error {
 		(s.Followup != (FollowupQualification{}) && !s.Followup.valid(x)) ||
 		(s.Interrupt != (InterruptQualification{}) && !s.Interrupt.valid(x)) ||
 		(s.Message != (MessageQualification{}) && !s.Message.valid(x)) {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return nil
 }
 
 func authorityError(err error) error {
 	// Never disclose raw settings/filesystem diagnostics from injected boundaries.
-	for _, classified := range []error{task.ErrUnknown, task.ErrIdentity, task.ErrState} {
+	for _, classified := range []error{domain.ErrUnknown, domain.ErrIdentity, domain.ErrState} {
 		if errors.Is(err, classified) {
 			return classified
 		}
 	}
-	return task.ErrUnavailable
+	return domain.ErrUnavailable
 }
 
 func (a *SelectionAuthority) usable(ctx context.Context) error {
 	if ctx == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if a == nil || a.current == nil || a.verify == nil || a.now == nil {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	x := a.selected.Selection
 	now := a.now()
 	if now.Before(x.GrantedAt) || !now.Before(x.ExpiresAt) {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	return ctx.Err()
 }
@@ -204,7 +205,7 @@ func (a *SelectionAuthority) read(ctx context.Context, journal bool) error {
 		current = current.WithServer(a.selected.Selection.Server)
 	}
 	if !a.selected.admits(current) {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -214,10 +215,10 @@ func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, 
 		return err
 	}
 	if !journal && a.selected.State == AuthorityJournal {
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
 	if binding != a.selected.Selection.Binding {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if err := a.read(ctx, journal); err != nil {
 		return err
@@ -228,7 +229,7 @@ func (a *SelectionAuthority) recheck(ctx context.Context, binding task.Binding, 
 			VerifyJournal(context.Context, Selection) error
 		})
 		if !ok {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		verify = physical.VerifyJournal
 	}

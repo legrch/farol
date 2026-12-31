@@ -8,6 +8,8 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -30,11 +32,11 @@ type memoryStore struct {
 
 // Only historyStore answers history.
 func (*memoryStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
-	return nil, handoff.Refused
+	return nil, domain.ErrHandoffRefused
 }
 
 func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
-	return nil, handoff.Refused
+	return nil, domain.ErrHandoffRefused
 }
 
 func (m *memoryStore) Guard() owner.Gate {
@@ -192,7 +194,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, hold
 		s.hook()
 	}
 	if a.HeadDigest != s.head.Digest || holder != "owner" {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	p := &repo.HistoryPage{Anchor: a, Offset: offset, Total: 1, Entries: []repo.HistoryMatch{}}
 	if offset == 0 {
@@ -222,7 +224,7 @@ func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, hold
 		s.hook()
 	}
 	if a.HeadDigest != s.head.Digest {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	if holder != "owner" || key.OperationID == "missing" {
 		return nil, nil
@@ -246,14 +248,14 @@ type historyLease struct {
 func (a *historyAuthority) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	a.admissions++
 	if !a.active {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	return &historyLease{a, a.revision}, nil
 }
 
 func (l *historyLease) WithCurrent(ctx context.Context, f func(capability.HistoryReadScope) error) error {
 	if ctx.Err() != nil || !l.owner.active || l.owner.revision != l.revision {
-		return handoff.Refused
+		return domain.ErrHandoffRefused
 	}
 	return f(l.owner.scope)
 }
@@ -305,7 +307,7 @@ func (*historyResults) Fence(context.Context) error { panic("history cannot publ
 func (s *historyResults) Read(_ context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
 	s.reads++
 	if q != s.want {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	if s.hook != nil {
 		s.hook()
@@ -489,7 +491,7 @@ func TestHistoryReadRechecksAuthorityAfterServiceGateWait(t *testing.T) {
 }
 
 func TestHistoryScopeRefusesAMissingLeaseOrIncompleteScope(t *testing.T) {
-	if _, err := historyScope(context.Background(), nil); err != handoff.Invalid {
+	if _, err := historyScope(context.Background(), nil); err != domain.ErrHandoffInvalid {
 		t.Fatal("missing lease", err)
 	}
 	a := &historyAuthority{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2"}, active: true, revision: 1}
@@ -497,7 +499,7 @@ func TestHistoryScopeRefusesAMissingLeaseOrIncompleteScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if scope, err := historyScope(context.Background(), lease); err != handoff.Refused || scope != (capability.HistoryReadScope{}) {
+	if scope, err := historyScope(context.Background(), lease); err != domain.ErrHandoffRefused || scope != (capability.HistoryReadScope{}) {
 		t.Fatal("scope without an owner accepted", scope, err)
 	}
 }

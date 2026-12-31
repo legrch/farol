@@ -4,6 +4,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -27,7 +29,7 @@ func TestWhatAChangeIsRefusedFor(t *testing.T) {
 		code    string
 	}{
 		"not held":        {request.Change{Require: func(*document.Object) bool { return false }, Edit: same}, Refused, "SETTINGS_INPUT_INVALID"},
-		"the rule":        {request.Change{Rule: ruling(settings.FolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
+		"the rule":        {request.Change{Rule: ruling(domain.ErrFolderMissing)}, Refused, "WORKSPACE_NOT_FOUND"},
 		"no rule ruled":   {request.Change{Rule: ruling(errPort)}, Refused, "SETTINGS_UNAVAILABLE"},
 		"quit":            {request.Change{Rule: same, Closed: true}, Refused, "AUTHORITY_CHANGE_IN_PROGRESS"},
 		"not the answer":  {request.Change{Rule: same, Holds: func(_, _ *document.Object) bool { return false }}, Refused, "SETTINGS_UNAVAILABLE"},

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -44,7 +44,7 @@ func read(dir int, name string) (repo.ConfigFile, os.FileMode, error) {
 		return empty, 0, nil
 	}
 	if errors.Is(err, unix.ELOOP) {
-		return empty, 0, config.ErrLink
+		return empty, 0, domain.ErrConfigLink
 	}
 	if err != nil {
 		return empty, 0, err
@@ -61,7 +61,7 @@ func read(dir int, name string) (repo.ConfigFile, os.FileMode, error) {
 	}
 	after, ok := descriptor.Named(dir, name, fd)
 	if !ok || !descriptor.Stable(info, after) {
-		return empty, 0, config.ErrChanged
+		return empty, 0, domain.ErrConfigChanged
 	}
 	return snapshot(info, string(data)), os.FileMode(info.Mode).Perm(), nil
 }
@@ -75,7 +75,7 @@ func snapshot(info unix.Stat_t, text string) repo.ConfigFile {
 
 func (f *Repo) Save(before repo.ConfigFile, text string) error {
 	if f.dir == nil || before.Version == "" {
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	}
 	if err := f.verify(); err != nil {
 		return err
@@ -86,7 +86,7 @@ func (f *Repo) Save(before repo.ConfigFile, text string) error {
 		return err
 	}
 	if now != before {
-		return config.ErrChanged
+		return domain.ErrConfigChanged
 	}
 	if text == "" {
 		marker, _, err := read(dir, name+created)
@@ -108,7 +108,7 @@ func (f *Repo) Backups(clean func(string) (string, error)) error {
 	for _, suffix := range backups {
 		name := filepath.Base(f.path) + suffix
 		old, _, err := read(int(f.dir.Fd()), name)
-		if errors.Is(err, config.ErrLink) {
+		if errors.Is(err, domain.ErrConfigLink) {
 			continue
 		}
 		if err == nil && old.Version != "" {

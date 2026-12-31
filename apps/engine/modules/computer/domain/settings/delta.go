@@ -138,7 +138,7 @@ func sameVerification(a, b snapshot.Verification) bool {
 
 // The delta as it is written, with the names the file stores.
 type (
-	identity struct {
+	rootIdentity struct {
 		Device string `json:"device"`
 		Inode  string `json:"inode"`
 	}
@@ -147,12 +147,12 @@ type (
 		CommonDirectory string `json:"commonDirectory"`
 	}
 	check struct {
-		CheckID            string   `json:"checkId,omitempty"`
-		BuildID            string   `json:"buildId"`
-		ComputerGeneration uint64   `json:"computerGeneration"`
-		VerifiedAt         string   `json:"verifiedAt"`
-		RootIdentity       identity `json:"rootIdentity"`
-		WritableByOthers   bool     `json:"writableByOthers,omitempty"`
+		CheckID            string       `json:"checkId,omitempty"`
+		BuildID            string       `json:"buildId"`
+		ComputerGeneration uint64       `json:"computerGeneration"`
+		VerifiedAt         string       `json:"verifiedAt"`
+		RootIdentity       rootIdentity `json:"rootIdentity"`
+		WritableByOthers   bool         `json:"writableByOthers,omitempty"`
 	}
 	folderDelta struct {
 		WorkspaceID        string           `json:"workspaceId"`
@@ -160,7 +160,7 @@ type (
 		Label              string           `json:"label"`
 		Access             authority.Access `json:"access"`
 		ExcludedPaths      []string         `json:"excludedPaths"`
-		RootIdentity       *identity        `json:"rootIdentity,omitempty"`
+		RootIdentity       *rootIdentity    `json:"rootIdentity,omitempty"`
 		GitMetadata        *metadata        `json:"gitMetadata,omitempty"`
 		GitHistoryApproved *bool            `json:"gitHistoryApproved,omitempty"`
 		AccessCheck        *check           `json:"accessCheck"`
@@ -179,7 +179,7 @@ func Spell(d Delta) map[string]any {
 	if w := d.Added; w != nil {
 		added := folderDelta{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
 		if w.RootIdentity != nil {
-			added.RootIdentity = new(identity(*w.RootIdentity))
+			added.RootIdentity = new(rootIdentity(*w.RootIdentity))
 		}
 		out["added"] = added
 	}
@@ -193,7 +193,7 @@ func Spell(d Delta) map[string]any {
 		emit(changed, "excludedPaths", f.ExcludedPaths)
 		emit(changed, "gitHistoryApproved", f.GitHistoryApproved)
 		if f.RootIdentity != nil {
-			changed["rootIdentity"] = identity(*f.RootIdentity)
+			changed["rootIdentity"] = rootIdentity(*f.RootIdentity)
 		}
 		if f.GitMetadata != nil {
 			changed["gitMetadata"] = nil
@@ -205,7 +205,7 @@ func Spell(d Delta) map[string]any {
 			changed["accessCheck"] = nil
 			if c := f.AccessCheck.Value; c != nil {
 				changed["accessCheck"] = check{CheckID: c.CheckID, BuildID: c.BuildID, ComputerGeneration: c.ComputerGeneration,
-					VerifiedAt: c.VerifiedAt, RootIdentity: identity(c.RootIdentity), WritableByOthers: c.WritableByOthers}
+					VerifiedAt: c.VerifiedAt, RootIdentity: rootIdentity(c.RootIdentity), WritableByOthers: c.WritableByOthers}
 			}
 		}
 		folders = append(folders, changed)

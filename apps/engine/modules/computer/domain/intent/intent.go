@@ -1,3 +1,5 @@
+// Package intent holds the values of a read intent: one admitted preview of the
+// Chat owner. Every value is comparable where the owner compares replays.
 package intent
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"

@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestEveryFailedOpenKeepsItsClass(t *testing.T) {
@@ -151,8 +151,8 @@ func TestAPublicationThatDoesNotAnswerSendsNoOpen(t *testing.T) {
 		ctx := context.Background()
 		s, p := started(t)
 		published := s.Publication
-		s.Publication = func(ctx context.Context, _ uint64) (wire.Publication, error) {
-			return wire.Publication{}, unending(ctx)
+		s.Publication = func(ctx context.Context, _ uint64) (identity.Publication, error) {
+			return identity.Publication{}, unending(ctx)
 		}
 		began := time.Now()
 		_, err := s.Open(ctx, startRequest("open", "first"))
@@ -192,7 +192,7 @@ func TestNothingIsSentBesideAnOpenUnderWay(t *testing.T) {
 func TestAnOpenHandsTheSessionEveryField(t *testing.T) {
 	ctx := context.Background()
 	s, _ := started(t)
-	from := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "9007199254740993"}
+	from := identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "before", ConnectorGeneration: "9007199254740993"}
 	sessions := &startSessions{open: openedAs(from), onClose: func(acknowledge func(string) (string, error)) error {
 		_, err := acknowledge("settled")
 		return err

@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
@@ -19,7 +19,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	if _, err := shared.Open(); err != nil {
 		t.Fatal(err)
 	}
-	if err := retiredWithin(t, joinedAll(shared)); err != task.ErrUnknown {
+	if err := retiredWithin(t, joinedAll(shared)); err != domain.ErrUnknown {
 		t.Fatal("a stalled end was not told as unknown", err)
 	}
 	held := &holding{entered: make(chan struct{}), release: make(chan struct{})}
@@ -30,7 +30,7 @@ func TestRetireDoesNotWaitForAStalledEndOrScratch(t *testing.T) {
 	// The release has a budget of its own, which the caller's does not shorten.
 	began := time.Now()
 	for range 2 {
-		if err := stuck.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) {
+		if err := stuck.Retire(context.Background(), returned); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal("an opening of the scratch that outlasts the release was not told", err)
 		}
 	}
@@ -47,10 +47,10 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 		unknown bool
 	}{
 		"refused":     {&opening{"TASK_RUNTIME_UNAVAILABLE", true}, false},
-		"unavailable": {task.ErrUnavailable, false},
+		"unavailable": {domain.ErrUnavailable, false},
 		"unknown":     {&opening{"TASK_RUNTIME_OUTCOME_UNKNOWN", false}, true},
-		"refused over a journal that did not close": {errors.Join(&opening{"TASK_RUNTIME_OWNER_UNAVAILABLE", true}, task.ErrUnknown), true},
-		"anything else": {task.ErrState, true},
+		"refused over a journal that did not close": {errors.Join(&opening{"TASK_RUNTIME_OWNER_UNAVAILABLE", true}, domain.ErrUnknown), true},
+		"anything else": {domain.ErrState, true},
 	} {
 		directory := &working{}
 		shared := New(directory, func() (capability.Profile, error) { return nil, c.err }, context.WithTimeout, time.Now)
@@ -61,7 +61,7 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		err := shared.Retire(context.Background(), returned)
-		if errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
+		if errors.Is(err, domain.ErrUnknown) != c.unknown || !c.unknown && err != nil {
 			t.Fatal(name, "told", err)
 		}
 		if directory.closed[0].ClientsExited == c.unknown {
@@ -71,7 +71,7 @@ func TestRetireTellsAnOpeningItCannotCallRefused(t *testing.T) {
 }
 
 func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
-	directory := &working{err: task.ErrState}
+	directory := &working{err: domain.ErrState}
 	opens := 0
 	refused := &opening{"TASK_RUNTIME_UNAVAILABLE", true}
 	shared := New(directory, func() (capability.Profile, error) { opens++; return nil, refused }, context.WithTimeout, time.Now)
@@ -79,7 +79,7 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 		if got, err := shared.Open(); got != nil || err != error(refused) {
 			t.Fatal(got, err)
 		}
-		if _, err := shared.Scratch(context.Background()); err != task.ErrState {
+		if _, err := shared.Scratch(context.Background()); err != domain.ErrState {
 			t.Fatal(err)
 		}
 	}
@@ -99,16 +99,16 @@ func TestRetireOpensNothingAndFailuresAreKept(t *testing.T) {
 }
 
 func TestAClientThatMayRunOnIsNotCalledJoined(t *testing.T) {
-	directory, lifetime := &working{}, &ending{err: task.ErrUnknown}
-	shared := New(directory, func() (capability.Profile, error) { return lifetime, task.ErrState }, context.WithTimeout, time.Now)
+	directory, lifetime := &working{}, &ending{err: domain.ErrUnknown}
+	shared := New(directory, func() (capability.Profile, error) { return lifetime, domain.ErrState }, context.WithTimeout, time.Now)
 	// A lifetime answered beside an error is still ended.
-	if got, err := shared.Open(); got != lifetime || err != task.ErrState {
+	if got, err := shared.Open(); got != lifetime || err != domain.ErrState {
 		t.Fatal(got, err)
 	}
 	if _, err := shared.Scratch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if err := shared.Retire(context.Background(), returned); !errors.Is(err, task.ErrUnknown) || lifetime.closes != 1 {
+	if err := shared.Retire(context.Background(), returned); !errors.Is(err, domain.ErrUnknown) || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
 	if len(directory.closed) != 1 || directory.closed[0] != (repo.ScratchJoins{CallsReturned: true}) {
@@ -143,7 +143,7 @@ func TestALateReleaseIsUnknownBeforeTheDeadlineIsNotified(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		for range 2 {
-			if err := shared.Retire(context.Background(), returned); errors.Is(err, task.ErrUnknown) != c.unknown || !c.unknown && err != nil {
+			if err := shared.Retire(context.Background(), returned); errors.Is(err, domain.ErrUnknown) != c.unknown || !c.unknown && err != nil {
 				t.Fatal(name, "told", err)
 			}
 		}

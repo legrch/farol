@@ -6,24 +6,24 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
-func binding(in *computerv1.ConnectorBinding) wire.Binding {
-	return wire.Binding{BuildID: in.GetBuildId(), ProfileID: in.GetProfileId(), BackendGeneration: in.GetBackendGeneration(),
+func binding(in *computerv1.ConnectorBinding) identity.Binding {
+	return identity.Binding{BuildID: in.GetBuildId(), ProfileID: in.GetProfileId(), BackendGeneration: in.GetBackendGeneration(),
 		RuntimeID: in.GetRuntimeId(), ConnectorGeneration: in.GetConnectorGeneration()}
 }
 
 // bindingMessage is the binding of a disclosed state. All but the build's name
 // are identifiers.
-func bindingMessage(held wire.Binding) *computerv1.ConnectorBinding {
+func bindingMessage(held identity.Binding) *computerv1.ConnectorBinding {
 	return &computerv1.ConnectorBinding{BuildId: strings.ToValidUTF8(held.BuildID, "\uFFFD"), ProfileId: held.ProfileID, BackendGeneration: held.BackendGeneration,
 		RuntimeId: held.RuntimeID, ConnectorGeneration: held.ConnectorGeneration}
 }
 
 // state is a disclosed state, whose limits the session has judged.
-func state(held wire.VerificationState) *computerv1.ConnectorVerificationState {
+func state(held identity.VerificationState) *computerv1.ConnectorVerificationState {
 	return &computerv1.ConnectorVerificationState{Binding: bindingMessage(held.Binding)}
 }
 

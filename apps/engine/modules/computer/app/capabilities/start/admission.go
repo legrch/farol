@@ -2,6 +2,7 @@ package start
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -10,10 +11,10 @@ import (
 func (a *attempt) checkStops(intent connector.StartIntent) (bool, capability.ConnectionAnswer) {
 	deps := a.s.deps
 	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Stands(a.kept) {
-		return false, a.end(connector.RefusedAuthority)
+		return false, a.end(domain.ErrConnectorAuthority)
 	}
 	if deps.Desktop.Facts().Closed {
-		return false, a.end(connector.RefusedStart)
+		return false, a.end(domain.ErrConnectorStart)
 	}
 	// An original stop can be pending before any record of a change: no start
 	// crosses it.
@@ -24,7 +25,7 @@ func (a *attempt) checkStops(intent connector.StartIntent) (bool, capability.Con
 		if stops.Pending() && !intent.Automatic() {
 			return false, a.end(codeStopUnfinished)
 		}
-		return false, a.end(connector.RefusedAuthority)
+		return false, a.end(domain.ErrConnectorAuthority)
 	}
 	// Unfinished and not pending is released: it binds no owner. The change it
 	// cut short was his, and whether the connector runs over what it left,
@@ -32,7 +33,7 @@ func (a *attempt) checkStops(intent connector.StartIntent) (bool, capability.Con
 	released := stops.Unfinished()
 	if released && intent.Automatic() {
 		a.withdrawSaved()
-		return false, a.end(connector.RefusedStopUnconfirmed)
+		return false, a.end(domain.ErrConnectorStopUnconfirmed)
 	}
 	if !a.permitted() {
 		return false, a.withdrawn()
@@ -48,7 +49,7 @@ func (a *attempt) admit(intent connector.StartIntent) capability.ConnectionAnswe
 	if intent != connector.RecoverAfterLoss {
 		var err error
 		if a.seen, err = deps.Lifecycle.Revision(a.kept); err != nil || !intent.Repairs() && !s.confirmed(a.kept) {
-			return a.end(connector.RefusedStopUnconfirmed)
+			return a.end(domain.ErrConnectorStopUnconfirmed)
 		}
 	}
 	held, _, _ := s.held(a.kept)
@@ -57,7 +58,7 @@ func (a *attempt) admit(intent connector.StartIntent) capability.ConnectionAnswe
 		Running: deps.Tunnel.State().Running, Repair: intent.Repairs(),
 	})
 	if refusal != nil {
-		return a.end(connector.Refusal(refusal.Error()))
+		return a.end(domain.ConnectorRefusal(refusal.Error()))
 	}
 	return capability.ConnectionAnswer{}
 }
@@ -80,7 +81,7 @@ func (a *attempt) checkLimit(intent connector.StartIntent) capability.Connection
 	// does not run any more, and only the owner starts it again.
 	if intent.Resumes() && !a.s.succession() {
 		a.withdrawSaved()
-		return a.end(connector.RefusedRecovery)
+		return a.end(domain.ErrConnectorRecovery)
 	}
 	return capability.ConnectionAnswer{}
 }

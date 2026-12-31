@@ -3,11 +3,13 @@ package output
 import (
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 	original := New(8, "old-user", "old-reply")
-	if _, _, err := original.Accept("old-user"); err != Correlation {
+	if _, _, err := original.Accept("old-user"); err != domain.ErrOutputCorrelation {
 		t.Fatal("old user accepted")
 	}
 	accepted, _, err := original.Accept("user")
@@ -29,14 +31,14 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 	if err != nil || two.Text() != "samesame" {
 		t.Fatal("equal paragraph lost")
 	}
-	if _, _, err := two.Block("user", "reply", "segment-3", "x"); err != Capacity {
+	if _, _, err := two.Block("user", "reply", "segment-3", "x"); err != domain.ErrOutputCapacity {
 		t.Fatal("byte bound absent")
 	}
-	if _, _, err := one.Block("user", "reply", "segment", "changed"); err != Changed {
+	if _, _, err := one.Block("user", "reply", "segment", "changed"); err != domain.ErrOutputChanged {
 		t.Fatal("committed mutation accepted")
 	}
 	for _, value := range []string{"other", "old-reply", strings.Repeat("x", 121), string([]byte{255})} {
-		if _, _, err := one.Block("user", value, "different", "x"); err != Correlation {
+		if _, _, err := one.Block("user", value, "different", "x"); err != domain.ErrOutputCorrelation {
 			t.Fatalf("reply %q accepted", value)
 		}
 	}
@@ -47,7 +49,7 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 	if _, dup, err := complete.Block("user", "reply", "segment-2", "same"); err != nil || !dup {
 		t.Fatal("terminal redraw lost")
 	}
-	if _, _, err := complete.Block("user", "reply", "new", "x"); err != Correlation {
+	if _, _, err := complete.Block("user", "reply", "new", "x"); err != domain.ErrOutputCorrelation {
 		t.Fatal("late block appended")
 	}
 }

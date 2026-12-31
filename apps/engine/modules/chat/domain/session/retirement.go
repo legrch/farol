@@ -1,5 +1,7 @@
 package session
 
+import "github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 // The blocked codes a confirmed handoff may resume retirement from.
 const (
 	retirementUnknown    = "SOURCE_RETIREMENT_UNKNOWN"
@@ -29,7 +31,7 @@ func (s Session) MarkOldEpochRetired() (Session, error) {
 
 func (s Session) ActivateNextEpoch() (Session, error) {
 	if !s.in(OldEpochRetired) || s.Operation.CheckpointID == nil || s.Operation.HostContextRef == nil {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	done := s.Operation
 	s.Epoch++
@@ -44,12 +46,12 @@ func (s Session) ActivateNextEpoch() (Session, error) {
 func (s Session) ResumeSourceRetirementCleanup() (Session, error) {
 	if (s.Phase != Blocked && s.Phase != OutcomeUnknown) || s.Operation == nil ||
 		s.Operation.CheckpointID == nil || s.Operation.HostContextRef == nil || s.BlockedCode == nil {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	switch *s.BlockedCode {
 	case retirementUnknown, retirementSuperseded, cleanupFailed, retirementStore:
 		s.Phase, s.BlockedCode = HostContextConfirmed, nil
 		return s, nil
 	}
-	return Session{}, InvalidTransition
+	return Session{}, domain.ErrContextTransition
 }

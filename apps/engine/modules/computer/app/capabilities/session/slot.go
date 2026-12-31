@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Slot is the one connector slot of this backend lifetime. It is not endpoint
@@ -25,7 +25,7 @@ import (
 type Slot[A any] struct {
 	guard            capability.ConnectorRevocation
 	host             connector.Host
-	publication      wire.Publication
+	publication      identity.Publication
 	owner            capability.ConnectorOwner
 	transport        client.ConnectorTransport
 	opened           connector.Opened
@@ -46,7 +46,7 @@ type Slot[A any] struct {
 type slotSpec[A any] struct {
 	Guard         capability.ConnectorRevocation
 	Host          connector.Host
-	Publication   wire.Publication
+	Publication   identity.Publication
 	Owner         capability.ConnectorOwner
 	Attachment    A
 	ParticipantID string
@@ -56,7 +56,7 @@ type slotSpec[A any] struct {
 func (s *Slot[A]) Host() connector.Host { return s.host }
 
 // Publication is the authority publication the slot's guard is bound to.
-func (s *Slot[A]) Publication() wire.Publication { return s.publication }
+func (s *Slot[A]) Publication() identity.Publication { return s.publication }
 
 // Opened is everything the slot's Open has reported so far. It copies the
 // whole value, so only a holder of the admission may call it before Open has
@@ -65,11 +65,11 @@ func (s *Slot[A]) Opened() connector.Opened { return s.opened }
 
 // Binding is the binding of the slot's endpoint. Open writes it before the
 // endpoint is reachable and never after.
-func (s *Slot[A]) Binding() wire.Binding { return s.opened.Endpoint.Binding }
+func (s *Slot[A]) Binding() identity.Binding { return s.opened.Endpoint.Binding }
 
 // Execution is the execution the slot's Open reported. Open writes it before
 // the endpoint is reachable and never after.
-func (s *Slot[A]) Execution() wire.Execution { return s.opened.Execution }
+func (s *Slot[A]) Execution() identity.Execution { return s.opened.Execution }
 
 // Attachment returns the parts the Capability never inspects. It is set once,
 // when the slot is installed; a pointer attachment lets its owner write single
@@ -92,7 +92,7 @@ func (s *Slot[A]) retire(clientGone bool) {
 
 // observable reports that the slot may answer an observation naming binding:
 // no Close has begun, its Open completed, and the binding is its own.
-func (s *Slot[A]) observable(binding wire.Binding) bool {
+func (s *Slot[A]) observable(binding identity.Binding) bool {
 	return !s.closing && !s.startupUncertain && s.opened.Endpoint.Binding == binding
 }
 
@@ -105,8 +105,8 @@ func (s *Slot[A]) observable(binding wire.Binding) bool {
 // the slot itself, and it goes when the mutation and process
 // families take their own operations (P8, P9).
 type SlotHandle interface {
-	Binding() wire.Binding
-	Execution() wire.Execution
+	Binding() identity.Binding
+	Execution() identity.Execution
 }
 
 var _ SlotHandle = (*Slot[struct{}])(nil)
@@ -153,15 +153,15 @@ func (p SlotPort[A]) Host() connector.Host {
 	return p.slot.Host()
 }
 
-func (p SlotPort[A]) Publication() wire.Publication {
+func (p SlotPort[A]) Publication() identity.Publication {
 	return p.slot.Publication()
 }
 
-func (p SlotPort[A]) Execution() wire.Execution {
+func (p SlotPort[A]) Execution() identity.Execution {
 	return p.slot.Execution()
 }
 
-func (p SlotPort[A]) Binding() wire.Binding {
+func (p SlotPort[A]) Binding() identity.Binding {
 	return p.slot.Binding()
 }
 

@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -77,7 +77,7 @@ var sessionBinding = wire.ComputerConnectorBinding{BuildId: "build", ProfileId: 
 func codecOpened() connector.Opened {
 	return connector.Opened{
 		Endpoint: connector.Endpoint{Binding: mapping.BindingFromWire(sessionBinding), SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)},
-		Execution: computerwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
+		Execution: identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant",
 			TurnID: "turn", Generation: "3"},
 		AdmissionOperationID: "admission", Commands: "workspace",
 	}

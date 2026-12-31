@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -81,7 +83,7 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	facade.withdraw = held
-	if err := owner.Withdraw(ctx); err != intent.Refusal(conversation.BusyCode) {
+	if err := owner.Withdraw(ctx); err != domain.IntentRefusal(conversation.BusyCode) {
 		t.Fatal(err)
 	}
 }
@@ -190,7 +192,7 @@ func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
 	}
 	stop()
 	got, err := owner.Promote(ctx, intent.Promotion{}, nil)
-	if got != nil || err != intent.Refusal(conversation.BusyCode) || facade.stages != 1 {
+	if got != nil || err != domain.IntentRefusal(conversation.BusyCode) || facade.stages != 1 {
 		t.Fatal(got, err, facade.stages)
 	}
 	staged := &turn{queue: &queueDouble{busy: 1}}

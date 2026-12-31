@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // An ended call forgets nothing.
@@ -16,7 +16,7 @@ func TestForgetReleasedStopRefusesAnEndedCall(t *testing.T) {
 	}
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := owner.ForgetReleasedStop(ended); !errors.Is(err, journal.ErrStopRefused) {
+	if err := owner.ForgetReleasedStop(ended); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal(err)
 	}
 }

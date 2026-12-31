@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -19,7 +21,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 		under := false
 		w.start = func(context.Context) capability.ConnectionAnswer {
 			under = w.restoring()
-			return refused(string(connector.RefusedStart))
+			return refused(string(domain.ErrConnectorStart))
 		}
 		if w.restoring() {
 			t.Fatal("restoring before the launch")
@@ -38,7 +40,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 	t.Run("not after the owner's Stop", func(t *testing.T) {
 		w := compose(t, ready())
 		w.start = func(context.Context) capability.ConnectionAnswer {
-			return refused(string(connector.RefusedRunning))
+			return refused(string(domain.ErrConnectorRunning))
 		}
 		if got := w.launch(); got != waiting || !w.restoring() {
 			t.Fatal(got, w.restoring())

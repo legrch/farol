@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -21,7 +22,7 @@ func (c *Capability) follow(ctx context.Context, grant *capability.HandoffGrant,
 		return none, err
 	}
 	if found, _, err = c.d.Observation.Refresh(ctx, grant, found); err != nil {
-		return none, task.ErrUnavailable // Nothing of this change is stored.
+		return none, domain.ErrUnavailable // Nothing of this change is stored.
 	}
 	if err := c.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
@@ -33,7 +34,7 @@ func (c *Capability) follow(ctx context.Context, grant *capability.HandoffGrant,
 		}
 		turn.Turn.TaskEpoch++
 		if turn.Turn.TurnID, err = c.d.IDs.New(); err != nil {
-			return none, task.ErrUnavailable
+			return none, domain.ErrUnavailable
 		}
 	}
 	return turn, nil

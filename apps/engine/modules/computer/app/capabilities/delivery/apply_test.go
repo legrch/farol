@@ -13,9 +13,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -82,7 +82,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("full", func(t *testing.T) {
 		f := deliveryUnder(t)
 		for i := range maxAttempts {
-			f.publications[strconv.Itoa(i)] = wire.Publication{}
+			f.publications[strconv.Itoa(i)] = identity.Publication{}
 		}
 		if _, err := f.apply("one"); !errors.Is(err, errConsumed) || f.store.loads != 0 {
 			t.Fatal(err, f.store.loads)
@@ -90,7 +90,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	})
 	t.Run("unreadable-generation", func(t *testing.T) {
 		f := deliveryUnder(t)
-		f.publication.look = func(context.Context, uint64) (wire.Publication, error) {
+		f.publication.look = func(context.Context, uint64) (identity.Publication, error) {
 			found := published()
 			found.Generation = "x"
 			return found, nil

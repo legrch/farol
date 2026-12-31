@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -16,11 +17,11 @@ func TestAWithheldStopIsUnknown(t *testing.T) {
 	command := stopping(e.Created("op"), "op", "stop")
 	caller := func(context.Context) error {
 		if op, err := e.Store.Lookup(context.Background(), "stop"); err != nil || op != nil && op.Settled {
-			return task.ErrUnavailable
+			return domain.ErrUnavailable
 		}
 		return nil
 	}
-	if out, err := e.call(caller).Stop(context.Background(), command); !errors.Is(err, task.ErrUnknown) || e.Codex.Sent() != 2 {
+	if out, err := e.call(caller).Stop(context.Background(), command); !errors.Is(err, domain.ErrUnknown) || e.Codex.Sent() != 2 {
 		t.Fatal(out, err)
 	}
 }
@@ -49,7 +50,7 @@ func TestATurnThatIsNotKnownCannotBeStopped(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	stored := e.Bytes()
-	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(out.TaskID, "op", "stop")); !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(out.TaskID, "op", "stop")); !errors.Is(err, domain.ErrState) || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal(err)
 	}
 }

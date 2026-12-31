@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -22,9 +23,9 @@ func TestOwnerStopCarriesItsNamesAndTellsItsReceipt(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		{task.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
-		{task.ErrNotFound, "refused", "TASK_NOT_FOUND"},
-		{errors.Join(task.ErrUnknown, task.ErrNotFound), "unknown", "TASK_OUTCOME_UNKNOWN"},
+		{domain.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
+		{domain.ErrNotFound, "refused", "TASK_NOT_FOUND"},
+		{errors.Join(domain.ErrUnknown, domain.ErrNotFound), "unknown", "TASK_OUTCOME_UNKNOWN"},
 	} {
 		owned.err = c.err
 		if out := callOwner(t, owned, "task.owner.stop", "press", press()); out.Status != c.status || out.Code != c.code || len(out.Data) != 0 {

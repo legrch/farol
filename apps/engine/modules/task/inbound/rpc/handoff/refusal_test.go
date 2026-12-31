@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/invocation"
 )
 
@@ -17,21 +17,21 @@ func TestFailuresKeepTheirCertainty(t *testing.T) {
 		status, code string
 	}{
 		{capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS"},
-		{task.ErrRevision, "refused", "TASK_REVISION_CHANGED"},
-		{task.ErrDispatch, "refused", "TASK_DISPATCH_CHANGED"},
-		{task.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
-		{task.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
-		{task.ErrNotFound, "refused", "TASK_NOT_FOUND"},
-		{task.ErrConflict, "refused", "TASK_OPERATION_CONFLICT"},
-		{task.ErrState, "refused", "TASK_STATE_REFUSED"},
-		{task.ErrBusy, "refused", "TASK_PROJECT_BUSY"},
-		{task.ErrUnsupported, "unavailable", "TASK_CAPABILITY_UNAVAILABLE"},
-		{task.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
-		{task.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN"},
-		{errors.Join(task.ErrNotFound, task.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN"},
+		{domain.ErrRevision, "refused", "TASK_REVISION_CHANGED"},
+		{domain.ErrDispatch, "refused", "TASK_DISPATCH_CHANGED"},
+		{domain.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
+		{domain.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
+		{domain.ErrNotFound, "refused", "TASK_NOT_FOUND"},
+		{domain.ErrConflict, "refused", "TASK_OPERATION_CONFLICT"},
+		{domain.ErrState, "refused", "TASK_STATE_REFUSED"},
+		{domain.ErrBusy, "refused", "TASK_PROJECT_BUSY"},
+		{domain.ErrUnsupported, "unavailable", "TASK_CAPABILITY_UNAVAILABLE"},
+		{domain.ErrUnavailable, "unavailable", "TASK_UNAVAILABLE"},
+		{domain.ErrUnknown, "unknown", "TASK_OUTCOME_UNKNOWN"},
+		{errors.Join(domain.ErrNotFound, domain.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN"},
 		{invocation.ErrAnswer, "unknown", "TASK_OUTCOME_UNKNOWN"},
 		{errors.New("a path /private/journal"), "unknown", "TASK_OUTCOME_UNKNOWN"},
-		{errors.Join(errors.New("detail"), task.ErrBusy), "refused", "TASK_PROJECT_BUSY"},
+		{errors.Join(errors.New("detail"), domain.ErrBusy), "refused", "TASK_PROJECT_BUSY"},
 	} {
 		out, err := refusal(c.err)
 		if err != nil || out.Status != c.status || out.Code != c.code || out.Data != nil {
@@ -45,11 +45,11 @@ func TestAgentRefusalsAreNamed(t *testing.T) {
 		err          error
 		status, code string
 	}{
-		{task.ErrFullAccess, "refused", "TASK_FULL_ACCESS_REQUIRED"},
-		{task.ErrAgentWorkspace, "refused", "TASK_AGENT_WORKSPACE_UNAVAILABLE"},
-		{task.ErrAgentProject, "unavailable", "TASK_AGENT_PROJECT_UNAVAILABLE"},
-		{task.ErrAgentModel, "unavailable", "TASK_AGENT_MODEL_UNAVAILABLE"},
-		{errors.Join(task.ErrFullAccess, task.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN"},
+		{domain.ErrFullAccess, "refused", "TASK_FULL_ACCESS_REQUIRED"},
+		{domain.ErrAgentWorkspace, "refused", "TASK_AGENT_WORKSPACE_UNAVAILABLE"},
+		{domain.ErrAgentProject, "unavailable", "TASK_AGENT_PROJECT_UNAVAILABLE"},
+		{domain.ErrAgentModel, "unavailable", "TASK_AGENT_MODEL_UNAVAILABLE"},
+		{errors.Join(domain.ErrFullAccess, domain.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN"},
 	} {
 		out, err := refusal(c.err)
 		if err != nil || out.Status != c.status || out.Code != c.code || out.Data != nil {
@@ -80,8 +80,8 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 		failure := &codex.Failure{Code: code, Detail: "/private/detail", Version: "9.9.9"}
 		answers(failure, "unavailable", code)
 		answers(fmt.Errorf("prepare /private/path: %w", failure), "unavailable", code)
-		answers(errors.Join(task.ErrUnavailable, failure), "unavailable", code)
-		answers(errors.Join(failure, task.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN")
+		answers(errors.Join(domain.ErrUnavailable, failure), "unavailable", code)
+		answers(errors.Join(failure, domain.ErrUnknown), "unknown", "TASK_OUTCOME_UNKNOWN")
 	}
 	for _, code := range []string{
 		codex.TaskSourceChanged, codex.TaskSourceUnconfirmed, codex.SocketInvalid, codex.SocketAlias,
@@ -93,5 +93,5 @@ func TestCodexFailuresKeepTheirCertainty(t *testing.T) {
 	}
 	answers((*codex.Failure)(nil), "unknown", "TASK_OUTCOME_UNKNOWN")
 	// The look for a project says itself that nothing was sent.
-	answers(fmt.Errorf("%w: %w", task.ErrUnavailable, &codex.Failure{Code: codex.ProxyExited}), "unavailable", "TASK_UNAVAILABLE")
+	answers(fmt.Errorf("%w: %w", domain.ErrUnavailable, &codex.Failure{Code: codex.ProxyExited}), "unavailable", "TASK_UNAVAILABLE")
 }

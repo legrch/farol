@@ -15,8 +15,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -198,7 +198,7 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 		Identity: func() authority.PublicationIdentity {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 		},
-		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 			return f.source, refused
 		},
 		Clock: func() clock.Clock { return now }, Fallback: f.clock})
@@ -207,19 +207,19 @@ func TestEveryFunctionIsReadAtTheCall(t *testing.T) {
 	if err != nil || reader.(*ownerObserver).selected != f.selected {
 		t.Fatal(reader, err)
 	}
-	if out, err := c.Open(context.Background(), "operation", 7, wire.Publication{}); out != nil || err != refused {
+	if out, err := c.Open(context.Background(), "operation", 7, identity.Publication{}); out != nil || err != refused {
 		t.Fatal(out, err)
 	}
 	refused = nil
-	c.d.Authority = func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+	c.d.Authority = func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 		return f.source, refused
 	}
-	out, err := c.Open(context.Background(), "operation", 7, wire.Publication{})
+	out, err := c.Open(context.Background(), "operation", 7, identity.Publication{})
 	if err != nil || out.(*ownerService).engine.clock != clock.Clock(f.clock) || gates != 1 {
 		t.Fatal("a root without a clock", out, err, gates)
 	}
 	now = &testClock{f.clock.now.Add(time.Second)}
-	out, err = c.Open(context.Background(), "operation", 7, wire.Publication{})
+	out, err = c.Open(context.Background(), "operation", 7, identity.Publication{})
 	if err != nil || out.(*ownerService).engine.clock != now || out.(*ownerService).selected != f.selected || gates != 2 {
 		t.Fatal("the root's clock", out, err, gates)
 	}
@@ -234,7 +234,7 @@ func completeRoot() Deps {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
 		Clock: func() clock.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() gate.Gate { return nil },
@@ -244,7 +244,7 @@ func completeRoot() Deps {
 func named(id string) bool { return id != "" }
 
 func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
-	identity := func(profile, owner, computer string) func(*Deps) {
+	bound := func(profile, owner, computer string) func(*Deps) {
 		return func(r *Deps) {
 			r.Identity = func() authority.PublicationIdentity {
 				return authority.PublicationIdentity{ProfileID: profile, OwnerID: owner, ComputerID: computer}
@@ -260,9 +260,9 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 		"clock":      func(r *Deps) { r.Clock = nil },
 		"fallback":   func(r *Deps) { r.Fallback = nil },
 		"gate":       func(r *Deps) { r.Gate = nil },
-		"profile":    identity("", "owner", "computer"),
-		"owner":      identity("profile", "", "computer"),
-		"computer":   identity("profile", "owner", ""),
+		"profile":    bound("", "owner", "computer"),
+		"owner":      bound("profile", "", "computer"),
+		"computer":   bound("profile", "owner", ""),
 		"repository": func(r *Deps) { r.Writes.Repository = nil },
 		"native":     func(r *Deps) { r.Writes.Native = nil },
 		"digester":   func(r *Deps) { r.Writes.Digester = nil },

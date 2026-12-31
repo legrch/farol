@@ -6,10 +6,12 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -45,7 +47,7 @@ func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*in
 	}
 	out, err := catalogue.Resolve(intent.Request{}, "key")
 	if err != nil {
-		return nil, intent.Refusal(err.Error())
+		return nil, domain.IntentRefusal(err.Error())
 	}
 	if !r.valid(*out) {
 		return nil, errors.New("invalid")
@@ -100,7 +102,7 @@ func every(c *Server) map[string]func() error {
 func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 	owner := &recorded{}
 	want := map[string]any{
-		"admit":    intentsvc.AdmitCommand{OperationID: "a", Publication: wire.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceIDs: []string{"w"}, Digest: "d"},
+		"admit":    intentsvc.AdmitCommand{OperationID: "a", Publication: identity.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceIDs: []string{"w"}, Digest: "d"},
 		"approve":  intentsvc.ApproveCommand{OperationID: "b", Receipt: held, Approval: intentsvc.Approval{ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: "1", ExpiresAtMillis: "20"}},
 		"resolve":  intentsvc.ResolveCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
 		"promote":  intentsvc.PromoteCommand{OperationID: "d", Receipt: held, Promotion: intent.Promotion{Selection: port.Selection, Resolution: port.Resolution, Required: port.Required, Prompt: "prompt"}},
@@ -120,7 +122,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 // Only the service's own refusals say that nothing changed; a withdrawal has
 // none.
 func TestOnlyAKnownRefusalIsOne(t *testing.T) {
-	refusal, lost := intent.Refusal("read_intent_no"), errors.New("lost")
+	refusal, lost := domain.IntentRefusal("read_intent_no"), errors.New("lost")
 	owner := &recorded{}
 	for name, call := range every(New(owner)) {
 		owner.err = refusal

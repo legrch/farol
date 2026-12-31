@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // codexLink is the shape Codex's daemon leaves: at the socket's path a link into
@@ -279,7 +279,7 @@ func TestNativeBoundaryAdmitsOnlyCodexsLink(t *testing.T) {
 			tc.change(t, l, &boundary.sockets)
 			err := boundary.Verify(context.Background(), s)
 			if tc.want != nil {
-				if !errors.Is(err, task.ErrIdentity) {
+				if !errors.Is(err, domain.ErrIdentity) {
 					t.Error(err)
 				}
 				return
@@ -291,7 +291,7 @@ func TestNativeBoundaryAdmitsOnlyCodexsLink(t *testing.T) {
 			if err := os.Rename(l.temporary+"/n", l.target); err != nil {
 				t.Fatal(err)
 			}
-			if err := boundary.Verify(context.Background(), s); !errors.Is(err, task.ErrIdentity) {
+			if err := boundary.Verify(context.Background(), s); !errors.Is(err, domain.ErrIdentity) {
 				t.Error("a replaced target was accepted", err)
 			}
 		})

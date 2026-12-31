@@ -3,6 +3,8 @@ package resume
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -135,7 +137,7 @@ func (s *Capability) start(stops uint64, atLaunch bool) outcome {
 func (s *Capability) held(answer capability.ConnectionAnswer) bool {
 	state := s.deps.Connector.State()
 	return answer.Status == connector.RecordRefused &&
-		(answer.Code == string(connector.RefusedRunning) || answer.Code == string(connector.RefusedAuthority) ||
+		(answer.Code == string(domain.ErrConnectorRunning) || answer.Code == string(domain.ErrConnectorAuthority) ||
 			answer.Code == capability.CodeStartLimit) &&
 		!state.Running && !state.Starting && !state.Unresolved
 }

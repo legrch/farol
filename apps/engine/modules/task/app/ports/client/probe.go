@@ -61,6 +61,6 @@ type CodexFolders interface {
 	// common directory is not the one it names.
 	Shares(ctx context.Context, root task.Root) error
 	// Repository proves a folder that is a repository of its own with a commit,
-	// named by its canonical path. It refuses with task.ErrAgentProject.
+	// named by its canonical path. It refuses with domain.ErrAgentProject.
 	Repository(ctx context.Context, path string) (task.Root, error)
 }

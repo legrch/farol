@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 // owned is the task the owner's admission makes of candidate i.
@@ -62,7 +64,7 @@ func TestNormalizedRefusesAValueOutsideItsRule(t *testing.T) {
 	} {
 		task := owned(1)
 		edit(&task)
-		if _, err := task.normalized(); err != ErrValue {
+		if _, err := task.normalized(); err != domain.ErrConversationValue {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

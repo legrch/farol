@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 )
@@ -153,12 +154,12 @@ func TestLostConnectionIsFinalForItsClient(t *testing.T) {
 	first, _ := f.client(t)
 	ref := create(t, first, f)
 	f.server.disconnect()
-	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, task.ErrUnknown) {
+	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(got, err)
 	}
 	// The first read may be the one that finds the loss: what follows it shows
 	// that the client does not reconnect.
-	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, task.ErrUnknown) {
+	if got, err := first.Observe(context.Background(), f.selection.Binding, ref); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(got, err)
 	}
 	receipt, err := first.Dispatch(context.Background(), f.dispatch(task.Message, "message-1", "correction", ref), keep)

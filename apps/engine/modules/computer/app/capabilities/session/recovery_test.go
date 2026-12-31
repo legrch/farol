@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -155,7 +155,7 @@ func TestRecoveryLedgerAnswers(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "approval 1", "check 3 runtime")
-	if err := h.service.checkRecovery(ctx, &Closed[parts]{Binding: wire.Binding{}, Publication: origin.Publication}); !errors.Is(err, errUnavailable) {
+	if err := h.service.checkRecovery(ctx, &Closed[parts]{Binding: identity.Binding{}, Publication: origin.Publication}); !errors.Is(err, errUnavailable) {
 		t.Fatal("another origin passed the recheck", err)
 	}
 	if err := h.service.checkRecovery(ctx, nil); err != nil {

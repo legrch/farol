@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Deps are the parts of one root as it holds them when a call reads
@@ -18,7 +18,7 @@ type Deps struct {
 	// unknown.
 	Renew func(context.Context) error
 	// Lease takes the approval of exactly one publication.
-	Lease func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
+	Lease func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error)
 }
 
 // Service is the owner's listing of a folder under a publication. It creates no

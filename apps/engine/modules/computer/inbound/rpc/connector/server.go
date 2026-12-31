@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -27,9 +27,9 @@ import (
 
 // Session is the owner of the slots as a peer reaches it.
 type Session interface {
-	Health(context.Context, wire.Binding, string, *connection.Sample) (*session.HealthResult, error)
-	Polling(context.Context, wire.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error)
-	ObserveVerification(context.Context, session.SlotHandle, wire.Binding) (wire.VerificationState, error)
+	Health(context.Context, identity.Binding, string, *connection.Sample) (*session.HealthResult, error)
+	Polling(context.Context, identity.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error)
+	ObserveVerification(context.Context, session.SlotHandle, identity.Binding) (identity.VerificationState, error)
 }
 
 // Server holds the session and the slot its socket belongs to.

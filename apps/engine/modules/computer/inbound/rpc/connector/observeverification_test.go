@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -23,7 +23,7 @@ func TestVerificationObservationAnswersTheSessionsBinding(t *testing.T) {
 		if refuse != nil {
 			return nil, refuse
 		}
-		return &verificationResult{State: computerwire.VerificationState{Binding: heldBinding}}, nil
+		return &verificationResult{State: identity.VerificationState{Binding: heldBinding}}, nil
 	}}, nil)["computer.connector.verification"]
 	for name, request := range map[string]envelope.Request{
 		"malformed body": {Body: []byte("{")},
@@ -53,7 +53,7 @@ func TestSessionVerificationObservationIsBoundToItsSlot(t *testing.T) {
 	var got []session.SlotHandle
 	a := sessionDouble{observe: func(_ context.Context, q verificationQuery) (*verificationResult, error) {
 		got = append(got, q.Slot)
-		return &verificationResult{State: computerwire.VerificationState{Binding: heldBinding}}, nil
+		return &verificationResult{State: identity.VerificationState{Binding: heldBinding}}, nil
 	}}
 	slot := slotHandle{name: "published"}
 	body := sessionJSON(t, "ComputerConnectorVerificationQuery", wire.ComputerConnectorVerificationQuery{Binding: sessionBinding})

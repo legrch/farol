@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -49,7 +51,7 @@ func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
 			if !errors.Is(ended, context.Canceled) {
 				t.Fatal(step, by, "was not ended", ended, w.calls())
 			}
-			if outcome.Status != status || outcome.Code != string(connector.RefusedStart) {
+			if outcome.Status != status || outcome.Code != string(domain.ErrConnectorStart) {
 				t.Fatal(step, by, outcome.Status, outcome.Code, w.calls())
 			}
 			recorded := slices.ContainsFunc(w.calls(), func(event string) bool {

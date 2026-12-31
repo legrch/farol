@@ -1,5 +1,9 @@
 package task
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+)
+
 type Lifecycle string
 
 const (
@@ -41,7 +45,7 @@ func (t Run) CanObserve(pending string) bool {
 
 func (t Task) Observe(ref Reference, state Lifecycle, result string) (Task, error) {
 	if t.Lifecycle != Running || ref != t.Reference || !state.Valid() || state == Unknown || state == Refused || !validResult(result) {
-		return t, ErrIdentity
+		return t, domain.ErrIdentity
 	}
 	t.Lifecycle, t.Result = state, result
 	return t.closed(), nil
@@ -64,19 +68,19 @@ func (i Intent) launches() bool {
 // last run until its successor has a known provider reference.
 func (intent Intent) Launch(r Receipt) (Run, error) {
 	if !ID(intent.OperationID) || r.State != Known || !r.Reference.Complete(intent.Binding.Provider) {
-		return Run{}, ErrIdentity
+		return Run{}, domain.ErrIdentity
 	}
 	if !intent.launches() {
-		return Run{}, ErrInvalid
+		return Run{}, domain.ErrInvalid
 	}
 	if intent.Binding.Provider == Claude && r.Reference.InvocationID != intent.OperationID {
-		return Run{}, ErrIdentity
+		return Run{}, domain.ErrIdentity
 	}
 	if !r.Lifecycle.Valid() || r.Lifecycle == Unknown || r.Lifecycle == Refused || !validResult(r.Result) {
-		return Run{}, ErrInvalid
+		return Run{}, domain.ErrInvalid
 	}
 	if intent.Action != Create && (!intent.Expected.SameSession(r.Reference, intent.Binding.Provider) || intent.Expected == r.Reference) {
-		return Run{}, ErrIdentity
+		return Run{}, domain.ErrIdentity
 	}
 
 	return Run{Reference: r.Reference, Lifecycle: r.Lifecycle, Result: r.Result, DispatchID: intent.OperationID}, nil

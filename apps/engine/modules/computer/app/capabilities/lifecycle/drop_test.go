@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
 
@@ -28,11 +29,11 @@ func TestACutMemberMarkerHidesNoLivingMember(t *testing.T) {
 	if err := next.Begin(within(t, 50*time.Millisecond), true, false, func(context.Context) error {
 		t.Error("admitted beside a living member")
 		return nil
-	}, nil); !errors.Is(err, lifecycle.ErrMember) {
+	}, nil); !errors.Is(err, domain.ErrLifecycleMember) {
 		t.Fatal(err)
 	}
 	stop(t, s)
-	if err := confirm(s, 50*time.Millisecond); !errors.Is(err, lifecycle.ErrMember) {
+	if err := confirm(s, 50*time.Millisecond); !errors.Is(err, domain.ErrLifecycleMember) {
 		t.Fatal(err)
 	}
 	if err := s.Drop(ctx, member); err != nil {

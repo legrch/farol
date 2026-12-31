@@ -1,0 +1,46 @@
+//go:build darwin || linux
+
+package handoff
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestNativeHandoffUncertainKnownPublicationFencesReopen(t *testing.T) {
+	ctx := context.Background()
+	roots := nativeRoots(t)
+	repo := openRepo(t, roots)
+	r := recordFixture()
+	r.Publication.Binding = nativeBinding(roots)
+	r.Receipt.Write.Root = roots.Chat.Identity
+	if _, err := repo.Publish(ctx, [32]byte{}, r); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate caller learning a late/lost reply after the adapter returned known
+	// bytes. The distinct one-shot uncertainty fence must survive a new lifetime.
+	if err := repo.Fence(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Fence(ctx); err != nil {
+		t.Fatal("cached fence outcome changed", err)
+	}
+	if _, err := repo.Load(ctx); !errors.Is(err, Unknown) {
+		t.Fatal("fenced repository usable", err)
+	}
+	if err := repo.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if next, err := New(ctx, roots); err == nil {
+		next.Close()
+		t.Fatal("uncertain known bytes reopened")
+	}
+	for _, name := range []string{claimName, stepName(1, "attempt"), stepName(1, "commit"), unknownName} {
+		if _, err := os.Lstat(filepath.Join(roots.Chat.Path, name)); err != nil {
+			t.Fatal("evidence removed", err)
+		}
+	}
+}

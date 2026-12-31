@@ -146,7 +146,7 @@ func TestRowsCoverTheModel(t *testing.T) {
 	}{
 		"phase":    {phases, declared(t, "Phase", "session.go")},
 		"dispatch": {dispatches, declared(t, "Dispatch", "operation.go")},
-		"code":     {codes, declared(t, "Code", "session.go")},
+		"code":     {codes, declaredCodes(t, "The refusals of a change of a session.")},
 	} {
 		if got := slices.Sorted(maps.Keys(want.rows)); !slices.Equal(got, want.declared) {
 			t.Errorf("%s: rows %v declared %v", name, got, want.declared)

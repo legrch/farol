@@ -3,9 +3,10 @@ package connection
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // StartCommand is the owner's start of the connector, or its repair. Launch is the
@@ -24,7 +25,7 @@ type StartCommand struct {
 func (s *Capability) Start(ctx context.Context, command StartCommand) connection.Outcome {
 	mine, done, begins := s.begin(ctx, false)
 	if !begins {
-		return connection.Refused(connector.RefusedRunning)
+		return connection.Refused(domain.ErrConnectorRunning)
 	}
 	out := s.start(mine, command, done)
 	return s.final(mine, out)
@@ -33,19 +34,19 @@ func (s *Capability) Start(ctx context.Context, command StartCommand) connection
 func (s *Capability) start(mine *begun, command StartCommand, done func()) connection.Outcome {
 	defer done()
 	if command.ownerStops != nil && *command.ownerStops != mine.ownerStops {
-		return connection.Refused(connector.RefusedDisconnected)
+		return connection.Refused(domain.ErrConnectorDisconnected)
 	}
 	s.overtake()
 	ctx := mine.ctx
 	if s.deps.Desktop.Facts().Closed {
-		return connection.Refused(connector.RefusedAuthority)
+		return connection.Refused(domain.ErrConnectorAuthority)
 	}
 	if command.Resume {
 		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
 			return connection.Refused(refusal)
 		}
 		if ctx.Err() != nil {
-			return connection.Refused(connector.RefusedDisconnected)
+			return connection.Refused(domain.ErrConnectorDisconnected)
 		}
 		defer s.commanded(ctx)()
 		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
@@ -95,7 +96,7 @@ func (s *Capability) withheld(ctx context.Context) *connection.Outcome {
 	case !folders.Settled:
 		held = connection.Outcome{Status: Unknown}
 	case ctx.Err() != nil || s.deps.Desktop.Facts().Closed:
-		held = connection.Refused(connector.RefusedAuthority)
+		held = connection.Refused(domain.ErrConnectorAuthority)
 	default:
 		return nil
 	}

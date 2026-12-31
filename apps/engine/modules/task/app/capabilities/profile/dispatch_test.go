@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -27,7 +28,7 @@ func TestDispatchNeedsItsClaimGrantAndLifetime(t *testing.T) {
 		}
 	}
 	f := newHandoffFixture(t)
-	if _, err := f.profile.Dispatch(context.Background(), f.scope("task"), capability.HandoffEffect{Action: task.Create, OperationID: "operation", TaskID: "task"}); err != task.ErrUnavailable || len(f.opened) != 0 {
+	if _, err := f.profile.Dispatch(context.Background(), f.scope("task"), capability.HandoffEffect{Action: task.Create, OperationID: "operation", TaskID: "task"}); err != domain.ErrUnavailable || len(f.opened) != 0 {
 		t.Fatal("dispatched without a claim", err)
 	}
 }
@@ -54,7 +55,7 @@ func TestDispatchKeepsTheClientOfATaskUntilTheGrantIsRenewed(t *testing.T) {
 	foreign := fixtureBinding()
 	foreign.ConfigDigest = strings.Repeat("b", 64)
 	scope.Grant.Selection = fixtureSelection{binding: foreign}
-	if _, err := f.run(t, scope, task.Message); err != task.ErrIdentity || len(f.opened) != 2 {
+	if _, err := f.run(t, scope, task.Message); err != domain.ErrIdentity || len(f.opened) != 2 {
 		t.Fatal("another binding took the task", err)
 	}
 	// One task at a time is active, so the next one retires the client before it.
@@ -68,7 +69,7 @@ func TestDispatchKeepsTheClientOfATaskUntilTheGrantIsRenewed(t *testing.T) {
 func TestAnUnknownOutcomeCostsTheClient(t *testing.T) {
 	for name, uncertain := range map[string]func(*handoffFixture){
 		"pending":    func(f *handoffFixture) { f.found = &repo.Operation{} },
-		"unreadable": func(f *handoffFixture) { f.lookupErr = task.ErrUnknown },
+		"unreadable": func(f *handoffFixture) { f.lookupErr = domain.ErrUnknown },
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newHandoffFixture(t)
@@ -79,7 +80,7 @@ func TestAnUnknownOutcomeCostsTheClient(t *testing.T) {
 				return task.Receipt{State: task.Uncertain}, nil
 			}
 			receipt, err := f.run(t, f.scope("task"), task.Cancel)
-			if name == "pending" && (err != nil || receipt.State != task.Uncertain) || name == "unreadable" && err != task.ErrUnknown {
+			if name == "pending" && (err != nil || receipt.State != task.Uncertain) || name == "unreadable" && err != domain.ErrUnknown {
 				t.Fatal("outcome changed", receipt, err)
 			}
 			if applied != 1 || len(f.opened) != 1 || f.opened[0].closes != 1 {
@@ -109,7 +110,7 @@ func TestAStopNeedsNoClientThatWorkedBefore(t *testing.T) {
 			if applied++; applied == 2 && c.repairs {
 				return task.Receipt{State: task.Known}, nil
 			}
-			return task.Receipt{}, task.ErrUnknown
+			return task.Receipt{}, domain.ErrUnknown
 		}
 		_, err := f.run(t, f.scope("task"), c.action)
 		if (err == nil) != (c.clients == 2 && c.repairs) || applied != c.clients || len(f.opened) != c.clients || f.opened[0].closes != 1 {
@@ -119,9 +120,9 @@ func TestAStopNeedsNoClientThatWorkedBefore(t *testing.T) {
 	// The first client of a task is fresh already.
 	f := newHandoffFixture(t)
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
-		return task.Receipt{}, task.ErrUnknown
+		return task.Receipt{}, domain.ErrUnknown
 	}
-	if _, err := f.run(t, f.scope("task"), task.Cancel); err != task.ErrUnavailable || len(f.opened) != 1 {
+	if _, err := f.run(t, f.scope("task"), task.Cancel); err != domain.ErrUnavailable || len(f.opened) != 1 {
 		t.Fatal(err, len(f.opened))
 	}
 }
@@ -160,7 +161,7 @@ func TestAnEffectThatIsTooLateToBeStoredIsNotUnknown(t *testing.T) {
 	for _, late := range []error{context.DeadlineExceeded, context.Canceled} {
 		f := newHandoffFixture(t)
 		f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { return task.Receipt{}, late }
-		if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrUnavailable {
+		if _, err := f.run(t, f.scope("task"), task.Create); err != domain.ErrUnavailable {
 			t.Fatal(err)
 		}
 	}

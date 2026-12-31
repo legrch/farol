@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -86,7 +87,7 @@ func TestSourceOnlyFollowupQualificationBindsWholeSelection(t *testing.T) {
 			q := followupQualification(s)
 			mutate(&q)
 			_, err := New(Options{Selection: s, Followup: q, Boundary: f, Now: time.Now, Recheck: func(context.Context, task.Binding) error { return nil }, RecheckDispatch: fixtureDispatchCheck})
-			if !errors.Is(err, task.ErrInvalid) || f.launches.Load() != 0 || f.checks.Load() != 0 {
+			if !errors.Is(err, domain.ErrInvalid) || f.launches.Load() != 0 || f.checks.Load() != 0 {
 				t.Fatal("unbound witness accepted or host reached")
 			}
 		})
@@ -299,13 +300,13 @@ func TestSourceOnlyContinueUncertaintyRetainsLineageAndNeverReplays(t *testing.T
 				ref = got
 				switch mode {
 				case "callback":
-					return task.ErrUnknown
+					return domain.ErrUnknown
 				case "panic":
 					panic("fixture persistence failure")
 				case "physical":
 					f.valid.Store(false)
 				case "grant":
-					c.recheck = func(context.Context, task.Binding) error { return task.ErrIdentity }
+					c.recheck = func(context.Context, task.Binding) error { return domain.ErrIdentity }
 				case "expiry":
 					c.now = func() time.Time { return c.selection.ExpiresAt }
 				case "epoch":
@@ -337,7 +338,7 @@ func TestSourceOnlyContinueUncertaintyRetainsLineageAndNeverReplays(t *testing.T
 			if created.State != task.Uncertain || f.launches.Load() != 1 || len(f.seen("turn/start")) != 1 || len(f.seen("thread/start")) != 0 {
 				t.Fatal("unknown fence bypassed")
 			}
-			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, task.ErrUnknown) {
+			if _, err := c.Supports(context.Background(), c.selection.Binding); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("unknown capabilities resurrected")
 			}
 		})

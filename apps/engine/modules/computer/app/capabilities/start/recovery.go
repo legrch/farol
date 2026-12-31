@@ -4,10 +4,12 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
@@ -23,7 +25,7 @@ func (s *Capability) recover(
 		observed = func() bool { return true }
 	}
 	busy := func() (capability.ConnectionAnswer, string) {
-		return refused(connector.RefusedAuthority), ""
+		return refused(domain.ErrConnectorAuthority), ""
 	}
 	// Registered before anything is asked, so that a withdraw from here on
 	// cancels this attempt. It is also the first look at whether one is under
@@ -54,7 +56,7 @@ func (s *Capability) recover(
 
 // transport is one admitted tunnel runtime as it was captured.
 type transport struct {
-	Binding                                 wire.Binding
+	Binding                                 identity.Binding
 	Revision                                uint64
 	ComputerGeneration, ConnectorGeneration uint64
 	RuntimeGeneration                       string
@@ -71,20 +73,20 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 	holds := func() bool { return current() && s.current(a.kept, original, revision, stopped, true) }
 	// A withdrawal before the stop leaves everything as it was.
 	if a.ctx.Err() != nil || !holds() {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
 	var err error
 	if a.seen, err = deps.Lifecycle.Revision(a.kept); err != nil || !s.confirmed(a.kept) {
-		return a.end(connector.RefusedStopUnconfirmed)
+		return a.end(domain.ErrConnectorStopUnconfirmed)
 	}
 	if a.ctx.Err() != nil || !holds() {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
 	// The lifecycle, the tunnel and exactly this session must acknowledge the
 	// stop: a close that did nothing is no evidence.
 	closure, end := s.turned(a.ctx, order{ended: connector.EndedByLoss, source: logFarol}, &a.seen)
 	if end == haltYielded {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
 	a.effected = true
 	if end != haltConfirmed || !connector.Acknowledges(closure.Closed, closure.Binding, original.Binding) {
@@ -99,7 +101,7 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 	if deps.Desktop.Facts().Closed || !shown || held.Revision != revision ||
 		held.Computer.Generation != original.ComputerGeneration ||
 		held.Connector.Generation != original.ConnectorGeneration {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
 	recorded := a.note(deps.Records.Record(a.kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested, Revision: &revision}, deps.Now())))
 	if recorded.Status != connector.RecordDone {
@@ -110,10 +112,10 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 	}
 	revision, stopped = recorded.Document.Count("revision"), true
 	if !s.current(a.kept, original, revision, stopped, true) {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
 	if err := connector.RecoveryRefusal(closure.Recovery); err != nil {
-		return a.end(connector.Refusal(err.Error()))
+		return a.end(domain.ConnectorRefusal(err.Error()))
 	}
 	if !current() {
 		// Only sleep pauses here: the stop is known and nothing new was sent.
@@ -122,17 +124,17 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 			next = resumed(a.ctx)
 		}
 		if next == nil {
-			return a.end(connector.RefusedAuthority)
+			return a.end(domain.ErrConnectorAuthority)
 		}
 		current = next
 	}
 	if !holds() {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
 	// The stop above is known. Only the owner starts a connector that keeps
 	// being lost.
 	if !s.restart() {
-		return a.end(connector.RefusedRecovery)
+		return a.end(domain.ErrConnectorRecovery)
 	}
 	a.from, a.observed = &original.Binding, current
 	return a.start(connector.RecoverAfterLoss)

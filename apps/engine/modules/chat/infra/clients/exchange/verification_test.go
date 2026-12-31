@@ -7,12 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func pinnedVerification() bridge.Verification {
-	return bridge.Verification{Account: bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 15, ExpiresAtMillis: 16}, Pinned: pinnedSelection("pinned"), Required: bridge.RequiredControls{Model: true, Mode: true}, Binding: pinnedBinding(), Observed: bridge.SelectionFacts{Model: bridge.ControlFact{Source: "public-control", Value: "model-value", Literal: "model-literal"}, Effort: bridge.ControlFact{Value: "effort-value", Literal: "effort-literal"}, Mode: bridge.ControlFact{Source: "unknown", Value: "mode-value", Literal: "mode-literal"}, Connector: bridge.ControlFact{Source: "public-control", Value: "connector-value", Literal: "connector-literal"}, ObservedAtMillis: 17}, PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}
+func pinnedVerification() browser.SendVerification {
+	return browser.SendVerification{Account: approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 15, ExpiresAtMillis: 16}, Pinned: pinnedSelection("pinned"), Required: selection.RequiredControls{Model: true, Mode: true}, Binding: pinnedBinding(), Observed: selection.Facts{Model: selection.ControlFact{Source: "public-control", Value: "model-value", Literal: "model-literal"}, Effort: selection.ControlFact{Value: "effort-value", Literal: "effort-literal"}, Mode: selection.ControlFact{Source: "unknown", Value: "mode-value", Literal: "mode-literal"}, Connector: selection.ControlFact{Source: "public-control", Value: "connector-value", Literal: "connector-literal"}, ObservedAtMillis: 17}, PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: strings.Repeat("a", 64), EvidenceID: "evidence"}
 }
 
 // Exercises both mailbox directions using the shared external snapshot bytes.
@@ -29,7 +31,7 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 	for _, present := range []bool{true, false} {
 		t.Run(map[bool]string{true: "observed", false: "unqualified"}[present], func(t *testing.T) {
 			b, _, command := exchangeFixture(t)
-			verify := bridge.VerifySendCommand{Binding: command.Binding, Requested: command.Verification.Pinned, Required: command.Verification.Required, IntentDigest: command.IntentDigest, DeadlineMillis: command.DeadlineMillis}
+			verify := browser.VerifySendCommand{Binding: command.Binding, Requested: command.Verification.Pinned, Required: command.Verification.Required, IntentDigest: command.IntentDigest, DeadlineMillis: command.DeadlineMillis}
 			done := beginBrowserCall(b, context.Background(), verify)
 			call := nextBrowserCall(t, b)
 			if call.Kind != "verify-send" {
@@ -51,13 +53,13 @@ func TestBrowserExchangeAccountSnapshotRoundTrip(t *testing.T) {
 			if result.err != nil {
 				t.Fatal(result.err)
 			}
-			returned, ok := result.reply.(bridge.VerifiedReply)
+			returned, ok := result.reply.(browser.VerifiedReply)
 			if !ok {
 				t.Fatal("wrong reply")
 			}
-			want := bridge.AccountObservation{}
+			want := approval.AccountObservation{}
 			if present {
-				want = bridge.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1000, ExpiresAtMillis: 60000}
+				want = approval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: strings.Repeat("c", 64), ObservedAtMillis: 1000, ExpiresAtMillis: 60000}
 			}
 			if returned.Verification.Account != want {
 				t.Fatal("inbound account lost or fabricated from pinned account")

@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Polling reads the polling observation of the current slot of exactly the
@@ -15,7 +15,7 @@ import (
 // The caller has already validated the request's wire shape and converted its
 // samples. The samples are numeric helper reports only, never credentials,
 // raw labels, URLs or an authority claim; nil means unobserved.
-func (s *Capability[A]) Polling(ctx context.Context, binding wire.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error) {
+func (s *Capability[A]) Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error) {
 	if err := s.enter(ctx); err != nil {
 		return nil, err
 	}

@@ -1,3 +1,5 @@
+// Package handoff holds the clean retirement chain of Chat and the records that
+// the recovery of an empty profile builds on.
 package handoff
 
 import (

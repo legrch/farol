@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 	"golang.org/x/sys/unix"
 )
@@ -41,7 +42,7 @@ func TestAccountDestination(t *testing.T) {
 		name := filepath.Join(target, "config.toml")
 		put(t, name, provider)
 		got := run(t, Open(config.Path("preview", root, "/state")), "refused")
-		if got.Code != config.ErrLink.Error() || contents(t, name) != provider {
+		if got.Code != domain.ErrConfigLink.Error() || contents(t, name) != provider {
 			t.Fatal(path, got)
 		}
 	}

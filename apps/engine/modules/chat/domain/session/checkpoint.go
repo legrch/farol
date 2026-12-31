@@ -4,18 +4,9 @@ import (
 	"math"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
-)
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
-// The refusals of checkpoint validation and reconciliation.
-const (
-	ContentInvalid     Code = "CHECKPOINT_CONTENT_INVALID"
-	ContentOversized   Code = "CHECKPOINT_CONTENT_OVERSIZED"
-	EnvelopeInvalid    Code = "CHECKPOINT_ENVELOPE_INVALID"
-	ProviderMismatch   Code = "CHECKPOINT_PROVIDER_BINDING_MISMATCH"
-	SummarizerMismatch Code = "CHECKPOINT_SUMMARIZER_BINDING_MISMATCH"
-	QuestionsOverflow  Code = "CHECKPOINT_QUESTIONS_OVERFLOW"
-	SessionIdle        Code = "CHECKPOINT_SESSION_NOT_REQUESTED"
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // The bounds of checkpoint content.
@@ -168,12 +159,12 @@ func (s *schema) content(value any) Content {
 // returns it with its text trimmed.
 func ValidateContent(candidate any, maximum int) (Content, error) {
 	if maximum < 1 || int64(maximum) > largest || len(Encode(candidate)) > maximum {
-		return Content{}, ContentOversized
+		return Content{}, domain.ErrCheckpointContentOversized
 	}
 	var s schema
 	content := s.content(candidate)
 	if s.invalid {
-		return Content{}, ContentInvalid
+		return Content{}, domain.ErrCheckpointContentInvalid
 	}
 	return content, nil
 }
@@ -304,7 +295,7 @@ func ValidateEnvelope(candidate any, maximum int) (Envelope, error) {
 	var s schema
 	envelope := s.envelope(candidate)
 	if s.invalid {
-		return Envelope{}, EnvelopeInvalid
+		return Envelope{}, domain.ErrCheckpointEnvelopeInvalid
 	}
 	content, err := ValidateContent(envelope.Content.Value(), maximum)
 	if err != nil {
@@ -312,11 +303,11 @@ func ValidateEnvelope(candidate any, maximum int) (Envelope, error) {
 	}
 	envelope.Content = content
 	if envelope.Provider != (Provider{envelope.Binding.ProviderProfileID, envelope.Binding.ModelID, envelope.Binding.Mode}) {
-		return Envelope{}, ProviderMismatch
+		return Envelope{}, domain.ErrCheckpointProviderMismatch
 	}
 	if m := envelope.Summarizer; m != nil && (m.ProviderOperationID != envelope.ProviderOperationID ||
 		m.SourceBoundary != envelope.SourceBoundary || m.SourceCursor != envelope.SourceCursor) {
-		return Envelope{}, SummarizerMismatch
+		return Envelope{}, domain.ErrCheckpointSummarizerMismatch
 	}
 	return envelope, nil
 }
@@ -333,7 +324,7 @@ type Metadata struct {
 // for.
 func NewEnvelope(s Session, content Content, metadata Metadata) (Envelope, error) {
 	if (s.Phase != CheckpointRequested && s.Phase != Validated) || s.Operation == nil {
-		return Envelope{}, SessionIdle
+		return Envelope{}, domain.ErrCheckpointSessionIdle
 	}
 	return Envelope{
 		SchemaVersion: 1, CheckpointID: metadata.CheckpointID, OperationID: s.Operation.OperationID,
@@ -360,17 +351,17 @@ type CheckpointIdentity struct {
 
 func (s Session) RecordValidatedCheckpoint(checkpoint CheckpointIdentity) (Session, error) {
 	if !s.in(CheckpointRequested) {
-		return Session{}, InvalidTransition
+		return Session{}, domain.ErrContextTransition
 	}
 	switch {
 	case s.Binding != checkpoint.Binding:
-		return Session{}, BindingMismatch
+		return Session{}, domain.ErrCheckpointBindingMismatch
 	case checkpoint.Epoch != s.Epoch:
-		return Session{}, StaleEpoch
+		return Session{}, domain.ErrCheckpointStaleEpoch
 	case checkpoint.OperationID != s.Operation.OperationID:
-		return Session{}, OperationMismatch
+		return Session{}, domain.ErrCheckpointOperationMismatch
 	case checkpoint.Source != s.Operation.Source || checkpoint.SourceBoundary != s.Operation.SourceBoundary:
-		return Session{}, SourceMismatch
+		return Session{}, domain.ErrCheckpointSourceMismatch
 	}
 	s.Phase = Validated
 	return s.operation(func(o *Operation) {

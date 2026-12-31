@@ -3,7 +3,7 @@ package handoff
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // gate is a lock held by filling it.
@@ -37,7 +37,7 @@ func (o *once) do(run func()) {
 // not come back may have left anything.
 func opened[T any](open func() (T, error)) func() (T, error) {
 	var value T
-	err, first := task.ErrUnknown, &once{gate: make(gate, 1)}
+	err, first := domain.ErrUnknown, &once{gate: make(gate, 1)}
 	return func() (T, error) {
 		first.do(func() { value, err = open() })
 		return value, err

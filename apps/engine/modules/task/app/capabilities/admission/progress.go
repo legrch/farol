@@ -3,6 +3,7 @@ package admission
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -15,7 +16,7 @@ func (r *Route) Progress(ctx context.Context, id string, ref task.Reference) err
 		return err
 	}
 	if op == nil || op.Settled {
-		return task.ErrState
+		return domain.ErrState
 	}
 	current, err := r.Read(ctx, o.taskID)
 	if err != nil {
@@ -23,7 +24,7 @@ func (r *Route) Progress(ctx context.Context, id string, ref task.Reference) err
 	}
 	if current == nil {
 		r.Fence()
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	version, err := r.begin(false, false, false)
 	if err != nil {

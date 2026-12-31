@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -16,7 +17,7 @@ func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
 		c.followup = followupQualification(c.selection)
 		c.message = messageQualification(c.selection)
 		ctx := context.Background()
-		if caps, err := c.Supports(ctx, c.selection.Binding); err != task.ErrUnsupported || caps != (task.Capabilities{}) {
+		if caps, err := c.Supports(ctx, c.selection.Binding); err != domain.ErrUnsupported || caps != (task.Capabilities{}) {
 			t.Fatal(caps, err)
 		}
 		create := dispatch(c.selection, "create")

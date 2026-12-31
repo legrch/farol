@@ -3,6 +3,8 @@ package connection
 import (
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -21,7 +23,7 @@ type Outcome struct {
 }
 
 // Refused is the answer of a command that provably did nothing.
-func Refused(code connector.Refusal) Outcome {
+func Refused(code domain.ConnectorRefusal) Outcome {
 	return Outcome{Status: connector.RecordRefused, Code: string(code)}
 }
 
@@ -116,8 +118,8 @@ func (r *Connected) Finish() {
 		} else {
 			r.Code = "SETTINGS_NOT_SAVED"
 		}
-	case string(connector.RefusedStopUnconfirmed), CodeEarlierClient, string(connector.RefusedUnknown),
-		string(connector.RefusedAppUnknown), "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", CodeStep:
+	case string(domain.ErrConnectorStopUnconfirmed), CodeEarlierClient, string(domain.ErrConnectorUnknown),
+		string(domain.ErrConnectorAppUnknown), "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", CodeStep:
 		r.Status = connector.RecordUnknown
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -96,7 +97,7 @@ func TestClientCloseBlockedLaunchRetainsTimeoutAndOwnsLateChild(t *testing.T) {
 			if mode == "cancelled" {
 				cancel()
 			}
-			if err := c.Close(ctx); !errors.Is(err, task.ErrUnknown) {
+			if err := c.Close(ctx); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("unregistered original launch was declared closed", err)
 			}
 			if p.closes.Load() != 0 || p.waits.Load() != 0 {
@@ -105,7 +106,7 @@ func TestClientCloseBlockedLaunchRetainsTimeoutAndOwnsLateChild(t *testing.T) {
 			b.releaseLaunch()
 			clientCloseAwait(t, c.closeDone)
 			_ = clientCloseError(t, read)
-			assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+			assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 		})
 	}
 }
@@ -116,7 +117,7 @@ func TestClientCloseTwoSecondBudgetDoesNotRenewAfterLateRegistration(t *testing.
 	t.Cleanup(p.exit)
 	read := clientCloseStartRead(t, c, b)
 	started := time.Now()
-	if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
+	if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("blocked original launch passed cleanup", err)
 	}
 	if elapsed := time.Since(started); elapsed < 1800*time.Millisecond || elapsed > 3*time.Second {
@@ -127,7 +128,7 @@ func TestClientCloseTwoSecondBudgetDoesNotRenewAfterLateRegistration(t *testing.
 	// receive the expired original budget, not another two-second allowance.
 	clientCloseAwait(t, c.closeDone)
 	_ = clientCloseError(t, read)
-	assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+	assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 }
 
 func TestClientCloseFirstOwnerDeadlineBoundsLateKnownCleanup(t *testing.T) {
@@ -139,7 +140,7 @@ func TestClientCloseFirstOwnerDeadlineBoundsLateKnownCleanup(t *testing.T) {
 	ownerDeadline := time.Now().Add(-time.Second)
 	ctx, cancel := context.WithDeadline(context.Background(), ownerDeadline)
 	defer cancel()
-	if err := c.Close(ctx); !errors.Is(err, task.ErrUnknown) {
+	if err := c.Close(ctx); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("expired first owner reported timely original cleanup", err)
 	}
 	b.releaseLaunch()
@@ -154,7 +155,7 @@ func TestClientCloseFirstOwnerDeadlineBoundsLateKnownCleanup(t *testing.T) {
 	if deadline, ok := waitCtx.Deadline(); !ok || deadline.After(ownerDeadline) {
 		t.Error("original exit collection renewed the expired owner deadline", deadline, ownerDeadline)
 	}
-	assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+	assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 }
 
 func TestClientCloseRetainsRefusedTerminationEvenWithProvedExit(t *testing.T) {
@@ -165,12 +166,12 @@ func TestClientCloseRetainsRefusedTerminationEvenWithProvedExit(t *testing.T) {
 	closed := clientCloseAsync(c, context.Background())
 	clientCloseAwait(t, b.cancelled)
 	b.releaseLaunch()
-	if err := clientCloseError(t, closed); !errors.Is(err, task.ErrUnknown) {
+	if err := clientCloseError(t, closed); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("proved exit erased refused termination", err)
 	}
 	clientCloseAwait(t, p.exited)
 	_ = clientCloseError(t, read)
-	assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+	assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 }
 
 func TestClientCloseRetainsRefusalFromEarlierProxyFailure(t *testing.T) {
@@ -185,7 +186,7 @@ func TestClientCloseRetainsRefusalFromEarlierProxyFailure(t *testing.T) {
 	}
 	reads, writes := p.reads.Load(), p.writes.Load()
 	for i := 0; i < 3; i++ {
-		if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
+		if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal("earlier proxy failure lost its termination refusal", err)
 		}
 		_, _ = c.Observe(context.Background(), c.selection.Binding, completeRef())
@@ -197,17 +198,17 @@ func TestClientCloseRetainsRefusalFromEarlierProxyFailure(t *testing.T) {
 
 func TestClientCloseRetainsMissingExitProof(t *testing.T) {
 	p := newClientCloseProcess()
-	p.waitErr = task.ErrUnknown
+	p.waitErr = domain.ErrUnknown
 	c, b := newClientCloseFixture(t, p)
 	read := clientCloseStartRead(t, c, b)
 	closed := clientCloseAsync(c, context.Background())
 	clientCloseAwait(t, b.cancelled)
 	b.releaseLaunch()
-	if err := clientCloseError(t, closed); !errors.Is(err, task.ErrUnknown) {
+	if err := clientCloseError(t, closed); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("missing exit proof passed cleanup", err)
 	}
 	_ = clientCloseError(t, read)
-	assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+	assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 }
 
 func TestClientCloseBlockedTerminationKeepsBoundAndOneAttempt(t *testing.T) {
@@ -224,16 +225,16 @@ func TestClientCloseBlockedTerminationKeepsBoundAndOneAttempt(t *testing.T) {
 	clientCloseAwait(t, b.cancelled)
 	b.releaseLaunch()
 	clientCloseAwait(t, p.closeCalled)
-	if err := clientCloseError(t, closed); !errors.Is(err, task.ErrUnknown) {
+	if err := clientCloseError(t, closed); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("blocked termination passed cleanup", err)
 	}
-	if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) || p.closes.Load() != 1 {
+	if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) || p.closes.Load() != 1 {
 		t.Fatal("unknown cleanup attempted termination again", err)
 	}
 	unblock()
 	clientCloseAwait(t, c.closeDone)
 	_ = clientCloseError(t, read)
-	assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+	assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 }
 
 func TestClientCloseFailedOriginalLaunchStaysUnknownWithoutReplacement(t *testing.T) {
@@ -248,22 +249,22 @@ func TestClientCloseFailedOriginalLaunchStaysUnknownWithoutReplacement(t *testin
 			c, b := newClientCloseFixture(t, process)
 			switch mode {
 			case "error-no-child":
-				b.launchErr = task.ErrUnavailable
+				b.launchErr = domain.ErrUnavailable
 			case "unknown-no-child", "error-with-child":
-				b.launchErr = task.ErrUnknown
+				b.launchErr = domain.ErrUnknown
 			}
 			b.releaseLaunch()
 			if _, err := c.Observe(context.Background(), c.selection.Binding, completeRef()); err == nil {
 				t.Fatal("failed original launch was usable")
 			}
-			if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
+			if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("unproved original launch became known cleanup", err)
 			}
 			if process != nil {
-				assertClientCloseNoReplacement(t, c, b, p, task.ErrUnknown)
+				assertClientCloseNoReplacement(t, c, b, p, domain.ErrUnknown)
 			} else {
 				for i := 0; i < 2; i++ {
-					if err := c.Close(context.Background()); !errors.Is(err, task.ErrUnknown) {
+					if err := c.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) {
 						t.Fatal("failed launch uncertainty was erased", err)
 					}
 					_, _ = c.Observe(context.Background(), c.selection.Binding, completeRef())
@@ -318,14 +319,14 @@ func TestClientCloseAuthorityCallbackDoesNotWaitOnReadGate(t *testing.T) {
 				if (phase == "before-launch" || caller == "independent") && closeErr != nil {
 					t.Fatal("authority callback lost available cleanup proof", closeErr)
 				}
-				if closeErr != nil && !errors.Is(closeErr, task.ErrUnknown) {
+				if closeErr != nil && !errors.Is(closeErr, domain.ErrUnknown) {
 					t.Fatal("callback cleanup error was not classified", closeErr)
 				}
 				if err := clientCloseError(t, read); err == nil {
 					t.Fatal("closed original read succeeded")
 				}
 				clientCloseAwait(t, c.closeDone)
-				if err := c.Close(context.Background()); (closeErr == nil && err != nil) || (closeErr != nil && !errors.Is(err, task.ErrUnknown)) {
+				if err := c.Close(context.Background()); (closeErr == nil && err != nil) || (closeErr != nil && !errors.Is(err, domain.ErrUnknown)) {
 					t.Fatal("callback's retained cleanup outcome changed", err)
 				}
 				wantLaunch := int32(0)
@@ -347,7 +348,7 @@ func clientCloseError(t *testing.T, done <-chan error) error {
 		return err
 	case <-time.After(3 * time.Second):
 		t.Fatal("controlled CPU call exceeded its bounded lifetime")
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 }
 

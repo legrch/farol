@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -143,7 +144,7 @@ func TestFoldersProveARepositoryOfItsOwn(t *testing.T) {
 		"a bare repository": filepath.Join(base, "bare"), "an unborn HEAD": filepath.Join(base, "unborn"),
 		"a linked .git": filepath.Join(base, "linked"), "no repository": filepath.Join(base, "plain"), "below one": filepath.Join(own, ".git", "refs"),
 	} {
-		if got, err := (Folders{}).Repository(ctx, path); !errors.Is(err, task.ErrAgentProject) || got != (task.Root{}) {
+		if got, err := (Folders{}).Repository(ctx, path); !errors.Is(err, domain.ErrAgentProject) || got != (task.Root{}) {
 			t.Error(name, got, err)
 		}
 	}
@@ -178,7 +179,7 @@ func TestFoldersRefuseARepositorySwappedBetweenTheMeasurements(t *testing.T) {
 				t.Fatal(err)
 			}
 		}}
-		if got, err := (Folders{}).Repository(replace, own); !errors.Is(err, task.ErrAgentProject) || left > 0 {
+		if got, err := (Folders{}).Repository(replace, own); !errors.Is(err, domain.ErrAgentProject) || left > 0 {
 			t.Error(name, got, err, left)
 		}
 	}

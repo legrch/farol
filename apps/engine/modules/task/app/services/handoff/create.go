@@ -24,7 +24,7 @@ type CreateResult struct {
 }
 
 // Create starts one worker per OperationID, however often and from however many
-// calls or engine runs it is asked. An error other than task.ErrUnknown or
+// calls or engine runs it is asked. An error other than domain.ErrUnknown or
 // capability.ErrHandoffHeld says that this call stored nothing.
 func (s *Service) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
 	return changed(ctx, s, c.DeadlineMillis, task.Create, func(ctx context.Context, one call) (*CreateResult, error) {

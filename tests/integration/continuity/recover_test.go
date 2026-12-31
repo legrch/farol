@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
@@ -281,7 +283,7 @@ func TestWithoutAFenceRecordTheStoreIsLeftAndTheConnectorMayStart(t *testing.T) 
 		before := tree(t, root)
 		l := boot(t, root, launchroot.Fences)
 		l.admit(t, 1)
-		if _, refused := l.gate(); refused != connector.RefusedFence {
+		if _, refused := l.gate(); refused != domain.ErrConnectorFence {
 			t.Fatal("admitted before the recovery", refused)
 		}
 		shows(t, l.recover(t), openTask, conversation.ContextSummary{})

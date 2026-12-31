@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -19,22 +20,22 @@ func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop
 	for page := 0; page < evidencePageCount && (page == 0 || !spent()); page++ {
 		m, err := c.rpc(ctx, "thread/items/list", map[string]any{"threadId": threadID, "turnId": turnID, "cursor": cursor, "limit": evidencePageLimit, "sortDirection": "asc"})
 		if err != nil {
-			return false, false, task.ErrUnknown
+			return false, false, domain.ErrUnknown
 		}
 		rows, ok := array(m, "data", evidencePageLimit)
 		nextCursor, last, paged := next(m)
 		if !ok || !paged {
-			return false, false, task.ErrUnknown
+			return false, false, domain.ErrUnknown
 		}
 		for _, raw := range rows {
 			row, err := parse(raw)
 			if err != nil {
-				return false, false, task.ErrUnknown
+				return false, false, domain.ErrUnknown
 			}
 			item, ok := object(row, "item")
 			kind, typed := str(item, "type")
 			if !equals(row, "turnId", turnID) || !ok || !typed {
-				return false, false, task.ErrUnknown
+				return false, false, domain.ErrUnknown
 			}
 			if kind != "userMessage" {
 				continue
@@ -43,7 +44,7 @@ func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop
 			if raw, present := item["clientId"]; present && !bytes.Equal(raw, []byte("null")) {
 				named := false
 				if sent, named = str(item, "clientId"); !named {
-					return false, false, task.ErrUnknown
+					return false, false, domain.ErrUnknown
 				}
 			}
 			if stop(sent) {
@@ -54,7 +55,7 @@ func (c *Client) userMessages(ctx context.Context, threadID, turnID string, stop
 			return false, true, nil
 		}
 		if cursors[nextCursor] {
-			return false, false, task.ErrUnknown
+			return false, false, domain.ErrUnknown
 		}
 		cursors[nextCursor] = true
 		cursor = nextCursor

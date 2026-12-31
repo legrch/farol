@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestResetReservesTheLaneAndKeepsThePreview(t *testing.T) {
@@ -15,7 +15,7 @@ func TestResetReservesTheLaneAndKeepsThePreview(t *testing.T) {
 		if got, err := c.Take(); err != nil || got != held {
 			t.Fatal(got, err)
 		}
-		if _, err := c.Take(); err != read.ErrBusy {
+		if _, err := c.Take(); err != domain.ErrPreviewBusy {
 			t.Fatal(err)
 		}
 		c.Release(held)

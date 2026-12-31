@@ -1,6 +1,8 @@
 package conversation
 
-import "errors"
+import (
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+)
 
 // Verb is what the desktop is asked to do with a task.
 type Verb string
@@ -47,70 +49,60 @@ const (
 	PageStep Step = "page"
 )
 
-// The refusals of a command that no change of the tasks makes. ErrMissing is
-// that of the changes themselves.
-var (
-	ErrPending    = errors.New("TASK_OPERATION_IN_PROGRESS")
-	ErrFixtures   = errors.New("TASKS_UNAVAILABLE")
-	ErrUnwritable = errors.New("TASK_STATE_UNAVAILABLE")
-	ErrUnverified = errors.New("CHATGPT_CONNECTION_NOT_VERIFIED")
-	ErrPageless   = errors.New("TASK_ROUTE_UNAVAILABLE")
-)
-
 // Steps refuses a command, or names what the desktop does for it in order. The
 // refusals are answered in the order they stand here. It changes nothing: each
 // change the steps make is judged again when it is asked for.
 func (r Registry) Steps(c Command) ([]Step, error) {
 	switch {
 	case c.Closed:
-		return nil, ErrPending
+		return nil, domain.ErrOperationPending
 	case c.Demo:
-		return nil, ErrFixtures
+		return nil, domain.ErrFixtures
 	case c.Pending:
-		return nil, ErrPending
+		return nil, domain.ErrOperationPending
 	}
 	_, found := r.Tab(c.Task)
 	// Showing a task changes nothing of the stored ones.
 	if c.Verb == ActivateTask {
 		if !found {
-			return nil, ErrMissing
+			return nil, domain.ErrConversationMissing
 		}
 		return nil, nil
 	}
 	if !c.Writable {
-		return nil, ErrUnwritable
+		return nil, domain.ErrUnwritable
 	}
 	switch c.Verb {
 	case CreateTask:
 		switch {
 		case !c.Ready:
-			return nil, ErrUnverified
+			return nil, domain.ErrUnverified
 		case !c.Page:
-			return nil, ErrPageless
+			return nil, domain.ErrPageless
 		}
 		return nil, nil
 	case RenameTask, PinTask:
 		if !found {
-			return nil, ErrMissing
+			return nil, domain.ErrConversationMissing
 		}
 		return nil, nil
 	case CloseTask:
 		switch {
 		case c.Busy:
-			return nil, ErrPending
+			return nil, domain.ErrOperationPending
 		case !found:
-			return nil, ErrMissing
+			return nil, domain.ErrConversationMissing
 		}
 		// Private state goes only once the removal is saved.
 		return []Step{RemoveStep, ContextStep, RouteStep}, nil
 	case CancelTask:
 		switch {
 		case !found:
-			return nil, ErrMissing
+			return nil, domain.ErrConversationMissing
 		case !c.Route:
-			return nil, ErrMissing
+			return nil, domain.ErrConversationMissing
 		}
 		return []Step{PageStep}, nil
 	}
-	return nil, ErrValue
+	return nil, domain.ErrConversationValue
 }

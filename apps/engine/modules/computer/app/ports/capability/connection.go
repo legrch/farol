@@ -4,12 +4,14 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -130,7 +132,7 @@ type ConnectionResume interface {
 	Supersede()
 	Started(context.Context)
 	Ended(live bool)
-	GivesBack() connector.Refusal
+	GivesBack() domain.ConnectorRefusal
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.
 	Stop(context.Context) error
@@ -219,5 +221,5 @@ type ConnectionHealth interface {
 
 // ConnectionCounters reads the polling counters of the sampled session.
 type ConnectionCounters interface {
-	Polling(ctx context.Context, binding wire.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error)
+	Polling(ctx context.Context, binding identity.Binding, cycles, failures, lastSuccessMillis *uint64) (*client.ConnectorPolling, error)
 }

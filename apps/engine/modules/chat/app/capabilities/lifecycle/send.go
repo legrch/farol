@@ -5,23 +5,24 @@ import (
 	"errors"
 	"unicode/utf8"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func (c *liveConversation) Send(ctx context.Context, deadline uint64) error {
-	return known(busy(c.send(ctx, deadline)), lifecycle.Unavailable, client.ErrNotHandedOut)
+	return known(busy(c.send(ctx, deadline)), domain.ErrLifecycleUnavailable, client.ErrNotHandedOut)
 }
 
 func (c *liveConversation) send(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
@@ -31,16 +32,16 @@ func (c *liveConversation) send(ctx context.Context, deadline uint64) error {
 	}
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	if h.observing {
 		s.deps.Gate.Unlock()
-		return lifecycle.Busy
+		return domain.ErrLifecycleBusy
 	}
 	prompt := h.prompt
 	if prompt == "" {
 		s.deps.Gate.Unlock()
-		return turn.Transition
+		return domain.ErrTurnTransition
 	}
 	h.observing = true
 	s.deps.Gate.Unlock()
@@ -54,17 +55,17 @@ func (c *liveConversation) send(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
 		if !c.member() {
-			return lifecycle.Mismatch
+			return domain.ErrLifecycleMismatch
 		}
 		frames := h.frames.Clone()
 		if err := h.responses(frames).Failed(h.output, view.Result.Code); err != nil {
 			s.unknown = true
-			return lifecycle.Unsettled
+			return domain.ErrLifecycleUnsettled
 		}
 		h.frames = frames
 	}
 	if sent.NotHandedOut {
-		return lifecycle.Unavailable
+		return domain.ErrLifecycleUnavailable
 	}
 	return nil
 }
@@ -81,10 +82,10 @@ type dispatch struct {
 func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64, failureResultID string) (*dispatch, error) {
 	s := h.owner
 	if s == nil || prompt == "" || !utf8.ValidString(prompt) || deadlineMillis == 0 || !opaque.Valid(failureResultID) {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	if s.deps.Browser == nil {
-		return nil, lifecycle.Unavailable
+		return nil, domain.ErrLifecycleUnavailable
 	}
 	var target conversation.Target
 	var intentDigest string
@@ -95,7 +96,7 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		if target.Mode != "" {
 			digest, err := s.intentDigest(h.fixed, target, prompt)
 			if err != nil || digest != intentDigest {
-				return repo.JournalEntry{}, lifecycle.Mismatch
+				return repo.JournalEntry{}, domain.ErrLifecycleMismatch
 			}
 		}
 		binding, err := q.ActiveBinding(h.fixed.Identity())
@@ -127,7 +128,7 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		proof, err := s.deps.Browser.VerifySend(request)
 		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
 		if !notHandedOut && errors.Is(err, client.ErrPageGone) {
-			return nil, lifecycle.Unsettled
+			return nil, domain.ErrLifecycleUnsettled
 		}
 		if !notHandedOut && (err != nil || !browser.ValidVerification(request, proof)) {
 			return nil, s.fail(m)
@@ -135,7 +136,7 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		s.deps.Gate.Lock()
 		err = s.current(ctx, m)
 		if err == nil && !notHandedOut && s.usedVerifications[proof.EvidenceID] {
-			err = lifecycle.Unsettled
+			err = domain.ErrLifecycleUnsettled
 			s.unknown = true
 		}
 		if err == nil && !notHandedOut {

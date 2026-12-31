@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -87,7 +88,7 @@ func authorityFixture(t *testing.T, s AuthoritySnapshot) (*SelectionAuthority, *
 			return f.snapshot, f.readErr
 		}, Verifier: authorityVerifier(func(ctx context.Context, actual Selection) error {
 			if actual != s.Selection {
-				return task.ErrIdentity
+				return domain.ErrIdentity
 			}
 			f.mu.Lock()
 			f.verifies++
@@ -240,7 +241,7 @@ func TestSelectionAuthorityMissingQualificationAndInvalidDependencies(t *testing
 			case "clock":
 				o.Now = nil
 			}
-			if a, err := NewSelectionAuthority(o); !errors.Is(err, task.ErrInvalid) || a != nil {
+			if a, err := NewSelectionAuthority(o); !errors.Is(err, domain.ErrInvalid) || a != nil {
 				t.Fatalf("missing dependency: %v", err)
 			}
 		})
@@ -261,7 +262,7 @@ func TestSelectionAuthorityRetainsExactReadOnlyGrantAndCapturedValues(t *testing
 		t.Fatalf("captured values changed: %v", err)
 	}
 	f.change(func(s *AuthoritySnapshot) { s.Access = WorkspaceWrite })
-	if err := a.Recheck(context.Background(), original.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+	if err := a.Recheck(context.Background(), original.Selection.Binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatalf("adopted changed access even though new access suffices: %v", err)
 	}
 }
@@ -309,14 +310,14 @@ func TestSelectionAuthorityInterruptBindsFullOriginalSelection(t *testing.T) {
 	unbound := granted
 	unbound.Interrupt.Selection.SocketPath = "/cpu/other.sock"
 	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("unbound interrupt grant accepted", err)
 	}
 	// A lifetime keeps the right it was sealed with: withdrawing stop is a
 	// change of the publication like any other.
 	a, f := authorityFixture(t, granted)
 	f.change(func(s *AuthoritySnapshot) { *s = plain })
-	if err := a.Recheck(context.Background(), plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+	if err := a.Recheck(context.Background(), plain.Selection.Binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("withdrawn stop right authorized", err)
 	}
 }
@@ -352,7 +353,7 @@ func TestSelectionAuthorityAdmitsAProofThatJoins(t *testing.T) {
 			a, f := authorityFixture(t, c.sealed)
 			f.change(func(s *AuthoritySnapshot) { *s = c.current })
 			err := a.Recheck(context.Background(), plain.Selection.Binding)
-			if c.refused != errors.Is(err, task.ErrIdentity) || !c.refused && err != nil {
+			if c.refused != errors.Is(err, domain.ErrIdentity) || !c.refused && err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -374,7 +375,7 @@ func TestSelectionAuthorityMessageBindsFullOriginalSelection(t *testing.T) {
 	unbound := proven
 	unbound.Message.Selection.SocketPath = "/cpu/other.sock"
 	if a, err := NewSelectionAuthority(SelectionAuthorityOptions{Selected: unbound, ReadCurrent: func(context.Context) (AuthoritySnapshot, error) { return unbound, nil },
-		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, task.ErrUnavailable) {
+		Verifier: authorityVerifier(func(context.Context, Selection) error { return nil }), Now: time.Now}); a != nil || !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("unbound message proof accepted", err)
 	}
 }
@@ -397,7 +398,7 @@ func TestSelectionAuthorityHoldsWhenProofsJoin(t *testing.T) {
 	current = plain
 	current.ComputerGeneration++
 	current.GrantComputerGeneration, current.VerifiedComputerGeneration = current.ComputerGeneration, current.ComputerGeneration
-	if err := a.Recheck(ctx, plain.Selection.Binding); !errors.Is(err, task.ErrIdentity) {
+	if err := a.Recheck(ctx, plain.Selection.Binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("another publication kept the authority", err)
 	}
 }

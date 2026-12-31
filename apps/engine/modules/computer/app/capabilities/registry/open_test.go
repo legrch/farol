@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestAnUnusableEngineIsRefused(t *testing.T) {
@@ -15,8 +15,8 @@ func TestAnUnusableEngineIsRefused(t *testing.T) {
 		capabilities []string
 		want         error
 	}{
-		{[]string{"computer.process.start"}, catalogue.ErrProcesses},
-		{[]string{"task.handoff.create"}, catalogue.ErrTasks},
+		{[]string{"computer.process.start"}, domain.ErrProcesses},
+		{[]string{"task.handoff.create"}, domain.ErrTasks},
 	} {
 		launch := client.MemberLaunch{}
 		opened := capability.ToolSession{Launch: launch, Member: &engine{capabilities: test.capabilities}}

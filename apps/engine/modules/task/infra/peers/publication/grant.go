@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -36,15 +37,15 @@ var _ capability.HandoffGrants = Grants{}
 // without asking anybody, there is none.
 func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	if !g.See || g.Scratch == nil || g.Verifier == nil || g.Now == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	root, err := g.Scratch(ctx)
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	origin := g.Publication.Origin()
 	if origin == (codex.ProfileOrigin{}) {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	read := func(ctx context.Context) (codexclient.AuthoritySnapshot, error) {
 		snapshot, err := g.Publication.Current(ctx, g.HostID, root.Path)
@@ -52,7 +53,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 			return codexclient.AuthoritySnapshot{}, err
 		}
 		if g.Publication.Origin() != origin {
-			return codexclient.AuthoritySnapshot{}, task.ErrIdentity
+			return codexclient.AuthoritySnapshot{}, domain.ErrIdentity
 		}
 		// Codex's server is replaced while Farol runs, so every read asks which one
 		// listens now.
@@ -60,15 +61,15 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 	}
 	snapshot, err := read(ctx)
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	selected := snapshot.Selection
 	if selected.ApprovalPolicy != "untrusted" && selected.ApprovalPolicy != "on-request" {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	authority, err := codexclient.NewSelectionAuthority(codexclient.SelectionAuthorityOptions{Selected: snapshot, ReadCurrent: read, Verifier: g.Verifier(), Now: g.Now})
 	if err != nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	if snapshot.State == codexclient.AuthorityJournal {
 		return &capability.HandoffGrant{

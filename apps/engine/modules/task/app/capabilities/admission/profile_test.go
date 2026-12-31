@@ -7,13 +7,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	p := &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
-	if o, err := p.Owner(""); o != nil || !errors.Is(err, task.ErrInvalid) {
+	if o, err := p.Owner(""); o != nil || !errors.Is(err, domain.ErrInvalid) {
 		t.Fatal(o, err)
 	}
 	owner, err := p.Owner("task")
@@ -27,7 +28,7 @@ func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	}
 	foreign := ownerSelection()
 	foreign.TaskID = "other"
-	if route, err := owner.Select(foreign); route != nil || !errors.Is(err, task.ErrIdentity) {
+	if route, err := owner.Select(foreign); route != nil || !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("refused selection returned a handle", route, err)
 	}
 	route, err := owner.Select(ownerSelection())

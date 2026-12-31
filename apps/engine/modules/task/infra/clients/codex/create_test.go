@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -69,7 +70,7 @@ func TestSourceOnlyRecheckAfterThreadPreventsTurn(t *testing.T) {
 			now := c.now()
 			c.recheck = func(context.Context, task.Binding) error {
 				if !valid {
-					return task.ErrIdentity
+					return domain.ErrIdentity
 				}
 				return nil
 			}

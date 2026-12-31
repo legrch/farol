@@ -14,6 +14,7 @@ import (
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -48,18 +49,18 @@ func TestJournalRecheckKeepsTheOriginalOwnerAndBinding(t *testing.T) {
 	if err := grant.RecheckJournal(ctx, b); err != nil {
 		t.Fatal(err)
 	}
-	verifier.err = task.ErrIdentity
-	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, task.ErrIdentity) {
+	verifier.err = domain.ErrIdentity
+	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("ignored physical mismatch", err)
 	}
 	verifier.err = nil
 	source.identity.OwnerID = "another"
-	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, task.ErrIdentity) {
+	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("changed owner", err)
 	}
 	source.identity.OwnerID = "owner"
 	carried.Codex.Selection.Binding.Model = "another"
-	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, task.ErrIdentity) {
+	if err := grant.RecheckJournal(ctx, b); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("changed publication", err)
 	}
 }
@@ -105,8 +106,8 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	if err := grant.Authority.Recheck(ctx, binding); err != nil {
 		t.Fatal("recheck", err)
 	}
-	verifier.err = task.ErrUnavailable
-	if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrUnavailable) {
+	verifier.err = domain.ErrUnavailable
+	if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal("an executable that is not the approved one passed", err)
 	}
 	verifier.err = nil
@@ -119,7 +120,7 @@ func TestGrantIsOfThePublicationAsItIsNow(t *testing.T) {
 	if err := grant.Authority.Recheck(ctx, binding); err == nil {
 		t.Fatal("a withdrawn publication kept the grant")
 	}
-	if _, err := g.Current(ctx); err != task.ErrUnavailable {
+	if _, err := g.Current(ctx); err != domain.ErrUnavailable {
 		t.Fatal("a withdrawn publication granted", err)
 	}
 }
@@ -151,7 +152,7 @@ func TestAnIdenticalRepublicationGrantsTheSameSelection(t *testing.T) {
 	if err != nil || other.Selection == first.Selection {
 		t.Fatal("a changed publication kept the selection", err)
 	}
-	if err := first.Authority.Recheck(ctx, first.Selection.Binding()); !errors.Is(err, task.ErrIdentity) {
+	if err := first.Authority.Recheck(ctx, first.Selection.Binding()); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("the earlier grant outlived its publication", err)
 	}
 }
@@ -202,7 +203,7 @@ func TestNoGrantWithoutTheRightTheRouteAndAPolicyThatAsks(t *testing.T) {
 	ctx := context.Background()
 	refused := func(name string, g Grants) {
 		t.Helper()
-		if grant, err := g.Current(ctx); err != task.ErrUnavailable || grant != nil {
+		if grant, err := g.Current(ctx); err != domain.ErrUnavailable || grant != nil {
 			t.Fatal(name, grant, err)
 		}
 	}
@@ -224,7 +225,7 @@ func TestNoGrantWithoutTheRightTheRouteAndAPolicyThatAsks(t *testing.T) {
 	}
 	source, _ = granting("on-request")
 	g, opened, _ = grants(source)
-	opened.err = task.ErrUnavailable
+	opened.err = domain.ErrUnavailable
 	refused("no scratch", g)
 	if source.visits != 0 {
 		t.Fatal("a route without a scratch was read", source.visits)
@@ -339,7 +340,7 @@ func TestEveryReadOfAGrantMeasuresTheServer(t *testing.T) {
 		if err := first.RecheckJournal(ctx, binding); err != nil {
 			t.Fatal(name, "stored work was withheld", err)
 		}
-		if err := first.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrIdentity) {
+		if err := first.Authority.Recheck(ctx, binding); !errors.Is(err, domain.ErrIdentity) {
 			t.Fatal(name, "the grant of the former server still writes", err)
 		}
 	}
@@ -351,7 +352,7 @@ func TestEveryReadOfAGrantMeasuresTheServer(t *testing.T) {
 	}
 	replace(true)
 	stored("replaced")
-	if err := none.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrIdentity) {
+	if err := none.Authority.Recheck(ctx, binding); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("a grant made without a server took one", err)
 	}
 	next, _ := current("after")

@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -36,7 +37,7 @@ type Capability struct{ d Deps }
 
 func New(d Deps) (*Capability, error) {
 	if d.Origin == (codex.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Observation == nil || d.Projects == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil || d.Budget == nil || d.Launched == nil {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return &Capability{d: d}, nil
 }
@@ -44,13 +45,13 @@ func New(d Deps) (*Capability, error) {
 // allowed refuses what the status of the task does not offer.
 func (c *Capability) allowed(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot, effect *capability.HandoffEffect) error {
 	if found.Task.DispatchID != "" && found.Task.DispatchID != effect.DispatchID {
-		return task.ErrDispatch
+		return domain.ErrDispatch
 	}
 	if !grant.Capabilities.Granted(grant.Control).Supports(effect.Action) {
-		return task.ErrUnsupported
+		return domain.ErrUnsupported
 	}
 	if !c.Offered(ctx, grant, found).Supports(effect.Action) {
-		return task.ErrState
+		return domain.ErrState
 	}
 	return nil
 }

@@ -3,6 +3,8 @@ package retirement
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
@@ -18,12 +20,12 @@ func (r *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResu
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
 	if r.attempted {
-		return nil, handoff.Refused
+		return nil, domain.ErrHandoffRefused
 	}
 	// Capture's own rule, asked before the claim: a handoff it can never
 	// publish must not cost the one attempt.
 	if !opaque.Valid(cmd.HandoffID) {
-		return nil, handoff.Invalid
+		return nil, domain.ErrHandoffInvalid
 	}
 	r.attempted = true
 	origin, err := d.Freeze(ctx)

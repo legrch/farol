@@ -3,6 +3,8 @@ package connection
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -41,7 +43,7 @@ type LaunchResult struct {
 // admission, also where that began during the withdrawal.
 func (s *Capability) Launch(ctx context.Context, command LaunchCommand) (*LaunchResult, error) {
 	if s.deps.Desktop.Facts().Closed {
-		return &LaunchResult{Outcome: connection.Refused(connector.RefusedAuthority)}, nil
+		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority)}, nil
 	}
 	s.mu.lock()
 	repeated := s.spent
@@ -56,7 +58,7 @@ func (s *Capability) Launch(ctx context.Context, command LaunchCommand) (*Launch
 	s.spent, s.looks = !closed, false
 	s.mu.unlock()
 	if closed {
-		return &LaunchResult{Outcome: connection.Refused(connector.RefusedAuthority), Folders: &folders}, nil
+		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority), Folders: &folders}, nil
 	}
 	s.deps.Starts.Inherit(command.Restarts, command.Successor)
 	// Nothing is started for a caller that left meanwhile.
@@ -103,7 +105,7 @@ func (s *Capability) launched() {
 
 func ran(run string) connection.Outcome {
 	if run == runUnknown {
-		return connection.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
+		return connection.Outcome{Status: Unknown, Code: string(domain.ErrConnectorUnknown)}
 	}
 	return connection.Outcome{Status: Done}
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -25,9 +26,9 @@ func (c *Capability) Prepare(ctx context.Context, id, shown string, kind operati
 	}
 	if c.standing(shown) != nil {
 		if kind == operation.Attachment {
-			return time.Time{}, nil, task.ErrAttachmentPending
+			return time.Time{}, nil, domain.ErrAttachmentPending
 		}
-		return time.Time{}, nil, task.ErrReadPending
+		return time.Time{}, nil, domain.ErrReadPending
 	}
 	// A task that expired, or that the desktop names no more because its cancel
 	// never arrived, is given up here with its copies and record.
@@ -99,7 +100,7 @@ func (c *Capability) copied(ctx context.Context, id string, paths []string) ([]t
 	select {
 	case got = <-read:
 	case <-late:
-		gaveUp = task.ErrStaging
+		gaveUp = domain.ErrAttachmentStaging
 	case <-ctx.Done():
 		gaveUp = ErrUnavailable
 	}
@@ -118,7 +119,7 @@ func (c *Capability) copied(ctx context.Context, id string, paths []string) ([]t
 		return nil, got.err
 	case reserved.abandoned:
 		c.removed(ctx, id)
-		return nil, task.ErrAttachmentAbsent
+		return nil, domain.ErrAttachmentAbsent
 	case ctx.Err() != nil:
 		c.removed(ctx, id)
 		return nil, ErrUnavailable
@@ -141,7 +142,7 @@ func (c *Capability) discarded(ctx context.Context, id string, read <-chan lande
 // failed latches the copy that a failed staging could not take back. The gate is
 // held.
 func (c *Capability) failed(err error) {
-	if errors.Is(err, task.ErrLeftover) {
+	if errors.Is(err, domain.ErrAttachmentLeftover) {
 		c.stayed()
 	}
 }

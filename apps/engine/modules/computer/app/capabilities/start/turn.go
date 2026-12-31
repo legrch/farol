@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -86,14 +88,14 @@ const (
 )
 
 // refusedEarlierClient is the tunnel owner's code as an answer spells it.
-const refusedEarlierClient = connector.Refusal(client.TunnelEarlierClient)
+const refusedEarlierClient = domain.ConnectorRefusal(client.TunnelEarlierClient)
 
 // unconfirmed is the code of a halt that asked something and was not confirmed.
-func (h halting) unconfirmed() connector.Refusal {
+func (h halting) unconfirmed() domain.ConnectorRefusal {
 	if h == haltHeld || h == haltLeft {
 		return refusedEarlierClient
 	}
-	return connector.RefusedStopUnconfirmed
+	return domain.ErrConnectorStopUnconfirmed
 }
 
 // earlierClient says that err is the tunnel owner's word for a client it does

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 func TestCloseCutsThePreparationWaitsForItAndRefusesLaterCalls(t *testing.T) {
@@ -24,13 +24,13 @@ func TestCloseCutsThePreparationWaitsForItAndRefusesLaterCalls(t *testing.T) {
 	if err := agents.Close(context.Background()); err != nil || !ended {
 		t.Fatal(err, ended)
 	}
-	if got := await(t, first); !errors.Is(got.err, task.ErrUnavailable) {
+	if got := await(t, first); !errors.Is(got.err, domain.ErrUnavailable) {
 		t.Fatal(got.err)
 	}
 	calls := len(w.calls)
 	_, prepared := agents.Prepare(context.Background())
 	_, listed := agents.Projects(context.Background())
-	if !errors.Is(prepared, task.ErrUnavailable) || !errors.Is(listed, task.ErrUnavailable) || len(w.calls) != calls {
+	if !errors.Is(prepared, domain.ErrUnavailable) || !errors.Is(listed, domain.ErrUnavailable) || len(w.calls) != calls {
 		t.Fatal(prepared, listed, w.calls)
 	}
 	if err := agents.Close(context.Background()); err != nil {
@@ -60,7 +60,7 @@ func TestCloseSaysUnknownOfAPreparationThatDoesNotEnd(t *testing.T) {
 		return out
 	}
 	for range 2 {
-		if err := await(t, closing()); err != task.ErrUnknown {
+		if err := await(t, closing()); err != domain.ErrUnknown {
 			close(release)
 			t.Fatal(err)
 		}

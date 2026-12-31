@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -32,7 +33,7 @@ func (a *queuedModelAuthority) Recheck(_ context.Context, b task.Binding) error 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.denied || b != a.authorized {
-		return task.ErrState
+		return domain.ErrState
 	}
 	return nil
 }
@@ -49,7 +50,7 @@ type scriptedProvider struct {
 
 func (p *scriptedProvider) Supports(_ context.Context, b task.Binding) (task.Capabilities, error) {
 	if b != p.selected {
-		return task.Capabilities{}, task.ErrIdentity
+		return task.Capabilities{}, domain.ErrIdentity
 	}
 	return task.Capabilities{Create: true, Continue: true}, nil
 }
@@ -61,7 +62,7 @@ func (p *scriptedProvider) DispatchObserved(c context.Context, d client.Dispatch
 	var err error
 	p.admitted, err = p.current()
 	if err != nil || p.admitted == nil {
-		return task.Receipt{}, task.ErrState
+		return task.Receipt{}, domain.ErrState
 	}
 	p.calls++
 	p.model = d.Intent.Binding.Model
@@ -77,7 +78,7 @@ func (p *scriptedProvider) DispatchObserved(c context.Context, d client.Dispatch
 }
 
 func (p *scriptedProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
-	return client.Observation{}, task.ErrUnsupported
+	return client.Observation{}, domain.ErrUnsupported
 }
 
 func queued(t *testing.T, j repo.AdmissionJournal) (driven, *queuedModelAuthority, *scriptedProvider) {
@@ -170,7 +171,7 @@ func TestKnownRunningTurnWithoutInputRefusesActiveInputBeforeAnotherFixtureSubmi
 		t.Fatal(out, err)
 	}
 	_, err = s.change(ctx, command{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message})
-	if !errors.Is(err, task.ErrUnsupported) || p.calls != 1 {
+	if !errors.Is(err, domain.ErrUnsupported) || p.calls != 1 {
 		t.Fatal("active input became another invocation", err, p.calls)
 	}
 }
@@ -202,7 +203,7 @@ func TestCreateRefusesMalformedCommandBeforeAnyProviderWork(t *testing.T) {
 			s, j, _, p := setup(task.Codex)
 			cmd := request(task.Codex)
 			mutate(&cmd)
-			if out, err := s.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrInvalid) {
+			if out, err := s.Create(ctx, cmd); out != nil || !errors.Is(err, domain.ErrInvalid) {
 				t.Fatalf("malformed create accepted: %+v %v", out, err)
 			}
 			if p.calls != 0 || len(j.ops) != 0 {
@@ -219,12 +220,12 @@ func TestResolveRequiresValidMatchingAuthority(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	q.WorkspaceID = "other"
-	if out, err := s.resolve(ctx, q); err != task.ErrIdentity || out != nil {
+	if out, err := s.resolve(ctx, q); err != domain.ErrIdentity || out != nil {
 		t.Fatal(out, err)
 	}
 	q.WorkspaceID = a.binding.WorkspaceID
 	a.binding.HostID = ""
-	if out, err := s.resolve(ctx, q); err != task.ErrIdentity || out != nil {
+	if out, err := s.resolve(ctx, q); err != domain.ErrIdentity || out != nil {
 		t.Fatal(out, err)
 	}
 }
@@ -242,7 +243,7 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 			}
 			req := request(p)
 			req.Message = "changed"
-			if _, err := s.Create(ctx, req); !errors.Is(err, task.ErrConflict) {
+			if _, err := s.Create(ctx, req); !errors.Is(err, domain.ErrConflict) {
 				t.Fatal(err)
 			}
 		})
@@ -272,7 +273,7 @@ func TestATurnOfAnotherProviderIsUnavailable(t *testing.T) {
 	_, j, a, f := setup(task.Codex)
 	a.binding = binding(task.Claude)
 	s := newService(j, a, f)
-	if out, err := s.Create(ctx, request(task.Claude)); out != nil || err != task.ErrUnavailable || len(j.ops) != 0 || f.calls != 0 {
+	if out, err := s.Create(ctx, request(task.Claude)); out != nil || err != domain.ErrUnavailable || len(j.ops) != 0 || f.calls != 0 {
 		t.Fatal(out, err, f.calls)
 	}
 }

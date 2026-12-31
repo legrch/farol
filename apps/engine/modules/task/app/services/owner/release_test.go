@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -92,11 +93,11 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					t.Fatal(rows, err)
 				}
 				again, err := o.Release(ctx, command)
-				if release && (err != nil || *again != *recorded) || !release && err != task.ErrConflict {
+				if release && (err != nil || *again != *recorded) || !release && err != domain.ErrConflict {
 					t.Fatal(again, err)
 				}
 				sent := e.Codex.Sent()
-				if _, err := e.connector().Create(ctx, creating("other")); err != task.ErrBusy || e.Codex.Sent() != sent {
+				if _, err := e.connector().Create(ctx, creating("other")); err != domain.ErrBusy || e.Codex.Sent() != sent {
 					t.Fatal(err, e.Codex.Sent())
 				}
 				e.Codex.ObserveFails = false

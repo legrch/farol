@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -47,7 +49,7 @@ func TestWhatIsNotAWholeMarkerIsNeverAbsent(t *testing.T) {
 		if err := spoil(); err != nil {
 			t.Fatal(name, err)
 		}
-		if there, err := repo.Marker("m"); there || !errors.Is(err, lifecycle.ErrMarker) {
+		if there, err := repo.Marker("m"); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatal(name, there, err)
 		}
 		if created, err := repo.Mark("m"); created || err == nil {
@@ -90,13 +92,13 @@ func TestOnlyARevocationTakesAPreparationCutShort(t *testing.T) {
 	if err := os.WriteFile(path, []byte("2"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if there, err := repo.Revocable(name); there || !errors.Is(err, lifecycle.ErrMarker) {
+	if there, err := repo.Revocable(name); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 		t.Fatal("a foreign one", there, err)
 	}
 	if err := errors.Join(os.WriteFile(path, nil, 0o600), os.Chmod(path, 0o644)); err != nil {
 		t.Fatal(err)
 	}
-	if there, err := repo.Revocable(name); there || !errors.Is(err, lifecycle.ErrMarker) {
+	if there, err := repo.Revocable(name); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 		t.Fatal("a public one", there, err)
 	}
 }
@@ -131,7 +133,7 @@ func TestAStopCutShortStands(t *testing.T) {
 		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if there, err := repo.Marker(lifecycle.Stopping); there || !errors.Is(err, lifecycle.ErrMarker) {
+		if there, err := repo.Marker(lifecycle.Stopping); there || !errors.Is(err, domain.ErrLifecycleMarker) {
 			t.Fatal(content, there, err)
 		}
 	}

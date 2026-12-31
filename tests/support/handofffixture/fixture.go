@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
+
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
@@ -133,11 +135,11 @@ func (e *Engine) Journal(_ context.Context, binding task.Binding) (*capability.H
 		return nil, e.Published
 	}
 	if !binding.Same(e.Grant.Selection.Binding()) {
-		return nil, task.ErrIdentity
+		return nil, domain.ErrIdentity
 	}
 	recheck := func(_ context.Context, asked task.Binding) error {
 		if asked != binding {
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		return e.Recheck
 	}
@@ -148,12 +150,12 @@ func (e *Engine) Stored(_ context.Context, binding task.Binding, begin bool) (pu
 	for _, candidate := range e.projects() {
 		if binding.Same(candidate.Binding) {
 			if !begin {
-				return publication.Candidate{}, task.ErrUnavailable
+				return publication.Candidate{}, domain.ErrUnavailable
 			}
 			return e.listed(binding), nil
 		}
 	}
-	return publication.Candidate{}, task.ErrIdentity
+	return publication.Candidate{}, domain.ErrIdentity
 }
 
 // Projects lists what the running Codex names.
@@ -223,7 +225,7 @@ func (l Listing) Resolve(context.Context, task.Selection) (task.Binding, error) 
 func (l Listing) Recheck(_ context.Context, binding task.Binding) error {
 	saved := l.e.Grant.Selection.(Selection)
 	if binding != l.selected.Bound || l.selected.Bound.Same(saved.Bound) && l.selected != saved {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if l.e.Published != nil {
 		return l.e.Published
@@ -245,7 +247,7 @@ func (a Approval) Resolve(context.Context, task.Selection) (task.Binding, error)
 }
 func (a Approval) Recheck(_ context.Context, binding task.Binding) error {
 	if a.selected != a.e.Grant.Selection || binding != a.selected.Binding() {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	if a.routed && a.e.Published != nil {
 		return a.e.Published
@@ -257,12 +259,12 @@ func (a Approval) Recheck(_ context.Context, binding task.Binding) error {
 type Proofless struct{ Bound task.Binding }
 
 func (p Proofless) Resolve(context.Context, task.Selection) (task.Binding, error) {
-	return task.Binding{}, task.ErrUnsupported
+	return task.Binding{}, domain.ErrUnsupported
 }
 
 func (p Proofless) Recheck(_ context.Context, binding task.Binding) error {
 	if binding != p.Bound {
-		return task.ErrIdentity
+		return domain.ErrIdentity
 	}
 	return nil
 }
@@ -402,7 +404,7 @@ func (e *Engine) TaskID(operationID string) string {
 
 // SwitchedOff takes everything from the connector: no right and no route.
 func (e *Engine) SwitchedOff() *Engine {
-	e.Grant.See, e.Grant.Control, e.Published = false, false, task.ErrUnavailable
+	e.Grant.See, e.Grant.Control, e.Published = false, false, domain.ErrUnavailable
 	return e
 }
 

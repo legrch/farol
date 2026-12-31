@@ -3,6 +3,8 @@ package settings
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -59,7 +61,7 @@ func ReduceCommands(change Change) Change {
 			return next, err
 		}
 		if next.Text("computer.commands") != saved.Text("computer.commands") {
-			return nil, AuthorityMoved
+			return nil, domain.ErrAuthorityMoved
 		}
 		return saved, nil
 	}
@@ -74,7 +76,7 @@ func CommandConsent(change Change, withdrawal bool, generation *uint64) Change {
 	return func(saved *document.Object) (*document.Object, error) {
 		current := saved.Count("computer.commandGeneration")
 		if !withdrawal && (generation == nil || *generation != current) {
-			return nil, AuthorityMoved
+			return nil, domain.ErrAuthorityMoved
 		}
 		next, err := change(saved)
 		if err != nil || !withdrawal || next == saved && saved.Text("computer.commands") != "none" {

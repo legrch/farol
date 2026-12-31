@@ -1,8 +1,7 @@
 package request
 
 import (
-	"errors"
-
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -106,9 +105,9 @@ func (c Change) Ruled(before *document.Object) (*document.Object, error) {
 	case err != nil:
 		return nil, err
 	case c.Holds != nil && !c.Holds(next, before):
-		return nil, errUnheld
+		return nil, domain.ErrSettingsUnheld
 	case c.Closed:
-		return nil, settings.AuthorityMoved
+		return nil, domain.ErrAuthorityMoved
 	}
 	return next, nil
 }
@@ -121,22 +120,19 @@ func (c Change) Superseded(write settings.Change) settings.Change {
 	return write
 }
 
-// errUnheld is a ruled document that is not the change's answer.
-var errUnheld = errors.New(settings.CodeUnavailable)
-
 // Applied is the change over one document, judged as the writer judges it. What
 // needs the file, the turn or the marks is the writer's alone. settings.RuleCode
 // names a refusal.
 func (c Change) Applied(before *document.Object) (*document.Object, error) {
 	switch {
 	case !c.Formed():
-		return nil, settings.InputInvalid
+		return nil, domain.ErrSettingsInput
 	case !c.Current(before):
-		return nil, settings.AuthorityMoved
+		return nil, domain.ErrAuthorityMoved
 	case !c.Required(before):
-		return nil, settings.InputInvalid
+		return nil, domain.ErrSettingsInput
 	case before == nil:
-		return nil, errUnheld
+		return nil, domain.ErrSettingsUnheld
 	}
 	write := c.Edit
 	if c.Rule != nil {

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -50,7 +51,7 @@ func TestProviderRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 			f.journal.afterFinish = func() {
 				f.authority.denied = true
 			}
-			if out, err := f.mutate(); !errors.Is(err, task.ErrState) || out != nil {
+			if out, err := f.mutate(); !errors.Is(err, domain.ErrState) || out != nil {
 				t.Fatal("refusal became another outcome", out, err)
 			}
 			requireAbsent(t, f.route, true)

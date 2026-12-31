@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -84,7 +86,7 @@ func TestARouteIsOfThisExactApproval(t *testing.T) {
 		"write a read":     {route.With("workspaceId", "x"), 10, now},
 		"no time":          {route, 10, "today"},
 	} {
-		if _, err := RecordRoute(row.route, row.revision, row.now)(d); !errors.Is(err, InputInvalid) {
+		if _, err := RecordRoute(row.route, row.revision, row.now)(d); !errors.Is(err, domain.ErrSettingsInput) {
 			t.Error(name, err)
 		}
 	}
@@ -211,7 +213,7 @@ func TestWhichHostMayReplaceAProvenOne(t *testing.T) {
 	} {
 		next, err := RecordHost(row.host, docTime)(row.saved)
 		if row.refused {
-			if !errors.Is(err, HostIncompatible) || next != nil {
+			if !errors.Is(err, domain.ErrHostIncompatible) || next != nil {
 				t.Error(name, err)
 			}
 			continue

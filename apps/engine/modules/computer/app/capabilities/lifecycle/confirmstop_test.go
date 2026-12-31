@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
@@ -39,10 +40,10 @@ func TestAnOlderRevisionIsRefusedAndWritesNothing(t *testing.T) {
 	}
 	for _, seen := range []connector.StartRevision{before, {Lifetime: "other", Stop: current(s).Stop}, {}} {
 		err := s.Prepare(ctx, b, seen)
-		if !errors.Is(err, lifecycle.ErrStopped) || failure.Of(err) != failure.Refused {
+		if !errors.Is(err, domain.ErrLifecycleStopped) || failure.Of(err) != failure.Refused {
 			t.Fatal(seen, err)
 		}
-		if err := s.ConfirmStop(ctx, seen); !errors.Is(err, lifecycle.ErrStop) {
+		if err := s.ConfirmStop(ctx, seen); !errors.Is(err, domain.ErrLifecycleStop) {
 			t.Fatal(seen, err)
 		}
 	}
@@ -58,7 +59,7 @@ func TestANewerStopDuringAProofLeavesItUnconfirmed(t *testing.T) {
 	s, repo, _ := fixture(t)
 	stop(t, s)
 	repo.releasing = func(string) { stop(t, s) }
-	if err := confirm(s, 0); !errors.Is(err, lifecycle.ErrStop) {
+	if err := confirm(s, 0); !errors.Is(err, domain.ErrLifecycleStop) {
 		t.Fatal(err)
 	}
 	if got := observe(t, s); !got.Unconfirmed {
@@ -74,10 +75,10 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	kill := process(t, root)
 	stop(t, s)
 	short := time.Millisecond
-	if err := s.WaitForStop(within(t, short)); !errors.Is(err, lifecycle.ErrMember) {
+	if err := s.WaitForStop(within(t, short)); !errors.Is(err, domain.ErrLifecycleMember) {
 		t.Fatal(err)
 	}
-	if err := confirm(s, short); !errors.Is(err, lifecycle.ErrMember) {
+	if err := confirm(s, short); !errors.Is(err, domain.ErrLifecycleMember) {
 		t.Fatal("confirmed beside a living member", err)
 	}
 	if proof := observe(t, s).Proof; proof != nil {
@@ -132,7 +133,7 @@ func TestAPreparationThatPublishesAfterAConfirmationLeavesNoProof(t *testing.T) 
 				repo.unlocked = finish
 			}
 			err := confirm(s, 0)
-			if between && !errors.Is(err, lifecycle.ErrStop) || !between && err != nil {
+			if between && !errors.Is(err, domain.ErrLifecycleStop) || !between && err != nil {
 				t.Fatal(err)
 			}
 			if !between {

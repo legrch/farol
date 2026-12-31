@@ -11,12 +11,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -66,7 +68,7 @@ func (w *world) approval() authority.Approval {
 	return authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: w.now.Add(time.Hour)}
 }
 
-var publishedRecord = wire.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
+var publishedRecord = identity.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
 
 // Root.
 func (w *world) Known() *publication.Known {
@@ -420,7 +422,7 @@ func (w *world) order(t *testing.T, names ...string) {
 
 // outcome is the error text, marking a known refusal.
 func outcome(err error) string {
-	var refusal intent.Refusal
+	var refusal domain.IntentRefusal
 	switch {
 	case err == nil:
 		return "ok"

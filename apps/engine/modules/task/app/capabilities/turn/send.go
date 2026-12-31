@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -28,7 +29,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 	}
 	if !admitted.Claimed { // Race with the same operation: compare the entire intent.
 		if admitted.Operation.Intent != intent {
-			return none, task.ErrConflict
+			return none, domain.ErrConflict
 		}
 		receipt := admitted.Operation.Receipt
 		if !admitted.Operation.Settled {
@@ -56,7 +57,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 	progress := t.progress(func(ctx context.Context, ref task.Reference) error {
 		if !turn.Accepts(lineage, ref) {
 			t.fence()
-			return task.ErrIdentity
+			return domain.ErrIdentity
 		}
 		if err := t.route.Progress(ctx, intent.OperationID, ref); err != nil {
 			t.fence()
@@ -118,20 +119,20 @@ func (t *turn) admit(ctx context.Context, intent task.Intent, before repo.Snapsh
 // different intent proves an operation-key conflict; no receipt is disclosed,
 // no absent read authorizes retry, and legacy error behavior stays unchanged.
 func (t *turn) admissionFailure(ctx context.Context, intent task.Intent, err error) error {
-	if errors.Is(err, task.ErrBusy) {
-		return task.ErrBusy // Refused inside the update, so nothing was stored.
+	if errors.Is(err, domain.ErrBusy) {
+		return domain.ErrBusy // Refused inside the update, so nothing was stored.
 	}
-	if errors.Is(err, task.ErrFull) {
+	if errors.Is(err, domain.ErrFull) {
 		// Refused before the write too. Any other ErrUnavailable of the journal
 		// does not say that, and stays unknown.
-		return task.ErrUnavailable
+		return domain.ErrUnavailable
 	}
-	if intent.ExactDispatchID != "" && errors.Is(err, task.ErrConflict) {
+	if intent.ExactDispatchID != "" && errors.Is(err, domain.ErrConflict) {
 		if original, lookupErr := t.route.Lookup(ctx, intent.OperationID); lookupErr == nil && original != nil && original.Intent != intent {
-			return task.ErrConflict
+			return domain.ErrConflict
 		}
 	}
-	return task.ErrUnknown
+	return domain.ErrUnknown
 }
 
 // unsent settles a stored effect that never reached its provider, so that it does
@@ -166,7 +167,7 @@ func withheld(receipt task.Receipt, err error) (none task.Receipt, _ error) {
 func (t *turn) replay(ctx context.Context, req capability.HandoffEffect, expectedDispatchID string, expectedReference *task.Reference) (none task.Receipt, found bool, err error) {
 	op, err := t.route.Lookup(ctx, req.OperationID)
 	if err != nil {
-		return none, true, task.ErrUnknown
+		return none, true, domain.ErrUnknown
 	}
 	if op == nil {
 		return none, false, nil
@@ -175,7 +176,7 @@ func (t *turn) replay(ctx context.Context, req capability.HandoffEffect, expecte
 	original := intent.Digest
 	intent.Digest = ""
 	if intent.TaskID != req.TaskID || intent.Action != req.Action || !exactTargetMatches(intent, expectedDispatchID, expectedReference) || task.Fingerprint(intent, req.Message, expectedDispatchID) != original || intent.Parent != (task.Parent{}) {
-		return none, true, task.ErrConflict
+		return none, true, domain.ErrConflict
 	}
 	if err := t.recheck(ctx, op.Intent.Binding); err != nil {
 		return none, true, err

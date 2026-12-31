@@ -6,9 +6,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -69,23 +69,23 @@ func (h *handle) Binding() turn.TurnBinding {
 // read, browser effect or Computer reacquisition occurs at entry or in this path.
 func (h *handle) WithCurrent(ctx context.Context, inspect func(*capability.CurrentTurn) error) error {
 	if h == nil || h.owner == nil || ctx == nil || inspect == nil {
-		return lifecycle.Invalid
+		return domain.ErrLifecycleInvalid
 	}
 	if ctx.Err() != nil {
-		return lifecycle.Cancelled
+		return domain.ErrLifecycleCancelled
 	}
 	s := h.owner
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return lifecycle.Cancelled
+		return domain.ErrLifecycleCancelled
 	}
 	if s.handles[h.fixed.OperationID] != h {
-		return lifecycle.Mismatch
+		return domain.ErrLifecycleMismatch
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
-		return lifecycle.Unsettled
+		return domain.ErrLifecycleUnsettled
 	}
 	persistence := capability.Committed
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
@@ -102,7 +102,7 @@ func (h *handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 		return err
 	}
 	if ctx.Err() != nil {
-		return lifecycle.Cancelled
+		return domain.ErrLifecycleCancelled
 	}
 	return nil
 }
@@ -122,7 +122,7 @@ func (h *handle) responses(frames *stream.Buffer) stream.Responses {
 func (h *handle) frame(event stream.ResponseEvent) ([]byte, error) {
 	bytes, err := h.owner.deps.Codec.Frame(event)
 	if err != nil {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	return bytes, nil
 }

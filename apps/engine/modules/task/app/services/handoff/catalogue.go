@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -27,12 +28,12 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 		}
 		// A launch that may not create starts no server to list anything.
 		if !s.d.Rights.Creates() {
-			return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
+			return &CatalogueResult{Reason: domain.ErrUnsupported.Error()}, nil
 		}
 		listed, err := one.Projects.Projects(ctx)
 		// What the publication refuses is why there is no project. Any other
 		// failure is the call's, so that preparing never reads as none.
-		for _, refusal := range []error{task.ErrFullAccess, task.ErrAgentWorkspace} {
+		for _, refusal := range []error{domain.ErrFullAccess, domain.ErrAgentWorkspace} {
 			if errors.Is(err, refusal) {
 				return &CatalogueResult{Reason: refusal.Error()}, nil
 			}
@@ -60,7 +61,7 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 			out.Projects = append(out.Projects, s.project(ctx, candidate))
 		}
 		if len(out.Projects) == 0 {
-			out.Reason = task.ErrAgentProject.Error()
+			out.Reason = domain.ErrAgentProject.Error()
 		}
 		if err := one.by.Caller(ctx); err != nil {
 			return nil, err

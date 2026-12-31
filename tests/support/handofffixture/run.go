@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -22,7 +23,7 @@ type Run struct {
 
 func (r *Run) Enter(bool) (func(), error) {
 	if r.Ended.Load() {
-		return nil, task.ErrUnavailable
+		return nil, domain.ErrUnavailable
 	}
 	return func() {}, nil
 }
@@ -70,7 +71,7 @@ func (e *Engine) Compressed(pause time.Duration) func(context.Context, time.Time
 func (e *Engine) Retire(ctx context.Context, join func(context.Context) bool) error {
 	err := e.Lifetime.Close(ctx)
 	if !join(ctx) {
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return err
 }

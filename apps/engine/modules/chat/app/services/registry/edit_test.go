@@ -3,7 +3,7 @@ package registry
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestEditRenamesOrPins(t *testing.T) {
@@ -20,6 +20,6 @@ func TestEditRenamesOrPins(t *testing.T) {
 	}
 	for _, cmd := range []EditCommand{{ID: a, TurnID: w.turnOf(a)}, {ID: a, TurnID: w.turnOf(a), Label: &label, Pinned: &on}} {
 		_, err := w.s.Edit(background, cmd)
-		refused(t, err, conversation.ErrValue)
+		refused(t, err, domain.ErrConversationValue)
 	}
 }

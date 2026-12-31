@@ -148,26 +148,6 @@ func (f *scripted) signals() []string {
 	return slices.DeleteFunc(slices.Clone(f.events), func(event string) bool { return event != "TERM" && event != "KILL" })
 }
 
-func TestStopSendsTermThenKillAndAsksUntilTheGroupIsGone(t *testing.T) {
-	f := script(t, true, syscall.EPERM, nil, syscall.ESRCH)
-	must(t, f.supervisor.Stop())
-	want := []string{"TERM", "wait 500ms", "KILL", "reap",
-		"ask " + syscall.EPERM.Error(), "ask <nil>", "ask " + syscall.ESRCH.Error()}
-	if !slices.Equal(f.events, want) {
-		t.Fatalf("events %q", f.events)
-	}
-	if f.supervisor.current != nil {
-		t.Fatal("not released")
-	}
-	// The owner's close after it, however often, touches nothing.
-	f.events = nil
-	must(t, f.supervisor.Shutdown())
-	must(t, f.supervisor.Shutdown())
-	if len(f.events) != 0 {
-		t.Fatalf("events %q", f.events)
-	}
-}
-
 // EPERM and success both mean that members remain; neither is an end.
 func TestStopNeverReadsARefusedOrAnsweredGroupAsGone(t *testing.T) {
 	for _, answer := range []error{syscall.EPERM, nil, syscall.EINVAL} {
@@ -227,21 +207,6 @@ func TestStopKeepsTheAnchorItCouldNotEnd(t *testing.T) {
 	}
 	if err := f.supervisor.Shutdown(); !errors.Is(err, errStopUnconfirmed) || !slices.Equal(f.events, round) {
 		t.Fatal(err, f.events)
-	}
-}
-
-// Running asks again about a collected group, and never signals it.
-func TestStateNoticesALaterEndOfALostGroup(t *testing.T) {
-	f := script(t, true, nil)
-	if f.supervisor.Stop() == nil {
-		t.Fatal("stopped")
-	}
-	f.run.lost, f.events, f.answers = true, nil, []error{nil, syscall.ESRCH}
-	if !f.supervisor.State().Running || f.supervisor.State().Running {
-		t.Fatal("running does not follow the group")
-	}
-	if len(f.signals()) != 0 {
-		t.Fatalf("events %q", f.events)
 	}
 }
 

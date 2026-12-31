@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func request() ObserveRequest {
@@ -28,26 +30,26 @@ func TestObservationPageBounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, res := range []*ObserveResponse{nil, response(MaxObserveEvents+1, ""), response(1, strings.Repeat("a", MaxObserveTextBytes+1)), response(5, strings.Repeat("a", MaxObserveTextBytes)), response(1, string([]byte{255}))} {
-		if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveInvalid) {
+		if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveInvalid) {
 			t.Fatal(err)
 		}
 	}
 	// A rune count below the bound can still exceed the UTF-8 byte bound.
-	if err := ValidateObserveResponse(req, response(1, strings.Repeat("🙂", MaxObserveTextBytes/4+1))); !errors.Is(err, ObserveInvalid) {
+	if err := ValidateObserveResponse(req, response(1, strings.Repeat("🙂", MaxObserveTextBytes/4+1))); !errors.Is(err, domain.ErrObserveInvalid) {
 		t.Fatal(err)
 	}
 	req.Limit = 1
-	if err := ValidateObserveResponse(req, response(2, "x")); !errors.Is(err, ObserveInvalid) {
+	if err := ValidateObserveResponse(req, response(2, "x")); !errors.Is(err, domain.ErrObserveInvalid) {
 		t.Fatal(err)
 	}
 	req.Limit = MaxObserveEvents + 1
-	if err := ValidateObserveResponse(req, response(1, "x")); !errors.Is(err, ObserveInvalid) {
+	if err := ValidateObserveResponse(req, response(1, "x")); !errors.Is(err, domain.ErrObserveInvalid) {
 		t.Fatal(err)
 	}
 	req = request()
 	res := response(4, strings.Repeat("a", MaxObserveTextBytes))
 	res.Events[0].Code = "CLASSIFIED"
-	if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveInvalid) {
+	if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveInvalid) {
 		t.Fatal("codes omitted from page bytes", err)
 	}
 }
@@ -56,28 +58,28 @@ func TestObservationCorrelationAndGap(t *testing.T) {
 	req := request()
 	res := response(1, "synthetic")
 	res.Events[0].Binding.DocumentGeneration++
-	if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveCorrelation) {
+	if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveCorrelation) {
 		t.Fatal(err)
 	}
 	res = response(1, "synthetic")
 	res.Events[0].Sequence++
-	if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveSequence) {
+	if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveSequence) {
 		t.Fatal(err)
 	}
 	res = response(1, "synthetic")
 	res.Events[0].Kind = "arbitrary"
-	if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveInvalid) {
+	if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveInvalid) {
 		t.Fatal(err)
 	}
 	res = response(1, "synthetic")
 	res.Gap = true
-	if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveGap) {
+	if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveGap) {
 		t.Fatal(err)
 	}
 	req.AfterSequence = ^uint64(0)
 	res = response(1, "synthetic")
 	res.Events[0].Sequence = 0
-	if err := ValidateObserveResponse(req, res); !errors.Is(err, ObserveSequence) {
+	if err := ValidateObserveResponse(req, res); !errors.Is(err, domain.ErrObserveSequence) {
 		t.Fatal("sequence wrapped", err)
 	}
 }
@@ -93,7 +95,7 @@ func TestObservationCodesAreClassifiedMetadata(t *testing.T) {
 	for _, code := range []string{string([]byte{255}), "\x00", "RAW\nEXCEPTION", "RAW\tEXCEPTION", "raw provider exception", "_CLASSIFIED", "2FA", "failed", "STATUS🙂", strings.Repeat("A", 121)} {
 		res := response(1, "synthetic")
 		res.Events[0].Code = code
-		if err := ValidateObserveResponse(request(), res); !errors.Is(err, ObserveInvalid) {
+		if err := ValidateObserveResponse(request(), res); !errors.Is(err, domain.ErrObserveInvalid) {
 			t.Fatalf("unclassified code %q accepted: %v", code, err)
 		}
 	}

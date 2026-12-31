@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestRefusalMapsEveryFailurePath(t *testing.T) {
@@ -15,11 +15,11 @@ func TestRefusalMapsEveryFailurePath(t *testing.T) {
 		status string
 		code   string
 	}{
-		{"handoff invalid", handoff.Invalid, "refused", "CHAT_HANDOFF_INVALID"},
-		{"handoff refused", handoff.Refused, "refused", "CHAT_HANDOFF_REFUSED"},
-		{"wrapped refusal", fmt.Errorf("wrapped: %w", handoff.Refused), "refused", "CHAT_HANDOFF_REFUSED"},
-		{"other classified failure", handoff.Unknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
-		{"wrapped other failure", fmt.Errorf("wrapped: %w", handoff.Cancelled), "unknown", "CHAT_HANDOFF_CANCELLED"},
+		{"handoff invalid", domain.ErrHandoffInvalid, "refused", "CHAT_HANDOFF_INVALID"},
+		{"handoff refused", domain.ErrHandoffRefused, "refused", "CHAT_HANDOFF_REFUSED"},
+		{"wrapped refusal", fmt.Errorf("wrapped: %w", domain.ErrHandoffRefused), "refused", "CHAT_HANDOFF_REFUSED"},
+		{"other classified failure", domain.ErrHandoffUnknown, "unknown", "CHAT_HANDOFF_UNKNOWN"},
+		{"wrapped other failure", fmt.Errorf("wrapped: %w", domain.ErrHandoffCancelled), "unknown", "CHAT_HANDOFF_CANCELLED"},
 		{"unclassified error", errors.New("disk on fire"), "unknown", "CHAT_HISTORY_UNAVAILABLE"},
 	} {
 		for method, body := range map[string]string{"list": `{"offset":0}`, "result": requestKey} {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -29,7 +31,7 @@ type ConnectCommand struct {
 func (s *Capability) Connect(ctx context.Context, command ConnectCommand) connection.Connected {
 	mine, done, begins := s.begin(ctx, true)
 	if !begins {
-		return connection.Connected{Outcome: connection.Refused(connector.RefusedRunning), Step: connection.StepKeyAdmission}
+		return connection.Connected{Outcome: connection.Refused(domain.ErrConnectorRunning), Step: connection.StepKeyAdmission}
 	}
 
 	defer done()
@@ -78,7 +80,7 @@ func (s *Capability) discover(ctx context.Context, held connector.Settings, fixt
 		return connector.Recorded{Status: Unknown, Code: connection.CodeStep}
 	}
 	if ctx.Err() != nil {
-		return connector.Recorded{Status: Refused, Code: string(connector.RefusedDisconnected)}
+		return connector.Recorded{Status: Refused, Code: string(domain.ErrConnectorDisconnected)}
 	}
 	if err := connector.AdmitClient(held, s.deps.Starts.State().Running); err != nil {
 		return connector.Recorded{Status: Refused, Code: err.Error()}
@@ -99,7 +101,7 @@ func (s *Capability) health(ctx context.Context, process connector.Process) (*co
 		return nil, code
 	}
 	if sample == nil || sample.RuntimeGeneration != process.Runtime || ctx.Err() != nil {
-		return nil, string(connector.RefusedAppChanged)
+		return nil, string(domain.ErrConnectorAppChanged)
 	}
 	read, err := s.deps.Counters.Polling(ctx, process.Session.Binding, sample.Cycles, sample.Errors, sample.LastSuccessMillis)
 	if err != nil {

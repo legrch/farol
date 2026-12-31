@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	operationrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/operation"
 )
@@ -178,7 +179,7 @@ func TestAFreshStartAfterADeliveredOperationTakesTheNextOne(t *testing.T) {
 		t.Fatal("the start changed the record", kept.calls, d.file())
 	}
 	// The delivered operation is never sent again.
-	if err := intent(s, one); !errors.Is(err, operation.ErrTransition) {
+	if err := intent(s, one); !errors.Is(err, domain.ErrOperationTransition) {
 		t.Fatal(err)
 	}
 	operated(t, s, other)
@@ -240,11 +241,11 @@ func TestAFreshStartDiscardsAPreviewBeforeItCanBeSent(t *testing.T) {
 	first, _ := freshly(t, d)
 	must(t, prepare(first, one))
 	second, _ := freshly(t, d)
-	if err := intent(first, one); !errors.Is(err, operation.ErrTransition) {
+	if err := intent(first, one); !errors.Is(err, domain.ErrOperationTransition) {
 		t.Fatal(err)
 	}
 	must(t, prepare(second, other))
-	if err := intent(first, one); !errors.Is(err, operation.ErrNotFound) {
+	if err := intent(first, one); !errors.Is(err, domain.ErrOperationNotFound) {
 		t.Fatal(err)
 	}
 }
@@ -258,7 +259,7 @@ func TestAStartNeverDiscardsAnIntentStoredMeanwhile(t *testing.T) {
 	}{
 		"fresh": {true, `"phase": "dispatch_intent"`, ErrUnavailable},
 		// Any other start keeps the intent it now finds as an unknown result.
-		"not fresh": {false, `"state": "outcome_unknown"`, operation.ErrActive},
+		"not fresh": {false, `"state": "outcome_unknown"`, domain.ErrOperationActive},
 	} {
 		d := profile(t)
 		first, _ := freshly(t, d)

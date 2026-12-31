@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
@@ -16,14 +18,14 @@ func TestCrossedACKAndTerminal(t *testing.T) {
 			s, m, p := prepared(t)
 			bad := p
 			mutate(&bad)
-			if _, err := acked(s, context.Background(), handoff.ACK{Publication: bad}); err != handoff.Refused || m.calls != 1 {
+			if _, err := acked(s, context.Background(), handoff.ACK{Publication: bad}); err != domain.ErrHandoffRefused || m.calls != 1 {
 				t.Fatal("crossed ACK", err)
 			}
 			d, err := acked(s, context.Background(), handoff.ACK{Publication: p})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = observe(context.Background(), s, terminal(bad, d)); err != handoff.Refused || m.calls != 2 {
+			if err = observe(context.Background(), s, terminal(bad, d)); err != domain.ErrHandoffRefused || m.calls != 2 {
 				t.Fatal("crossed child", err)
 			}
 		})

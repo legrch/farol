@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -48,7 +50,7 @@ func (w *world) count(event string) (n int) {
 
 func unconfirmedStop(t *testing.T, name string, outcome capability.ConnectionAnswer) {
 	t.Helper()
-	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedStopUnconfirmed) {
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(domain.ErrConnectorStopUnconfirmed) {
 		t.Fatal(name, outcome.Status, outcome.Code)
 	}
 }
@@ -83,7 +85,7 @@ func TestTheStopIsRefusedWhileAnOriginalStopRestricts(t *testing.T) {
 			delete(w.answers, "original-stop")
 		}
 		started := run(t, s, connector.StartByOwner)
-		if refused.Status != connector.RecordRefused || refused.Code != string(connector.RefusedStopUnconfirmed) ||
+		if refused.Status != connector.RecordRefused || refused.Code != string(domain.ErrConnectorStopUnconfirmed) ||
 			started.Status != connector.RecordDone || w.called("begin-stop") || w.called("close-session") {
 			t.Fatal(answer, refused.Status, refused.Code, started.Status, started.Code, w.calls())
 		}
@@ -97,11 +99,11 @@ func TestTheOwnersStopOverAStrandedOriginalStopSaysThatItIsUnfinished(t *testing
 		journal string
 		command capability.ConnectionStop
 		held    bool
-		code    connector.Refusal
+		code    domain.ConnectorRefusal
 	}{
 		"the owner":          {"restricted", capability.ConnectionStop{Owner: true}, false, codeStopUnfinished},
-		"a change under way": {"restricted", capability.ConnectionStop{Owner: true}, true, connector.RefusedStopUnconfirmed},
-		"a Quit":             {"restricted", capability.ConnectionStop{}, false, connector.RefusedStopUnconfirmed},
+		"a change under way": {"restricted", capability.ConnectionStop{Owner: true}, true, domain.ErrConnectorStopUnconfirmed},
+		"a Quit":             {"restricted", capability.ConnectionStop{}, false, domain.ErrConnectorStopUnconfirmed},
 	} {
 		w, s := connected(t)
 		w.answers["original-stop"], w.reserved = row.journal, row.held
@@ -202,7 +204,7 @@ func TestTheStopWithdrawsTheStartUnderWay(t *testing.T) {
 		}
 		started := run(t, s, connector.StartByOwner)
 		outcome := <-stopped
-		if started.Status == connector.RecordDone || during.Code != string(connector.RefusedRunning) || outcome.Status != connector.RecordDone ||
+		if started.Status == connector.RecordDone || during.Code != string(domain.ErrConnectorRunning) || outcome.Status != connector.RecordDone ||
 			w.called("prepare") || w.called("start") || w.binding != nil {
 			t.Fatal(started.Status, started.Code, during.Code, outcome.Status, outcome.Code, w.calls())
 		}
@@ -228,7 +230,7 @@ func TestAStopDuringThePreparationWithdrawsTheStart(t *testing.T) {
 		}
 		started := run(t, s, connector.StartByOwner)
 		outcome := <-stopped
-		if started.Status != connector.RecordUnknown || started.Code != string(connector.RefusedStart) || outcome.Status != connector.RecordDone ||
+		if started.Status != connector.RecordUnknown || started.Code != string(domain.ErrConnectorStart) || outcome.Status != connector.RecordDone ||
 			w.called("start") || w.runtime(t) != nil {
 			t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
 		}
@@ -381,7 +383,7 @@ func TestARepairYieldsToTheStop(t *testing.T) {
 		<-done
 		s.turn.unlock()
 		outcome := <-stopped
-		if repaired.Status != connector.RecordRefused || repaired.Code != string(connector.RefusedStart) || outcome.Status != connector.RecordDone ||
+		if repaired.Status != connector.RecordRefused || repaired.Code != string(domain.ErrConnectorStart) || outcome.Status != connector.RecordDone ||
 			w.called("open") || w.count("close-session") != 1 {
 			t.Fatal(repaired.Status, repaired.Code, outcome.Status, w.calls())
 		}
@@ -458,7 +460,7 @@ func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T
 	}
 	unconfirmedStop(t, "not asked", result.ConnectionAnswer)
 	w.wrote(t, opened(logOwner, logStop),
-		closedRow(logStop, connectorEnd{code: string(connector.RefusedStopUnconfirmed), lost: true}))
+		closedRow(logStop, connectorEnd{code: string(domain.ErrConnectorStopUnconfirmed), lost: true}))
 	clear(w.answers)
 	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}); outcome.Status != connector.RecordDone || !s.confirmed(context.Background()) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
@@ -468,7 +470,7 @@ func TestAFreshSessionsStopThatLearnsNothingOfTheLockBindsTheStarts(t *testing.T
 // An unresolved start of this process is no client that was left: its Stop binds
 // the starts after it.
 func TestAStopOverAnUnresolvedStartIsNotOneOfAClientThatWasLeft(t *testing.T) {
-	for answer, code := range map[string]string{"fail": string(connector.RefusedStopUnconfirmed), "held": client.TunnelEarlierClient} {
+	for answer, code := range map[string]string{"fail": string(domain.ErrConnectorStopUnconfirmed), "held": client.TunnelEarlierClient} {
 		w, s := newWorld(t, "stopped")
 		w.fresh, w.answers["tunnel-stop"] = true, answer
 		s.lose()
@@ -570,7 +572,7 @@ func TestTheSecondStopRunsOnlyWhereNothingWasBegunSince(t *testing.T) {
 	}()
 	<-waiting
 	one := uint64(1)
-	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true, Since: &one}); outcome.Code != string(connector.RefusedRunning) || w.called("tunnel-stop") {
+	if outcome := stop(t, s, context.Background(), capability.ConnectionStop{Owner: true, Since: &one}); outcome.Code != string(domain.ErrConnectorRunning) || w.called("tunnel-stop") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	<-started
@@ -605,14 +607,14 @@ func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
 		w.running, w.fresh = true, fresh
 		w.answers["wait-stop"] = "fail"
 		repair := run(t, s, connector.RepairByOwner)
-		if repair.Code != string(connector.RefusedStopUnconfirmed) || w.running || w.binding != nil {
+		if repair.Code != string(domain.ErrConnectorStopUnconfirmed) || w.running || w.binding != nil {
 			t.Fatal(fresh, repair.Code, w.calls())
 		}
 		clear(w.answers)
 		for _, command := range []connector.StartIntent{connector.StartByOwner, connector.ResumeAtLaunch} {
 			w.events = nil
 			next := run(t, w.service(), command)
-			if next.Status != connector.RecordRefused || next.Code != string(connector.RefusedStopUnconfirmed) ||
+			if next.Status != connector.RecordRefused || next.Code != string(domain.ErrConnectorStopUnconfirmed) ||
 				!slices.Equal(w.calls(), []string{"original-stop"}) {
 				t.Fatal(fresh, next.Status, next.Code, w.calls())
 			}
@@ -624,7 +626,7 @@ func TestAStopNobodyConfirmedRestrictsAPlainStart(t *testing.T) {
 	}
 	w, s := newWorld(t, "stopped")
 	w.answers["unconfirmed"] = "unreadable"
-	if next := run(t, s, connector.StartByOwner); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
+	if next := run(t, s, connector.StartByOwner); next.Code != string(domain.ErrConnectorStopUnconfirmed) || w.called("open") {
 		t.Fatal(next.Code, w.calls())
 	}
 }
@@ -776,7 +778,7 @@ func TestAStopWhoseBeginFailedIsNotForgotten(t *testing.T) {
 	recovered := recovery(t, s, original).ConnectionAnswer
 	started := run(t, s, connector.StartByOwner)
 	for name, got := range map[string]capability.ConnectionAnswer{"a recovery": recovered, "a plain start": started} {
-		if got.Status != connector.RecordRefused || got.Code != string(connector.RefusedStopUnconfirmed) {
+		if got.Status != connector.RecordRefused || got.Code != string(domain.ErrConnectorStopUnconfirmed) {
 			t.Fatal(name, got.Status, got.Code, w.calls())
 		}
 	}
@@ -822,7 +824,7 @@ func TestAStopEndsTheHoldOfACheck(t *testing.T) {
 	// A start only answers that the slot is taken.
 	w, s = newWorld(t, "stopped")
 	w.shared = true
-	if outcome := run(t, s, connector.StartByOwner); outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedRunning) || !w.shared {
+	if outcome := run(t, s, connector.StartByOwner); outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorRunning) || !w.shared {
 		t.Fatal("a start", outcome.Status, outcome.Code, w.shared)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -29,7 +30,7 @@ func TestEvidenceIsReadOverAClientOfItsOwnAndClosed(t *testing.T) {
 			if b != fixtureBinding() || got != at || len(f.profile.clients) != 1 {
 				t.Error("not the asked turn, or a read Close does not know of", b, got, len(f.profile.clients))
 			}
-			if err := f.dispatch(context.Background(), task.Intent{}); !errors.Is(err, task.ErrUnsupported) {
+			if err := f.dispatch(context.Background(), task.Intent{}); !errors.Is(err, domain.ErrUnsupported) {
 				t.Error("a reading client may send", err)
 			}
 			return want, nil
@@ -48,11 +49,11 @@ func TestEvidenceRefusesAnotherScopeAndAClosedLifetime(t *testing.T) {
 	f := newHandoffFixture(t)
 	other := f.scope("task")
 	other.Turn.OwnerID = "another"
-	if _, err := f.profile.Evidence(context.Background(), other, at); !errors.Is(err, task.ErrIdentity) || len(f.opened) != 0 {
+	if _, err := f.profile.Evidence(context.Background(), other, at); !errors.Is(err, domain.ErrIdentity) || len(f.opened) != 0 {
 		t.Fatal("another owner's turn", err, len(f.opened))
 	}
 	f.closed.Store(true)
-	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, task.ErrUnavailable) || len(f.opened) != 0 {
+	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, domain.ErrUnavailable) || len(f.opened) != 0 {
 		t.Fatal("a closed lifetime", err, len(f.opened))
 	}
 }
@@ -82,7 +83,7 @@ func TestOneEvidenceReadAtATime(t *testing.T) {
 	_, second := f.profile.Evidence(context.Background(), f.scope("task"), at)
 	free := f.profile.TryHold(context.Background())
 	close(release)
-	if first := <-done; first != nil || !errors.Is(second, task.ErrUnavailable) || free == nil || reads.Load() != 1 {
+	if first := <-done; first != nil || !errors.Is(second, domain.ErrUnavailable) || free == nil || reads.Load() != 1 {
 		t.Fatal(first, second, free == nil, reads.Load())
 	}
 	free()
@@ -97,7 +98,7 @@ func TestAnEvidenceClientThatDoesNotCloseIsTheLast(t *testing.T) {
 	f := newHandoffFixture(t)
 	f.open = func(c client.ProfileClient) (client.ProfileClient, error) {
 		opened := c.(*fixtureClient)
-		opened.err = task.ErrUnknown
+		opened.err = domain.ErrUnknown
 		return &evidenceClient{fixtureClient: opened, read: func(task.Binding, task.Reference) (task.TurnEvidence, error) {
 			return task.TurnEvidence{CommandCount: 1}, nil
 		}}, nil
@@ -105,10 +106,10 @@ func TestAnEvidenceClientThatDoesNotCloseIsTheLast(t *testing.T) {
 	if got, err := f.profile.Evidence(context.Background(), f.scope("task"), at); err != nil || got.CommandCount != 1 {
 		t.Fatal("what was read is no less read", got, err)
 	}
-	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, task.ErrUnavailable) || len(f.opened) != 1 || len(f.profile.clients) != 1 {
+	if _, err := f.profile.Evidence(context.Background(), f.scope("task"), at); !errors.Is(err, domain.ErrUnavailable) || len(f.opened) != 1 || len(f.profile.clients) != 1 {
 		t.Fatal("another client beside one that did not close", err, len(f.opened), len(f.profile.clients))
 	}
-	if err := f.profile.Close(context.Background()); !errors.Is(err, task.ErrUnknown) || f.opened[0].closes != 1 {
+	if err := f.profile.Close(context.Background()); !errors.Is(err, domain.ErrUnknown) || f.opened[0].closes != 1 {
 		t.Fatal("unknown cleanup was lost or repeated", err, f.opened[0].closes)
 	}
 }

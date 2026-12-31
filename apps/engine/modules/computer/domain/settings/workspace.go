@@ -3,6 +3,8 @@ package settings
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -24,20 +26,20 @@ type AddCommand struct {
 // its components, so such a store is still reported as protected.
 func Add(state State, cmd AddCommand) (Delta, error) {
 	if !folder.ValidAccess(cmd.Access) {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	if Protected(cmd.Root, cmd.Home) {
-		return Delta{}, RootProtected
+		return Delta{}, domain.ErrRootProtected
 	}
 	if state.AtRoot(cmd.Root) != nil {
 		return settle(state, state), nil
 	}
 	if !authority.CanonicalPath(cmd.Root) {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	// A publication serves no longer list, so none is made.
 	if len(state.Computer.Workspaces) >= authority.ApprovedWorkspaces {
-		return Delta{}, FoldersFull
+		return Delta{}, domain.ErrFoldersFull
 	}
 	next := authorize(state)
 	next.Computer.Workspaces = append(slices.Clip(next.Computer.Workspaces), snapshot.Workspace{
@@ -52,7 +54,7 @@ func Add(state State, cmd AddCommand) (Delta, error) {
 // Remove withdraws the approval of a folder.
 func Remove(state State, workspaceID string) (Delta, error) {
 	if state.Folder(workspaceID) == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	next := authorize(state)
 	next.Computer.Workspaces = slices.DeleteFunc(slices.Clone(next.Computer.Workspaces), func(w snapshot.Workspace) bool { return w.WorkspaceID == workspaceID })
@@ -69,11 +71,11 @@ func Remove(state State, workspaceID string) (Delta, error) {
 // strictly inside the folder: the root itself would deny nothing.
 func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 	if len(paths) > restrictions {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	current := state.Folder(workspaceID)
 	if current == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	if slices.Equal(current.ExcludedPaths, paths) {
 		return settle(state, state), nil
@@ -86,10 +88,10 @@ func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 		}
 	}
 	if len(paths) > len(current.ExcludedPaths) && total > authority.ApprovedExclusions {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	if !folder.ValidExclusions(current.Root, paths) {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	updated := *current
 	updated.ExcludedPaths = slices.Clone(paths)
@@ -102,13 +104,13 @@ func Exclude(state State, workspaceID string, paths []string) (Delta, error) {
 func SetAccess(state State, workspaceID string, access authority.Access) (Delta, error) {
 	current := state.Folder(workspaceID)
 	if current == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	if current.Access == access {
 		return Delta{}, nil
 	}
 	if !folder.ValidAccess(access) {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	updated := *current
 	updated.Access = access
@@ -122,10 +124,10 @@ func SetAccess(state State, workspaceID string, access authority.Access) (Delta,
 func SetHistory(state State, workspaceID string, approved bool) (Delta, error) {
 	current := state.Folder(workspaceID)
 	if current == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	if approved && (!state.Computer.Commands.Includes(authority.WorkspaceCommands) || current.RootIdentity == nil || !state.Verified(workspaceID)) {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	if current.GitHistoryApproved != nil && *current.GitHistoryApproved == approved {
 		return Delta{}, nil

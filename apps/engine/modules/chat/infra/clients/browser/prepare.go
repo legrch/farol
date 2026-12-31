@@ -2,7 +2,6 @@ package browser
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
@@ -11,15 +10,15 @@ func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, erro
 	if !a.validLease(r.Lease) || !r.Target.Valid() {
 		return nil, Invalid
 	}
-	raw, err := a.call(bridge.PrepareCommand{Target: targetFromPort(r.Target), Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(browser.PrepareCommand{Target: r.Target, Lease: r.Lease, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
-	reply, ok := raw.(bridge.PreparedReply)
+	reply, ok := raw.(browser.PreparedReply)
 	if !ok {
 		return nil, Unsettled
 	}
-	b := bindingToPort(reply.Binding)
+	b := reply.Binding
 	if !a.validBinding(b) || b.Lease != r.Lease || !validCode(reply.Code) {
 		return nil, Unsettled
 	}

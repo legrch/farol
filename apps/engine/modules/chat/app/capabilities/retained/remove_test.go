@@ -9,10 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/read"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
 func TestRemoveAnswersWhatTheStoreProved(t *testing.T) {
@@ -140,10 +139,10 @@ func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 		busy, pending, review, changed, missing bool
 		err, want                               error
 	}{
-		{name: "busy before preview", busy: true, pending: true, review: true, want: read.ErrBusy},
-		{name: "preview before review", pending: true, review: true, want: read.ErrPending},
-		{name: "preview", pending: true, want: read.ErrPending},
-		{name: "review", review: true, want: task.ErrReview},
+		{name: "busy before preview", busy: true, pending: true, review: true, want: domain.ErrPreviewBusy},
+		{name: "preview before review", pending: true, review: true, want: domain.ErrPreviewPending},
+		{name: "preview", pending: true, want: domain.ErrPreviewPending},
+		{name: "review", review: true, want: domain.ErrTaskReview},
 		{name: "changed while waiting", changed: true, want: ErrUnavailable},
 		{name: "unanswered", err: errors.New("offline"), want: ErrUnavailable},
 		{name: "no validity signal", missing: true, want: ErrUnavailable},
@@ -184,7 +183,7 @@ func TestResetWaitsOnlyForAPreviewThatWasNotGiven(t *testing.T) {
 	for _, row := range []struct {
 		held *capability.Preview
 		want error
-	}{{nil, nil}, {&capability.Preview{ID: "preview"}, read.ErrPending}, {&capability.Preview{ID: "sent", Given: true}, nil}} {
+	}{{nil, nil}, {&capability.Preview{ID: "preview"}, domain.ErrPreviewPending}, {&capability.Preview{ID: "sent", Given: true}, nil}} {
 		s, _ := recovered(t, written(stored()))
 		slot := &lane{held: row.held}
 		s.parts.Previews = slot

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -74,11 +75,11 @@ func TestEncodeRefusesWhatTheFileCannotHold(t *testing.T) {
 		at    time.Time
 		want  error
 	}{
-		"revision":    {conversation.Stored{Revision: maxInteger + 1}, time.Now(), conversation.ErrRevision},
-		"capacity":    {conversation.Stored{Tasks: []conversation.Tab{task, task, task, task, task, task}}, time.Now(), conversation.ErrCapacity},
-		"label":       {conversation.Stored{Tasks: []conversation.Tab{long}}, time.Now(), conversation.ErrValue},
-		"not text":    {conversation.Stored{Tasks: []conversation.Tab{broken}}, time.Now(), conversation.ErrValue},
-		"after dates": {conversation.Stored{}, time.UnixMilli(furthest + 1), conversation.ErrValue},
+		"revision":    {conversation.Stored{Revision: maxInteger + 1}, time.Now(), domain.ErrRevision},
+		"capacity":    {conversation.Stored{Tasks: []conversation.Tab{task, task, task, task, task, task}}, time.Now(), domain.ErrCapacity},
+		"label":       {conversation.Stored{Tasks: []conversation.Tab{long}}, time.Now(), domain.ErrConversationValue},
+		"not text":    {conversation.Stored{Tasks: []conversation.Tab{broken}}, time.Now(), domain.ErrConversationValue},
+		"after dates": {conversation.Stored{}, time.UnixMilli(furthest + 1), domain.ErrConversationValue},
 	} {
 		if data, err := encode(c.state, c.at); data != nil || !errors.Is(err, c.want) {
 			t.Error(name, err)

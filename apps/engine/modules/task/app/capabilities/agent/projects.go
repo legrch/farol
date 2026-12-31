@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
@@ -18,15 +19,15 @@ import (
 // Projects are the projects of the running Codex that an agent may work in now.
 // A root that is not fit is left out without a word; none at all is an empty
 // answer. Nothing of a task is sent for the list, so each failure of it is
-// task.ErrUnavailable beside its own cause.
+// domain.ErrUnavailable beside its own cause.
 func (c *Capability) Projects(ctx context.Context) (capability.Projects, error) {
 	result, err := c.listed(ctx)
 	// What a proxy left behind is unknown of the proxy, and of no task.
-	if errors.Is(err, task.ErrUnknown) {
-		return capability.Projects{}, fmt.Errorf("%w: %v", task.ErrUnavailable, err)
+	if errors.Is(err, domain.ErrUnknown) {
+		return capability.Projects{}, fmt.Errorf("%w: %v", domain.ErrUnavailable, err)
 	}
 	if err != nil {
-		return capability.Projects{}, fmt.Errorf("%w: %w", task.ErrUnavailable, err)
+		return capability.Projects{}, fmt.Errorf("%w: %w", domain.ErrUnavailable, err)
 	}
 	return result, nil
 }
@@ -82,7 +83,7 @@ func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, p
 		return none, err
 	}
 	if !unmoved(start, now) || !slices.Equal(start.Policy, now.Policy) || now.Refusal() != "" {
-		return none, task.ErrUnavailable
+		return none, domain.ErrUnavailable
 	}
 	for i := range candidates {
 		candidates[i].Program = prepared.Program

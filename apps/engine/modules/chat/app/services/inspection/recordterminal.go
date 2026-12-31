@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
@@ -49,7 +51,7 @@ func For(s *Service, acknowledge func(recovery.Acknowledgement) error) Recorder 
 
 func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result error) {
 	if s.service.deps.Now == nil {
-		return handoff.Invalid
+		return domain.ErrHandoffInvalid
 	}
 	in := cmd.Observation
 	qualified, err := s.service.deps.Profiles.Qualify(cmd.Profile)
@@ -95,7 +97,7 @@ func (s Recorder) record(ctx context.Context, cmd RecordTerminalCommand) (result
 	}, func(ctx context.Context) error {
 		var err error
 		if s.acknowledge == nil {
-			err = handoff.Invalid
+			err = domain.ErrHandoffInvalid
 		} else {
 			err = s.acknowledge(recovery.Acknowledgement{HandoffID: in.HandoffID, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest})
 		}

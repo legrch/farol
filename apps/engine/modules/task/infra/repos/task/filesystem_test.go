@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
 )
@@ -30,7 +31,7 @@ type filesystemMemory struct {
 func (m *filesystemMemory) Read() ([]byte, bool, error) {
 	m.reads++
 	if m.unreadable {
-		return nil, true, task.ErrUnknown
+		return nil, true, domain.ErrUnknown
 	}
 	return bytes.Clone(m.data), m.uncertain, nil
 }
@@ -42,12 +43,12 @@ func (m *filesystemMemory) Publish(data []byte) error {
 	}
 	if m.failBefore {
 		m.uncertain = true
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	m.data = bytes.Clone(data)
 	if m.failAfter {
 		m.uncertain = true
-		return task.ErrUnknown
+		return domain.ErrUnknown
 	}
 	return nil
 }
@@ -122,7 +123,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			j, m := filesystemFixture(t)
 			i, next := filesystemCreate(task.Codex)
 			m.failBefore, m.failAfter = !after, after
-			if _, err := j.Admit(filesystemCtx, i, 0, next); !errors.Is(err, task.ErrUnknown) {
+			if _, err := j.Admit(filesystemCtx, i, 0, next); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			op, err := j.Lookup(filesystemCtx, i.OperationID)
@@ -130,16 +131,16 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 				if err != nil || op == nil || op.Settled {
 					t.Fatalf("retained: %+v %v", op, err)
 				}
-			} else if !errors.Is(err, task.ErrUnknown) {
+			} else if !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
-			if _, err := j.Lookup(filesystemCtx, "new-key"); !errors.Is(err, task.ErrUnknown) {
+			if _, err := j.Lookup(filesystemCtx, "new-key"); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			m.failBefore, m.failAfter, m.uncertain = false, false, false
 			other := i
 			other.OperationID = "new-key"
-			if _, err := j.Admit(filesystemCtx, other, 0, next); !errors.Is(err, task.ErrUnknown) {
+			if _, err := j.Admit(filesystemCtx, other, 0, next); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if m.writes != 1 {
@@ -163,7 +164,7 @@ func TestFilesystemLogicCorruptPartialAndUnknownFormat(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			storage := &filesystemMemory{data: test.data}
-			if _, err := newFilesystem(storage, "dev"); !errors.Is(err, task.ErrUnknown) {
+			if _, err := newFilesystem(storage, "dev"); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if storage.writes != 0 {
@@ -180,23 +181,23 @@ func TestFilesystemLogicCorruptPartialAndUnknownFormat(t *testing.T) {
 	envelope.SHA256 = digest.Of(body)
 	bad, _ := json.Marshal(envelope)
 	bad = append(bad, byte(10))
-	if _, err := newFilesystem(&filesystemMemory{data: bad}, "dev"); !errors.Is(err, task.ErrUnknown) {
+	if _, err := newFilesystem(&filesystemMemory{data: bad}, "dev"); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("checksum authorized inconsistent state")
 	}
 }
 func TestFilesystemLogicUnknownMarkerMissingAndClose(t *testing.T) {
 	j, m := filesystemFixture(t)
 	m.uncertain = true
-	if op, err := j.Lookup(filesystemCtx, "missing"); op != nil || !errors.Is(err, task.ErrUnknown) {
+	if op, err := j.Lookup(filesystemCtx, "missing"); op != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 	if err := j.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.Read(filesystemCtx, "missing"); !errors.Is(err, task.ErrUnavailable) {
+	if _, err := j.Read(filesystemCtx, "missing"); !errors.Is(err, domain.ErrUnavailable) {
 		t.Fatal(err)
 	}
-	if _, err := newFilesystem(&filesystemMemory{}, "dev"); !errors.Is(err, task.ErrUnknown) {
+	if _, err := newFilesystem(&filesystemMemory{}, "dev"); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("missing canonical image treated as empty")
 	}
 }
@@ -247,7 +248,7 @@ func TestFilesystemLogicUnsupportedVersionDuplicateAndChecksum(t *testing.T) {
 	checksum = append(checksum, byte(10))
 	for _, data := range [][]byte{unsupported, duplicate, checksum} {
 		store := &filesystemMemory{data: data}
-		if _, err := newFilesystem(store, "dev"); !errors.Is(err, task.ErrUnknown) {
+		if _, err := newFilesystem(store, "dev"); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal(err)
 		}
 		if store.writes != 0 {
@@ -286,7 +287,7 @@ func TestFilesystemLogicReportsDamageFromMemoryAndKeepsIt(t *testing.T) {
 			c.damage(m)
 			_, _ = j.Read(filesystemCtx, "task")
 			*m = saved
-			if _, err := j.Read(filesystemCtx, "task"); err != nil && !errors.Is(err, task.ErrUnknown) {
+			if _, err := j.Read(filesystemCtx, "task"); err != nil && !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if !j.Fenced() || j.Unreadable() != c.unreadable {

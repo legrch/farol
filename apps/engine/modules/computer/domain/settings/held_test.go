@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -105,7 +107,7 @@ func TestReduceCommandsRefusesAGrant(t *testing.T) {
 	saved := rich(t).With("computer.commands", "none")
 	proposed := saved.With("computer.commands", "verification").Without("setup.computer.verified")
 	got, err := ReduceCommands(func(*document.Object) (*document.Object, error) { return proposed, nil })(saved)
-	if err != AuthorityMoved || got != nil {
+	if err != domain.ErrAuthorityMoved || got != nil {
 		t.Fatal("a wider choice changed the saved document", err)
 	}
 }
@@ -138,7 +140,7 @@ func TestSameOffPreservesEvidenceAndSupersedesEarlierGrants(t *testing.T) {
 		t.Fatal("Off changed the evidence", err)
 	}
 	for _, old := range []*uint64{nil, new(uint64(0))} {
-		if result, err := CommandConsent(same, false, old)(off); err != AuthorityMoved || result != nil {
+		if result, err := CommandConsent(same, false, old)(off); err != domain.ErrAuthorityMoved || result != nil {
 			t.Fatal(result, err)
 		}
 	}

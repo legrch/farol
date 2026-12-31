@@ -5,8 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // ServeCommand says what a call is to the membership.
@@ -24,7 +23,7 @@ type ServeResult struct{}
 func (on serving) Serve(ctx context.Context, cmd ServeCommand) (*ServeResult, error) {
 	c := on.service
 	if !c.enter(1) {
-		return nil, lifecycle.ErrUnjoined
+		return nil, domain.ErrLifecycleUnjoined
 	}
 	defer c.enter(-1)
 	var err error
@@ -86,7 +85,7 @@ type Under struct {
 // itself. giveWay is set for a call that only reads.
 func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), saysOutcome bool, ending <-chan struct{}, giveWay func(error)) error {
 	if c.stopping(ctx) {
-		return lifecycle.ErrStopping
+		return domain.ErrLifecycleStopping
 	}
 	held, err := c.deps.Fence.Admit(ctx, giveWay)
 	if err != nil {
@@ -97,16 +96,16 @@ func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), 
 	// A Stop may have arrived while the fence was awaited.
 	if c.stopping(ctx) {
 		if held.Release() != nil {
-			return fence.ErrRelease
+			return domain.ErrFenceRelease
 		}
-		return lifecycle.ErrStopping
+		return domain.ErrLifecycleStopping
 	}
 	run(ctx, Under{Stands: c.stopping, Ending: ending})
 	if held.Release() != nil {
-		return fence.ErrRelease
+		return domain.ErrFenceRelease
 	}
 	if !(ending != nil && saysOutcome) && c.stopping(ctx) {
-		return lifecycle.ErrOvertaken
+		return domain.ErrLifecycleOvertaken
 	}
 	return nil
 }
@@ -116,7 +115,7 @@ func (c *Service) fenced(ctx context.Context, run func(context.Context, Under), 
 func (c *Service) settle(ctx context.Context, saysOutcome bool, run func(context.Context, Under)) error {
 	now, err := c.deps.Root.Observe(ctx)
 	if err != nil {
-		return lifecycle.ErrStopping
+		return domain.ErrLifecycleStopping
 	}
 	waiting, over := context.WithCancel(ctx)
 	defer over()
@@ -133,19 +132,19 @@ func (c *Service) settle(ctx context.Context, saysOutcome bool, run func(context
 func (c *Service) search(ctx context.Context, run func(context.Context, Under)) error {
 	now, err := c.deps.Root.Observe(ctx)
 	if err != nil {
-		return lifecycle.ErrStopping
+		return domain.ErrLifecycleStopping
 	}
 	searching, end := context.WithCancelCause(ctx)
 	defer end(nil)
-	go c.endAtStop(searching, now.Raised, func() { end(lifecycle.ErrStopping) })
+	go c.endAtStop(searching, now.Raised, func() { end(domain.ErrLifecycleStopping) })
 	err = c.fenced(searching, run, false, nil, end)
 	// An admission that was not given up is said whatever else happened; it
 	// carries nothing of the search.
-	if errors.Is(err, fence.ErrRelease) {
+	if errors.Is(err, domain.ErrFenceRelease) {
 		return err
 	}
 	if c.stopping(ctx) {
-		return lifecycle.ErrStopping
+		return domain.ErrLifecycleStopping
 	}
 	var why *failure.Error
 	if errors.As(context.Cause(searching), &why) {

@@ -14,8 +14,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -682,11 +682,11 @@ type published struct {
 	excluded string
 }
 
-func (p published) Acknowledged(context.Context, uint64) (wire.Publication, error) {
-	return wire.Publication{}, p.err
+func (p published) Acknowledged(context.Context, uint64) (identity.Publication, error) {
+	return identity.Publication{}, p.err
 }
 func (p published) Refresh(context.Context) error { return p.err }
-func (p published) Lease(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+func (p published) Lease(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 	now := time.UnixMilli(1800000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1,
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: folderA, Root: "/root", Access: authority.ReadAccess,

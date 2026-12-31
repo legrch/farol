@@ -10,15 +10,15 @@ import (
 	"sync"
 	"testing"
 
-	lifecyclecap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	browserclient "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
@@ -341,12 +341,12 @@ type clockFixture struct{}
 
 func (clockFixture) NowMillis() uint64 { return 10 }
 
-type exchangeFixture struct{ calls []bridge.Command }
+type exchangeFixture struct{ calls []browser.Command }
 
-func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.Reply, error) {
+func (e *exchangeFixture) Exchange(_ context.Context, c browser.Command) (browser.Reply, error) {
 	e.calls = append(e.calls, c)
 	switch r := c.(type) {
-	case bridge.PrepareCommand:
+	case browser.PrepareCommand:
 		cid := "saved-conversation"
 		if r.Target.Mode == "owned-saved" {
 			cid = r.Target.ConversationID
@@ -357,14 +357,14 @@ func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.
 		} else {
 			state, saved = "bound", true
 		}
-		return bridge.PreparedReply{Saved: saved, Readiness: "ready", Binding: bridge.Binding{ProviderState: state, Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
-	case bridge.VerifySendCommand:
-		return bridge.VerifiedReply{Verification: bridge.Verification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
-	case bridge.SendCommand:
-		return bridge.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
-	case bridge.ObserveCommand:
+		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	case browser.VerifySendCommand:
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+	case browser.SendCommand:
+		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
+	case browser.ObserveCommand:
 		suffix := r.Binding.Lease.Identity.TurnID
-		event := bridge.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
+		event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
@@ -380,9 +380,9 @@ func (e *exchangeFixture) Exchange(_ context.Context, c bridge.Command) (bridge.
 		case 3:
 			event.Kind = "quiescent"
 		default:
-			return bridge.ObservedReply{}, nil
+			return browser.ObserveResponse{}, nil
 		}
-		return bridge.ObservedReply{Events: []bridge.Observation{event}}, nil
+		return browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 	}
 	return nil, errors.New("unexpected CPU command")
 }
@@ -412,7 +412,7 @@ func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journa
 
 const deadline = 1000000
 
-func serviceFixture(t *testing.T, limits result.Limits) (*lifecyclecap.Capability, *Store, *exchangeFixture, *journalFixture, conversation.Input) {
+func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Capability, *Store, *exchangeFixture, *journalFixture, conversation.Input) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -426,7 +426,7 @@ func serviceFixture(t *testing.T, limits result.Limits) (*lifecyclecap.Capabilit
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: adapter}
-	service, err := lifecyclecap.New(ctx, scopeFixture(), lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: records, Browser: routes, Results: memory, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
+	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Deps{Gate: &sync.Mutex{}, Journal: records, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func finishFixture(t *testing.T, c capability.LiveConversation) {
 }
 
 func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *testing.T) {
-	if result.TextLimits().ResultBytes != lifecyclecap.OutputBytesLimit {
+	if result.TextLimits().ResultBytes != lifecycle.OutputBytesLimit {
 		t.Fatal("retention text bound differs from owner")
 	}
 	service, memory, exchange, records, input := serviceFixture(t, result.TextLimits())
@@ -530,7 +530,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	}
 	sends := 0
 	for _, command := range exchange.calls {
-		if send, ok := command.(bridge.SendCommand); ok {
+		if send, ok := command.(browser.SendCommand); ok {
 			sends++
 			if sends == 2 && (send.Verification.PreviousUserTurnID != "user-turn" || send.Verification.PreviousReplyID != "reply-turn") {
 				t.Fatal("logical lineage lost")
@@ -566,10 +566,10 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 			t.Fatal(err)
 		}
 	}
-	if err := c.Observe(ctx, deadline); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Observe(ctx, deadline); !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("storage failure became known result", err)
 	}
-	if got, err := c.Result(ctx); got != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if got, err := c.Result(ctx); got != nil || !errors.Is(err, domain.ErrLifecycleUnsettled) {
 		t.Fatal("false completed delivery", err)
 	}
 	before := len(exchange.calls)
@@ -581,14 +581,14 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 	}
 }
 
-func fixtureFacts(s bridge.Selection) bridge.SelectionFacts {
-	known := func(v string) bridge.ControlFact {
+func fixtureFacts(s selection.Selection) selection.Facts {
+	known := func(v string) selection.ControlFact {
 		if v == "" {
-			return bridge.ControlFact{}
+			return selection.ControlFact{}
 		}
-		return bridge.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
+		return selection.ControlFact{Value: v, Literal: "visible-" + v, Source: "public-control"}
 	}
-	return bridge.SelectionFacts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
+	return selection.Facts{Model: known(s.ModelID), Effort: known(s.Effort), Mode: known(s.Mode), Connector: known(s.ConnectorID), ObservedAtMillis: 9}
 }
 
 func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
@@ -648,9 +648,9 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 	return reply, err
 }
 
-var pagesOf = map[*lifecyclecap.Capability]*pages{}
+var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
@@ -658,11 +658,11 @@ func prepareOn(s *lifecyclecap.Capability, ctx context.Context, deadline uint64)
 	return &page, nil
 }
 
-func createOn(s *lifecyclecap.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecyclecap.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
 	return s.Follow(ctx, previous, input)
 }
 

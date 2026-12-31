@@ -3,9 +3,9 @@ package lifecycle
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Events and FrameAcknowledgement use the owning handle's exact scope; socket
@@ -17,20 +17,20 @@ func (c *liveConversation) Events(ctx context.Context, after uint64) ([]stream.F
 
 func (c *liveConversation) events(ctx context.Context, after uint64) ([]stream.Frame, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return nil, lifecycle.Invalid
+		return nil, domain.ErrLifecycleInvalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return nil, lifecycle.Mismatch
+		return nil, domain.ErrLifecycleMismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
 	}
 	// A staged conversation has no delivery buffer yet.
 	if h.staged != nil {
-		return nil, turn.Transition
+		return nil, domain.ErrTurnTransition
 	}
 	return h.frames.After(stream.ScopeOf(h.fixed), after)
 }

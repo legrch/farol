@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"golang.org/x/sys/unix"
 )
@@ -19,7 +20,7 @@ const (
 	gitPackedBytes  = 8 << 20 // some hundred thousand refs
 )
 
-var errReftable = fmt.Errorf("Git reftable ref storage: %w", task.ErrUnavailable)
+var errReftable = fmt.Errorf("Git reftable ref storage: %w", domain.ErrUnavailable)
 
 // Revisions reads the commit a folder is at from its Git metadata, through the
 // reader the boundary uses. No Git runs, so no hook, setting or environment of
@@ -46,10 +47,10 @@ func (Revisions) Head(ctx context.Context, root task.Root) (string, error) {
 			return "", errReftable
 		}
 		if ended := ctx.Err(); ended != nil {
-			return "", fmt.Errorf("%w: %w", task.ErrUnavailable, ended)
+			return "", fmt.Errorf("%w: %w", domain.ErrUnavailable, ended)
 		}
 	}
-	return "", task.ErrUnavailable
+	return "", domain.ErrUnavailable
 }
 
 // gitHead is one read of HEAD to the commit it names. It answers only when every
@@ -71,7 +72,7 @@ func gitHead(ctx context.Context, root task.Root) (string, error) {
 			break
 		}
 		if followed == gitSymbolicRefs {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 		line, err = r.ref(common, name)
 	}
@@ -79,7 +80,7 @@ func gitHead(ctx context.Context, root task.Root) (string, error) {
 		return "", err
 	}
 	if !gitObjectID(line) {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	if err := r.verify(); err != nil {
 		return "", err
@@ -114,7 +115,7 @@ func (r *gitMetadataReader) entry(directory *gitMetadataHeld, name string) (uint
 		return 0, nil
 	}
 	if err != nil {
-		return 0, task.ErrIdentity
+		return 0, domain.ErrIdentity
 	}
 	return uint32(s.Mode) & unix.S_IFMT, nil
 }
@@ -130,7 +131,7 @@ func (r *gitMetadataReader) line(path string) (string, error) {
 // ref is what one ref holds: its own file, or else its packed entry.
 func (r *gitMetadataReader) ref(common, name string) (string, error) {
 	if !strings.HasPrefix(name, "refs/") || !gitRefName(name) {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	// Git keeps these for each worktree and never packs them.
 	own := slices.ContainsFunc([]string{"refs/bisect/", "refs/worktree/", "refs/rewritten/"},
@@ -165,7 +166,7 @@ func (r *gitMetadataReader) ref(common, name string) (string, error) {
 		}
 	}
 	if own {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	return r.packed(common, name)
 }
@@ -179,7 +180,7 @@ func (r *gitMetadataReader) packed(common, name string) (string, error) {
 	}
 	text, whole := strings.CutSuffix(string(data), "\n")
 	if !whole {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	found := ""
 	for line := range strings.SplitSeq(text, "\n") {
@@ -189,14 +190,14 @@ func (r *gitMetadataReader) packed(common, name string) (string, error) {
 		}
 		id, ref, ok := strings.Cut(line, " ")
 		if !ok || !gitObjectID(id) || ref == "" || ref == name && found != "" {
-			return "", task.ErrIdentity
+			return "", domain.ErrIdentity
 		}
 		if ref == name {
 			found = id
 		}
 	}
 	if found == "" {
-		return "", task.ErrIdentity
+		return "", domain.ErrIdentity
 	}
 	return found, nil
 }

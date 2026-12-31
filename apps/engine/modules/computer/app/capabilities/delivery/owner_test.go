@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -112,10 +112,10 @@ func fixtureID(label string) string {
 
 func setup(t *testing.T) (*owner, *memoryStore, *outcomePort) {
 	t.Helper()
-	identity := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
-	store := &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: identity, Folders: approved()}, unrelated: "preserved"}
+	named := delivery.Identity{ProfileID: fixtureID("profile"), OwnerID: "owner", ComputerID: fixtureID("computer"), Generation: 7}
+	store := &memoryStore{snapshot: delivery.Snapshot{Revision: 10, Current: named, Folders: approved()}, unrelated: "preserved"}
 	outcomes := &outcomePort{}
-	service, err := newOwner(identity, store, outcomes, fixedClock{})
+	service, err := newOwner(named, store, outcomes, fixedClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,8 +166,8 @@ func requireError(t *testing.T, got, want error) {
 
 // reserved is the publication of the edit's generation, as the delivery reserves
 // it for the dispatch.
-func reserved(p *permit) wire.Publication {
-	return wire.Publication{Generation: strconv.FormatUint(p.Binding().ComputerGeneration, 10)}
+func reserved(p *permit) identity.Publication {
+	return identity.Publication{Generation: strconv.FormatUint(p.Binding().ComputerGeneration, 10)}
 }
 
 // The fence of an uncertain edit stands until its receipt was acknowledged and

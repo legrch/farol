@@ -9,8 +9,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -69,7 +69,7 @@ func (s *owner) begin(ctx context.Context, selected capability.EditSelection, re
 // execute consumes the permit before Load or any outcome call, even on refusal.
 // It performs no native admission/journal work itself: one injected invocation
 // dispatches the captured original edit through the existing owner engine.
-func (s *owner) execute(ctx context.Context, permit *permit, publication wire.Publication) (*mutation.Outcome, error) {
+func (s *owner) execute(ctx context.Context, permit *permit, publication identity.Publication) (*mutation.Outcome, error) {
 	if permit == nil {
 		return nil, errConsumed
 	}
