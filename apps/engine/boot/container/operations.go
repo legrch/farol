@@ -3,8 +3,8 @@ package container
 import (
 	"log"
 
+	chatpreview "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	chatslot "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/slot"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
@@ -33,7 +33,7 @@ import (
 // readOnlyTask is the one owner of the read-only ChatGPT task: over the prepared
 // task, Computer's read intents and the sender of the turns they become. A
 // launch without a state directory has no prepared task, and so none.
-func readOnlyTask(state func(func(string) error) error, previews *chatslot.Capability, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
+func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Capability, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
 	err = state(func(string) error {
 		deps := chatread.Dependencies{
 			Previews: previews, Models: selection.New(intent.SHA256{}),
@@ -50,7 +50,7 @@ func readOnlyTask(state func(func(string) error) error, previews *chatslot.Capab
 // savedChatOwner is the one owner of the saved ChatGPT conversation, over the same
 // state directory and beside the ledger. It reads nothing until the host asks; a
 // launch without a state directory has none, and its calls are refused.
-func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatslot.Capability) (owned *chatsaved.Service, err error) {
+func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatpreview.Capability) (owned *chatsaved.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := savedrepo.New(directory)
 		if err != nil {
@@ -116,8 +116,8 @@ func (r *container) openOperations(state func(func(string) error) error, buildID
 	if err != nil {
 		return err
 	}
-	// The saved conversation and the read-only task share this one slot.
-	previews := chatslot.New(gate.New())
+	// The saved conversation and the read-only task share this one preview.
+	previews := chatpreview.New(gate.New())
 	r.chat().savedChat, err = r.savedChatOwner(state, previews)
 	if err != nil {
 		return err

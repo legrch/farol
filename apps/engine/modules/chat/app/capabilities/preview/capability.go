@@ -1,6 +1,6 @@
-// Package slot holds the one preview of the read-only ChatGPT task, and
+// Package preview holds the one preview of the read-only ChatGPT task, and
 // reserves it for one command at a time.
-package slot
+package preview
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"

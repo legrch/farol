@@ -1,4 +1,4 @@
-package slot
+package preview
 
 import "github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 
