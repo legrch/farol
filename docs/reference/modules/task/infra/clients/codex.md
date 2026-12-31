@@ -129,7 +129,15 @@ them says so.
 
 No path, command or file change field is part of what the handoff proof of
 `infra/clients/probe` asks of a host, which covers of items only
-`thread/items/list`, its entries (`turnId`, `item`) and the `agentMessage` item.
+`thread/items/list`, its entries (`turnId`, `item`) and the `agentMessage` and
+`userMessage` items. The entry is proven by the definition that the list's rows
+refer to, whatever its name. Its `item` is a `ThreadItem`, or any of a
+`ThreadItem` and flat variants that each name their type, as Codex 0.180.0 lists
+them; every `agentMessage` and `userMessage` among them must carry what the one in
+`ThreadItem` does, and the message proof asks every `userMessage` for its
+`clientId`. An entry that says `outputDeferred` left a saved output out. Farol
+asks for no deferral; an `agentMessage` entry that says so gives no final answer,
+so the turn is unreadable, and command and file change counts are unchanged.
 The shapes above are those of the
 schema that CLI 0.177.4 generates, and no check holds a host to them: a changed
 exit code field gives no code, and a changed file change shape gives no answer.

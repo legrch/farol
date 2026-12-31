@@ -186,9 +186,11 @@ var message = control{kind: codex.MessageKind, lacking: codex.MessageLacking,
 	files: []string{"v2/TurnStartParams.json", "v2/TurnSteerParams.json", "v2/ThreadItemsListParams.json", "v2/ThreadItemsListResponse.json"},
 	proves: func(read schemas) bool {
 		items := read.of("ThreadItemsListParams", "")
-		return ofType(child(read.of("ThreadItemsListResponse", "ThreadItem"), "oneOf"), "userMessage", func(item any) bool {
+		given, known := itemVariants(read.of("ThreadItemsListResponse", ""))
+		named := func(item any) bool {
 			return required(item, "id", "type") && shaped(child(item, "properties", "clientId"), "string|null")
-		}) &&
+		}
+		return known && ofType(given, "userMessage", named) && everyItem(given, "userMessage", named) &&
 			shaped(child(items, "properties", "sortDirection"), "nullable-ref:SortDirection") &&
 			admits(child(items, "definitions", "SortDirection"), "asc") &&
 			shaped(child(read.of("TurnStartParams", ""), "properties", "clientUserMessageId"), "string|null") &&

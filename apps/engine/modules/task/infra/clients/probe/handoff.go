@@ -73,7 +73,6 @@ var handoffFields = [][4]string{
 	{"ThreadItemsListParams", "", "threadId", "string"},
 	{"ThreadItemsListParams", "", "turnId", "string|null"},
 	{"ThreadItemsListParams", "", "limit", "integer|null"},
-	{"ThreadItemsListResponse", "", "data", "array:ThreadItemEntry"},
 	{"ThreadItemsListResponse", "", "nextCursor", "string|null"},
 	{"ProjectListResponse", "Project", "id", "string"},
 	{"ProjectListResponse", "Project", "roots", "array:ProjectRoot"},
@@ -88,8 +87,6 @@ var handoffFields = [][4]string{
 	{"ThreadReadResponse", "Thread", "cwd", "ref:AbsolutePathBuf"},
 	{"ThreadReadResponse", "Thread", "model", "string|null"},
 	{"ThreadReadResponse", "Thread", "name", "string|null"},
-	{"ThreadItemsListResponse", "ThreadItemEntry", "turnId", "string"},
-	{"ThreadItemsListResponse", "ThreadItemEntry", "item", "ref:ThreadItem"},
 }
 
 // handoffRequired are the objects that always carry the named members.
@@ -114,7 +111,6 @@ var handoffRequired = []struct {
 	{"ThreadTurnsListResponse", "", []string{"data"}},
 	{"ThreadItemsListParams", "", []string{"threadId"}},
 	{"ThreadItemsListResponse", "", []string{"data"}},
-	{"ThreadItemsListResponse", "ThreadItemEntry", []string{"item", "turnId"}},
 }
 
 // schemas are the read files by name.
@@ -151,7 +147,8 @@ func handsOff(client any, read schemas) bool {
 			return false
 		}
 	}
-	return itemsCursor(read.of("ThreadItemsListParams", "")) && turnRows(read.of("ThreadTurnsListResponse", "")) && values(client, read)
+	return itemsCursor(read.of("ThreadItemsListParams", "")) && turnRows(read.of("ThreadTurnsListResponse", "")) &&
+		itemRows(read.of("ThreadItemsListResponse", "")) && values(client, read)
 }
 
 // itemsCursor: the consumer sends only null and the texts it was given. A newer
@@ -191,6 +188,66 @@ func turnRows(schema any) bool {
 		shaped(child(row, "properties", "id"), "string") && shaped(child(row, "properties", "status"), "ref:TurnStatus")
 }
 
+// itemRows: as turnRows does, the entries are proven by the definition their
+// reference names, and what an entry holds by itemVariants.
+func itemRows(schema any) bool {
+	data := child(schema, "properties", "data")
+	name := referred(child(data, "items", "$ref"))
+	row := child(schema, "definitions", name)
+	_, known := itemVariants(schema)
+	return known && name != "" && shaped(data, "array:"+name) && child(row, "type") == any("object") && required(row, "item", "turnId") &&
+		shaped(child(row, "properties", "turnId"), "string")
+}
+
+// itemVariants are all that the item of an entry may be. An entry holds a
+// ThreadItem, or a definition that is any of exactly ThreadItem and objects
+// whose variants each name their type. False for an item that could be anything
+// else.
+func itemVariants(schema any) (variants []any, known bool) {
+	row := child(schema, "definitions", referred(child(schema, "properties", "data", "items", "$ref")))
+	item := child(row, "properties", "item")
+	variants = slices.Clone(list(child(schema, "definitions", "ThreadItem", "oneOf")))
+	if shaped(item, "ref:ThreadItem") {
+		return variants, true
+	}
+	composed := func(value any) bool {
+		return slices.ContainsFunc([]string{"$ref", "allOf", "anyOf", "oneOf"}, func(keyword string) bool { return present(child(value, keyword)) })
+	}
+	items := 0
+	for _, member := range list(child(schema, "definitions", referred(child(item, "$ref")), "anyOf")) {
+		if child(member, "$ref") == any(definitions+"ThreadItem") && len(record(member)) == 1 {
+			items++
+			continue
+		}
+		if child(member, "type") != any("object") || present(child(member, "$ref")) || present(child(member, "allOf")) || present(child(member, "anyOf")) {
+			return nil, false
+		}
+		beside := []any{member}
+		if present(child(member, "oneOf")) {
+			beside = list(child(member, "oneOf"))
+		}
+		for _, variant := range beside {
+			if child(variant, "type") != any("object") || len(list(child(variant, "properties", "type", "enum"))) == 0 || composed(variant) {
+				return nil, false
+			}
+			variants = append(variants, variant)
+		}
+	}
+	return variants, items == 1
+}
+
+// everyItem reports that every variant of this type holds, wherever it stands.
+func everyItem(variants []any, name string, holds func(any) bool) bool {
+	return !slices.ContainsFunc(variants, func(variant any) bool {
+		return includes(child(variant, "properties", "type", "enum"), name) && !holds(variant)
+	})
+}
+
+// identified reports an item that always carries a text ID and its type.
+func identified(item any) bool {
+	return required(item, "id", "type") && shaped(child(item, "properties", "id"), "string")
+}
+
 func sandboxes(schema any) bool {
 	variant := func(name string) any {
 		for _, candidate := range list(child(schema, "oneOf")) {
@@ -209,6 +266,11 @@ func sandboxes(schema any) bool {
 
 func values(client any, read schemas) bool {
 	defined := child(client, "definitions")
+	items, _ := itemVariants(read.of("ThreadItemsListResponse", ""))
+	answers := func(item any) bool {
+		return identified(item) && required(item, "text") && shaped(child(item, "properties", "text"), "string") &&
+			shaped(child(item, "properties", "phase"), "nullable-ref:MessagePhase")
+	}
 	for _, source := range []any{defined, child(read.of("ThreadStartResponse", ""), "definitions"),
 		child(read.of("ProjectListResponse", ""), "definitions"), child(read.of("ThreadReadResponse", ""), "definitions")} {
 		if child(source, "AbsolutePathBuf", "type") != any("string") {
@@ -222,10 +284,7 @@ func values(client any, read schemas) bool {
 		ofType(child(defined, "UserInput", "oneOf"), "text", func(input any) bool {
 			return child(input, "type") == any("object") && child(input, "properties", "text", "type") == any("string") && required(input, "type", "text")
 		}) &&
-		ofType(child(read.of("ThreadItemsListResponse", "ThreadItem"), "oneOf"), "agentMessage", func(item any) bool {
-			return required(item, "id", "text", "type") && shaped(child(item, "properties", "id"), "string") &&
-				shaped(child(item, "properties", "text"), "string") && shaped(child(item, "properties", "phase"), "nullable-ref:MessagePhase")
-		}) &&
+		ofType(items, "agentMessage", answers) && everyItem(items, "agentMessage", answers) && everyItem(items, "userMessage", identified) &&
 		admits(read.of("ThreadItemsListResponse", "MessagePhase"), "final_answer") &&
 		sandboxes(child(defined, "SandboxPolicy")) && sandboxes(read.of("ThreadStartResponse", "SandboxPolicy")) &&
 		admits(read.of("ThreadTurnsListResponse", "TurnStatus"), "completed", "interrupted", "failed", "inProgress")

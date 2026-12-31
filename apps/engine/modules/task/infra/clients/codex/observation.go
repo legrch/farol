@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -265,6 +266,10 @@ func readFinal(ctx context.Context, read historyRead, ref task.Reference, limit,
 				return "", protocolError()
 			}
 			ids[id] = true
+			// A saved output left out of an entry is not all of what was said.
+			if equals(item, "type", "agentMessage") && bytes.Equal(r["outputDeferred"], []byte("true")) {
+				return "", errFinalUnreadable
+			}
 			if equals(item, "type", "agentMessage") && equals(item, "phase", "final_answer") {
 				s, ok := str(item, "text")
 				if !ok {

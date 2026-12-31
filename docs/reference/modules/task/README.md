@@ -364,7 +364,8 @@ The tunnel client is not searched for: it is the one bundled with the app.
 ### The Codex of an agent
 
 `app/services/discover/resolve.go` answers, without the owner, which executable
-an agent may be started with. Nothing production calls it yet.
+an agent may be started with. `discover.Selector` answers the
+`capability.CodexSelector` port with it. Nothing production calls it yet.
 
 - The saved executable comes first while it has the saved path and digest and is
   offered; then the offered candidates of a search, in its order. A file that
