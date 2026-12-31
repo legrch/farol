@@ -160,7 +160,7 @@ func (p *starting) Withdraw(ctx context.Context) error { return ctx.Err() }
 
 func (p *starting) WithdrawOriginalStop(context.Context, string) error { return nil }
 
-func (p *starting) ValidateOriginalStopConnector(context.Context, repo.OriginalStopConnector) error {
+func (p *starting) ValidateOriginalStopConnector(context.Context, repo.ValidateOriginalStopConnectorParams) error {
 	return nil
 }
 

@@ -123,7 +123,7 @@ type stopDouble struct {
 	statusErr   error
 }
 
-func (s *stopDouble) ValidateOriginalStopConnector(_ context.Context, p repo.OriginalStopConnector) error {
+func (s *stopDouble) ValidateOriginalStopConnector(_ context.Context, p repo.ValidateOriginalStopConnectorParams) error {
 	s.calls.add("validate stop %s %s %s %s %s", p.ParentID, p.BuildID, p.BackendGeneration, p.RuntimeID, p.ConnectorGeneration)
 	return s.validateErr
 }

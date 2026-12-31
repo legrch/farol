@@ -8,10 +8,10 @@ import (
 // Close under an original C7 Stop parent names the exact connector that parent
 // recorded.
 type OriginalStopValidator interface {
-	ValidateOriginalStopConnector(context.Context, OriginalStopConnector) error
+	ValidateOriginalStopConnector(context.Context, ValidateOriginalStopConnectorParams) error
 }
 
-type OriginalStopConnector struct {
+type ValidateOriginalStopConnectorParams struct {
 	// ParentID is the ID of the original Stop; the rest names the connector.
 	ParentID, BuildID, BackendGeneration, RuntimeID, ConnectorGeneration string
 }

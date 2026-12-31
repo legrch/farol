@@ -13,7 +13,7 @@ import (
 // ValidateOriginalStopConnector is a read-only pre-effect check. It requires
 // the still-owned first C7 Stop intent and the ORIGINAL connector binding;
 // an inherited marker, arbitrary parent UUID or same-looking root is not enough.
-func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, p repo.OriginalStopConnector) error {
+func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, p repo.ValidateOriginalStopConnectorParams) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {

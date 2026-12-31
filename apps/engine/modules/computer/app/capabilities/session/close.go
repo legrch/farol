@@ -27,7 +27,7 @@ func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, a
 	parent := cmd.OriginalStopParent
 	if parent != "" {
 		b := cmd.Binding
-		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, repo.OriginalStopConnector{ParentID: parent, BuildID: b.BuildID,
+		if s.originalStop == nil || s.originalStop.ValidateOriginalStopConnector(ctx, repo.ValidateOriginalStopConnectorParams{ParentID: parent, BuildID: b.BuildID,
 			BackendGeneration: b.BackendGeneration, RuntimeID: b.RuntimeID, ConnectorGeneration: b.ConnectorGeneration}) != nil {
 			return "", s.unavailable()
 		}

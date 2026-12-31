@@ -284,7 +284,7 @@ const connectorStopParent = "parent"
 
 type connectorOriginalStopFixture struct{}
 
-func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Context, p repo.OriginalStopConnector) error {
+func (connectorOriginalStopFixture) ValidateOriginalStopConnector(_ context.Context, p repo.ValidateOriginalStopConnectorParams) error {
 	if p.ParentID != connectorStopParent {
 		return errors.New("foreign original stop parent")
 	}
