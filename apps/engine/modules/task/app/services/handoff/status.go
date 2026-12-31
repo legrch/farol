@@ -87,25 +87,27 @@ func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, r
 			}
 		}
 	}
-	// Last, for the route may go while Codex is read.
-	out.Capabilities = s.offered(ctx, caller, found)
-	out.MayNeedApproval = s.mayAsk(ctx, found)
+	// Last, for the route may go while Codex is read. Waiting for it is a part of
+	// the look: it never takes the time that is kept to tell the stored row.
+	out.Capabilities = s.offered(looking, caller, found)
+	out.MayNeedApproval = s.mayAsk(looking, found)
 	return out, nil
 }
 
 // offered is what a change would be admitted to do now. Changes go only over the
 // saved route, so nothing else offers one, and a route that does not hold for
-// this caller offers nothing, which fails no status.
-func (s *Service) offered(ctx context.Context, caller capability.HandoffCaller, found *repo.Snapshot) task.Capabilities {
-	if !s.rights.Control {
+// this caller offers nothing, which fails no status. Neither does a look whose
+// time is over.
+func (s *Service) offered(looking context.Context, caller capability.HandoffCaller, found *repo.Snapshot) task.Capabilities {
+	if !s.rights.Control || looking.Err() != nil {
 		return task.Capabilities{}
 	}
-	grant, err := s.enter(ctx, caller)
+	grant, err := s.enter(looking, caller)
 	if err != nil {
 		return task.Capabilities{}
 	}
-	offered := s.now(ctx, grant, found)
-	if s.disclose(ctx, caller, grant) != nil {
+	offered := s.now(looking, grant, found)
+	if s.disclose(looking, caller, grant) != nil {
 		return task.Capabilities{}
 	}
 	return offered
@@ -113,12 +115,16 @@ func (s *Service) offered(ctx context.Context, caller capability.HandoffCaller, 
 
 // mayAsk says that a running turn may wait for an approval of the owner. A turn's
 // own policy is not stored, so an unknown one may need approval: only the live
-// saved route of the row's binding, where its turns ask nobody, says otherwise.
-func (s *Service) mayAsk(ctx context.Context, found *repo.Snapshot) bool {
+// saved route of the row's binding, where its turns ask nobody, says otherwise,
+// and it is not waited for after the look.
+func (s *Service) mayAsk(looking context.Context, found *repo.Snapshot) bool {
 	if found.Task.Lifecycle != task.Running {
 		return false
 	}
-	grant, err := s.granted(ctx)
+	if looking.Err() != nil {
+		return true
+	}
+	grant, err := s.granted(looking)
 	return err != nil || !grant.Selection.Binding().Same(found.Task.Binding) || grant.ApprovalPolicy != "never"
 }
 

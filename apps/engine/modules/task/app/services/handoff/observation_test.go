@@ -119,15 +119,16 @@ func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
 	}
 }
 
-// The offers are asked after the evidence, so neither a route that goes during it
-// nor a look that it spends decides them.
+// The offers are asked after the evidence, so a route that goes during it offers
+// nothing, and neither does a look that it spends: the rest of the time is kept to
+// tell the stored row.
 func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 	for name, c := range map[string]struct {
 		during func(*engine, context.CancelFunc)
 		want   task.Capabilities
 	}{
 		"route withdrawn": {func(e *engine, _ context.CancelFunc) { e.published = task.ErrUnavailable }, task.Capabilities{}},
-		"time spent":      {func(_ *engine, spend context.CancelFunc) { spend() }, task.Capabilities{Continue: true}},
+		"time spent":      {func(_ *engine, spend context.CancelFunc) { spend() }, task.Capabilities{}},
 	} {
 		e := start(t)
 		id := e.created("op")
@@ -162,9 +163,9 @@ func TestMayNeedApprovalFollowsTheSavedRouteOfTheRow(t *testing.T) {
 	told("route that asks nobody", false)
 	_, over := e.shared()
 	e.codex.seen = func() { (*over)() }
-	for policy, mayAsk := range map[string]bool{"never": false, saved.ApprovalPolicy: true} {
+	for _, policy := range []string{"never", saved.ApprovalPolicy} {
 		e.grant.ApprovalPolicy = policy
-		if s := told("look that ran out "+policy, mayAsk); s.Observed || !s.Capabilities.Message || !s.Capabilities.Cancel {
+		if s := told("look that ran out "+policy, true); s.Observed || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal(s)
 		}
 	}
@@ -219,6 +220,27 @@ func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
 	}
 	if out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || w.outlived || out.Observed || out.Lifecycle != task.Running {
 		t.Fatal(out, err, w.outlived)
+	}
+}
+
+// A saved route that is waited for takes only the share of the look: the stored
+// row is told before the caller's own time is over.
+func TestARouteThatIsWaitedForGivesTheStoredRow(t *testing.T) {
+	for _, control := range []bool{true, false} {
+		e := start(t)
+		id := e.created("op")
+		e.agents()
+		e.d.Grants = stagedGrants(nil)
+		e.rights.Control = control
+		e.within = func(ctx context.Context, _ time.Time) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, 50*time.Millisecond)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		out, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
+		if err != nil || ctx.Err() != nil || out.Row.Lifecycle != task.Running || out.Observed || out.Capabilities != (task.Capabilities{}) || !out.MayNeedApproval {
+			t.Error(control, out, err, ctx.Err())
+		}
+		cancel()
 	}
 }
 
