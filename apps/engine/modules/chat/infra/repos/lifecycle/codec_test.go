@@ -35,15 +35,15 @@ type providerCodecBrowser struct {
 }
 
 func (*providerCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	b := browser.Binding{ProviderState: browser.ProviderHome, Lease: r.Lease, ViewID: "fixture-view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration}
+	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
-		b.ProviderState, b.ConversationID = browser.ProviderBound, r.Target.ConversationID
+		b.Document.ProviderState, b.Document.ConversationID = turn.ProviderBound, r.Target.ConversationID
 	}
 	return &client.PrepareResponse{Binding: b, Saved: saved, Readiness: client.Ready}, nil
 }
 func (*providerCodecBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
-	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Lease.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
+	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
 		ObservedAtMillis: 42,
 		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
 		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
@@ -54,19 +54,19 @@ func (b *providerCodecBrowser) Send(r client.SendRequest) (*client.SendResponse,
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
 func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
-	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Lease.Identity.OperationID}
+	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
 		e.Kind = browser.Accepted
-		if r.Binding.ProviderState == browser.ProviderHome {
+		if r.Binding.Document.ProviderState == turn.ProviderHome {
 			e.ProviderConversationID = codecProviderCID
 		}
 	case 1:
-		e.Kind, e.ReplyID, e.SegmentID, e.Text = browser.AnswerDelta, "reply-"+r.Binding.Lease.Identity.OperationID, "fixture-segment", codecFixtureAnswer
+		e.Kind, e.ReplyID, e.SegmentID, e.Text = browser.AnswerDelta, "reply-"+r.Binding.Reservation.Identity.OperationID, "fixture-segment", codecFixtureAnswer
 	case 2:
-		e.Kind, e.ReplyID = browser.Completed, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Completed, "reply-"+r.Binding.Reservation.Identity.OperationID
 	case 3:
-		e.Kind, e.ReplyID = browser.Quiescent, "reply-"+r.Binding.Lease.Identity.OperationID
+		e.Kind, e.ReplyID = browser.Quiescent, "reply-"+r.Binding.Reservation.Identity.OperationID
 	default:
 		return &browser.ObserveResponse{}, nil
 	}
@@ -94,7 +94,7 @@ func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecycle.Capabilit
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != browser.ProviderHome || prepared.ConversationID != "" {
+	if err != nil || prepared == nil || prepared.Document.ProviderState != turn.ProviderHome || prepared.Document.ConversationID != "" {
 		t.Fatal("new conversation did not prepare exact home", prepared, err)
 	}
 	if err := c.Send(ctx, 100); err != nil {
@@ -158,7 +158,7 @@ func TestHomeAcceptedJournalRoundtripAndBoundFollowup(t *testing.T) {
 		t.Fatal(err)
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared == nil || prepared.ProviderState != browser.ProviderBound || prepared.ConversationID != codecProviderCID {
+	if err != nil || prepared == nil || prepared.Document.ProviderState != turn.ProviderBound || prepared.Document.ConversationID != codecProviderCID {
 		t.Fatal("followup lost adopted CID", prepared, err)
 	}
 	if err := second.Send(ctx, 100); err != nil {

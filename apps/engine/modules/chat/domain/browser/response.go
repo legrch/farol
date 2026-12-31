@@ -1,28 +1,30 @@
 package browser
 
+import "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+
 type Reply interface{ browserReply() }
 
 type PreparedReply struct {
 	Saved     bool
 	Readiness string
-	Binding   Binding
+	Binding   turn.Binding
 	Code      string
 }
 
 type VerifiedReply struct{ Verification SendVerification }
 
 type SentReply struct {
-	Binding                      Binding
+	Binding                      turn.Binding
 	VerificationID, Status, Code string
 }
 
 type CancelledReply struct {
-	Binding      Binding
+	Binding      turn.Binding
 	Status, Code string
 }
 
 type DisposedReply struct {
-	Lease     Lease
+	Lease     turn.Reservation
 	Confirmed bool
 	Code      string
 }

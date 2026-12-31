@@ -107,16 +107,16 @@ func (b *browserFixture) Prepare(r client.PrepareRequest) (*client.PrepareRespon
 	if b.prepareHook != nil {
 		b.prepareHook(r)
 	}
-	reply := &client.PrepareResponse{Readiness: client.Ready, Binding: browser.Binding{Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: 1, ConversationID: "conversation-" + r.Lease.Identity.TaskID}}
+	reply := &client.PrepareResponse{Readiness: client.Ready, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: 1, ConversationID: "conversation-" + r.Lease.Identity.TaskID}}}
 	switch b.prepareFault {
 	case "error":
 		return nil, errors.New("private browser error")
 	case "nil":
 		return nil, nil
 	case "lease":
-		reply.Binding.Lease.SlotGeneration++
+		reply.Binding.Reservation.Generation++
 	case "document":
-		reply.Binding.DocumentGeneration = 0
+		reply.Binding.Document.DocumentGeneration = 0
 	case "owner":
 		reply.Readiness = client.OwnerRequired
 	case "sign-in":
@@ -143,7 +143,7 @@ func (b *browserFixture) Send(r client.SendRequest) (*client.SendResponse, error
 	case "nil":
 		return nil, nil
 	case "binding":
-		reply.Binding.DocumentGeneration++
+		reply.Binding.Document.DocumentGeneration++
 	case "not-sent":
 		reply.Status = client.NotSent
 	case "unknown":
@@ -414,7 +414,7 @@ func sendOn(s *Capability, ctx context.Context, h *handle, prompt string, deadli
 	return &r.Turn, err
 }
 
-func prepareOn(s *Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *Capability, ctx context.Context, deadline uint64) (*turn.Binding, error) {
 	r, err := s.prepareNext(ctx, deadline)
 	if r == nil {
 		return nil, err

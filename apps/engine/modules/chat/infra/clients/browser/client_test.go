@@ -56,21 +56,21 @@ func (e *exchangeFixture) answer(c browser.Command) (browser.Reply, error) {
 		} else {
 			state, saved = "bound", true
 		}
-		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: "view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 	case browser.VerifySendCommand:
-		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: exchangeFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID}}, nil
 	case browser.SendCommand:
 		if e.lostSend {
 			return nil, errors.New("private exchange send diagnostic")
 		}
 		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
 	case browser.ObserveCommand:
-		suffix := r.Binding.Lease.Identity.TurnID
+		suffix := r.Binding.Reservation.Identity.TurnID
 		event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 11, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
-			if r.Binding.ProviderState == "home" {
+			if r.Binding.Document.ProviderState == "home" {
 				event.ProviderConversationID = "conversation"
 			}
 		case 1:
@@ -92,11 +92,11 @@ func (e *exchangeFixture) answer(c browser.Command) (browser.Reply, error) {
 	}
 	panic("unexpected command variant")
 }
-func leaseFixture() browser.Lease {
-	return browser.Lease{Identity: browser.RequestIdentity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}, BackendGeneration: "backend", SlotOrdinal: 3, SlotGeneration: 9007199254740995}
+func leaseFixture() turn.Reservation {
+	return turn.Reservation{Identity: turn.Identity{ProfileID: "profile", OwnerID: "owner", SessionID: "session", TaskID: "task", TurnID: "turn", OperationID: "operation", Generation: 9007199254740993}, BackendGeneration: "backend", Ordinal: 3, Generation: 9007199254740995}
 }
-func bindingFixture() browser.Binding {
-	return browser.Binding{ProviderState: browser.ProviderBound, Lease: leaseFixture(), ViewID: "view", ViewGeneration: 9007199254740997, DocumentGeneration: 9007199254740999, ConversationID: "conversation"}
+func bindingFixture() turn.Binding {
+	return turn.Binding{Reservation: leaseFixture(), Document: turn.Document{ProviderState: turn.ProviderBound, ViewID: "view", ViewGeneration: 9007199254740997, DocumentGeneration: 9007199254740999, ConversationID: "conversation"}}
 }
 func selectionFixture() selection.Selection {
 	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
@@ -126,11 +126,11 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	chosen := selectionFixture()
 	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
 	reply, err := a.Prepare(prepare)
-	if err != nil || reply.Binding.Lease != prepare.Lease || !reply.Saved {
+	if err != nil || reply.Binding.Reservation != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
 	}
 	command := e.calls[0].(browser.PrepareCommand)
-	if command.DeadlineMillis != deadline || command.Lease.Identity.TurnGeneration != 9007199254740993 || command.Lease.SlotGeneration != 9007199254740995 || command.Target.Resolution.RequestedEffort != "" || command.Target.Resolution.ConfigSHA256 != digest || command.Target.Resolution.Resolved.ModelID != "cheap" || command.Target.Selection.ConnectorGrantID != "grant" || command.Target.PreviousReplyID != "previous-reply" {
+	if command.DeadlineMillis != deadline || command.Lease.Identity.Generation != 9007199254740993 || command.Lease.Generation != 9007199254740995 || command.Target.Resolution.RequestedEffort != "" || command.Target.Resolution.ConfigSHA256 != digest || command.Target.Resolution.Resolved.ModelID != "cheap" || command.Target.Selection.ConnectorGrantID != "grant" || command.Target.PreviousReplyID != "previous-reply" {
 		t.Fatal("prepare values lost or coerced")
 	}
 	proof, err := a.VerifySend(verifyFixture())
@@ -142,7 +142,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 		t.Fatalf("send=%+v %v", sent, err)
 	}
 	s := e.calls[2].(browser.SendCommand)
-	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.DocumentGeneration != 9007199254740999 || s.IntentDigest != digest {
+	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.Document.DocumentGeneration != 9007199254740999 || s.IntentDigest != digest {
 		t.Fatal("send mapping changed exact values")
 	}
 	observed, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
@@ -169,7 +169,7 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 	cases := map[string]func(*Client) error{
 		"profile": func(a *Client) error {
 			r := sendFixture()
-			r.Binding.Lease.Identity.ProfileID = "other"
+			r.Binding.Reservation.Identity.ProfileID = "other"
 			_, err := a.Send(r)
 			return err
 		},
@@ -181,13 +181,13 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 		},
 		"ordinal": func(a *Client) error {
 			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
-			r.Lease.SlotOrdinal = 6
+			r.Lease.Ordinal = 6
 			_, err := a.Dispose(r)
 			return err
 		},
 		"generation": func(a *Client) error {
 			r := client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline}
-			r.Binding.DocumentGeneration = 0
+			r.Binding.Document.DocumentGeneration = 0
 			_, err := a.Cancel(r)
 			return err
 		},
@@ -203,7 +203,7 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 		},
 		"proof": func(a *Client) error {
 			r := sendFixture()
-			r.Verification.Binding.ViewGeneration++
+			r.Verification.Binding.Document.ViewGeneration++
 			_, err := a.Send(r)
 			return err
 		},
@@ -381,7 +381,7 @@ func portFacts(s selection.Selection) selection.Facts {
 // pages keeps the route that each owner's browser was last asked to prepare.
 type pages struct {
 	client.Browser
-	last browser.Binding
+	last turn.Binding
 }
 
 func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
@@ -394,7 +394,7 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 
 var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*turn.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}

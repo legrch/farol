@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
@@ -126,7 +125,7 @@ func TestAPreparationThatWasNotHandedOutEndsItsTurn(t *testing.T) {
 	if _, err := createOn(s, ctx, input("2")); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := prepareOn(s, ctx, 100); err != nil || next.Lease.Identity.TaskID != "task-2" || next.Lease.SlotOrdinal != 1 {
+	if next, err := prepareOn(s, ctx, 100); err != nil || next.Reservation.Identity.TaskID != "task-2" || next.Reservation.Ordinal != 1 {
 		t.Fatal(next, err)
 	}
 	if len(b.prepares) != 2 || len(b.sent) != 0 {
@@ -359,7 +358,7 @@ func TestReadIntentUnconfirmedPromotionNeverTakesAnotherPreparation(t *testing.T
 	}
 	for n, own := range []*liveConversation{earlier, later} {
 		named, err := s.PrepareNext(ctx, 100)
-		if err != nil || *named != own.handle.fixed || int(browser.BindingOf(queueView(t, s, own).Binding).Lease.SlotOrdinal) != n+1 {
+		if err != nil || *named != own.handle.fixed || int(queueView(t, s, own).Binding.Reservation.Ordinal) != n+1 {
 			t.Fatal("preparation taken by another turn", n, named, err)
 		}
 	}

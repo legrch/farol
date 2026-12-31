@@ -4,6 +4,7 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // Verification is a fresh one-Send witness for the exact lease/document and
@@ -14,7 +15,7 @@ import (
 // public controls, revalidated each turn; neither grants account/connector authority.
 type VerifySendRequest struct {
 	Required                            selection.RequiredControls
-	Binding                             Binding
+	Binding                             turn.Binding
 	Requested                           selection.Selection
 	PreviousUserTurnID, PreviousReplyID string
 	IntentDigest                        string
@@ -28,7 +29,7 @@ type SendVerification struct {
 	Account                             approval.AccountObservation
 	Pinned                              selection.Selection
 	Required                            selection.RequiredControls
-	Binding                             Binding
+	Binding                             turn.Binding
 	Observed                            selection.Facts
 	PreviousUserTurnID, PreviousReplyID string
 	IntentDigest, EvidenceID            string

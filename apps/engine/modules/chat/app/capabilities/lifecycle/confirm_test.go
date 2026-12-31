@@ -151,7 +151,7 @@ func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
 			}
 			for _, own := range want {
 				prepared, err := prepareOn(s, ctx, 100)
-				if err != nil || prepared.Lease.Identity.OperationID != own.handle.fixed.OperationID {
+				if err != nil || prepared.Reservation.Identity.OperationID != own.handle.fixed.OperationID {
 					t.Fatal(prepared, err)
 				}
 			}

@@ -33,7 +33,7 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 	}
 	for n := 1; n <= 5; n++ {
 		binding, err := prepareOn(s, ctx, 100)
-		if err != nil || binding.Lease.SlotOrdinal != uint8(n) {
+		if err != nil || binding.Reservation.Ordinal != uint8(n) {
 			t.Fatalf("slot %d: %+v %v", n, binding, err)
 		}
 	}
@@ -55,7 +55,7 @@ func TestConversationSixthWaitsWithoutCreatingSixthView(t *testing.T) {
 		t.Fatal(err)
 	}
 	binding, err := prepareOn(s, ctx, 100)
-	if err != nil || len(b.prepares) != 6 || binding.Lease.Identity.TaskID != "task-6" || binding.Lease.SlotOrdinal != 1 || binding.Lease.SlotGeneration != 2 {
+	if err != nil || len(b.prepares) != 6 || binding.Reservation.Identity.TaskID != "task-6" || binding.Reservation.Ordinal != 1 || binding.Reservation.Generation != 2 {
 		t.Fatalf("sixth=%+v %v", binding, err)
 	}
 }

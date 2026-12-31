@@ -18,7 +18,7 @@ func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
 				reply := browser.ObserveResponse{Events: []browser.Observation{event}}
 				switch fault {
 				case "binding":
-					reply.Events[0].Binding.Lease.SlotGeneration++
+					reply.Events[0].Binding.Reservation.Generation++
 				case "sequence":
 					reply.Events[0].Sequence = 2
 				case "kind":
@@ -58,7 +58,7 @@ func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	events[0].Text = "changed"
-	events[0].Binding.ViewGeneration++
+	events[0].Binding.Document.ViewGeneration++
 	if reply.Events[0].Text != "original" || reply.Events[0].Binding != bindingFixture() {
 		t.Fatal("reply retained mutable exchange slice")
 	}

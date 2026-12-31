@@ -33,7 +33,7 @@ func TestLateLostAndMalformedSendRepliesAreUnknownWithoutRetry(t *testing.T) {
 				case "pointer":
 					return &reply, nil
 				case "binding":
-					reply.Binding.ViewGeneration++
+					reply.Binding.Document.ViewGeneration++
 				case "proof":
 					reply.VerificationID = "other"
 				case "status":
@@ -109,7 +109,7 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 				t.Fatal(err)
 			}
 			nextBinding, err := prepareOn(s, ctx, deadline)
-			if err != nil || nextBinding.ConversationID != "conversation" || binding.ConversationID != "" || nextBinding.Lease.SlotGeneration != binding.Lease.SlotGeneration+1 {
+			if err != nil || nextBinding.Document.ConversationID != "conversation" || binding.Document.ConversationID != "" || nextBinding.Reservation.Generation != binding.Reservation.Generation+1 {
 				t.Fatalf("next=%+v %v", nextBinding, err)
 			}
 			if err := next.Send(ctx, deadline); err != nil {
@@ -171,7 +171,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 				if _, err := createOn(s, ctx, i); err != nil {
 					t.Fatal(err)
 				}
-				if next, err := prepareOn(s, ctx, deadline); err != nil || next.Lease.SlotOrdinal != 1 || next.Lease.Identity.TaskID != "task-2" {
+				if next, err := prepareOn(s, ctx, deadline); err != nil || next.Reservation.Ordinal != 1 || next.Reservation.Identity.TaskID != "task-2" {
 					t.Fatal(next, err)
 				}
 				return

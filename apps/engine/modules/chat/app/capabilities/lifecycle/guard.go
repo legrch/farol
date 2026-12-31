@@ -6,7 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -65,7 +64,7 @@ func (c *sendCurrent) check(ctx context.Context) error {
 	if s.frozen {
 		return domain.ErrLifecycleFrozen
 	}
-	if s.revision != c.revision || m.entry.Kind != journal.Dispatch || m.entry.Effect != "send" || m.handle.closed || m.handle.verification != c.request.Verification || browser.BindingOf(m.entry.After.Binding) != c.request.Binding || m.handle.digest != c.request.IntentDigest {
+	if s.revision != c.revision || m.entry.Kind != journal.Dispatch || m.entry.Effect != "send" || m.handle.closed || m.handle.verification != c.request.Verification || m.entry.After.Binding != c.request.Binding || m.handle.digest != c.request.IntentDigest {
 		return domain.ErrLifecycleMismatch
 	}
 	return nil

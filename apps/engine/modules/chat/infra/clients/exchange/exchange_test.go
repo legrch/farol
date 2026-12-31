@@ -102,11 +102,11 @@ func TestBrowserExchangeKeepsAnExpiredSendUnknown(t *testing.T) {
 
 func TestBrowserExchangeRefusesStaleScopeAndDeadlineBeforeEnqueue(t *testing.T) {
 	b, _, command := exchangeFixture(t)
-	command.Binding.Lease.BackendGeneration = "other"
+	command.Binding.Reservation.BackendGeneration = "other"
 	if _, err := b.Exchange(context.Background(), command); err == nil {
 		t.Fatal("crossed scope")
 	}
-	command.Binding.Lease.BackendGeneration = "backend"
+	command.Binding.Reservation.BackendGeneration = "backend"
 	command.DeadlineMillis = 1
 	if _, err := b.Exchange(context.Background(), command); err == nil {
 		t.Fatal("expired command")
@@ -153,7 +153,7 @@ func TestBrowserExchangeClassifiesRefusals(t *testing.T) {
 	_, err = b.Exchange(context.Background(), nil)
 	browserError(t, err, "browser_exchange_identity")
 	crossed := command
-	crossed.Binding.Lease.Identity.ProfileID = "other"
+	crossed.Binding.Reservation.Identity.ProfileID = "other"
 	_, err = b.Exchange(context.Background(), crossed)
 	browserError(t, err, "browser_exchange_identity")
 	for _, deadline := range []time.Duration{-time.Second, 16 * time.Second} {
@@ -217,7 +217,7 @@ func TestACommandThatCannotBeSpelledIsNeverHandedOut(t *testing.T) {
 		"no command": nil, "oversized": oversized, "misshapen": misshapen,
 		"observe nothing":  browser.ObserveCommand{Binding: command.Binding, DeadlineMillis: command.DeadlineMillis},
 		"observe too much": browser.ObserveCommand{Binding: command.Binding, Limit: 129, DeadlineMillis: command.DeadlineMillis},
-		"no deadline":      browser.DisposeCommand{Lease: command.Binding.Lease},
+		"no deadline":      browser.DisposeCommand{Lease: command.Binding.Reservation},
 	} {
 		if reply, err := b.Exchange(context.Background(), refused); reply != nil || !errors.Is(err, client.ErrNotHandedOut) {
 			t.Error(name, reply, err)

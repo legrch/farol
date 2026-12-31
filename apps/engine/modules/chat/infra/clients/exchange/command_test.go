@@ -7,11 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestEveryCommandHasItsLeaseAndDeadline(t *testing.T) {
-	lease := browser.Lease{Identity: browser.RequestIdentity{ProfileID: "profile", TurnGeneration: 11}, BackendGeneration: "backend", SlotOrdinal: 3, SlotGeneration: 12}
-	binding := browser.Binding{Lease: lease, ViewID: "view"}
+	lease := turn.Reservation{Identity: turn.Identity{ProfileID: "profile", Generation: 11}, BackendGeneration: "backend", Ordinal: 3, Generation: 12}
+	binding := turn.Binding{Reservation: lease, Document: turn.Document{ViewID: "view"}}
 	for i, command := range []browser.Command{
 		browser.PrepareCommand{Lease: lease, DeadlineMillis: 101},
 		browser.VerifySendCommand{Binding: binding, DeadlineMillis: 102},

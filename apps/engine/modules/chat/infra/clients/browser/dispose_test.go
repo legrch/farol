@@ -16,7 +16,7 @@ func TestDisposePreservesUnknownAndRefusesACrossedReply(t *testing.T) {
 				r := cmd.(browser.DisposeCommand)
 				reply := browser.DisposedReply{Lease: r.Lease, Confirmed: false}
 				if fault == "binding" {
-					reply.Lease.SlotGeneration++
+					reply.Lease.Generation++
 				}
 				if fault == "code" {
 					reply.Code = "raw error"

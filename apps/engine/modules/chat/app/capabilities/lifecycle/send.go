@@ -112,7 +112,7 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
 	}
-	binding := browser.BindingOf(m.entry.After.Binding)
+	binding := m.entry.After.Binding
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()

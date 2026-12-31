@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -58,7 +57,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 		}
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared.Lease.Identity != browser.LeaseOf(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
+	if err != nil || prepared.Reservation.Identity != i.Binding.Identity() {
 		t.Fatal(prepared, err)
 	}
 	b.events = observations("user-1", "reply-1", "useful fixture answer")
@@ -76,7 +75,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	if err != nil || !r.Complete || r.Binding != i.Binding || r.Text != "useful fixture answer" || retained.calls != 1 || h.fixed != i.Binding {
 		t.Fatal("result lost read owner", r, err)
 	}
-	if b.sent[0].IntentDigest != canonical || b.sent[0].Prompt != i.Prompt || b.sent[0].Binding.Lease.Identity != browser.LeaseOf(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
+	if b.sent[0].IntentDigest != canonical || b.sent[0].Prompt != i.Prompt || b.sent[0].Binding.Reservation.Identity != i.Binding.Identity() {
 		t.Fatal("Send lost promoted intent")
 	}
 	if err := c.acknowledge(ctx, r.ResultID); err != nil {

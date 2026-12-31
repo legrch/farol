@@ -65,17 +65,17 @@ func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareR
 	if b.prepareOther {
 		cid = "other-conversation"
 	}
-	state, saved := browser.ProviderHome, false
+	state, saved := turn.ProviderHome, false
 	if r.Target.Mode == conversation.NewSaved {
 		cid = ""
 	} else {
-		state, saved = browser.ProviderBound, true
+		state, saved = turn.ProviderBound, true
 	}
 	readiness := client.Ready
 	if b.ownerRequired {
 		readiness = client.OwnerRequired
 	}
-	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: browser.Binding{ProviderState: state, Lease: r.Lease, ViewID: fmt.Sprintf("view-%d", r.Lease.SlotOrdinal), ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: state, ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 }
 func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
@@ -102,11 +102,11 @@ func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.
 	case "digest":
 		v.IntentDigest = strings.Repeat("f", 64)
 	case "view":
-		v.Binding.ViewGeneration++
+		v.Binding.Document.ViewGeneration++
 	case "document":
-		v.Binding.DocumentGeneration++
+		v.Binding.Document.DocumentGeneration++
 	case "lease":
-		v.Binding.Lease.SlotGeneration++
+		v.Binding.Reservation.Generation++
 	case "user":
 		v.PreviousUserTurnID = "other"
 	case "reply":
@@ -159,16 +159,16 @@ func (b *conversationBrowser) Observe(r browser.ObserveRequest) (*browser.Observ
 	}
 	event := b.events[r.AfterSequence]
 	event.Binding = r.Binding
-	if event.Kind == browser.Accepted && r.Binding.ProviderState == browser.ProviderHome {
+	if event.Kind == browser.Accepted && r.Binding.Document.ProviderState == turn.ProviderHome {
 		event.ProviderConversationID = "fixture-conversation"
-		if r.Binding.Lease.Identity.TaskID != "task-1" {
-			event.ProviderConversationID += "-" + r.Binding.Lease.Identity.TaskID
+		if r.Binding.Reservation.Identity.TaskID != "task-1" {
+			event.ProviderConversationID += "-" + r.Binding.Reservation.Identity.TaskID
 		}
 	}
 	event.Sequence = r.AfterSequence + 1
 	switch b.observeFault {
 	case "binding":
-		event.Binding.DocumentGeneration++
+		event.Binding.Document.DocumentGeneration++
 	case "sequence":
 		event.Sequence++
 	case "user":
@@ -197,7 +197,7 @@ func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journa
 func input(n string) conversation.Input {
 	return conversation.Input{Required: selection.RequiredControls{Model: true, Effort: true, Connector: true}, Binding: route(n), Selection: selected(), Prompt: "fixture prompt " + n}
 }
-func createPrepared(t *testing.T, s *Capability) (*liveConversation, *browser.Binding) {
+func createPrepared(t *testing.T, s *Capability) (*liveConversation, *turn.Binding) {
 	t.Helper()
 	c, err := createOn(s, context.Background(), input("1"))
 	if err != nil {

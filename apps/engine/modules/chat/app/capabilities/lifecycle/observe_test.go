@@ -553,7 +553,7 @@ func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T)
 	s, b, j, _ := conversationOwner(t)
 	ctx := context.Background()
 	c, binding := createPrepared(t, s)
-	if binding.ProviderState != browser.ProviderHome || binding.ConversationID != "" || c.providerID != "" || len(s.providerOwners) != 0 {
+	if binding.Document.ProviderState != turn.ProviderHome || binding.Document.ConversationID != "" || c.providerID != "" || len(s.providerOwners) != 0 {
 		t.Fatal("pre-Send manufactured provider identity")
 	}
 	b.events = observations("first-user", "first-reply", "text")
@@ -571,7 +571,7 @@ func TestHomeProviderIdentityIsAdoptedOnlyAfterKnownAcceptedCommit(t *testing.T)
 	if err := c.handle.WithCurrent(ctx, func(v *capability.CurrentTurn) error { state = *v; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	old := turn.Document{ProviderState: turn.ProviderHome, ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration}
+	old := turn.Document{ProviderState: turn.ProviderHome, ViewID: binding.Document.ViewID, ViewGeneration: binding.Document.ViewGeneration, DocumentGeneration: binding.Document.DocumentGeneration}
 	d := state.Turn.Binding.Document
 	if d.ProviderState != turn.ProviderBound || d.ConversationID != c.providerID || d.ViewID != old.ViewID || d.ViewGeneration != old.ViewGeneration || d.DocumentGeneration != old.DocumentGeneration {
 		t.Fatal("adoption changed physical scope")

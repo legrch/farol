@@ -357,18 +357,18 @@ func (e *exchangeFixture) Exchange(_ context.Context, c browser.Command) (browse
 		} else {
 			state, saved = "bound", true
 		}
-		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: browser.Binding{ProviderState: browser.ProviderState(state), Lease: r.Lease, ViewID: "view", ViewGeneration: r.Lease.SlotGeneration, DocumentGeneration: r.Lease.SlotGeneration, ConversationID: cid}}, nil
+		return browser.PreparedReply{Saved: saved, Readiness: "ready", Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderState(state), ViewID: "view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 	case browser.VerifySendCommand:
-		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Lease.Identity.OperationID}}, nil
+		return browser.VerifiedReply{Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "proof-" + r.Binding.Reservation.Identity.OperationID}}, nil
 	case browser.SendCommand:
 		return browser.SentReply{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: "submitted"}, nil
 	case browser.ObserveCommand:
-		suffix := r.Binding.Lease.Identity.TurnID
+		suffix := r.Binding.Reservation.Identity.TurnID
 		event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, ObservedAtMillis: 2, UserTurnID: "user-" + suffix, ReplyID: "reply-" + suffix}
 		switch r.AfterSequence {
 		case 0:
 			event.Kind = "accepted"
-			if r.Binding.ProviderState == "home" {
+			if r.Binding.Document.ProviderState == "home" {
 				event.ProviderConversationID = "saved-conversation"
 			}
 		case 1:
@@ -501,7 +501,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 		t.Fatal(err)
 	}
 	nextBinding, err := prepareOn(service, ctx, deadline)
-	if err != nil || nextBinding.ConversationID != "saved-conversation" || firstBinding.ConversationID != "" || nextBinding.Lease.SlotGeneration != firstBinding.Lease.SlotGeneration+1 {
+	if err != nil || nextBinding.Document.ConversationID != "saved-conversation" || firstBinding.Document.ConversationID != "" || nextBinding.Reservation.Generation != firstBinding.Reservation.Generation+1 {
 		t.Fatal("follow-up binding/reuse differs", err)
 	}
 	finishFixture(t, next)
@@ -637,7 +637,7 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 // pages keeps the route that each owner's browser was last asked to prepare.
 type pages struct {
 	client.Browser
-	last browser.Binding
+	last turn.Binding
 }
 
 func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
@@ -650,7 +650,7 @@ func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error
 
 var pagesOf = map[*lifecycle.Capability]*pages{}
 
-func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*turn.Binding, error) {
 	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}

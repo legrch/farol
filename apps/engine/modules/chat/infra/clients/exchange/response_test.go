@@ -22,7 +22,7 @@ func TestBrowserExchangeReplyValues(t *testing.T) {
 		{"send", browser.SentReply{Binding: binding, VerificationID: "evidence", Status: "not-sent", Code: "NOT_SENT"}},
 		{"observe", browser.ObserveResponse{Events: []browser.Observation{{ProviderConversationID: "provider", Binding: binding, Sequence: 18, ObservedAtMillis: 19, Kind: "accepted", Text: "text", Code: "CODE", UserTurnID: "user", ReplyID: "reply", SegmentID: "segment"}}, Gap: true}},
 		{"cancel", browser.CancelledReply{Binding: binding, Status: "requested", Code: "REQUESTED"}},
-		{"dispose", browser.DisposedReply{Lease: binding.Lease, Confirmed: true, Code: "DISPOSED"}},
+		{"dispose", browser.DisposedReply{Lease: binding.Reservation, Confirmed: true, Code: "DISPOSED"}},
 	}
 	for i, reply := range replies {
 		body := pinnedReplyBytes[i]
