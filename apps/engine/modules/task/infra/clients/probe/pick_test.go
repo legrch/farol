@@ -20,6 +20,7 @@ func TestPickProvesWhatANameLeadsTo(t *testing.T) {
 	must(t, os.Symlink(i.name, link))
 	want := desktop
 	want.Path, want.SHA256 = i.name, saved(i.name).SHA256
+	want.Interrupt = codex.Witness{Code: codex.InterruptLacking}
 	for _, expected := range []*codex.Expected{nil, {Path: want.Path, SHA256: want.SHA256}} {
 		if got, err := New(i.scratch).Pick(context.Background(), link, expected); err != nil || got != want {
 			t.Errorf("%+v %v", got, err)

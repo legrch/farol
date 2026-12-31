@@ -350,7 +350,9 @@ that. The proofs of the message and the interrupt go with them.
 Cancel interrupts one exact active turn. It is unsupported unless trusted
 composition supplies `Options.Interrupt`: a `codex-interrupt-schema/v1` witness
 with its own digest, bound to the whole immutable selection like the follow-up
-one. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
+one. The probe gives it only for a version of Codex
+[proven to keep to the turn](../../handoff.md#what-the-grant-offers), 0.180.0 or
+newer. Zero is the default: `Supports` then reports no Cancel, and a Cancel is
 refused before any host check or launch. `AuthoritySnapshot` and
 `ProfileSelection` carry the witness to the profile lifetime's clients, and
 `ProfileSelection.Interrupts` reports it. It is absent by default:

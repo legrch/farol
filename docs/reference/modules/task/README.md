@@ -352,7 +352,8 @@ an agent may be started with. The capability itself answers the
 - The check above runs each with the path and digest that were judged. It must
   prove the baseline, the handoff, the message ID, the interrupt and an
   unattended turn: approval policy `never` and both temporary directories left
-  closed. The follow-up is reported and not required.
+  closed. The follow-up is reported and not required. The interrupt proof needs
+  [codex-cli 0.180.0 or newer](handoff.md#what-the-grant-offers).
 - A proof that qualifies is kept for the engine's life by path, digest and file
   identity. A failure is not kept.
 - Where none qualifies the answer is the refusal of the first one that was run,

@@ -68,7 +68,7 @@ func stand(t *testing.T, directory string) (path, digest string) {
 	script := `#!/bin/sh
 echo "$1" >> '` + directory + `/started'
 case "$*" in
---version) echo 'codex-cli 0.153.4' ;;
+--version) echo 'codex-cli 0.180.0' ;;
 "app-server generate-json-schema --experimental --out "*) cp -R '` + directory + `/schema' "$5" ;;
 *) exit 64 ;;
 esac

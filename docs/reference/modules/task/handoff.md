@@ -466,11 +466,9 @@ offer them.
   model, project or folder alone does not prevent the request. When Farol
   can establish turn order, a newer running turn rules out the selected
   turn. The stop-only route lacks that proof and may send the interrupt
-  even if another turn is listed as running. The schema confirms that
-  `turn/interrupt` accepts a `turnId`. If the provider ignores it, the
-  interrupt could stop a later turn of that same thread. The owner can
-  accept this risk by clicking Stop. Enabling connector stop in the
-  ordinary launch still requires live qualification of exact-turn behavior.
+  even if another turn is listed as running: it stands on Codex keeping
+  an interrupt to the turn it names, which the
+  [interrupt proof](#what-the-grant-offers) asks of its version.
 
   A refused stop retires its client. A stored stop is never sent again.
   Farol reports refusal only for a stored refusal or a request it knows
@@ -563,6 +561,20 @@ its required proof. Saved answers remain readable throughout. A create-only
 grant needs the message proof before it can observe. A full controller can
 look for a lost turn while the proof is pending.
 
+The interrupt proof is the schema and the version. The schema only says that
+`turn/interrupt` has a `turnId`. On 31 December 2026 a real `codex-cli 0.180.0`,
+with a local stand-in model, refused an interrupt that named an ended or an
+unknown turn while another ran (`-32600`, `expected active turn id X but found
+Y`), let that turn run on, and interrupted the one that was named. Older versions
+are unproven. So the witness is that of a version 0.180.0 or newer, but no
+prerelease of 0.180.0 itself; any other Codex lacks it
+(`CODEX_HOST_INTERRUPT_UNAVAILABLE`), for the connector, for the start of an
+agent and for the owner's stop alike: a stop that may end another turn is no
+stop. The version is that of the executable that was checked; a server at the
+socket of a saved route is not asked for its own.
+`tests/integration/handoff/interrupt_test.go` repeats the proof over the Codex
+that `FAROL_TEST_CODEX` names, and is skipped without one.
+
 The engine makes that check by itself, once in its life
 (`computer/app/capabilities/settings/probe.go`). `computer.settings.document.publish`,
 which the desktop asks for at each start of an engine, begins it beside itself,
@@ -601,8 +613,3 @@ nothing. A check of the owner's recorded meanwhile stands. The first schema proo
 - A journey of a stop that reaches Codex after a restart: the stand-in Codex has
   no `daemon` commands and no signed server program.
 - A stored time of a task, so that the list is in the order of creation.
-- A proof on a real Codex that `turn/interrupt` honours its `turnId`, so that a stop
-  that comes just after its turn ended never ends the next turn of the thread. It
-  matters most over a way that cannot tell a newer turn from an older one. The
-  schema says that the field is there, not what Codex does with it. **This is a
-  condition for enabling connector stop in the ordinary launch.**
