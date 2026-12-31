@@ -9,12 +9,15 @@ import (
 	"time"
 	"unicode/utf8"
 
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 )
+
+// The bound of the bytes on the wire the desktop reads through.
+const snapshotBytes = 262144
 
 // content identifies the raw bytes of one file.
 type content struct {
@@ -24,11 +27,28 @@ type content struct {
 	sha256                    string
 }
 
+// Snapshot identifies the raw bytes of one file and returns none of them.
+func (c *Capability) Snapshot(ctx context.Context, scope capability.FolderScope) (*capability.FolderContent, error) {
+	reads, err := c.open(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	found, err := reads.snapshot(ctx, scope.WorkspaceID, scope.RelativePath)
+	if err != nil || found == nil {
+		return nil, unread(err)
+	}
+	if !asked(scope, found.workspaceID, found.relativePath) || found.bytes > snapshotBytes {
+		return nil, crossed
+	}
+	return &capability.FolderContent{Root: root(found.root), WorkspaceID: found.workspaceID, RelativePath: found.relativePath,
+		Bytes: found.bytes, SHA256: found.sha256}, nil
+}
+
 // snapshot reads one approved file for metadata; it changes no state. It
 // discloses metadata for one full native read under current owner read approval
 // and a fixed lease. The native adapter owns physical root/path checks and the
 // raw-byte digest; response validation is not independent native proof.
-func (s *Service) snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error) {
+func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, browsing.Unavailable()
 	}

@@ -25,12 +25,12 @@ const (
 
 // folders answers a listing as told and records what it was asked.
 type folders struct {
-	asked []service.SettingsListQuery
+	asked []service.ListQuery
 	out   service.ListResult
 	fails error
 }
 
-func (f *folders) List(_ context.Context, q service.SettingsListQuery) (*service.ListResult, error) {
+func (f *folders) List(_ context.Context, q service.ListQuery) (*service.ListResult, error) {
 	f.asked = append(f.asked, q)
 	if f.fails != nil {
 		return nil, f.fails

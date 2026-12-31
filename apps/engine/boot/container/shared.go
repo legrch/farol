@@ -146,7 +146,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		bind.Registry(r.chat().tabs),
 		bind.HandoffOwner(r.task().handoff.Owner()),
 		bind.Launch(r.launch.lifetime, r.launch.fence),
-		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root)),
+		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.browsing)),
 		bind.Host(r.computer().desktopFacts),
 		bind.Settings(r.computer().settings, claim),
 		// A launch without a settings document has no owner of the key either.

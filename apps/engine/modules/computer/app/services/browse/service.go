@@ -1,21 +1,29 @@
-// Package browse owns the owner Settings workspace browsing queries: bounded
-// listing, search and metadata snapshots under current owner approval.
+// Package browse owns the owner Settings listing of an approved folder under the
+// publication the desktop holds.
 package browse
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-type Service struct {
-	current capability.CurrentOwnerApproval
-	native  store.Folders
-	clock   port.Clock
+// Dependencies are the parts of one root as it holds them when a call reads
+// them.
+type Dependencies struct {
+	// Folders reads the folder under the lease.
+	Folders capability.DirectoryBrowser
+	// Renew refreshes the current approval. It alone knows whether the root is
+	// unknown.
+	Renew func(context.Context) error
+	// Lease takes the approval of exactly one publication.
+	Lease func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error)
 }
 
-// Composition supplies concrete nonnil dependencies. CurrentOwnerApproval owns
-// synchronization; its callback is synchronous and cannot escape to another goroutine.
-func New(current capability.CurrentOwnerApproval, native store.Folders, clock port.Clock) *Service {
-	return &Service{current: current, native: native, clock: clock}
-}
+// Service is the owner's listing of a folder under a publication. It creates no
+// Chat or Task admission.
+type Service struct{ d Dependencies }
+
+// New returns the listing over d.
+func New(d Dependencies) *Service { return &Service{d: d} }

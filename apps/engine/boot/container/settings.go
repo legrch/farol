@@ -7,6 +7,7 @@ import (
 	"time"
 
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
@@ -182,9 +183,16 @@ func SettingsSource(held rootinfra.Root, root *publication.Service) publication.
 
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
-func SettingsReads(held rootinfra.Root, root *publication.Service) *browsesvc.Settings {
-	return browsesvc.NewSettings(browsesvc.SettingsDependencies{Native: func() computerstore.Folders { return held.Native() }, Renew: publication.Attached(root), Clock: held.Clock,
+func SettingsReads(held rootinfra.Root, root *publication.Service, browsing *browsecap.Capability) *browsesvc.Service {
+	return browsesvc.New(browsesvc.Dependencies{Folders: browsing, Renew: publication.Attached(root),
 		Lease: publication.CurrentAuthority(root, held.Native)})
+}
+
+// Browsing is the reading of approved folders over the parts a root holds when a
+// call reads them.
+func Browsing(held rootinfra.Root, root *publication.Service) *browsecap.Capability {
+	return browsecap.New(browsecap.Dependencies{Publication: publication.Folders{Root: root},
+		Native: func() computerstore.Folders { return held.Native() }, Clock: held.Clock})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
@@ -257,7 +265,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	r.computer().settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
 		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
-		Browser: browsesvc.Folders{Publication: published, Native: r.computer().ingress.native, Clock: r.computer().ingress.held.Clock}, Edits: edits,
+		Browser: r.computer().ingress.browsing, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: r.currentTunnel(), BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,

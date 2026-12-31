@@ -12,10 +12,11 @@ package computerroot_test
 import (
 	"cmp"
 	"context"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"maps"
 	"strconv"
 	"sync"
+
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
@@ -119,7 +120,7 @@ func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	// The listing is a typed group of its own.
-	typed, err := invocation.Open(bind.Browse(container.SettingsReads(s.shared(), s.root)))
+	typed, err := invocation.Open(bind.Browse(container.SettingsReads(s.shared(), s.root, container.Browsing(s.shared(), s.root))))
 	if err != nil {
 		panic(err)
 	}
@@ -148,15 +149,15 @@ func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.
 
 // settingsReads is the listing as an owner in process asks it, with the request
 // the desktop would send.
-type settingsReads struct{ owner *browsesvc.Settings }
+type settingsReads struct{ owner *browsesvc.Service }
 
 func (s *ComputerIngress) settingsReads() settingsReads {
-	return settingsReads{container.SettingsReads(s.shared(), s.root)}
+	return settingsReads{container.SettingsReads(s.shared(), s.root, container.Browsing(s.shared(), s.root))}
 }
 
 func (r settingsReads) List(ctx context.Context, in wire.ComputerSettingsListRequest) (*browsesvc.ListResult, error) {
-	return r.owner.List(ctx, browsesvc.SettingsListQuery{Publication: mapping.PublicationFromWire(in.Publication),
-		ListQuery: browsesvc.ListQuery{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}})
+	return r.owner.List(ctx, browsesvc.ListQuery{Publication: mapping.PublicationFromWire(in.Publication),
+		WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath})
 }
 
 // withdrawn is what one withdrawal left at this root, as a publication over it

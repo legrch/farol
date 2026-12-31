@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	browse "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -85,8 +85,10 @@ func publisher(t *testing.T) *publishing {
 var ticking = func() port.Clock { return accessrepo.Clock{} }
 
 // browser is the folder commands' reading over this publication.
-func (p *publishing) browser() browse.Folders {
-	return browse.Folders{Publication: p.Folders, Native: p.native, Clock: ticking}
+func (p *publishing) browser() *browsecap.Capability { return reads(p.Folders, p) }
+
+func reads(publication capability.FolderPublication, p *publishing) *browsecap.Capability {
+	return browsecap.New(browsecap.Dependencies{Publication: publication, Native: func() store.Folders { return p.native }, Clock: ticking})
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.
@@ -218,8 +220,7 @@ func TestAPublicationWithdrawnAfterTheOpenReadsNothing(t *testing.T) {
 			t.Fatal(name, err)
 		}
 		change(p)
-		same := browse.New(lease, p.native, ticking())
-		if found, err := same.List(ctx, browse.ListQuery{WorkspaceID: folderA, RelativePath: "."}); err == nil {
+		if found, err := p.browser().Listing(ctx, lease, folderA, "."); err == nil {
 			t.Error(name, found.Entries)
 		}
 	}
@@ -258,7 +259,7 @@ func TestWhatTheOwnerCannotSayStaysUnknown(t *testing.T) {
 	if _, err := absent.Apply(ctx, edit); !errors.Is(err, capability.EditUnsent) {
 		t.Fatal(err)
 	}
-	if _, err := (browse.Folders{Publication: publicationsvc.Folders{}, Native: p.native, Clock: ticking}).List(ctx, listing); code(err) != unavailable {
+	if _, err := reads(publicationsvc.Folders{}, p).List(ctx, listing); code(err) != unavailable {
 		t.Fatal(err)
 	}
 	if _, err := p.Root.Poison(ctx, publicationsvc.PoisonCommand{}); err != nil {

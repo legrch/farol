@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
@@ -114,6 +115,8 @@ type ComputerIngress struct {
 	root *publication.Service
 	// published is the one contract a neighbor reads root through.
 	published *publicationct.Contract
+	// browsing reads the approved folders of this root.
+	browsing *browsecap.Capability
 	// The interface keeps the root joins testable at the native storage
 	// boundary. Public construction still takes the concrete qualified Store;
 	// it cannot select a weaker authority owner.
@@ -264,6 +267,7 @@ func (s *ComputerIngress) compose() (err error) {
 		return err
 	}
 	s.published = publicationct.New(publication.Borrow(s.root))
+	s.browsing = Browsing(s.held, s.root)
 	s.intents, s.route, err = ComputerIntents(s.held, s.root, func() *claimcap.Capability { return s.operations })
 	return err
 }

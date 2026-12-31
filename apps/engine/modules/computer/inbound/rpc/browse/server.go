@@ -15,10 +15,10 @@ import (
 
 // Folders reads an approved folder under the publication its caller holds.
 type Folders interface {
-	List(context.Context, service.SettingsListQuery) (*service.ListResult, error)
+	List(context.Context, service.ListQuery) (*service.ListResult, error)
 }
 
-var _ Folders = (*service.Settings)(nil)
+var _ Folders = (*service.Service)(nil)
 
 // Server holds the one owner of the listing.
 type Server struct{ folders Folders }

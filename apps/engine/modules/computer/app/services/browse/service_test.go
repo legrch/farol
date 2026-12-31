@@ -28,64 +28,38 @@ type nativeFixture struct {
 	list  func(context.Context, store.ListRequest) (*store.ListResponse, error)
 }
 
-func (n *nativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
-	panic("owner list must never read")
-}
-
 func (n *nativeFixture) List(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
 
 type fixture struct {
-	approval     authority.Approval
-	clock        *testClock
-	native       *nativeFixture
-	service      *Service
-	currentCalls int
-	afterCurrent func(int, *authority.Approval, error) error
+	clock   *testClock
+	native  *nativeFixture
+	current currentFunc
 }
 
 func newFixture() *fixture {
 	now := time.UnixMilli(1800000000000)
-	f := &fixture{clock: &testClock{now: now}, approval: authority.Approval{
-		OwnerID: "owner", ComputerID: "computer", Generation: 7,
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7,
 		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess,
-			RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"},
-			GitMetadata:  &authority.GitMetadata{GitDirectory: "/work/.git", CommonDirectory: "/work/.git"}}},
+			RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}},
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
-		ExpiresAt: now.Add(time.Hour),
-	}}
-	f.native = &nativeFixture{list: func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
-		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
-	}}
-	f.service = New(currentFunc(func(_ context.Context, cb func(*authority.Approval) error) error {
-		f.currentCalls++
-		snapshot := f.approval.Clone()
-		err := cb(&snapshot)
-		if f.afterCurrent != nil {
-			return f.afterCurrent(f.currentCalls, &snapshot, err)
-		}
-		return err
-	}), f.native, f.clock)
-	return f
+		ExpiresAt: now.Add(time.Hour)}
+	return &fixture{clock: &testClock{now: now},
+		native: &nativeFixture{list: func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+			return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
+		}},
+		current: func(_ context.Context, cb func(*authority.Approval) error) error {
+			snapshot := approval.Clone()
+			return cb(&snapshot)
+		}}
 }
-
-func request() ListQuery { return ListQuery{WorkspaceID: "work", RelativePath: "."} }
 
 func assertFailure(t *testing.T, result *ListResult, err error, code string) {
 	t.Helper()
 	var failure *authority.Failure
 	if result != nil || !errors.As(err, &failure) || failure == nil || failure.Code != code {
 		t.Fatalf("result=%+v error=%v, want %s", result, err, code)
-	}
-}
-
-func TestMissingDependencies(t *testing.T) {
-	for _, replace := range []func(*fixture){func(f *fixture) { f.service.native = nil }, func(f *fixture) { f.service.clock = nil }, func(f *fixture) { f.service.current = nil }} {
-		f := newFixture()
-		replace(f)
-		out, err := f.service.List(context.Background(), request())
-		assertFailure(t, out, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 }

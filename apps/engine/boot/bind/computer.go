@@ -157,7 +157,7 @@ func Connection(connection *connectionapp.Service, state func(context.Context) (
 
 // Browse is the owner's look into an approved folder. Every launch has it, and a
 // root without a publication refuses each call.
-func Browse(folders *browsesvc.Settings) invocation.Group {
+func Browse(folders *browsesvc.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { browserpc.New(folders).Register(server) },
 		Procedures: []string{computerv1connect.BrowseServiceListSettingsProcedure},

@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	browseapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -332,7 +333,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 
 // expiring publishes the approval of the folder, a minute from its end, so that
 // the next read renews it.
-func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *lossy) {
+func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability, *lossy) {
 	t.Helper()
 	ctx := context.Background()
 	base, err := filepath.EvalSymlinks(t.TempDir())
@@ -377,8 +378,9 @@ func expiring(t *testing.T, a *around, generation uint64) (browseapp.Folders, *l
 	}}).Publish(ctx, publicationapp.PublishCommand{OperationID: "publish"}); err != nil {
 		t.Fatal(err)
 	}
-	return browseapp.Folders{Publication: publicationapp.Folders{Root: root}, Native: filesystem.New(a.root),
-		Clock: func() port.Clock { return accessrepo.Clock{} }}, store
+	native := filesystem.New(a.root)
+	return browsecap.New(browsecap.Dependencies{Publication: publicationapp.Folders{Root: root},
+		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }}), store
 }
 
 // counted is the folder check with what it answered.

@@ -7,13 +7,17 @@ import (
 	"strings"
 	"time"
 
-	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
+
+// The bound of the matches on the wire the desktop reads through.
+const searchMatches = 100
 
 type searchMatch struct {
 	Path      string
@@ -30,11 +34,32 @@ type hits struct {
 	resultLimited, scanLimited         bool
 }
 
+// Search reads the bounded matches of one directory or file.
+func (c *Capability) Search(ctx context.Context, scope capability.FolderScope) (*capability.FolderMatches, error) {
+	reads, err := c.open(ctx, scope)
+	if err != nil {
+		return nil, err
+	}
+	found, err := reads.search(ctx, scope.WorkspaceID, scope.RelativePath, scope.Pattern)
+	if err != nil || found == nil {
+		return nil, unread(err)
+	}
+	if !asked(scope, found.workspaceID, found.relativePath) || found.pattern != scope.Pattern || len(found.matches) > searchMatches {
+		return nil, crossed
+	}
+	matches := &capability.FolderMatches{Root: root(found.root), ResultLimited: found.resultLimited, ScanLimited: found.scanLimited,
+		Matches: make([]rules.Match, len(found.matches))}
+	for i, match := range found.matches {
+		matches.Matches[i] = rules.Match{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
+	}
+	return matches, nil
+}
+
 // search searches one approved scope; it changes no state. It uses the same
 // current owner publication and fixed Settings lease as List. It grants no
 // Task/Turn authority and invokes only the selected native Search, with no
 // interpreter or alternate producer fallback.
-func (s *Service) search(ctx context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
+func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern string) (*hits, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, browsing.Unavailable()
 	}

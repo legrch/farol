@@ -427,7 +427,7 @@ func TestOwnerSearchCancellationAndDependencies(t *testing.T) {
 	if n.calls != 0 {
 		t.Fatal("nil context dispatch")
 	}
-	for _, s := range []*Service{nil, New(nil, n, f.clock), New(f.service.current, nil, f.clock), New(f.service.current, n, nil)} {
+	for _, s := range []*reading{nil, {nil, n, f.clock}, {f.service.current, nil, f.clock}, {f.service.current, n, nil}} {
 		out, err := s.search(context.Background(), "work", ".", "known")
 		ownerSearchFailure(t, out, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}

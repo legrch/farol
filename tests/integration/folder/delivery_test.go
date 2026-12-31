@@ -14,11 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	deliverysvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -150,7 +151,8 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	edits, err := deliverysvc.NewFolders(mutations, slots, published)
 	must(t, err)
 
-	browser := browsesvc.Folders{Publication: published, Native: native, Clock: func() port.Clock { return accessrepo.Clock{} }}
+	browser := browsecap.New(browsecap.Dependencies{Publication: published, Native: func() computerstore.Folders { return native },
+		Clock: func() port.Clock { return accessrepo.Clock{} }})
 	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})
 	must(t, err)

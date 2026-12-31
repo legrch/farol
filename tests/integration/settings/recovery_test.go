@@ -20,13 +20,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -196,7 +197,7 @@ type composed struct {
 	root      *publicationsvc.Service
 	authority *authoritysvc.Service
 	folders   *foldersvc.Service
-	browser   browsesvc.Folders
+	browser   *browsecap.Capability
 	slot      *admission.Slot
 	window    map[string]envelope.Method
 	change    map[string]envelope.Method
@@ -285,8 +286,8 @@ func compose(t *testing.T) *composed {
 	native, err := filesystem.NewWithFilePolicy(house, authority.RootScopedFiles)
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
-	c.browser = browsesvc.Folders{Publication: publicationsvc.Folders{Root: c.root}, Native: native,
-		Clock: func() port.Clock { return accessrepo.Clock{} }}
+	c.browser = browsecap.New(browsecap.Dependencies{Publication: publicationsvc.Folders{Root: c.root},
+		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
 	c.folders = foldersvc.New(foldersvc.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
