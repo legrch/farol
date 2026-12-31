@@ -2,7 +2,6 @@
 package result
 
 import (
-	"bytes"
 	"context"
 	"reflect"
 	"sync"
@@ -188,130 +187,7 @@ func (n *Repo) scan(ctx context.Context) (map[string]resultRecord, int, error) {
 	}
 	return records, total, nil
 }
-func (n *Repo) Retain(ctx context.Context, q repo.RetainRequest) (*repo.RetainReceipt, error) {
-	if n == nil {
-		return nil, Invalid
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if err := n.check(ctx); err != nil {
-		return nil, err
-	}
-	if len(q.Payload) > n.limits.ResultBytes || !q.Binding.Valid() || !q.Result.Valid() || !q.Conversation.Valid(q.Result, q.Payload) {
-		return nil, Invalid
-	}
-	if q.Binding.ProfileID != n.scope.ProfileID || q.Binding.BackendGeneration != n.scope.BackendGeneration {
-		return nil, Mismatch
-	}
-	q.Payload = append([]byte(nil), q.Payload...)
-	r := resultRecord{Version: 1, Root: n.root.Identity, StorageRoot: n.disk.identity(), Request: q}
-	raw, err := encodeResult(r)
-	if err != nil {
-		return nil, err
-	}
-	records, total, err := n.scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	key := resultKey(q)
-	p := resultPublication(r, raw)
-	if old, found := records[key]; found {
-		oldRaw, _ := encodeResult(old)
-		if !bytes.Equal(oldRaw, raw) {
-			return nil, Conflict
-		}
-		if known, ok := n.known[key]; !ok || known != p {
-			return nil, n.uncertain()
-		}
-		if ctx.Err() != nil || n.lifetime.Err() != nil {
-			return nil, n.uncertain()
-		}
-		return resultReceipt(r, p), nil
-	}
-	if len(records) >= n.limits.Results || len(q.Payload) > n.limits.TotalBytes-total {
-		return nil, Capacity
-	}
-	if ctx.Err() != nil || n.lifetime.Err() != nil {
-		return nil, Unavailable
-	}
-	if n.disk.append(ctx, key, raw) != nil {
-		return nil, n.uncertain()
-	}
-	visible, err := n.disk.read(ctx, key)
-	if err != nil || !bytes.Equal(visible, raw) {
-		return nil, n.uncertain()
-	}
-	// Full scan includes durable readback, bounds and unexpected-inventory checks.
-	final, _, err := n.scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	committed, present := final[key]
-	committedRaw, encodeErr := encodeResult(committed)
-	if !present || encodeErr != nil || !bytes.Equal(committedRaw, raw) || ctx.Err() != nil || n.lifetime.Err() != nil {
-		return nil, n.uncertain()
-	}
-	n.known[key] = p
-	return resultReceipt(r, p), nil
-}
-func resultReceipt(r resultRecord, p journal.ResultPublication) *repo.RetainReceipt {
-	return &repo.RetainReceipt{Binding: r.Request.Binding, Result: r.Request.Result, Conversation: r.Request.Conversation, Bytes: len(r.Request.Payload), Publication: p}
-}
 
-// Read matches one exact original publication. It grants no historical terminal
-// qualification or current read authority; both belong to the caller service.
-func (n *Repo) Read(ctx context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
-	if n == nil {
-		return nil, Invalid
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if err := n.check(ctx); err != nil {
-		return nil, err
-	}
-	if !q.Binding.Valid() || !q.Result.Valid() || !q.Publication.Valid() {
-		return nil, Invalid
-	}
-	if q.Binding.ProfileID != n.root.ProfileID || q.Publication.Root != n.root.Identity || q.Publication.StorageRoot != n.disk.identity() {
-		return nil, Mismatch
-	}
-	records, _, err := n.scan(ctx)
-	if err != nil {
-		return nil, err
-	}
-	r, found := records[resultKey(repo.RetainRequest{Binding: q.Binding})]
-	if !found {
-		return nil, n.uncertain()
-	}
-	raw, _ := encodeResult(r)
-	if r.Request.Binding != q.Binding || r.Request.Result != q.Result || resultPublication(r, raw) != q.Publication {
-		return nil, Mismatch
-	}
-	copy := r.Request
-	copy.Payload = append([]byte(nil), copy.Payload...)
-	if ctx.Err() != nil || n.lifetime.Err() != nil {
-		return nil, n.uncertain()
-	}
-	return &copy, nil
-}
-
-// Fence attempts a durable UNKNOWN marker once, even after known publication or
-// cancellation. A failed attempt stays sticky in this owner; it is never retried.
-func (n *Repo) Fence(ctx context.Context) error {
-	if n == nil || nilContext(ctx) {
-		return Invalid
-	}
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	if n.disk == nil || n.closed {
-		return resultFailure(Unknown, true)
-	}
-	if !n.poisoned {
-		n.poisoned = true
-		n.fenceErr = n.disk.poison()
-	}
-	return n.fenceErr
-}
 func (n *Repo) Close() error {
 	if n == nil {
 		return Invalid
