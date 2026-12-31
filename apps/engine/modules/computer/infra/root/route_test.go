@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
@@ -33,4 +34,11 @@ func TestPeerAndClockKeepTheRootIdentity(t *testing.T) {
 	if PublicationClock(nil) != (accessrepo.Clock{}) {
 		t.Fatal("missing disk clock")
 	}
+	selected := &suppliedClock{}
+	if PublicationClock(selected) != port.Clock(selected) {
+		t.Fatal("the selected clock was not read")
+	}
 }
+
+// suppliedClock has its own identity, unlike the disk clock.
+type suppliedClock struct{ accessrepo.Clock }

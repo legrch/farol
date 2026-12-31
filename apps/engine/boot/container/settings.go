@@ -280,7 +280,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	r.computer().settingsDelivery = edits.Delivery
 	commands := foldersvc.New(foldersvc.Dependencies{
 		Records: settingssvc.Folders{Settings: area.writer}, Roots: folderrepo.Roots{},
-		Browser: browsesvc.Folders{Publication: published, Native: r.computer().ingress.native, Clock: r.computer().ingress.publicationClock}, Edits: edits,
+		Browser: browsesvc.Folders{Publication: published, Native: r.computer().ingress.native, Clock: r.computer().ingress.held.Clock}, Edits: edits,
 		// The desktop's own journal of the edits it admitted before this core did.
 		Journal:   folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
 		Connector: r.currentTunnel(), BuildID: r.buildID, Home: area.launch.Home, Now: time.Now,

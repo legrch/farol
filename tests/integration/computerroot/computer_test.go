@@ -180,6 +180,25 @@ func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 	if _, err := ComputerForTask(nil, nil, executionsvc.Ceiling{}, nil); err == nil {
 		t.Fatal("missing Task owner admitted")
 	}
+	// One missing owner beside complete ones is the unavailable refusal.
+	store, native := &accessrepo.Store{}, &filesystem.Workspace{}
+	chat, task := &chatct.Current{}, &taskct.Contract{}
+	for name, compose := range map[string]func() (*executionsvc.Route, error){
+		"chat store": func() (*executionsvc.Route, error) { return ComputerForChat(nil, chat, executionsvc.Ceiling{}, native) },
+		"chat current": func() (*executionsvc.Route, error) {
+			return ComputerForChat(store, nil, executionsvc.Ceiling{}, native)
+		},
+		"chat native": func() (*executionsvc.Route, error) { return ComputerForChat(store, chat, executionsvc.Ceiling{}, nil) },
+		"task store":  func() (*executionsvc.Route, error) { return ComputerForTask(nil, task, executionsvc.Ceiling{}, native) },
+		"task current": func() (*executionsvc.Route, error) {
+			return ComputerForTask(store, nil, executionsvc.Ceiling{}, native)
+		},
+		"task native": func() (*executionsvc.Route, error) { return ComputerForTask(store, task, executionsvc.Ceiling{}, nil) },
+	} {
+		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			t.Error(name, route, err)
+		}
+	}
 	_, _, _, _, _, body := computerFixture(t, authority.Read)
 	var missing *ComputerRoute
 	if out := computerInvoke(t, readComputerMethod(missing), body); out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" {
