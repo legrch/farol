@@ -708,9 +708,12 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 		}, want: refused("COMPUTER_AUTHORITY_STORE_UNAVAILABLE"), claimed: true},
 		{name: "write-duplicate", prepare: func(s *computerConnector, _ *chatMutationJournal) {
 			endAttempt(commandsLedger(s.mutations()), "duplicate", new(commandcap.Attempt), settled)
+			// The connector claims on a set of its own from here: a claim the
+			// duplicate reaches would stay in it.
+			probeConnectorClaims(t, s)
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "duplicate", connectorWireWrite(t, s)
-		}, want: unknown, claimed: true},
+		}, want: unknown},
 		{name: "write-frozen", prepare: func(s *computerConnector, _ *chatMutationJournal) {
 			if err := s.mutations().freezeForRetirement(); err != nil {
 				t.Fatal(err)

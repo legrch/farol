@@ -618,7 +618,10 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		}, request: start, want: unknown, claimed: true},
 		{name: "start-duplicate", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
 			endAttempt(writesLedger(s.mutations()), "start-op", new(writecap.Attempt), settled)
-		}, request: start, want: unknown, claimed: true},
+			// The connector claims on a set of its own from here: a claim the
+			// duplicate reaches would stay in it.
+			probeConnectorClaims(t, s)
+		}, request: start, want: unknown},
 		{name: "start-frozen", prepare: func(s *computerConnector, _ *connectorProcessJournalDouble, _ *processWireNative) {
 			freeze(s)
 		}, request: start, want: unknown},

@@ -311,6 +311,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			if disposition != want {
 				t.Fatalf("disposition %s, want %s", disposition, want)
 			}
+			probe := probeConnectorClaims(t, s)
 			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || ledgerState(s.mutations()).Reserved {
 				t.Fatal("unsettled recovery admitted or leaked reservation", out, err)
 			}
@@ -319,9 +320,16 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			}
 			// Test-only repaired answers cannot restore the consumed automatic
 			// attempt: the refused retry is what shows the consumption.
+			first := len(probedClaims(s, probe))
 			blocked.repaired = true
 			if out, err := s.Open(context.Background(), "recovery-retry", in); err == nil || out != nil || access.publications != 1 {
 				t.Fatal("refused recovery retried")
+			}
+			// The authority that crossed stays refused, so there only the claims
+			// tell the consumed origin from a second refusal: the first Open
+			// asked for its claim, and the retry ended before one.
+			if asked := len(probedClaims(s, probe)); mode == "shared-authority-unknown" && (first != 1 || asked != first) {
+				t.Fatal("the retry used the origin again", first, asked)
 			}
 		})
 	}

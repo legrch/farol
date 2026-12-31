@@ -413,7 +413,9 @@ func TestConnectorShellPreparationClassifiesPredispatchFacts(t *testing.T) {
 	}
 }
 
-func TestConnectorShellPreparationSanitizesScratchErrors(t *testing.T) {
+// The two native steps report through one classification: scratch is refused
+// before a preparation, and a refused preparation happens once.
+func TestConnectorShellPreparationSanitizesStepErrors(t *testing.T) {
 	refused := func(code string) error { return &process.Failure{Code: code} }
 	for _, tc := range []struct {
 		name          string
@@ -438,15 +440,24 @@ func TestConnectorShellPreparationSanitizesScratchErrors(t *testing.T) {
 		{"authority-secret", authority.Fail("SECRET_TOKEN_FIXTURE_PRIVATE", "computer-policy"), "PROCESS_PREPARATION_UNAVAILABLE", "refused"},
 		{"unlisted-unknown", &process.Failure{Code: "SECRET_TOKEN_FIXTURE_PRIVATE", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", "outcome_unknown"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			f := newSelecting(t)
-			f.factory.scratch = func(context.Context) (Scratch, error) { return Scratch{}, tc.err }
-			selected, observer, err := f.selectShell(context.Background(), shellFactoryRequest())
-			var failure *process.Failure
-			if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown != (tc.outcome == "outcome_unknown") || err.Error() != tc.code || f.preparations != 0 {
-				t.Fatal("scratch classification was lost or leaked")
-			}
-		})
+		for step, preparations := range map[string]int{"scratch": 0, "prepare": 1} {
+			t.Run(tc.name+"/"+step, func(t *testing.T) {
+				f := newSelecting(t)
+				if step == "scratch" {
+					f.factory.scratch = func(context.Context) (Scratch, error) { return Scratch{}, tc.err }
+				} else {
+					f.factory.prepare = func(context.Context, nativeprocess.Command, nativeprocess.SeatbeltSelection, process.Invocation) (client.Selected, error) {
+						f.preparations++
+						return nil, tc.err
+					}
+				}
+				selected, observer, err := f.selectShell(context.Background(), shellFactoryRequest())
+				var failure *process.Failure
+				if selected != nil || observer != nil || !errors.As(err, &failure) || failure.Code != tc.code || failure.Unknown != (tc.outcome == "outcome_unknown") || err.Error() != tc.code || f.preparations != preparations {
+					t.Fatal("classification was lost or leaked")
+				}
+			})
+		}
 	}
 }
 

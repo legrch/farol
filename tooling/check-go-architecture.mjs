@@ -2187,20 +2187,51 @@ const writtenGo = (file, source) =>
     source.slice(0, source.search(/^package\b/mu)),
   );
 
+// One Go number of any base, without a sign. A sign inside it belongs to its
+// exponent, which a hexadecimal number writes after `p` alone.
+const goNumber = new RegExp(
+  `^(?:${[
+    String.raw`0[xX][\da-fA-F_]*(?:\.[\da-fA-F_]*)?[pP][+-]?\d[\d_]*`,
+    String.raw`0[xX][\da-fA-F_]+`,
+    String.raw`0[bB][01_]+`,
+    String.raw`0[oO][0-7_]+`,
+    String.raw`\d[\d_]*(?:\.[\d_]*)?(?:[eE][+-]?\d[\d_]*)?`,
+    String.raw`\.\d[\d_]*(?:[eE][+-]?\d[\d_]*)?`,
+  ].join("|")})i?$`,
+  "u",
+);
+
+// The names a signature gives its results; `(int, pkg.T, C[int])` gives none.
+function resultNames(tokens, [start, end]) {
+  if (tokens[start]?.value !== "(") return new Set();
+  const groups = splitList(tokens, [start + 1, closing(tokens, start)]);
+  const named = groups.some(
+    ([first, next, inner, ...rest]) =>
+      /^[\p{L}_]/u.test(first) &&
+      !goKeywords.has(first) &&
+      next !== undefined &&
+      next !== "." &&
+      (next !== "[" || inner === "]" || rest.at(-1) !== "]"),
+  );
+  return new Set(named ? groups.map(([first]) => first) : []);
+}
+
 // What one `return` of a getter may give: a literal, a package-level name or a
-// field path of the receiver. It is read from the tokens, so a conversion, a
-// call, an operator, an index and a composite literal are all something else.
-function simpleValue(value, receiver, aliases) {
+// field path of the receiver; a named result is a local name. It is read from
+// the tokens, so a conversion, a call, an operator, an index and a composite
+// literal are all something else.
+function simpleValue(value, receiver, results, aliases) {
   if (value.length === 1 && ["string", "rune"].includes(value[0].kind))
     return true;
   const text = value.map((token) => token.value).join("");
-  if (/^\.?[0-9](?:[eE][+-]|[0-9a-zA-Z_.])*$/u.test(text)) return true;
+  if (goNumber.test(text)) return true;
   const name = (token, at) =>
     at % 2
       ? token.value === "."
       : token.kind === "identifier" && !goKeywords.has(token.value);
   if (!(value.length % 2) || !value.every(name)) return false;
   const [first] = value;
+  if (results.has(first.value)) return false;
   if (value.length === 1) return first.value !== receiver;
   return (
     first.value === receiver || (value.length === 3 && aliases.has(first.value))
@@ -2226,7 +2257,12 @@ function oneLineReports(file, tokens, functions, dependencies, report) {
     const getter =
       fn.params[0] === fn.params[1] &&
       body[0].value === "return" &&
-      simpleValue(body.slice(1), named ? tokens[from].value : null, aliases);
+      simpleValue(
+        body.slice(1),
+        named ? tokens[from].value : null,
+        resultNames(tokens, fn.results),
+        aliases,
+      );
     if (getter) continue;
     const owner = fn.receiver
       ? `${receiverType(tokens, fn.receiver)}.${fn.name}`
