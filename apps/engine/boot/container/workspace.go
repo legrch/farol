@@ -1,9 +1,7 @@
 package container
 
 import (
-	"context"
 	"sync"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
@@ -15,7 +13,6 @@ import (
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	browserpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/browse"
@@ -42,10 +39,8 @@ func WriteOwner(base mutation.Deps, grant func(string) error, claims *claim.Capa
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
 func handoffGroup(transfer func(taskport.HandoffSlot) *handoff.Service, parts *root.Parts[map[string]envelope.Method]) invocation.Group {
-	return HandoffCalls(transfer(taskport.HandoffSlot{Project: approvalpeer.Project(approval.New(parts.Route)), Read: parts.LendRead, Published: connector.Lent{Owner: parts.Owner, Unavailable: workspace.Unavailable}.Published, Stopped: envelope.StopOf,
-		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
-			return parts.Route.Lend(ctx, authority.Write)
-		}}))
+	return HandoffCalls(transfer(taskport.HandoffSlot{Project: approvalpeer.Project(approval.New(parts.Route)), Read: parts.LendRead, Write: parts.LendWrite,
+		Published: connector.Lent{Owner: parts.Owner, Unavailable: workspace.Unavailable}.Published, Stopped: envelope.StopOf}))
 }
 
 // supportOver is the support report over the connector's log and the settings

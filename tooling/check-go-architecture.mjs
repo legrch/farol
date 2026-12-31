@@ -1787,6 +1787,19 @@ function domainErrorReports(row, file, tokens, dependencies) {
         row(`errors.go imports no package of a module: ${specifier}`);
     return;
   }
+  // A code that is an error by itself: a string type with the method Error. An
+  // error with fields belongs to its entity.
+  const strings = new Set();
+  for (let k = 0; k + 2 < tokens.length; k++)
+    if (tokens[k].value === "type" && tokens[k + 2].value === "string")
+      strings.add(tokens[k + 1].value);
+  for (let k = 0; k + 4 < tokens.length; k++) {
+    if (tokens[k].value !== "func" || tokens[k + 1].value !== "(") continue;
+    const end = tokens[k + 3].value === ")" ? k + 3 : k + 4;
+    const type = tokens[end - 1].value;
+    if (tokens[end + 1]?.value === "Error" && strings.has(type))
+      row(`${type} is an error of the domain: it stands in domain/errors.go`);
+  }
   const makers = new Set(["errors.New", "fmt.Errorf", "failure.New"]);
   let depth = 0;
   let declared = false;

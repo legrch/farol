@@ -3941,11 +3941,21 @@ var (
 	// errGrouped is private and still an error of the domain.
 	errGrouped = failure.New(failure.Refused, "GROUPED")
 )
+type Code string
+func (c Code) Error() string { return string(c) }
+type Named string
+func (n Named) String() string { return string(n) }
+type Failure struct{ Code string }
+func (f *Failure) Error() string { return f.Code }
 `,
       }),
     ).toEqual([
       [`${at}/errors.go`, `errors.go imports no package of a module: ${own}`],
       [`${at}/policy.go`, "Only errors.go lies directly in a domain"],
+      [
+        `${at}/turn/turn.go`,
+        "Code is an error of the domain: it stands in domain/errors.go",
+      ],
       [
         `${at}/turn/turn.go`,
         "ErrAlone is an error of the domain: it stands in domain/errors.go",
