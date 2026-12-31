@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -175,7 +176,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &searchNativeFixture{result: store.SearchResponse{Matches: []store.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	issuer, err := executionsvc.New(access, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, executionsvc.Ceiling{Participant: *participant, Approval: approval})
+	issuer, err := executionsvc.New(access, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +186,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 		if in.TaskEpoch != 9007199254740993 || in.Generation != ^uint64(0) {
 			t.Fatal("counter narrowed")
 		}
-		admitted, err := (&executionsvc.Route{Issuer: issuer}).Admit(ctx, authority.Search)
+		admitted, err := issuer.Admit(ctx, authority.Search)
 		if err != nil {
 			var f *authority.Failure
 			if errors.As(err, &f) {

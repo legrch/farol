@@ -263,6 +263,8 @@ type leaseFake struct {
 
 func (l leaseFake) Binding() authority.Binding { return l.binding }
 
+func (l leaseFake) Deadline() time.Time { return l.w.now }
+
 func (l leaseFake) WithSnapshot(ctx context.Context, participant string, inspect func(port.AccessSnapshot) error) error {
 	if err := l.w.at("access"); err != nil {
 		return err
@@ -278,7 +280,7 @@ type issuerFake struct {
 	current peer.CurrentTaskAdmission
 }
 
-func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capability.ExecutionAccessRepository, error) {
+func (i issuerFake) Admit(ctx context.Context, kind authority.Capability) (capability.Execution, error) {
 	if kind != authority.Read {
 		return nil, errors.New("kind")
 	}

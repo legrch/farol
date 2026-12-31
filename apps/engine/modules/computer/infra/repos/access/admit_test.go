@@ -17,12 +17,13 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
@@ -110,7 +111,7 @@ func TestNativeBootstrapNarrowedScopeInstructionsAndMissingAreIndependent(t *tes
 	approve(t, f)
 	p := admit(t, f)
 	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-	l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
+	l := admittedLease(t, issuerLeases(t, f.store, f, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, l, n).Bootstrap(context.Background(), bootstrapRequest(l, "nested/leaf"))
 	if err != nil || out == nil || !out.Complete || out.Root != filepath.Join(f.workspace, "src") || out.ApprovedRoot.Path != f.workspace || out.TurnID != l.Binding().TurnID || out.Generation != 99 || out.CallID != "disposable-bootstrap" {
@@ -161,7 +162,7 @@ func TestNativeBootstrapUnavailableCannotExpandInstructionsOrAuthority(t *testin
 			approve(t, f)
 			p := admit(t, f)
 			tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-			l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
+			l := admittedLease(t, issuerLeases(t, f.store, f, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 			out, err := discoveryContract(t, f, l, filesystem.New(f.home)).Bootstrap(context.Background(), bootstrapRequest(l, "."))
 			if err != nil || out == nil || out.Complete {
 				t.Fatalf("unavailability: %v", err)
@@ -253,7 +254,7 @@ func TestNativeCatalogueOnlyMaterializedScopeIDsAndCurrentPhysicalRoots(t *testi
 	approve(t, f)
 	p := admit(t, f)
 	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-	l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
+	l := admittedLease(t, issuerLeases(t, f.store, f, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.List)
 	n := &discoveryNative{Workspace: filesystem.New(f.home)}
 	out, err := discoveryContract(t, f, l, n).Catalogue(context.Background(), catalogueRequest(l))
 	if err != nil || out == nil || len(out.Workspaces) != 2 || out.Workspaces[0].WorkspaceID != "second" || out.Workspaces[1].WorkspaceID != "work" || out.Workspaces[1].Root != f.workspace || out.Workspaces[1].ApprovedRoot.Device != f.approval.Workspaces[0].RootIdentity.Device || !slices.Equal(n.inspections, []string{"second:.", "work:.", "second:.", "work:."}) || len(n.reads) != 0 {
@@ -352,7 +353,7 @@ func TestNativeEmptyCatalogueFinalGateCannotBeSkipped(t *testing.T) {
 			approve(t, f)
 			p := admit(t, f)
 			tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-			l := admittedLease(t, issuerLeases(t, f.store, f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, tasks), authority.Read)
+			l := admittedLease(t, issuerLeases(t, f.store, f, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval}, tasks), authority.Read)
 			observed := &observedLease{ExecutionAccessRepository: l, hook: func(calls int) {
 				if calls == 2 {
 					test.change(t, f, tasks)
@@ -461,15 +462,15 @@ func (o *leaseTasks) change(f func(*authority.Binding)) {
 	defer o.mutex.Unlock()
 	f(o.binding)
 }
-func fixtureLeases(t *testing.T) (stateFixture, executionsvc.Ceiling, *leaseTasks) {
+func fixtureLeases(t *testing.T) (stateFixture, connectordomain.ExecutionCeiling, *leaseTasks) {
 	t.Helper()
 	f := fixtureState(t)
 	f.admission.ExpiresAt = f.clock.Now().Add(time.Second)
 	approve(t, f)
 	p := admit(t, f)
-	return f, executionsvc.Ceiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
+	return f, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
 }
-func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling executionsvc.Ceiling, tasks *leaseTasks) *executionsvc.Service {
+func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling connectordomain.ExecutionCeiling, tasks *leaseTasks) *executionsvc.Capability {
 	t.Helper()
 	issuer, err := executionsvc.New(s, tasks, f.clock, ceiling)
 	if err != nil {
@@ -477,13 +478,13 @@ func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling executionsvc.C
 	}
 	return issuer
 }
-func admittedLease(t *testing.T, s *executionsvc.Service, kind authority.Capability) *executionsvc.Lease {
+func admittedLease(t *testing.T, s *executionsvc.Capability, kind authority.Capability) *executionsvc.Lease {
 	t.Helper()
-	l, err := (&executionsvc.Route{Issuer: s}).Admit(context.Background(), kind)
+	l, err := s.Admit(context.Background(), kind)
 	if err != nil || l == nil {
 		t.Fatalf("lease: %v", err)
 	}
-	return l
+	return l.(*executionsvc.Lease)
 }
 func leaseRequest(f stateFixture, l *executionsvc.Lease) workspacesvc.ReadQuery {
 	b := l.Binding()
@@ -534,7 +535,7 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 	issuer := issuerLeases(t, s, f, ceiling, tasks)
 	nativeLeaseRead(t, f, admittedLease(t, issuer, authority.Read))
 	tasks.binding = nil
-	out, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.Read)
+	out, err := issuer.Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("restart manufactured admission proof")
 	}
@@ -602,12 +603,12 @@ func TestNativeLeaseCurrentChangesDefeatDisclosureAndSurviveRestart(t *testing.T
 			failCode(t, err, test.code)
 			s := restored(t, f)
 			again := issuerLeases(t, s, f, ceiling, tasks)
-			fresh, err := (&executionsvc.Route{Issuer: again}).Admit(context.Background(), authority.Read)
+			fresh, err := again.Admit(context.Background(), authority.Read)
 			if test.name == "lease deadline" || test.name == "trusted turn" {
 				if err != nil || fresh == nil {
 					t.Fatal(err)
 				}
-				nativeLeaseRead(t, f, fresh)
+				nativeLeaseRead(t, f, fresh.(*executionsvc.Lease))
 			} else {
 				if fresh != nil {
 					t.Fatal("revoked/expired authority restored")
@@ -632,7 +633,7 @@ func TestNativeGenerationAndLineageTombstonesCannotBeRenewed(t *testing.T) {
 	}
 	failCode(t, l.WithSnapshot(context.Background(), "child", func(port.AccessSnapshot) error { return nil }), "COMPUTER_PARTICIPANT_NOT_FOUND")
 	s := restored(t, f)
-	out, err := (&executionsvc.Route{Issuer: issuerLeases(t, s, f, ceiling, tasks)}).Admit(context.Background(), authority.Read)
+	out, err := issuerLeases(t, s, f, ceiling, tasks).Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("lineage tombstone renewed")
 	}
@@ -653,7 +654,7 @@ func TestUnknownAuthorityPublicationIsRetainedAcrossRenewalObservation(t *testin
 		t.Fatalf("missing original unknown: %v", err)
 	}
 	original := err
-	out, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.Read)
+	out, err := issuer.Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("poisoned owner issued lease")
 	}
@@ -676,7 +677,7 @@ func TestNativeQualificationRefusesBeforeTrustedTaskInspection(t *testing.T) {
 	if err := os.Chmod(filepath.Join(f.root, stateName), 0644); err != nil {
 		t.Fatal(err)
 	}
-	out, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.Read)
+	out, err := issuer.Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("unsafe file produced authority")
 	}
@@ -897,7 +898,7 @@ func TestNativeContextMissingTaskProofCannotAdmitAnOperation(t *testing.T) {
 	failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	tasks.binding = nil
 	issuer = issuerLeases(t, f.store, f, ceiling, tasks)
-	l, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.List)
+	l, err := issuer.Admit(context.Background(), authority.List)
 	if l != nil {
 		t.Fatal("missing trusted task received context lease")
 	}
@@ -916,7 +917,7 @@ func TestNativeContextUsesNarrowedScopeRootAndDoesNotInspectAncestors(t *testing
 	approve(t, f)
 	p := admit(t, f)
 	tasks := &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn"}}
-	ceiling := executionsvc.Ceiling{Participant: *p, Approval: f.approval}
+	ceiling := connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval}
 	l := admittedLease(t, issuerLeases(t, f.store, f, ceiling, tasks), authority.List)
 	r := contextRequest(f, l)
 	r.RelativePath = "nested"

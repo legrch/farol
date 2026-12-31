@@ -8,11 +8,12 @@ import (
 	"testing"
 	"time"
 
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -94,7 +95,7 @@ type readFixture struct {
 	peer      peerFixture
 	access    *snapshotFixture
 	clock     *controlledClock
-	execution *executionsvc.Service
+	execution *executionsvc.Capability
 	lease     *executionsvc.Lease
 	native    *workspaceFixture
 	contract  *workspacect.Contract
@@ -134,7 +135,7 @@ func readonly(t *testing.T, kind, operation string) readFixture {
 			t.Fatal("owner entered before Computer snapshot gate")
 		}
 	})
-	execution, err := executionsvc.New(access, f.peer, clock, executionsvc.Ceiling{
+	execution, err := executionsvc.New(access, f.peer, clock, connectordomain.ExecutionCeiling{
 		Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +147,7 @@ func readonly(t *testing.T, kind, operation string) readFixture {
 	if operation == "read" {
 		capability = authority.Read
 	}
-	lease, err := (&executionsvc.Route{Issuer: execution}).Admit(context.Background(), capability)
+	lease, err := execution.Admit(context.Background(), capability)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +159,7 @@ func readonly(t *testing.T, kind, operation string) readFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return readFixture{f, access, clock, execution, lease, native, workspacect.New(service)}
+	return readFixture{f, access, clock, execution, lease.(*executionsvc.Lease), native, workspacect.New(service)}
 }
 func invoke(t *testing.T, f readFixture, operation string, foreignTask bool) (bool, error) {
 	t.Helper()
@@ -284,7 +285,7 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 			f := readonly(t, kind, "read")
 			deadline := f.lease.Deadline()
 			f.clock.now = f.clock.now.Add(10 * time.Second)
-			second, err := (&executionsvc.Route{Issuer: f.execution}).Admit(context.Background(), authority.Read)
+			second, err := f.execution.Admit(context.Background(), authority.Read)
 			if err != nil || !second.Deadline().Equal(f.clock.Now().Add(15*time.Second)) {
 				t.Fatal(err)
 			}

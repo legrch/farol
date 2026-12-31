@@ -3,6 +3,7 @@ package execution
 import (
 	"context"
 	"errors"
+	"reflect"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -52,11 +54,11 @@ func (c *clock) Now() time.Time { return time.UnixMilli(c.ms.Load()) }
 func (c *clock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type fixture struct {
-	service *Service
+	issuer  *Capability
 	access  *access.Repository
 	tasks   *taskOwner
 	clock   *clock
-	ceiling Ceiling
+	ceiling connector.ExecutionCeiling
 }
 
 func newFixture(t *testing.T) fixture {
@@ -84,7 +86,7 @@ func newFixtureWith(t *testing.T, change func(*authority.Approval)) fixture {
 	r.PutParticipant(*p)
 	r.PutApproval(a)
 	tasks := &taskOwner{binding: &authority.Binding{Identity: n.Identity, ParticipantID: p.ParticipantID, TurnID: "turn-1"}}
-	ceiling := Ceiling{Participant: *p, Approval: a}
+	ceiling := connector.ExecutionCeiling{Participant: *p, Approval: a}
 	s, err := New(r, tasks, c, ceiling)
 	if err != nil {
 		t.Fatal(err)
@@ -102,15 +104,171 @@ func refused(t *testing.T, err error, code string) {
 
 func lease(t *testing.T, f fixture, kind authority.Capability) *Lease {
 	t.Helper()
-	l, err := (&Route{Issuer: f.service}).Admit(context.Background(), kind)
-	if err != nil || l == nil {
+	admitted, err := f.issuer.Admit(context.Background(), kind)
+	if err != nil || admitted == nil {
 		t.Fatalf("admit: %v", err)
 	}
-	return l
+	return admitted.(*Lease)
 }
 
 func observe(l *Lease) error {
 	return l.WithSnapshot(context.Background(), "main", func(port.AccessSnapshot) error { return nil })
+}
+
+func emptyFixture(t *testing.T) fixture {
+	t.Helper()
+	f := newFixture(t)
+	a, p := f.ceiling.Approval.Clone(), f.ceiling.Participant.Clone()
+	a.Workspaces, a.Capabilities, a.ExcludedPaths = nil, nil, nil
+	a.Commands, a.Network = authority.NoCommands, authority.NoNetwork
+	p.Grant.Workspaces, p.Grant.Capabilities, p.Grant.ExcludedPaths = nil, nil, nil
+	p.Grant.Commands, p.Grant.Network = authority.NoCommands, authority.NoNetwork
+	p.MutationOwnership = authority.NoOwnership
+	f.access.PutApproval(a)
+	f.access.PutParticipant(p)
+	f.ceiling = connector.ExecutionCeiling{Participant: p, Approval: a}
+	var err error
+	f.issuer, err = New(f.access, f.tasks, f.clock, f.ceiling)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+type routeWorkspace struct{ store.Workspace }
+
+func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
+	f := newFixture(t)
+	before := f.ceiling.Participant.Grant.ExpiresAt
+	f.clock.advance(2 * time.Second)
+	for i := 0; i < 3; i++ {
+		if i == 1 {
+			f.tasks.update(func(b *authority.Binding) { b.TurnID = "turn-2" })
+		}
+		if i == 2 {
+			var err error
+			f.issuer, err = New(f.access, f.tasks, f.clock, f.ceiling)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		l := lease(t, f, authority.Read)
+		if !l.Deadline().Equal(f.clock.Now().Add(15*time.Second)) || !authority.SameParticipantCeiling(l.Participant(), f.ceiling.Participant) {
+			t.Fatal("renewed/widened ceiling incorrectly")
+		}
+		if err := observe(l); err != nil {
+			t.Fatal(err)
+		}
+		f.clock.advance(2 * time.Second)
+	}
+	var stored time.Time
+	err := f.access.WithSnapshot(context.Background(), "main", func(v port.AccessSnapshot) error { stored = v.Participant.Grant.ExpiresAt; return nil })
+	if err != nil || !stored.Equal(before) {
+		t.Fatal("durable participant TTL changed")
+	}
+}
+
+func TestOuterExpiryDoesNotStopAdmittedExecution(t *testing.T) {
+	f := newFixture(t)
+	l := lease(t, f, authority.Read)
+	f.clock.advance(2 * time.Second)
+	if err := observe(l); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.advance(13 * time.Second)
+	refused(t, observe(l), "AUTHORITY_EXPIRED")
+}
+
+func TestAllCurrentChangesWinBeforeAndAfterLeaseAdmission(t *testing.T) {
+	changes := []struct {
+		name, code string
+		change     func(fixture)
+	}{
+		{"task revoke", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.binding = nil }},
+		{"task unavailable", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", func(f fixture) { f.tasks.err = errors.New("private") }},
+		{"turn changed", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *authority.Binding) { b.TurnID = "other" }) }},
+		{"identity changed", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *authority.Binding) { b.TaskEpoch++ }) }},
+		{"binding participant", "AUTHORITY_TASK_MISMATCH", func(f fixture) { f.tasks.update(func(b *authority.Binding) { b.ParticipantID = "other" }) }},
+		{"participant revoke", "COMPUTER_PARTICIPANT_NOT_FOUND", func(f fixture) { f.access.RevokeParticipant("main") }},
+		{"approval revoke", "COMPUTER_APPROVAL_NOT_FOUND", func(f fixture) { f.access.RevokeApproval("computer") }},
+		{"generation", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.Generation++; f.access.PutApproval(a) }},
+		{"owner", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.OwnerID = "other"; f.access.PutApproval(a) }},
+		{"root", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.Workspaces[0].Root = "/"; f.access.PutApproval(a) }},
+		{"root inode", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
+			a := f.ceiling.Approval.Clone()
+			a.Workspaces[0].RootIdentity.Inode = "other"
+			f.access.PutApproval(a)
+		}},
+		{"additional root", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
+			a := f.ceiling.Approval.Clone()
+			a.Workspaces = append(a.Workspaces, authority.ApprovedWorkspace{WorkspaceID: "other", Root: "/other", Access: authority.ReadAccess})
+			f.access.PutApproval(a)
+		}},
+		{"exclusion", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
+			a := f.ceiling.Approval.Clone()
+			a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
+			f.access.PutApproval(a)
+		}},
+		{"capability", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) { a := f.ceiling.Approval.Clone(); a.Capabilities = nil; f.access.PutApproval(a) }},
+		{"network", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
+			a := f.ceiling.Approval.Clone()
+			a.Network = authority.ApprovedNetwork
+			f.access.PutApproval(a)
+		}},
+		{"commands", "AUTHORITY_COMPUTER_MISMATCH", func(f fixture) {
+			a := f.ceiling.Approval.Clone()
+			a.Commands = authority.NoCommands
+			f.access.PutApproval(a)
+		}},
+		{"lineage", "AUTHORITY_TASK_MISMATCH", func(f fixture) {
+			p := f.ceiling.Participant.Clone()
+			p.ParentParticipantID = "other"
+			f.access.PutParticipant(p)
+		}},
+		{"authority replacement", "AUTHORITY_TASK_MISMATCH", func(f fixture) {
+			p := f.ceiling.Participant.Clone()
+			p.Grant.AuthorityID = "other"
+			f.access.PutParticipant(p)
+		}},
+		{"participant ceiling", "AUTHORITY_TASK_MISMATCH", func(f fixture) {
+			p := f.ceiling.Participant.Clone()
+			p.Grant.Workspaces[0].Root = "/"
+			f.access.PutParticipant(p)
+		}},
+		{"participant exclusion", "AUTHORITY_TASK_MISMATCH", func(f fixture) {
+			p := f.ceiling.Participant.Clone()
+			p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private", RestrictionSource: authority.OwnerRestrictionSource}}
+			f.access.PutParticipant(p)
+		}},
+	}
+	for _, test := range changes {
+		for _, after := range []bool{false, true} {
+			t.Run(test.name+map[bool]string{false: " before", true: " after"}[after], func(t *testing.T) {
+				f := newFixture(t)
+				var l *Lease
+				if after {
+					l = lease(t, f, authority.Read)
+				}
+				test.change(f)
+				if after {
+					refused(t, observe(l), test.code)
+				} else {
+					out, err := f.issuer.Admit(context.Background(), authority.Read)
+					// A trusted new turn can admit new work; it cannot extend the old lease.
+					if test.name == "turn changed" {
+						if out == nil || err != nil {
+							t.Fatal(err)
+						}
+						return
+					}
+					if out != nil {
+						t.Fatal("refused lease issued")
+					}
+					refused(t, err, test.code)
+				}
+			})
+		}
+	}
 }
 
 func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
@@ -123,11 +281,11 @@ func TestConcurrentRenewalCannotExtendIssuedLease(t *testing.T) {
 	errs := make(chan error, 32)
 	for i := 0; i < 32; i++ {
 		wg.Go(func() {
-			l, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+			l, err := f.issuer.Admit(context.Background(), authority.Read)
 			if err != nil {
 				errs <- err
 			} else {
-				leases <- l
+				leases <- l.(*Lease)
 			}
 		})
 	}
@@ -165,7 +323,7 @@ func TestCompositeAndMutableBudgetsRemainFixed(t *testing.T) {
 		}
 	}
 	refused(t, func() error {
-		_, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.NetworkUse)
+		_, err := f.issuer.Admit(context.Background(), authority.NetworkUse)
 		return err
 	}(), "AUTHORITY_CAPABILITY_DENIED")
 }
@@ -186,7 +344,7 @@ func TestOwnerTimeRenewalNeverExtendsFixedDeadline(t *testing.T) {
 	refused(t, observe(l), "AUTHORITY_EXPIRED")
 	a.ExpiresAt = f.clock.Now().Add(-time.Millisecond)
 	f.access.PutApproval(a)
-	out, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+	out, err := f.issuer.Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("owner expiry ignored")
 	}
@@ -274,7 +432,7 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 
 func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 	f := newFixture(t)
-	for _, makeService := range []func() (*Service, error){func() (*Service, error) { return New(nil, f.tasks, f.clock, f.ceiling) }, func() (*Service, error) { return New(f.access, nil, f.clock, f.ceiling) }, func() (*Service, error) { return New(f.access, f.tasks, nil, f.ceiling) }} {
+	for _, makeService := range []func() (*Capability, error){func() (*Capability, error) { return New(nil, f.tasks, f.clock, f.ceiling) }, func() (*Capability, error) { return New(f.access, nil, f.clock, f.ceiling) }, func() (*Capability, error) { return New(f.access, f.tasks, nil, f.ceiling) }} {
 		s, err := makeService()
 		if s != nil {
 			t.Fatal("missing dependency admitted")
@@ -282,7 +440,7 @@ func TestMissingDepsAndProofRefuseWithoutIO(t *testing.T) {
 		refused(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
 	}
 	f.tasks.binding = nil
-	out, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Read)
+	out, err := f.issuer.Admit(context.Background(), authority.Read)
 	if out != nil {
 		t.Fatal("body-only admission")
 	}
@@ -304,7 +462,7 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	refused(t, err, "AUTHORITY_EXPIRED")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	out2, err := (&Route{Issuer: f.service}).Admit(ctx, authority.Read)
+	out2, err := f.issuer.Admit(ctx, authority.Read)
 	if out2 != nil {
 		t.Fatal("cancelled lease")
 	}
@@ -377,7 +535,7 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err := (&Route{Issuer: s}).Admit(context.Background(), authority.Read)
+			out, err := s.Admit(context.Background(), authority.Read)
 			if out != nil {
 				t.Fatal("broken owner issued lease")
 			}
@@ -458,7 +616,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l, err := (&Route{Issuer: s}).Admit(context.Background(), authority.Read)
+	l, err := s.Admit(context.Background(), authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -473,22 +631,60 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	}
 }
 
-func emptyFixture(t *testing.T) fixture {
-	t.Helper()
+func TestBorrowedIssuerAdmitsOverTheSameCeiling(t *testing.T) {
 	f := newFixture(t)
-	a, p := f.ceiling.Approval.Clone(), f.ceiling.Participant.Clone()
-	a.Workspaces, a.Capabilities, a.ExcludedPaths = nil, nil, nil
-	a.Commands, a.Network = authority.NoCommands, authority.NoNetwork
-	p.Grant.Workspaces, p.Grant.Capabilities, p.Grant.ExcludedPaths = nil, nil, nil
-	p.Grant.Commands, p.Grant.Network = authority.NoCommands, authority.NoNetwork
-	p.MutationOwnership = authority.NoOwnership
-	f.access.PutApproval(a)
-	f.access.PutParticipant(p)
-	f.ceiling = Ceiling{Participant: p, Approval: a}
-	var err error
-	f.service, err = New(f.access, f.tasks, f.clock, f.ceiling)
-	if err != nil {
-		t.Fatal(err)
+	issuer, err := Issue(f.access, f.tasks, f.clock, f.ceiling.Participant, f.ceiling.Approval)
+	if err != nil || issuer == nil {
+		t.Fatal(issuer, err)
 	}
-	return f
+	for _, borrowed := range []func() (any, string, error){
+		func() (any, string, error) {
+			l, err := issuer.Admit(context.Background(), authority.Read)
+			if err != nil {
+				return l, "", err
+			}
+			return l, l.Binding().TurnID, nil
+		},
+		func() (any, string, error) {
+			l, err := f.issuer.Admit(context.Background(), authority.Read)
+			if err != nil {
+				return l, "", err
+			}
+			return l, l.Binding().TurnID, nil
+		},
+	} {
+		lease, turn, err := borrowed()
+		if err != nil || lease == nil || turn != "turn-1" {
+			t.Fatal(lease, turn, err)
+		}
+	}
+}
+
+// A refusal is never a typed nil behind the interface.
+func TestBorrowedIssuerReturnsNoLeaseOrIssuerOnRefusal(t *testing.T) {
+	f := newFixture(t)
+	if issuer, err := Issue(nil, f.tasks, f.clock, f.ceiling.Participant, f.ceiling.Approval); err == nil || issuer != nil {
+		t.Fatal(issuer, err)
+	}
+	if lease, err := f.issuer.Admit(context.Background(), authority.NetworkUse); err == nil || lease != nil {
+		t.Fatal(lease, err)
+	}
+}
+
+func TestRouteRefusesMissingParts(t *testing.T) {
+	if route, err := NewRoute(nil, nil, connector.ExecutionCeiling{}, nil, nil); route != nil || err == nil {
+		t.Fatal("route without a workspace", err)
+	}
+	if route, err := NewRoute(nil, nil, connector.ExecutionCeiling{}, routeWorkspace{}, nil); route != nil || !reflect.DeepEqual(err, unavailable()) {
+		t.Fatal("route without an issuer", err)
+	}
+	var missing *Capability
+	for _, route := range []*Capability{missing, {}} {
+		if out, err := route.Select(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, unavailable()) {
+			t.Fatal("lease without an issuer", err)
+		}
+		if out, err := route.SelectCatalogue(context.Background(), authority.Binding{}); out != nil || !reflect.DeepEqual(err, unavailable()) {
+			t.Fatal("catalogue without an issuer", err)
+		}
+	}
 }

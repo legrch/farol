@@ -124,7 +124,7 @@ func (o *writeOwner) Delivery(store computerdelivery.Store) (*computerdelivery.C
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
 func handoffGroup(handoff *handoffsvc.Run, parts *ConnectorParts) invocation.Group {
-	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route.Issuer)), Read: parts.Route.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
+	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorsvc.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
 		}}))

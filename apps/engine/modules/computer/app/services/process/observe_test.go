@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -468,11 +469,11 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	access.p.Grant.Capabilities = []authority.Capability{authority.Shell, authority.Read}
 	access.a.Capabilities = []authority.Capability{authority.Shell, authority.Read}
 	admission := &observationAdmission{binding: access.binding}
-	issuer, err := executionsvc.New(access, admission, c, executionsvc.Ceiling{Participant: access.p.Clone(), Approval: access.a.Clone()})
+	issuer, err := executionsvc.New(access, admission, c, connectordomain.ExecutionCeiling{Participant: access.p.Clone(), Approval: access.a.Clone()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	initial, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.Shell)
+	initial, err := issuer.Admit(context.Background(), authority.Shell)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -486,7 +487,7 @@ func TestRetainedReadUsesExistingIssuerWithoutRenewingProcessLease(t *testing.T)
 	if out, err := s.Output(context.Background(), OutputCommand{Handle: "owned-child"}); out != nil || err == nil {
 		t.Fatal("original execution lease still disclosed", out, err)
 	}
-	read, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.Read)
+	read, err := issuer.Admit(context.Background(), authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

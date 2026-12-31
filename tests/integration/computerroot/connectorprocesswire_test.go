@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -130,7 +129,8 @@ func TestConnectorProcessWireNormalStartupDoesNotAdvertiseUnqualifiedShell(t *te
 			t.Fatal("an absent Shell withheld a file method", name)
 		}
 	}
-	route := execution.Route{Issuer: connectorSlotHandle(t, s).Attachment().Route.Issuer}
+	route := *connectorSlotHandle(t, s).Attachment().Route
+	route.BeforeAdmission = nil
 	if _, err := route.Admit(context.Background(), "shell"); err == nil {
 		t.Fatal("normal startup admitted Shell")
 	}

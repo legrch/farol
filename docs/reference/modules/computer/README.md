@@ -122,7 +122,7 @@ checks the current publication: `WithCurrent` runs one inspection under the
 root's fence and state gates, and `Identity` names the backend context and owner
 the root was built for. The inspection also gets `ExpiresAt`, the end of the
 latest acknowledged approval, renewed or published. It grants nothing. Task reads it through
-[its peer](../task/inbound/peers/currentsource.md). `execution.Holder` keeps
+[its peer](../task/inbound/peers/currentsource.md). `execution.Holder` of the execution capability keeps
 the workspace route that an admission installed, under the same state gate.
 
 The unselected source-bound managed Git push transport (`infra/git`,

@@ -11,11 +11,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
@@ -154,11 +155,11 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 				} else {
 					p := admit(t, f)
 					binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: p.ParticipantID, TurnID: "turn"}
-					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, execution.Ceiling{Participant: *p, Approval: f.approval})
+					issuer, err := execution.New(f.store, &nativePublicationTask{binding: binding}, f.clock, connectordomain.ExecutionCeiling{Participant: *p, Approval: f.approval})
 					if err != nil {
 						t.Fatal(err)
 					}
-					lease, err := (&execution.Route{Issuer: issuer}).Admit(ctx, authority.Write)
+					lease, err := issuer.Admit(ctx, authority.Write)
 					if err != nil {
 						t.Fatal(err)
 					}

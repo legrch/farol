@@ -12,11 +12,11 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
@@ -207,7 +207,7 @@ type rootFixture struct {
 	owner   *connector.Service
 	journal repo.ConnectorJournal
 	clock   port.Clock
-	issuer  *execution.Service
+	issuer  *execution.Capability
 	binding authority.Binding
 }
 
@@ -225,13 +225,13 @@ func (r *rootFixture) compose(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.binding = *binding
-	r.issuer, err = execution.New(r.journal, connector.Borrow(r.owner), r.clock, execution.Ceiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
+	r.issuer, err = execution.New(r.journal, connector.Borrow(r.owner), r.clock, connectordomain.ExecutionCeiling{Participant: ceiling.Participant, Approval: ceiling.Approval})
 	if err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (r *rootFixture) reconnect() (*execution.Service, error) {
+func (r *rootFixture) reconnect() (*execution.Capability, error) {
 	binding, err := connector.Borrow(r.owner).Reconnect(ctx)
 	if err != nil {
 		return nil, err
@@ -242,7 +242,7 @@ func (r *rootFixture) reconnect() (*execution.Service, error) {
 	return r.issuer, nil
 }
 
-func publish(t *testing.T, f fixture) *execution.Service {
+func publish(t *testing.T, f fixture) *execution.Capability {
 	t.Helper()
 	if err := connector.Borrow(f.owner).Publish(ctx); err != nil {
 		t.Fatal(err)
@@ -254,13 +254,13 @@ func publish(t *testing.T, f fixture) *execution.Service {
 	}
 	return s
 }
-func lease(t *testing.T, s *execution.Service) *execution.Lease {
+func lease(t *testing.T, s *execution.Capability) *execution.Lease {
 	t.Helper()
-	l, err := (&execution.Route{Issuer: s}).Admit(ctx, authority.Read)
+	l, err := s.Admit(ctx, authority.Read)
 	if err != nil || l == nil {
 		t.Fatal(err)
 	}
-	return l
+	return l.(*execution.Lease)
 }
 func observe(l *execution.Lease) error {
 	return l.WithSnapshot(ctx, l.Binding().ParticipantID, func(port.AccessSnapshot) error { return nil })
@@ -416,7 +416,7 @@ func TestWithdrawalFailureAndRevokedParticipantRefuseExistingLease(t *testing.T)
 	l := lease(t, s)
 	f.journal.change(func(j *journal) { j.revoked = true })
 	refused(t, observe(l))
-	_, err := (&execution.Route{Issuer: s}).Admit(ctx, authority.Read)
+	_, err := s.Admit(ctx, authority.Read)
 	refused(t, err)
 }
 
@@ -474,7 +474,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 	f.clock.advance(13 * time.Second)
 	refused(t, observe(old))
 	f.journal.change(func(j *journal) { j.approval.Workspaces[0].Root = "/" })
-	_, err = (&execution.Route{Issuer: s}).Admit(ctx, authority.Read)
+	_, err = s.Admit(ctx, authority.Read)
 	refused(t, err)
 	refused(t, observe(next))
 }
@@ -652,7 +652,7 @@ func TestGuardFenceDuringPublicationCannotActivate(t *testing.T) {
 func TestConsumerRefusalDoesNotWithdrawCurrentOwner(t *testing.T) {
 	f := newFixture(t)
 	s := publish(t, f)
-	_, err := (&execution.Route{Issuer: s}).Admit(ctx, authority.NetworkUse)
+	_, err := s.Admit(ctx, authority.NetworkUse)
 	refused(t, err)
 	if err := observe(lease(t, s)); err != nil {
 		t.Fatal(err)

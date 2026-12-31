@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // These tests exercise admission and observation with existing in-memory owners
@@ -19,9 +20,9 @@ func processBudgetFixture(t *testing.T, policy authority.FilePolicy) fixture {
 	a.FilePolicy, p.Grant.FilePolicy = policy, policy
 	f.access.PutApproval(a)
 	f.access.PutParticipant(p)
-	f.ceiling = Ceiling{Participant: p, Approval: a}
+	f.ceiling = connector.ExecutionCeiling{Participant: p, Approval: a}
 	var err error
-	f.service, err = New(f.access, f.tasks, f.clock, f.ceiling)
+	f.issuer, err = New(f.access, f.tasks, f.clock, f.ceiling)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +59,7 @@ func TestProcessBudgetOnlyRootScopedShellGetsTenMinutes(t *testing.T) {
 					}
 				})
 			}
-			catalogue, err := (&Route{Issuer: f.service}).admitCatalogue(context.Background())
+			catalogue, err := f.issuer.admitCatalogue(context.Background())
 			if err != nil || catalogue == nil {
 				t.Fatalf("catalogue admission: %v", err)
 			}
@@ -207,7 +208,7 @@ func TestProcessBudgetCurrentRevocationAndGenerationRefuseShell(t *testing.T) {
 			if called || !l.Deadline().Equal(deadline) {
 				t.Fatal("current-owner refusal disclosed or changed the fixed Shell deadline")
 			}
-			out, err := (&Route{Issuer: f.service}).Admit(context.Background(), authority.Shell)
+			out, err := f.issuer.Admit(context.Background(), authority.Shell)
 			if out != nil {
 				t.Fatal("current-owner refusal issued a new Shell lease")
 			}
@@ -227,14 +228,14 @@ func TestFullShellBudget(t *testing.T) {
 		f.access.PutApproval(*a)
 		f.access.PutParticipant(*p)
 		var err error
-		f.service, err = New(f.access, f.tasks, f.clock, f.ceiling)
+		f.issuer, err = New(f.access, f.tasks, f.clock, f.ceiling)
 		if err != nil {
 			t.Fatal(err)
 		}
 		original := lease(t, f, authority.Shell)
 		deadline := f.clock.Now().Add(min(remaining, 12*time.Hour))
 		f.clock.advance(time.Minute)
-		if _, err := (&Route{Issuer: f.service}).Admit(t.Context(), authority.Read); err == nil {
+		if _, err := f.issuer.Admit(t.Context(), authority.Read); err == nil {
 			t.Fatal("shell-only grant admitted file read")
 		}
 		if lease(t, f, capability.FullObservation).Deadline().Sub(f.clock.Now()) != 15*time.Second || !original.Deadline().Equal(deadline) {

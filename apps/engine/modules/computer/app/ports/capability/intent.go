@@ -30,7 +30,7 @@ type IntentRoot interface {
 
 // IntentIssuer reissues time under one sealed ceiling.
 type IntentIssuer interface {
-	Admit(context.Context, authority.Capability) (ExecutionAccessRepository, error)
+	Admit(context.Context, authority.Capability) (Execution, error)
 }
 
 // IntentRoute is the route the composition root selected for one admission.

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -96,11 +96,11 @@ func TestConnectorObserveRetainsSelectedChildAcrossIndependentReadLifetime(t *te
 	// Use the real existing issuer's Admit(Read) with a labelled current admission
 	// double, so the new correlation is an admitted READ lease, not a new executor.
 	admission := &observationAdmission{binding: access.binding}
-	issuer, err := executionsvc.New(access, admission, c, executionsvc.Ceiling{Participant: access.p.Clone(), Approval: access.a.Clone()})
+	issuer, err := executionsvc.New(access, admission, c, connector.ExecutionCeiling{Participant: access.p.Clone(), Approval: access.a.Clone()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	lease, err := (&executionsvc.Route{Issuer: issuer}).Admit(context.Background(), authority.Read)
+	lease, err := issuer.Admit(context.Background(), authority.Read)
 	if err != nil {
 		t.Fatal(err)
 	}

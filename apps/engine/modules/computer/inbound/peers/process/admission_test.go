@@ -7,11 +7,12 @@ import (
 	"testing"
 	"time"
 
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
@@ -50,7 +51,7 @@ type admissionFixture struct {
 	access       *admissionAccess
 	tasks        *admissionTasks
 	clock        *admissionClock
-	issuer       *execution.Service
+	issuer       *execution.Capability
 	native       *preparationNative
 	reservations *admissionReservation
 }
@@ -73,7 +74,7 @@ func newAdmissionFixture(t *testing.T) *admissionFixture {
 	f.access.PutApproval(approval)
 	f.access.PutParticipant(*participant)
 	f.tasks = &admissionTasks{authority.Binding{Identity: identity, ParticipantID: "participant", TurnID: "turn"}}
-	f.issuer, err = execution.New(f.access, f.tasks, f.clock, execution.Ceiling{Participant: *participant, Approval: approval})
+	f.issuer, err = execution.New(f.access, f.tasks, f.clock, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +82,7 @@ func newAdmissionFixture(t *testing.T) *admissionFixture {
 }
 
 func (f *admissionFixture) admission(operation string) *Admission {
-	return NewAdmission(operation, execution.Borrow(f.issuer), f.native, f.reservations, f.clock, &sync.Mutex{})
+	return NewAdmission(operation, f.issuer, f.native, f.reservations, f.clock, &sync.Mutex{})
 }
 
 func TestAdmissionOpensOverTheLeaseItAdmitted(t *testing.T) {
@@ -139,7 +140,7 @@ func TestAdmissionRefusalsStayContractFailures(t *testing.T) {
 func TestAdmissionWithoutAnIssuerRefusesACancelledCaller(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, want := NewAdmission("operation", execution.Borrow(nil), nil, nil, nil, nil).Admit(ctx)
+	_, want := NewAdmission("operation", (*execution.Capability)(nil), nil, nil, nil, nil).Admit(ctx)
 	if want == nil {
 		t.Fatal("a nil issuer admitted")
 	}

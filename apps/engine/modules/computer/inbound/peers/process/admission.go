@@ -3,9 +3,9 @@ package process
 import (
 	"context"
 
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 )
 
@@ -55,7 +55,7 @@ func (a *Admission) Admit(ctx context.Context) (*Lease, error) {
 	issuer := a.issuer
 	if issuer == nil {
 		// A cancelled request is refused before consulting the missing owner.
-		issuer = execution.Borrow(nil)
+		issuer = (*execution.Capability)(nil)
 	}
 	lease, err := issuer.AdmitShell(ctx)
 	if err != nil {

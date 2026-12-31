@@ -3,15 +3,16 @@ package container
 import (
 	"context"
 	"sync"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
@@ -48,9 +49,6 @@ type (
 	connectorOwners struct {
 		connectorsvc.Session[*ConnectorParts]
 	}
-	connectorRoutes struct {
-		execution.Session[*ConnectorParts]
-	}
 )
 
 // Connector implements the ports of the one connector session of a backend
@@ -58,7 +56,6 @@ type (
 type Connector struct {
 	connectorPublications
 	connectorOwners
-	connectorRoutes
 	// Service is the session of the one slot.
 	Service *sessionsvc.Service[*ConnectorParts]
 	// confirmations records that ChatGPT called over a slot's socket.
@@ -108,9 +105,14 @@ type Connector struct {
 type ConnectorParts struct {
 	Guard   *publication.Guard
 	Owner   *connectorsvc.Service
-	Route   *execution.Route
+	Route   *execution.Capability
 	Methods map[string]envelope.Method
 	publication.Renewals
+}
+
+// LendRead lends one read of the slot's route.
+func (p *ConnectorParts) LendRead(ctx context.Context) (time.Time, func(context.Context) error, error) {
+	return p.Route.Lend(ctx, authority.Read)
 }
 
 // connector is the one connector of this root. The late parts are read from the
@@ -145,8 +147,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: publication.CurrentAuthority(root, held.Native),
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
-		connectorOwners: connectorOwners{connectorsvc.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable}},
-		connectorRoutes: connectorRoutes{execution.Session[*ConnectorParts]{Route: func(p *ConnectorParts) *execution.Route { return p.Route }}}}
+		connectorOwners: connectorOwners{connectorsvc.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorsvc.Service { return p.Owner }, Unavailable: workspacect.StoreUnavailable}}}
 	c.home = connectorHome(c)
 	c.Service, err = sessionsvc.New(sessionsvc.Dependencies[*ConnectorParts]{Lifetime: c.Lifetime, Cancel: c.Cancel, Admission: admission.New(), Clock: c.Clock,
 		Timers: systemclock.System{}, Root: c, OriginalStop: originalStop, Restriction: restriction, Unavailable: workspacect.StoreUnavailable,
@@ -167,15 +168,21 @@ func connectorHome(c *Connector) *sessionsvc.SlotHome[*ConnectorParts] {
 		Guarded:  func(p *ConnectorParts) bool { return p.Guard != nil },
 		Joins:    func(p *ConnectorParts) bool { return p.Guard.Joins(c.root) },
 		Routed:   func(p *ConnectorParts) bool { return p.Route != nil },
-		Issues:   func(p *ConnectorParts) bool { return p.Route.Issuer != nil },
+		Issues:   func(p *ConnectorParts) bool { return p.Route.Clock != nil },
 		Sealed:   func(p *ConnectorParts) authority.Approval { return p.Route.Sealed },
 		Admit: func(ctx context.Context, p *ConnectorParts, kind authority.Capability) (computercapability.Execution, error) {
-			return p.Route.AdmitExecution(ctx, kind)
+			return p.Route.Admit(ctx, kind)
 		},
 		Current: func(ctx context.Context, p *ConnectorParts, host connectordomain.Host, inspect func(bool) error) error {
 			return p.Guard.WithConnectorCurrent(ctx, host, inspect)
 		},
 	}
+}
+
+// AdmitVerification admits the catalogue lease of an observation on the slot's
+// route.
+func (c *Connector) AdmitVerification(ctx context.Context, p *ConnectorParts) (computercapability.VerificationLease, error) {
+	return p.Route.AdmitCatalogue(ctx)
 }
 
 // Claim consumes one ingress operation ID for this backend lifetime.
@@ -262,7 +269,7 @@ func (c *Connector) Owner(parts *ConnectorParts, launch computerrepo.ConnectorLa
 // bound to the slot.
 func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*ConnectorParts], ceiling connectordomain.ExecutionCeiling) (*connectordomain.CodexRead, error) {
 	native := c.Native()
-	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), execution.ForSlot(ceiling), native, c.Clock)
+	route, err := execution.NewRoute(c.Journal, connectorsvc.Borrow(parts.Owner), ceiling, native, c.Clock)
 	if err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}

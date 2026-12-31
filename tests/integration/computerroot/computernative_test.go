@@ -21,8 +21,8 @@ import (
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -107,7 +107,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	route, err := ComputerForChat(store, chatct.New(admitted), execution.Ceiling{Participant: *participant, Approval: approval}, filesystem.New(home))
+	route, err := ComputerForChat(store, chatct.New(admitted), connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval}, filesystem.New(home))
 	if err != nil {
 		t.Fatal(err)
 	}

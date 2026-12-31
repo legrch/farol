@@ -18,13 +18,13 @@ type AgentResult struct {
 
 // Agent checks the participant assigned to this slot under both live owners. The outer read
 // lease fixes the call deadline and turn even across a renewal.
-func (s *Service) Agent(ctx context.Context, q AgentQuery) (*AgentResult, error) {
+func (c *Capability) Agent(ctx context.Context, q AgentQuery) (*AgentResult, error) {
 	var result AgentResult
-	err := s.withCurrent(ctx, nil, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
+	err := c.withCurrent(ctx, nil, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
 		if q.OwnerID == "" || snapshot.Participant.Grant.OwnerID != q.OwnerID {
 			return unavailable()
 		}
-		result.Access = authority.AgentWork(*snapshot.Participant, *snapshot.Approval, q.WorkspaceID, q.Root, s.clock.Now())
+		result.Access = authority.AgentWork(*snapshot.Participant, *snapshot.Approval, q.WorkspaceID, q.Root, c.Clock.Now())
 		result.Generation = snapshot.Approval.Generation
 		if w, ok := authority.FindApproved(*snapshot.Approval, q.WorkspaceID); ok && w.Root == q.Root && w.GitMetadata != nil {
 			result.GitCommonDirectory = w.GitMetadata.CommonDirectory

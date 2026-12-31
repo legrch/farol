@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
@@ -14,10 +14,10 @@ import (
 
 // Route serves the workspace over one route. The zero value has none and
 // refuses every operation.
-type Route struct{ route *execution.Route }
+type Route struct{ route *execution.Capability }
 
 // RouteOf serves the workspace over route.
-func RouteOf(route *execution.Route) Route { return Route{route: route} }
+func RouteOf(route *execution.Capability) Route { return Route{route: route} }
 
 // RouteFailure is a route's refusal in the workspace vocabulary. An unclassified
 // error stays itself.
@@ -55,7 +55,7 @@ func (r Route) leased(lease *execution.Lease, err error) (*workspacect.Contract,
 
 // ReadOver reads one file over the selected route, for a caller in this process.
 // It passes the same admission as the read method.
-func ReadOver(selected func() (*execution.Route, error)) func(context.Context, workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
+func ReadOver(selected func() (*execution.Capability, error)) func(context.Context, workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
 	return func(ctx context.Context, in workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
 		route, err := selected()
 		if err != nil {
@@ -147,7 +147,7 @@ func Slot(typed Typed) func(Route, wire.Context) (map[string]envelope.Method, fu
 // Selected serves the workspace methods on the route selected when each call
 // arrives, never on a startup route or a mutable method map; the selected route
 // itself rechecks its immutable fence. No selected route is unavailable.
-func Selected(peer wire.Context, typed Typed, selected func() (*execution.Route, error)) map[string]envelope.Method {
+func Selected(peer wire.Context, typed Typed, selected func() (*execution.Capability, error)) map[string]envelope.Method {
 	methods := map[string]envelope.Method{}
 	// The names alone: no route is asked before a call.
 	for name := range (Route{}).Methods(peer, typed) {

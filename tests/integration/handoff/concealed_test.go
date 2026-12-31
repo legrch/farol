@@ -20,8 +20,9 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -86,7 +87,7 @@ func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.Ag
 	stored.PutParticipant(participant)
 	stored.PutApproval(approval)
 	turn := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
-	service, err := execution.New(stored, turn, h, execution.Ceiling{Participant: participant, Approval: approval})
+	service, err := execution.New(stored, turn, h, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval})
 	if err != nil {
 		return nil, err
 	}

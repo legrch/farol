@@ -1,0 +1,59 @@
+package execution
+
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+)
+
+// Gate is the state gate of the root a route is held for.
+type Gate interface {
+	Lock()
+	Unlock()
+}
+
+// Holder keeps the one route an admission of a root installed, under that
+// root's state gate. A wire ID selects none of it.
+type Holder struct {
+	state   Gate
+	unknown func() bool
+	route   *Capability // guarded by state
+}
+
+// NewHolder holds no route yet. state is the root's state gate and unknown reads
+// the root's uncertainty with that gate held.
+func NewHolder(state Gate, unknown func() bool) *Holder {
+	return &Holder{state: state, unknown: unknown}
+}
+
+// Install replaces the held route. It takes no gate: the caller holds the state
+// gate, inside the commit of the admission that selected the route.
+func (h *Holder) Install(route *Capability) { h.route = route }
+
+// Selected is the installed route of a known root, read under the state gate. An
+// unknown root serves none.
+func (h *Holder) Selected() (*Capability, error) {
+	h.state.Lock()
+	defer h.state.Unlock()
+	if h.unknown() || h.route == nil {
+		return nil, unavailable()
+	}
+	return h.route, nil
+}
+
+// Admission uses the same store for the returned access and the route.
+// The intent owner installs the route only inside its commit.
+func Admission(holder *Holder, access func() repo.AccessRepository, native func() store.Files, clock port.Clock, refuse func(error) error) func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
+	return func(current computerpeer.CurrentTaskAdmission, participant authority.Participant, approval authority.Approval) (computercapability.IntentRoute, error) {
+		held := access()
+		route, err := NewRoute(held, current, connectordomain.ExecutionCeiling{Participant: participant, Approval: approval}, native(), clock)
+		if err != nil {
+			return computercapability.IntentRoute{}, refuse(err)
+		}
+		return computercapability.IntentRoute{Access: held, Issuer: route, Clock: route.Clock, Install: func() { holder.Install(route) }}, nil
+	}
+}

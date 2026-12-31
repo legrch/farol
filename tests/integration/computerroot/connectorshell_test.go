@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -78,7 +78,7 @@ func newShellFactoryFixtureWithApproval(t *testing.T, configure func(*authority.
 	if err != nil {
 		t.Fatal(err)
 	}
-	fixture := &shellFactoryFixture{lease: lease, connector: s, access: access, native: native}
+	fixture := &shellFactoryFixture{lease: lease.(*execution.Lease), connector: s, access: access, native: native}
 	pin := func(path string) nativeprocess.ExecutablePin {
 		return nativeprocess.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}

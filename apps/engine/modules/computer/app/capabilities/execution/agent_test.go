@@ -10,15 +10,15 @@ import (
 func TestAgentReadsOnlyTheCurrentParticipant(t *testing.T) {
 	f := newFixture(t)
 	q := AgentQuery{OwnerID: "owner", WorkspaceID: "work", Root: "/work"}
-	got, err := f.service.Agent(context.Background(), q)
+	got, err := f.issuer.Agent(context.Background(), q)
 	if err != nil || got.Access.Allowed() || got.Access.Commands != authority.WorkspaceCommands {
 		t.Fatal(got, err)
 	}
-	if _, err := f.service.Agent(context.Background(), AgentQuery{OwnerID: "other", WorkspaceID: "work", Root: "/work"}); err == nil {
+	if _, err := f.issuer.Agent(context.Background(), AgentQuery{OwnerID: "other", WorkspaceID: "work", Root: "/work"}); err == nil {
 		t.Fatal("different owner")
 	}
 	f.tasks.update(func(b *authority.Binding) { b.ParticipantID = "another" })
-	if _, err := f.service.Agent(context.Background(), q); err == nil {
+	if _, err := f.issuer.Agent(context.Background(), q); err == nil {
 		t.Fatal("different participant")
 	}
 }
@@ -32,7 +32,7 @@ func TestAgentBelowTheApprovedFolderCarriesNoCommonDirectory(t *testing.T) {
 		root, common string
 		allowed      bool
 	}{{"/work", "/work/.git", true}, {"/work/repo", "", true}, {"/workshop", "", false}} {
-		got, err := f.service.Agent(context.Background(), AgentQuery{OwnerID: "owner", WorkspaceID: "work", Root: c.root})
+		got, err := f.issuer.Agent(context.Background(), AgentQuery{OwnerID: "owner", WorkspaceID: "work", Root: c.root})
 		if err != nil || got.Access.Allowed() != c.allowed || got.GitCommonDirectory != c.common {
 			t.Fatal(c.root, got, err)
 		}

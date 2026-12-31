@@ -13,7 +13,7 @@ import (
 // services. No global/ambient current execution exists. Use one lease for every
 // admission and final disclosure phase of the same operation; never remint it.
 type Lease struct {
-	service *Service
+	issuer  *Capability
 	binding authority.Binding
 	fixed   authority.ExecutionLease
 }
@@ -24,14 +24,14 @@ func (l *Lease) Deadline() time.Time                { return l.fixed.Deadline() 
 func (l *Lease) Binding() authority.Binding         { return l.binding }
 func (l *Lease) Participant() authority.Participant { return l.fixed.Participant() }
 func (l *Lease) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
-	if l == nil || l.service == nil || inspect == nil {
+	if l == nil || l.issuer == nil || inspect == nil {
 		return unavailable()
 	}
 	if id != l.binding.ParticipantID {
 		return authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	return l.service.withCurrent(ctx, &l.binding, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
-		now := l.service.clock.Now()
+	return l.issuer.withCurrent(ctx, &l.binding, func(_ authority.Binding, snapshot port.AccessSnapshot) error {
+		now := l.issuer.Clock.Now()
 		if err := l.fixed.Check(now); err != nil {
 			return err
 		}

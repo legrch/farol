@@ -6,7 +6,7 @@ owner/provider acceptance is claimed.
 
 ## Composition proposal
 
-Use the existing `execution.Service` and its already admitted immutable `Lease`.
+Use the existing `execution.Capability` and its already admitted immutable `Lease`.
 Construct one `workspace.Service` with `NewForExecution(lease, native, clock)` and
 one published Computer `workspace.Contract` per parsed composite operation. The
 consumer-owned `ExecutionAccessRepository` adds only the lease's pure value

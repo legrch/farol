@@ -7,7 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -15,7 +16,7 @@ import (
 )
 
 func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
-	for _, route := range []Route{{}, RouteOf(&execution.Route{})} {
+	for _, route := range []Route{{}, RouteOf(&execution.Capability{})} {
 		if out, err := route.Contract(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal("contract without an issuer", err)
 		}
@@ -46,6 +47,10 @@ func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
 	}
 }
 
+// composed stands for the clock of a route that was built: the step of these
+// routes refuses before it is read.
+type composed struct{ port.Clock }
+
 // asking is a typed call that only asks its factory.
 func asking[Request any](resolve workspacect.Factory[Request], _ wire.Context) envelope.Method {
 	return envelope.Method{Handle: func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
@@ -59,7 +64,7 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	var refusal error = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	typed := Typed{Read: asking[workspacect.ReadRequest], List: asking[workspacect.ListRequest], Search: asking[workspacect.SearchRequest],
 		Catalogue: asking[workspacect.CatalogueRequest], Bootstrap: asking[workspacect.BootstrapRequest]}
-	methods := Selected(wire.Context{}, typed, func() (*execution.Route, error) { return nil, refusal })
+	methods := Selected(wire.Context{}, typed, func() (*execution.Capability, error) { return nil, refusal })
 	socket := (Route{}).Methods(wire.Context{}, typed)
 	if len(methods) != 5 || len(socket) != 5 {
 		t.Fatal("workspace methods", len(methods))
@@ -82,7 +87,7 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 		t.Fatal("unclassified selection", out, err)
 	}
 	refusal = nil
-	methods = Selected(wire.Context{}, typed, func() (*execution.Route, error) { return &execution.Route{}, nil })
+	methods = Selected(wire.Context{}, typed, func() (*execution.Capability, error) { return &execution.Capability{}, nil })
 	for _, name := range []string{"read", "list", "search", "catalogue", "bootstrap"} {
 		var unavailable *workspacect.Failure
 		if out, err := methods["computer.workspace."+name].Handle(context.Background(), envelope.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
@@ -106,7 +111,7 @@ func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	cause := errors.New("refresh refused")
-	holder.Install(&execution.Route{Issuer: &execution.Service{}, BeforeAdmission: func(context.Context) error { return cause }})
+	holder.Install(&execution.Capability{Clock: composed{}, BeforeAdmission: func(context.Context) error { return cause }})
 	if err := read(); err != cause {
 		t.Fatal(err)
 	}
@@ -120,7 +125,7 @@ func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 func TestSlotServesItsRoute(t *testing.T) {
 	asked := errors.New("this route was asked")
 	reached := 0
-	route := &execution.Route{Issuer: &execution.Service{}, BeforeAdmission: func(context.Context) error { reached++; return asked }}
+	route := &execution.Capability{Clock: composed{}, BeforeAdmission: func(context.Context) error { reached++; return asked }}
 	methods, authorize := Slot(Typed{Read: asking[workspacect.ReadRequest]})(RouteOf(route), wire.Context{})
 	if len(methods) != 1 || !methods["computer.workspace.read"].Shared {
 		t.Fatal("socket methods", methods)

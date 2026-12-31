@@ -1,10 +1,15 @@
 package execution
 
 import (
+	"errors"
 	"reflect"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 // An unknown root serves no route even while one is installed. The route and the
@@ -24,8 +29,8 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 		}
 	}
 	refused("none")
-	first, second := &Route{}, &Route{}
-	for _, installed := range []*Route{first, second} {
+	first, second := &Capability{}, &Capability{}
+	for _, installed := range []*Capability{first, second} {
 		gate.Lock()
 		holder.Install(installed)
 		kept := holder.route
@@ -42,7 +47,7 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	// A selection waits while the gate is held, as during a commit.
 	unknown = false
 	gate.Lock()
-	selected := make(chan *Route, 1)
+	selected := make(chan *Capability, 1)
 	go func() {
 		out, _ := holder.Selected()
 		selected <- out
@@ -56,5 +61,17 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 	gate.Unlock()
 	if out := <-selected; out != first {
 		t.Fatal("selection missed the committed route", out)
+	}
+}
+
+func TestAdmissionReadsTheRootOnlyWhenAsked(t *testing.T) {
+	called := false
+	refused := errors.New("route refused")
+	admit := Admission(nil, func() repo.AccessRepository { called = true; return nil }, func() store.Files { return nil }, nil, func(error) error { return refused })
+	if called {
+		t.Fatal("read during construction")
+	}
+	if got, err := admit(nil, authority.Participant{}, authority.Approval{}); err != refused || got.Install != nil || !called {
+		t.Fatal(got, err)
 	}
 }

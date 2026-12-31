@@ -7,14 +7,15 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -88,7 +89,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	if port.Routed() || port.Ready() {
 		t.Fatal("parts without a route")
 	}
-	parts.Route = &execution.Route{Sealed: authority.Approval{OwnerID: "owner"}}
+	parts.Route = &execution.Capability{Sealed: authority.Approval{OwnerID: "owner"}}
 	if port.Routed() || port.Ready() || port.Sealed().OwnerID != "owner" {
 		t.Fatal("route without an issuer")
 	}
@@ -98,7 +99,7 @@ func TestSlotPortsAnswerFromTheirRootAndParts(t *testing.T) {
 	if lease, err := port.Admit(t.Context(), authority.Read); lease != nil || err != refused {
 		t.Fatal("admit", lease, err)
 	}
-	parts.Route.Issuer = &execution.Service{}
+	parts.Route.Clock = accessrepo.Clock{}
 	if !port.Routed() {
 		t.Fatal("issuer")
 	}

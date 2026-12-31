@@ -54,7 +54,7 @@ The operations log asks it how a command ended. `Connector` in
 ([ADR-0005](../../../decisions/0005-assembly-container.md)). The root's late
 parts are read when used: the journal, the clock, the writers of the edits and
 of the commands, the shell, the selected Codex read and the handoff.
-`execution.Route` takes the one lease of each operation, and
+A route, `execution.Capability` of `app/capabilities/execution`, takes the one lease of each operation, and
 `inbound/rpc/workspace` serves the workspace over it. The writes and commands a
 slot serves on its socket are `inbound/rpc/mutation` and `inbound/rpc/process`,
 which boot opens for each slot over the contracts `MutationService` and
@@ -82,9 +82,9 @@ write keeps its own bound.
 `ExecutionCeiling(ctx)` returns an independent deep copy of
 `connector.ExecutionCeiling` only after known original publication while the
 owner is current. The trusted connector route maps its Participant/Approval to
-`execution.Ceiling`, calls `execution.New(journal, owner, clock, ceiling)` once,
+`execution.NewRoute` as it is, once,
 and retains that issuer with this exact owner. The connector app neither imports
-the execution service nor constructs or retains an issuer. Exported values cannot
+the execution capability nor constructs or retains an issuer. Exported values cannot
 mutate the owner's seal and are never persisted positive liveness proof.
 
 `Reconnect(ctx)` operates on the retained owner object, accepts no IDs and returns
