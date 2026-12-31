@@ -52,7 +52,7 @@ func (s *Service) Finish(ctx context.Context, cmd FinishCommand) (*FinishResult,
 			result.Saved = &known
 		}
 	}
-	record, err := s.parts.Ledger.Retain(ctx, cmd.ID, ended)
+	record, err := s.parts.Ledger.Retain(ctx, cmd.ID, ended, false)
 	switch {
 	case err != nil:
 		result.RecordErr = err

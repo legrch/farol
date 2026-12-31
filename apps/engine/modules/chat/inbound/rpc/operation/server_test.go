@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -69,7 +70,7 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := ledger.New(ledger.Dependencies{
+	service, err := over(ledgercap.Dependencies{
 		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.System{}, Log: silent{},
 	})
 	if err != nil {
@@ -241,7 +242,7 @@ type ask struct {
 func (a ask) run(t *testing.T) recorded {
 	t.Helper()
 	held := a.ledger
-	service, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+	service, err := over(ledgercap.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -393,7 +394,7 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 	} {
 		for _, before := range []bool{false, true} {
 			held := journals{}
-			service, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
+			service, err := over(ledgercap.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: &held, Lease: &held, Clock: noon{}, Log: silent{}})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -425,3 +426,12 @@ func TestAnEffectWhoseAnswerIsLostIsUnknownAndDoneOnce(t *testing.T) {
 }
 
 func savedObservation(context.Context, peer.Observation) error { return nil }
+
+// over is the service as boot builds it, over the ledger of these ports.
+func over(parts ledgercap.Dependencies) (*ledger.Service, error) {
+	journal, err := ledgercap.New(parts)
+	if err != nil {
+		return nil, err
+	}
+	return ledger.New(ledger.Dependencies{Ledger: journal})
+}

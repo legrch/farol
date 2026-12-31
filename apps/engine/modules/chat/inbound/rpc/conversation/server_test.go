@@ -78,7 +78,9 @@ func (s *shelf) Observe(context.Context) (bool, <-chan struct{}, error) {
 func (idle) Read(context.Context) (operation.Record, bool, error) {
 	return operation.Record{}, false, nil
 }
-func (idle) Dismiss(context.Context) (string, error) { return "", nil }
+func (idle) Dismiss(context.Context) (operation.Record, string, error) {
+	return operation.Record{}, "", nil
+}
 
 type noon struct{}
 

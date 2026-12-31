@@ -79,7 +79,7 @@ func (s *Service) stage(ctx context.Context, id string, paths []string) ([]task.
 	if err != nil {
 		return nil, err
 	}
-	if err := s.parts.Ledger.Prepare(ctx, id); err != nil {
+	if _, err := s.parts.Ledger.Prepare(ctx, id, operation.Attachment); err != nil {
 		s.removed(ctx, id)
 		return nil, err
 	}

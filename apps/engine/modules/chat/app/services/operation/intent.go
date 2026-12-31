@@ -2,7 +2,6 @@ package operation
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -25,14 +24,9 @@ type IntentResult struct {
 // answered as done later in this process, whatever can be read: a repeated sync
 // does not prove what a failed one lost.
 func (s *Service) Intent(ctx context.Context, cmd IntentCommand) (*IntentResult, error) {
-	record, wrote, err := s.apply(ctx, cmd.ID, change{
-		leased: true, intent: true,
-		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
-			return operation.Intend(held, found, cmd.ID, at)
-		},
-	})
+	record, granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &IntentResult{Record: record, Granted: wrote}, nil
+	return &IntentResult{Record: record, Granted: granted}, nil
 }

@@ -46,7 +46,7 @@ type Dependencies struct {
 	Gate    domainowner.Gate
 	Records repo.SavedConversationStore
 	// Shared is the one-shot operation whose conversation the record may miss.
-	Shared repo.SharedOperation
+	Shared capability.Shared
 	Clock  client.Clock
 	Log    client.Log
 }

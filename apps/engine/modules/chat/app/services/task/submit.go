@@ -62,7 +62,7 @@ func (s *Service) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult,
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
+	_, granted, err := s.parts.Ledger.Intent(ctx, cmd.ID)
 	var own *failure.Error
 	if errors.As(err, &own) && own.Kind() != failure.Unknown {
 		// Nothing was written: the preview stands.

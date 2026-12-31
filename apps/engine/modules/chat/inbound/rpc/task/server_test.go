@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -50,51 +51,6 @@ func (silent) Observe(context.Context) (bool, <-chan struct{}, error) {
 }
 
 func (silent) Println(...any) {}
-
-// shared is the ledger as boot wires it to the task.
-type shared struct{ ledger *ledger.Service }
-
-func (s shared) Prepare(ctx context.Context, id string) error {
-	_, err := s.ledger.Prepare(ctx, ledger.PrepareCommand{ID: id, Kind: operation.Attachment})
-	return err
-}
-
-func (s shared) Intent(ctx context.Context, id string) (bool, error) {
-	got, err := s.ledger.Intent(ctx, ledger.IntentCommand{ID: id})
-	if err != nil {
-		return false, err
-	}
-	return got.Granted, nil
-}
-
-func (s shared) Discard(ctx context.Context, id string) error {
-	_, err := s.ledger.Discard(ctx, ledger.DiscardCommand{ID: id})
-	return err
-}
-
-func (s shared) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
-	got, err := s.ledger.Retain(ctx, ledger.RetainCommand{ID: id, Result: result})
-	if err != nil {
-		return operation.Record{}, err
-	}
-	return got.Record, nil
-}
-
-func (s shared) Read(ctx context.Context) (operation.Record, bool, error) {
-	got, err := s.ledger.Read(ctx, ledger.ReadQuery{})
-	if err != nil {
-		return operation.Record{}, false, err
-	}
-	return got.Record, got.Found, nil
-}
-
-func (s shared) Dismiss(ctx context.Context) (string, error) {
-	got, err := s.ledger.Dismiss(ctx, ledger.DismissCommand{})
-	if err != nil {
-		return "", err
-	}
-	return got.Dismissed, nil
-}
 
 // kept is the owner of the saved conversation as boot wires it to the task.
 type kept struct{ saved *saved.Service }
@@ -168,7 +124,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := ledger.New(ledger.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	journal, err := ledgercap.New(ledgercap.Dependencies{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := ledger.New(ledger.Dependencies{Ledger: journal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +145,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	}
 	conversations, err := saved.New(saved.Dependencies{
 		Previews: preview.New(&sync.Mutex{}),
-		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: shared{owner}, Clock: clock.System{}, Log: silent{}})
+		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: journal, Clock: clock.System{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +153,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: shared{owner}, Saved: kept{conversations}, Files: copies, Clock: moved, Log: silent{}})
+	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: kept{conversations}, Files: copies, Clock: moved, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}

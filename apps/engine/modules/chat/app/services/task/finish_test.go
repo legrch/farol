@@ -106,8 +106,8 @@ func TestAPageThatOutlivesThePreviewIsFinished(t *testing.T) {
 
 type crossedLedger struct{ *effects }
 
-func (l crossedLedger) Retain(ctx context.Context, _ string, result operation.Result) (operation.Record, error) {
-	return l.effects.Retain(ctx, other, result)
+func (l crossedLedger) Retain(ctx context.Context, _ string, result operation.Result, before bool) (operation.Record, error) {
+	return l.effects.Retain(ctx, other, result, before)
 }
 
 func TestAnotherTasksReceiptCannotConfirmThisAnswer(t *testing.T) {

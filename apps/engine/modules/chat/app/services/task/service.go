@@ -12,6 +12,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -33,7 +34,7 @@ type Dependencies struct {
 	// Gate is held for one whole command, its ledger step included, and let go
 	// while files are copied: see Prepare.
 	Gate   domainowner.Gate
-	Ledger client.Ledger
+	Ledger capability.Ledger
 	// Saved keeps the conversation a finished task leaves.
 	Saved client.Saved
 	Files repo.Staging
@@ -135,7 +136,8 @@ func (s *Service) forget(ctx context.Context, keepRecord bool) (removed bool, er
 	if keepRecord || held.Sent() {
 		return removed, nil
 	}
-	return removed, s.parts.Ledger.Discard(ctx, held.ID())
+	_, err = s.parts.Ledger.Discard(ctx, held.ID())
+	return removed, err
 }
 
 // standing is the held task that a new preview may not take the place of: one

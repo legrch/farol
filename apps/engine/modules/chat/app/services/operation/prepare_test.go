@@ -1,18 +1,21 @@
 package operation
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-func TestAPreparedAnswerHasTheStoredRecord(t *testing.T) {
-	d := profile(t)
-	s, _ := d.opened()
-	result, err := s.Prepare(background, PrepareCommand{ID: one, Kind: operation.Readonly})
-	must(t, err)
-	want := operation.Record{ID: one, Kind: operation.Readonly, Phase: operation.Prepared, Created: d.clock.at, Updated: d.clock.at}
-	if result.Record != want {
-		t.Fatal(result.Record)
+func TestPrepareHandsTheValuesOn(t *testing.T) {
+	held := &journal{granted: true}
+	s := over(t, held)
+	got, err := s.Prepare(background, PrepareCommand{ID: "id", Kind: operation.Readonly})
+	if err != nil || got.Record != stored || !slices.Equal(held.asked, []any{"id", operation.Readonly}) {
+		t.Fatal(got, held.asked, err)
+	}
+	held.err = refused
+	if got, err := s.Prepare(background, PrepareCommand{ID: "id", Kind: operation.Readonly}); got != nil || err != refused {
+		t.Fatal(got, err)
 	}
 }

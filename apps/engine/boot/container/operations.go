@@ -4,6 +4,7 @@ import (
 	"log"
 	"sync"
 
+	chatledger "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	chatpreview "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
@@ -49,7 +50,7 @@ func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Ca
 // savedChatOwner is the one owner of the saved ChatGPT conversation, over the same
 // state directory and beside the ledger. It reads nothing until the host asks; a
 // launch without a state directory has none, and its calls are refused.
-func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatpreview.Capability) (owned *chatsaved.Service, err error) {
+func (r *container) savedChatOwner(state func(func(string) error) error, previews *chatpreview.Capability, ledger *chatledger.Capability) (owned *chatsaved.Service, err error) {
 	err = state(func(directory string) error {
 		records, err := savedrepo.New(directory)
 		if err != nil {
@@ -58,10 +59,9 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 		deps := chatsaved.Dependencies{
 			Gate: &sync.Mutex{}, Records: records,
 			Clock: turnclock.System{}, Log: log.Default(),
-			Previews: previews,
+			Previews: previews, Shared: ledger,
 			Settings: conversationpeer.New(conversationct.New(r.computer().settings)),
 		}
-		operationrpc.ConnectConversation(&deps, r.chat().operations)
 		owned, err = chatsaved.New(deps)
 		return err
 	})
@@ -71,14 +71,14 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 // preparedTask is the one owner of the prepared ChatGPT task, with its private
 // copies in the state directory. It touches nothing until the host asks; a
 // launch without a state directory has none, and its calls are refused.
-func preparedTask(state func(func(string) error) error, ledger *chatoperation.Service, saved *chatsaved.Service) (owned *chattask.Service, err error) {
+func preparedTask(state func(func(string) error) error, ledger *chatledger.Capability, saved *chatsaved.Service) (owned *chattask.Service, err error) {
 	err = state(func(directory string) error {
 		copies, err := stagingrepo.New(directory)
 		if err != nil {
 			return err
 		}
-		deps := chattask.Dependencies{Gate: &sync.Mutex{}, Files: copies, Clock: turnclock.System{}, Log: log.Default()}
-		operationrpc.ConnectTask(&deps, ledger, saved)
+		deps := chattask.Dependencies{Gate: &sync.Mutex{}, Ledger: ledger, Files: copies, Clock: turnclock.System{}, Log: log.Default()}
+		operationrpc.ConnectTask(&deps, saved)
 		owned, err = chattask.New(deps)
 		return err
 	})
@@ -86,9 +86,10 @@ func preparedTask(state func(func(string) error) error, ledger *chatoperation.Se
 }
 
 // chatOperations is the one owner of the ledger of one-shot ChatGPT operations,
-// over the state directory. It touches nothing until the host asks; a launch
-// without a state directory has none, and its calls are refused.
-func chatOperations(state func(func(string) error) error, buildID string, settings *settingscap.Capability) (owned *chatoperation.Service, err error) {
+// over the state directory, and the service over it for the callers of the
+// module. It touches nothing until the host asks; a launch without a state
+// directory has none, and its calls are refused.
+func chatOperations(state func(func(string) error) error, buildID string, settings *settingscap.Capability) (owned *chatoperation.Service, ledger *chatledger.Capability, err error) {
 	err = state(func(directory string) error {
 		records, err := operationrepo.New(directory)
 		if err != nil {
@@ -98,30 +99,35 @@ func chatOperations(state func(func(string) error) error, buildID string, settin
 		if err != nil {
 			return err
 		}
-		owned, err = chatoperation.New(chatoperation.Dependencies{
+		ledger, err = chatledger.New(chatledger.Dependencies{
 			SaveObservation: observationpeer.New(observationct.New(settings)).Save,
 			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: turnclock.System{}, Log: log.Default(),
 		})
+		if err != nil {
+			return err
+		}
+		owned, err = chatoperation.New(chatoperation.Dependencies{Ledger: ledger})
 		return err
 	})
-	return owned, err
+	return owned, ledger, err
 }
 
 // openOperations wires the ledger of one-shot ChatGPT operations and, beside it,
 // the owners of the saved conversation, of the prepared task and of the read-only
 // task. All act when asked.
 func (r *container) openOperations(state func(func(string) error) error, buildID string) (err error) {
-	r.chat().operations, err = chatOperations(state, buildID, r.computer().settings)
+	var ledger *chatledger.Capability
+	r.chat().operations, ledger, err = chatOperations(state, buildID, r.computer().settings)
 	if err != nil {
 		return err
 	}
 	// The saved conversation and the read-only task share this one preview.
 	previews := chatpreview.New(&sync.Mutex{})
-	r.chat().savedChat, err = r.savedChatOwner(state, previews)
+	r.chat().savedChat, err = r.savedChatOwner(state, previews, ledger)
 	if err != nil {
 		return err
 	}
-	r.chat().prepared, err = preparedTask(state, r.chat().operations, r.chat().savedChat)
+	r.chat().prepared, err = preparedTask(state, ledger, r.chat().savedChat)
 	if err != nil {
 		return err
 	}

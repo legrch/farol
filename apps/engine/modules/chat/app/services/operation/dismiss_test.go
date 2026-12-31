@@ -1,46 +1,19 @@
 package operation
 
 import (
+	"slices"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-// A fresh start keeps the earlier run's journal closed. The owner's reset still
-// ends what may have been sent, once, and leaves a preview alone.
-func TestDismissEndsAnUnsettledOperationAlsoOnAClosedJournal(t *testing.T) {
-	d := profile(t)
-	first, _ := d.opened()
-	must(t, prepare(first, one))
-	held := d.file()
-	if kept, err := first.Dismiss(background, DismissCommand{}); err != nil || kept.Dismissed != "" || d.file() != held {
-		t.Fatal("a preview was dismissed", err)
+func TestDismissHandsTheValuesOn(t *testing.T) {
+	held := &journal{granted: true}
+	s := over(t, held)
+	got, err := s.Dismiss(background, DismissCommand{})
+	if err != nil || got.Record != stored || got.Dismissed != "id" || !slices.Equal(held.asked, []any{}) {
+		t.Fatal(got, held.asked, err)
 	}
-	must(t, intent(first, one))
-
-	s, _ := d.process()
-	_, err := s.Recover(background, RecoverCommand{Fresh: true})
-	must(t, err)
-	if err := acknowledge(s, one); err == nil {
-		t.Fatal("the journal of a fresh start took a change")
-	}
-	dismissed, err := s.Dismiss(background, DismissCommand{})
-	must(t, err)
-	if dismissed.Dismissed != one || dismissed.Record.Phase != operation.Acknowledged || dismissed.Record.Result.Code != operation.Interrupted {
-		t.Fatal(dismissed.Record)
-	}
-	kept := d.file()
-	again, err := s.Dismiss(background, DismissCommand{})
-	must(t, err)
-	if again.Dismissed != "" || again.Record.Phase != operation.Acknowledged || d.file() != kept {
-		t.Fatal(again.Record)
-	}
-}
-
-func TestDismissOfNothingWritesNothing(t *testing.T) {
-	d := profile(t)
-	s, _ := d.opened()
-	if _, err := s.Dismiss(background, DismissCommand{}); err != nil || d.file() != "" {
-		t.Fatal(err, d.file())
+	held.err = refused
+	if got, err := s.Dismiss(background, DismissCommand{}); got != nil || err != refused {
+		t.Fatal(got, err)
 	}
 }

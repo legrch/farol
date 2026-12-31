@@ -5,7 +5,6 @@ import (
 	"time"
 
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
-	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -20,44 +19,9 @@ func ConnectRead(parts *chatread.Dependencies, prepared *chattask.Service, sende
 	parts.Sender = turnSender{Sender: sender}
 }
 
-// ConnectConversation lets saved conversations consult the shared ledger.
-func ConnectConversation(parts *chatsaved.Dependencies, ledger *chatoperation.Service) {
-	parts.Shared = sharedOperation{Ledger: ledger}
-}
-
-// ConnectTask gives the prepared task the ledger and saved conversation commands.
-func ConnectTask(parts *chattask.Dependencies, ledger *chatoperation.Service, saved *chatsaved.Service) {
-	parts.Ledger = taskLedger{Ledger: ledger}
+// ConnectTask gives the prepared task the saved conversation command.
+func ConnectTask(parts *chattask.Dependencies, saved *chatsaved.Service) {
 	parts.Saved = taskSaved{Saved: saved}
-}
-
-// taskLedger is the shared journal as the prepared task records its operation.
-type taskLedger struct{ Ledger *chatoperation.Service }
-
-func (l taskLedger) Prepare(ctx context.Context, id string) error {
-	_, err := l.Ledger.Prepare(ctx, chatoperation.PrepareCommand{ID: id, Kind: operation.Attachment})
-	return err
-}
-
-func (l taskLedger) Intent(ctx context.Context, id string) (bool, error) {
-	got, err := l.Ledger.Intent(ctx, chatoperation.IntentCommand{ID: id})
-	if err != nil {
-		return false, err
-	}
-	return got.Granted, nil
-}
-
-func (l taskLedger) Discard(ctx context.Context, id string) error {
-	_, err := l.Ledger.Discard(ctx, chatoperation.DiscardCommand{ID: id})
-	return err
-}
-
-func (l taskLedger) Retain(ctx context.Context, id string, result operation.Result) (operation.Record, error) {
-	got, err := l.Ledger.Retain(ctx, chatoperation.RetainCommand{ID: id, Result: result})
-	if err != nil {
-		return operation.Record{}, err
-	}
-	return got.Record, nil
 }
 
 // taskSaved keeps the conversation that a finished task leaves.
@@ -69,26 +33,6 @@ func (t taskSaved) Retain(ctx context.Context, id string, outcome saved.Outcome,
 		return saved.Known{}, err
 	}
 	return got.Known, nil
-}
-
-// sharedOperation is the ledger's owner as the saved conversation asks it about
-// the shared journal.
-type sharedOperation struct{ Ledger *chatoperation.Service }
-
-func (s sharedOperation) Read(ctx context.Context) (operation.Record, bool, error) {
-	read, err := s.Ledger.Read(ctx, chatoperation.ReadQuery{})
-	if err != nil {
-		return operation.Record{}, false, err
-	}
-	return read.Record, read.Found, nil
-}
-
-func (s sharedOperation) Dismiss(ctx context.Context) (string, error) {
-	got, err := s.Ledger.Dismiss(ctx, chatoperation.DismissCommand{})
-	if err != nil {
-		return "", err
-	}
-	return got.Dismissed, nil
 }
 
 // readTasks is the owner of the prepared task as the read-only operation uses it.

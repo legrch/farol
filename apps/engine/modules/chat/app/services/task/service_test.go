@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -29,6 +30,8 @@ func (unarmed) Stop() bool { return true }
 
 // effects records what the service did, in order, and fails where it is told to.
 type effects struct {
+	// The ledger's other methods are not the task's to ask.
+	capability.Ledger
 	done []string
 	// fail has the error a step answers.
 	fail    map[string]error
@@ -46,17 +49,21 @@ func (e *effects) step(name string) error {
 	return e.fail[name]
 }
 
-func (e *effects) Prepare(context.Context, string) error { return e.step("prepare") }
-func (e *effects) Discard(context.Context, string) error { return e.step("discard") }
-func (e *effects) Intent(context.Context, string) (bool, error) {
+func (e *effects) Prepare(context.Context, string, operation.Kind) (operation.Record, error) {
+	return operation.Record{}, e.step("prepare")
+}
+func (e *effects) Discard(context.Context, string) (operation.Record, error) {
+	return operation.Record{}, e.step("discard")
+}
+func (e *effects) Intent(context.Context, string) (operation.Record, bool, error) {
 	if e.meanwhile != nil {
 		e.meanwhile()
 	}
 	err := e.step("intent")
-	return err == nil && e.granted, err
+	return operation.Record{}, err == nil && e.granted, err
 }
 
-func (e *effects) Retain(_ context.Context, id string, result operation.Result) (operation.Record, error) {
+func (e *effects) Retain(_ context.Context, id string, result operation.Result, _ bool) (operation.Record, error) {
 	e.ended = result
 	return operation.Record{ID: id, Kind: operation.Attachment, Phase: operation.Retained, Result: result, HasResult: true}, e.step("retain")
 }

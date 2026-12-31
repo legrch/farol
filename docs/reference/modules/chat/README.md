@@ -502,8 +502,8 @@ or has changed since.
 A task's conversation is recorded before its result reaches the ledger. Where
 the app or the core ends between the task and its record, the ledger still has
 the operation. `recover`, asked after the ledger recovered, reads the shared
-journal through the `SharedOperation` port that boot wires over the ledger's
-owner. The operation is unsettled when its intent is stored, it is not
+journal through the `ports/capability.Shared` port that boot fills with the
+ledger's capability. The operation is unsettled when its intent is stored, it is not
 acknowledged and its result is absent, `completed` or `outcome_unknown`. An
 unsettled operation that the record does not name, whether the record names
 another or there is none, is saved `unresolved`: that start and every later one
@@ -535,7 +535,9 @@ corrupt, with the same result: unavailable, and the file stays.
 
 ## ChatGPT operation ledger
 
-`app/services/operation` owns the ledger of one-shot ChatGPT operations: the
+`app/capabilities/ledger` owns the ledger of one-shot ChatGPT operations, behind
+`ports/capability.Ledger`; `app/services/operation` is its door for the callers
+of the module. It is the ledger of the
 shared `<state>/chatgpt-task-journal/chatgpt-task-journal.json` of the chat
 window's preview or attachment. It alone writes that file. The
 `<state>/deep-test-<id>.json` files that earlier builds wrote are left unread and
@@ -839,10 +841,10 @@ agreement with Desktop/Core; no generic invoke/eval route may fill that gap.
 
 ## Parity map
 
-| Existing source/test family                                                   | Go preparation evidence                                                                                          | Remaining cutover evidence                                                           |
-| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `task/remote.ts`                                                              | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain      |
-| `domain/operation`, `app/services/operation`, `chat-operation-ledger.test.ts` | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery |
+| Existing source/test family                                                    | Go preparation evidence                                                                                          | Remaining cutover evidence                                                           |
+| ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `task/remote.ts`                                                               | Five leases; sixth waits; same task cannot own two views; release needs settled lifecycle and exact delivery ACK | Real WebContentsView creation, navigation, document observation and close/drain      |
+| `domain/operation`, `app/capabilities/ledger`, `chat-operation-ledger.test.ts` | Known result metadata survives undelivered observation; unknown is non-retryable and not reusable                | None: the Go ledger owns the format, private-file bounds, atomic writes and recovery |
 
 The queue deliberately adds waiting where the current registry returns capacity.
 The Go Turn also rejects previously used Computer call IDs, which the hunt model

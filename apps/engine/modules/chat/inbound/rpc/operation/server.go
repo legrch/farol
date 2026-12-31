@@ -12,6 +12,7 @@ package operation
 
 import (
 	"connectrpc.com/connect/v2"
+	capability "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -45,5 +46,5 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 // ended is the refusal of a call that ended before the ledger was asked: the
 // ledger's own answer to a caller that left, and nothing was written.
 func ended[Body any](*Body) error {
-	return ledger.ErrUnavailable
+	return capability.ErrUnavailable
 }

@@ -17,14 +17,9 @@ type ReadResult struct {
 // Read answers the stored record. It permits nothing: a record that only could
 // be read may not survive a crash.
 func (s *Service) Read(ctx context.Context, _ ReadQuery) (*ReadResult, error) {
-	s.parts.Gate.Lock()
-	defer s.parts.Gate.Unlock()
-	if ctx.Err() != nil {
-		return nil, ErrUnavailable
-	}
-	record, found, err := s.parts.Records.Load(ctx)
+	record, found, err := s.parts.Ledger.Read(ctx)
 	if err != nil {
-		return nil, unread(err)
+		return nil, err
 	}
 	return &ReadResult{record, found}, nil
 }
