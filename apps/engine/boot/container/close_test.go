@@ -451,10 +451,10 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := chatlifecycle.Retire(context.Background(), unsettled); err == nil {
+			if _, err := unsettled.Retire(context.Background()); err == nil {
 				t.Fatal("retirement settled")
 			}
-			if _, err := unsettled.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{}); err == nil {
+			if err := unsettled.FreezeAdmissions(context.Background()); err == nil {
 				t.Fatal("unsettled admissions froze")
 			}
 			o.runtime.chat().lifecycle = unsettled
@@ -732,7 +732,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := chatlifecycle.Retire(context.Background(), unsettled); err == nil {
+	if _, err := unsettled.Retire(context.Background()); err == nil {
 		t.Fatal("retirement settled")
 	}
 

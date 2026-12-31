@@ -1,7 +1,7 @@
 # Ordinary Chat admission ownership
 
 Status: source checkpoint. The published callback, projection and actual
-`app/services/lifecycle.Service` owner are implemented. The owner mints private
+`app/capabilities/lifecycle.Capability` owner are implemented. The owner mints private
 handles only after its own queue admission and exact known journal commit. See
 [lifecycle](lifecycle.md) for constructor and Desktop requirements.
 A durable repository implementation, accepted Computer peer composition and

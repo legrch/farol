@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -442,8 +443,7 @@ func withdrawOn(_ *Capability, ctx context.Context, h *handle) error {
 }
 
 func freezeOn(s *Capability, ctx context.Context) error {
-	_, err := s.FreezeAdmissions(ctx, FreezeAdmissionsCommand{})
-	return err
+	return s.FreezeAdmissions(ctx)
 }
 
 var portSentinels = []error{capability.ErrBusy, capability.ErrFull, client.ErrNotHandedOut}
@@ -460,4 +460,59 @@ func classedAs(t *testing.T, err, original, want error) {
 			t.Fatal("classed as", sentinel, err)
 		}
 	}
+}
+
+func authorizedConversation(t *testing.T, s *Capability, ctx context.Context, i domainconversation.Input, a capability.SendAuthorization, direct bool) (*liveConversation, error) {
+	t.Helper()
+	if direct {
+		return createAuthorized(s, ctx, i, a)
+	}
+	return promoteAuthorized(ctx, s, admit(t, s, "1"), i, a)
+}
+
+// stageConversation binds the guard before confirmation.
+func stageConversation(ctx context.Context, s *Capability, h *handle, i domainconversation.Input, a capability.SendAuthorization) (*liveConversation, error) {
+	staged, err := h.Stage(ctx, i, a)
+	c, _ := staged.(*liveConversation)
+	return c, err
+}
+
+// keepPromotion is a consumer whose own checks still hold after the write.
+func keepPromotion() bool { return true }
+
+// promoteAuthorized is a consumer with no check of its own left: both steps.
+func promoteAuthorized(ctx context.Context, s *Capability, h *handle, i domainconversation.Input, a capability.SendAuthorization) (*liveConversation, error) {
+	c, err := stageConversation(ctx, s, h, i, a)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.Confirm(ctx, keepPromotion); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+// createAuthorized keeps the operation's value shape for the cases: a refused
+// queueing still owns its conversation.
+func createAuthorized(s *Capability, ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (*liveConversation, error) {
+	live, err := s.CreateAuthorized(ctx, input, authorization)
+	out, _ := live.(*liveConversation)
+	if out == nil && err == nil {
+		panic("no conversation without a refusal")
+	}
+	return out, err
+}
+
+func cancelOn(s *Capability, ctx context.Context, h *handle, resultID string) (*turn.Snapshot, error) {
+	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		after, err := q.Cancel(h.fixed.Identity(), resultID)
+		return repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.commit(ctx, m, true); err != nil {
+		return nil, err
+	}
+	return &m.entry.After, nil
 }

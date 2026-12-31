@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -145,5 +146,61 @@ func TestATurnThatAwaitsItsOwnerNeverSends(t *testing.T) {
 		if err := c.Send(context.Background(), 100); err == nil || len(b.verifies) != 0 || len(b.sent) != 0 {
 			t.Fatal("await-owner sent", err)
 		}
+	}
+}
+
+func TestVerificationMismatchNeverCallsSend(t *testing.T) {
+	for _, fault := range []string{"account", "model", "effort", "connector", "mode", "grant", "digest", "view", "document", "lease", "user", "reply", "nil", "error"} {
+		t.Run(fault, func(t *testing.T) {
+			s, b, _, _ := conversationOwner(t)
+			c, _ := createPrepared(t, s)
+			b.verifyFault = fault
+			if err := c.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
+				t.Fatalf("send=%v", err)
+			}
+			if len(b.sent) != 0 || len(b.verifies) != 1 {
+				t.Fatal("verification failure sent")
+			}
+			if err := c.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
+				t.Fatal("unknown verification retried")
+			}
+			if len(b.verifies) != 1 || len(b.sent) != 0 {
+				t.Fatal("retried effect")
+			}
+		})
+	}
+}
+
+func TestLostSendReplyIsStickyAndNeverResends(t *testing.T) {
+	for _, fault := range []string{"nil", "error", "witness", "not-sent"} {
+		t.Run(fault, func(t *testing.T) {
+			s, b, _, r := conversationOwner(t)
+			c, _ := createPrepared(t, s)
+			b.sendReplyFault = fault
+			if err := c.Send(context.Background(), 100); err != nil {
+				t.Fatal(err)
+			}
+			result, err := c.Result(context.Background())
+			if err != nil || result.Complete {
+				t.Fatalf("result=%+v %v", result, err)
+			}
+			if fault == "not-sent" {
+				if result.Outcome != string(turn.Failed) || r.calls != 1 {
+					t.Fatal("known failure not retained")
+				}
+			} else if result.Outcome != string(turn.UnknownOutcome) {
+				t.Fatal("lost reply became known")
+			}
+			if err := c.Send(context.Background(), 100); err == nil {
+				t.Fatal("second Send accepted")
+			}
+			frames, err := c.Events(context.Background(), 0)
+			if err != nil || len(frames) != 1 || !strings.Contains(string(frames[0].Data), "response.failed") {
+				t.Fatalf("terminal=%+v %v", frames, err)
+			}
+			if len(b.sent) != 1 || len(b.verifies) != 1 {
+				t.Fatal("lost reply resent")
+			}
+		})
 	}
 }

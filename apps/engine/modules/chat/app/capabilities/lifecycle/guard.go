@@ -70,6 +70,7 @@ func (c *sendCurrent) check(ctx context.Context) error {
 	}
 	return nil
 }
+
 func (c *sendCurrent) AccountSnapshot(ctx context.Context) (approval.AccountObservation, error) {
 	if c == nil || c.owner == nil {
 		return approval.AccountObservation{}, domainlifecycle.Invalid

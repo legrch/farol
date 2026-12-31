@@ -2,7 +2,7 @@
 
 The pre-K0 Turn/stream/browser-port preparation now builds under Core's accepted
 root Go module. The post-K0 admission seam publishes current-owner policy for
-ordinary Chat. `app/services/lifecycle.Service` now owns the live queue, fresh
+ordinary Chat. `app/capabilities/lifecycle.Capability` now owns the live queue, fresh
 journal claim, private admitted handles and one-shot browser intent/settlement.
 See [admission](admission.md) for the published guard and
 [lifecycle](lifecycle.md) for actual owner semantics and constructor requirements.
@@ -723,7 +723,7 @@ verification and after the consumer guard returns. A freeze observed there
 retains `SEND_NOT_SENT` through the original result/settlement path, without a
 physical Send or retry. Already-issued effects can still settle. The pure
 `TestFreezeBeforePhysicalSendRetainsKnownNotSent` regression in
-`app/services/lifecycle/retirement_test.go` covers both verification paths and
+`app/capabilities/lifecycle/freezeadmissions_test.go` covers both verification paths and
 both sides of the final guard; the existing retirement test covers an issued
 Send settling after freeze. This is source evidence. The unlocked adapter handoff
 does not make native dispatch atomic with a later freeze.

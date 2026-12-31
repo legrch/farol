@@ -10,8 +10,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -20,7 +22,7 @@ import (
 // retirement IO; the frozen owner can finish only its existing settlement. Once
 // publication starts, every failed/late reply is sticky uncertainty and cannot
 // be retried or replaced by a new incarnation.
-func Retire(ctx context.Context, s *Capability) (repo.CleanRetirement, error) {
+func (s *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 	if s == nil || ctx == nil {
 		return nil, domainlifecycle.Invalid
 	}
@@ -209,33 +211,28 @@ func (s *Capability) retirementTurns() ([]domainjournal.RetirementTurn, error) {
 	return out, nil
 }
 
-type retirementProof struct {
-	owner   *Capability
-	receipt domainjournal.RetirementReceipt
-}
-
-var _ repo.CleanRetirement = (*retirementProof)(nil)
-
-func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*domainjournal.RetirementReceipt) error) error {
-	if p == nil || p.owner == nil || ctx == nil || inspect == nil {
-		return domainlifecycle.Invalid
-	}
-	s := p.owner
-	s.deps.Gate.Lock()
-	defer s.deps.Gate.Unlock()
-	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
-	}
-	if s.retired != p || s.unknown || s.retiring || s.pending != nil {
-		return domainlifecycle.Unsettled
-	}
-	copy := p.receipt
-	copy.Write = domainjournal.CopyRetirement(copy.Write)
-	if err := inspect(&copy); err != nil {
+// Retirement can wait for an occupied writer. It ends a never-started turn
+// with its terminal frame in the same publication.
+func (h *handle) cancelUnstarted(ctx context.Context) error {
+	s := h.owner
+	var frames *stream.Buffer
+	m, err := s.stage(ctx, h, false, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
+		if before.Reserved || before.SendIntent {
+			return repo.JournalEntry{}, turn.Transition
+		}
+		after, err := q.Cancel(h.fixed.Identity(), h.fixed.OperationID)
+		if err == nil {
+			frames = h.frames.Clone()
+			err = h.responses(frames).Failed(h.output, after.Result.Code)
+		}
+		if err == nil {
+			h.closed, h.retirementCancel = true, true
+		}
+		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: before, After: after, Closed: true}, err
+	})
+	if err != nil {
 		return err
 	}
-	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
-	}
-	return nil
+	m.frames = frames
+	return s.commit(ctx, m, true)
 }

@@ -43,8 +43,7 @@ func (r *container) release() error {
 		r.withdrawAndCloseHandoff,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
 		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error {
-			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
-			return err
+			return s.FreezeAdmissions(context.Background())
 		}),
 		// The contexts and the live tasks go once all work of the run is joined, and
 		// before the claim and the profile, which a successor takes first.
@@ -97,10 +96,10 @@ func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetireme
 	if _, err := chats.tabs.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
 		return nil, err
 	}
-	if _, err := chats.lifecycle.FreezeAdmissions(ctx, chatlifecycle.FreezeAdmissionsCommand{}); err != nil {
+	if err := chats.lifecycle.FreezeAdmissions(ctx); err != nil {
 		return nil, err
 	}
-	retired, err := chatlifecycle.Retire(ctx, chats.lifecycle)
+	retired, err := chats.lifecycle.Retire(ctx)
 	if err != nil {
 		return nil, err
 	}

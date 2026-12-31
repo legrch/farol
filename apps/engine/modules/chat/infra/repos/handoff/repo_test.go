@@ -954,7 +954,7 @@ func consumeOnce(s *policy.Capability, ctx context.Context, next handoff.Consump
 
 // retired returns the original proof only on success.
 func retired(s *lifecycle.Capability, ctx context.Context) (repoport.CleanRetirement, error) {
-	out, err := lifecycle.Retire(ctx, s)
+	out, err := s.Retire(ctx)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}

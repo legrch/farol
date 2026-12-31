@@ -355,7 +355,7 @@ func consumeOnce(s *Capability, ctx context.Context, publication handoff.Publica
 
 // retired returns the original proof only on success.
 func retired(s *lifecycle.Capability, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := lifecycle.Retire(ctx, s)
+	out, err := s.Retire(ctx)
 	if err != nil {
 		return nil, err
 	}

@@ -383,7 +383,7 @@ func TestCodecCannotRetireComputerCallErasedByTerminalProjection(t *testing.T) {
 
 // retired returns the original proof only on success.
 func retired(s *app.Capability, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := app.Retire(ctx, s)
+	out, err := s.Retire(ctx)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}

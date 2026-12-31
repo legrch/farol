@@ -99,33 +99,6 @@ func (s *Capability) begin(q *turn.Queue, h *handle, entry repo.JournalEntry) *m
 	return m
 }
 
-func (s *Capability) available(ctx context.Context) error {
-	if err := s.settlementAvailable(ctx); err != nil {
-		return err
-	}
-	if s.frozen {
-		return domainlifecycle.Frozen
-	}
-	return nil
-}
-
-func (s *Capability) settlementAvailable(ctx context.Context) error {
-	if ctx.Err() != nil {
-		return domainlifecycle.Cancelled
-	}
-	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
-		s.unknown = true
-		return domainlifecycle.Unsettled
-	}
-	if s.pending != nil || s.retiring {
-		return domainlifecycle.Busy
-	}
-	if s.retired != nil {
-		return domainlifecycle.Frozen
-	}
-	return nil
-}
-
 // commit checks the same pending object, route, fence and revision BOTH before
 // and after unlocked journal IO. A cancelled/late/mismatched reply never commits
 // live positive state. A successful effect-intent commit stays pending until its

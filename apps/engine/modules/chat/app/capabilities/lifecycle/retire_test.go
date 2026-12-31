@@ -84,54 +84,6 @@ func receiptOf(t *testing.T, proof repo.CleanRetirement) journal.RetirementRecei
 	return r
 }
 
-func TestCleanRetirementRetainsExactWitnessAndKnownRevision(t *testing.T) {
-	s, j, _ := retiringOwner(t)
-	h := admit(t, s, "1")
-	b := running(t, s, h)
-	if err := freezeOn(s, context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Failed, Code: "FAILED"}, []byte("fixture answer")); err != nil {
-		t.Fatal(err)
-	}
-	applyOK(t, s, h, acknowledge("result"))
-	ackRev := s.revision
-	evidence := turn.QuiescenceEvidence{Binding: b, ResultID: "result", Sequence: 93, Confirmed: true}
-	applyOK(t, s, h, settle(evidence))
-	settleRev := s.revision
-	applyOK(t, s, h, release(b.Reservation))
-	releaseRev := s.revision
-	// Duplicate ACK/event does not erase the original release prerequisites.
-	applyOK(t, s, h, acknowledge("result"))
-	later := evidence
-	later.Sequence++
-	applyOK(t, s, h, settle(later))
-	oldRev := s.revision
-	proof, err := retired(s, context.Background())
-	if err != nil || proof == nil || j.retireCalls != 1 {
-		t.Fatal(proof, err)
-	}
-	r := receiptOf(t, proof)
-	if r.Write.PreviousRevision != oldRev || r.Write.Revision != oldRev+1 || r.Write.Root != s.root || len(r.Write.Turns) != 1 {
-		t.Fatal("wrong owner/revision", r)
-	}
-	got := r.Write.Turns[0]
-	if got.Quiescence != evidence || got.AcknowledgedRevision != ackRev || got.SettledRevision != settleRev || got.ReleasedRevision != releaseRev {
-		t.Fatal("synthesized or erased actual witness", got)
-	}
-	expectCurrent(t, h, false)
-	if _, err := admitOn(s, context.Background(), route("2"), intentDigest); !errors.Is(err, domainlifecycle.Frozen) {
-		t.Fatal("retired admission", err)
-	}
-	if _, err := retired(s, context.Background()); !errors.Is(err, domainlifecycle.Frozen) || j.retireCalls != 1 {
-		t.Fatal("retirement replay", err)
-	}
-	r.Write.Turns[0].Binding.TaskEpoch++
-	if receiptOf(t, proof).Write.Turns[0].Binding != h.fixed {
-		t.Fatal("proof aliased callback copy")
-	}
-}
-
 func TestRetirementRequiresTerminalExplicitACKCleanupAndRelease(t *testing.T) {
 	for _, missing := range []string{"result", "ack", "cleanup", "release", "witness"} {
 		t.Run(missing, func(t *testing.T) {
@@ -649,7 +601,7 @@ func TestRetirementLeavesATurnThatIsStillBeingQueued(t *testing.T) {
 
 // retired returns the original proof only on success.
 func retired(s *Capability, ctx context.Context) (repo.CleanRetirement, error) {
-	out, err := Retire(ctx, s)
+	out, err := s.Retire(ctx)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")
 	}
@@ -677,5 +629,95 @@ func TestAReservedTurnWithoutADocumentCannotRetire(t *testing.T) {
 	h.closed, h.ackRevision, h.settledRevision, h.releasedRevision = true, 1, 2, 3
 	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, domainlifecycle.Unsettled) || j.retireCalls != 0 {
 		t.Fatal("an unbound reservation retired", proof, err)
+	}
+}
+
+func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T) {
+	t.Run("late cancellation during the next admission", lateCancellationLeavesTheNextWriterAlone)
+
+	s, j, _, _ := owner(t)
+	h := admit(t, s, "1")
+	entered, release := make(chan struct{}), make(chan struct{})
+	j.hook = func(w repo.JournalWrite) {
+		if w.Entry.Kind == "enqueue" {
+			close(entered)
+			<-release
+		}
+	}
+	done := make(chan error, 1)
+	go func() { _, err := applyOn(s, context.Background(), h, enqueue()); done <- err }()
+	<-entered
+	expectUnavailable(t, h)
+	if view, err := s.queue.Snapshot(h.fixed.Identity()); err != nil || view.Phase != turn.Admitted {
+		t.Fatal("uncommitted candidate published", view, err)
+	}
+	if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, domainlifecycle.Busy) {
+		t.Fatal("parallel journal writer", err)
+	}
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, domainlifecycle.Unsettled) {
+		t.Fatal("pending cancel became settled absence", err)
+	}
+	close(release)
+	if err := <-done; !errors.Is(err, domainlifecycle.Unsettled) {
+		t.Fatal("late commit won", err)
+	}
+	expectUnavailable(t, h)
+	if j.count() != 2 || s.revision != 1 {
+		t.Fatal("late commit changed live revision")
+	}
+	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, domainlifecycle.Unsettled) {
+		t.Fatal("rebound after revoke", err)
+	}
+}
+
+func TestCancelBeforeAndAfterSendPreservesConservativeLifecycle(t *testing.T) {
+	for _, sent := range []bool{false, true} {
+		t.Run(fmt.Sprint(sent), func(t *testing.T) {
+			s, _, _, _ := owner(t)
+			h := admit(t, s, "1")
+			binding := prepared(t, s, h)
+			if sent {
+				if _, err := sendOn(s, context.Background(), h, "prompt", 1000, "failure"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			view, err := cancelOn(s, context.Background(), h, "cancel")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sent {
+				if view.Phase != turn.Unknown {
+					t.Fatal(view)
+				}
+				expectUnavailable(t, h)
+			} else {
+				if view.Phase != turn.Cancelled || view.LifecycleSettled {
+					t.Fatal(view)
+				}
+				expectCurrent(t, h, false)
+				applyOK(t, s, h, acknowledge("cancel"))
+				applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: binding, ResultID: "cancel", Sequence: 1, Confirmed: true}))
+				applyOK(t, s, h, release(binding.Reservation))
+			}
+		})
+	}
+}
+
+func lateCancellationLeavesTheNextWriterAlone(t *testing.T) {
+	s, j, _, _ := owner(t)
+	ctx := context.Background()
+	old := admit(t, s, "1")
+	if _, err := cancelOn(s, ctx, old, "cancel"); err != nil {
+		t.Fatal(err)
+	}
+	j.hook = func(w repo.JournalWrite) {
+		if _, err := cancelOn(s, ctx, old, "late"); err != turn.Transition {
+			t.Fatal("late cancellation reached another turn", err)
+		}
+	}
+	next := admit(t, s, "2")
+	expectCurrent(t, next, true)
+	if s.unknown || j.count() != 3 {
+		t.Fatal("the next admission lost its journal write")
 	}
 }

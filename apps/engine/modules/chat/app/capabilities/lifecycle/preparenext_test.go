@@ -86,8 +86,7 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 // The freeze is what the runtime's close asks of this owner: it succeeds where
 // nothing is left that had to be written and was not.
 func closes(s *Capability) error {
-	_, err := s.FreezeAdmissions(context.Background(), FreezeAdmissionsCommand{})
-	return err
+	return s.FreezeAdmissions(context.Background())
 }
 
 // No browser was given the preparation: the turn has ended, durably and without

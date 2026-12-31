@@ -509,8 +509,7 @@ func withdrawOn(_ *app.Capability, ctx context.Context, h capability.ReadTurn) e
 }
 
 func freezeOn(s *app.Capability, ctx context.Context) error {
-	_, err := s.FreezeAdmissions(ctx, app.FreezeAdmissionsCommand{})
-	return err
+	return s.FreezeAdmissions(ctx)
 }
 
 // acknowledgeOn takes the delivery of a result as its admitted recipient.

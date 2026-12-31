@@ -92,17 +92,3 @@ func (s *Capability) keepUnqueued(h *handle, err error) error {
 	}
 	return err
 }
-func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
-	if s.deps.IntentDigests == nil || s.deps.Codec == nil {
-		return "", domainlifecycle.Unavailable
-	}
-	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
-	if err != nil {
-		return "", domainlifecycle.Invalid
-	}
-	digest, err := s.deps.IntentDigests.Digest(bytes)
-	if err != nil {
-		return "", domainlifecycle.Invalid
-	}
-	return digest, nil
-}

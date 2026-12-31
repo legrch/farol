@@ -95,7 +95,7 @@ function `For(service, object)` binds it for that call. The baseline lists what 
 not moved yet. Two of its groups stay on purpose:
 
 - the current turn, its send authorization and the live conversation of a chat
-  (`chat/app/services/lifecycle` and `turn`): the object is the proof that the
+  (`chat/app/capabilities/lifecycle` and `chat/app/services/turn`): the object is the proof that the
   caller still holds this very turn. A lookup by its number could reach the turn
   that replaced it;
 - the profile of a task (`task/app/services/profile`): its commands get their form

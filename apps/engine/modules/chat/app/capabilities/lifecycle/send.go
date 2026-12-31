@@ -15,6 +15,60 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
+func (c *liveConversation) Send(ctx context.Context, deadline uint64) error {
+	return known(busy(c.send(ctx, deadline)), domainlifecycle.Unavailable, client.ErrNotHandedOut)
+}
+
+func (c *liveConversation) send(ctx context.Context, deadline uint64) error {
+	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
+		return domainlifecycle.Invalid
+	}
+	s, h := c.owner, c.handle
+	s.deps.Gate.Lock()
+	if err := s.available(ctx); err != nil {
+		s.deps.Gate.Unlock()
+		return err
+	}
+	if !c.member() {
+		s.deps.Gate.Unlock()
+		return domainlifecycle.Mismatch
+	}
+	if h.observing {
+		s.deps.Gate.Unlock()
+		return domainlifecycle.Busy
+	}
+	prompt := h.prompt
+	if prompt == "" {
+		s.deps.Gate.Unlock()
+		return turn.Transition
+	}
+	h.observing = true
+	s.deps.Gate.Unlock()
+	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
+	sent, err := h.send(context.WithValue(ctx, observationKey{}, h), prompt, deadline, h.fixed.OperationID)
+	if err != nil {
+		return err
+	}
+	view := sent.Turn
+	if view.HasResult {
+		s.deps.Gate.Lock()
+		defer s.deps.Gate.Unlock()
+		if !c.member() {
+			return domainlifecycle.Mismatch
+		}
+		frames := h.frames.Clone()
+		if err := h.responses(frames).Failed(h.output, view.Result.Code); err != nil {
+			s.unknown = true
+			return domainlifecycle.Unsettled
+		}
+		h.frames = frames
+	}
+	if sent.NotHandedOut {
+		return domainlifecycle.Unavailable
+	}
+	return nil
+}
+
 type dispatch struct {
 	Turn         turn.Snapshot
 	NotHandedOut bool

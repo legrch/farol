@@ -1,8 +1,6 @@
 package lifecycle
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -14,22 +12,6 @@ func (s *Capability) bare(h *handle) (turn.Snapshot, error) {
 		return turn.Snapshot{}, turn.Transition
 	}
 	return view, nil
-}
-
-// queueConversation stages the promotion write. The caller holds Gate.
-func (s *Capability) queueConversation(h *handle, staged *stagedConversation) (*mutation, error) {
-	before, err := s.bare(h)
-	if err != nil {
-		return nil, err
-	}
-	candidate := s.queue.Clone()
-	after, err := candidate.Enqueue(h.fixed.Identity())
-	if err != nil {
-		return nil, err
-	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.PromoteConversation, Before: before, After: after, IntentDigest: staged.digest})
-	m.promotion = staged
-	return m, nil
 }
 
 // publishPromotion runs only under the commit gate after its exact known receipt.
