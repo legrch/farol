@@ -211,7 +211,7 @@ func TestNoSendWhenTheRouteBreaksDuringTheParentRecheck(t *testing.T) {
 			authority := &blockingParent{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}, entered: make(chan struct{}), release: make(chan struct{})}
 			sent := 0
 			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
-			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -296,7 +296,7 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 			authority.hook = func() { tc.cut(j, m, r, gone) }
 			sent := 0
 			providers := map[task.Provider]client.Provider{task.Codex: countingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &sent}}
-			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -359,7 +359,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 				if err != nil {
 					t.Fatal(err)
 				}
-				s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+				s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, providers, intent.Fingerprint, providerclient.NewProgress)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -391,7 +391,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 					return out.Receipt, nil
 				}
 			case task.Continue:
-				if seen, err := s.Status(filesystemCtx, tasksvc.StatusQuery{TaskID: "task"}); err != nil || seen.Task.Lifecycle != task.Completed {
+				if seen, err := observed(filesystemCtx, r, providers[task.Codex], "task"); err != nil || seen.Lifecycle != task.Completed {
 					t.Fatal(seen, err)
 				}
 				r, s = open(2)
@@ -595,7 +595,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 		"expired-status-read": {before: func(t *testing.T, x rig) {
 			expired, cancel := context.WithCancel(filesystemCtx)
 			cancel()
-			if _, err := x.s.Status(expired, tasksvc.StatusQuery{TaskID: "task"}); err == nil {
+			if _, err := observed(expired, x.r, filesystemProvider{filesystemReference(task.Codex, "create")}, "task"); err == nil {
 				t.Error("expired read answered")
 			}
 			if err := x.r.WithCurrent(filesystemCtx, func(*task.CurrentBinding) error { return nil }); !errors.Is(err, task.ErrUnavailable) {
@@ -618,7 +618,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			authority := &cancelWait{filesystemAuthority: filesystemAuthority{filesystemBinding(task.Codex)}}
 			cancels := 0
 			providers := map[task.Provider]client.Provider{task.Codex: cancellingProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, &cancels}}
-			service, err := tasksvc.NewOwned(r, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+			service, err := tasksvc.NewOwned(r, authority, providers, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -635,7 +635,7 @@ func TestAdmittedCancellationIsSentOverAWithdrawnRoute(t *testing.T) {
 			if c.during != nil {
 				authority.hook = func() { c.during(t, x) }
 			}
-			out, err := service.Control(filesystemCtx, tasksvc.ControlCommand{OperationID: "cancel", TaskID: "task", Action: task.Cancel})
+			out, err := service.CancelExact(filesystemCtx, tasksvc.CancelExactCommand{OperationID: "cancel", TaskID: "task", ExpectedDispatchID: "create", ExpectedReference: filesystemReference(task.Codex, "create")})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -31,9 +31,9 @@ func (t Turns) Build(route repo.SelectedJournal, over client.ProfileClient, auth
 	var service *Service
 	var err error
 	if effects {
-		service, err = NewOwned(route, authority, providers, nil, t.Fingerprint, t.Progress)
+		service, err = NewOwned(route, authority, providers, t.Fingerprint, t.Progress)
 	} else {
-		service, err = New(route, authority, providers, nil, t.Fingerprint, t.Progress)
+		service, err = New(route, authority, providers, t.Fingerprint, t.Progress)
 	}
 	if err != nil {
 		return nil, err

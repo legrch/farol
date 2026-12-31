@@ -490,7 +490,7 @@ func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	o, _ := New(j, "task")
 	r, _ := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
 	binding := filesystemBinding(task.Codex)
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{binding}, map[task.Provider]client.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := tasksvc.NewOwned(r, filesystemAuthority{binding}, map[task.Provider]client.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -502,8 +502,8 @@ func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || !active {
 		t.Fatal("selected owner did not publish")
 	}
-	result, err := s.Result(filesystemCtx, tasksvc.ResultQuery{TaskID: "task"})
-	if err != nil || !result.Retained || result.Text != "final" {
+	result, err := observed(filesystemCtx, r, filesystemProvider{filesystemReference(task.Codex, "create")}, "task")
+	if err != nil || !result.Lifecycle.Terminal() || result.Result != "final" {
 		t.Fatalf("result: %+v %v", result, err)
 	}
 	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {

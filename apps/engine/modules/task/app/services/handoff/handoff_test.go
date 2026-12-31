@@ -425,10 +425,10 @@ func build(route repo.SelectedJournal, over clientport.ProfileClient, authority 
 	client := over.(*codexClient)
 	providers := map[task.Provider]clientport.Provider{task.Codex: client}
 	if effects {
-		s, err := tasksvc.NewOwned(route, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+		s, err := tasksvc.NewOwned(route, authority, providers, intent.Fingerprint, providerclient.NewProgress)
 		return adapter{s, client}, err
 	}
-	s, err := tasksvc.New(route, authority, providers, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := tasksvc.New(route, authority, providers, intent.Fingerprint, providerclient.NewProgress)
 	return adapter{s, client}, err
 }
 

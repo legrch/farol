@@ -194,7 +194,7 @@ const words = new Set(
   budget credential history model openai peer plan progress recovery settings thread
   audit channel check clone connection dev document identity input inspect lock
   machine move probe protocol route scratch slot stop tree wait
-  activation chat cli computer delegation install ledger publication read relay
+  activation chat cli computer install ledger publication read relay
   retirement session
   descriptor digest exchange failure fake fence limit profile root
   contract doc server service unsupported
@@ -366,8 +366,7 @@ const bootLineBudget = 400;
 const inboundKinds = new Set(["rpc", "cli", "peers"]);
 // What no command reaches: a package of the engine or a kit that no command
 // imports, on any platform the engine is built for, is dead code. An exception names
-// its reason, and one that is no longer needed is refused too. Task delegation
-// needs none: boot imports it although no desktop call opens it yet.
+// its reason, and one that is no longer needed is refused too.
 const engineCommand = `${engineRoot}/cmd/farol`;
 const unreachedPackages = new Map([
   ["pkg/fake", "values that tests of several modules share"],

@@ -4,8 +4,6 @@
 
 - [Task handoff](handoff.md)
 - [Agent projects](agent.md)
-- [Control contract](inbound/peers/control.md)
-- [Observation contract](inbound/peers/observation.md)
 - [Selected thread contract](inbound/peers/selectedthread.md)
 - [Configured model policy](inbound/peers/modelpolicy.md)
 - [Current Task settings comparison](inbound/peers/currentsettings.md)
@@ -42,10 +40,9 @@ backend or MCP catalogue by the model-policy capability. No production filesyste
 transport, authority issuer or parent messenger is implemented by this slice.
 
 `domain` owns coding-task identity and lifecycle. `app/services/task` owns
-resolve, create, observation/result retention, supported control and parent
-delivery. Every `Service` method takes one `...Command` or `...Query` and
-returns `*...Result` (ADR-0002); the `inbound/peers/control` and
-`inbound/peers/observation` wire types keep `Request`/`Response` and map explicitly.
+create, continue, message and cancel of one turn, which the handoff composes
+through `Turns`. Every `Service` method takes one `...Command` and returns
+`*...Result` (ADR-0002).
 Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
 owners), `store` (read scratch), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
@@ -61,8 +58,8 @@ introduced.
 
 `app/services/profile` owns one backend's Task lifetime: the one journal, one
 owner per Task ID, the original lazy clients, the recheck before a dispatch
-writes, the slot of the one selected read, turn selection with completed
-follow-up, and close. It reaches the journal, the client and the Chat parent
+writes, the slot of the one selected read, the turns of the handoff and close.
+It reaches the journal and the client
 through passive `app/ports` values; composition only constructs it. A
 selection that opens a client and then does not register it closes that client
 once; a failed close is reported by the lifetime's close.

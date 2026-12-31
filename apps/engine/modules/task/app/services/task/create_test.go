@@ -86,7 +86,7 @@ func queuedClaude(t *testing.T, j repo.AdmissionJournal) (*Service, *queuedModel
 	b.Writer.Path = "/fixture/writer"
 	a := &queuedModelAuthority{configured: b, authorized: b}
 	p := &scriptedClaudeProvider{selected: b, current: func() (*task.CurrentBinding, error) { return current(r) }}
-	s, err := NewOwned(r, a, map[task.Provider]client.Provider{task.Claude: p}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := NewOwned(r, a, map[task.Provider]client.Provider{task.Claude: p}, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,10 +145,10 @@ func TestClaudeUnknownDoesNotReresolveOrSendInputUnderNewModel(t *testing.T) {
 	if err != nil || again.Receipt.State != task.Uncertain || p.calls != 1 || a.resolves != 1 {
 		t.Fatal("lost ACK retried/resolved", again, err)
 	}
-	if _, err := s.Control(ctx, ControlCommand{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Resume}); err == nil {
+	if _, err := s.control(ctx, mutationCommand{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Resume}, ""); err == nil {
 		t.Fatal("unknown resume admitted")
 	}
-	if _, err := s.Control(ctx, ControlCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}); err == nil {
+	if _, err := s.control(ctx, mutationCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}, ""); err == nil {
 		t.Fatal("active input admitted")
 	}
 	if p.calls != 1 {
@@ -165,7 +165,7 @@ func TestKnownRunningClaudeRefusesActiveInputBeforeAnotherFixtureSubmission(t *t
 	if err != nil || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
-	_, err = s.Control(ctx, ControlCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message})
+	_, err = s.control(ctx, mutationCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}, "")
 	if !errors.Is(err, task.ErrUnsupported) || p.calls != 1 {
 		t.Fatal("active input became another invocation", err, p.calls)
 	}
@@ -194,7 +194,7 @@ func TestCreateRefusesMalformedCommandBeforeAnyProviderWork(t *testing.T) {
 		"message":      func(c *CreateCommand) { c.Message = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, j, _, p, _ := setup(task.Codex)
+			s, j, _, p := setup(task.Codex)
 			cmd := request(task.Codex)
 			mutate(&cmd)
 			if out, err := s.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrInvalid) {
@@ -204,5 +204,22 @@ func TestCreateRefusesMalformedCommandBeforeAnyProviderWork(t *testing.T) {
 				t.Fatalf("refused create had effects: calls=%d ops=%d", p.calls, len(j.ops))
 			}
 		})
+	}
+}
+
+func TestResolveRequiresValidMatchingAuthority(t *testing.T) {
+	s, _, a, _ := setup(task.Codex)
+	q := request(task.Codex).Selection
+	if out, err := s.resolve(ctx, q); err != nil || out.Binding != a.binding {
+		t.Fatal(out, err)
+	}
+	q.WorkspaceID = "other"
+	if out, err := s.resolve(ctx, q); err != task.ErrIdentity || out != nil {
+		t.Fatal(out, err)
+	}
+	q.WorkspaceID = a.binding.WorkspaceID
+	a.binding.HostID = ""
+	if out, err := s.resolve(ctx, q); err != task.ErrIdentity || out != nil {
+		t.Fatal(out, err)
 	}
 }

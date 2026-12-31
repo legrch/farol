@@ -636,26 +636,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/task/app/services/policy",
       "detail": "No other production package uses CatalogueFailure"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/profile",
-      "detail": "No other production package uses NewSelector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/profile",
-      "detail": "No other production package uses Selector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/profile",
-      "detail": "No other production package uses SelectorDependencies"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/task/app/services/profile",
-      "detail": "No other production package uses Start"
     }
   ]
 }

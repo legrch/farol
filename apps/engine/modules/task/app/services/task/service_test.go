@@ -198,25 +198,12 @@ func (p *fakeProvider) Observe(context.Context, task.Binding, task.Reference) (c
 	return p.observation, nil
 }
 
-type fakeDelivery struct {
-	calls   int
-	err     error
-	receipt task.Receipt
-	parent  task.Parent
-}
-
-func (d *fakeDelivery) Send(_ context.Context, p task.Parent, _ string, _ task.Reference, _ string) (task.Receipt, error) {
-	d.calls++
-	d.parent = p
-	return d.receipt, d.err
-}
-func setup(p task.Provider) (*Service, *fakeJournal, *fakeAuthority, *fakeProvider, *fakeDelivery) {
+func setup(p task.Provider) (*Service, *fakeJournal, *fakeAuthority, *fakeProvider) {
 	ref := reference(p, "turn-1")
 	provider := &fakeProvider{caps: task.Capabilities{Create: true, Continue: p == task.Codex, Resume: p == task.Claude, Message: p == task.Codex, Cancel: p == task.Codex}, receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, observation: client.Observation{Reference: ref, Lifecycle: task.Completed, Result: "final"}}
 	j := journal()
 	a := &fakeAuthority{binding: binding(p)}
-	d := &fakeDelivery{receipt: task.Receipt{State: task.Known, Reference: ref}}
-	return newService(j, a, map[task.Provider]client.Provider{p: provider}, d), j, a, provider, d
+	return newService(j, a, map[task.Provider]client.Provider{p: provider}), j, a, provider
 }
 func reference(p task.Provider, turn string) task.Reference {
 	if p == task.Codex {
@@ -241,11 +228,31 @@ func create(t *testing.T, s *Service, p task.Provider) {
 		t.Fatalf("create: %+v %v", r, err)
 	}
 }
+
+// observed stores what the provider says of the task's turn.
+func observed(s *Service) (task.Task, error) {
+	before, err := s.journal.Read(ctx, "task-1")
+	if err != nil {
+		return task.Task{}, err
+	}
+	current := before.Task
+	seen, err := s.providers[current.Binding.Provider].Observe(ctx, current.Binding, current.Reference)
+	if err != nil {
+		return task.Task{}, err
+	}
+	next, err := current.Observe(seen.Reference, seen.Lifecycle, seen.Result)
+	if err != nil {
+		return task.Task{}, err
+	}
+	return next, s.journal.Observe(ctx, *before, next)
+}
+
+// complete ends the task's turn with its final text.
 func complete(t *testing.T, s *Service) {
 	t.Helper()
-	r, err := s.Result(ctx, ResultQuery{"task-1"})
-	if err != nil || !r.Retained || r.Text != "final" {
-		t.Fatalf("result: %+v %v", r, err)
+	got, err := observed(s)
+	if err != nil || !got.Lifecycle.Terminal() || got.Result != "final" {
+		t.Fatalf("complete: %+v %v", got, err)
 	}
 }
 
@@ -274,60 +281,12 @@ func TestConcurrentClaimHasOneWinner(t *testing.T) {
 		t.Fatal(wins)
 	}
 }
-func TestObserveRejectsForeignTurnAndDoesNotPersistFalseTerminal(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
-	create(t, s, task.Codex)
-	f.observation.Reference.TurnID = "foreign"
-	_, err := s.Result(ctx, ResultQuery{"task-1"})
-	if !errors.Is(err, task.ErrIdentity) {
-		t.Fatal(err)
-	}
-	snapshot, _ := j.Read(ctx, "task-1")
-	if snapshot.Task.Lifecycle != task.Running {
-		t.Fatal(snapshot)
-	}
-}
-
-// A delegation whose turn completed without a text to read keeps waiting: the
-// terminal state is not stored.
-func TestObserveKeepsADelegationWithoutItsTextRunning(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
-	create(t, s, task.Codex)
-	f.observation.Lifecycle, f.observation.Result, f.observation.Unreadable = task.Completed, "", true
-	if _, err := s.Result(ctx, ResultQuery{"task-1"}); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal(err)
-	}
-	snapshot, _ := j.Read(ctx, "task-1")
-	if snapshot.Task.Lifecycle != task.Running {
-		t.Fatal(snapshot)
-	}
-}
-func TestTerminalResultPersistsAcrossServiceReconnect(t *testing.T) {
-	s, j, a, f, _ := setup(task.Claude)
-	create(t, s, task.Claude)
-	complete(t, s)
-	reconnect := newService(j, a, nil, nil)
-	r, err := reconnect.Result(ctx, ResultQuery{"task-1"})
-	if err != nil || !r.Retained || f.reads != 1 {
-		t.Fatal(r, err, f.reads)
-	}
-}
-func TestResultPersistenceLossRemainsUnknown(t *testing.T) {
-	s, j, _, _, _ := setup(task.Codex)
-	create(t, s, task.Codex)
-	j.failObserve = true
-	_, err := s.Result(ctx, ResultQuery{"task-1"})
-	if !errors.Is(err, task.ErrUnknown) {
-		t.Fatal(err)
-	}
-}
-
 func TestTerminalEvidenceSurvivesLaterFollowUp(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	_, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next", task.Continue})
+	_, err := s.control(ctx, mutationCommand{"follow-up", "task-1", "next", task.Continue}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +306,7 @@ func (a *fakeAuthority) RecheckParent(_ context.Context, p task.Parent) error {
 func TestReconnectQueriesOperationWithoutSubmittingMutation(t *testing.T) {
 	for _, window := range []string{"admit", "dispatch", "finish"} {
 		t.Run(window, func(t *testing.T) {
-			s, j, a, f, _ := setup(task.Codex)
+			s, j, a, f := setup(task.Codex)
 			switch window {
 			case "admit":
 				j.failAdmit = true
@@ -358,9 +317,9 @@ func TestReconnectQueriesOperationWithoutSubmittingMutation(t *testing.T) {
 			}
 			_, _ = s.Create(ctx, request(task.Codex))
 			calls := f.calls
-			reconnect := newService(j, a, nil, nil)
-			r, err := reconnect.Operation(ctx, OperationQuery{"create-1"})
-			if err != nil || r.Action != task.Create || f.calls != calls {
+			reconnect := newService(j, a, nil)
+			r, err := reconnect.Create(ctx, request(task.Codex))
+			if err != nil || f.calls != calls {
 				t.Fatal(r, err, f.calls)
 			}
 			want := task.Uncertain
@@ -374,7 +333,7 @@ func TestReconnectQueriesOperationWithoutSubmittingMutation(t *testing.T) {
 	}
 }
 func TestCancelledCallerCannotDispatchNewEffect(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
 	_, err := s.Create(cancelled, request(task.Codex))
@@ -391,8 +350,8 @@ func (j turnJournal) LookupRetained(ctx context.Context, id string) (*repo.Opera
 	return j.Lookup(ctx, id)
 }
 
-func newService(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery) *Service {
-	s, err := New(turnJournal{j}, a, providers, d, intent.Fingerprint, providerclient.NewProgress)
+func newService(j repo.Journal, a peer.Authority, providers map[task.Provider]client.Provider) *Service {
+	s, err := New(turnJournal{j}, a, providers, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		panic(err)
 	}
@@ -400,14 +359,14 @@ func newService(j repo.Journal, a peer.Authority, providers map[task.Provider]cl
 }
 
 func TestConstructorRequiresProgressAndFingerprintOwners(t *testing.T) {
-	_, j, a, _, _ := setup(task.Codex)
+	_, j, a, _ := setup(task.Codex)
 	for _, deps := range []struct {
 		hash     client.Fingerprint
 		progress client.ProgressFactory
 	}{
 		{nil, providerclient.NewProgress}, {intent.Fingerprint, nil},
 	} {
-		s, err := New(turnJournal{j}, a, nil, nil, deps.hash, deps.progress)
+		s, err := New(turnJournal{j}, a, nil, deps.hash, deps.progress)
 		if s != nil || !errors.Is(err, task.ErrUnavailable) {
 			t.Fatalf("constructor: %+v %v", s, err)
 		}
@@ -496,7 +455,7 @@ type parentWindowFixture struct {
 
 func parentWindowSetup(t *testing.T, kind task.Provider, action task.Action) *parentWindowFixture {
 	t.Helper()
-	_, _, baseAuthority, baseProvider, delivery := setup(kind)
+	_, _, baseAuthority, baseProvider := setup(kind)
 	f := &parentWindowFixture{journal: &parentWindowJournal{fakeJournal: journal()},
 		authority: &parentWindowAuthority{fakeAuthority: baseAuthority, parent: request(kind).Parent},
 		provider:  &parentWindowProvider{fakeProvider: baseProvider}, kind: kind, action: action}
@@ -504,7 +463,7 @@ func parentWindowSetup(t *testing.T, kind task.Provider, action task.Action) *pa
 	f.route = route
 	selectService := func() {
 		var err error
-		f.service, err = NewOwned(f.route, f.authority, map[task.Provider]client.Provider{kind: f.provider}, delivery, intent.Fingerprint, providerclient.NewProgress)
+		f.service, err = NewOwned(f.route, f.authority, map[task.Provider]client.Provider{kind: f.provider}, intent.Fingerprint, providerclient.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -529,26 +488,26 @@ func (f *parentWindowFixture) operationID() string {
 	}
 	return "follow-up"
 }
-func (f *parentWindowFixture) mutate() (*ControlResult, error) {
+func (f *parentWindowFixture) mutate() (*mutationResult, error) {
 	if f.action == task.Create {
 		out, err := f.service.Create(ctx, request(f.kind))
 		if out == nil {
 			return nil, err
 		}
-		return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+		return &mutationResult{out.OperationID, out.TaskID, out.Receipt}, err
 	}
 	if f.action == task.Continue {
 		out, err := f.service.ContinueExact(ctx, ContinueExactCommand{"follow-up", "task-1", "next", "create-1"})
 		if out == nil {
 			return nil, err
 		}
-		return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+		return &mutationResult{out.OperationID, out.TaskID, out.Receipt}, err
 	}
-	out, err := f.service.ResumeExact(ctx, ResumeExactCommand{"follow-up", "task-1", "next", "create-1"})
+	out, err := f.service.control(ctx, mutationCommand{"follow-up", "task-1", "next", task.Resume}, "create-1")
 	if out == nil {
 		return nil, err
 	}
-	return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+	return &mutationResult{out.OperationID, out.TaskID, out.Receipt}, err
 }
 func parentWindowCases() []struct {
 	name   string
@@ -607,7 +566,7 @@ func TestParentWithdrawalBeforeDispatch(t *testing.T) {
 						requireAbsent(t, f.route, true)
 						beforeSends, beforeAdmits := f.provider.calls, f.journal.admits
 						_, _ = f.mutate()
-						opRead, err := f.service.Operation(ctx, OperationQuery{f.operationID()})
+						opRead, err := f.journal.Lookup(ctx, f.operationID())
 						if err != nil || opRead.Receipt.State != task.Uncertain || f.provider.calls != beforeSends || f.journal.admits != beforeAdmits {
 							t.Fatal("retained unknown became another admission/send", err)
 						}
@@ -636,18 +595,9 @@ func TestParentWithdrawalAfterEffectWithholdsTheReceiptAsUnknown(t *testing.T) {
 						t.Fatalf("completed effect refused or disclosed: out=%+v err=%v sends=%d", out, err, f.provider.calls)
 					}
 					requireAbsent(t, f.route, true)
-					op, err := f.service.Operation(ctx, OperationQuery{f.operationID()})
+					op, err := f.journal.Lookup(ctx, f.operationID())
 					if err != nil || op.Receipt.State != task.Known || op.Receipt.Result != "known child result" {
 						t.Fatal("discarded known durable receipt", op, err)
-					}
-					reads := f.provider.reads
-					result, err := f.service.Result(ctx, ResultQuery{"task-1"})
-					if err != nil || !result.Retained || result.Text != "known child result" || f.provider.reads != reads {
-						t.Fatal("historical read depends on a live parent or polls again", result, err)
-					}
-					_, err = f.service.Deliver(ctx, DeliverCommand{"delivery-blocked", "task-1"})
-					if !errors.Is(err, task.ErrState) {
-						t.Fatal("withdrawn parent delivery was allowed", err)
 					}
 					_, _ = f.mutate()
 					if f.provider.calls != sends+1 {
@@ -681,9 +631,9 @@ func sum(canonical []byte) string {
 func selection(epoch uint64, turn string) task.CurrentBinding {
 	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: epoch, ParticipantID: "coding-participant", TurnID: turn}
 }
-func ownedService(t *testing.T, r *taskrepo.Route, a *fakeAuthority, f *fakeProvider, d *fakeDelivery) *Service {
+func ownedService(t *testing.T, r *taskrepo.Route, a *fakeAuthority, f *fakeProvider) *Service {
 	t.Helper()
-	s, err := NewOwned(r, a, map[task.Provider]client.Provider{a.binding.Provider: f}, d, intent.Fingerprint, providerclient.NewProgress)
+	s, err := NewOwned(r, a, map[task.Provider]client.Provider{a.binding.Provider: f}, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -777,10 +727,10 @@ func (j *blockedJournal) Invalidate(c context.Context, before repo.Snapshot) err
 func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testing.T) {
 	for _, provider := range []task.Provider{task.Codex, task.Claude} {
 		t.Run(string(provider), func(t *testing.T) {
-			_, j, a, f, d := setup(provider)
+			_, j, a, f := setup(provider)
 			store := &blockedJournal{fakeJournal: j, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
 			_, r := ownerRoute(t, store)
-			s := ownedService(t, r, a, f, d)
+			s := ownedService(t, r, a, f)
 			requireAbsent(t, r, false)
 			// The published contract and service use the same owning route.
 			controller, err := admissioncap.New(r, r.Selection())
@@ -826,9 +776,9 @@ func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testi
 func TestOwnedUnknownWindowsNeverReactivateFromReadOrReplay(t *testing.T) {
 	for _, window := range []string{"admit", "dispatch", "finish", "progress"} {
 		t.Run(window, func(t *testing.T) {
-			_, j, a, f, d := setup(task.Codex)
+			_, j, a, f := setup(task.Codex)
 			_, r := ownerRoute(t, j)
-			s := ownedService(t, r, a, f, d)
+			s := ownedService(t, r, a, f)
 			switch window {
 			case "admit":
 				j.failAdmit = true
@@ -844,37 +794,34 @@ func TestOwnedUnknownWindowsNeverReactivateFromReadOrReplay(t *testing.T) {
 			_, _ = s.Create(ctx, request(task.Codex))
 			requireAbsent(t, r, true)
 			calls := f.calls
-			_, _ = s.Operation(ctx, OperationQuery{"create-1"})
-			_, _ = s.Status(ctx, StatusQuery{"task-1"})
 			_, _ = s.Create(ctx, request(task.Codex))
 			if f.calls != calls {
 				t.Fatal("unknown outcome retried")
 			}
-			// A settled status read can close the fence to known absence; it
+			// A replay can close the fence to known absence; it
 			// never creates a positive projection, even after an ACK loss.
 			if b, _ := current(r); b != nil {
-				t.Fatal("read/replay reactivated admission")
+				t.Fatal("replay reactivated admission")
 			}
 		})
 	}
 }
 
 func TestRestartDoesNotRestorePersistedPositiveAdmission(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	_, old := ownerRoute(t, j)
-	create(t, ownedService(t, old, a, f, d), task.Codex)
+	create(t, ownedService(t, old, a, f), task.Codex)
 	_, restarted := ownerRoute(t, j)
-	s := ownedService(t, restarted, a, f, d)
+	s := ownedService(t, restarted, a, f)
 	requireAbsent(t, restarted, false)
 	f.observation.Lifecycle, f.observation.Result = task.Running, ""
-	_, _ = s.Operation(ctx, OperationQuery{"create-1"})
-	_, _ = s.Status(ctx, StatusQuery{"task-1"})
+	_, _ = observed(s)
 	create(t, s, task.Codex) // Read receipt, not another provider dispatch.
 	requireAbsent(t, restarted, false)
 	if f.calls != 1 {
 		t.Fatal("restart dispatched provider")
 	}
-	if _, err := s.Control(ctx, ControlCommand{"steer", "task-1", "steer", task.Message}); err == nil {
+	if _, err := s.control(ctx, mutationCommand{"steer", "task-1", "steer", task.Message}, ""); err == nil {
 		t.Fatal("retained active snapshot admitted steering after restart")
 	}
 }
@@ -882,9 +829,9 @@ func TestRestartDoesNotRestorePersistedPositiveAdmission(t *testing.T) {
 func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 	for _, provider := range []task.Provider{task.Codex, task.Claude} {
 		t.Run(string(provider), func(t *testing.T) {
-			_, j, a, f, d := setup(provider)
+			_, j, a, f := setup(provider)
 			o, old := ownerRoute(t, j)
-			s := ownedService(t, old, a, f, d)
+			s := ownedService(t, old, a, f)
 			create(t, s, provider)
 			complete(t, s)
 			before, _ := j.Read(ctx, "task-1")
@@ -892,13 +839,13 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			followup := ownedService(t, r, a, f, d)
+			followup := ownedService(t, r, a, f)
 			f.receipt.Reference = reference(provider, "turn-2")
 			action := task.Continue
 			if provider == task.Claude {
 				action = task.Resume
 			}
-			if _, err := followup.Control(ctx, ControlCommand{"follow-up", "task-1", "follow up", action}); err != nil {
+			if _, err := followup.control(ctx, mutationCommand{"follow-up", "task-1", "follow up", action}, ""); err != nil {
 				t.Fatal(err)
 			}
 			requireActive(t, r)
@@ -921,10 +868,10 @@ func TestFreshFollowupSelectionCannotResurrectOrAffectOldTurn(t *testing.T) {
 }
 
 func TestRevokeInvalidatesBeforeIOAndPreservesProviderEvidence(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	store := &blockedJournal{fakeJournal: j, invalidate: true, revokeEntered: make(chan struct{}), revokeRelease: make(chan struct{})}
 	_, r := ownerRoute(t, store)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	create(t, s, task.Codex)
 	before, _ := j.Read(ctx, "task-1")
 	done := make(chan error, 1)
@@ -941,18 +888,18 @@ func TestRevokeInvalidatesBeforeIOAndPreservesProviderEvidence(t *testing.T) {
 		t.Fatalf("revoke changed provider evidence: %+v", after)
 	}
 	f.observation.Lifecycle, f.observation.Result = task.Running, ""
-	_, _ = s.Status(ctx, StatusQuery{"task-1"})
+	_, _ = observed(s)
 	requireAbsent(t, r, false)
-	if _, err := s.Control(ctx, ControlCommand{"steer", "task-1", "steer", task.Message}); err == nil {
+	if _, err := s.control(ctx, mutationCommand{"steer", "task-1", "steer", task.Message}, ""); err == nil {
 		t.Fatal("revoked task admitted steering")
 	}
 }
 
 func TestInFlightCompletionCannotPublishAfterFenceOrOverwriteRevoke(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	store := &blockedJournal{fakeJournal: j, finish: true, entered: make(chan struct{}), release: make(chan struct{}), invalidate: true, revokeEntered: make(chan struct{}), revokeRelease: make(chan struct{})}
 	_, r := ownerRoute(t, store)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	done := make(chan error, 1)
 	go func() { _, err := s.Create(ctx, request(task.Codex)); done <- err }()
 	await(t, store.entered)
@@ -979,9 +926,9 @@ func TestInFlightCompletionCannotPublishAfterFenceOrOverwriteRevoke(t *testing.T
 }
 
 func TestPendingCompletionRetainsAlreadyDurableRevoke(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	// Revoke within the sole provider effect, after its launch intention was
 	// settled but before the known running receipt reaches Finish.
 	f.dispatch = func(func(task.Reference) error) {
@@ -999,10 +946,10 @@ func TestPendingCompletionRetainsAlreadyDurableRevoke(t *testing.T) {
 }
 
 func TestRevokeDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	store := &blockedJournal{fakeJournal: j, admit: true, entered: make(chan struct{}), release: make(chan struct{})}
 	_, r := ownerRoute(t, store)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	done := make(chan error, 1)
 	go func() { _, err := s.Create(ctx, request(task.Codex)); done <- err }()
 	await(t, store.entered)
@@ -1025,13 +972,13 @@ func TestRevokeDuringUnsettledAdmissionPreventsProviderCall(t *testing.T) {
 func TestAuthorityDenialAndLostRevokeACKRemainFenced(t *testing.T) {
 	for _, window := range []string{"authority", "revoke"} {
 		t.Run(window, func(t *testing.T) {
-			_, j, a, f, d := setup(task.Codex)
+			_, j, a, f := setup(task.Codex)
 			_, r := ownerRoute(t, j)
-			s := ownedService(t, r, a, f, d)
+			s := ownedService(t, r, a, f)
 			create(t, s, task.Codex)
 			if window == "authority" {
 				a.denied = true
-				if _, err := s.Status(ctx, StatusQuery{"task-1"}); err == nil {
+				if _, err := s.Create(ctx, request(task.Codex)); err == nil {
 					t.Fatal("authority denial ignored")
 				}
 			} else {
@@ -1049,13 +996,13 @@ func TestAuthorityDenialAndLostRevokeACKRemainFenced(t *testing.T) {
 }
 
 func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
 	f.dispatch = func(func(task.Reference) error) { requireAbsent(t, r, false) }
-	result, err := s.Control(ctx, ControlCommand{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel})
+	result, err := s.control(ctx, mutationCommand{OperationID: "cancel", TaskID: "task-1", Action: task.Cancel}, "")
 	if err != nil || !result.Receipt.CancelRequested {
 		t.Fatalf("cancel: %+v %v", result, err)
 	}
@@ -1067,18 +1014,18 @@ func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
 }
 
 func TestPrelaunchRevokeAndUnownedConstructorCannotIssueAdmission(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
 	if err := r.Revoke(ctx); !errors.Is(err, task.ErrNotFound) {
 		t.Fatal(err)
 	}
-	_, _ = ownedService(t, r, a, f, d).Create(ctx, request(task.Codex))
+	_, _ = ownedService(t, r, a, f).Create(ctx, request(task.Codex))
 	if f.calls != 0 {
 		t.Fatal("closed prelaunch epoch reused")
 	}
 	requireAbsent(t, r, true)
 	_, other := ownerRoute(t, journal())
-	s := newService(other, a, map[task.Provider]client.Provider{task.Codex: f}, d)
+	s := newService(other, a, map[task.Provider]client.Provider{task.Codex: f})
 	_, _ = s.Create(ctx, request(task.Codex))
 	if f.calls != 0 {
 		t.Fatal("unowned service used owning journal")
@@ -1101,7 +1048,7 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 		Intent  any
 		Message string
 	}{legacy, "bounded task"})
-	s, _, _, _, _ := setup(task.Codex)
+	s, _, _, _ := setup(task.Codex)
 	if got := s.fingerprint(i, "bounded task", ""); got != sum(want) {
 		t.Fatalf("legacy intention fingerprint changed: %s", got)
 	}
@@ -1118,7 +1065,7 @@ func ExampleNewOwned() {
 	r, _ := o.Select(selection(1, "initiating-turn"))
 	a := &fakeAuthority{binding: binding(task.Codex)}
 	f := &fakeProvider{caps: task.Capabilities{Create: true}, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Running}, observation: client.Observation{Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Completed, Result: "final"}}
-	s, _ := NewOwned(r, a, map[task.Provider]client.Provider{task.Codex: f}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, _ := NewOwned(r, a, map[task.Provider]client.Provider{task.Codex: f}, intent.Fingerprint, providerclient.NewProgress)
 	controller, _ := admissioncap.New(r, r.Selection())
 	contract := admissioncontract.New(controller)
 	show := func() {
@@ -1129,7 +1076,7 @@ func ExampleNewOwned() {
 	req.Parent = task.Parent{}
 	_, _ = s.Create(ctx, req)
 	show()
-	_, _ = s.Result(ctx, ResultQuery{"task-1"})
+	_, _ = observed(s)
 	show()
 	// Output:
 	// false
@@ -1157,10 +1104,10 @@ func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.Operatio
 	return j.fakeJournal.Lookup(c, id)
 }
 func TestCurrentInspectionDoesNotUseJournalAndSerializesRevoke(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	store := &inspectionJournal{fakeJournal: j}
 	_, r := ownerRoute(t, store)
-	create(t, ownedService(t, r, a, f, d), task.Codex)
+	create(t, ownedService(t, r, a, f), task.Codex)
 	store.forbidReads = true
 	requireActive(t, r)
 	store.forbidReads = false
@@ -1195,12 +1142,12 @@ func TestCurrentInspectionDoesNotUseJournalAndSerializesRevoke(t *testing.T) {
 }
 
 func TestLostTerminalPublicationClosesCurrentAdmission(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	create(t, s, task.Codex)
 	j.failObserve = true
-	if _, err := s.Result(ctx, ResultQuery{"task-1"}); !errors.Is(err, task.ErrUnknown) {
+	if _, err := observed(s); err == nil {
 		t.Fatal(err)
 	}
 	requireAbsent(t, r, true)
@@ -1233,9 +1180,9 @@ func TestMalformedPersistenceAcknowledgementCannotAdmitProviderEffect(t *testing
 		{"settled", func(a *repo.Admission) { a.Operation.Settled = true }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			_, j, a, f, d := setup(task.Codex)
+			_, j, a, f := setup(task.Codex)
 			_, r := ownerRoute(t, &corruptAdmissionJournal{j, test.change})
-			_, err := ownedService(t, r, a, f, d).Create(ctx, request(task.Codex))
+			_, err := ownedService(t, r, a, f).Create(ctx, request(task.Codex))
 			if !errors.Is(err, task.ErrUnknown) || f.calls != 0 {
 				t.Fatalf("malformed admission: %v calls=%d", err, f.calls)
 			}
@@ -1245,9 +1192,9 @@ func TestMalformedPersistenceAcknowledgementCannotAdmitProviderEffect(t *testing
 }
 
 func TestRejectedProgressClosesAdmissionBeforeProviderReturns(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	_, r := ownerRoute(t, j)
-	s := ownedService(t, r, a, f, d)
+	s := ownedService(t, r, a, f)
 	f.dispatch = func(progress func(task.Reference) error) {
 		// The provider ignores a contradictory lineage callback. Its later known
 		// receipt cannot keep native admission open in the intervening window.
@@ -1268,9 +1215,9 @@ func TestRejectedProgressClosesAdmissionBeforeProviderReturns(t *testing.T) {
 }
 
 func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	o, old := ownerRoute(t, j)
-	s := ownedService(t, old, a, f, d)
+	s := ownedService(t, old, a, f)
 	create(t, s, task.Codex)
 	complete(t, s)
 	req := ContinueExactCommand{"follow-up", "task-1", "next", "create-1"}
@@ -1284,7 +1231,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	followup := ownedService(t, r, a, f, d)
+	followup := ownedService(t, r, a, f)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
 	f.dispatch = func(func(task.Reference) error) {
 		op, err := j.Lookup(ctx, req.OperationID)
@@ -1307,7 +1254,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	thirdService := ownedService(t, third, a, f, d)
+	thirdService := ownedService(t, third, a, f)
 	if _, err := thirdService.ContinueExact(ctx, ContinueExactCommand{"third", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrIdentity) {
 		t.Fatal("old parent replaced with latest", err)
 	}
@@ -1326,16 +1273,16 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 }
 
 func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
-	_, j, a, f, d := setup(task.Codex)
+	_, j, a, f := setup(task.Codex)
 	o, old := ownerRoute(t, j)
-	s := ownedService(t, old, a, f, d)
+	s := ownedService(t, old, a, f)
 	create(t, s, task.Codex)
 	complete(t, s)
 	r, err := o.Select(selection(2, "unknown-followup-turn"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	followup := ownedService(t, r, a, f, d)
+	followup := ownedService(t, r, a, f)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
 	f.progress = []task.Reference{f.receipt.Reference}
 	f.dispatchErr = errors.New("lost followup acknowledgement")
@@ -1353,7 +1300,7 @@ func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	thirdService := ownedService(t, third, a, f, d)
+	thirdService := ownedService(t, third, a, f)
 	if _, err := thirdService.ContinueExact(ctx, ContinueExactCommand{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
 		t.Fatal("pending work replayed under fresh epoch", err)
 	}
@@ -1363,83 +1310,5 @@ func TestOwnedContinueExactUnknownDoesNotReactivateAdmission(t *testing.T) {
 	op, _ := j.Lookup(ctx, req.OperationID)
 	if op.Settled || op.Lineage != reference(task.Codex, "turn-2") || op.Intent.Admission.TaskEpoch != 2 {
 		t.Fatal(op)
-	}
-}
-
-func TestOwnedResumeExactRequiresFreshEpochSameSessionNewInvocation(t *testing.T) {
-	_, j, a, f, d := setup(task.Claude)
-	o, old := ownerRoute(t, j)
-	s := ownedService(t, old, a, f, d)
-	create(t, s, task.Claude)
-	complete(t, s)
-	req := ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}
-	if _, err := s.ResumeExact(ctx, req); !errors.Is(err, task.ErrState) || f.calls != 1 {
-		t.Fatal("closed epoch revived", err, f.calls)
-	}
-	r, err := o.Select(selection(2, "exact-resume-turn"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	followup := ownedService(t, r, a, f, d)
-	f.receipt.Reference = reference(task.Claude, "turn-2")
-	f.progress = []task.Reference{f.receipt.Reference}
-	f.dispatch = func(func(task.Reference) error) {
-		op, err := j.Lookup(ctx, req.OperationID)
-		if err != nil || op == nil || op.Intent.Action != task.Resume || op.Intent.Expected != reference(task.Claude, "turn-1") || op.Intent.Binding != a.binding || op.Intent.Admission.TaskEpoch != 2 || op.Intent.Admission.TurnID != "exact-resume-turn" || op.Intent.Admission.TurnID == old.Selection().TurnID {
-			t.Fatal("resume changed selection/session or fresh admission", op, err)
-		}
-		requireActive(t, r)
-	}
-	out, err := followup.ResumeExact(ctx, req)
-	if err != nil || out.Receipt.State != task.Known || out.Receipt.Reference.SessionID != "session" || out.Receipt.Reference.InvocationID != req.OperationID {
-		t.Fatal(out, err)
-	}
-	requireActive(t, r)
-	if replay, err := followup.ResumeExact(ctx, req); err != nil || *replay != *out || f.calls != 2 {
-		t.Fatal("owned exact resume replay dispatched", replay, err)
-	}
-	f.dispatch = nil
-	f.observation.Reference = f.receipt.Reference
-	complete(t, followup)
-	requireAbsent(t, r, false)
-	stored, _ := j.Read(ctx, "task-1")
-	if stored.Task.DispatchID != req.OperationID || stored.Task.Binding != a.binding || stored.Task.Admission.Binding.TaskEpoch != 2 || stored.Task.Reference != out.Receipt.Reference {
-		t.Fatal(stored)
-	}
-}
-
-func TestOwnedResumeExactUnknownDoesNotRegrantOrRepeatInvocation(t *testing.T) {
-	_, j, a, f, d := setup(task.Claude)
-	o, old := ownerRoute(t, j)
-	s := ownedService(t, old, a, f, d)
-	create(t, s, task.Claude)
-	complete(t, s)
-	r, err := o.Select(selection(2, "unknown-resume-turn"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	followup := ownedService(t, r, a, f, d)
-	f.receipt.Reference = reference(task.Claude, "turn-2")
-	f.progress = []task.Reference{f.receipt.Reference}
-	f.dispatchErr = errors.New("lost resume acknowledgement")
-	req := ResumeExactCommand{"follow-up", "task-1", "next", "create-1"}
-	out, err := followup.ResumeExact(ctx, req)
-	if err != nil || out.Receipt.State != task.Uncertain {
-		t.Fatal(out, err)
-	}
-	requireAbsent(t, r, true)
-	if replay, err := followup.ResumeExact(ctx, req); err != nil || replay.Receipt.State != task.Uncertain {
-		t.Fatal(replay, err)
-	}
-	third, err := o.Select(selection(3, "cannot-repeat-resume"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := ownedService(t, third, a, f, d).ResumeExact(ctx, ResumeExactCommand{"new-key", "task-1", "next", "create-1"}); !errors.Is(err, task.ErrUnknown) {
-		t.Fatal("unknown resume admitted under higher epoch", err)
-	}
-	op, _ := j.Lookup(ctx, req.OperationID)
-	if op.Settled || op.Lineage != reference(task.Claude, "turn-2") || op.Intent.Admission.TaskEpoch != 2 || f.calls != 2 {
-		t.Fatal("unknown resume duplicated or settled", op, f.calls)
 	}
 }

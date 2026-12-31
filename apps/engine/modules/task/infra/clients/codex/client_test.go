@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -260,7 +261,7 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, turn string) (*ta
 		if err != nil {
 			t.Fatal(err)
 		}
-		service, err := tasksvc.NewOwned(route, authority, map[task.Provider]client.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
+		service, err := tasksvc.NewOwned(route, authority, map[task.Provider]client.Provider{task.Codex: c}, intent.Fingerprint, providerevents.NewProgress)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -323,7 +324,7 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 				}
 				receipt, code = stopped.Receipt, "CODEX_ACTIVE_TURN_REQUIRED"
 			case task.Continue:
-				if seen, err := service.Status(ctx, tasksvc.StatusQuery{TaskID: "task-exact"}); err != nil || seen.Task.Lifecycle != task.Completed {
+				if seen, err := observed(ctx, route, c, "task-exact"); err != nil || seen.Lifecycle != task.Completed {
 					t.Fatal(seen, err)
 				}
 				status = "inProgress"
@@ -342,8 +343,8 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 			if err != nil || snapshot.Pending != "" {
 				t.Fatal("refused operation left pending", snapshot, err)
 			}
-			seen, err := service.Status(ctx, tasksvc.StatusQuery{TaskID: "task-exact"})
-			if err != nil || seen.Task.Lifecycle != ended {
+			seen, err := observed(ctx, route, c, "task-exact")
+			if err != nil || seen.Lifecycle != ended {
 				t.Fatal("end of the task hidden", seen, err)
 			}
 			if len(f.seen("thread/start"))+len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != mutations {
@@ -410,4 +411,30 @@ func TestRestrictedSelectionDoesNotLaunch(t *testing.T) {
 			}
 		}
 	}
+}
+
+// observed stores what the provider says of a task's turn and returns the task.
+func observed(ctx context.Context, journal interface {
+	Read(context.Context, string) (*repo.Snapshot, error)
+	Observe(context.Context, repo.Snapshot, task.Task) error
+}, provider interface {
+	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+}, id string) (task.Task, error) {
+	before, err := journal.Read(ctx, id)
+	if err != nil {
+		return task.Task{}, err
+	}
+	current := before.Task
+	if !current.CanObserve(before.Pending) {
+		return current, nil
+	}
+	seen, err := provider.Observe(ctx, current.Binding, current.Reference)
+	if err != nil {
+		return task.Task{}, err
+	}
+	next, err := current.Observe(seen.Reference, seen.Lifecycle, seen.Result)
+	if err != nil {
+		return task.Task{}, err
+	}
+	return next, journal.Observe(ctx, *before, next)
 }

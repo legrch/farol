@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/observation"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
@@ -144,7 +143,7 @@ func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *ev
 	j := &eventJournal{}
 	a := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = a.Recheck
-	s, err := tasksvc.New(j, a, map[task.Provider]client.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
+	s, err := tasksvc.New(j, a, map[task.Provider]client.Provider{task.Codex: c}, intent.Fingerprint, providerevents.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +200,7 @@ func TestObservedFailedCommandsKeepTheirCodeAndTheConnection(t *testing.T) {
 
 func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	c, f := newFixture(t)
-	s, j, a, req := eventService(t, c)
+	s, j, _, req := eventService(t, c)
 	f.beforeReply = func(q fixtureRequest, conn net.Conn, _ *bufio.Reader) error {
 		if q.method == "turn/start" {
 			if err := sendEvent(conn, "turn/started", turnParams("turn-exact", "inProgress")); err != nil {
@@ -241,15 +240,18 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if err != nil || created.Receipt.State != task.Known {
 		t.Fatal(created, err)
 	}
-	contract, err := observation.New(s)
-	if err != nil {
-		t.Fatal(err)
+	page := func(cursor task.EventCursor, limit int) (task.EventPage, error) {
+		op, err := j.Lookup(context.Background(), req.OperationID)
+		if err != nil {
+			return task.EventPage{}, err
+		}
+		return op.Events.Page(cursor, limit)
 	}
-	out, err := contract.Read(context.Background(), observation.Request{TaskID: req.TaskID, DispatchID: req.OperationID, Limit: 2, IncludeResult: true})
-	if err != nil || len(out.Events) != 2 || !out.More || out.Retained || out.Lifecycle != "running" {
+	out, err := page(task.EventCursor{}, 2)
+	if err != nil || len(out.Events) != 2 || !out.More || created.Receipt.Lifecycle != task.Running {
 		t.Fatal(out, err)
 	}
-	next, err := contract.Read(context.Background(), observation.Request{TaskID: req.TaskID, DispatchID: req.OperationID, Cursor: out.Next, Limit: 32})
+	next, err := page(out.Next, 32)
 	if err != nil || len(next.Events) != 4 || next.More {
 		t.Fatal(next, err)
 	}
@@ -261,26 +263,22 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if strings.Contains(string(encoded), "PRIVATE_") || op.Events.LastSequence != 6 || op.Events.LastSource != 7 {
 		t.Fatal("private payload or bad dedup", string(encoded))
 	}
-	if next.Events[3].ReportedLifecycle != "completed" || next.Retained {
+	if next.Events[3].ReportedLifecycle != "completed" || created.Receipt.Lifecycle.Terminal() {
 		t.Fatal("terminal notification became retained", next)
 	}
 	if len(f.seen("thread/read")) != 0 || f.launches.Load() != 1 {
 		t.Fatal("read projection performed provider IO")
 	}
-	result, err := s.Result(context.Background(), tasksvc.ResultQuery{TaskID: req.TaskID})
-	if err != nil || !result.Retained || result.Text != "source-only final" {
+	result, err := observed(context.Background(), j, c, req.TaskID)
+	if err != nil || !result.Lifecycle.Terminal() || result.Result != "source-only final" {
 		t.Fatal(result, err)
 	}
-	final, err := contract.Read(context.Background(), observation.Request{TaskID: req.TaskID, DispatchID: req.OperationID, Limit: 32, IncludeResult: true})
-	if err != nil || !final.Retained || final.Result != "source-only final" || final.ResultEvidence != "task_journal" || final.Delivery != "not_observed" || len(final.Events) != 7 || final.Events[5].ReportedLifecycle != "completed" {
+	final, err := page(task.EventCursor{}, 32)
+	if err != nil || len(final.Events) != 7 || final.Events[5].ReportedLifecycle != "completed" {
 		t.Fatal(final, err)
 	}
 	if len(f.seen("turn/start")) != 1 || f.launches.Load() != 1 {
 		t.Fatal("metadata replayed effect")
-	}
-	a.denied = true
-	if _, err := contract.Read(context.Background(), observation.Request{TaskID: req.TaskID, DispatchID: req.OperationID, Limit: 32}); err == nil {
-		t.Fatal("revoked result disclosed")
 	}
 }
 
@@ -377,8 +375,8 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 	if err != nil || created.Receipt.State != task.Known || created.Receipt.Reference != completeRef() {
 		t.Fatal("first dispatch setup", created, err)
 	}
-	final, err := s.Result(context.Background(), tasksvc.ResultQuery{TaskID: req.TaskID})
-	if err != nil || !final.Retained || final.Text != "source-only final" {
+	final, err := observed(context.Background(), old, c, req.TaskID)
+	if err != nil || !final.Lifecycle.Terminal() || final.Result != "source-only final" {
 		t.Fatal("first retained result setup", final, err)
 	}
 	d := followupDispatch(c.selection, "observed-followup")
