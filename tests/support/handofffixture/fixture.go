@@ -82,7 +82,6 @@ type Engine struct {
 	Listed   []publication.Candidate
 	Listing  func(context.Context)
 	ListFail error
-	Cut      bool
 	// Lists counts those looks and Executes the grants made for a project.
 	Lists, Executes int
 	// Granting answers a grant of work on a project, where it is set.
@@ -170,7 +169,7 @@ func (e *Engine) Projects(ctx context.Context) (capability.Projects, error) {
 	case e.ListFail != nil:
 		return capability.Projects{}, e.ListFail
 	}
-	return capability.Projects{Candidates: e.projects(), Partial: e.Cut}, nil
+	return capability.Projects{Candidates: e.projects()}, nil
 }
 
 func (e *Engine) projects() []publication.Candidate {

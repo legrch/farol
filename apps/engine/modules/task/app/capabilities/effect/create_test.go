@@ -411,11 +411,29 @@ func TestCreateAnswersAStoredStartWithoutALook(t *testing.T) {
 	}
 }
 
+// An earlier Farol started it over the saved route, in a linked worktree that no
+// agent's look accepts. The route still covers it, so its receipt is answered.
+func TestAStoredStartIsAnsweredOverTheRouteThatStillCoversIt(t *testing.T) {
+	e := start(t)
+	id := e.Created("op")
+	e = e.restart()
+	ways, executes := e.Ways(), e.Executes
+	e.Published = nil
+	ways.Missing = func(task.Binding) error { return task.ErrIdentity }
+	again := creating("op")
+	again.ProjectID = "project"
+	out, err := e.call(handofffixture.Allowed).Create(context.Background(), again)
+	if err != nil || out.TaskID != id || e.Codex.Sent() != 1 || e.Executes != executes || ways.Looks() != 0 {
+		t.Fatal(out, err, e.Codex.Sent(), e.Executes, ways.Looks())
+	}
+}
+
 // Its Codex is gone: the start may have run, so it is never told as refused.
 func TestAStoredStartWhoseCodexIsGoneAnswersUnknown(t *testing.T) {
 	e := start(t)
 	e.Created("op")
 	e.Ways().Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
+	e.Grant.Control = false // The saved route covers nothing now.
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
 	var failed *codex.Failure
 	if out != nil || !errors.Is(err, task.ErrUnknown) || errors.As(err, &failed) || e.Codex.Sent() != 1 {

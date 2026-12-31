@@ -415,8 +415,12 @@ func TestTaskHandoffShapeLimits(t *testing.T) {
 	}
 	check("TaskHandoffList", "rows", rows[:50], true)
 	check("TaskHandoffList", "rows", rows, false)
-	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"]}, true)
-	check("TaskHandoffCatalogue", "projects", []any{fixture["TaskHandoffProject"], fixture["TaskHandoffProject"]}, false)
+	projects := make([]any, 101)
+	for i := range projects {
+		projects[i] = fixture["TaskHandoffProject"]
+	}
+	check("TaskHandoffCatalogue", "projects", projects[:100], true)
+	check("TaskHandoffCatalogue", "projects", projects, false)
 	check("TaskHandoffRow", "lifecycle", "accepted", false)
 	// Whoever answers says whether Codex was asked, or the answer is refused.
 	for _, name := range []string{"TaskHandoffStatus", "TaskHandoffResult"} {

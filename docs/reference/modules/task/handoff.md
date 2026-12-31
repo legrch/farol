@@ -89,14 +89,16 @@ refusals: the stored row answers.
 ## Projects and starts
 
 The list and the start stand on the projects of the running Codex, which the
-[agent capability](agent.md) reads. The saved route serves neither.
+[agent capability](agent.md) reads. The saved route serves neither, but the repeat
+of a start that was made over it.
 
 A catalogue asks the caller, lists the projects, keeps those whose folder the
 participant may work in and asks the caller again. A project whose folder is
 refused for itself is left out. A row has an opaque `projectId`, the folder, its
 revision, the model and effort, `workspace-write` and `never`. `create` is offered
 where the revision was read and the program gives back message IDs; no other
-action is offered in a row. `partial` says that there were more than 100. An
+action is offered in a row. A list holds 100 rows, and
+`partial` says that the participant may work in more. An
 empty list carries why: `TASK_FULL_ACCESS_REQUIRED`,
 `TASK_AGENT_WORKSPACE_UNAVAILABLE`, `TASK_AGENT_PROJECT_UNAVAILABLE` where no
 project is left, or `TASK_CAPABILITY_UNAVAILABLE` in a launch that may not
@@ -115,8 +117,9 @@ change. The journal keeps the Codex project ID, never the listed one. Nothing
 listed or prepared is kept.
 
 A repeat of a stored create lists no project. It accepts the listed ID of the
-stored binding, or its Codex project ID, and is answered over the grant of that
-binding, for which a Codex may be started. Where that cannot be had, the answer
+stored binding, or its Codex project ID, and is answered over the saved route
+while it covers that binding, and else over an agent's grant of it, for which a
+Codex may be started. Where that cannot be had, the answer
 is `TASK_OUTCOME_UNKNOWN`.
 
 ## Words

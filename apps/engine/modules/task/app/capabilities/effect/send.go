@@ -150,23 +150,16 @@ func selected(b task.Binding) task.Selection {
 	return task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}
 }
 
-// unrouted is no saved route: a stored create is replayed over the binding it
-// was stored with.
-type unrouted struct{}
-
-func (unrouted) Current(context.Context) (*capability.HandoffGrant, error) {
-	return nil, task.ErrUnavailable
-}
-
 // replaying is the grant over which a stored operation is answered. That of a
-// create is the one of its own binding, for which a Codex may be started.
+// create is the one of its own binding: the saved route while it covers it, and
+// else an agent's, for which a Codex may be started.
 func (c *Capability) replaying(ctx context.Context, by capability.HandoffParty, stored *repo.Operation, action task.Action) (*capability.HandoffGrant, error) {
 	if action != task.Create {
 		return c.d.Access.Current(ctx, by.Grants)
 	}
 	execution, cancel := c.d.Budget.Execution(ctx)
 	defer cancel()
-	return c.d.Access.Observing(execution, unrouted{}, stored.Intent.Binding, true)
+	return c.d.Access.Observing(execution, by.Grants, stored.Intent.Binding, true)
 }
 
 // sameProject says that the asked ID names the project of a stored create: the

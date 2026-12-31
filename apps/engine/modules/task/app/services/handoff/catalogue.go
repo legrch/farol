@@ -40,7 +40,7 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 		if err != nil {
 			return nil, err
 		}
-		out := &CatalogueResult{Partial: listed.Partial}
+		out := &CatalogueResult{}
 		for _, candidate := range listed.Candidates {
 			covered, err := one.Access.Offers(ctx, one.by, candidate)
 			// A folder that is refused for itself hides its project alone.
@@ -50,9 +50,14 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 			if err != nil {
 				return nil, err
 			}
-			if covered {
-				out.Projects = append(out.Projects, s.project(ctx, candidate))
+			if !covered {
+				continue
 			}
+			// Only what this caller may work in fills the list.
+			if out.Partial = len(out.Projects) == maximumProjects; out.Partial {
+				break
+			}
+			out.Projects = append(out.Projects, s.project(ctx, candidate))
 		}
 		if len(out.Projects) == 0 {
 			out.Reason = task.ErrAgentProject.Error()
@@ -63,6 +68,9 @@ func (s *Service) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueRe
 		return out, nil
 	})
 }
+
+// maximumProjects is what one answer may carry.
+const maximumProjects = 100
 
 // project is one candidate as it is told, at the revision its folder is at now.
 func (s *Service) project(ctx context.Context, candidate projectdomain.Candidate) Project {

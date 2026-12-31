@@ -22,11 +22,9 @@ type AgentWork interface {
 	Stored(ctx context.Context, binding task.Binding, begin bool) (publication.Candidate, error)
 }
 
-// Projects lists by root path, then by project ID. Partial says that more
-// were left out only because the list is full.
+// Projects lists by root path, then by project ID.
 type Projects struct {
 	Candidates []publication.Candidate
-	Partial    bool
 }
 
 // AgentProjects lists the projects of the running Codex that an agent may work

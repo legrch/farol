@@ -3,6 +3,7 @@ package agent
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 
@@ -20,6 +21,10 @@ import (
 // task.ErrUnavailable beside its own cause.
 func (c *Capability) Projects(ctx context.Context) (capability.Projects, error) {
 	result, err := c.listed(ctx)
+	// What a proxy left behind is unknown of the proxy, and of no task.
+	if errors.Is(err, task.ErrUnknown) {
+		return capability.Projects{}, fmt.Errorf("%w: %v", task.ErrUnavailable, err)
+	}
 	if err != nil {
 		return capability.Projects{}, fmt.Errorf("%w: %w", task.ErrUnavailable, err)
 	}
@@ -86,11 +91,8 @@ func (c *Capability) survey(ctx context.Context, start publication.AgentFacts, p
 	slices.SortFunc(candidates, func(a, b publication.Candidate) int {
 		return cmp.Or(cmp.Compare(a.Binding.Project.Path, b.Binding.Project.Path), cmp.Compare(a.Binding.ProjectID, b.Binding.ProjectID))
 	})
-	kept := min(len(candidates), maximumCandidates)
-	return capability.Projects{Candidates: candidates[:kept], Partial: kept < len(candidates)}, nil
+	return capability.Projects{Candidates: candidates}, nil
 }
-
-const maximumCandidates = 100
 
 // candidates proves every root that one project alone names, once.
 func (c *Capability) candidates(ctx context.Context, facts publication.AgentFacts, selection source.Selection, listed []codex.Project) ([]publication.Candidate, error) {

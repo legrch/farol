@@ -30,7 +30,7 @@ func paths(result capability.Projects) (out []string) {
 func TestProjectsBindTheRepositoryToTheManagedProgramAndTheApproval(t *testing.T) {
 	w := newWorld()
 	got, err := w.list(t)
-	if err != nil || got.Partial || len(got.Candidates) != 1 {
+	if err != nil || len(got.Candidates) != 1 {
 		t.Fatal(got, err)
 	}
 	root := task.Root{Path: "/work/repo", Device: "1", Inode: "2", GitCommonDirectory: "/work/repo/.git"}
@@ -65,31 +65,38 @@ func TestProjectsLeaveOutWhatIsNotFitAndKeepTheRest(t *testing.T) {
 		{ID: "not.addressable", Roots: []string{"/work/dotted"}},
 	}
 	got, err := w.list(t)
-	if err != nil || got.Partial {
+	if err != nil {
 		t.Fatal(got, err)
 	}
 	if want := []string{"a /work", "z /work/b", "a /work/b/nested"}; !slices.Equal(paths(got), want) {
 		t.Fatal(paths(got))
 	}
 	w.projects = []codex.Project{{ID: "one", Roots: []string{"/elsewhere"}}}
-	if got, err := w.list(t); err != nil || got.Partial || len(got.Candidates) != 0 {
+	if got, err := w.list(t); err != nil || len(got.Candidates) != 0 {
 		t.Fatal(got, err)
 	}
 }
 
-func TestProjectsAreAtMostAHundred(t *testing.T) {
-	for count, partial := range map[int]bool{100: false, 101: true} {
-		w := newWorld()
-		w.projects = nil
-		for i := count - 1; i >= 0; i-- {
-			w.projects = append(w.projects, codex.Project{ID: fmt.Sprintf("p%03d", i), Roots: []string{fmt.Sprintf("/work/%03d", i)}})
-		}
-		// One that is left out for another reason does not make the answer partial.
-		w.projects = append(w.projects, codex.Project{ID: "out", Roots: []string{"/out"}})
-		got, err := w.list(t)
-		if err != nil || got.Partial != partial || len(got.Candidates) != 100 || got.Candidates[0].Binding.ProjectID != "p000" || got.Candidates[99].Binding.ProjectID != "p099" {
-			t.Fatal(count, got, err)
-		}
+// Who may see a row is asked later, so none is left out for their number.
+func TestProjectsAreListedInOrderHoweverMany(t *testing.T) {
+	w := newWorld()
+	w.projects = nil
+	for i := 100; i >= 0; i-- {
+		w.projects = append(w.projects, codex.Project{ID: fmt.Sprintf("p%03d", i), Roots: []string{fmt.Sprintf("/work/%03d", i)}})
+	}
+	w.projects = append(w.projects, codex.Project{ID: "out", Roots: []string{"/out"}})
+	got, err := w.list(t)
+	if err != nil || len(got.Candidates) != 101 || got.Candidates[0].Binding.ProjectID != "p000" || got.Candidates[100].Binding.ProjectID != "p100" {
+		t.Fatal(got, err)
+	}
+}
+
+// A proxy that did not end leaves no task unknown: none was sent.
+func TestAProxyThatDoesNotEndLeavesNoTaskUnknown(t *testing.T) {
+	w := newWorld()
+	w.closeErr = task.ErrUnknown
+	if got, err := w.list(t); got.Candidates != nil || !errors.Is(err, task.ErrUnavailable) || errors.Is(err, task.ErrUnknown) {
+		t.Fatal(got, err)
 	}
 }
 
@@ -113,7 +120,7 @@ func TestProjectsAnswerNothingWhenTheGroundMoved(t *testing.T) {
 		w := newWorld()
 		c.change(w)
 		got, err := w.list(t)
-		if got.Candidates != nil || got.Partial || !errors.Is(err, c.want) || !errors.Is(err, task.ErrUnavailable) || w.count("close") != 1 {
+		if got.Candidates != nil || !errors.Is(err, c.want) || !errors.Is(err, task.ErrUnavailable) || w.count("close") != 1 {
 			t.Error(name, got, err, w.calls)
 		}
 	}
@@ -132,7 +139,7 @@ func TestProjectsEndWithTheirCaller(t *testing.T) {
 	w.unfit["/work/repo"] = true
 	w.proven = func(string) { leave() }
 	got, err := w.capability(t).Projects(ctx)
-	if got.Candidates != nil || got.Partial || !errors.Is(err, context.Canceled) {
+	if got.Candidates != nil || !errors.Is(err, context.Canceled) {
 		t.Fatal(got, err)
 	}
 }

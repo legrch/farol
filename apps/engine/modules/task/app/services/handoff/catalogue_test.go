@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
@@ -88,11 +89,24 @@ func TestCatalogueFailsUnderTheCodeOfWhatFailed(t *testing.T) {
 	}
 }
 
-func TestCatalogueSaysThatTheListWasFull(t *testing.T) {
-	e := start(t)
-	e.Cut = true
-	if out, err := e.catalogued(); err != nil || !out.Partial || len(out.Projects) != 1 {
-		t.Fatal(out, err)
+// Only a further project that the caller may work in makes the answer partial.
+func TestCatalogueFillsItsHundredWithWhatTheCallerMayWorkIn(t *testing.T) {
+	for allowed, partial := range map[int]bool{1: false, 100: false, 101: true} {
+		e := start(t)
+		bound := e.Grant.Selection.Binding()
+		for i := range 100 + allowed {
+			bound.ProjectID, bound.Project.Path = fmt.Sprint(i), fmt.Sprintf("/fixture/%03d", i)
+			bound.Project.GitCommonDirectory = bound.Project.Path + "/.git"
+			bound.Writer = bound.Project
+			e.Listed = append(e.Listed, handofffixture.Candidate(bound, e.Grant.ComputerGeneration, e.Grant.ExpiresAt))
+		}
+		e.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+			return q.Root >= "/fixture/100", nil
+		}
+		out, err := e.catalogued()
+		if err != nil || out.Partial != partial || len(out.Projects) != min(allowed, 100) || out.Projects[0].Folder != "/fixture/100" {
+			t.Fatal(allowed, out, err)
+		}
 	}
 }
 

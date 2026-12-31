@@ -59,9 +59,9 @@ func TestARouteWithdrawnBeforeTheTurnStartsNoWorker(t *testing.T) {
 		vendor, last, repeat string
 		threads              int
 	}{
-		// Nothing was stored, so the repeat is the first request of its name. The
-		// call that the approval left is still answered as unknown.
-		"while Codex is qualified": {"model/list", "unknown", "ok", 0},
+		// Codex was only looked at: nothing was sent or stored, and the repeat is the
+		// first request of its name.
+		"while Codex is qualified": {"model/list", "unavailable", "ok", 0},
 		// The thread is there and Farol did not hear of it, so it asked for no turn.
 		"between the thread and the turn": {"thread/start", "unknown", "unknown", 1},
 	} {
