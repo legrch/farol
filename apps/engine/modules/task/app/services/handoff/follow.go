@@ -2,14 +2,10 @@ package handoff
 
 import (
 	"context"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
-
-// ErrDispatch refuses a change of another turn than the task is at.
-var ErrDispatch = errors.New("TASK_DISPATCH_CHANGED")
 
 // follow admits a message or a continue. A continue takes the folder again, under
 // the next epoch of the task's admission.
@@ -24,7 +20,7 @@ func (s *Service) follow(ctx context.Context, grant *capability.HandoffGrant, ef
 	if err := s.allowed(ctx, grant, found, effect); err != nil {
 		return none, err
 	}
-	turn := scope(grant, found.Task.Admission.Binding)
+	turn := capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}
 	if effect.Action == task.Continue {
 		if err := s.idle(ctx, grant); err != nil {
 			return none, err

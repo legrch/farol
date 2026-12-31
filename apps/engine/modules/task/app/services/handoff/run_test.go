@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 // occupied is a lifetime another call never leaves.
@@ -26,7 +27,7 @@ func TestAWaitForATurnEndsWithTheExecutionAndLeavesItsCall(t *testing.T) {
 	over, waited, inside := make(chan struct{}), make(chan error, 1), make(chan struct{})
 	ctx := budget.Ending(t.Context(), over)
 	go func() {
-		_, err := patient{occupied{entered: inside}, deadlines()}.Hold(ctx)
+		_, err := patient{occupied{entered: inside}, handofffixture.Deadlines()}.Hold(ctx)
 		waited <- err
 	}()
 	<-inside
@@ -83,7 +84,7 @@ func TestAFailedOpeningIsKept(t *testing.T) {
 		"unproved": {task.ErrState, task.ErrUnknown}, "refused": {task.ErrUnavailable, task.ErrUnavailable}, "without ports": {nil, task.ErrUnavailable},
 	} {
 		opens, d := 0, parts()
-		d.Open, d.Ways = func() (Dependencies, error) { opens++; return Dependencies{}, c.err }, &ownerWay{}
+		d.Open, d.Ways = func() (Dependencies, error) { opens++; return Dependencies{}, c.err }, &handofffixture.OwnerWay{}
 		run := NewRun(d)
 		for range 2 {
 			if out, err := run.Over((&slotted{}).slot()).List(context.Background(), ListQuery{}); out != nil || err != c.want {

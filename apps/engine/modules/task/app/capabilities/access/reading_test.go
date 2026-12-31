@@ -1,0 +1,28 @@
+package access_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
+)
+
+func TestAReadingGrantHasNoControlAndSaysWhyItIsRefused(t *testing.T) {
+	e := handofffixture.Start(t)
+	ctx, by := context.Background(), e.Party(handofffixture.Allowed)
+	binding := e.Grant.Selection.Binding()
+	grant, err := e.Access.Reading(ctx, by, binding)
+	if err != nil || grant.Control || !grant.See {
+		t.Fatal(grant, err)
+	}
+	e.Recheck = task.ErrIdentity
+	if _, err := e.Access.Reading(ctx, by, binding); err != task.ErrIdentity {
+		t.Fatal(err)
+	}
+	other := binding
+	other.Model = "another"
+	if _, err := e.Access.Reading(ctx, by, other); err != task.ErrIdentity {
+		t.Fatal(err)
+	}
+}

@@ -29,40 +29,16 @@ func (s *Service) looking(ctx context.Context) (context.Context, context.CancelF
 	return s.within(ctx, end)
 }
 
-// observing is that grant for the binding of a row. begin lets a Codex be
-// started for it.
-func (s *Service) observing(ctx context.Context, binding task.Binding, begin bool) (*capability.HandoffGrant, error) {
-	// The saved route goes first while it lasts, and leaves with it.
-	if grant, err := s.granted(ctx); err == nil && grant.Control && grant.Selection.Binding().Same(binding) {
-		return grant, nil
-	}
-	candidate, err := s.d.Work.Stored(ctx, binding, begin)
-	if err != nil {
-		return nil, err
-	}
-	grant, err := s.d.Agents.Execute(ctx, candidate)
-	if err != nil {
-		return nil, err
-	}
-	if !s.live(grant) || !grant.Control {
-		return nil, task.ErrUnavailable
-	}
-	if !grant.Selection.Binding().Same(binding) {
-		return nil, task.ErrIdentity
-	}
-	return grant, nil
-}
-
 // witnessing is observing for the participant of a slot, who has to control the
 // folder too. It is nil where there is none: that fails no read of stored facts.
 // It is asked for before the turnstile, for finding a Codex takes seconds. A
 // launch that may only see starts no server.
-func (s *Service) witnessing(ctx context.Context, binding task.Binding) *capability.HandoffGrant {
-	grant, err := s.observing(ctx, binding, s.rights.Create || s.rights.Control)
+func (s *Service) witnessing(ctx context.Context, by capability.HandoffParty, binding task.Binding) *capability.HandoffGrant {
+	grant, err := s.d.Access.Observing(ctx, s.d.Grants, binding, s.rights.Create || s.rights.Control)
 	if err != nil {
 		return nil
 	}
-	if control, err := s.checkProject(ctx, grant); err != nil || !control {
+	if control, err := s.d.Access.Covers(ctx, by, grant); err != nil || !control {
 		return nil
 	}
 	return grant
@@ -99,9 +75,4 @@ func (s *Service) observe(ctx, looking context.Context, grant *capability.Handof
 		grant = nil
 	}
 	return found, grant, found.Pending == "" && found.Task.Lifecycle != task.Running, nil
-}
-
-// unsettled is a row that Codex may still have something to say about.
-func unsettled(found *repo.Snapshot) bool {
-	return found.Pending != "" || found.Task.Lifecycle == task.Running
 }

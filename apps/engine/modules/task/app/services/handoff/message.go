@@ -26,7 +26,7 @@ type MessageResult struct {
 // does not say that the turn acts on it.
 func (call oneCall) Message(ctx context.Context, c MessageCommand) (*MessageResult, error) {
 	s := call.s
-	receipt, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
+	receipt, err := s.change(ctx, call.by, capability.HandoffEffect{Action: task.Message, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID, Message: c.Message}, s.follow)
 	if err != nil {
 		return nil, err
 	}

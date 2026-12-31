@@ -28,12 +28,12 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 	if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
 		return nil, task.ErrInvalid
 	}
-	if err := asked(ctx, call.caller); err != nil {
+	if err := asked(ctx, call.by.Caller); err != nil {
 		return nil, err
 	}
 	// No row is asked about for an empty journal, and nothing is told all the
 	// same to a participant that is not bound.
-	if s.project == nil {
+	if call.by.Project == nil {
 		return nil, task.ErrUnavailable
 	}
 	limit := q.Limit
@@ -56,7 +56,7 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 		}
 		reader, known := readers[t.Binding]
 		if !known {
-			if reader, err = s.listing(ctx, t.Binding); err != nil {
+			if reader, err = s.listing(ctx, call.by, t.Binding); err != nil {
 				return nil, err
 			}
 			readers[t.Binding] = reader
@@ -76,12 +76,12 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 	}
 	// Without a row there is no grant to disclose, and the caller is still asked.
 	if len(told) == 0 {
-		if err := call.caller(ctx); err != nil {
+		if err := call.by.Caller(ctx); err != nil {
 			return nil, err
 		}
 	}
 	for _, reader := range told {
-		if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
+		if err := s.discloseJournal(ctx, call.by, reader); err != nil {
 			return nil, err
 		}
 	}

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 // The caller fails one question before its message or stop is stored. Another call
@@ -28,25 +29,25 @@ func TestAControlRefusedBeforeItWasStoredCostsTheTurnNothing(t *testing.T) {
 			var err error
 			if action == task.Message {
 				command := following(id, "op", "gone")
-				_, err = forCaller(e.Service, caller).Message(context.Background(), command)
+				_, err = e.call(caller).Message(context.Background(), command)
 			} else {
 				command := stopping(id, "op", "gone")
-				_, err = forCaller(e.Service, caller).Stop(context.Background(), command)
+				_, err = e.call(caller).Stop(context.Background(), command)
 			}
-			op, lookup := e.store.Lookup(context.Background(), "gone")
+			op, lookup := e.Store.Lookup(context.Background(), "gone")
 			if lookup != nil {
 				t.Fatal(lookup)
 			}
 			if stored = op != nil; stored {
 				continue
 			}
-			if refusals++; !errors.Is(err, task.ErrState) || e.codex.sent() != 1 {
+			if refusals++; !errors.Is(err, task.ErrState) || e.Codex.Sent() != 1 {
 				t.Fatal(action, at, err)
 			}
 			if s := e.status(id); !s.Capabilities.Message || !s.Capabilities.Cancel {
 				t.Fatal(action, at, "the turn lost its control", s)
 			}
-			if out, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+			if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
 				t.Fatal(action, at, "the next message is refused", out, err)
 			}
 		}
@@ -69,7 +70,7 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				asked := 0
 				refused = false
 				caller := func(context.Context) error {
-					if op, err := e.store.Lookup(context.Background(), "gone"); err != nil || op == nil {
+					if op, err := e.Store.Lookup(context.Background(), "gone"); err != nil || op == nil {
 						return err
 					}
 					if asked++; asked == at+1 || lasting && asked > at {
@@ -81,21 +82,21 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				ask := func(caller func(context.Context) error, operation string) (task.Receipt, error) {
 					if action == task.Cancel {
 						command := stopping(id, "op", operation)
-						out, err := forCaller(e.Service, caller).Stop(context.Background(), command)
+						out, err := e.call(caller).Stop(context.Background(), command)
 						if err != nil {
 							return task.Receipt{}, err
 						}
 						return out.Receipt, nil
 					}
 					command := following(id, "op", operation)
-					out, err := forCaller(e.Service, caller).Message(context.Background(), command)
+					out, err := e.call(caller).Message(context.Background(), command)
 					if err != nil {
 						return task.Receipt{}, err
 					}
 					return out.Receipt, nil
 				}
 				told, err := ask(caller, "gone")
-				op, lookup := e.store.Lookup(context.Background(), "gone")
+				op, lookup := e.Store.Lookup(context.Background(), "gone")
 				if lookup != nil || op == nil || !op.Settled || op.Receipt.State == task.Uncertain {
 					t.Fatal(action, lasting, at, op, lookup)
 				}
@@ -103,8 +104,8 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 					t.Fatal(action, lasting, at, "told", told, err)
 				}
 				known := op.Receipt.State == task.Known
-				if known != (e.codex.sent() == 2) {
-					t.Fatal(action, lasting, at, op.Receipt, e.codex.sent())
+				if known != (e.Codex.Sent() == 2) {
+					t.Fatal(action, lasting, at, op.Receipt, e.Codex.Sent())
 				}
 				if seen[op.Receipt.Code] = true; known && action == task.Cancel {
 					continue // An acknowledged stop is the last word.
@@ -112,7 +113,7 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 				if s := e.status(id); s.Row.Pending != "" || !s.Capabilities.Cancel || s.Capabilities.Message != (action == task.Message) {
 					t.Fatal(action, lasting, at, op.Receipt, "the turn lost its control", s)
 				}
-				if again, err := ask(allowed, "next"); err != nil || again.State != task.Known {
+				if again, err := ask(handofffixture.Allowed, "next"); err != nil || again.State != task.Known {
 					t.Fatal(action, lasting, at, op.Receipt, "the turn takes no other one", again, err)
 				}
 			}
@@ -128,12 +129,12 @@ func TestAControlWhoseCallerGoesOnceItIsStoredCostsTheTurnNothing(t *testing.T) 
 func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 	for _, action := range []task.Action{task.Create, task.Continue} {
 		e, gone := start(t), false
-		id := e.taskID("op")
+		id := e.TaskID("op")
 		if action == task.Continue {
 			id = e.created("before")
-			e.codex.end("before", task.Completed, "")
+			e.Codex.End("before", task.Completed, "")
 		}
-		e.codex.began = func() { gone = true }
+		e.Codex.Began = func() { gone = true }
 		caller := func(context.Context) error {
 			if gone {
 				return task.ErrUnavailable
@@ -143,18 +144,18 @@ func TestAStartWhoseCallerGoesOnceItWasSentStaysKnown(t *testing.T) {
 		var err error
 		if action == task.Create {
 			command := creating("op")
-			_, err = forCaller(e.Service, caller).Create(context.Background(), command)
+			_, err = e.call(caller).Create(context.Background(), command)
 		} else {
 			command := ContinueCommand(following(id, "before", "op"))
-			_, err = forCaller(e.Service, caller).Continue(context.Background(), command)
+			_, err = e.call(caller).Continue(context.Background(), command)
 		}
 		if !gone || !errors.Is(err, task.ErrUnknown) {
 			t.Fatal(action, "told", err)
 		}
-		if op, err := e.store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
+		if op, err := e.Store.Lookup(context.Background(), "op"); err != nil || op == nil || op.Receipt.State != task.Known || op.Receipt.Reference.TurnID == "" {
 			t.Fatal(action, "stored", op, err)
 		}
-		if out, err := forCaller(e.Service, allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
+		if out, err := e.call(handofffixture.Allowed).Message(context.Background(), following(id, "op", "steer")); err != nil || out.Receipt.State != task.Known {
 			t.Fatal(action, "the turn takes no message", out, err)
 		}
 	}

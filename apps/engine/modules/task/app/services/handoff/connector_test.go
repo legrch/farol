@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 // A change taken before the end of the run may still wait to be sent. It then
@@ -138,7 +139,7 @@ func TestEveryReadReachesItsOperation(t *testing.T) {
 
 func TestEveryChangeReachesItsOperation(t *testing.T) {
 	for name, told := range map[string]string{
-		"create":   "create operation project " + head + " do the work",
+		"create":   "create operation project " + handofffixture.Head + " do the work",
 		"message":  "message operation " + named + " dispatch go on",
 		"continue": "continue operation " + named + " dispatch go on",
 		"stop":     "stop operation " + named + " dispatch",

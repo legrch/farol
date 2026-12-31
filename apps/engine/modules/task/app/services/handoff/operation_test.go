@@ -6,32 +6,33 @@ import (
 
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	result := func() (*ResultResult, error) {
-		return forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
+		return e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"})
 	}
 	if out, err := result(); err != nil || out.Retained || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
 	}
-	e.codex.end("op", task.Completed, "done")
+	e.Codex.End("op", task.Completed, "done")
 	e.status(id)
-	e.codex.down = true // An ended turn needs no provider.
+	e.Codex.Down = true // An ended turn needs no provider.
 	if out, err := result(); err != nil || !out.Retained || out.Text != "done" {
 		t.Fatal(out, err)
 	}
-	if out, err := forCaller(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
+	if out, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: "op"}); err != nil || !out.Accepted || out.TaskID != id || out.Action != task.Create || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
 	// The grant or the caller went while the answer was read.
-	e.recheck = task.ErrState
+	e.Recheck = task.ErrState
 	if out, err := result(); err == nil {
 		t.Fatal("disclosed after the grant went", out)
 	}
-	e.recheck = nil
+	e.Recheck = nil
 	asked := 0
 	caller := func(context.Context) error {
 		if asked++; asked > 1 {
@@ -39,7 +40,7 @@ func TestResultAndOperationComeFromTheJournal(t *testing.T) {
 		}
 		return nil
 	}
-	if out, err := forCaller(e.Service, caller).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err == nil {
+	if out, err := e.call(caller).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err == nil {
 		t.Fatal("disclosed after the caller went", out)
 	}
 }
@@ -48,14 +49,14 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 	ctx := context.Background()
 	e := start(t)
 	id := e.created("op")
-	e.codex.end("op", task.Completed, "retained text")
+	e.Codex.End("op", task.Completed, "retained text")
 	e.status(id)
 	e = e.restart()
-	e.codex.down = true
+	e.Codex.Down = true
 	checks := 0
-	e.project = func(_ context.Context, q projectdomain.AgentProject) (bool, error) {
+	e.Project = func(_ context.Context, q projectdomain.AgentProject) (bool, error) {
 		checks++
-		if q.OwnerID != "owner" || q.Root != e.grant.Selection.Binding().Writer.Path || q.Sandbox != "workspace-write" {
+		if q.OwnerID != "owner" || q.Root != e.Grant.Selection.Binding().Writer.Path || q.Sandbox != "workspace-write" {
 			t.Fatal(q)
 		}
 		if checks == 2 {
@@ -63,7 +64,7 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 		}
 		return false, nil
 	}
-	call := forCaller(e.Service, allowed)
+	call := e.call(handofffixture.Allowed)
 	q := ResultQuery{TaskID: id, DispatchID: "op"}
 	if out, err := call.Result(ctx, q); out != nil || err != task.ErrUnavailable || checks != 2 {
 		t.Fatal(out, err, checks)
@@ -81,18 +82,18 @@ func TestReadOnlyRecoveryAfterRestartChecksTheParticipantAtDisclosure(t *testing
 	if out, err := call.Operation(ctx, OperationQuery{OperationID: "op"}); err != nil || out.TaskID != id || out.Receipt.Result != "" {
 		t.Fatal(out, err)
 	}
-	if e.codex.sent() != 1 || len(e.clients) != 0 {
-		t.Fatal("a read contacted a provider", e.codex.sent(), len(e.clients))
+	if e.Codex.Sent() != 1 || len(e.Clients) != 0 {
+		t.Fatal("a read contacted a provider", e.Codex.Sent(), len(e.Clients))
 	}
 }
 
 func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.grant.Control = false
+	e.Grant.Control = false
 	e = e.restart()
 	ctx := context.Background()
-	call := forCaller(e.Service, allowed)
+	call := e.call(handofffixture.Allowed)
 	out, err := call.Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true})
 	if err != nil || out.Observed || out.Row.Lifecycle != task.Running || out.Capabilities != (task.Capabilities{}) {
 		t.Fatal(out, err)
@@ -100,7 +101,7 @@ func TestReadOnlyProgressNeverOpensAProvider(t *testing.T) {
 	if out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Retained || out.Observed {
 		t.Fatal(out, err)
 	}
-	if e.codex.sent() != 1 || len(e.clients) != 0 {
-		t.Fatal(e.codex.sent(), len(e.clients))
+	if e.Codex.Sent() != 1 || len(e.Clients) != 0 {
+		t.Fatal(e.Codex.Sent(), len(e.Clients))
 	}
 }

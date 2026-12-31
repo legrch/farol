@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestListPagesInOrder(t *testing.T) {
@@ -17,12 +18,12 @@ func TestListPagesInOrder(t *testing.T) {
 	for n := range 3 {
 		operation := fmt.Sprintf("op-%d", n)
 		e.created(operation)
-		e.codex.end(operation, task.Completed, "")
+		e.Codex.End(operation, task.Completed, "")
 	}
 	var seen []Row
 	cursor := ""
 	for {
-		page, err := forCaller(e.Service, allowed).List(context.Background(), ListQuery{Limit: 2, Cursor: cursor})
+		page, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{Limit: 2, Cursor: cursor})
 		if err != nil || len(page.Rows) > 2 {
 			t.Fatal(page, err)
 		}
@@ -35,7 +36,7 @@ func TestListPagesInOrder(t *testing.T) {
 		t.Fatal(seen)
 	}
 	for _, limit := range []int{-1, 51} {
-		if _, err := forCaller(e.Service, allowed).List(context.Background(), ListQuery{Limit: limit}); !errors.Is(err, task.ErrInvalid) {
+		if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{Limit: limit}); !errors.Is(err, task.ErrInvalid) {
 			t.Fatal(limit, err)
 		}
 	}
@@ -46,8 +47,8 @@ func TestListPagesInOrder(t *testing.T) {
 func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 	binding := func(change func(*task.Binding)) func(*capability.HandoffGrant) {
 		return func(g *capability.HandoffGrant) {
-			chosen := g.Selection.(selection)
-			change(&chosen.binding)
+			chosen := g.Selection.(handofffixture.Selection)
+			change(&chosen.Bound)
 			g.Selection = chosen
 		}
 	}
@@ -60,19 +61,19 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			e := start(t)
 			id := e.created("op")
-			e.stop()
-			swapped := e.grant
+			e.Stop()
+			swapped := e.Grant
 			swap(&swapped)
 			e = e.run(swapped)
 			if rows := e.rows(); len(rows) != 0 {
 				t.Fatal("rows", rows)
 			}
 			for _, asked := range []string{id, "t-000000000000000000000000"} {
-				_, status := forCaller(e.Service, allowed).Status(context.Background(), StatusQuery{TaskID: asked})
-				_, result := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: asked, DispatchID: "op"})
-				_, message := forCaller(e.Service, allowed).Message(context.Background(), following(asked, "op", "steer"))
-				_, next := forCaller(e.Service, allowed).Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
-				_, stop := forCaller(e.Service, allowed).Stop(context.Background(), stopping(asked, "op", "stop"))
+				_, status := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: asked})
+				_, result := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: asked, DispatchID: "op"})
+				_, message := e.call(handofffixture.Allowed).Message(context.Background(), following(asked, "op", "steer"))
+				_, next := e.call(handofffixture.Allowed).Continue(context.Background(), ContinueCommand(following(asked, "op", "next")))
+				_, stop := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(asked, "op", "stop"))
 				for _, err := range []error{status, result, message, next, stop} {
 					if err != task.ErrNotFound {
 						t.Fatal(asked, "told apart", err)
@@ -80,11 +81,11 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 				}
 			}
 			for _, asked := range []string{"op", "never"} {
-				if _, err := forCaller(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: asked}); err != task.ErrNotFound {
+				if _, err := e.call(handofffixture.Allowed).Operation(context.Background(), OperationQuery{OperationID: asked}); err != task.ErrNotFound {
 					t.Fatal(asked, err)
 				}
 			}
-			if _, err := forCaller(e.Service, allowed).Create(context.Background(), creating("op")); err == nil || e.codex.sent() != 1 {
+			if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op")); err == nil || e.Codex.Sent() != 1 {
 				t.Fatal("the same operation ran twice", err)
 			}
 		})
@@ -92,18 +93,10 @@ func TestAnotherGrantSeesNothingOfATask(t *testing.T) {
 	// A journal belongs to one profile, so another one's grant opens nothing here.
 	e := start(t)
 	e.created("op")
-	e.grant.Origin.ProfileID = "other"
-	if _, err := forCaller(e.Service, allowed).List(context.Background(), ListQuery{}); err != task.ErrUnavailable {
+	e.Grant.Origin.ProfileID = "other"
+	if _, err := e.call(handofffixture.Allowed).List(context.Background(), ListQuery{}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
-}
-
-// renumbered is the same grant after a reboot gave the volume another number.
-func renumbered(g capability.HandoffGrant) capability.HandoffGrant {
-	chosen := g.Selection.(selection)
-	chosen.binding.Project.Device, chosen.binding.Writer.Device = "9", "9"
-	g.Selection = chosen
-	return g
 }
 
 // A folder is bound by its path. The tasks in it are the owner's as before; only
@@ -111,28 +104,28 @@ func renumbered(g capability.HandoffGrant) capability.HandoffGrant {
 func TestARenumberedVolumeKeepsItsTasks(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.stop()
-	e = e.run(renumbered(e.grant))
+	e.Stop()
+	e = e.run(handofffixture.Renumbered(e.Grant))
 	if rows := e.rows(); len(rows) != 1 || rows[0].TaskID != id {
 		t.Fatal("the reboot hid the task", rows)
 	}
-	if again := e.created("op"); again != id || e.codex.sent() != 1 {
+	if again := e.created("op"); again != id || e.Codex.Sent() != 1 {
 		t.Fatal("a repeat did not answer")
 	}
-	if _, err := forCaller(e.Service, allowed).Create(context.Background(), creating("second")); err != task.ErrBusy || e.codex.sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("second")); err != task.ErrBusy || e.Codex.Sent() != 1 {
 		t.Fatal("the reboot freed the folder of a running task", err)
 	}
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if _, err := forCaller(e.Service, allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != task.ErrState || e.codex.sent() != 1 {
+	if _, err := e.call(handofffixture.Allowed).Stop(context.Background(), stopping(id, "op", "stop")); err != task.ErrState || e.Codex.Sent() != 1 {
 		t.Fatal("changed under another binding than it was started with", err)
 	}
-	e.codex.end("op", task.Completed, "done")
+	e.Codex.End("op", task.Completed, "done")
 	if s := e.status(id); !s.Observed || s.Row.Lifecycle != task.Completed || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
 	}
-	if out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" {
 		t.Fatal(out, err)
 	}
 	e.created("second")
@@ -143,13 +136,13 @@ func TestReadOnlyListChecksEveryPageAndNeverDispatches(t *testing.T) {
 	for i := range 3 {
 		op := fmt.Sprintf("page-%d", i)
 		id := e.created(op)
-		e.codex.end(op, task.Completed, "answer")
+		e.Codex.End(op, task.Completed, "answer")
 		e.status(id)
 	}
-	e.grant.Control = false
+	e.Grant.Control = false
 	e = e.restart()
 	ctx := context.Background()
-	call := forCaller(e.Service, allowed)
+	call := e.call(handofffixture.Allowed)
 	var ids []string
 	var cursor string
 	for {
@@ -165,7 +158,7 @@ func TestReadOnlyListChecksEveryPageAndNeverDispatches(t *testing.T) {
 			break
 		}
 	}
-	if len(ids) != 3 || ids[0] >= ids[1] || ids[1] >= ids[2] || e.codex.sent() != 3 || len(e.clients) != 0 {
+	if len(ids) != 3 || ids[0] >= ids[1] || ids[1] >= ids[2] || e.Codex.Sent() != 3 || len(e.Clients) != 0 {
 		t.Fatal(ids)
 	}
 }
@@ -175,14 +168,14 @@ func TestReadOnlyListChecksEveryPageAndNeverDispatches(t *testing.T) {
 func TestATurnCodexReportedAsEndedIsNotOfferedAStop(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	if err := e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+	if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
 		t.Fatal(err)
 	}
-	way := &ownerWay{e: e}
+	way := &handofffixture.OwnerWay{E: e.Engine}
 	o := e.switchedOff().owner(way)
 	rows, err := o.List(context.Background())
-	if err != nil || len(rows) != 1 || rows[0].TaskID != id || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || way.asked != 0 {
-		t.Fatal(rows, err, way.asked)
+	if err != nil || len(rows) != 1 || rows[0].TaskID != id || rows[0].Lifecycle != task.Running || rows[0].Reported != task.Completed || rows[0].CanStop || way.Asked != 0 {
+		t.Fatal(rows, err, way.Asked)
 	}
 }
 
@@ -198,7 +191,7 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	stored := func(n int, lifecycle task.Lifecycle, seen uint64) repo.ProfileTask {
 		var found repo.ProfileTask
 		found.Seen = seen
-		found.Snapshot.Task = task.Task{ID: fmt.Sprintf("t-%024d", n), Binding: e.grant.Selection.Binding(), Run: task.Run{Lifecycle: lifecycle}}
+		found.Snapshot.Task = task.Task{ID: fmt.Sprintf("t-%024d", n), Binding: e.Grant.Selection.Binding(), Run: task.Run{Lifecycle: lifecycle}}
 		found.Snapshot.Task.Admission.Binding.OwnerID = "owner"
 		return found
 	}
@@ -223,7 +216,7 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 	}
 	d := e.d
 	d.Journal = listed{rows: rows}
-	o, err := newOwner(d, &ownerWay{e: e})
+	o, err := newOwner(d, &handofffixture.OwnerWay{E: e.Engine})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,5 +233,14 @@ func TestTheOwnersListPutsWorkFirstThenTheLastHeardOf(t *testing.T) {
 		if got[place].Reported != want {
 			t.Fatal(place, got[place].TaskID, got[place].Reported)
 		}
+	}
+}
+
+func TestUnboundProjectDisclosesNothing(t *testing.T) {
+	e := start(t)
+	e.Project = nil
+	call := e.call(handofffixture.Allowed)
+	if out, err := call.List(context.Background(), ListQuery{}); out != nil || err != task.ErrUnavailable {
+		t.Fatal(out, err)
 	}
 }

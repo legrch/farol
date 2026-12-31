@@ -18,13 +18,13 @@ type CatalogueResult struct {
 
 func (call oneCall) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
 	s := call.s
-	grant, err := s.enter(ctx, call.caller)
+	grant, err := s.d.Access.Enter(ctx, call.by)
 	if err != nil {
 		// No grant is an empty catalogue; a caller that may not ask is refused.
-		if call.caller == nil {
+		if call.by.Caller == nil {
 			return nil, err
 		}
-		if err := call.caller(ctx); err != nil {
+		if err := call.by.Caller(ctx); err != nil {
 			return nil, err
 		}
 		return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
@@ -34,10 +34,10 @@ func (call oneCall) Catalogue(ctx context.Context, _ CatalogueQuery) (*Catalogue
 	if err != nil {
 		revision = ""
 	}
-	if err := s.disclose(ctx, call.caller, grant); err != nil {
+	if err := s.d.Access.Disclose(ctx, call.by, grant); err != nil {
 		return nil, err
 	}
-	available := controls(grant)
+	available := grant.Capabilities.Granted(grant.Control)
 	if revision == "" {
 		available.Create = false
 	}

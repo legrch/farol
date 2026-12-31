@@ -63,3 +63,18 @@ func TestAdmissionStateValidIsClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestAdmissionBindingCurrentKeepsEveryIdentity(t *testing.T) {
+	for name, c := range map[string]struct {
+		admission AdmissionBinding
+		want      CurrentBinding
+	}{
+		"none": {},
+		"whole": {AdmissionBinding{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 3, ParticipantID: "p", TurnID: "u"},
+			CurrentBinding{OwnerID: "o", SessionID: "s", TaskID: "t", TaskEpoch: 3, ParticipantID: "p", TurnID: "u"}},
+	} {
+		if got := c.admission.Current(); got != c.want {
+			t.Error(name, got)
+		}
+	}
+}

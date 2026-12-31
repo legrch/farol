@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -32,7 +31,7 @@ type CreateResult struct {
 func (call oneCall) Create(ctx context.Context, c CreateCommand) (*CreateResult, error) {
 	s := call.s
 	effect := capability.HandoffEffect{Action: task.Create, OperationID: c.OperationID, TaskID: s.taskID(c.OperationID), Message: c.Message, Selection: task.Selection{ProjectID: c.ProjectID}}
-	receipt, err := s.change(ctx, call.caller, effect, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+	receipt, err := s.change(ctx, call.by, effect, func(ctx context.Context, grant *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 		return s.create(ctx, grant, effect, c.ExpectedRevision)
 	})
 	if err != nil {
@@ -73,7 +72,7 @@ func (s *Service) create(ctx context.Context, grant *capability.HandoffGrant, ef
 	if head, err := s.d.Revisions.Head(ctx, binding.Writer); err != nil || head == "" {
 		return none, task.ErrUnavailable
 	} else if head != revision {
-		return none, ErrRevision
+		return none, task.ErrRevision
 	}
 	admission := task.AdmissionBinding{OwnerID: s.d.Origin.OwnerID, TaskID: effect.TaskID, TaskEpoch: 1}
 	for _, minted := range []*string{&admission.SessionID, &admission.ParticipantID, &admission.TurnID} {
@@ -82,8 +81,5 @@ func (s *Service) create(ctx context.Context, grant *capability.HandoffGrant, ef
 		}
 	}
 	effect.Selection = selected(binding)
-	return scope(grant, admission), nil
+	return capability.HandoffScope{Grant: grant, Turn: admission.Current()}, nil
 }
-
-// ErrRevision refuses a create for another revision than the folder is at.
-var ErrRevision = errors.New("TASK_REVISION_CHANGED")

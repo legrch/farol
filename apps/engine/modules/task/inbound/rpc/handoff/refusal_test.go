@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/invocation"
@@ -18,8 +17,8 @@ func TestFailuresKeepTheirCertainty(t *testing.T) {
 		status, code string
 	}{
 		{capability.ErrHandoffHeld, "unknown", "TASK_OPERATION_IN_PROGRESS"},
-		{handoffsvc.ErrRevision, "refused", "TASK_REVISION_CHANGED"},
-		{handoffsvc.ErrDispatch, "refused", "TASK_DISPATCH_CHANGED"},
+		{task.ErrRevision, "refused", "TASK_REVISION_CHANGED"},
+		{task.ErrDispatch, "refused", "TASK_DISPATCH_CHANGED"},
 		{task.ErrInvalid, "refused", "TASK_INPUT_INVALID"},
 		{task.ErrIdentity, "refused", "TASK_IDENTITY_MISMATCH"},
 		{task.ErrNotFound, "refused", "TASK_NOT_FOUND"},

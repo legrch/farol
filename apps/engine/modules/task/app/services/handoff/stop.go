@@ -29,11 +29,11 @@ type StopResult struct {
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
 	s := call.s
-	if _, err := s.change(ctx, call.caller, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID}, s.stop); err != nil {
+	if _, err := s.change(ctx, call.by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID}, s.stop); err != nil {
 		return nil, err
 	}
 	// From here on a withheld answer must not read as a refusal.
-	grant, err := s.enter(ctx, call.caller)
+	grant, err := s.d.Access.Enter(ctx, call.by)
 	if err != nil {
 		return nil, task.ErrUnknown
 	}
@@ -46,7 +46,7 @@ func (call oneCall) Stop(ctx context.Context, c StopCommand) (*StopResult, error
 		return nil, task.ErrUnknown
 	}
 	stopped, err := s.operation(ctx, grant, c.DispatchID)
-	if err != nil || s.disclose(ctx, call.caller, grant) != nil {
+	if err != nil || s.d.Access.Disclose(ctx, call.by, grant) != nil {
 		return nil, task.ErrUnknown
 	}
 	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Receipt.Lifecycle.Terminal(), Receipt: stop.Receipt}, nil
@@ -132,13 +132,12 @@ func (s *Service) stop(ctx context.Context, grant *capability.HandoffGrant, effe
 		return none, task.ErrUnavailable
 	}
 	effect.Expected, effect.Replaces = found.Task.Reference, found.Pending
-	return scope(grant, found.Task.Admission.Binding), nil
+	return capability.HandoffScope{Grant: grant, Turn: found.Task.Admission.Binding.Current()}, nil
 }
 
 func (o *ownerCalls) stop(ctx context.Context, c OwnerStop, over way) (*StopResult, error) {
-	s := &Service{d: o.d, project: over.project}
-	s.d.Grants = over
-	return forCaller(s, owner).Stop(ctx, StopCommand{OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+	by := capability.HandoffParty{Caller: owner, Project: over.project, Grants: over}
+	return forCaller(&Service{d: o.d}, by).Stop(ctx, StopCommand{OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
 }
 
 // unproven says that a stop may have failed for what its way proves beyond Codex
@@ -148,7 +147,7 @@ func unproven(err error) bool {
 	if err == nil {
 		return false
 	}
-	for _, own := range []error{task.ErrInvalid, task.ErrNotFound, task.ErrConflict, ErrDispatch, capability.ErrHandoffHeld} {
+	for _, own := range []error{task.ErrInvalid, task.ErrNotFound, task.ErrConflict, task.ErrDispatch, capability.ErrHandoffHeld} {
 		if errors.Is(err, own) {
 			return false
 		}

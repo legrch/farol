@@ -6,13 +6,14 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
 	e := start(t)
 	ask := func() *CatalogueResult {
 		t.Helper()
-		out, err := forCaller(e.Service, allowed).Catalogue(context.Background(), CatalogueQuery{})
+		out, err := e.call(handofffixture.Allowed).Catalogue(context.Background(), CatalogueQuery{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -21,18 +22,18 @@ func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
 		}
 		return out
 	}
-	if out := ask(); out.Project == nil || out.Project.Folder != "/fixture/project" || out.Project.Revision != head || !out.Project.Control || !out.Project.Capabilities.Create {
+	if out := ask(); out.Project == nil || out.Project.Folder != "/fixture/project" || out.Project.Revision != handofffixture.Head || !out.Project.Control || !out.Project.Capabilities.Create {
 		t.Fatal(out.Project)
 	}
-	e.grant.Control = false
+	e.Grant.Control = false
 	if out := ask(); out.Project == nil || out.Project.Control || out.Project.Capabilities != (task.Capabilities{}) {
 		t.Fatal("capabilities without control", out.Project)
 	}
-	e.grant.See = false
+	e.Grant.See = false
 	if out := ask(); out.Project != nil {
 		t.Fatal("a project without the right to see it", out.Project)
 	}
-	if _, err := forCaller(e.Service, func(context.Context) error { return task.ErrState }).Catalogue(context.Background(), CatalogueQuery{}); !errors.Is(err, task.ErrState) {
+	if _, err := e.call(func(context.Context) error { return task.ErrState }).Catalogue(context.Background(), CatalogueQuery{}); !errors.Is(err, task.ErrState) {
 		t.Fatal(err)
 	}
 }

@@ -8,51 +8,52 @@ import (
 
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestOnlyAnUnsettledRowOrEvidenceAsksForACodex(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	w := e.agents()
+	w := e.Ways()
 	ctx := context.Background()
-	call := forCaller(e.Service, allowed)
+	call := e.call(handofffixture.Allowed)
 	// Running: once, with a start allowed, before the turnstile.
-	if s := e.status(id); !s.Observed || !slices.Equal(w.begins, []bool{true}) || !slices.Equal(w.free, []bool{true}) {
-		t.Fatal(s, w.begins, w.free)
+	if s := e.status(id); !s.Observed || !slices.Equal(w.Begins, []bool{true}) || !slices.Equal(w.Free, []bool{true}) {
+		t.Fatal(s, w.Begins, w.Free)
 	}
-	e.codex.end("op", task.Completed, "done")
+	e.Codex.End("op", task.Completed, "done")
 	e.status(id)
-	asked := w.looks()
+	asked := w.Looks()
 	// Ended: a result asks nothing, and so does a status that offers nothing.
-	if out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" || !out.Observed || w.looks() != asked {
-		t.Fatal(out, err, w.looks())
+	if out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Text != "done" || !out.Observed || w.Looks() != asked {
+		t.Fatal(out, err, w.Looks())
 	}
 	e.rights.Control = false
-	s, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
-	if err != nil || !s.Observed || w.looks() != asked {
-		t.Fatal(s, err, w.looks())
+	s, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id})
+	if err != nil || !s.Observed || w.Looks() != asked {
+		t.Fatal(s, err, w.Looks())
 	}
-	if _, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || w.looks() != asked+1 {
-		t.Fatal(err, w.looks())
+	if _, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id, IncludeEvidence: true}); err != nil || w.Looks() != asked+1 {
+		t.Fatal(err, w.Looks())
 	}
 	// A launch that may control asks no Codex for an ended row either.
 	e.rights.Control = true
-	if s, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id}); err != nil || !s.Observed || w.looks() != asked+1 {
-		t.Fatal(s, err, w.looks())
+	if s, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); err != nil || !s.Observed || w.Looks() != asked+1 {
+		t.Fatal(s, err, w.Looks())
 	}
 }
 
 func TestWithoutACodexTheStoredRowAnswers(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	w := e.agents()
-	w.missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
-	before := len(e.clients)
+	w := e.Ways()
+	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	before := len(e.Clients)
 	s := e.status(id)
-	if s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !s.MayNeedApproval || len(e.clients) != before {
+	if s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !s.MayNeedApproval || len(e.Clients) != before {
 		t.Fatal(s)
 	}
-	if out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Observed || out.Lifecycle != task.Running {
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || out.Observed || out.Lifecycle != task.Running {
 		t.Fatal(out, err)
 	}
 }
@@ -75,10 +76,10 @@ func TestAStatusWithoutTheRightToControlOffersNothing(t *testing.T) {
 func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	saved := e.grant
+	saved := e.Grant
 	ctx := context.Background()
-	call := forCaller(e.Service, allowed)
-	w := e.agents()
+	call := e.call(handofffixture.Allowed)
+	w := e.Ways()
 	offers := func(when string, want task.Capabilities) {
 		t.Helper()
 		if s := e.status(id); s.Capabilities != want {
@@ -87,22 +88,22 @@ func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
 	}
 	// Observed over the agent's grant, which proves every action.
 	offers("route absent", task.Capabilities{})
-	if s := e.status(id); !s.Observed || w.looks() == 0 {
-		t.Fatal(s, w.looks())
+	if s := e.status(id); !s.Observed || w.Looks() == 0 {
+		t.Fatal(s, w.Looks())
 	}
-	e.published = nil
-	other := saved.Selection.(selection)
-	other.binding.ProjectID = "another"
-	e.grant.Selection = other
+	e.Published = nil
+	other := saved.Selection.(handofffixture.Selection)
+	other.Bound.ProjectID = "another"
+	e.Grant.Selection = other
 	offers("route of another project", task.Capabilities{})
-	e.grant.Selection = saved.Selection
+	e.Grant.Selection = saved.Selection
 
-	e.grant.Capabilities = task.Capabilities{Message: true}
+	e.Grant.Capabilities = task.Capabilities{Message: true}
 	offers("route that only steers", task.Capabilities{Message: true})
 	if _, err := call.Stop(ctx, stopping(id, "op", "refused")); err != task.ErrUnsupported {
 		t.Fatal("a stop that was not offered", err)
 	}
-	e.grant.Capabilities = saved.Capabilities
+	e.Grant.Capabilities = saved.Capabilities
 
 	offers("running", task.Capabilities{Message: true, Cancel: true})
 	if _, err := call.Message(ctx, following(id, "op", "steer")); err != nil {
@@ -111,7 +112,7 @@ func TestEveryOfferedActionIsAdmittedOverTheSavedRoute(t *testing.T) {
 	if _, err := call.Stop(ctx, stopping(id, "op", "stop")); err != nil {
 		t.Fatal("the offered stop", err)
 	}
-	e.codex.end("op", task.Interrupted, "")
+	e.Codex.End("op", task.Interrupted, "")
 	e.status(id)
 	offers("ended", task.Capabilities{Continue: true})
 	if out, err := call.Continue(ctx, ContinueCommand(following(id, "op", "next"))); err != nil || out.Receipt.State != task.Known {
@@ -127,18 +128,18 @@ func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 		during func(*engine, context.CancelFunc)
 		want   task.Capabilities
 	}{
-		"route withdrawn": {func(e *engine, _ context.CancelFunc) { e.published = task.ErrUnavailable }, task.Capabilities{}},
+		"route withdrawn": {func(e *engine, _ context.CancelFunc) { e.Published = task.ErrUnavailable }, task.Capabilities{}},
 		"time spent":      {func(_ *engine, spend context.CancelFunc) { spend() }, task.Capabilities{}},
 	} {
 		e := start(t)
 		id := e.created("op")
-		e.codex.end("op", task.Completed, "done")
+		e.Codex.End("op", task.Completed, "done")
 		e.status(id)
-		e.codex.reported = &task.TurnEvidence{CommandCount: 1}
+		e.Codex.Reported = &task.TurnEvidence{CommandCount: 1}
 		_, over := e.shared()
-		e.codex.reading = func() { c.during(e, *over) }
-		out, err := forCaller(e.Service, allowed).Status(context.Background(), StatusQuery{TaskID: id, IncludeEvidence: true})
-		if err != nil || out.Capabilities != c.want || len(e.codex.asked) != 1 {
+		e.Codex.Reading = func() { c.during(e, *over) }
+		out, err := e.call(handofffixture.Allowed).Status(context.Background(), StatusQuery{TaskID: id, IncludeEvidence: true})
+		if err != nil || out.Capabilities != c.want || len(e.Codex.Asked) != 1 {
 			t.Fatal(name, out, err)
 		}
 	}
@@ -149,7 +150,7 @@ func TestOffersAreAskedAfterTheEvidence(t *testing.T) {
 func TestMayNeedApprovalFollowsTheSavedRouteOfTheRow(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	saved := e.grant
+	saved := e.Grant
 	told := func(when string, mayAsk bool) *StatusResult {
 		t.Helper()
 		s := e.status(id)
@@ -159,35 +160,35 @@ func TestMayNeedApprovalFollowsTheSavedRouteOfTheRow(t *testing.T) {
 		return s
 	}
 	told("route", true)
-	e.grant.ApprovalPolicy = "never"
+	e.Grant.ApprovalPolicy = "never"
 	told("route that asks nobody", false)
 	_, over := e.shared()
-	e.codex.seen = func() { (*over)() }
+	e.Codex.Seen = func() { (*over)() }
 	for _, policy := range []string{"never", saved.ApprovalPolicy} {
-		e.grant.ApprovalPolicy = policy
+		e.Grant.ApprovalPolicy = policy
 		if s := told("look that ran out "+policy, true); s.Observed || s.Capabilities != (task.Capabilities{}) {
 			t.Fatal(s)
 		}
 	}
-	e.codex.seen = nil
+	e.Codex.Seen = nil
 	// Agents that read every folder stand behind the route from here on.
-	e.agents()
-	e.published = nil
-	other := saved.Selection.(selection)
-	other.binding.Model = "another"
-	e.grant.ApprovalPolicy, e.grant.Selection = "never", other
+	e.Ways()
+	e.Published = nil
+	other := saved.Selection.(handofffixture.Selection)
+	other.Bound.Model = "another"
+	e.Grant.ApprovalPolicy, e.Grant.Selection = "never", other
 	told("route of another binding", true)
-	e.published, e.grant.Selection = task.ErrUnavailable, saved.Selection
+	e.Published, e.Grant.Selection = task.ErrUnavailable, saved.Selection
 	told("route lost", true)
 }
 
 func TestTheSavedRouteIsAskedFirst(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	w := e.agents()
-	e.published = nil
-	if s := e.status(id); !s.Observed || !s.MayNeedApproval || w.looks() != 0 {
-		t.Fatal(s, w.looks())
+	w := e.Ways()
+	e.Published = nil
+	if s := e.status(id); !s.Observed || !s.MayNeedApproval || w.Looks() != 0 {
+		t.Fatal(s, w.Looks())
 	}
 }
 
@@ -206,8 +207,8 @@ func (e *engine) shared() (end *time.Time, over *context.CancelFunc) {
 func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	w := e.agents()
-	w.slow = true
+	w := e.Ways()
+	w.Slow = true
 	// The share of the look is shortened, and what it was asked for is kept.
 	var end time.Time
 	e.within = func(ctx context.Context, at time.Time) (context.Context, context.CancelFunc) {
@@ -215,11 +216,11 @@ func TestAPreparationThatOutlivesItsShareGivesTheStoredRow(t *testing.T) {
 		return context.WithTimeout(ctx, 50*time.Millisecond)
 	}
 	s := e.status(id)
-	if w.outlived || s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !end.Equal(e.Now().Add(12*time.Second)) {
-		t.Fatal(w.outlived, s, end)
+	if w.Outlived || s.Observed || s.Row.Lifecycle != task.Running || s.Capabilities != (task.Capabilities{}) || !end.Equal(e.Now().Add(12*time.Second)) {
+		t.Fatal(w.Outlived, s, end)
 	}
-	if out, err := forCaller(e.Service, allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || w.outlived || out.Observed || out.Lifecycle != task.Running {
-		t.Fatal(out, err, w.outlived)
+	if out, err := e.call(handofffixture.Allowed).Result(context.Background(), ResultQuery{TaskID: id, DispatchID: "op"}); err != nil || w.Outlived || out.Observed || out.Lifecycle != task.Running {
+		t.Fatal(out, err, w.Outlived)
 	}
 }
 
@@ -229,14 +230,14 @@ func TestARouteThatIsWaitedForGivesTheStoredRow(t *testing.T) {
 	for _, control := range []bool{true, false} {
 		e := start(t)
 		id := e.created("op")
-		e.agents()
-		e.d.Grants = stagedGrants(nil)
+		e.Ways()
+		e.Saved.HandoffGrants = stagedGrants(nil)
 		e.rights.Control = control
 		e.within = func(ctx context.Context, _ time.Time) (context.Context, context.CancelFunc) {
 			return context.WithTimeout(ctx, 50*time.Millisecond)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-		out, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id})
+		out, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id})
 		if err != nil || ctx.Err() != nil || out.Row.Lifecycle != task.Running || out.Observed || out.Capabilities != (task.Capabilities{}) || !out.MayNeedApproval {
 			t.Error(control, out, err, ctx.Err())
 		}
@@ -249,9 +250,9 @@ func TestARouteThatIsWaitedForGivesTheStoredRow(t *testing.T) {
 func TestAGrantThatComesAfterTheLookOffersNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	w := e.agents()
+	w := e.Ways()
 	_, over := e.shared()
-	w.missing = func(task.Binding) error {
+	w.Missing = func(task.Binding) error {
 		(*over)()
 		return nil
 	}
@@ -264,10 +265,10 @@ func TestAGrantThatComesAfterTheLookOffersNothing(t *testing.T) {
 func TestALookThatEndsBehindTheTurnstileAnswersTheRowAsStoredThen(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.end("op", task.Completed, "done")
-	e.agents()
+	e.Codex.End("op", task.Completed, "done")
+	e.Ways()
 	_, over := e.shared()
-	e.codex.seen = func() { (*over)() }
+	e.Codex.Seen = func() { (*over)() }
 	s := e.status(id)
 	if s.Row.Lifecycle != task.Completed || !s.Observed || s.Capabilities != (task.Capabilities{}) {
 		t.Fatal(s)
@@ -277,13 +278,13 @@ func TestALookThatEndsBehindTheTurnstileAnswersTheRowAsStoredThen(t *testing.T) 
 func TestACallerThatLeftDuringTheLookIsToldNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	w := e.agents()
+	w := e.Ways()
 	ctx, leave := context.WithCancel(context.Background())
-	w.missing = func(task.Binding) error {
+	w.Missing = func(task.Binding) error {
 		leave()
 		return task.ErrUnavailable
 	}
-	if out, err := forCaller(e.Service, allowed).Status(ctx, StatusQuery{TaskID: id}); out != nil || err != task.ErrUnavailable {
+	if out, err := e.call(handofffixture.Allowed).Status(ctx, StatusQuery{TaskID: id}); out != nil || err != task.ErrUnavailable {
 		t.Fatal(out, err)
 	}
 }
@@ -311,11 +312,11 @@ func TestALaunchThatMayOnlySeeStartsNoServer(t *testing.T) {
 	for rights, begin := range map[Rights]bool{{See: true}: false, {See: true, Create: true}: true, {See: true, Control: true}: true} {
 		e := start(t)
 		id := e.created("op")
-		w := e.agents()
+		w := e.Ways()
 		e.rights = rights
 		e.status(id)
-		if !slices.Equal(w.begins, []bool{begin}) {
-			t.Fatal(rights, w.begins)
+		if !slices.Equal(w.Begins, []bool{begin}) {
+			t.Fatal(rights, w.Begins)
 		}
 	}
 }

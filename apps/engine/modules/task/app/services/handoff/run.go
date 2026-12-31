@@ -123,9 +123,7 @@ func NewRun(d RunDependencies) *Run {
 		s.watch, s.rights, s.within = func() { r.watch(s) }, r.rights, r.within
 		s.watch()
 		return func(caller capability.HandoffCaller, project capability.ProjectAccess) calls {
-			bound := *s
-			bound.project = project
-			return forCaller(&bound, caller)
+			return forCaller(s, capability.HandoffParty{Caller: caller, Project: project, Grants: s.d.Grants})
 		}, nil
 	})
 	if d.Ways != nil {

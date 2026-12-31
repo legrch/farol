@@ -25,6 +25,16 @@ var ErrHandoffHeld = errors.New("TASK_OPERATION_IN_PROGRESS")
 // way is withheld.
 type HandoffCaller func(context.Context) error
 
+// HandoffParty is who asks for one operation, with what tells whether they still
+// may. Caller is asked before every change that is sent and before an answer is
+// given. Project answers for a folder. Grants is the route a change goes over: the
+// saved one for a connector, a way of their own for the owner.
+type HandoffParty struct {
+	Caller  HandoffCaller
+	Project ProjectAccess
+	Grants  HandoffGrants
+}
+
 // HandoffGrant is what one read of the live publication found. The owner issues
 // it; the caller of a task method is another party and can change none of it.
 type HandoffGrant struct {

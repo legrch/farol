@@ -4,15 +4,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 )
 
-// oneCall is the operations of one caller. It lives for one call of theirs and is
+// oneCall is the operations of one party. It lives for one call of theirs and is
 // never stored.
 type oneCall struct {
-	s      *Service
-	caller capability.HandoffCaller
+	s  *Service
+	by capability.HandoffParty
 }
 
-// forCaller binds a caller to a service. Connector composition binds the live slot
-// before constructing this call. Desktop Stop uses its own owner authority.
-func forCaller(s *Service, caller capability.HandoffCaller) oneCall {
-	return oneCall{s: s, caller: caller}
+// forCaller binds a party to a service. Connector composition binds the live slot
+// before constructing this call.
+func forCaller(s *Service, by capability.HandoffParty) oneCall {
+	return oneCall{s: s, by: by}
 }

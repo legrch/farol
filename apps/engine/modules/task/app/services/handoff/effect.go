@@ -19,15 +19,15 @@ type admission func(context.Context, *capability.HandoffGrant, *capability.Hando
 
 // change stores and sends an effect once per operation ID. A stored one, also of
 // an earlier run, only answers. The errors are those of Create.
-func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, effect capability.HandoffEffect, admit admission) (none task.Receipt, err error) {
+func (s *Service) change(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, admit admission) (none task.Receipt, err error) {
 	if !task.ID(effect.OperationID) || effect.Action != task.Create && !task.ID(effect.DispatchID) ||
 		effect.Action != task.Cancel && (!task.Text(effect.Message, maxMessage) || strings.TrimSpace(effect.Message) == "") {
 		return none, task.ErrInvalid
 	}
-	if caller == nil {
+	if by.Caller == nil {
 		return none, task.ErrUnavailable
 	}
-	if err := caller(ctx); err != nil {
+	if err := by.Caller(ctx); err != nil {
 		return none, err
 	}
 	// Bind the project after the wait, under the same grant as dispatch.
@@ -38,10 +38,10 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 		if sending == nil {
 			return task.ErrUnavailable
 		}
-		if allowed, err := s.checkProject(ctx, sending); err != nil || !allowed {
+		if allowed, err := s.d.Access.Covers(ctx, by, sending); err != nil || !allowed {
 			return task.ErrUnavailable
 		}
-		if err := caller(ctx); err != nil {
+		if err := by.Caller(ctx); err != nil {
 			return err
 		}
 		if !s.d.Clock.Now().Before(sending.ExpiresAt) {
@@ -62,12 +62,12 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 	var receipt task.Receipt
 	var grant *capability.HandoffGrant
 	if stored != nil {
-		if grant, err = s.granted(ctx); err != nil {
+		if grant, err = s.d.Access.Current(ctx, by.Grants); err != nil {
 			return none, task.ErrUnknown
 		}
 		receipt, err = s.replay(ctx, grant, stored, effect)
 	} else {
-		receipt, grant, err = s.launch(ctx, caller, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
+		receipt, grant, err = s.launch(ctx, by, effect, func(ctx context.Context, current *capability.HandoffGrant, effect *capability.HandoffEffect) (capability.HandoffScope, error) {
 			sending = current
 			return admit(ctx, current, effect)
 		})
@@ -80,7 +80,7 @@ func (s *Service) change(ctx context.Context, caller capability.HandoffCaller, e
 		return none, err
 	}
 	// The intent is stored, so a withheld answer must not read as a refusal.
-	if s.disclose(ctx, caller, grant) != nil {
+	if s.d.Access.Disclose(ctx, by, grant) != nil {
 		return none, task.ErrUnknown
 	}
 	return receipt, nil
@@ -97,7 +97,7 @@ func (s *Service) replay(ctx context.Context, grant *capability.HandoffGrant, st
 		return task.Receipt{}, task.ErrConflict
 	}
 	effect.Selection, effect.Expected = selected(i.Binding), i.Expected
-	err = s.d.Lifetime.Read(ctx, scope(grant, i.Admission), func(ctx context.Context, turn capability.HandoffTurn, _ repo.SelectedJournal) error {
+	err = s.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: i.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, _ repo.SelectedJournal) error {
 		receipt, err = turn.Apply(context.WithoutCancel(ctx), effect)
 		return err
 	})
@@ -111,13 +111,13 @@ func (s *Service) replay(ctx context.Context, grant *capability.HandoffGrant, st
 // launch checks and stores behind the turnstile, so what was checked still holds
 // when the intent is stored. The grant is read again after the wait, and it is the
 // one the answer is told under.
-func (s *Service) launch(ctx context.Context, caller capability.HandoffCaller, effect capability.HandoffEffect, admit admission) (none task.Receipt, grant *capability.HandoffGrant, err error) {
+func (s *Service) launch(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect, admit admission) (none task.Receipt, grant *capability.HandoffGrant, err error) {
 	release, err := s.d.Lifetime.Hold(ctx)
 	if err != nil {
 		return none, nil, err
 	}
 	defer release()
-	grant, err = s.enter(ctx, caller)
+	grant, err = s.d.Access.Enter(ctx, by)
 	if err != nil {
 		return none, nil, err
 	}

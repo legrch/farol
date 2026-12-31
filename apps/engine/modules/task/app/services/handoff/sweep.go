@@ -40,7 +40,7 @@ func (s *Service) sweep(ctx context.Context, c sweepCommand) (*sweepResult, erro
 		before := row.Snapshot
 		t := before.Task
 		switch {
-		case row.Unstarted || !s.own(t.Binding, t.Parent, t.Admission.Binding) || !unsettled(&before):
+		case row.Unstarted || !s.own(t.Binding, t.Parent, t.Admission.Binding) || !before.Task.Unsettled(before.Pending):
 		case t.ID > c.After:
 			ahead = append(ahead, before)
 		default:
@@ -51,7 +51,7 @@ func (s *Service) sweep(ctx context.Context, c sweepCommand) (*sweepResult, erro
 	for _, before := range queue {
 		grant, err := s.kept(ctx, c.Grant, before.Task.Binding)
 		// A refusal of this row alone leaves the look to the next one.
-		if rowAlone(err) {
+		if task.RowAlone(err) {
 			continue
 		}
 		if err != nil {
@@ -71,7 +71,7 @@ func (s *Service) sweep(ctx context.Context, c sweepCommand) (*sweepResult, erro
 		if err != nil {
 			return nil, err
 		}
-		return &sweepResult{Unfinished: held || unsettled(now) || len(queue) > 1, Last: before.Task.ID, Grant: grant}, nil
+		return &sweepResult{Unfinished: held || now.Task.Unsettled(now.Pending) || len(queue) > 1, Last: before.Task.ID, Grant: grant}, nil
 	}
 	return &sweepResult{Unfinished: held}, nil
 }
@@ -110,5 +110,5 @@ func (s *Service) kept(ctx context.Context, grant *capability.HandoffGrant, bind
 		grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
 		return grant, nil
 	}
-	return s.observing(ctx, binding, false)
+	return s.d.Access.Observing(ctx, s.d.Grants, binding, false)
 }

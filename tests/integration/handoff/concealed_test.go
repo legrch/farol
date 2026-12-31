@@ -30,6 +30,7 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	accesscap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -287,6 +288,10 @@ func hosted(t *testing.T) *host {
 	}
 	agents := &publicationpeer.AgentGrants{Agents: publicationpeer.Agents{Publication: publicationpeer.New(h, func(string) bool { return true }), Settings: settings.JSONDecoder{}, Now: time.Now},
 		HostID: "host", Now: time.Now}
+	may, err := accesscap.New(accesscap.Dependencies{Origin: h.origin(), Work: h, Agents: agents, Clock: h})
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Create: true}, Grants: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
 		Retire: func(ctx context.Context, join func(context.Context) bool) error {
 			_, err := lifetime.Close(ctx, profile.CloseCommand{})
@@ -294,8 +299,8 @@ func hosted(t *testing.T) *host {
 			return err
 		},
 		Open: func() (handoffsvc.Dependencies, error) {
-			return handoffsvc.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Grants: h, Work: h,
-				Agents: agents, Revisions: h, IDs: id.Random{}, Clock: h}, nil
+			return handoffsvc.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Grants: h,
+				Access: may, Revisions: h, IDs: id.Random{}, Clock: h}, nil
 		}})
 	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
 		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil

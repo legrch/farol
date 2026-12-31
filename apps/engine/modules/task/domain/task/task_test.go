@@ -1,6 +1,9 @@
 package task
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestProviderSemanticsStayDistinct(t *testing.T) {
 	caps := Capabilities{Create: true, Continue: true, Resume: true, Message: true, Cancel: true}
@@ -122,5 +125,74 @@ func TestAReceiptThatIsNeverKnownIsToldAsUnknown(t *testing.T) {
 	never := Receipt{State: Uncertain, Code: NeverKnown}
 	if told := (Receipt{State: Rejected, Code: NeverKnown}).Told(); told != never || told.Told() != never {
 		t.Fatal(told)
+	}
+}
+
+func TestOwnedIsATaskOfTheOwnerThatNoChatStarted(t *testing.T) {
+	chat := Parent{ThreadID: "thread", TurnID: "turn"}
+	for name, c := range map[string]struct {
+		parent Parent
+		owner  string
+		want   bool
+	}{
+		"own":            {Parent{}, "owner", true},
+		"of a chat":      {chat, "owner", false},
+		"of another":     {Parent{}, "another", false},
+		"without owner":  {Parent{}, "", false},
+		"half of a chat": {Parent{ThreadID: "thread"}, "owner", false},
+	} {
+		if got := Owned("owner", c.parent, AdmissionBinding{OwnerID: c.owner}); got != c.want {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestRowAloneIsARefusalOfOneFolder(t *testing.T) {
+	for err, want := range map[error]bool{
+		ErrAgentWorkspace: true, ErrIdentity: true, ErrAgentProject: true,
+		fmt.Errorf("wrapped: %w", ErrIdentity): true,
+		ErrFullAccess:                          false, ErrUnavailable: false, ErrAgentModel: false,
+	} {
+		if RowAlone(err) != want {
+			t.Error(err)
+		}
+	}
+	if RowAlone(nil) {
+		t.Error("no error")
+	}
+}
+
+func TestAbsentIsUnknownWhereTheJournalIsFenced(t *testing.T) {
+	for fenced, want := range map[bool]error{false: ErrNotFound, true: ErrUnknown} {
+		if err := Absent(fenced); err != want {
+			t.Error(fenced, err)
+		}
+	}
+}
+
+func TestATaskIsUnsettledWhileItRunsOrAnOutcomeIsUnknown(t *testing.T) {
+	for name, c := range map[string]struct {
+		lifecycle Lifecycle
+		pending   string
+		want      bool
+	}{
+		"running":         {Running, "", true},
+		"ended":           {Completed, "", false},
+		"ended, pending":  {Completed, "operation", true},
+		"refused":         {Refused, "", false},
+		"unknown pending": {Unknown, "operation", true},
+	} {
+		if got := (Task{Run: Run{Lifecycle: c.lifecycle}}).Unsettled(c.pending); got != c.want {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestGrantedIsNoneWithoutControl(t *testing.T) {
+	all := Capabilities{Create: true, Continue: true, Resume: true, Message: true, Cancel: true}
+	for control, want := range map[bool]Capabilities{true: all, false: {}} {
+		if got := all.Granted(control); got != want {
+			t.Error(control, got)
+		}
 	}
 }

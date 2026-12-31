@@ -1,0 +1,32 @@
+package access_test
+
+import (
+	"context"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
+)
+
+func TestCoversAsksTheParticipantAboutTheFolderOfTheGrant(t *testing.T) {
+	e := handofffixture.Start(t)
+	grant := e.Grant
+	grant.ComputerGeneration = 3
+	var asked publication.AgentProject
+	by := e.Party(handofffixture.Allowed)
+	by.Project = func(_ context.Context, q publication.AgentProject) (bool, error) {
+		asked = q
+		return true, nil
+	}
+	if control, err := e.Access.Covers(context.Background(), by, &grant); !control || err != nil {
+		t.Fatal(control, err)
+	}
+	if asked.OwnerID != "owner" || asked.Generation != 3 || asked.WorkspaceID != "workspace" || asked.Root != "/fixture/project" || asked.Sandbox != "workspace-write" {
+		t.Fatal(asked)
+	}
+	by.Project = nil
+	if _, err := e.Access.Covers(context.Background(), by, &grant); err != task.ErrUnavailable {
+		t.Fatal("covered without a participant", err)
+	}
+}

@@ -8,7 +8,7 @@ import (
 func TestRunningObservationsKeepTheJournalRevision(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	before, err := e.store.Read(context.Background(), id)
+	before, err := e.Store.Read(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}

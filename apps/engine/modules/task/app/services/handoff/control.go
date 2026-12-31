@@ -11,23 +11,15 @@ import (
 // allowed refuses what the status of the task does not offer.
 func (s *Service) allowed(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot, effect *capability.HandoffEffect) error {
 	if found.Task.DispatchID != "" && found.Task.DispatchID != effect.DispatchID {
-		return ErrDispatch
+		return task.ErrDispatch
 	}
-	if !controls(grant).Supports(effect.Action) {
+	if !grant.Capabilities.Granted(grant.Control).Supports(effect.Action) {
 		return task.ErrUnsupported
 	}
 	if !s.now(ctx, grant, found).Supports(effect.Action) {
 		return task.ErrState
 	}
 	return nil
-}
-
-// controls are the granted actions: none without the right to control.
-func controls(grant *capability.HandoffGrant) task.Capabilities {
-	if !grant.Control {
-		return task.Capabilities{}
-	}
-	return grant.Capabilities
 }
 
 // now is what the granted actions come to for a task as it stands: only a stop
@@ -40,10 +32,10 @@ func (s *Service) now(ctx context.Context, grant *capability.HandoffGrant, found
 	if !grant.Control || found.Task.Binding != grant.Selection.Binding() {
 		return task.Capabilities{}
 	}
-	granted, settled := controls(grant), found.Pending == ""
+	granted, settled := grant.Capabilities.Granted(grant.Control), found.Pending == ""
 	return task.Capabilities{
 		Continue: settled && found.Task.Allows(task.Continue, granted),
-		Message:  settled && found.Task.Allows(task.Message, granted) && s.d.Lifetime.Standing(ctx, scope(grant, found.Task.Admission.Binding).Turn),
+		Message:  settled && found.Task.Allows(task.Message, granted) && s.d.Lifetime.Standing(ctx, found.Task.Admission.Binding.Current()),
 		Cancel:   found.Task.Allows(task.Cancel, granted) && !s.reported(ctx, found.Task.DispatchID),
 	}
 }

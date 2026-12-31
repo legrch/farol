@@ -5,12 +5,13 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestTheOwnerSeesTheirTasksWhateverIsGranted(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	way := &ownerWay{e: e}
+	way := &handofffixture.OwnerWay{E: e.Engine}
 	o := e.switchedOff().owner(way)
 	rows, err := o.List(context.Background())
 	if err != nil || len(rows) != 1 {
@@ -20,16 +21,16 @@ func TestTheOwnerSeesTheirTasksWhateverIsGranted(t *testing.T) {
 		t.Fatal(r)
 	}
 	// No way, no stop, but the row stays.
-	way.gone = true
+	way.Gone = true
 	if rows, err := o.List(context.Background()); err != nil || len(rows) != 1 || rows[0].CanStop {
 		t.Fatal(rows, err)
 	}
 	// Nor without the proof of an interrupt, or once a stop was asked.
-	way.gone, e.grant.Capabilities.Cancel = false, false
+	way.Gone, e.Grant.Capabilities.Cancel = false, false
 	if rows, err := o.List(context.Background()); err != nil || rows[0].CanStop {
 		t.Fatal(rows, err)
 	}
-	e.grant.Capabilities.Cancel = true
+	e.Grant.Capabilities.Cancel = true
 	if _, err := o.Stop(context.Background(), pressing(id, "stop")); err != nil {
 		t.Fatal(err)
 	}

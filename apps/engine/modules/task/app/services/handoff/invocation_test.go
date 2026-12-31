@@ -13,8 +13,8 @@ import (
 func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 	e := start(t)
 	asked := 0
-	call := forCaller(e.Service, func(context.Context) error { asked++; return nil })
-	ctx, id := context.Background(), e.taskID("op")
+	call := e.call(func(context.Context) error { asked++; return nil })
+	ctx, id := context.Background(), e.TaskID("op")
 	for _, step := range []struct {
 		name string
 		want int
@@ -24,7 +24,7 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 		{"status", 4, func() error { _, err := call.Status(ctx, StatusQuery{TaskID: id}); return err }},
 		{"message", 8, func() error { _, err := call.Message(ctx, following(id, "op", "steer")); return err }},
 		{"continue", 8, func() error {
-			e.codex.end("op", task.Completed, "")
+			e.Codex.End("op", task.Completed, "")
 			_, err := call.Continue(ctx, ContinueCommand(following(id, "op", "next")))
 			return err
 		}},
@@ -40,8 +40,8 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 func TestACallWithoutACallerReadsNothing(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.reads = 0
-	call, ctx, stored := forCaller(e.Service, nil), context.Background(), e.bytes()
+	e.Reads = 0
+	call, ctx, stored := e.call(nil), context.Background(), e.Bytes()
 	failed := func(_ any, err error) error { return err }
 	for name, err := range map[string]error{
 		"catalogue": failed(call.Catalogue(ctx, CatalogueQuery{})),
@@ -58,7 +58,7 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 			t.Error(name, err)
 		}
 	}
-	if e.reads != 0 || e.codex.sent() != 1 || !bytes.Equal(stored, e.bytes()) {
-		t.Fatal("something was read, stored or sent", e.reads)
+	if e.Reads != 0 || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
+		t.Fatal("something was read, stored or sent", e.Reads)
 	}
 }

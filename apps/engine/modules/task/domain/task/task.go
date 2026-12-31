@@ -104,6 +104,14 @@ func (c Capabilities) Supports(a Action) bool {
 	return false
 }
 
+// Granted are the granted actions: none without the right to control.
+func (c Capabilities) Granted(control bool) Capabilities {
+	if !control {
+		return Capabilities{}
+	}
+	return c
+}
+
 // Task is the journal record. An Operation takes a checked copy before applying an effect.
 type Task struct {
 	Admission ExecutionAdmission
@@ -138,6 +146,32 @@ func (t Task) Occupies(folder Root, pending string, released bool) bool {
 	return overlap(t.Binding.Writer.Path, folder.Path) && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
 }
 
+// Unsettled is a task that Codex may still have something to say about. pending is
+// the operation of it whose outcome is not known.
+func (t Task) Unsettled(pending string) bool {
+	return pending != "" || t.Lifecycle == Running
+}
+
+// Owned reports a task of this owner that no Chat turn started.
+func Owned(ownerID string, parent Parent, admission AdmissionBinding) bool {
+	return parent == (Parent{}) && admission.OwnerID == ownerID
+}
+
+// RowAlone reports a refusal that concerns the folder of one row and not the
+// publication that is asked for every row.
+func RowAlone(err error) bool {
+	return errors.Is(err, ErrAgentWorkspace) || errors.Is(err, ErrIdentity) || errors.Is(err, ErrAgentProject)
+}
+
+// Absent answers for an ID that names no row the caller may be told of, whether
+// there is one or not. A fenced journal cannot say that there is none.
+func Absent(fenced bool) error {
+	if fenced {
+		return ErrUnknown
+	}
+	return ErrNotFound
+}
+
 // overlap says that two folders are one, or that one contains the other. Paths are
 // compared by their parts and byte by byte, as a binding is: Farol does not guess
 // whether a volume tells letter case apart.
@@ -162,6 +196,12 @@ var ErrUnknown = errors.New("TASK_OUTCOME_UNKNOWN")
 var ErrNotFound = errors.New("TASK_NOT_FOUND")
 var ErrState = errors.New("TASK_STATE_REFUSED")
 var ErrIdentity = errors.New("TASK_IDENTITY_MISMATCH")
+
+// ErrRevision refuses a create for another revision than the folder is at.
+var ErrRevision = errors.New("TASK_REVISION_CHANGED")
+
+// ErrDispatch refuses a change of another turn than the task is at.
+var ErrDispatch = errors.New("TASK_DISPATCH_CHANGED")
 
 // ErrAgentProject refuses a folder that is no repository an agent may work in,
 // ErrAgentModel a policy or a model list that names no model for one.

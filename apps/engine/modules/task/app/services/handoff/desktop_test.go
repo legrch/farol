@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func press() OwnerStop {
@@ -15,7 +16,7 @@ func press() OwnerStop {
 // The owner has their operations whatever the connector is granted.
 func TestTheOwnerNeedsNoRight(t *testing.T) {
 	for name, rights := range map[string]Rights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
-		s := served(rights, &ownerWay{})
+		s := served(rights, &handofffixture.OwnerWay{})
 		if s.Owner() == nil || s.connector().Sees() != rights.See || s.connector().Controls() != rights.Control {
 			t.Fatal(name)
 		}
@@ -27,7 +28,7 @@ func TestTheOwnerNeedsNoRight(t *testing.T) {
 }
 
 func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
-	s := served(Rights{}, &ownerWay{})
+	s := served(Rights{}, &handofffixture.OwnerWay{})
 	s.owner.rows = []OwnedRow{{Folder: "/fixture/project"}}
 	if rows, err := s.Owner().List(context.Background()); err != nil || len(rows) != 1 || rows[0].Folder != "/fixture/project" {
 		t.Fatal(rows, err)
@@ -54,7 +55,7 @@ func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 }
 
 func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
-	s := served(Rights{}, &ownerWay{})
+	s := served(Rights{}, &handofffixture.OwnerWay{})
 	late := press()
 	late.DeadlineMillis = "1"
 	if out, err := s.Owner().Stop(context.Background(), late); out != nil || !errors.Is(err, task.ErrInvalid) || s.opens != 0 {
@@ -70,7 +71,7 @@ func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
 }
 
 func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
-	s := served(Rights{}, &ownerWay{})
+	s := served(Rights{}, &handofffixture.OwnerWay{})
 	if _, err := s.Owner().List(context.Background()); err != nil || s.opens != 1 {
 		t.Fatal(err, s.opens)
 	}
@@ -81,7 +82,7 @@ func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
 
 // An opening that was not plainly refused may hide what this call repeats.
 func TestAnOwnersCallOverAnUnprovedOpeningIsUnknown(t *testing.T) {
-	s := served(Rights{}, &ownerWay{})
+	s := served(Rights{}, &handofffixture.OwnerWay{})
 	s.opening = errors.New("journal said nothing")
 	if out, err := s.Owner().Stop(context.Background(), press()); out != nil || err != task.ErrUnknown || len(s.owner.stops) != 0 {
 		t.Fatal(out, err)

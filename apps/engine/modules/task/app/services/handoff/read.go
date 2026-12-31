@@ -11,7 +11,7 @@ import (
 // visible is the one rule of what a grant shows: a task of this owner, started
 // by no Chat turn, under the granted project, folder, model and policy.
 func (s *Service) visible(grant *capability.HandoffGrant, binding task.Binding, parent task.Parent, admission task.AdmissionBinding) bool {
-	return parent == (task.Parent{}) && admission.OwnerID == s.d.Origin.OwnerID && grant.Selection.Binding().Same(binding)
+	return task.Owned(s.d.Origin.OwnerID, parent, admission) && grant.Selection.Binding().Same(binding)
 }
 
 // find reads a visible task. A hidden one answers as one that never was.
@@ -24,7 +24,7 @@ func (s *Service) find(ctx context.Context, grant *capability.HandoffGrant, task
 		return nil, task.ErrUnknown
 	}
 	if found == nil || !s.visible(grant, found.Task.Binding, found.Task.Parent, found.Task.Admission.Binding) {
-		return nil, s.absent()
+		return nil, task.Absent(s.d.Journal.Fenced())
 	}
 	return found, nil
 }
@@ -39,7 +39,7 @@ func (s *Service) operation(ctx context.Context, grant *capability.HandoffGrant,
 		return nil, task.ErrUnknown
 	}
 	if found == nil || !s.visible(grant, found.Intent.Binding, found.Intent.Parent, found.Intent.Admission) {
-		return nil, s.absent()
+		return nil, task.Absent(s.d.Journal.Fenced())
 	}
 	return found, nil
 }

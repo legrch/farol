@@ -14,6 +14,7 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
@@ -196,10 +197,14 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 				return none, err
 			}
 			agent, err := agents()
+			if err != nil {
+				return none, err
+			}
+			origin := parentpeer.Origin(chats)
+			may, err := access.New(access.Dependencies{Origin: origin, Work: agentsvc.AgentWork{Agent: agent}, Agents: granting, Clock: systemclock.System{}})
 			return handoffsvc.Dependencies{
-				Work: agentsvc.AgentWork{Agent: agent}, Agents: granting,
-				Origin:  parentpeer.Origin(chats),
-				Journal: profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants,
+				Origin:  origin,
+				Journal: profilesvc.Held(p, func(p *TaskProfile) repo.ProfileJournal { return p.journal }), Lifetime: served, Grants: grants, Access: may,
 				Revisions: codexclient.Revisions{}, IDs: id.Random{}, Clock: systemclock.System{}}, err
 		}})
 }

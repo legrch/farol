@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestCollectAfterCallerLeaves(t *testing.T) {
@@ -17,11 +18,11 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 			c := collecting(t, e, slot)
 			ctx := context.Background()
 			if when == "before acknowledgement" {
-				e.codex.lost = "turn"
-				e.codex.began = func() { slot.withdrawn.Store(true) }
+				e.Codex.Lost = "turn"
+				e.Codex.Began = func() { slot.withdrawn.Store(true) }
 			} else {
 				slot.asked = func() {
-					if op, err := e.store.Lookup(ctx, "op"); err == nil && op != nil && op.Settled {
+					if op, err := e.Store.Lookup(ctx, "op"); err == nil && op != nil && op.Settled {
 						slot.withdrawn.Store(true)
 					}
 				}
@@ -31,9 +32,9 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 			if out, err := c.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrUnknown) {
 				t.Fatal(out, err)
 			}
-			e.codex.end("op", task.Completed, "saved")
+			e.Codex.End("op", task.Completed, "saved")
 			waitForAnswer(t, e, "saved")
-			if out, err := c.Result(ctx, ResultQuery{TaskID: e.taskID("op"), DispatchID: "op"}); err == nil || out != nil {
+			if out, err := c.Result(ctx, ResultQuery{TaskID: e.TaskID("op"), DispatchID: "op"}); err == nil || out != nil {
 				t.Fatal("withdrawn slot read a saved answer", out, err)
 			}
 		})
@@ -43,7 +44,7 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 func TestCollectLeavesTheFirstLookToTheCaller(t *testing.T) {
 	e := start(t)
 	e.created("op")
-	e.codex.hang = make(chan struct{}, 1)
+	e.Codex.Hang = make(chan struct{}, 1)
 	c := collecting(t, e, &slotted{})
 	paused, compressed := make(chan struct{}, 8), c.run.within
 	c.run.within = func(ctx context.Context, end time.Time) (context.Context, context.CancelFunc) {
@@ -58,7 +59,7 @@ func TestCollectLeavesTheFirstLookToTheCaller(t *testing.T) {
 	}
 	select {
 	case <-paused:
-	case <-e.codex.hang:
+	case <-e.Codex.Hang:
 		t.Fatal("the reader looked before its pause")
 	case <-time.After(5 * time.Second):
 		t.Fatal("the reader never woke")
@@ -68,14 +69,14 @@ func TestCollectLeavesTheFirstLookToTheCaller(t *testing.T) {
 func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.hang = make(chan struct{}, 1)
+	e.Codex.Hang = make(chan struct{}, 1)
 	c := collecting(t, e, &slotted{})
 	ctx := context.Background()
 	if _, err := c.List(ctx, ListQuery{}); err != nil {
 		t.Fatal(err)
 	}
 	select {
-	case <-e.codex.hang:
+	case <-e.Codex.Hang:
 	case <-time.After(5 * time.Second):
 		t.Fatal("no observation on opening")
 	}
@@ -98,8 +99,8 @@ func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 	if err := c.run.Retire(ctx); err != nil {
 		t.Fatal(err)
 	}
-	e.codex.hang = nil
-	e.codex.end("op", task.Completed, "while stopped")
+	e.Codex.Hang = nil
+	e.Codex.End("op", task.Completed, "while stopped")
 	e = e.restart()
 	c = collecting(t, e, &slotted{})
 	if _, err := c.List(ctx, ListQuery{}); err != nil {
@@ -111,7 +112,7 @@ func TestCollectStopsWithTheProfileAndReopensWithoutSending(t *testing.T) {
 func TestCollectionWakesWhenProofArrivesAndPublicationReturns(t *testing.T) {
 	e := start(t)
 	e.created("op")
-	e.codex.end("op", task.Completed, "saved")
+	e.Codex.End("op", task.Completed, "saved")
 	e = e.restart()
 	grant, err := e.Current(t.Context())
 	if err != nil {
@@ -135,8 +136,8 @@ func TestCollectionWakesWhenProofArrivesAndPublicationReturns(t *testing.T) {
 	unproved.Control, unproved.Capabilities = false, task.Capabilities{}
 	offer(unproved)
 	other := *grant
-	selected := other.Selection.(selection)
-	selected.binding.Model = "another"
+	selected := other.Selection.(handofffixture.Selection)
+	selected.Bound.Model = "another"
 	other.Selection = selected
 	c.run.Wake()
 	offer(other)
@@ -147,7 +148,7 @@ func TestCollectionWakesWhenProofArrivesAndPublicationReturns(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.run.Wake()
-	if e.codex.sent() != 1 || len(e.clients) != 1 {
-		t.Fatal("unexpected dispatch or connection", e.codex.sent(), len(e.clients))
+	if e.Codex.Sent() != 1 || len(e.Clients) != 1 {
+		t.Fatal("unexpected dispatch or connection", e.Codex.Sent(), len(e.Clients))
 	}
 }

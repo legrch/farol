@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func unfinished(t *testing.T, e *engine) bool {
@@ -27,26 +28,26 @@ func TestCollectWaitsForHistoryAndKeepsTheAnswer(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
 	ctx := context.Background()
-	if err := e.codex.report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
+	if err := e.Codex.Report("op", task.ExecutionEvent{EventID: "end", Kind: task.ProviderTerminal, ReportedLifecycle: task.Completed}); err != nil {
 		t.Fatal(err)
 	}
 	if !unfinished(t, e) {
 		t.Fatal("terminal event was treated as the answer")
 	}
-	e.codex.end("op", task.Completed, "answer")
-	e.codex.down = true
+	e.Codex.End("op", task.Completed, "answer")
+	e.Codex.Down = true
 	if !unfinished(t, e) {
 		t.Fatal("lost the final read")
 	}
-	e.codex.down = false
+	e.Codex.Down = false
 	if unfinished(t, e) {
 		t.Fatal("kept observing a finished run")
 	}
 	e = e.restart()
-	e.codex.down = true
-	out, err := forCaller(e.Service, allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
-	if err != nil || !out.Retained || out.Text != "answer" || len(e.clients) != 0 || e.codex.sent() != 1 {
-		t.Fatal(out, err, len(e.clients), e.codex.sent())
+	e.Codex.Down = true
+	out, err := e.call(handofffixture.Allowed).Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
+	if err != nil || !out.Retained || out.Text != "answer" || len(e.Clients) != 0 || e.Codex.Sent() != 1 {
+		t.Fatal(out, err, len(e.Clients), e.Codex.Sent())
 	}
 }
 
@@ -88,7 +89,7 @@ func collectingWith(t *testing.T, e *engine, slot *slotted, grants capability.Ha
 		return context.WithDeadline(ctx, end)
 	}
 	d.Retire = func(ctx context.Context, join func(context.Context) bool) error {
-		_, err := e.lifetime.Close(ctx, profile.CloseCommand{})
+		_, err := e.Lifetime.Close(ctx, profile.CloseCommand{})
 		if !join(ctx) {
 			return task.ErrUnknown
 		}
@@ -109,13 +110,13 @@ func waitForAnswer(t *testing.T, e *engine, answer string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for {
-		op, err := e.store.Lookup(ctx, "op")
+		op, err := e.Store.Lookup(ctx, "op")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if op != nil && op.Settled && op.Receipt.Lifecycle == task.Completed {
-			if op.Receipt.Result != answer || e.codex.sent() != 1 {
-				t.Fatal(op.Receipt, e.codex.sent())
+			if op.Receipt.Result != answer || e.Codex.Sent() != 1 {
+				t.Fatal(op.Receipt, e.Codex.Sent())
 			}
 			return
 		}
@@ -125,9 +126,9 @@ func waitForAnswer(t *testing.T, e *engine, answer string) {
 
 func TestCollectKeepsUnprovedLaunchPending(t *testing.T) {
 	e := start(t)
-	e.codex.lost = "thread"
+	e.Codex.Lost = "thread"
 	ctx := context.Background()
-	out, err := forCaller(e.Service, allowed).Create(ctx, creating("op"))
+	out, err := e.call(handofffixture.Allowed).Create(ctx, creating("op"))
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
@@ -137,51 +138,51 @@ func TestCollectKeepsUnprovedLaunchPending(t *testing.T) {
 			t.Fatal("gave up on an unproved launch")
 		}
 	}
-	row, err := e.store.Read(ctx, out.TaskID)
-	if err != nil || row.Pending != "op" || row.Task.Lifecycle != task.Unknown || e.codex.sent() != 1 {
-		t.Fatal(row, err, e.codex.sent())
+	row, err := e.Store.Read(ctx, out.TaskID)
+	if err != nil || row.Pending != "op" || row.Task.Lifecycle != task.Unknown || e.Codex.Sent() != 1 {
+		t.Fatal(row, err, e.Codex.Sent())
 	}
 }
 
 func TestCollectDistinguishesNeverKnownFromAnUnreadableAnswer(t *testing.T) {
 	e := start(t)
 	id := e.created("op")
-	e.codex.lost = "start"
+	e.Codex.Lost = "start"
 	ctx := context.Background()
-	if _, err := forCaller(e.Service, allowed).Message(ctx, following(id, "op", "steer")); err != nil {
+	if _, err := e.call(handofffixture.Allowed).Message(ctx, following(id, "op", "steer")); err != nil {
 		t.Fatal(err)
 	}
-	e.codex.end("op", task.Completed, "")
+	e.Codex.End("op", task.Completed, "")
 	if unfinished(t, e) {
 		t.Fatal("kept polling a completed turn")
 	}
 	e = e.restart()
-	call := forCaller(e.Service, allowed)
+	call := e.call(handofffixture.Allowed)
 	op, err := call.Operation(ctx, OperationQuery{OperationID: "steer"})
 	if err != nil || op.Receipt != neverKnown {
 		t.Fatal(op, err)
 	}
 	out, err := call.Result(ctx, ResultQuery{TaskID: id, DispatchID: "op"})
-	if err != nil || out.Retained || !out.Observed || out.Lifecycle != task.Completed || e.codex.sent() != 2 || len(e.clients) != 0 {
-		t.Fatal(out, err, e.codex.sent())
+	if err != nil || out.Retained || !out.Observed || out.Lifecycle != task.Completed || e.Codex.Sent() != 2 || len(e.Clients) != 0 {
+		t.Fatal(out, err, e.Codex.Sent())
 	}
 }
 
 func TestCollectRequiresTheCurrentProfileGrant(t *testing.T) {
 	e := start(t)
 	e.created("op")
-	e.codex.end("op", task.Completed, "hidden")
+	e.Codex.End("op", task.Completed, "hidden")
 	e = e.restart()
 	ctx := context.Background()
-	e.grant.Control = false
+	e.Grant.Control = false
 	if _, err := e.sweep(ctx, sweepCommand{}); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
-	e.grant.Control = true
-	other := e.grant.Selection.(selection)
-	other.binding.Model = "other"
-	e.grant.Selection = other
-	if unfinished(t, e) || len(e.clients) != 0 || e.codex.sent() != 1 {
+	e.Grant.Control = true
+	other := e.Grant.Selection.(handofffixture.Selection)
+	other.Bound.Model = "other"
+	e.Grant.Selection = other
+	if unfinished(t, e) || len(e.Clients) != 0 || e.Codex.Sent() != 1 {
 		t.Fatal("observed under another selection")
 	}
 }
@@ -200,14 +201,14 @@ func (g stagedGrants) Current(ctx context.Context) (*capability.HandoffGrant, er
 func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
 	e := start(t)
 	first, second := "first", "second"
-	if e.taskID(first) > e.taskID(second) {
+	if e.TaskID(first) > e.TaskID(second) {
 		first, second = second, first
 	}
-	e.codex.lost = "thread"
-	if _, err := forCaller(e.Service, allowed).Create(t.Context(), creating(first)); err != nil {
+	e.Codex.Lost = "thread"
+	if _, err := e.call(handofffixture.Allowed).Create(t.Context(), creating(first)); err != nil {
 		t.Fatal(err)
 	}
-	o := e.owner(&ownerWay{e: e})
+	o := e.owner(&handofffixture.OwnerWay{E: e.Engine})
 	rows, err := o.List(t.Context())
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
@@ -215,17 +216,17 @@ func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
 	if _, err := o.Release(t.Context(), ReleaseCommand{Target: rows[0].Release}); err != nil {
 		t.Fatal(err)
 	}
-	e.codex.lost = ""
+	e.Codex.Lost = ""
 	e.created(second)
-	e.codex.end(second, task.Completed, "answer")
+	e.Codex.End(second, task.Completed, "answer")
 	look, err := e.sweep(t.Context(), sweepCommand{})
-	if err != nil || !look.Unfinished || look.Last != e.taskID(first) {
+	if err != nil || !look.Unfinished || look.Last != e.TaskID(first) {
 		t.Fatal(look, err)
 	}
 	if next, err := e.sweep(t.Context(), sweepCommand{After: look.Last}); err != nil || !next.Unfinished {
 		t.Fatal(next, err)
 	}
-	op, err := e.store.Lookup(t.Context(), second)
+	op, err := e.Store.Lookup(t.Context(), second)
 	if err != nil || op.Receipt.Result != "answer" {
 		t.Fatal(op, err)
 	}
@@ -243,66 +244,66 @@ func looked(t *testing.T, e *engine, c sweepCommand) *sweepResult {
 func TestTheCollectorStartsNoCodexAndKeepsItsGrantWhileItHolds(t *testing.T) {
 	e := start(t)
 	e.created("op")
-	w := e.agents()
+	w := e.Ways()
 	first := looked(t, e, sweepCommand{})
-	if !first.Unfinished || first.Grant == nil || !slices.Equal(w.begins, []bool{false}) || !slices.Equal(w.free, []bool{true}) {
-		t.Fatal(first, w.begins, w.free)
+	if !first.Unfinished || first.Grant == nil || !slices.Equal(w.Begins, []bool{false}) || !slices.Equal(w.Free, []bool{true}) {
+		t.Fatal(first, w.Begins, w.Free)
 	}
-	if next := looked(t, e, sweepCommand{Grant: first.Grant}); next.Grant != first.Grant || w.looks() != 1 {
-		t.Fatal(next, w.looks())
+	if next := looked(t, e, sweepCommand{Grant: first.Grant}); next.Grant != first.Grant || w.Looks() != 1 {
+		t.Fatal(next, w.Looks())
 	}
-	w.stale = task.ErrIdentity
-	if next := looked(t, e, sweepCommand{Grant: first.Grant}); next.Grant == first.Grant || w.looks() != 2 {
-		t.Fatal(next, w.looks())
+	w.Stale = task.ErrIdentity
+	if next := looked(t, e, sweepCommand{Grant: first.Grant}); next.Grant == first.Grant || w.Looks() != 2 {
+		t.Fatal(next, w.Looks())
 	}
-	w.stale = nil
+	w.Stale = nil
 	expired := *first.Grant
 	expired.ExpiresAt = e.Now()
-	if next := looked(t, e, sweepCommand{Grant: &expired}); next.Grant == &expired || w.looks() != 3 {
-		t.Fatal(next, w.looks())
+	if next := looked(t, e, sweepCommand{Grant: &expired}); next.Grant == &expired || w.Looks() != 3 {
+		t.Fatal(next, w.Looks())
 	}
 	another := *first.Grant
-	chosen := another.Selection.(selection)
-	chosen.binding.Model = "another"
+	chosen := another.Selection.(handofffixture.Selection)
+	chosen.Bound.Model = "another"
 	another.Selection = chosen
-	if next := looked(t, e, sweepCommand{Grant: &another}); next.Grant == &another || w.looks() != 4 {
-		t.Fatal(next, w.looks())
+	if next := looked(t, e, sweepCommand{Grant: &another}); next.Grant == &another || w.Looks() != 4 {
+		t.Fatal(next, w.Looks())
 	}
 }
 
 func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 	for _, refusal := range []error{task.ErrAgentWorkspace, task.ErrIdentity, task.ErrAgentProject} {
 		e, one, two := elsewhere(t, false)
-		w := e.agents()
+		w := e.Ways()
 		folder := map[string]string{one: "/fixture/project", two: "/fixture/other"}
 		ids := []string{min(one, two), max(one, two)}
 		refused := folder[ids[0]]
-		w.missing = func(b task.Binding) error {
+		w.Missing = func(b task.Binding) error {
 			if b.Writer.Path == refused {
 				return refusal
 			}
 			return nil
 		}
-		if out := looked(t, e, sweepCommand{}); out.Last != ids[1] || w.looks() != 2 {
-			t.Fatal(out, w.looks())
+		if out := looked(t, e, sweepCommand{}); out.Last != ids[1] || w.Looks() != 2 {
+			t.Fatal(out, w.Looks())
 		}
 		// Once round at most, and then the look sleeps.
-		w.missing = func(task.Binding) error { return refusal }
-		if out := looked(t, e, sweepCommand{}); out.Unfinished || w.looks() != 4 {
-			t.Fatal(out, w.looks())
+		w.Missing = func(task.Binding) error { return refusal }
+		if out := looked(t, e, sweepCommand{}); out.Unfinished || w.Looks() != 4 {
+			t.Fatal(out, w.Looks())
 		}
 		// The next task settles beside the one that is refused.
-		w.missing = func(b task.Binding) error {
+		w.Missing = func(b task.Binding) error {
 			if b.Writer.Path == refused {
 				return refusal
 			}
 			return nil
 		}
-		e.codex.end(map[string]string{one: "op", two: "second"}[ids[1]], task.Completed, "done")
+		e.Codex.End(map[string]string{one: "op", two: "second"}[ids[1]], task.Completed, "done")
 		if out := looked(t, e, sweepCommand{}); out.Last != ids[1] {
 			t.Fatal(out)
 		}
-		if found, err := e.store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle != task.Completed {
+		if found, err := e.Store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle != task.Completed {
 			t.Fatal("the next task did not settle", found, err)
 		}
 	}
@@ -310,32 +311,32 @@ func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 
 func TestAMissingCodexEndsTheLook(t *testing.T) {
 	e, _, _ := elsewhere(t, false)
-	w := e.agents()
+	w := e.Ways()
 	missing := &codexdomain.Failure{Code: codexdomain.DaemonUnavailable}
-	w.missing = func(task.Binding) error { return missing }
-	if _, err := e.sweep(context.Background(), sweepCommand{}); !errors.Is(err, missing) || w.looks() != 1 {
-		t.Fatal(err, w.looks())
+	w.Missing = func(task.Binding) error { return missing }
+	if _, err := e.sweep(context.Background(), sweepCommand{}); !errors.Is(err, missing) || w.Looks() != 1 {
+		t.Fatal(err, w.Looks())
 	}
 }
 
 func TestTheCollectorDoesNotPollForAMissingCodex(t *testing.T) {
 	e := start(t)
 	e.created("op")
-	w := e.agents()
-	w.missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	w := e.Ways()
+	w.Missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
 	c := collectingWith(t, e, &slotted{}, e)
 	if _, err := c.List(context.Background(), ListQuery{}); err != nil {
 		t.Fatal(err)
 	}
-	for deadline := time.Now().Add(5 * time.Second); w.looks() == 0; time.Sleep(time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); w.Looks() == 0; time.Sleep(time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the reader never looked")
 		}
 	}
 	// The pause of these readers is a millisecond.
 	time.Sleep(50 * time.Millisecond)
-	if w.looks() != 1 {
-		t.Fatal("polled", w.looks())
+	if w.Looks() != 1 {
+		t.Fatal("polled", w.Looks())
 	}
 }
 
@@ -344,15 +345,15 @@ func TestTheCollectorDoesNotPollForAMissingCodex(t *testing.T) {
 func TestALookWithoutAGrantReadsNoCodexAndWritesNothing(t *testing.T) {
 	e := start(t)
 	e.created("op")
-	w := e.agents()
+	w := e.Ways()
 	first := looked(t, e, sweepCommand{})
-	e.codex.end("op", task.Completed, "answer")
-	before, clients := e.bytes(), len(e.clients)
-	w.stale, w.missing = task.ErrUnavailable, func(task.Binding) error { return task.ErrUnavailable }
+	e.Codex.End("op", task.Completed, "answer")
+	before, clients := e.Bytes(), len(e.Clients)
+	w.Stale, w.Missing = task.ErrUnavailable, func(task.Binding) error { return task.ErrUnavailable }
 	if out, err := e.sweep(context.Background(), sweepCommand{Grant: first.Grant}); err != task.ErrUnavailable || out != nil {
 		t.Fatal(out, err)
 	}
-	if !bytes.Equal(before, e.bytes()) || len(e.clients) != clients || w.looks() != 2 {
-		t.Fatal("read or wrote", len(e.clients), clients, w.looks())
+	if !bytes.Equal(before, e.Bytes()) || len(e.Clients) != clients || w.Looks() != 2 {
+		t.Fatal("read or wrote", len(e.Clients), clients, w.Looks())
 	}
 }

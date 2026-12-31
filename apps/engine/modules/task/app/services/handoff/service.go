@@ -25,18 +25,16 @@ type Dependencies struct {
 	Journal  repo.ProfileJournal
 	Lifetime capability.HandoffLifetime
 	Grants   capability.HandoffGrants
-	// Work and Agents give the grant of a stored task by its own journal row.
-	Work      capability.AgentWork
-	Agents    capability.AgentGrants
+	// Access says what a party may be told and change now.
+	Access    capability.HandoffAccess
 	Revisions clientport.Revisions
 	IDs       clientport.IDs
 	Clock     clock.Clock
 }
 
 type Service struct {
-	d       Dependencies
-	project capability.ProjectAccess
-	watch   func()
+	d     Dependencies
+	watch func()
 	// rights are those of the run: they say what a status may offer and whether
 	// a read may start a server.
 	rights Rights
@@ -45,7 +43,7 @@ type Service struct {
 }
 
 func New(d Dependencies) (*Service, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Work == nil || d.Agents == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Grants == nil || d.Access == nil || d.Revisions == nil || d.IDs == nil || d.Clock == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &Service{d: d}, nil

@@ -7,16 +7,17 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
 func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	e := start(t)
-	e.codex.lost = "thread"
-	out, err := forCaller(e.Service, allowed).Create(t.Context(), creating("op"))
+	e.Codex.Lost = "thread"
+	out, err := e.call(handofffixture.Allowed).Create(t.Context(), creating("op"))
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
-	o := e.switchedOff().owner(&ownerWay{e: e})
+	o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine})
 	rows, err := o.List(t.Context())
 	if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "op" {
 		t.Fatal(rows, err)
@@ -29,8 +30,8 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	if busy, err := o.List(t.Context()); err != nil || len(busy) != 1 || busy[0].Release != (task.Release{}) {
 		t.Fatal("offered a release during dispatch", busy, err)
 	}
-	before := e.bytes()
-	if _, err := o.Release(t.Context(), c); err != capability.ErrHandoffHeld || !bytes.Equal(before, e.bytes()) {
+	before := e.Bytes()
+	if _, err := o.Release(t.Context(), c); err != capability.ErrHandoffHeld || !bytes.Equal(before, e.Bytes()) {
 		t.Fatal(err)
 	}
 	held()
@@ -38,8 +39,8 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	if err != nil || got.ReleasedAt == 0 {
 		t.Fatal(got, err)
 	}
-	before = e.bytes()
-	if again, err := o.Release(t.Context(), c); err != nil || *again != *got || !bytes.Equal(before, e.bytes()) || e.codex.sent() != 1 {
+	before = e.Bytes()
+	if again, err := o.Release(t.Context(), c); err != nil || *again != *got || !bytes.Equal(before, e.Bytes()) || e.Codex.Sent() != 1 {
 		t.Fatal(again, err)
 	}
 }
@@ -54,22 +55,22 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 			t.Run(string(action)+map[bool]string{true: "/released", false: "/offered"}[release], func(t *testing.T) {
 				ctx := t.Context()
 				e := start(t)
-				id := e.taskID("late")
-				call := forCaller(e.Service, allowed)
+				id := e.TaskID("late")
+				call := e.call(handofffixture.Allowed)
 				if action == task.Continue {
 					id = e.created("first")
-					e.codex.end("first", task.Completed, "")
-					e.codex.lost = "turn"
+					e.Codex.End("first", task.Completed, "")
+					e.Codex.Lost = "turn"
 					if out, err := call.Continue(ctx, ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				} else {
-					e.codex.lost = "turn"
+					e.Codex.Lost = "turn"
 					if out, err := call.Create(ctx, creating("late")); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				}
-				o := e.owner(&ownerWay{e: e})
+				o := e.owner(&handofffixture.OwnerWay{E: e.Engine})
 				rows, err := o.List(ctx)
 				if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "late" {
 					t.Fatal(rows, err)
@@ -81,16 +82,16 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				e.codex.lost, e.codex.observeFails = "", true
+				e.Codex.Lost, e.Codex.ObserveFails = "", true
 				if s := e.status(id); s.Observed || s.Row.Pending != action {
 					t.Fatal(s)
 				}
 				e = e.restart()
-				op, err := e.store.Lookup(ctx, "late")
+				op, err := e.Store.Lookup(ctx, "late")
 				if err != nil || op.Settled || op.Receipt.State != task.Uncertain || op.Lineage != (task.Reference{ThreadID: "thread-" + id, TurnID: "turn-late"}) {
 					t.Fatal(op, err)
 				}
-				o = e.owner(&ownerWay{e: e})
+				o = e.owner(&handofffixture.OwnerWay{E: e.Engine})
 				if rows, err := o.List(ctx); err != nil || len(rows) != 1 || rows[0].Release != (task.Release{}) || rows[0].ReleasedAt != 0 {
 					t.Fatal(rows, err)
 				}
@@ -98,12 +99,12 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 				if release && (err != nil || *again != *recorded) || !release && err != task.ErrConflict {
 					t.Fatal(again, err)
 				}
-				sent := e.codex.sent()
-				if _, err := forCaller(e.Service, allowed).Create(ctx, creating("other")); err != task.ErrBusy || e.codex.sent() != sent {
-					t.Fatal(err, e.codex.sent())
+				sent := e.Codex.Sent()
+				if _, err := e.call(handofffixture.Allowed).Create(ctx, creating("other")); err != task.ErrBusy || e.Codex.Sent() != sent {
+					t.Fatal(err, e.Codex.Sent())
 				}
-				e.codex.observeFails = false
-				e.codex.end("late", task.Completed, "done")
+				e.Codex.ObserveFails = false
+				e.Codex.End("late", task.Completed, "done")
 				e.created("other")
 			})
 		}

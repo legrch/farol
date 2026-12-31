@@ -8,7 +8,7 @@ import (
 
 func TestATaskOfAChatIsNotShown(t *testing.T) {
 	e := start(t)
-	granted := e.grant
+	granted := e.Grant
 	binding, admission := granted.Selection.Binding(), task.AdmissionBinding{OwnerID: "owner"}
 	if !e.visible(&granted, binding, task.Parent{}, admission) {
 		t.Fatal("the grant hides its own task")

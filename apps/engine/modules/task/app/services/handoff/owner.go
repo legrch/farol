@@ -19,10 +19,10 @@ type ownerCalls struct {
 	ways capability.HandoffOwners
 }
 
-// newOwner needs of d the Origin, Journal, Lifetime and Clock. Grants are never
-// asked.
+// newOwner needs of d the Origin, Journal, Lifetime, Access and Clock. Grants are
+// never asked.
 func newOwner(d Dependencies, ways capability.HandoffOwners) (*ownerCalls, error) {
-	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Clock == nil || ways == nil {
+	if d.Origin == (codexdomain.ProfileOrigin{}) || d.Journal == nil || d.Lifetime == nil || d.Access == nil || d.Clock == nil || ways == nil {
 		return nil, task.ErrUnavailable
 	}
 	return &ownerCalls{d: d, ways: ways}, nil
@@ -30,7 +30,7 @@ func newOwner(d Dependencies, ways capability.HandoffOwners) (*ownerCalls, error
 
 // owns is visible without a grant.
 func (o *ownerCalls) owns(t task.Task) bool {
-	return t.Parent == (task.Parent{}) && t.Admission.Binding.OwnerID == o.d.Origin.OwnerID
+	return task.Owned(o.d.Origin.OwnerID, t.Parent, t.Admission.Binding)
 }
 
 // owner is the desktop's own call: there is no slot or lease that could end.
