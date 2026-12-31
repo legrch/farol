@@ -22,6 +22,10 @@ In **Setup → Add to ChatGPT**, choose **Test in ChatGPT** once. It is the same
 - **Not known whether the message was sent.** Look in ChatGPT before you send again.
 - **Nothing was sent**, with the reason: for example, the composer already holds a draft, or the app could not be selected.
 
+## After an update of Farol
+
+ChatGPT keeps the tool list that it read when the app was connected. When a new version of Farol adds or changes tools, refresh the app's tools once in its ChatGPT settings. A change of folders, access or **Commands** needs no refresh.
+
 ## Recognize completion
 
 Farol marks the app as connected the first time ChatGPT calls it over this tunnel with this key, and the page then shows **✓ Everything works**. A provider answer or app name alone does not establish this. The confirmation stays over restarts, new versions and folder changes; a changed tunnel, key or chosen app ends it. It grants no access. Choose **Start using Farol** when all four Setup steps pass.
