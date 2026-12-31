@@ -16,7 +16,7 @@ import (
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // Source-only facade/adapter fixture. There is no endpoint/browser/provider/native
@@ -99,7 +99,7 @@ func (*browser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) 
 func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) {
 	t.Helper()
 	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

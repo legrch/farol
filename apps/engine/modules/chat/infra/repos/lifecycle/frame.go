@@ -1,20 +1,19 @@
-package codec
+package lifecycle
 
 import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 )
 
-// Lifecycle implements capability.LifecycleCodec.
-type Lifecycle struct{}
+// Codec implements repo.LifecycleCodec.
+type Codec struct{}
 
 // Frame writes each frame as an object with sorted keys. The message item is
 // always output 0, with its one content part 0.
-func (Lifecycle) Frame(e stream.ResponseEvent) ([]byte, error) {
+func (Codec) Frame(e stream.ResponseEvent) ([]byte, error) {
 	frame := map[string]any{"type": e.Type, "sequence_number": e.Sequence}
 	switch e.Type {
 	case "response.created", "response.completed", "response.failed":
@@ -63,4 +62,4 @@ func messageItem(m stream.ResponseMessage) map[string]any {
 	return map[string]any{"id": m.ID, "type": "message", "role": "assistant", "status": m.Status, "content": content}
 }
 
-var _ capability.LifecycleCodec = Lifecycle{}
+var _ repo.LifecycleCodec = Codec{}

@@ -1,4 +1,4 @@
-package codec
+package lifecycle
 
 import (
 	"testing"
@@ -34,12 +34,12 @@ func TestResponseEventBytes(t *testing.T) {
 		"text done": {stream.ResponseEvent{Type: "response.output_text.done", Sequence: 6, ItemID: "item"},
 			`{"content_index":0,"item_id":"item","output_index":0,"sequence_number":6,"text":"","type":"response.output_text.done"}`},
 	} {
-		if raw, err := (Lifecycle{}).Frame(tc.event); err != nil || string(raw) != tc.want {
+		if raw, err := (Codec{}).Frame(tc.event); err != nil || string(raw) != tc.want {
 			t.Errorf("%s: changed bytes: %v\n got %s", name, err, raw)
 		}
 	}
 	for _, event := range []stream.ResponseEvent{{Type: "response.created"}, {Type: "response.completed"}, {Type: "response.failed"}, {Type: "response.output_item.added"}, {Type: "response.output_item.done"}, {Type: "other", Response: full}} {
-		if raw, err := (Lifecycle{}).Frame(event); err == nil || raw != nil {
+		if raw, err := (Codec{}).Frame(event); err == nil || raw != nil {
 			t.Errorf("incomplete event written: %s", raw)
 		}
 	}

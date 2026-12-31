@@ -27,7 +27,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	browser "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -169,7 +169,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 		t.Fatal(err)
 	}
 	journal := &chatComputerJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Lifecycle{}})
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

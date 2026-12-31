@@ -38,7 +38,7 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -342,7 +342,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	journal := &chatJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

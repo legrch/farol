@@ -1,4 +1,4 @@
-package codec
+package lifecycle
 
 import (
 	"strings"
@@ -13,7 +13,7 @@ import (
 func TestTurnIntentsCarryEveryValue(t *testing.T) {
 	binding := turn.TurnBinding{OperationID: "operation"}
 	target := conversation.Target{ConversationID: "target"}
-	plain, err := (Lifecycle{}).TurnIntent(binding, target, "prompt")
+	plain, err := (Codec{}).TurnIntent(binding, target, "prompt")
 	if err != nil {
 		t.Fatal(err)
 	}

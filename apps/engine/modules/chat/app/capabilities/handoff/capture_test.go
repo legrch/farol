@@ -23,7 +23,7 @@ import (
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T) {
@@ -472,7 +472,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
 	results := &completedResults{root: bound.ChatRoot, records: make(map[string]store.RetainRequest), publications: make(map[string]journal.ResultPublication)}
-	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +568,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			deps := lifecycle.Dependencies{Gate: g, Journal: j}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
-				deps.Codec, deps.ResultBytesLimit = codec.Lifecycle{}, lifecycle.OutputBytesLimit
+				deps.Codec, deps.ResultBytesLimit = codec.Codec{}, lifecycle.OutputBytesLimit
 			}
 			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
@@ -590,7 +590,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					}
 					// An exact repeat of the admission answers the turn's handle.
 					target := domainconversation.Target{Mode: domainconversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
-					intended, err := codec.Lifecycle{}.TurnIntent(fixed, target, i.Prompt)
+					intended, err := codec.Codec{}.TurnIntent(fixed, target, i.Prompt)
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}

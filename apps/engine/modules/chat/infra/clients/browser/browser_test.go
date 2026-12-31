@@ -23,7 +23,7 @@ import (
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // Strict CPU Exchange around the actual adapter/owner. It does not implement a
@@ -483,7 +483,7 @@ func serviceFixture(t *testing.T) (*lifecycle.Capability, *exchangeFixture, *res
 func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecycle.Capability, conversation.Input) {
 	t.Helper()
 	routes := &pages{Browser: b}
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5069,7 +5069,6 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     `${infra}/clients/browser`,
     `${infra}/peers/computer`,
     `${infra}/repos/session`,
-    `${infra}/codec`,
     "apps/engine/modules/computer/infra/clients/process",
     "apps/engine/modules/computer/infra/root",
     "apps/engine/modules/task/infra/launch",

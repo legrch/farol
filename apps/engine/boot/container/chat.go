@@ -35,8 +35,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
+	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
@@ -180,7 +180,7 @@ func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
 func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*chatlifecycle.Capability, error) {
-	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().journal, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Lifecycle{}})
+	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: a.owned.chat().journal, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
 }
 
 // conversations are the live turns over the started lifecycle.

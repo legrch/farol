@@ -19,7 +19,7 @@ import (
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissioncontract "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // These are injected port fixtures around the REAL owner and Mutex gate. They
@@ -226,7 +226,7 @@ func route(n string) turn.TurnBinding {
 func owner(t *testing.T) (*Capability, *journalFixture, *browserFixture, *resultFixture) {
 	t.Helper()
 	j, b, r := &journalFixture{}, &browserFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Lifecycle{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: 256 * 1024, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -30,7 +30,7 @@ type Dependencies struct {
 	ResultBytesLimit int
 	// Codec writes the frames and intents of conversations. Every browser
 	// assembly requires it.
-	Codec capability.LifecycleCodec
+	Codec repo.LifecycleCodec
 }
 
 type Capability struct {

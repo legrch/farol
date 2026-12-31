@@ -1,4 +1,4 @@
-package capability
+package repo
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"

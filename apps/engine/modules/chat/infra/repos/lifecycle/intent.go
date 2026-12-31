@@ -1,4 +1,4 @@
-package codec
+package lifecycle
 
 import (
 	"encoding/json"
@@ -16,6 +16,6 @@ type turnRecord struct {
 	Prompt  string
 }
 
-func (Lifecycle) TurnIntent(binding turn.TurnBinding, target conversation.Target, prompt string) ([]byte, error) {
+func (Codec) TurnIntent(binding turn.TurnBinding, target conversation.Target, prompt string) ([]byte, error) {
 	return json.Marshal(turnRecord{1, binding, target, prompt})
 }

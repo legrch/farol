@@ -309,8 +309,6 @@ const infraKinds = new Set(["clients", "peers", "repos"]);
 const infraExceptions = new Set([
   // Waits for the container packets.
   "modules/computer/infra/root",
-  // Goes to repos/lifecycle: it writes what that journal keeps.
-  "modules/chat/infra/codec",
   // Is split: the value to domain, the flags to inbound/cli.
   "modules/task/infra/launch",
 ]);

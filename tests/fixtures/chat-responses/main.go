@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	chatcodec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -179,7 +179,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	owner, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: s, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: chatcodec.Lifecycle{}})
+	owner, err := lifecycle.New(ctx, scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: s, Browser: adapter, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: chatcodec.Codec{}})
 	if err != nil {
 		return nil, nil, err
 	}
