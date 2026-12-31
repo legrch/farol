@@ -6,11 +6,9 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
 
-func TestUnsupportedPlatformNeverOpensOrInspects(t *testing.T) {
+func TestUnsupportedPlatformNeverOpens(t *testing.T) {
 	ctx, roots := context.Background(), Roots{}
 	refused := func(name string, absent bool, err error) {
 		t.Helper()
@@ -21,6 +19,4 @@ func TestUnsupportedPlatformNeverOpensOrInspects(t *testing.T) {
 	}
 	disk, err := openDisk(ctx, roots)
 	refused("open", disk == nil, err)
-	acknowledged, err := acquireAcknowledgedInspection(ctx, roots, handoff.Binding{}, "handoff")
-	refused("acknowledged", acknowledged == nil, err)
 }

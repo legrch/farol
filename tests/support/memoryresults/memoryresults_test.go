@@ -1,4 +1,4 @@
-package result
+package memoryresults
 
 import (
 	"bytes"
@@ -23,6 +23,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 )
 
 func scopeFixture() journal.Scope {
@@ -39,11 +40,11 @@ func requestFixture() store.RetainRequest {
 	return store.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
 }
 
-func memoryFixture(t *testing.T, limits Limits) (*Memory, context.CancelFunc) {
+func memoryFixture(t *testing.T, limits result.Limits) (*Store, context.CancelFunc) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	m, err := NewMemory(ctx, rootFixture(), scopeFixture(), limits)
+	m, err := New(ctx, rootFixture(), scopeFixture(), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +52,7 @@ func memoryFixture(t *testing.T, limits Limits) (*Memory, context.CancelFunc) {
 }
 
 func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testing.T) {
-	m, _ := memoryFixture(t, Limits{Results: 1, ResultBytes: 64, TotalBytes: 64})
+	m, _ := memoryFixture(t, result.Limits{Results: 1, ResultBytes: 64, TotalBytes: 64})
 	request := requestFixture()
 	receipt, err := m.Retain(context.Background(), request)
 	if err != nil || receipt.Binding != request.Binding || receipt.Result != request.Result || receipt.Bytes != len(request.Payload) {
@@ -72,7 +73,7 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 	}
 	next := request
 	next.Binding.OperationID = "next-operation"
-	if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, Capacity) {
+	if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, result.Capacity) {
 		t.Fatal("capacity evicted retained result", err)
 	}
 	if !bytes.Equal(m.entries[request.Binding.OperationID].payload, original) {
@@ -96,14 +97,14 @@ func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
-			m, _ := memoryFixture(t, TextLimits())
+			m, _ := memoryFixture(t, result.TextLimits())
 			original := requestFixture()
 			if _, err := m.Retain(context.Background(), original); err != nil {
 				t.Fatal(err)
 			}
 			changed := requestFixture()
 			change(&changed)
-			if receipt, err := m.Retain(context.Background(), changed); receipt != nil || !errors.Is(err, Conflict) {
+			if receipt, err := m.Retain(context.Background(), changed); receipt != nil || !errors.Is(err, result.Conflict) {
 				t.Fatal("changed operation returned proof", err)
 			}
 			stored := m.entries[original.Binding.OperationID]
@@ -119,24 +120,24 @@ func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
 		change func(*store.RetainRequest)
 		want   error
 	}{
-		"profile":       {func(r *store.RetainRequest) { r.Binding.ProfileID = "other" }, Mismatch},
-		"backend":       {func(r *store.RetainRequest) { r.Binding.BackendGeneration = "other" }, Mismatch},
-		"empty-owner":   {func(r *store.RetainRequest) { r.Binding.OwnerID = "" }, Invalid},
-		"space-id":      {func(r *store.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, Invalid},
-		"long-id":       {func(r *store.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, Invalid},
-		"bad-utf8-id":   {func(r *store.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, Invalid},
-		"epoch":         {func(r *store.RetainRequest) { r.Binding.TaskEpoch = 0 }, Invalid},
-		"generation":    {func(r *store.RetainRequest) { r.Binding.TurnGeneration = 0 }, Invalid},
-		"result-id":     {func(r *store.RetainRequest) { r.Result.ID = "" }, Invalid},
-		"outcome":       {func(r *store.RetainRequest) { r.Result.Outcome = "raw" }, Invalid},
-		"empty-code":    {func(r *store.RetainRequest) { r.Result.Code = "" }, Invalid},
-		"raw-code":      {func(r *store.RetainRequest) { r.Result.Code = "private error message" }, Invalid},
-		"prefix-code":   {func(r *store.RetainRequest) { r.Result.Code = "_UNKNOWN" }, Invalid},
-		"large-payload": {func(r *store.RetainRequest) { r.Payload = make([]byte, MaxResultBytes+1) }, Invalid},
+		"profile":       {func(r *store.RetainRequest) { r.Binding.ProfileID = "other" }, result.Mismatch},
+		"backend":       {func(r *store.RetainRequest) { r.Binding.BackendGeneration = "other" }, result.Mismatch},
+		"empty-owner":   {func(r *store.RetainRequest) { r.Binding.OwnerID = "" }, result.Invalid},
+		"space-id":      {func(r *store.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, result.Invalid},
+		"long-id":       {func(r *store.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, result.Invalid},
+		"bad-utf8-id":   {func(r *store.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, result.Invalid},
+		"epoch":         {func(r *store.RetainRequest) { r.Binding.TaskEpoch = 0 }, result.Invalid},
+		"generation":    {func(r *store.RetainRequest) { r.Binding.TurnGeneration = 0 }, result.Invalid},
+		"result-id":     {func(r *store.RetainRequest) { r.Result.ID = "" }, result.Invalid},
+		"outcome":       {func(r *store.RetainRequest) { r.Result.Outcome = "raw" }, result.Invalid},
+		"empty-code":    {func(r *store.RetainRequest) { r.Result.Code = "" }, result.Invalid},
+		"raw-code":      {func(r *store.RetainRequest) { r.Result.Code = "private error message" }, result.Invalid},
+		"prefix-code":   {func(r *store.RetainRequest) { r.Result.Code = "_UNKNOWN" }, result.Invalid},
+		"large-payload": {func(r *store.RetainRequest) { r.Payload = make([]byte, result.MaxResultBytes+1) }, result.Invalid},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			m, _ := memoryFixture(t, TextLimits())
+			m, _ := memoryFixture(t, result.TextLimits())
 			request := requestFixture()
 			c.change(&request)
 			if receipt, err := m.Retain(context.Background(), request); receipt != nil || !errors.Is(err, c.want) {
@@ -151,7 +152,7 @@ func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
 
 func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing.T) {
 	t.Run("total-bytes", func(t *testing.T) {
-		m, _ := memoryFixture(t, Limits{Results: 3, ResultBytes: 4, TotalBytes: 5})
+		m, _ := memoryFixture(t, result.Limits{Results: 3, ResultBytes: 4, TotalBytes: 5})
 		r := requestFixture()
 		r.Payload = []byte{0, 255, 1, 2}
 		if _, err := m.Retain(context.Background(), r); err != nil {
@@ -160,7 +161,7 @@ func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing
 		next := r
 		next.Binding.OperationID = "next"
 		next.Payload = []byte{3, 4}
-		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, Capacity) {
+		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, result.Capacity) {
 			t.Fatal("byte bound exceeded", err)
 		}
 		if m.usedBytes != 4 || !bytes.Equal(m.entries[r.Binding.OperationID].payload, r.Payload) {
@@ -168,7 +169,7 @@ func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing
 		}
 	})
 	t.Run("empty-outcomes", func(t *testing.T) {
-		m, _ := memoryFixture(t, Limits{Results: 1, ResultBytes: 1, TotalBytes: 1})
+		m, _ := memoryFixture(t, result.Limits{Results: 1, ResultBytes: 1, TotalBytes: 1})
 		r := requestFixture()
 		r.Payload = nil
 		r.Result.Outcome = turn.Refused
@@ -179,14 +180,14 @@ func TestPayloadAndEntryBudgetsIncludeZeroByteOutcomesWithoutEviction(t *testing
 		}
 		next := r
 		next.Binding.OperationID = "next"
-		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, Capacity) {
+		if receipt, err := m.Retain(context.Background(), next); receipt != nil || !errors.Is(err, result.Capacity) {
 			t.Fatal("zero bytes bypassed entry bound", err)
 		}
 	})
 }
 
 func TestConcurrentRetentionIsBoundedAndAtomic(t *testing.T) {
-	m, _ := memoryFixture(t, Limits{Results: 8, ResultBytes: 1, TotalBytes: 8})
+	m, _ := memoryFixture(t, result.Limits{Results: 8, ResultBytes: 1, TotalBytes: 8})
 	start := make(chan struct{})
 	errs := make(chan error, 32)
 	var wg sync.WaitGroup
@@ -213,7 +214,7 @@ func TestConcurrentRetentionIsBoundedAndAtomic(t *testing.T) {
 	for err := range errs {
 		if err == nil {
 			successes++
-		} else if errors.Is(err, Capacity) {
+		} else if errors.Is(err, result.Capacity) {
 			capacity++
 		} else {
 			t.Fatal(err)
@@ -225,7 +226,7 @@ func TestConcurrentRetentionIsBoundedAndAtomic(t *testing.T) {
 }
 
 func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
-	m, cancelLifetime := memoryFixture(t, TextLimits())
+	m, cancelLifetime := memoryFixture(t, result.TextLimits())
 	r := requestFixture()
 	if _, err := m.Retain(context.Background(), r); err != nil {
 		t.Fatal(err)
@@ -235,14 +236,14 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if receipt, err := m.Retain(ctx, r); receipt != nil || !errors.Is(err, Unavailable) {
+	if receipt, err := m.Retain(ctx, r); receipt != nil || !errors.Is(err, result.Unavailable) {
 		t.Fatal("cancelled request returned proof", err)
 	}
-	if receipt, err := m.Retain(nil, r); receipt != nil || !errors.Is(err, Invalid) {
+	if receipt, err := m.Retain(nil, r); receipt != nil || !errors.Is(err, result.Invalid) {
 		t.Fatal("nil context accepted", err)
 	}
 	cancelLifetime()
-	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Unavailable) {
+	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, result.Unavailable) {
 		t.Fatal("ended lifetime returned proof", err)
 	}
 	if len(m.entries) != 1 {
@@ -254,20 +255,20 @@ func TestLifetimeAndRequestCancellationNeverMintRetentionOrACK(t *testing.T) {
 	if err := m.Close(); err != nil {
 		t.Fatal("close not idempotent", err)
 	}
-	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Unavailable) {
+	if receipt, err := m.Retain(context.Background(), r); receipt != nil || !errors.Is(err, result.Unavailable) {
 		t.Fatal("closed store admitted result", err)
 	}
-	fresh, err := NewMemory(context.Background(), rootFixture(), journal.Scope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, TextLimits())
+	fresh, err := New(context.Background(), rootFixture(), journal.Scope{ProfileID: "profile", BackendGeneration: "fresh-backend"}, result.TextLimits())
 	if err != nil || len(fresh.entries) != 0 {
 		t.Fatal("fresh memory restored old bytes", err)
 	}
-	if receipt, err := fresh.Retain(context.Background(), r); receipt != nil || !errors.Is(err, Mismatch) {
+	if receipt, err := fresh.Retain(context.Background(), r); receipt != nil || !errors.Is(err, result.Mismatch) {
 		t.Fatal("old binding entered fresh backend", err)
 	}
 }
 
 func TestMemoryReadsItsExactPublicationUntilItIsFenced(t *testing.T) {
-	m, _ := memoryFixture(t, TextLimits())
+	m, _ := memoryFixture(t, result.TextLimits())
 	ctx, request := context.Background(), requestFixture()
 	receipt, err := m.Retain(ctx, request)
 	if err != nil || !receipt.Publication.Valid() || receipt.Publication.Root != rootFixture() {
@@ -284,16 +285,16 @@ func TestMemoryReadsItsExactPublicationUntilItIsFenced(t *testing.T) {
 	}
 	crossed := exact
 	crossed.Publication.Digest[0]++
-	if got, err := m.Read(ctx, crossed); got != nil || !errors.Is(err, Mismatch) {
+	if got, err := m.Read(ctx, crossed); got != nil || !errors.Is(err, result.Mismatch) {
 		t.Fatal("crossed publication read", err)
 	}
 	if err := m.Fence(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := m.Read(ctx, exact); got != nil || !errors.Is(err, Unknown) {
+	if got, err := m.Read(ctx, exact); got != nil || !errors.Is(err, result.Unknown) {
 		t.Fatal("fenced store read", err)
 	}
-	if got, err := m.Retain(ctx, request); got != nil || !errors.Is(err, Unknown) {
+	if got, err := m.Retain(ctx, request); got != nil || !errors.Is(err, result.Unknown) {
 		t.Fatal("fenced store retained", err)
 	}
 }
@@ -308,27 +309,27 @@ func TestConstructorAndZeroValueRefuseInvalidComposition(t *testing.T) {
 		ctx    context.Context
 		root   journal.Root
 		scope  journal.Scope
-		limits Limits
+		limits result.Limits
 	}{
-		{nil, rootFixture(), scopeFixture(), TextLimits()}, {typedNil, rootFixture(), scopeFixture(), TextLimits()}, {cancelled, rootFixture(), scopeFixture(), TextLimits()},
-		{context.Background(), rootFixture(), journal.Scope{}, TextLimits()}, {context.Background(), rootFixture(), scopeFixture(), Limits{}},
-		{context.Background(), rootFixture(), scopeFixture(), Limits{MaxResults + 1, MaxResultBytes, MaxTotalBytes}},
-		{context.Background(), rootFixture(), scopeFixture(), Limits{1, MaxResultBytes + 1, MaxTotalBytes}},
-		{context.Background(), rootFixture(), scopeFixture(), Limits{1, 4, 3}}, {context.Background(), rootFixture(), scopeFixture(), Limits{1, 4, MaxTotalBytes + 1}},
-		{context.Background(), journal.Root{}, scopeFixture(), TextLimits()},
+		{nil, rootFixture(), scopeFixture(), result.TextLimits()}, {typedNil, rootFixture(), scopeFixture(), result.TextLimits()}, {cancelled, rootFixture(), scopeFixture(), result.TextLimits()},
+		{context.Background(), rootFixture(), journal.Scope{}, result.TextLimits()}, {context.Background(), rootFixture(), scopeFixture(), result.Limits{}},
+		{context.Background(), rootFixture(), scopeFixture(), result.Limits{Results: result.MaxResults + 1, ResultBytes: result.MaxResultBytes, TotalBytes: result.MaxTotalBytes}},
+		{context.Background(), rootFixture(), scopeFixture(), result.Limits{Results: 1, ResultBytes: result.MaxResultBytes + 1, TotalBytes: result.MaxTotalBytes}},
+		{context.Background(), rootFixture(), scopeFixture(), result.Limits{Results: 1, ResultBytes: 4, TotalBytes: 3}}, {context.Background(), rootFixture(), scopeFixture(), result.Limits{Results: 1, ResultBytes: 4, TotalBytes: result.MaxTotalBytes + 1}},
+		{context.Background(), journal.Root{}, scopeFixture(), result.TextLimits()},
 	}
 	for n, c := range cases {
 		t.Run(fmt.Sprint(n), func(t *testing.T) {
-			if m, err := NewMemory(c.ctx, c.root, c.scope, c.limits); m != nil || !errors.Is(err, Invalid) {
+			if m, err := New(c.ctx, c.root, c.scope, c.limits); m != nil || !errors.Is(err, result.Invalid) {
 				t.Fatal("invalid constructor", err)
 			}
 		})
 	}
-	var m *Memory
-	if receipt, err := m.Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, Invalid) {
+	var m *Store
+	if receipt, err := m.Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, result.Invalid) {
 		t.Fatal("nil store accepted", err)
 	}
-	if receipt, err := new(Memory).Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, Unavailable) {
+	if receipt, err := new(Store).Retain(context.Background(), requestFixture()); receipt != nil || !errors.Is(err, result.Unavailable) {
 		t.Fatal("zero store accepted", err)
 	}
 }
@@ -411,11 +412,11 @@ func (*journalFixture) Retire(context.Context, journal.RetirementWrite) (*journa
 
 const deadline = 1000000
 
-func serviceFixture(t *testing.T, limits Limits) (*lifecycle.Service, *Memory, *exchangeFixture, *journalFixture, conversation.Input) {
+func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Service, *Store, *exchangeFixture, *journalFixture, conversation.Input) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	memory, err := NewMemory(ctx, rootFixture(), scopeFixture(), limits)
+	memory, err := New(ctx, rootFixture(), scopeFixture(), limits)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,10 +446,10 @@ func finishFixture(t *testing.T, c *lifecycle.Conversation) {
 }
 
 func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *testing.T) {
-	if TextLimits().ResultBytes != lifecycle.OutputBytesLimit {
+	if result.TextLimits().ResultBytes != lifecycle.OutputBytesLimit {
 		t.Fatal("retention text bound differs from owner")
 	}
-	service, memory, exchange, journal, input := serviceFixture(t, TextLimits())
+	service, memory, exchange, journal, input := serviceFixture(t, result.TextLimits())
 	ctx := context.Background()
 	first, err := createOn(service, ctx, input)
 	if err != nil {
@@ -459,12 +460,12 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 		t.Fatal(err)
 	}
 	finishFixture(t, first)
-	result, err := first.Result(ctx)
-	if err != nil || !result.Complete || result.Acknowledged || result.Text != "stored lifecycle answer:turn" {
+	delivered, err := first.Result(ctx)
+	if err != nil || !delivered.Complete || delivered.Acknowledged || delivered.Text != "stored lifecycle answer:turn" {
 		t.Fatal("first retained result unavailable", err)
 	}
 	stored := memory.entries[input.Binding.OperationID]
-	if string(stored.payload) != result.Text || stored.receipt.Binding != input.Binding || stored.receipt.Result.ID != result.ResultID || stored.receipt.Bytes != len(result.Text) {
+	if string(stored.payload) != delivered.Text || stored.receipt.Binding != input.Binding || stored.receipt.Result.ID != delivered.ResultID || stored.receipt.Bytes != len(delivered.Text) {
 		t.Fatal("real bytes missing behind delivery receipt")
 	}
 	if err := first.Acknowledge(ctx, "wrong-result"); err == nil {
@@ -481,10 +482,10 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if _, err := followOn(service, ctx, first, nextInput); err == nil {
 		t.Fatal("slot reused before ACK/settlement")
 	}
-	if err := first.Acknowledge(ctx, result.ResultID); err != nil {
+	if err := first.Acknowledge(ctx, delivered.ResultID); err != nil {
 		t.Fatal(err)
 	}
-	if len(memory.entries) != 1 || string(memory.entries[input.Binding.OperationID].payload) != result.Text {
+	if len(memory.entries) != 1 || string(memory.entries[input.Binding.OperationID].payload) != delivered.Text {
 		t.Fatal("ACK evicted delivery bytes")
 	}
 	if _, err := followOn(service, ctx, first, nextInput); err == nil {
@@ -506,7 +507,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 	if err != nil || !nextResult.Complete || nextResult.Text != "stored lifecycle answer:next-turn" || len(memory.entries) != 2 {
 		t.Fatal("follow-up delivery missing", err)
 	}
-	if string(memory.entries[input.Binding.OperationID].payload) != result.Text || string(memory.entries[nextInput.Binding.OperationID].payload) != nextResult.Text {
+	if string(memory.entries[input.Binding.OperationID].payload) != delivered.Text || string(memory.entries[nextInput.Binding.OperationID].payload) != nextResult.Text {
 		t.Fatal("slot reuse changed historical bytes")
 	}
 	before := len(exchange.calls)
@@ -515,7 +516,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 		t.Fatal("known same-ID replay not original owner", err)
 	}
 	read, err := replay.Result(ctx)
-	if err != nil || !read.Acknowledged || read.Text != result.Text || len(exchange.calls) != before {
+	if err != nil || !read.Acknowledged || read.Text != delivered.Text || len(exchange.calls) != before {
 		t.Fatal("reconnect/read repeated browser operation", err)
 	}
 	activity, err := json.Marshal(journal.writes)
@@ -540,7 +541,7 @@ func TestRealLifecycleDeliveryACKAndFollowupKeepStoredBytesOutsideActivity(t *te
 }
 
 func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.T) {
-	service, memory, exchange, _, input := serviceFixture(t, Limits{Results: 1, ResultBytes: MaxResultBytes, TotalBytes: MaxResultBytes})
+	service, memory, exchange, _, input := serviceFixture(t, result.Limits{Results: 1, ResultBytes: result.MaxResultBytes, TotalBytes: result.MaxResultBytes})
 	old := requestFixture()
 	old.Binding.OperationID = "occupied-operation"
 	old.Binding.TurnID = "occupied-turn"
@@ -566,7 +567,7 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 	if err := c.Observe(ctx, deadline); !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatal("storage failure became known result", err)
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if got, err := c.Result(ctx); got != nil || !errors.Is(err, lifecycle.Unsettled) {
 		t.Fatal("false completed delivery", err)
 	}
 	before := len(exchange.calls)
@@ -596,7 +597,7 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	f := (selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
 	r.Conversation = conversation.Retained{ProviderConversationID: "conversation", ProviderUserTurnID: "user", ProviderReplyID: "reply", Requested: s, Observed: f, Complete: true,
 		Evidence: selection.Evidence{Requested: s, Admitted: s, Observed: f, ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", PinnedSource: "configured-pinned-scope", EvidenceID: "evidence"}}
-	m, err := NewMemory(ctx, rootFixture(), journal.Scope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, TextLimits())
+	m, err := New(ctx, rootFixture(), journal.Scope{ProfileID: r.Binding.ProfileID, BackendGeneration: r.Binding.BackendGeneration}, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -616,14 +617,14 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	} {
 		changed := r
 		mutate(&changed)
-		if _, err := m.Retain(ctx, changed); !errors.Is(err, Conflict) {
+		if _, err := m.Retain(ctx, changed); !errors.Is(err, result.Conflict) {
 			t.Fatal("changed metadata reused exact receipt", err)
 		}
 	}
 	changed := r
 	changed.Binding.OperationID = "new-result"
 	changed.Conversation.Complete = false
-	if _, err := m.Retain(ctx, changed); !errors.Is(err, Invalid) {
+	if _, err := m.Retain(ctx, changed); !errors.Is(err, result.Invalid) {
 		t.Fatal("invalid metadata retained", err)
 	}
 	if len(m.entries) != 1 {

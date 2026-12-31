@@ -11,10 +11,11 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"golang.org/x/sys/unix"
 )
 
 type retiredSelection struct {
@@ -81,7 +82,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 				return false, Refused
 			}
 			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: journal.Root{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
-			page, err := NewArchive(selected, ArchiveOptions{}).observeArchive(ctx, store.ArchiveListSelection{ProfileID: root.ProfileID, OwnerID: owner}, func(summary store.ArchiveSummary) error {
+			hidden, err := NewArchive(selected, ArchiveOptions{}).observeArchive(ctx, owner, func(summary store.ArchiveSummary) error {
 				original := summary.Key
 				summary.Key = retiredKey(name, original)
 				return visit(retiredSelection{name: name, original: original, root: selected, summary: summary})
@@ -89,7 +90,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 			if err != nil {
 				return false, err
 			}
-			unresolved = unresolved || page.Unresolved
+			unresolved = unresolved || hidden
 			var after unix.Stat_t
 			if unix.Fstatat(fd, name, &after, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultStable(metadata, after) || verify() != nil {
 				return false, Refused

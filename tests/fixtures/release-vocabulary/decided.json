@@ -1076,6 +1076,33 @@
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored snapshot. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
       "added": ["Journal", "Limits"]
+    },
+    {
+      "why": "Fields and reasons of the read-only inspection of a closed journal, removed with it. It only answered its caller: no codec wrote them, and every member of a stored journal is still read.",
+      "gone": [
+        "EmptyFirstIncarnation",
+        "Incarnations",
+        "PlanCount",
+        "Retirement",
+        "SnapshotDigest",
+        "TurnCount",
+        "WriteCount",
+        "claim-lock",
+        "claim-metadata",
+        "claim-open",
+        "claim-route",
+        "cleanup-unconfirmed",
+        "input-invalid",
+        "root-identity",
+        "root-invalid",
+        "root-metadata",
+        "root-route",
+        "snapshot-changed",
+        "snapshot-invalid",
+        "snapshot-profile-mismatch",
+        "snapshot-read",
+        "snapshot-root-mismatch"
+      ]
     }
   ],
   "chat-handoff": [
@@ -1096,6 +1123,10 @@
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored record. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
       "added": ["PROVIDER_COMPLETED", "SEND_NOT_SENT"]
+    },
+    {
+      "why": "Fields of the read-only inspections of a handoff chain and the label of one of their open descriptors, removed with them. No codec wrote them, and the attempt, commit and fence files are read as before.",
+      "gone": ["Attempt", "Commit", "Index", "chat-handoff-inspection"]
     }
   ],
   "chat-sessions": [

@@ -565,7 +565,7 @@ func TestNativeTerminalCommandCrashTable(t *testing.T) {
 				return
 			}
 			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt")
-			requireTerminalUnknown(t, launch, observation, 3)
+			requireTerminalUnknown(t, launch, 3)
 		})
 	}
 }
@@ -614,7 +614,7 @@ func TestNativeTerminalCommandConfirmation(t *testing.T) {
 				t.Fatalf("exit %d, diagnostics %q", got.code, got.diagnostics)
 			}
 			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt chat-handoff.unknown")
-			requireTerminalUnknown(t, launch, observation, 3)
+			requireTerminalUnknown(t, launch, 3)
 		})
 	}
 }
@@ -645,9 +645,9 @@ func TestNativeTerminalCommandVanishedHostProcessFences(t *testing.T) {
 	_ = role.Refused(t, role.Next(launch, "2"), "generation-2")
 }
 
-// requireTerminalUnknown checks the durable attempt, the read-only claim and
-// the next lifetime. No caller may reuse an unconfirmed terminal.
-func requireTerminalUnknown(t *testing.T, launch role.Launch, observation wire.CoreTerminalObservation, terminalStep int) {
+// requireTerminalUnknown checks the durable attempt and the next lifetime. No
+// caller may reuse an unconfirmed terminal.
+func requireTerminalUnknown(t *testing.T, launch role.Launch, terminalStep int) {
 	t.Helper()
 	chat := filepath.Join(launch.Profile.Root, "chat")
 	if _, err := os.Lstat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.attempt", terminalStep))); err != nil {
@@ -655,30 +655,6 @@ func requireTerminalUnknown(t *testing.T, launch role.Launch, observation wire.C
 	}
 	if _, err := os.Lstat(filepath.Join(chat, fmt.Sprintf("chat-handoff-%04d.commit", terminalStep))); !os.IsNotExist(err) {
 		t.Fatal("an unconfirmed terminal was committed:", err)
-	}
-	qualified, err := profile.Qualify(launch.Profile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, root, err := qualified.Roots()
-	if err != nil {
-		qualified.Close()
-		t.Fatal(err)
-	}
-	roots := handoffrepo.RootsOf(launch.Profile, root)
-	binding := handoff.Binding{ProfileID: launch.Profile.ProfileID, BackendGeneration: observation.BackendGeneration, BuildID: boot.BuildID, HostLifetimeID: observation.HostLifetimeId, ChildLaunchID: observation.ChildLaunchId, ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
-	lease, err := handoffrepo.AcquireAcknowledgedInspection(context.Background(), roots, binding, observation.HandoffId)
-	if lease != nil {
-		t.Error("an unconfirmed terminal was admitted as an acknowledged head")
-		if closeErr := lease.Close(); closeErr != nil {
-			t.Error(closeErr)
-		}
-	}
-	if err := qualified.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if !errors.Is(err, handoffrepo.Unknown) {
-		t.Error("reading the prefix of an unconfirmed terminal was not UNKNOWN:", err)
 	}
 	if err := role.Refused(t, role.Next(launch, "2"), "generation-2"); !errors.Is(err, handoffrepo.Unknown) {
 		t.Error("next lifetime refusal was not UNKNOWN:", err)
@@ -731,7 +707,7 @@ func TestNativeTerminalFailureWithFailedFenceStaysUnknown(t *testing.T) {
 				t.Fatal("the failure was not reported", replied, err)
 			}
 			requireHandoffNames(t, launch, 2, "chat-handoff-0003.attempt")
-			requireTerminalUnknown(t, launch, observation, 3)
+			requireTerminalUnknown(t, launch, 3)
 		})
 	}
 }

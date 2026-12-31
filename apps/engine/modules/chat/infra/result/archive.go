@@ -31,18 +31,9 @@ func NewArchive(root Root, options ArchiveOptions) *Archive {
 	return &Archive{root: root, limit: options.Limit}
 }
 
-func (a *Archive) ListStoredReplies(ctx context.Context, selection store.ArchiveListSelection) (*store.ArchivePage, error) {
-	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || selection.After != "" && !digest.Valid(selection.After) {
-		return nil, Invalid
-	}
-	return a.listArchive(ctx, selection)
-}
-
 func (a *Archive) ReadStoredReply(ctx context.Context, selection store.ArchiveReadSelection) (*store.ArchivedReply, error) {
 	if a == nil || nilContext(ctx) || ctx.Err() != nil || selection.ProfileID != a.root.ProfileID || !opaque.Valid(selection.ProfileID) || !opaque.Valid(selection.OwnerID) || !digest.Valid(selection.Key) || selection.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	return a.readArchive(ctx, selection)
 }
-
-var _ store.StoredReplyArchive = (*Archive)(nil)

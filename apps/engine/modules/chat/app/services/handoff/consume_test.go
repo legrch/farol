@@ -109,7 +109,7 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		c.NextBinding.ChildLaunchID = fmt.Sprintf("child-%d", cycle+1)
 		c.Next.BackendGeneration, c.AttemptID = c.NextBinding.BackendGeneration, fmt.Sprintf("attempt-%d", cycle+1)
 		successor, err := consumeOnce(s, ctx, p, c)
-		if err != nil || successor == nil || successor.Scope() != c.Next {
+		if err != nil || successor == nil || successor.scope != c.Next {
 			t.Fatal("empty cross-build successor refused", err)
 		}
 		if !m.head.EmptyRetirementChain || m.head.Record.Publication != p || m.head.Record.Consumption.NextBinding != c.NextBinding || m.head.Record.Version != 1 {

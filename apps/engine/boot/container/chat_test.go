@@ -35,6 +35,7 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/memoryresults"
 	"github.com/legrch/farol/tests/support/readintent"
 	"github.com/legrch/farol/tests/support/taskfixture"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -162,7 +163,7 @@ func newChatComputerFixture(t *testing.T) *chatComputerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +576,7 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

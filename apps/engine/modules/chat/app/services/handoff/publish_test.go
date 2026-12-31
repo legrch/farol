@@ -15,7 +15,7 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if next.Scope() != consumption().Next || m.head.Record.Stage != handoff.Consumed || m.calls != 4 {
+	if next.scope != consumption().Next || m.head.Record.Stage != handoff.Consumed || m.calls != 4 {
 		t.Fatal("missing durable consumption")
 	}
 	if _, err = consumeOnce(s, context.Background(), p, consumption()); !errors.Is(err, Refused) {

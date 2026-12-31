@@ -45,17 +45,6 @@ func TestPlanLedgerCanonicalReservedMetadataIsRetained(t *testing.T) {
 	}
 }
 
-func TestPlanLedgerPlanOnlyJournalCannotQualifyAsEmpty(t *testing.T) {
-	raw := planRecordRaw(t)
-	got, err := inspectRecord(raw, Root{ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}, Limits{Bytes: 1 << 20, Records: 256})
-	if err != nil {
-		t.Fatalf("reserved operation inspection rejected: %v", err)
-	}
-	if got.EmptyFirstIncarnation {
-		t.Fatal("consumed inference operation was classified as empty journal")
-	}
-}
-
 // storePlan gives the owner a journal in which an earlier version reserved one
 // plan operation. Nothing in production writes one any more.
 func storePlan(t *testing.T, r *Repository, p *physicalFixture, operation string, outcome *PlanOutcome) planRecord {
@@ -98,12 +87,12 @@ func TestPlanLedgerStoredOperationRefusesItsReuseByTheBrowser(t *testing.T) {
 	}
 }
 
-func TestPlanLedgerInspectionAndRetirementCannotPruneConsumedOperations(t *testing.T) {
+func TestPlanLedgerRetirementCannotPruneConsumedOperations(t *testing.T) {
 	r, p := fresh(t)
 	storePlan(t, r, p, "plan-op", nil)
-	view, err := inspectRecord(p.raw, Root{ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}, r.owner.limits)
-	if err != nil || view.PlanCount != 1 || view.EmptyFirstIncarnation {
-		t.Fatal(view, err)
+	image, err := decode(p.raw, r.owner.limits)
+	if err != nil || len(image.Plans) != 1 {
+		t.Fatal(image, err)
 	}
 	retirement := journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 1, Turns: []journal.RetirementTurn{}}
 	if receipt, err := r.Retire(context.Background(), retirement); receipt != nil || !errors.Is(err, Refused) || p.replaces != 0 {

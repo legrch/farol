@@ -1,72 +1,71 @@
-// Package result retains bounded delivery bytes outside journal and Activity.
-package result
+// Package memoryresults stands in for the disk result store in tests that
+// compose a lifecycle.
+package memoryresults
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"reflect"
 	"sync"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 )
-
-type Code string
-
-func (c Code) Error() string { return string(c) }
-
-const (
-	Invalid     Code = "CHAT_RESULT_RETENTION_INVALID"
-	Mismatch    Code = "CHAT_RESULT_RETENTION_MISMATCH"
-	Conflict    Code = "CHAT_RESULT_RETENTION_CONFLICT"
-	Capacity    Code = "CHAT_RESULT_RETENTION_CAPACITY"
-	Unavailable Code = "CHAT_RESULT_RETENTION_UNAVAILABLE"
-	Active      Code = "CHAT_RESULT_RETENTION_ACTIVE"
-)
-
-const MaxResults = turn.MaxRequests
-const MaxResultBytes = 8192
-const MaxTotalBytes = MaxResults * MaxResultBytes
-
-type Limits struct{ Results, ResultBytes, TotalBytes int }
-
-func TextLimits() Limits {
-	return Limits{Results: MaxResults, ResultBytes: MaxResultBytes, TotalBytes: MaxTotalBytes}
-}
 
 type retained struct {
 	receipt store.RetainReceipt
 	payload []byte
 }
 
-// Memory belongs to one backend lifetime. The operation key is only an index;
+// Active refuses to close a store whose lifetime still runs.
+const Active result.Code = "CHAT_RESULT_RETENTION_ACTIVE"
+
+// Store keeps results in memory for one backend lifetime. The operation key is only an index;
 // every retained value and known duplicate must match the full TurnBinding.
 // It never evicts, acknowledges, persists or reconstructs admission authority.
-// Its receipts name a publication under the root it was given, in the bytes a
-// disk store would write, but nothing is on a disk: only tests compose it.
-type Memory struct {
+// Its receipts name a well formed publication under the root it was given, but
+// nothing is on a disk: only tests compose it.
+type Store struct {
 	mu        sync.Mutex
 	lifetime  context.Context
 	root      journal.Root
 	scope     journal.Scope
-	limits    Limits
+	limits    result.Limits
 	entries   map[string]retained
 	usedBytes int
 	fenced    bool
 	closed    bool
 }
 
-var _ store.DurableResults = (*Memory)(nil)
+var _ store.DurableResults = (*Store)(nil)
 
-func NewMemory(lifetime context.Context, root journal.Root, scope journal.Scope, limits Limits) (*Memory, error) {
-	if nilContext(lifetime) || lifetime.Err() != nil || !validRoots(root, memoryRoot(root)) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) ||
-		limits.Results < 1 || limits.Results > MaxResults || limits.ResultBytes < 1 || limits.ResultBytes > MaxResultBytes ||
-		limits.TotalBytes < limits.ResultBytes || limits.TotalBytes > MaxTotalBytes {
-		return nil, Invalid
+// New refuses an ended lifetime, an unqualified root or scope and limits above
+// the product's.
+func New(lifetime context.Context, root journal.Root, scope journal.Scope, limits result.Limits) (*Store, error) {
+	if nilContext(lifetime) || lifetime.Err() != nil || root.Device == 0 || root.Inode == 0 || memoryRoot(root).Inode == 0 || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) ||
+		limits.Results < 1 || limits.Results > result.MaxResults || limits.ResultBytes < 1 || limits.ResultBytes > result.MaxResultBytes ||
+		limits.TotalBytes < limits.ResultBytes || limits.TotalBytes > result.MaxTotalBytes {
+		return nil, result.Invalid
 	}
-	return &Memory{lifetime: lifetime, root: root, scope: scope, limits: limits, entries: make(map[string]retained)}, nil
+	return &Store{lifetime: lifetime, root: root, scope: scope, limits: limits, entries: make(map[string]retained)}, nil
+}
+
+// publication attests the request by its own bytes, so that every distinct
+// content has a distinct digest.
+func publication(root journal.Root, request store.RetainRequest) (journal.ResultPublication, error) {
+	below := memoryRoot(root)
+	raw, err := json.Marshal(struct {
+		Root, StorageRoot journal.Root
+		Request           store.RetainRequest
+	}{root, below, request})
+	if err != nil || len(raw) > journal.MaxResultRecordBytes {
+		return journal.ResultPublication{}, result.Invalid
+	}
+	return journal.ResultPublication{Version: 1, Root: root, StorageRoot: below, Digest: sha256.Sum256(raw), EncodedBytes: uint32(len(raw))}, nil
 }
 
 // memoryRoot stands for the directory a disk store would own below its root.
@@ -78,9 +77,9 @@ func memoryRoot(root journal.Root) journal.Root {
 // Retain copies real bytes before attesting them. An exact known duplicate reads
 // the existing receipt, including at capacity; any changed binding/result/bytes
 // conflicts without overwriting it. An error authorizes no lifecycle retry.
-func (m *Memory) Retain(ctx context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
+func (m *Store) Retain(ctx context.Context, request store.RetainRequest) (*store.RetainReceipt, error) {
 	if m == nil || nilContext(ctx) {
-		return nil, Invalid
+		return nil, result.Invalid
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -88,41 +87,40 @@ func (m *Memory) Retain(ctx context.Context, request store.RetainRequest) (*stor
 		return nil, err
 	}
 	if len(request.Payload) > m.limits.ResultBytes || !request.Binding.Valid() || !request.Result.Valid() || !request.Conversation.Valid(request.Result, request.Payload) {
-		return nil, Invalid
+		return nil, result.Invalid
 	}
 	if request.Binding.ProfileID != m.scope.ProfileID || request.Binding.BackendGeneration != m.scope.BackendGeneration {
-		return nil, Mismatch
+		return nil, result.Mismatch
 	}
 	if old, found := m.entries[request.Binding.OperationID]; found {
 		if old.receipt.Binding != request.Binding || old.receipt.Result != request.Result || old.receipt.Conversation != request.Conversation || !bytes.Equal(old.payload, request.Payload) {
-			return nil, Conflict
+			return nil, result.Conflict
 		}
 		receipt := old.receipt
 		return &receipt, nil
 	}
 	if len(m.entries) >= m.limits.Results || len(request.Payload) > m.limits.TotalBytes-m.usedBytes {
-		return nil, Capacity
+		return nil, result.Capacity
 	}
 	payload := append([]byte(nil), request.Payload...)
 	if ctx.Err() != nil || m.lifetime.Err() != nil {
-		return nil, Unavailable
+		return nil, result.Unavailable
 	}
 	request.Payload = payload
-	record := resultRecord{Version: 1, Root: m.root, StorageRoot: memoryRoot(m.root), Request: request}
-	raw, err := encodeResult(record)
+	published, err := publication(m.root, request)
 	if err != nil {
 		return nil, err
 	}
-	receipt := *resultReceipt(record, resultPublication(record, raw))
+	receipt := store.RetainReceipt{Binding: request.Binding, Result: request.Result, Conversation: request.Conversation, Bytes: len(payload), Publication: published}
 	m.entries[request.Binding.OperationID] = retained{receipt: receipt, payload: payload}
 	m.usedBytes += len(payload)
 	return &receipt, nil
 }
 
 // Read answers one exact original publication with independent bytes.
-func (m *Memory) Read(ctx context.Context, q store.ResultRead) (*store.RetainRequest, error) {
+func (m *Store) Read(ctx context.Context, q store.ResultRead) (*store.RetainRequest, error) {
 	if m == nil || nilContext(ctx) {
-		return nil, Invalid
+		return nil, result.Invalid
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -131,15 +129,15 @@ func (m *Memory) Read(ctx context.Context, q store.ResultRead) (*store.RetainReq
 	}
 	held, found := m.entries[q.Binding.OperationID]
 	if !found || held.receipt.Binding != q.Binding || held.receipt.Result != q.Result || held.receipt.Publication != q.Publication {
-		return nil, Mismatch
+		return nil, result.Mismatch
 	}
 	return &store.RetainRequest{Binding: q.Binding, Result: q.Result, Payload: append([]byte(nil), held.payload...), Conversation: held.receipt.Conversation}, nil
 }
 
 // Fence makes every later call refuse with the unknown outcome.
-func (m *Memory) Fence(ctx context.Context) error {
+func (m *Store) Fence(ctx context.Context) error {
 	if m == nil || nilContext(ctx) {
-		return Invalid
+		return result.Invalid
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -148,12 +146,12 @@ func (m *Memory) Fence(ctx context.Context) error {
 }
 
 // The caller holds the store's mutex.
-func (m *Memory) available(ctx context.Context) error {
+func (m *Store) available(ctx context.Context) error {
 	if m.fenced {
-		return resultFailure(Unknown, true)
+		return &result.Failure{Code: result.Unknown, OutcomeUnknown: true}
 	}
 	if m.lifetime == nil || m.closed || m.lifetime.Err() != nil || ctx.Err() != nil {
-		return Unavailable
+		return result.Unavailable
 	}
 	return nil
 }
@@ -161,9 +159,9 @@ func (m *Memory) available(ctx context.Context) error {
 // Close drops only this store's RAM references after its lifetime has ended.
 // Root calls it after stopping the owner; it is not ACK, secure erasure, clean
 // retirement evidence or permission to replace a retained journal claim.
-func (m *Memory) Close() error {
+func (m *Store) Close() error {
 	if m == nil {
-		return Invalid
+		return result.Invalid
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()

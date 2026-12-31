@@ -20,6 +20,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -49,7 +51,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
-	"golang.org/x/sys/unix"
+	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
@@ -173,7 +175,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, root, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, root, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +447,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			memory, err := result.NewMemory(context.Background(), chatRoot, scope, result.TextLimits())
+			memory, err := memoryresults.New(context.Background(), chatRoot, scope, result.TextLimits())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -634,7 +636,7 @@ func TestRuntimeCloseFreezesChatAfterTheConnectorAndBeforeResults(t *testing.T) 
 			t.Fatal(err)
 		}
 		admissions := &closeProbeGate{}
-		memory, err := result.NewMemory(context.Background(), chatRoot, scope, result.TextLimits())
+		memory, err := memoryresults.New(context.Background(), chatRoot, scope, result.TextLimits())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -731,7 +733,7 @@ func TestRuntimeCloseRunsEveryStepAndJoinsTheFailuresInCloseOrder(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	memory, err := result.NewMemory(context.Background(), chatRoot, scope, result.TextLimits())
+	memory, err := memoryresults.New(context.Background(), chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

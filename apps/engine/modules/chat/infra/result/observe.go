@@ -12,15 +12,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"golang.org/x/sys/unix"
 )
 
 // No mutable owner, fsync, repair, fence publication or retirement path reaches
@@ -211,49 +211,46 @@ func (a *archiveDisk) record(ctx context.Context, key string) (*store.ArchivedRe
 	return &store.ArchivedReply{Summary: store.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: digest}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
 }
 
-func (a *Archive) listArchive(ctx context.Context, selection store.ArchiveListSelection) (result *store.ArchivePage, err error) {
-	return a.observeArchive(ctx, selection, nil)
-}
-
 // A visitor streams qualified metadata to the retired namespace projection.
 // It never escapes the original read-only claim or exposes unverified text.
-func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveListSelection, visit func(store.ArchiveSummary) error) (result *store.ArchivePage, err error) {
+// The answer says whether the namespace holds anything it could not show.
+func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func(store.ArchiveSummary) error) (unresolved bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)
 	if err != nil {
-		return nil, err
+		return false, err
 	}
 	defer func() {
 		if disk.d.close() != nil {
-			result = nil
+			unresolved = false
 			err = Unavailable
 		}
 	}()
 	fd, err := unix.Openat(disk.d.dir, ".", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, openFailure(err)
+		return false, openFailure(err)
 	}
 	f := os.NewFile(uintptr(fd), "chat-archive-directory")
 	defer func() {
 		if f.Close() != nil {
-			result = nil
+			unresolved = false
 			err = Unavailable
 		}
 	}()
 	opened, err := resultStat(fd)
 	if err != nil || !resultStable(opened, disk.d.dirMeta) {
-		return nil, Refused
+		return false, Refused
 	}
-	page := &store.ArchivePage{Entries: []store.ArchiveSummary{}, Unresolved: disk.unknown}
+	unresolved = disk.unknown
 	claimSeen := false
 	for {
 		if ctx.Err() != nil {
-			return nil, Unavailable
+			return false, Unavailable
 		}
 		entries, readErr := f.ReadDir(64)
 		if readErr != nil && readErr != io.EOF {
-			return nil, openFailure(readErr)
+			return false, openFailure(readErr)
 		}
 		for _, entry := range entries {
 			name := entry.Name()
@@ -266,40 +263,29 @@ func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveLis
 			}
 			key, kind, ok := strings.Cut(name, ".")
 			if !ok || !digest.Valid(key) || kind != "commit" && kind != "attempt" {
-				page.Unresolved = true
+				unresolved = true
 				continue
 			}
 			if kind == "attempt" {
 				var commit unix.Stat_t
 				if unix.Fstatat(disk.d.dir, key+".commit", &commit, unix.AT_SYMLINK_NOFOLLOW) != nil || !resultPhysical(commit, unix.S_IFREG, 0600, a.root.Identity.OwnerUID) {
-					page.Unresolved = true
+					unresolved = true
 				}
 				continue
 			}
 			reply, owner, err := disk.record(ctx, key)
 			if err != nil {
-				return nil, err
+				return false, err
 			}
-			if owner != selection.OwnerID {
+			if owner != ownerID {
 				continue
 			}
 			if reply == nil {
-				page.Unresolved = true
+				unresolved = true
 				continue
 			}
-			if key <= selection.After {
-				continue
-			}
-			if visit != nil {
-				if err := visit(reply.Summary); err != nil {
-					return nil, err
-				}
-				continue
-			}
-			page.Entries = append(page.Entries, reply.Summary)
-			sort.Slice(page.Entries, func(i, j int) bool { return page.Entries[i].Key < page.Entries[j].Key })
-			if len(page.Entries) > store.ArchivePageSize+1 {
-				page.Entries = page.Entries[:store.ArchivePageSize+1]
+			if err := visit(reply.Summary); err != nil {
+				return false, err
 			}
 		}
 		if readErr == io.EOF {
@@ -307,27 +293,12 @@ func (a *Archive) observeArchive(ctx context.Context, selection store.ArchiveLis
 		}
 	}
 	if !claimSeen {
-		return nil, Refused
-	}
-	if len(page.Entries) > store.ArchivePageSize {
-		page.Entries = page.Entries[:store.ArchivePageSize]
-		page.Next = page.Entries[len(page.Entries)-1].Key
-	}
-	// Every exposed summary still matches its original complete pair after the
-	// streaming scan. Neither directory order nor a valid commit creates an ACK.
-	for _, summary := range page.Entries {
-		reply, owner, err := disk.record(ctx, summary.Key)
-		if err != nil {
-			return nil, observed(err)
-		}
-		if reply == nil || owner != selection.OwnerID || reply.Summary != summary {
-			return nil, Refused
-		}
+		return false, Refused
 	}
 	if err := disk.verify(ctx); err != nil {
-		return nil, observed(err)
+		return false, observed(err)
 	}
-	return page, nil
+	return unresolved, nil
 }
 
 func (a *Archive) readArchive(ctx context.Context, selection store.ArchiveReadSelection) (result *store.ArchivedReply, err error) {

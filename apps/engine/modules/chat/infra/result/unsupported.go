@@ -16,14 +16,6 @@ func NewNative(ctx, lifetime context.Context, root Root, scope journal.Scope, li
 	return nil, Unavailable
 }
 
-func withClosedInspection(context.Context, Root, journal.Scope, func(ClosedInspection) error) error {
-	return Unavailable
-}
-
-func acquireClosedInspection(context.Context, Root, journal.Scope) (*ClosedLease, error) {
-	return nil, Unavailable
-}
-
 func (*RetiredArchive) ListStoredReplies(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
 	return nil, Unavailable
 }
@@ -32,8 +24,8 @@ func (*RetiredArchive) ReadStoredReply(context.Context, store.ArchiveReadSelecti
 	return nil, Unavailable
 }
 
-func (*Archive) listArchive(context.Context, store.ArchiveListSelection) (*store.ArchivePage, error) {
-	return nil, Unavailable
+func (*Archive) observeArchive(context.Context, string, func(store.ArchiveSummary) error) (bool, error) {
+	return false, Unavailable
 }
 
 func (*Archive) readArchive(context.Context, store.ArchiveReadSelection) (*store.ArchivedReply, error) {

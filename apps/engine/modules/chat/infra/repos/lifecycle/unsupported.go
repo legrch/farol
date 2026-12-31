@@ -16,7 +16,3 @@ func (*disk) replace(context.Context, []byte, [32]byte, int) error {
 	return failure(Unavailable, false)
 }
 func (*disk) close() error { return nil }
-
-func inspectClosedSnapshot(context.Context, Root, Limits) (*Inspection, error) {
-	return nil, failure(Unavailable, false)
-}

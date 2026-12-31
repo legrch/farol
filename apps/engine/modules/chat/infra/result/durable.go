@@ -1,14 +1,39 @@
+// Package result retains bounded delivery bytes outside journal and Activity.
 package result
 
 import (
 	"bytes"
 	"context"
+	"reflect"
 	"sync"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
+
+type Code string
+
+func (c Code) Error() string { return string(c) }
+
+const (
+	Invalid     Code = "CHAT_RESULT_RETENTION_INVALID"
+	Mismatch    Code = "CHAT_RESULT_RETENTION_MISMATCH"
+	Conflict    Code = "CHAT_RESULT_RETENTION_CONFLICT"
+	Capacity    Code = "CHAT_RESULT_RETENTION_CAPACITY"
+	Unavailable Code = "CHAT_RESULT_RETENTION_UNAVAILABLE"
+)
+
+const MaxResults = turn.MaxRequests
+const MaxResultBytes = 8192
+const MaxTotalBytes = MaxResults * MaxResultBytes
+
+type Limits struct{ Results, ResultBytes, TotalBytes int }
+
+func TextLimits() Limits {
+	return Limits{Results: MaxResults, ResultBytes: MaxResultBytes, TotalBytes: MaxTotalBytes}
+}
 
 const (
 	Refused Code = "CHAT_RESULT_STORAGE_REFUSED"
@@ -283,4 +308,17 @@ func (n *Native) Close() error {
 	}
 	n.known = nil
 	return n.closeErr
+}
+
+func nilContext(ctx context.Context) bool {
+	if ctx == nil {
+		return true
+	}
+	v := reflect.ValueOf(ctx)
+	switch v.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return v.IsNil()
+	default:
+		return false
+	}
 }

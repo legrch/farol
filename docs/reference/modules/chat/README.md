@@ -27,7 +27,7 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Conversation conformance](inbound/peers/conversation/conformance.md)
 - [Browser exchange attachment](infra/browser.md)
 - [Browser model runtime correlation](infra/modelruntime.md)
-- [Lifetime result retention](infra/results.md)
+- [Lifetime result retention stand-in](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
 ## Live task file and promotion lease

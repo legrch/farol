@@ -412,33 +412,6 @@ func nativePrepared(t *testing.T, roots Roots) (*Repository, repoport.HandoffPre
 	return recorder, step, terminated
 }
 
-// requireNativeRefusal requires each read-only inspection lease, then the
-// writer, to refuse the store with want.
-func requireNativeRefusal(t *testing.T, roots Roots, want Code) {
-	t.Helper()
-	requireInspectionRefusal(t, roots, want)
-	requireWriterRefusal(t, roots, want)
-}
-
-func requireInspectionRefusal(t *testing.T, roots Roots, want Code) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	b := nativeBinding(roots)
-	type closer interface{ Close() error }
-	for name, acquire := range map[string]func() (closer, error){
-		"acknowledged": func() (closer, error) { return AcquireAcknowledgedInspection(ctx, roots, b, "handoff-1") },
-	} {
-		lease, err := acquire()
-		if err == nil {
-			lease.Close()
-		}
-		if !errors.Is(err, want) {
-			t.Errorf("%s inspection was not %s: %v", name, want, err)
-		}
-	}
-}
-
 // The writer refuses at open, or, when it obtains the claim, at its first read,
 // which fences an unresolved store.
 func requireWriterRefusal(t *testing.T, roots Roots, want Code) {
@@ -508,13 +481,12 @@ func TestNativeHandoffPreparedTerminalStaysUnknown(t *testing.T) {
 	requireNames(t, roots, 2, stepName(3, "attempt"))
 	before := chatNames(t, roots)
 	// The recorder still holds the claim and may yet finish the step.
-	requireNativeRefusal(t, roots, Refused)
-	if err := recorder.Close(); err != nil {
-		t.Fatal(err)
-	}
-	requireInspectionRefusal(t, roots, Unknown)
+	requireWriterRefusal(t, roots, Refused)
 	if after := chatNames(t, roots); after != before {
 		t.Fatal("a refused opener changed the store", before, after)
+	}
+	if err := recorder.Close(); err != nil {
+		t.Fatal(err)
 	}
 	requireWriterRefusal(t, roots, Unknown)
 	requireNames(t, roots, 2, stepName(3, "attempt"), unknownName)
@@ -532,7 +504,7 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireNames(t, roots, 3)
-	requireNativeRefusal(t, roots, Refused)
+	requireWriterRefusal(t, roots, Refused)
 	if loaded, err := recorder.Load(ctx); err != nil || loaded.Digest != head.Digest {
 		t.Fatal("the recorder lost its finalized head", err)
 	}
@@ -559,7 +531,7 @@ func TestNativeHandoffAbandonedTerminalIsFenced(t *testing.T) {
 	if err := recorder.Close(); err != nil {
 		t.Fatal(err)
 	}
-	requireNativeRefusal(t, roots, Unknown)
+	requireWriterRefusal(t, roots, Unknown)
 }
 
 // Finalize completes only the very attempt it prepared, over the prefix it
@@ -631,7 +603,7 @@ func TestNativeHandoffFinalizeRefusesAChangedStore(t *testing.T) {
 			if err := recorder.Close(); err != nil {
 				t.Fatal(err)
 			}
-			requireNativeRefusal(t, roots, Unknown)
+			requireWriterRefusal(t, roots, Unknown)
 		})
 	}
 }
@@ -683,7 +655,7 @@ func TestNativeHandoffEvidenceOutranksAnUnobtainableClaim(t *testing.T) {
 					want = Refused
 				}
 				before := chatNames(t, roots)
-				requireNativeRefusal(t, roots, want)
+				requireWriterRefusal(t, roots, want)
 				if after := chatNames(t, roots); after != before {
 					t.Fatal("an opener changed the store", before, after)
 				}
@@ -812,9 +784,6 @@ func TestNativeHandoffScanStopsWhenCancelled(t *testing.T) {
 		t.Fatal("a cancelled scan went on", calls, err)
 	}
 	calls = 0
-	if err := closedInspectionNoStaging(ctx, d); !errors.Is(err, Unavailable) || calls != 0 {
-		t.Fatal("a cancelled inspection scan went on", calls, err)
-	}
 }
 
 // expiring is a context that ends after a number of checks.
