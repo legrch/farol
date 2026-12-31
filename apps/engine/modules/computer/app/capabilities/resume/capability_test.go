@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 const build = "this-build"
@@ -221,7 +222,7 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 	if w.recorded != connector.RecordDone {
 		return connector.Recorded{Status: w.recorded}
 	}
-	next, err := change.Applied(w.held)
+	next, err := changes.Over(change, w.held)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused}
 	}
@@ -231,7 +232,7 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 
 func (w *world) withdrawn(change request.Change) connector.Recorded {
 	before := w.document()
-	next, err := change.Applied(before)
+	next, err := changes.Over(change, before)
 	if err != nil {
 		w.t.Error("not a withdrawal", err)
 		return connector.Recorded{Status: connector.RecordRefused}

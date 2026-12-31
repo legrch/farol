@@ -39,7 +39,7 @@ func TestTurnOwnsThePreparedRecord(t *testing.T) {
 	if err != nil || running.run.CancelRequested || running.run.DispatchID != "launch" {
 		t.Fatal(running, err)
 	}
-	if running.run.CanObserve("pending") || !running.run.CanObserve("") || initial.run.CanObserve("") {
+	if running.run.Lifecycle != Running || initial.run.Lifecycle == Running {
 		t.Fatal("incorrect polling eligibility")
 	}
 	stop, err := running.Prepare(Intent{Action: Cancel, TaskID: "task", OperationID: "stop", Binding: b, Expected: running.run.Reference}, AdmissionBinding{})

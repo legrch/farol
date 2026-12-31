@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/tests/support/changes"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -217,18 +218,19 @@ var events = map[string]string{"publishStop": "stopped", "recordCredential": "cr
 // Record names the change and applies it, unless the call is scripted to fail.
 func (w *world) Record(_ context.Context, change request.Change) connector.Recorded {
 	event := events[change.Kind]
+	over := func(before *document.Object) (*document.Object, error) { return changes.Over(change, before) }
 	if change.Kind == "observeRuntime" {
 		w.mu.Lock()
-		seen, err := change.Applied(w.document)
+		seen, err := changes.Over(change, w.document)
 		w.mu.Unlock()
 		if err != nil {
 			// No rows expect this event: a runtime the record would refuse.
-			return w.change("runtime:refused", change.Applied)
+			return w.change("runtime:refused", over)
 		}
 		w.generation = seen.Text("connectors.secureMcp.runtime.runtimeGeneration")
 		event = "runtime:" + seen.Text("connectors.secureMcp.runtime.state")
 	}
-	return w.change(event, change.Applied)
+	return w.change(event, over)
 }
 
 // asked runs what happens while a question that is no event is asked.

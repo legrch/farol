@@ -39,10 +39,6 @@ func (t Run) CanContinue() bool {
 	return t.Lifecycle == Completed || t.Lifecycle == Failed || t.Lifecycle == Interrupted
 }
 
-func (t Run) CanObserve(pending string) bool {
-	return pending == "" && t.Lifecycle == Running
-}
-
 func (t Task) Observe(ref Reference, state Lifecycle, result string) (Task, error) {
 	if t.run.Lifecycle != Running || ref != t.run.Reference || !state.Valid() || state == Unknown || state == Refused || !validResult(result) {
 		return t, domain.ErrIdentity

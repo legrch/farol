@@ -58,11 +58,6 @@ func (s *Slot[A]) Host() connector.Host { return s.host }
 // Publication is the authority publication the slot's guard is bound to.
 func (s *Slot[A]) Publication() identity.Publication { return s.publication }
 
-// Opened is everything the slot's Open has reported so far. It copies the
-// whole value, so only a holder of the admission may call it before Open has
-// returned; a handler that may run during Open reads Binding or Execution.
-func (s *Slot[A]) Opened() connector.Opened { return s.opened }
-
 // Binding is the binding of the slot's endpoint. Open writes it before the
 // endpoint is reachable and never after.
 func (s *Slot[A]) Binding() identity.Binding { return s.opened.Endpoint.Binding }
@@ -75,9 +70,6 @@ func (s *Slot[A]) Execution() identity.Execution { return s.opened.Execution }
 // when the slot is installed; a pointer attachment lets its owner write single
 // fields that handlers running without the admission do not read.
 func (s *Slot[A]) Attachment() A { return s.attachment }
-
-// Transport is the slot's started endpoint, nil before the start.
-func (s *Slot[A]) Transport() client.ConnectorTransport { return s.transport }
 
 // Closing reports that a Close of this slot has begun.
 func (s *Slot[A]) Closing() bool { return s.closing }

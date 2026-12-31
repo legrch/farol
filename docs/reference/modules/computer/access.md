@@ -107,7 +107,6 @@ The Go methods below are privileged composition methods, not wire methods:
 | `Status(ctx)`                                     | Observe revision, approval generation and presence.                                                                                                                                |
 | `UpdateApproval(ctx, revision, approval)`         | Commit current owner consent under the exact binding. An older generation is refused. Same-generation updates may change expiry only.                                              |
 | `Admit(ctx, revision, admission, participant)`    | Derive from the current stored approval through existing domain rules. An existing identical participant is observed without a write; rebinding its identity or policy is refused. |
-| `Delegate(ctx, revision, parentID, delegation)`   | Narrow the active parent's existing grant through the same domain rules.                                                                                                           |
 | `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until a later write needs their room.                                                                                               |
 
 A saved view may hold no approval beside a seen generation. It is read as

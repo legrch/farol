@@ -12,10 +12,10 @@ func TestSelectedServesThePortOverTheOriginalResource(t *testing.T) {
 	resource := NewWith("/app/tmp", d)
 	selected := Selected{Resource: resource}
 	root, err := selected.Open(context.Background())
-	if err != nil || root != (repo.Scratch{Path: resource.Retention().Child.Path, Device: 7, Inode: 4}) || root.Path == "" {
+	if err != nil || root != (repo.Scratch{Path: resource.owner.retained.Child.Path, Device: 7, Inode: 4}) || root.Path == "" {
 		t.Fatal("qualified path was not served", root, err)
 	}
-	if err := selected.Close(context.Background(), repo.ScratchJoins{ClientsExited: true, CallsReturned: true}); err != nil || !resource.Retention().Released {
+	if err := selected.Close(context.Background(), repo.ScratchJoins{ClientsExited: true, CallsReturned: true}); err != nil || !resource.owner.retained.Released {
 		t.Fatal("original pins were not released", err)
 	}
 }
@@ -29,7 +29,7 @@ func TestSelectedNeedsBothOriginalJoins(t *testing.T) {
 			t.Fatal(err)
 		}
 		requireCode(t, selected.Close(context.Background(), joins), JoinMissing)
-		if resource.Retention().Released || len(d.closed) != 0 {
+		if resource.owner.retained.Released || len(d.closed) != 0 {
 			t.Fatal("unjoined pins closed", joins)
 		}
 	}

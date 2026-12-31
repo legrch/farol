@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -19,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-	"golang.org/x/sys/unix"
 )
 
 // disk is the journal file of a test as the owner sees it. It counts what the
@@ -324,7 +325,7 @@ func observed(ctx context.Context, journal interface {
 		return task.Task{}, err
 	}
 	current := before.Task
-	if !current.Run().CanObserve(before.Pending) {
+	if before.Pending != "" || current.Run().Lifecycle != task.Running {
 		return current, nil
 	}
 	seen, err := p.Observe(ctx, current.Binding(), current.Reference())

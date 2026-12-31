@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -45,7 +46,7 @@ func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testi
 		t.Fatal("reconnect replaced root issuer or aliased binding", err)
 	}
 	l := lease(t, retained)
-	if !authority.SameParticipantCeiling(l.Participant(), original.Participant) {
+	if !authority.SameParticipantCeiling(sealed(t, l), original.Participant) {
 		t.Fatal("exported ceiling mutated issuer")
 	}
 	if err := f.owner.Withdraw(ctx); err != nil {
@@ -55,4 +56,16 @@ func TestExecutionCeilingRequiresPublicationAndReturnsIndependentValues(t *testi
 		t.Fatal("withdrawn owner exported ceiling", err)
 	}
 	refused(t, observe(l))
+}
+
+// sealed is the participant that a lease discloses.
+func sealed(t *testing.T, l capability.Execution) (out authority.Participant) {
+	t.Helper()
+	if err := l.WithSnapshot(ctx, l.Binding().ParticipantID, func(s authority.Snapshot) error {
+		out = *s.Participant
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return out
 }

@@ -457,7 +457,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 	s := publish(t, f)
 	old := lease(t, s)
 	deadline := old.Deadline()
-	original := old.Participant()
+	original := sealed(t, old)
 	f.clock.advance(2 * time.Second) // Original persisted participant has expired.
 	f.journal.change(func(j *journal) { j.approval.ExpiresAt = j.approval.ExpiresAt.Add(time.Hour) })
 	s2, err := f.root.reconnect()
@@ -465,7 +465,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := lease(t, s2)
-	if !next.Deadline().After(deadline) || !old.Deadline().Equal(deadline) || !authority.SameParticipantCeiling(next.Participant(), original) {
+	if !next.Deadline().After(deadline) || !old.Deadline().Equal(deadline) || !authority.SameParticipantCeiling(sealed(t, next), original) {
 		t.Fatal("lease seal/deadline changed")
 	}
 	if err := observe(old); err != nil {
@@ -476,7 +476,7 @@ func TestImmutableSealAndTimeOnlyRenewalUseExistingLease(t *testing.T) {
 			t.Fatal("journal renewed")
 		}
 	})
-	if !reflect.DeepEqual(next.Participant().Grant.Workspaces[0].Paths, []string{"README.md"}) {
+	if !reflect.DeepEqual(sealed(t, next).Grant.Workspaces[0].Paths, []string{"README.md"}) {
 		t.Fatal("constructor aliased scope")
 	}
 	f.clock.advance(13 * time.Second)

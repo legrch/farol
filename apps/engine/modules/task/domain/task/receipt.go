@@ -45,7 +45,3 @@ func (r Receipt) Told() Receipt {
 	}
 	return r
 }
-
-func (r Receipt) ValidResult() bool {
-	return validResult(r.Result)
-}

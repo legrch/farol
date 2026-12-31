@@ -3,7 +3,6 @@ package delivery
 import (
 	"context"
 	"errors"
-	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -48,9 +47,8 @@ const (
 )
 
 // receipt binds the original pending, exact offered result and retention.
-// Pointer identity is authority; ID is a bounded owner-local correlation
-// projection ONLY. Root must correlate it within this live owner lifetime.
-// A copied receipt or an ID from the wire cannot authorize ACK.
+// Pointer identity is authority; id is a bounded owner-local correlation
+// number ONLY. A copied receipt or an ID from the wire cannot authorize ACK.
 type receipt struct {
 	id                      uint64
 	pending                 delivery.Pending
@@ -58,13 +56,6 @@ type receipt struct {
 	retention               retention
 	attempted, acknowledged bool
 	ackErr                  error
-}
-
-func (r *receipt) ID() string {
-	if r == nil {
-		return ""
-	}
-	return strconv.FormatUint(r.id, 10)
 }
 
 func (r *receipt) Binding() delivery.Pending {

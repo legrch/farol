@@ -6,7 +6,6 @@ import (
 
 // Execution metadata belongs to an existing dispatch, never a model transcript.
 const EventCapacity = 64
-const EventPageLimit = 32
 
 type EventKind string
 
@@ -156,43 +155,4 @@ func (l EventLog) Append(e ExecutionEvent, provider Provider) (EventLog, error) 
 		out.Events = out.Events[len(out.Events)-EventCapacity:]
 	}
 	return out, nil
-}
-
-type EventCursor struct {
-	StreamID             string
-	Generation, Sequence uint64
-}
-type EventPage struct {
-	Events    []ExecutionEvent
-	Next      EventCursor
-	Gap, More bool
-}
-
-func (l EventLog) Page(cursor EventCursor, limit int) (EventPage, error) {
-	if limit < 1 || limit > EventPageLimit {
-		return EventPage{}, domain.ErrInvalid
-	}
-	page := EventPage{Next: EventCursor{l.StreamID, l.Generation, cursor.Sequence}}
-	if cursor.StreamID != "" && (cursor.StreamID != l.StreamID || cursor.Generation != l.Generation) {
-		page.Gap = true
-		page.Next.Sequence = l.LastSequence
-		return page, nil
-	}
-	if cursor.Sequence > l.LastSequence || cursor.StreamID == "" && (cursor.Generation != 0 || cursor.Sequence != 0) {
-		return EventPage{}, domain.ErrInvalid
-	}
-	if len(l.Events) > 0 && cursor.Sequence < l.Events[0].Sequence-1 {
-		page.Gap = true
-	}
-	for _, e := range l.Events {
-		if e.Sequence > cursor.Sequence {
-			if len(page.Events) == limit {
-				page.More = true
-				break
-			}
-			page.Events = append(page.Events, e)
-			page.Next.Sequence = e.Sequence
-		}
-	}
-	return page, nil
 }

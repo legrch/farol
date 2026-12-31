@@ -1,6 +1,9 @@
 package process
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestLaunchIdentity(t *testing.T) {
 	intent := completion().Intent
@@ -13,12 +16,12 @@ func TestLaunchIdentity(t *testing.T) {
 		t.Fatal("crossed workspace")
 	}
 	v := Invocation{RuntimeID: "runtime", SessionID: "session", ModelID: "model", AdmissionID: "admission", Arguments: []string{"hello"}}
-	if !v.Valid() || !v.Same(v.Clone()) {
+	if !v.Valid() || !reflect.DeepEqual(v, v.Clone()) {
 		t.Fatal(v)
 	}
 	other := v.Clone()
 	other.Arguments[0] = "bad\x00"
-	if other.Valid() || v.Same(other) {
+	if other.Valid() || v.Arguments[0] != "hello" {
 		t.Fatal("invalid arguments")
 	}
 }

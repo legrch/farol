@@ -53,7 +53,7 @@ func TestProcessBudgetOnlyRootScopedShellGetsTenMinutes(t *testing.T) {
 					if got := l.Deadline().Sub(f.clock.Now()); got != want {
 						t.Fatalf("%s budget = %s, want %s", kind, got, want)
 					}
-					if !authority.SameParticipantCeiling(l.Participant(), f.ceiling.Participant) {
+					if !authority.SameParticipantCeiling(l.fixed.Participant(), f.ceiling.Participant) {
 						t.Fatal("operation budget changed the participant ceiling")
 					}
 				})

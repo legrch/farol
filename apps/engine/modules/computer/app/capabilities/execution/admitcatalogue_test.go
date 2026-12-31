@@ -17,7 +17,7 @@ func TestEmptyCatalogueLeaseKeepsFixedBudgetAndNoCapabilities(t *testing.T) {
 	if err != nil || lease == nil {
 		t.Fatal(err)
 	}
-	if !lease.Participant().Grant.Policy.NoAccess() || lease.Participant().MutationOwnership != authority.NoOwnership || !lease.Deadline().Equal(f.clock.Now().Add(authority.OrdinaryExecutionLifetime)) {
+	if !lease.fixed.Participant().Grant.Policy.NoAccess() || lease.fixed.Participant().MutationOwnership != authority.NoOwnership || !lease.Deadline().Equal(f.clock.Now().Add(authority.OrdinaryExecutionLifetime)) {
 		t.Fatal("catalogue changed permission or operation budget")
 	}
 	if err := observe(lease); err != nil {
@@ -83,7 +83,7 @@ func TestFullCatalogueWithoutFolders(t *testing.T) {
 		}
 		route := issuer
 		lease, err := route.admitCatalogue(t.Context())
-		if err != nil || lease == nil || observe(lease) != nil || lease.Participant().Grant.Policy.WithoutFolders() != shell {
+		if err != nil || lease == nil || observe(lease) != nil || lease.fixed.Participant().Grant.Policy.WithoutFolders() != shell {
 			t.Fatal(shell, err)
 		}
 		for _, kind := range []authority.Capability{authority.List, authority.Read, authority.Search, authority.Verify, authority.Write} {

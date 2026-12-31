@@ -51,7 +51,7 @@ func TestStopOfAnEarlierLifetimeBindsNoProvenFreshStart(t *testing.T) {
 			if err != nil || entry.Phase != phase {
 				t.Fatal("the entry changed", entry.Phase, err)
 			}
-			if _, err := entry.Certificate(); err == nil {
+			if entry.Phase == journal.StopComplete {
 				t.Fatal("a released Stop became a certificate")
 			}
 			if err := refuseStop(ctx, store, r.OperationID); err == nil {

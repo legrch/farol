@@ -2,6 +2,7 @@ package access
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -259,4 +260,64 @@ func laterReleaseSnapshot(t *testing.T, f stateFixture, participants int) []byte
 		t.Fatal(err)
 	}
 	return raw
+}
+
+func TestRestoreRejectsInflatedOrBrokenDelegation(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	admit(t, f)
+	_, err := seedChild(context.Background(), f.store, "main", authority.Delegation{ParticipantAdmission: authority.ParticipantAdmission{ParticipantID: "child", Role: authority.Critic, MutationOwnership: authority.NoOwnership}, Narrowing: &authority.Narrowing{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: f.workspace, Mode: authority.Exact, Paths: []string{f.workspace + "/README.md"}, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store.Close()
+	for _, kind := range []string{"scope", "capability", "expiry", "generation", "missing-parent", "cycle", "revoked-parent", "exclusion"} {
+		t.Run(kind, func(t *testing.T) {
+			n := f.store.current
+			n.Participants = map[string]retainedParticipant{}
+			for id, v := range f.store.current.Participants {
+				n.Participants[id] = retainedParticipant{Value: participant(v.Value), Revoked: v.Revoked}
+			}
+			child := n.Participants["child"]
+			switch kind {
+			case "scope":
+				child.Value.Grant.Workspaces[0].Root = f.home
+				child.Value.Grant.Workspaces[0].Paths = []string{f.home + "/README.md"}
+			case "capability":
+				child.Value.Grant.Capabilities = append(child.Value.Grant.Capabilities, authority.Shell)
+			case "expiry":
+				child.Value.Grant.ExpiresAt = child.Value.Grant.ExpiresAt.Add(time.Hour)
+			case "generation":
+				child.Value.Grant.ComputerGeneration++
+			case "missing-parent":
+				child.Value.ParentParticipantID = "absent"
+			case "cycle":
+				parent := n.Participants["main"]
+				parent.Value.ParentParticipantID = "child"
+				n.Participants["main"] = parent
+			case "revoked-parent":
+				parent := n.Participants["main"]
+				parent.Revoked = true
+				n.Participants["main"] = parent
+			case "exclusion":
+				parent := n.Participants["main"]
+				parent.Value.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: f.workspace + "/README.md", RestrictionSource: authority.TaskGrantSource}}
+				n.Participants["main"] = parent
+			}
+			n.Participants["child"] = child
+			raw, err := encodeState(testBinding, n)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(filepath.Join(f.root, stateName), raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			s, err := Open(f.root, testBinding, f.clock)
+			if s != nil {
+				s.Close()
+				t.Fatal("restore widened delegated authority")
+			}
+			failCode(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE")
+		})
+	}
 }

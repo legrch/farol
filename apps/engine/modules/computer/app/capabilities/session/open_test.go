@@ -398,7 +398,7 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 		t.Fatalf("launch %+v", launch)
 	}
 	slot := h.service.current
-	if slot == nil || slot != h.ports.routeSlot || slot.startupUncertain || slot.Transport() == nil ||
+	if slot == nil || slot != h.ports.routeSlot || slot.startupUncertain || slot.transport == nil ||
 		slot.Host() != launch.Host || slot.Publication() != cmd.Publication || slot.Attachment().name != "opened" || h.ports.startLifetime != h.lifetime {
 		t.Fatal("slot", slot)
 	}
@@ -586,15 +586,15 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 			if slot == nil || !slot.startupUncertain || slot.participant != nil || len(h.ports.timers.Durations()) != 0 {
 				t.Fatal("slot after an unknown Open", slot)
 			}
-			if (slot.Transport() != nil) != !slices.Contains([]string{"ceiling", "route", "no endpoint"}, test.name) {
-				t.Fatal("transport", slot.Transport())
+			if (slot.transport != nil) != !slices.Contains([]string{"ceiling", "route", "no endpoint"}, test.name) {
+				t.Fatal("transport", slot.transport)
 			}
 			// Its Close withdraws the participant and still reports the
 			// uncertain startup.
 			if err := h.service.closeSlot(context.Background(), "", false); !errors.Is(err, errUnavailable) || !slot.Closing() {
 				t.Fatal("close of an uncertain slot", err)
 			}
-			if log := h.calls.take(); countOf(log, "owner withdraw") != 1 || countOf(log, "transport close") != boolInt(slot.Transport() != nil) {
+			if log := h.calls.take(); countOf(log, "owner withdraw") != 1 || countOf(log, "transport close") != boolInt(slot.transport != nil) {
 				t.Fatal("close", log)
 			}
 		})

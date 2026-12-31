@@ -113,7 +113,7 @@ func observed(ctx context.Context, journal interface {
 		return task.Task{}, err
 	}
 	current := before.Task
-	if !current.Run().CanObserve(before.Pending) {
+	if before.Pending != "" || current.Run().Lifecycle != task.Running {
 		return current, nil
 	}
 	seen, err := p.Observe(ctx, current.Binding(), current.Reference())

@@ -11,7 +11,7 @@ import (
 func executionEvent(n uint64) ExecutionEvent {
 	return ExecutionEvent{RunID: "run", DispatchID: "dispatch", EventID: strconv.FormatUint(n, 10), StreamID: "selected-stream", Generation: 1, SourceSequence: n, TimestampMillis: 100, Kind: ToolStarted, Source: RuntimeEvidence, Reference: Reference{ThreadID: "thread", TurnID: "turn"}, ItemID: "item"}
 }
-func TestBoundedEventTailDedupGapAndIndependentPage(t *testing.T) {
+func TestBoundedEventTailDedupAndGap(t *testing.T) {
 	var log EventLog
 	for n := uint64(1); n <= 70; n++ {
 		var err error
@@ -23,13 +23,8 @@ func TestBoundedEventTailDedupGapAndIndependentPage(t *testing.T) {
 	if !log.Valid("run", "dispatch", Codex, executionEvent(1).Reference) || len(log.Events) != 64 {
 		t.Fatal("invalid bounded log")
 	}
-	page, err := log.Page(EventCursor{}, 2)
-	if err != nil || !page.Gap || !page.More || page.Events[0].Sequence != 7 {
-		t.Fatal(page, err)
-	}
-	page.Events[0].ItemID = "mutated"
-	if log.Events[0].ItemID == "mutated" {
-		t.Fatal("page aliases retained events")
+	if log.Events[0].Sequence != 7 {
+		t.Fatal(log.Events[0])
 	}
 	duplicate := executionEvent(70)
 	duplicate.SourceSequence = 71
@@ -62,10 +57,6 @@ func TestBoundedEventTailDedupGapAndIndependentPage(t *testing.T) {
 	if err != nil || !next.SourceGap || !next.Valid("run", "dispatch", Codex, generation.Reference) {
 		t.Fatal(next, err)
 	}
-	page, err = next.Page(EventCursor{StreamID: "selected-stream", Generation: 1, Sequence: 70}, 2)
-	if err != nil || !page.Gap || len(page.Events) != 0 {
-		t.Fatal(page, err)
-	}
 }
 func TestEventFactsCannotUpgradeClaimsOrCrossRuns(t *testing.T) {
 	for _, mutate := range []func(*ExecutionEvent){func(e *ExecutionEvent) { e.Source = ToolReceiptEvidence }, func(e *ExecutionEvent) { e.TimestampMillis = 0 }, func(e *ExecutionEvent) { e.Kind = "tests_passed" }, func(e *ExecutionEvent) { e.Reference.TurnID = "" }, func(e *ExecutionEvent) { e.CompletedSteps = 1 }, func(e *ExecutionEvent) { e.Sequence = 1 }} {
@@ -80,19 +71,5 @@ func TestEventFactsCannotUpgradeClaimsOrCrossRuns(t *testing.T) {
 	e.RunID = "other"
 	if _, err := log.Append(e, Codex); !errors.Is(err, domain.ErrIdentity) {
 		t.Fatal("cross-run append", err)
-	}
-	if _, err := log.Page(EventCursor{}, 33); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatal(err)
-	}
-}
-
-func TestStaleStreamCursorReportsGapEvenAfterSequenceReset(t *testing.T) {
-	log, _ := (EventLog{}).Append(executionEvent(1), Codex)
-	page, err := log.Page(EventCursor{StreamID: "old-stream", Generation: 8, Sequence: 99}, 2)
-	if err != nil || !page.Gap || len(page.Events) != 0 || page.Next.Sequence != 1 {
-		t.Fatal(page, err)
-	}
-	if _, err := log.Page(EventCursor{StreamID: log.StreamID, Generation: log.Generation, Sequence: 99}, 2); !errors.Is(err, domain.ErrInvalid) {
-		t.Fatal(err)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/tests/support/changes"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -128,7 +129,7 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 // purpose is what a stop is for, as it shows over a ready runtime: only a drain
 // for verification keeps one.
 func (w *world) purpose(change request.Change) connector.StopPurpose {
-	next, err := change.Applied(runs("ready").With("revision", w.Current(context.Background()).Get("revision")))
+	next, err := changes.Over(change, runs("ready").With("revision", w.Current(context.Background()).Get("revision")))
 	switch {
 	case err != nil:
 		return ""

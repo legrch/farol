@@ -60,7 +60,3 @@ func ValidArguments(args []string) bool {
 	}
 	return true
 }
-
-func (a Invocation) Same(b Invocation) bool {
-	return a.RuntimeID == b.RuntimeID && a.SessionID == b.SessionID && a.ModelID == b.ModelID && a.AdmissionID == b.AdmissionID && slices.Equal(a.Arguments, b.Arguments) && slices.Equal(a.Input, b.Input)
-}

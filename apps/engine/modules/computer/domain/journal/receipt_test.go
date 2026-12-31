@@ -1,7 +1,6 @@
 package journal
 
 import (
-	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -13,9 +12,8 @@ func TestStopCertificateRequiresOriginalACKsAndCleanup(t *testing.T) {
 	r := stopTestRequest(1)
 	l := stopCompleteFixture(t, r)
 	e, _ := l.Find(r.OperationID)
-	c, err := e.Certificate()
-	if err != nil || c.Request != r || c.Settings.Revision != "8" {
-		t.Fatal(c, err)
+	if !e.Valid() || e.Phase != StopComplete || e.Request != r || e.SettingsAck.Revision != "8" {
+		t.Fatal(e)
 	}
 	for _, mutate := range []func(*StopEntry){
 		func(e *StopEntry) { e.Closure.RuntimeID = "wrong-runtime" },
@@ -62,18 +60,5 @@ func TestStopSettingsPlanAndACKCannotBeReplaced(t *testing.T) {
 	next.SettingsAck.DocumentDigest = next.SettingsIntent.NextDigest
 	if _, err := l.Update(r.OperationID, next); !errors.Is(err, domain.ErrStopRefused) {
 		t.Fatal("new equal bytes substituted original Settings intent", err)
-	}
-}
-
-func TestStopCertificateGoldenBytes(t *testing.T) {
-	const want = `{"request":{"operationId":"operation","requestDigest":"","commandKind":"quit","commandDigest":"","purpose":"quit","profileId":"","ownerId":"","computerId":"","workspaceId":"","root":"","consentDigest":"","expectedRevision":"","computerGeneration":"","connectorGeneration":"","settingsDigest":"","bootUuid":"","hostLifetimeId":"","backendGeneration":"","runtimeId":"","buildId":"","stopEffectId":"","settingsEffectId":"","cleanupEffectId":""},"closure":{"effectId":"stop","backendGeneration":"","runtimeId":"","lifecycleId":"","stopRevision":"","preparationRevision":"","closureOperationId":"","closureDigest":""},"settings":{"effectId":"set","revision":"","documentDigest":"","computerGeneration":"","connectorGeneration":"","consentDigest":""},"cleanup":{"effectId":"cleanup","backendGeneration":"","runtimeId":"","digest":""}}`
-	value := StopCertificate{Request: StopRequest{OperationID: "operation", CommandKind: "quit", Purpose: "quit"}, Closure: StopClosure{EffectID: "stop"}, Settings: StopSettingsReceipt{EffectID: "set"}, Cleanup: StopCleanupReceipt{EffectID: "cleanup"}}
-	got, err := json.Marshal(value)
-	if err != nil || string(got) != want {
-		t.Errorf("changed bytes: StopCertificate %s %v", got, err)
-	}
-	var read StopCertificate
-	if err := json.Unmarshal([]byte(want), &read); err != nil || read != value {
-		t.Error("certificate no longer reads", err)
 	}
 }

@@ -136,12 +136,12 @@ func TestStopFullKnownPhaseHistoryRestoresAndAllowsOrdinaryNextParent(t *testing
 	if err != nil || s.Restricted || s.Delivery != "not_recorded" {
 		t.Fatal("complete historical record was not settled custody", err)
 	}
-	certificate, err := s.Ledger.Entries[0].Certificate()
-	if err != nil || certificate.Request != r ||
-		certificate.Closure != *entry.Closure ||
-		certificate.Settings != *entry.SettingsAck ||
-		certificate.Cleanup != *entry.CleanupAck {
-		t.Fatal("original receipts were not retained", err)
+	kept := s.Ledger.Entries[0]
+	if !kept.Valid() || kept.Phase != journal.StopComplete || kept.Request != r ||
+		*kept.Closure != *entry.Closure ||
+		*kept.SettingsAck != *entry.SettingsAck ||
+		*kept.CleanupAck != *entry.CleanupAck {
+		t.Fatal("original receipts were not retained", kept)
 	}
 	next := stopStoreRequest(f, 2)
 	if _, first, err := f.store.BeginStop(ctx, next); err != nil || !first ||

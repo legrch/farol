@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	"github.com/legrch/farol/tests/support/changes"
 )
 
 const (
@@ -80,7 +81,7 @@ func (f *fake) Record(_ context.Context, change request.Change) connector.Record
 	if status, scripted := f.answers[call]; scripted {
 		return connector.Recorded{Status: status, Code: "SETTINGS_WRITE_FAILED", Document: f.document, SourceChanged: f.sourceChanged}
 	}
-	next, err := change.Applied(f.document)
+	next, err := changes.Over(change, f.document)
 	if err != nil {
 		return connector.Recorded{Status: connector.RecordRefused, Code: err.Error(), Document: f.document}
 	}

@@ -112,7 +112,7 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	if absent != nil || err == nil {
 		t.Fatal("expected a nil owner", err)
 	}
-	if edits, commands := absent.EditWriter(mutationcap.RootID{}), absent.CommandWriter(); edits != (write.Writer{}) || commands != (command.Writer{}) || absent.Joined(mutationcap.RootID{}) {
+	if edits, commands := absent.EditWriter(mutationcap.RootID{}), absent.CommandWriter(); edits != (write.Writer{}) || commands != (command.Writer{}) || absent.EditWriter(mutationcap.RootID{}).Joined {
 		t.Fatal("an absent owner writes", edits, commands)
 	}
 	if err := absent.Retire(); err != nil {
@@ -144,7 +144,7 @@ func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 		t.Fatal("own root", writer)
 	}
 	another := mutationcap.RootOf(&ownerRoot{"root"})
-	if owner.EditWriter(another).Joined || owner.Joined(another) || owner.Joined(mutationcap.RootID{}) {
+	if owner.EditWriter(another).Joined || owner.EditWriter(mutationcap.RootID{}).Joined {
 		t.Fatal("another root was joined")
 	}
 }

@@ -49,8 +49,8 @@ func TestStopUnknownCannotAdvanceOrBeRefusedBeforeStop(t *testing.T) {
 	if !l.Pending() {
 		t.Fatal("lost original Stop ACK released admission")
 	}
-	if _, err := e.Certificate(); !errors.Is(err, domain.ErrStopRefused) {
-		t.Fatal(err)
+	if e.Phase == StopComplete {
+		t.Fatal(e.Phase)
 	}
 	if _, _, err := l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestStopKnownTerminalSuccessionIsBoundedWithoutEviction(t *testing.T) {
 	if len(l.Entries) != MaxStopEntries {
 		t.Fatal("custody evicted")
 	}
-	if _, err := l.Entries[0].Certificate(); !errors.Is(err, domain.ErrStopRefused) {
+	if l.Entries[0].Phase == StopComplete {
 		t.Fatal("refusal created migration certificate")
 	}
 }
@@ -116,7 +116,7 @@ func TestStopUnconfirmedSettingsAndCleanupRemainPending(t *testing.T) {
 			if !l.Pending() {
 				t.Fatal("uncertainty cleared admission")
 			}
-			if _, err := e.Certificate(); err == nil {
+			if e.Phase == StopComplete {
 				t.Fatal("missing original ACK supplied a certificate")
 			}
 			if _, fresh, err := l.Begin(stopTestRequest(2)); !errors.Is(err, domain.ErrStopPending) || fresh {
