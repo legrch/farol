@@ -3285,6 +3285,20 @@ function serviceReports(files, report, note) {
   }
 }
 
+// Whether a folder may hold files of a module's infra: a folder of one adapter,
+// or a folder below it for what no Go file is.
+const infraFolder = (held, below) => {
+  const [top, , layer, kind, ...rest] = held.split("/");
+  return (
+    top !== "modules" ||
+    layer !== "infra" ||
+    infraExceptions.has(held) ||
+    (infraKinds.has(kind) && (below ? rest.length > 0 : rest.length === 1))
+  );
+};
+const infraShape =
+  "infra holds only clients/<name>, peers/<name> and repos/<name>";
+
 // The engine has one root. Its folders stand nowhere else, whatever file they
 // hold, it holds nothing but them, and no package of it is a transport.
 const engineFolders = ["boot", "cmd", "kernel", "modules"];
@@ -3412,6 +3426,12 @@ export function checkGoArchitecture(root, options = {}) {
       if (!entry.isDirectory() && name.startsWith("transport/"))
         held.push(name);
       if (entry.isFile()) placeReport(name, add);
+      if (
+        entry.isFile() &&
+        !name.endsWith(".go") &&
+        !infraFolder(inEngine(relative), true)
+      )
+        report("GO_INFRA_SHAPE", relative, infraShape);
       if (entry.isDirectory()) walk(absolute, name);
       else if (entry.name === "go.mod" && relative)
         add("GO_NESTED_MODULE", name, "The product is one Go module");
@@ -3482,19 +3502,8 @@ export function checkGoArchitecture(root, options = {}) {
         file,
         `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/port/<topic> and ${kernelRoot}/infra/peers`,
       );
-    const held = inEngine(path.posix.dirname(file));
-    const [top, , layer, kind, ...rest] = held.split("/");
-    if (
-      top === "modules" &&
-      layer === "infra" &&
-      !(infraKinds.has(kind) && rest.length === 1) &&
-      !infraExceptions.has(held)
-    )
-      report(
-        "GO_INFRA_SHAPE",
-        path.posix.dirname(file),
-        "infra holds only clients/<name>, peers/<name> and repos/<name>",
-      );
+    if (!infraFolder(inEngine(path.posix.dirname(file)), false))
+      report("GO_INFRA_SHAPE", path.posix.dirname(file), infraShape);
     // Tests may use filesystem doubles; they never grant production exceptions.
     if (file.endsWith("_test.go")) {
       if (inPorts(file))

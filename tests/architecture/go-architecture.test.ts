@@ -5054,6 +5054,26 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
       directory,
     );
   });
+  it("refuses a folder that holds no Go file", () => {
+    const directory = `${infra}/gate`;
+    denied(
+      check({ [`${directory}/policy.json`]: "{}", [enforcementFile]: scoped }),
+      "GO_INFRA_SHAPE",
+      directory,
+    );
+  });
+  it("admits what an adapter reads below its own folder", () => {
+    const result = check({
+      [`${infra}/clients/browser/frame.go`]: source(),
+      [`${infra}/clients/browser/testdata/old/frame.json`]: "{}",
+      [enforcementFile]: scoped,
+    });
+    expect(
+      result.report.report.findings.filter(
+        ({ code }) => code === "GO_INFRA_SHAPE",
+      ),
+    ).toEqual([]);
+  });
   it("refuses a folder that holds only a test", () => {
     const directory = `${infra}/gate`;
     denied(
