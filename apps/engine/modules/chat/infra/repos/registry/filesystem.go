@@ -96,7 +96,7 @@ func (d directoryHandle) stat(name string) (entry, error) {
 func describe(info unix.Stat_t) entry {
 	return entry{
 		device: uint64(info.Dev), inode: uint64(info.Ino), size: info.Size, modified: info.Mtim.Nano(),
-		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && descriptor.Owned(info),
+		private: descriptor.Plain(info),
 	}
 }
 

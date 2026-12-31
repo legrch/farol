@@ -81,7 +81,7 @@ func describe(info unix.Stat_t) entry {
 	return entry{
 		device: uint64(info.Dev), inode: uint64(info.Ino), mode: uint32(info.Mode), user: info.Uid, group: info.Gid,
 		changed: info.Ctim.Nano(), size: info.Size,
-		private: uint32(info.Mode)&unix.S_IFMT == unix.S_IFREG && info.Nlink == 1 && descriptor.Owned(info),
+		private: descriptor.Plain(info),
 	}
 }
 

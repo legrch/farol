@@ -58,7 +58,7 @@ func (r *Repo) judge(dir int, name string, stands func(string) bool) (bool, erro
 		}
 		return err == nil, err
 	}
-	if kind(info) != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
+	if !descriptor.Plain(info) {
 		return false, domain.ErrMarker
 	}
 	fd, err := unix.Openat(dir, name, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)

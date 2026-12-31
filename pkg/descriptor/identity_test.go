@@ -315,3 +315,17 @@ func TestNamedRequiresTheSameObjectAtTheOriginalName(t *testing.T) {
 func setMode[T ~uint16 | ~uint32](held *T, mode uint32) {
 	*held = T(mode)
 }
+
+func TestPlainIsAPrivateRegularFileOfOneLink(t *testing.T) {
+	base := fixtureStat(t)
+	if !Plain(base) {
+		t.Fatal("a private regular file was refused")
+	}
+	all := variants(base)
+	refused := map[string]bool{"directory": true, "symlink": true, "fifo": true, "group-read": true, "uid": true, "no-link": true, "two-links": true}
+	for name, v := range all {
+		if Plain(v) == refused[name] {
+			t.Errorf("Plain on %s: %v", name, Plain(v))
+		}
+	}
+}

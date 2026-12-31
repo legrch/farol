@@ -94,7 +94,7 @@ func (l *Lease) claim(file *os.File) (*Held, error) {
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
-	if uint32(info.Mode)&unix.S_IFMT != unix.S_IFREG || info.Nlink != 1 || !descriptor.Owned(info) {
+	if !descriptor.Plain(info) {
 		return nil, ErrUnsafe
 	}
 	text, err := l.describe(time.Now())

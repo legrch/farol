@@ -15,8 +15,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/pkg/descriptor"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"
+	"golang.org/x/sys/unix"
 )
 
 const name = "control-plane-api-key"
@@ -106,7 +108,7 @@ func (f *File) check() (bool, error) {
 // private is a regular file with one name that only its owner can reach.
 func private(info fs.FileInfo) bool {
 	held, ok := info.Sys().(*syscall.Stat_t)
-	return ok && info.Mode().IsRegular() && owned(info) && held.Nlink == 1 && info.Mode().Perm()&0o077 == 0
+	return ok && descriptor.Plain(unix.Stat_t{Mode: held.Mode, Uid: held.Uid, Nlink: held.Nlink})
 }
 
 func owned(info fs.FileInfo) bool {
