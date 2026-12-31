@@ -9,6 +9,7 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -38,7 +39,7 @@ func TestDeliveryACKRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.store.saveHook = func(context.Context, delivery.Change) (delivery.Saved, error) {
-			return delivery.Saved{Publication: delivery.NotWritten}, nil
+			return delivery.Saved{Written: document.NotWritten}, nil
 		}
 		if err := f.ack(out.Receipt.ID, out.Receipt.Pending); !errors.Is(err, errNotWritten) {
 			t.Fatal(err)

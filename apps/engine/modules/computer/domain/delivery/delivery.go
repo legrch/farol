@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -43,7 +44,7 @@ type Pending struct {
 // Valid reports a pending edit in the stored form.
 func (p Pending) Valid() bool {
 	submitted, err := time.ParseInLocation(time.RFC3339Nano, p.SubmittedAt, time.UTC)
-	return p.Backend == "go-owner-v2" && uuid.V4(p.OperationID) && uuid.V4(p.ProfileID) && p.ComputerGeneration > 0 && p.ComputerGeneration <= mutation.MaxSafeInteger && uuid.V4(p.WorkspaceID) && mutation.RelativePath(p.RelativePath) && mutation.SHA256(p.BeforeSHA256) && err == nil && strings.HasSuffix(p.SubmittedAt, "Z") && submitted.UnixMilli() > 0 && uint64(submitted.UnixMilli()) <= mutation.MaxSafeInteger
+	return p.Backend == Backend && uuid.V4(p.OperationID) && uuid.V4(p.ProfileID) && p.ComputerGeneration > 0 && p.ComputerGeneration <= mutation.MaxSafeInteger && uuid.V4(p.WorkspaceID) && mutation.RelativePath(p.RelativePath) && mutation.SHA256(p.BeforeSHA256) && err == nil && strings.HasSuffix(p.SubmittedAt, "Z") && submitted.UnixMilli() > 0 && uint64(submitted.UnixMilli()) <= mutation.MaxSafeInteger
 }
 
 // Clone is a copy that shares nothing with p, nil of none.
@@ -109,19 +110,10 @@ type Change struct {
 	Next                   *Pending
 }
 
-// Publication is what is known of one replacement.
-type Publication uint8
-
-const (
-	Committed  Publication = iota + 1
-	NotWritten             // Proven refusal before publication; no possible write.
-	Unknown
-)
-
 // Saved is the answer of one replacement.
 type Saved struct {
-	Publication Publication
-	Readback    *Snapshot // Required only for Committed: exact durable readback.
+	Written  document.Written
+	Readback *Snapshot // Required only for Committed: exact durable readback.
 }
 
 // IdentityOf names the delivery owner before the store supplies a generation.

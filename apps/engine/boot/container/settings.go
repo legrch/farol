@@ -221,7 +221,7 @@ func (r *container) startSettings(ctx context.Context, area *settingsArea) (err 
 // folder commands and for retirement to freeze. A launch without that owner or
 // without a state directory keeps the nil delivery, which takes no edit.
 func (r *container) startDelivery(area *settingsArea) (err error) {
-	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(area.writer.Slot(
+	r.computer().settingsDelivery, err = r.computer().mutations.Delivery(area.writer.Deliveries(
 		settings.Scope{ProfileID: area.launch.Profile.ProfileID, OwnerID: area.launch.OwnerID}), r.computer().ingress.root)
 	return err
 }

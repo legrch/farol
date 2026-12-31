@@ -60,6 +60,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -222,13 +223,13 @@ func (f faults) Load() (*document.Object, error) {
 
 func (f faults) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if f.d.step.Fault == "save" {
-		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+		return repo.DocumentWrite{Written: document.NotWritten}
 	}
 	written := f.Repo.SaveConditional(p)
-	if f.d.step.Fault == "readback" && written.Publication == settings.DocumentCommitted {
+	if f.d.step.Fault == "readback" && written.Written == document.Committed {
 		f.d.told("readback-failed", "readback-failed")
 		f.Repo.Fence()
-		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
+		return repo.DocumentWrite{Written: document.Unknown}
 	}
 	return written
 }
@@ -509,7 +510,7 @@ type journalEntry struct {
 	SubmittedAt                                                string
 }
 
-func pending(t *testing.T, entry *journalEntry) *settings.Pending {
+func pending(t *testing.T, entry *journalEntry) *delivery.Pending {
 	if entry == nil {
 		return nil
 	}
@@ -517,12 +518,12 @@ func pending(t *testing.T, entry *journalEntry) *settings.Pending {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &settings.Pending{OperationID: entry.OperationID, ProfileID: entry.ProfileID, WorkspaceID: entry.WorkspaceID,
+	return &delivery.Pending{Backend: delivery.Backend, OperationID: entry.OperationID, ProfileID: entry.ProfileID, WorkspaceID: entry.WorkspaceID,
 		RelativePath: entry.RelativePath, ComputerGeneration: generation, BeforeSHA256: entry.BeforeSHA256, SubmittedAt: entry.SubmittedAt}
 }
 
-var publications = map[settings.DocumentPublication]string{
-	settings.DocumentCommitted: "committed", settings.DocumentNotWritten: "not_written", settings.DocumentUnknown: "unknown",
+var publications = map[document.Written]string{
+	document.Committed: "committed", document.NotWritten: "not_written", document.Unknown: "unknown",
 }
 
 func (d *desktop) replace(ctx context.Context) string {
@@ -548,18 +549,18 @@ func (d *desktop) replace(ctx context.Context) string {
 	expected := change.Expected
 	// The rows were recorded before the slot said that a folder has passed its
 	// check. What they expected of it is what the document held.
-	var shown settings.Slot
+	var shown delivery.Snapshot
 	if held, _ := d.snapshot(ctx); held != nil {
 		shown, _ = settings.Project(held, scope)
 	}
 	return publications[d.service.Replace(ctx, settingscap.Replacing{
 		Scope: scope,
-		Expected: settings.Slot{Revision: number(expected.Revision), ProfileID: expected.Current.ProfileID,
+		Expected: delivery.Snapshot{Revision: number(expected.Revision), Current: delivery.Identity{ProfileID: expected.Current.ProfileID,
 			OwnerID: expected.Current.OwnerID, ComputerID: expected.Current.ComputerID,
-			Generation: number(expected.Current.Generation), Pending: pending(d.t, expected.Pending),
-			Invalidated: expected.VerificationInvalidated, Checked: shown.Checked},
+			Generation: number(expected.Current.Generation)}, Pending: pending(d.t, expected.Pending),
+			VerificationInvalidated: expected.VerificationInvalidated, Checked: shown.Checked},
 		Next: pending(d.t, change.Next), Invalidate: change.InvalidateVerification,
-	}).Publication]
+	}).Written]
 }
 
 func (d *desktop) stop(ctx context.Context) (string, settingscap.Status) {

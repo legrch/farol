@@ -486,7 +486,7 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 }
 
 func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
-	return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+	return repo.DocumentWrite{Written: document.NotWritten}
 }
 
 func (m *memory) Fence() {}
@@ -563,7 +563,7 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 		p.snapshot.Checked = ""
 	}
 	readback := p.snapshot
-	return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
+	return delivery.Saved{Written: document.Committed, Readback: &readback}, nil
 }
 
 func (p *pended) Execute(ctx context.Context, s mutation.SettingsSelection, r capability.EditInput) (*mutation.Outcome, error) {

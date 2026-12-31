@@ -9,7 +9,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/durable"
 )
 
@@ -57,8 +56,8 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 		"another source": file.SaveConditional(repo.SaveConditionalParams{Expected: first.With("general.openAtLaunch", "computer"), Next: next, Fence: repo.DocumentFence{}}),
 		"fence":          file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{BeforeWrite: stop}}),
 	} {
-		if write.Publication != settings.DocumentNotWritten || saved(t, root) != string(document.File(first)) {
-			t.Fatal(label, write.Publication)
+		if write.Written != document.NotWritten || saved(t, root) != string(document.File(first)) {
+			t.Fatal(label, write.Written)
 		}
 	}
 	// The source changes between the check and the replacement.
@@ -66,13 +65,13 @@ func TestSaveConditionalReplacesOnlyTheExpectedDocument(t *testing.T) {
 	write := file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{BeforeWrite: func() error {
 		return os.WriteFile(filepath.Join(root, name), document.File(moved), 0o600)
 	}}})
-	if write.Publication != settings.DocumentCommitted {
-		t.Fatal("the last word before the replacement is the caller's fence", write.Publication)
+	if write.Written != document.Committed {
+		t.Fatal("the last word before the replacement is the caller's fence", write.Written)
 	}
 	after := next.With("revision", uint64(3))
 	write = file.SaveConditional(repo.SaveConditionalParams{Expected: next, Next: after, Fence: repo.DocumentFence{}})
-	if write.Publication != settings.DocumentCommitted || !document.Same(write.Document, after) {
-		t.Fatal(write.Publication)
+	if write.Written != document.Committed || !document.Same(write.Document, after) {
+		t.Fatal(write.Written)
 	}
 }
 
@@ -89,11 +88,11 @@ func TestASubmittedReplacementThatFailedIsUnknown(t *testing.T) {
 		path := filepath.Join(root, name)
 		return errors.Join(os.Remove(path), os.MkdirAll(filepath.Join(path, "kept"), 0o700))
 	}}})
-	if write.Publication != settings.DocumentUnknown {
-		t.Fatal(write.Publication)
+	if write.Written != document.Unknown {
+		t.Fatal(write.Written)
 	}
-	if again := file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{}}); again.Publication != settings.DocumentUnknown {
-		t.Fatal(again.Publication)
+	if again := file.SaveConditional(repo.SaveConditionalParams{Expected: first, Next: next, Fence: repo.DocumentFence{}}); again.Written != document.Unknown {
+		t.Fatal(again.Written)
 	}
 }
 

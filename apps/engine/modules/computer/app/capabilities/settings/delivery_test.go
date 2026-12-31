@@ -18,12 +18,12 @@ import (
 // disk is the real document file; answers is what its next write says instead.
 type disk struct {
 	repo.Documents
-	answers settings.DocumentPublication
+	answers document.Written
 }
 
 func (d *disk) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if d.answers != 0 {
-		return repo.DocumentWrite{Publication: d.answers}
+		return repo.DocumentWrite{Written: d.answers}
 	}
 	return d.Documents.SaveConditional(p)
 }
@@ -99,12 +99,12 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 	}
 	change := begun(before)
 	saved, err := s.CompareAndSet(ctx, change)
-	if err != nil || saved.Publication != delivery.Committed || saved.Readback == nil || saved.Readback.Revision != before.Revision+1 ||
+	if err != nil || saved.Written != document.Committed || saved.Readback == nil || saved.Readback.Revision != before.Revision+1 ||
 		saved.Readback.Pending == nil || *saved.Readback.Pending != *change.Next {
 		t.Fatal(saved, err)
 	}
 	// The expectation is now stale: nothing is written over another's record.
-	if again, err := s.CompareAndSet(ctx, change); err != nil || again.Publication != delivery.NotWritten || again.Readback != nil {
+	if again, err := s.CompareAndSet(ctx, change); err != nil || again.Written != document.NotWritten || again.Readback != nil {
 		t.Fatal(again, err)
 	}
 	after, err := s.Load(ctx)
@@ -112,7 +112,7 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 		t.Fatal(after, err)
 	}
 	cleared, err := s.CompareAndSet(ctx, delivery.Change{Expected: after, InvalidateVerification: true})
-	if err != nil || cleared.Publication != delivery.Committed || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked != "" {
+	if err != nil || cleared.Written != document.Committed || cleared.Readback.Pending != nil || !cleared.Readback.VerificationInvalidated || cleared.Readback.Checked != "" {
 		t.Fatal(cleared, err)
 	}
 }
@@ -120,19 +120,19 @@ func TestThePendingEditIsReplacedOverExactlyWhatWasRead(t *testing.T) {
 func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 	ctx := context.Background()
 	for name, one := range map[string]struct {
-		answers settings.DocumentPublication
+		answers document.Written
 		change  func(*delivery.Change)
-		want    delivery.Publication
+		want    document.Written
 	}{
-		"refused by the file": {settings.DocumentNotWritten, func(*delivery.Change) {}, delivery.NotWritten},
-		"unknown to the file": {settings.DocumentUnknown, func(*delivery.Change) {}, delivery.Unknown},
-		"another journal":     {settings.DocumentUnknown, func(c *delivery.Change) { c.Next.Backend = "" }, delivery.NotWritten},
-		"another journal before": {settings.DocumentUnknown, func(c *delivery.Change) {
+		"refused by the file": {document.NotWritten, func(*delivery.Change) {}, document.NotWritten},
+		"unknown to the file": {document.Unknown, func(*delivery.Change) {}, document.Unknown},
+		"another journal":     {document.Unknown, func(c *delivery.Change) { c.Next.Backend = "" }, document.NotWritten},
+		"another journal before": {document.Unknown, func(c *delivery.Change) {
 			held := *c.Next
 			held.Backend = ""
 			c.Expected.Pending = &held
-		}, delivery.NotWritten},
-		"another approval": {0, func(c *delivery.Change) { c.Expected.Current.Generation++ }, delivery.NotWritten},
+		}, document.NotWritten},
+		"another approval": {0, func(c *delivery.Change) { c.Expected.Current.Generation++ }, document.NotWritten},
 	} {
 		s, documents, _ := slots(t, "ready")
 		before, err := s.Load(ctx)
@@ -143,14 +143,14 @@ func TestOnlyTheOwnersWordIsNothingWritten(t *testing.T) {
 		one.change(&change)
 		documents.answers = one.answers
 		saved, err := s.CompareAndSet(ctx, change)
-		if err != nil || saved.Publication != one.want || saved.Readback != nil {
-			t.Error(name, saved.Publication, err)
+		if err != nil || saved.Written != one.want || saved.Readback != nil {
+			t.Error(name, saved.Written, err)
 		}
 	}
 }
 
 // lostReply is a record whose replacement answers with an error.
-type lostReply struct{ slotRecord }
+type lostReply struct{ deliveryRecord }
 
 func (lostReply) Replace(context.Context, Replacing) *Replaced { return nil }
 
@@ -162,7 +162,7 @@ func TestALostReplyIsUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Settings = lostReply{s.Settings}
-	if saved, err := s.CompareAndSet(ctx, begun(before)); err == nil || saved.Publication != delivery.Unknown {
+	if saved, err := s.CompareAndSet(ctx, begun(before)); err == nil || saved.Written != document.Unknown {
 		t.Fatal(saved, err)
 	}
 }
@@ -187,11 +187,11 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 
 // The store of an absent owner holds nothing that could be read or written.
 func TestTheStoreOfAnAbsentOwnerDoesNothing(t *testing.T) {
-	slotView := (*Capability)(nil).Slot(settings.Scope{})
-	if _, err := slotView.Load(t.Context()); !errors.Is(err, errRecord) {
+	view := (*Capability)(nil).Deliveries(settings.Scope{})
+	if _, err := view.Load(t.Context()); !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
-	if saved, err := slotView.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Publication != delivery.NotWritten {
+	if saved, err := view.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Written != document.NotWritten {
 		t.Fatal(saved, err)
 	}
 }

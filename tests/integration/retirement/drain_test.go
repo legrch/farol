@@ -14,6 +14,7 @@ import (
 
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -89,17 +90,17 @@ func pendEdit(t *testing.T, launch role.Launch) {
 	}
 	saved := settingscap.New(settingscap.Deps{Documents: file, NewID: func() string { return "00000000-0000-4000-8000-0000000000aa" }})
 	_ = saved.Initialize(context.Background(), false)
-	slot := saved.Slot(settings.Scope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID})
-	before, err := slot.Load(context.Background())
+	held := saved.Deliveries(settings.Scope{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID})
+	before, err := held.Load(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := slot.CompareAndSet(context.Background(), delivery.Change{Expected: before, Next: &delivery.Pending{Backend: "go-owner-v2",
+	out, err := held.CompareAndSet(context.Background(), delivery.Change{Expected: before, Next: &delivery.Pending{Backend: "go-owner-v2",
 		OperationID: "00000000-0000-4000-8000-0000000000bb", ProfileID: launch.Profile.ProfileID, ComputerGeneration: before.Current.Generation,
 		WorkspaceID: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", BeforeSHA256: strings.Repeat("a", 64),
 		SubmittedAt: time.Now().UTC().Format(time.RFC3339Nano)}})
-	if err != nil || out.Publication != delivery.Committed {
-		t.Fatal("the pending edit was not saved", out.Publication, err)
+	if err != nil || out.Written != document.Committed {
+		t.Fatal("the pending edit was not saved", out.Written, err)
 	}
 }
 

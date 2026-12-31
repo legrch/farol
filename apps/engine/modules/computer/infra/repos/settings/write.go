@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"
 )
@@ -140,9 +139,9 @@ func (f *Repo) holds(expected *document.Object) error {
 // unknown and no later write of this store is admitted.
 func (f *Repo) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if f.unknown.Load() {
-		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
+		return repo.DocumentWrite{Written: document.Unknown}
 	}
-	refused := repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+	refused := repo.DocumentWrite{Written: document.NotWritten}
 	before, err := document.Parse(p.Expected)
 	if err != nil {
 		return refused
@@ -166,11 +165,11 @@ func (f *Repo) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite 
 	if err == nil {
 		var saved *document.Object
 		if saved, err = f.Load(); err == nil && saved != nil && document.Same(saved, candidate) {
-			return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: saved}
+			return repo.DocumentWrite{Written: document.Committed, Document: saved}
 		}
 	} else if !attempted {
 		return refused
 	}
 	f.Fence()
-	return repo.DocumentWrite{Publication: settings.DocumentUnknown}
+	return repo.DocumentWrite{Written: document.Unknown}
 }

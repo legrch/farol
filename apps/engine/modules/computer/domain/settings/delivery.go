@@ -7,10 +7,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
-
-const goOwner = "go-owner-v2"
 
 // The delivery wire (api/desktop/v1) bounds a journal entry more tightly than
 // the file does. These are its limits; the file's reader keeps its own.
@@ -19,9 +18,9 @@ var (
 	wireTime = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?Z$`)
 )
 
-// carried reports an entry the wire can carry. That the date exists is the
+// carriedByWire reports an entry the wire can carry. That the date exists is the
 // file reader's check.
-func (p Pending) carried() bool {
+func carriedByWire(p *delivery.Pending) bool {
 	return wireID.MatchString(p.OperationID) && wireID.MatchString(p.ProfileID) && wireID.MatchString(p.WorkspaceID) &&
 		p.RelativePath != "" && len(p.RelativePath) <= 4096 && utf8.ValidString(p.RelativePath) &&
 		wireTime.MatchString(p.SubmittedAt) && !strings.HasPrefix(p.SubmittedAt, "0000")
@@ -30,63 +29,36 @@ func (p Pending) carried() bool {
 // Scope is the composition's own profile and owner.
 type Scope struct{ ProfileID, OwnerID string }
 
-// Pending is the one undelivered guarded edit.
-type Pending struct {
-	OperationID, ProfileID, WorkspaceID, RelativePath string
-	ComputerGeneration                                uint64
-	BeforeSHA256, SubmittedAt                         string
-}
-
-// Slot is what edit delivery reads of one revision.
-type Slot struct {
-	Revision                       uint64
-	ProfileID, OwnerID, ComputerID string
-	Generation                     uint64
-	Pending                        *Pending
-	// Invalidated says the folder verification was withdrawn while Farol checks
-	// folder access.
-	Invalidated bool
-	// Checked is the folder that passed its check, empty where none did or that
-	// was withdrawn.
-	Checked string
-}
-
-// Same compares two slots by value.
-func (s Slot) Same(other Slot) bool {
-	a, b := s.Pending, other.Pending
-	s.Pending, other.Pending = nil, nil
-	return s == other && (a == nil) == (b == nil) && (a == nil || *a == *b)
-}
-
-// Project reads the delivery slot of a document.
-func Project(d *document.Object, scope Scope) (Slot, error) {
-	slot := Slot{
-		Revision: d.Count("revision"), ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
-		ComputerID: d.Text("computer.computerId"), Generation: d.Count("computer.generation"),
-		Invalidated: d.Flag("setup.computer.configured") && d.Get("setup.computer.verified") == nil &&
+// Project reads what edit delivery holds of one revision of a document.
+func Project(d *document.Object, scope Scope) (delivery.Snapshot, error) {
+	snapshot := delivery.Snapshot{
+		Revision: d.Count("revision"),
+		Current: delivery.Identity{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
+			ComputerID: d.Text("computer.computerId"), Generation: d.Count("computer.generation")},
+		VerificationInvalidated: d.Flag("setup.computer.configured") && d.Get("setup.computer.verified") == nil &&
 			d.Text("setup.computer.reachable") == "unknown" && d.Flag("setup.computer.outcomeUnknown") &&
 			d.Get("setup.computer.unavailable") == nil && d.Text("setup.computer.needsAction") == checkingNeeds,
 	}
 	if d.Text("setup.computer.reachable") == "reachable" && !d.Flag("setup.computer.outcomeUnknown") {
-		slot.Checked = d.Text("setup.computer.verified.workspaceId")
+		snapshot.Checked = d.Text("setup.computer.verified.workspaceId")
 	}
 	if !uuid.V4(scope.ProfileID) || !wireID.MatchString(scope.OwnerID) {
-		return Slot{}, domain.ErrSettingsUnsupported
+		return delivery.Snapshot{}, domain.ErrSettingsUnsupported
 	}
 	if held := d.At("computer.pendingEdit"); held != nil {
-		if held.Text("backend") != goOwner || held.Text("profileId") != scope.ProfileID {
-			return Slot{}, domain.ErrSettingsUnsupported
+		if held.Text("backend") != delivery.Backend || held.Text("profileId") != scope.ProfileID {
+			return delivery.Snapshot{}, domain.ErrSettingsUnsupported
 		}
-		slot.Pending = &Pending{
-			OperationID: held.Text("operationId"), ProfileID: held.Text("profileId"), WorkspaceID: held.Text("workspaceId"),
+		snapshot.Pending = &delivery.Pending{
+			Backend: delivery.Backend, OperationID: held.Text("operationId"), ProfileID: held.Text("profileId"), WorkspaceID: held.Text("workspaceId"),
 			RelativePath: held.Text("relativePath"), ComputerGeneration: held.Count("computerGeneration"),
 			BeforeSHA256: held.Text("beforeSha256"), SubmittedAt: held.Text("submittedAt"),
 		}
-		if !slot.Pending.carried() {
-			return Slot{}, domain.ErrSettingsUnsupported
+		if !carriedByWire(snapshot.Pending) {
+			return delivery.Snapshot{}, domain.ErrSettingsUnsupported
 		}
 	}
-	return slot, nil
+	return snapshot, nil
 }
 
 // FolderChecks is every approved folder with when it last passed its check, empty
@@ -107,20 +79,20 @@ const lastRevision = 1<<53 - 1
 // Replacement is the document with the delivery slot replaced over exactly the
 // expected one. invalidate withdraws the folder verification with it. The
 // second answer is false where the replacement is refused.
-func Replacement(before *document.Object, scope Scope, expected Slot, next *Pending, invalidate bool) (*document.Object, bool) {
+func Replacement(before *document.Object, scope Scope, expected delivery.Snapshot, next *delivery.Pending, invalidate bool) (*document.Object, bool) {
 	actual, err := Project(before, scope)
 	if err != nil || !actual.Same(expected) || before.Count("revision") >= lastRevision {
 		return nil, false
 	}
 	var pending any
 	if next != nil {
-		if next.ProfileID != scope.ProfileID || next.ComputerGeneration == 0 || !next.carried() {
+		if next.Backend != delivery.Backend || next.ProfileID != scope.ProfileID || next.ComputerGeneration == 0 || !carriedByWire(next) {
 			return nil, false
 		}
 		pending = document.New(
 			kv("operationId", next.OperationID), kv("workspaceId", next.WorkspaceID), kv("relativePath", next.RelativePath),
 			kv("computerGeneration", float64(next.ComputerGeneration)), kv("submittedAt", next.SubmittedAt),
-			kv("backend", goOwner), kv("profileId", next.ProfileID), kv("beforeSha256", next.BeforeSHA256))
+			kv("backend", delivery.Backend), kv("profileId", next.ProfileID), kv("beforeSha256", next.BeforeSHA256))
 	}
 	candidate := bumped(before).With("computer.pendingEdit", pending)
 	if candidate, err = document.Parse(candidate); err != nil {
