@@ -6,7 +6,6 @@ package folder_test
 import (
 	"context"
 	"encoding/json"
-	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -14,11 +13,13 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authorityowner "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -115,7 +116,8 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		}})
 	beside := quiet{Folders: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-		Starts: beside, Session: beside, Slot: slot, Ended: func(bool) {}, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
+		Starts: beside, Session: beside, Slot: slot,
+		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
 		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
 	must(t, err)
 	operations := 0

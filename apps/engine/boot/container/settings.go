@@ -128,7 +128,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		BuildID:     r.buildID,
 		Publication: func(ctx context.Context) (func(), string) { return r.computer().reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.
-		Changing: r.computer().reserving.Changing})
+		Changing: func() bool { return r.computer().reserving.Changing() }})
 	// start: the reading, with what an older file needs.
 	fresh := area.launch.Fresh()
 	if err := settingssvc.Initialize(ctx, area.writer, fresh); err != nil {

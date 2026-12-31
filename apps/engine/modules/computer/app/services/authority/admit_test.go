@@ -2,11 +2,12 @@ package authority
 
 import (
 	"context"
-	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
+	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 // Admit answers what Change would first answer, and does nothing.
@@ -25,7 +26,7 @@ func TestAdmitOnlyLooks(t *testing.T) {
 		s, w := open(t)
 		row.given(w)
 		got, err := s.Admit(context.Background(), AdmitQuery{Kind: admission.Command(row.kind)})
-		if err != nil || got.Code != row.code || w.asked != nil || s.taken() {
+		if err != nil || got.Code != row.code || w.asked != nil || reservationOf(s).Changing() {
 			t.Error(name, got, err, w.asked)
 		}
 	}
@@ -99,7 +100,7 @@ func TestAdmissionAnswers(t *testing.T) {
 		if got.Status != row.status || got.Code != row.code || !slices.Equal(w.asked, row.asked) {
 			t.Error(name, got.Status, got.Code, w.asked)
 		}
-		if free, _ := (Reservation{Authority: s}).hold(connectorStart); free == nil || w.claimed {
+		if free, _ := reservationOf(s).Take(capability.HolderStart, ""); free == nil || w.claimed {
 			t.Error(name, "keeps the authority")
 		}
 	}

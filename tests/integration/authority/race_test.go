@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -155,7 +156,9 @@ type around struct {
 	saved   *owner.Service
 	records owner.Starts
 	changes *service.Service
-	stops   lateStops
+	// reservation is the one holder of a change.
+	reservation *reservationcap.Capability
+	stops       lateStops
 }
 
 func composed(t *testing.T) *around {
@@ -182,18 +185,20 @@ func composed(t *testing.T) *around {
 	a := &around{racing: &racing{}}
 	a.saved = owner.New(owner.Dependencies{Documents: file, NewID: name, Tasks: unselected{}, Models: models,
 		Publication: func(ctx context.Context) (func(), string) {
-			return service.Reservation{Authority: a.changes}.HoldPublication(ctx)
+			return a.reservation.HoldPublication(ctx)
 		}})
 	_, err = a.saved.Initialize(context.Background(), owner.InitializeCommand{})
 	must(t, err)
 
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
-	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
+	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: slot, Stops: idleJournal{}, Starts: &a.stops,
+		Records: owner.Authorities{Settings: a.saved}})
+	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
 		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
 		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = owner.Starts{Settings: a.saved}
-	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
+	a.stops.Capability = start.New(start.Dependencies{Records: a.records, Reservation: a.reservation, Slot: slot,
 		Stops: idleJournal{}, Lifecycle: lifecycle, Session: world, Tunnel: tunnel, Keys: world, Desktop: world, Recovery: world,
 		Log: unlogged{}, BuildID: buildID, Now: time.Now, NewID: name, RowID: name})
 	return a

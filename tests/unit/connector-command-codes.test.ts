@@ -10,6 +10,7 @@ import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configu
 // Stop, so a new one fails here until it has its place.
 const computer = "apps/engine/modules/computer";
 const owners = [
+  "app/capabilities/reservation",
   "app/capabilities/start",
   "app/capabilities/connection",
   "app/services/custody",

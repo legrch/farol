@@ -8,7 +8,6 @@ package settings_test
 import (
 	"context"
 	"encoding/json"
-	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +21,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -35,6 +35,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -187,17 +188,18 @@ type composed struct {
 	t           *testing.T
 	base        string
 	// later is how far the writer's clock is ahead.
-	later     time.Duration
-	file      *unreadable
-	owner     *service.Service
-	root      *publicationsvc.Service
-	authority *authoritysvc.Service
-	folders   *foldercap.Capability
-	browser   *browsecap.Capability
-	slot      *admission.Slot
-	window    map[string]envelope.Method
-	change    map[string]envelope.Method
-	resume    *resumesvc.Capability
+	later       time.Duration
+	file        *unreadable
+	owner       *service.Service
+	root        *publicationsvc.Service
+	authority   *authoritysvc.Service
+	reservation *reservationcap.Capability
+	folders     *foldercap.Capability
+	browser     *browsecap.Capability
+	slot        *admission.Slot
+	window      map[string]envelope.Method
+	change      map[string]envelope.Method
+	resume      *resumesvc.Capability
 }
 
 func must(t *testing.T, err error) {
@@ -245,7 +247,7 @@ func compose(t *testing.T) *composed {
 		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	must(t, err)
 	d := &desktop{t: t}
-	var reservation authoritysvc.Reservation
+	var reservation struct{ *reservationcap.Capability }
 	c.owner = service.New(service.Dependencies{Documents: c.file, Held: file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d, Delivery: true,
 		WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer },
 		Hold:        func(ctx context.Context) (func(), bool) { return reservation.HoldSettled(ctx) },
@@ -288,10 +290,11 @@ func compose(t *testing.T) *composed {
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.Authorities = service.Authorities{Settings: c.owner}
-	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
+	reservation.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
+	c.reservation = reservation.Capability
+	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside, Changes: service.Changes{Settings: c.owner},
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
-	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
 	must(t, err)
@@ -301,7 +304,7 @@ func compose(t *testing.T) *composed {
 		Records: service.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
 		Folders:   authoritysvc.Resumes{Authority: c.authority, Slot: c.slot},
-		Authority: authoritysvc.Reservation{Authority: c.authority},
+		Authority: reservation.Capability,
 		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
 	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
 
@@ -397,7 +400,7 @@ func TestAnApprovalComesBackByItselfAfterAFailedReadback(t *testing.T) {
 				t.Fatal("served before the file was read back")
 			}
 			// Another holder of the authority: nothing is published beside it.
-			held, ok := (authoritysvc.Reservation{Authority: c.authority}).HoldStart(ctx)
+			held, ok := c.reservation.HoldStart(ctx)
 			if !ok {
 				t.Fatal("start refused")
 			}

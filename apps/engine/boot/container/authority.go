@@ -12,6 +12,7 @@ import (
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
@@ -61,11 +62,13 @@ type authorityArea struct {
 	commands *foldersvc.Service
 
 	// slot is the runtime's.
-	slot      *admission.Slot
-	tunnel    *tunnelcap.Capability
-	facts     *hostcap.Capability
-	starts    *lateStarts
-	authority *authoritysvc.Service
+	slot   *admission.Slot
+	tunnel *tunnelcap.Capability
+	facts  *hostcap.Capability
+	starts *lateStarts
+	// reservation is the one holder of a change of the authority.
+	reservation *reservationcap.Capability
+	authority   *authoritysvc.Service
 	// resume is told what a change ended, once it is composed.
 	resume *resumecap.Capability
 }
@@ -73,6 +76,10 @@ type authorityArea struct {
 // lateStarts is the start owner as the authority's owner asks it: that one is
 // composed first and asks when a change runs.
 type lateStarts struct{ *startcap.Capability }
+
+// lateReservation is the reservation as the owners composed before it ask it.
+// Until it is there, a nil one refuses everything.
+type lateReservation struct{ *reservationcap.Capability }
 
 func newAuthority(r *container, directory, home string, settings *settingssvc.Service) *authorityArea {
 	return &authorityArea{runtime: r, directory: directory, home: home, settings: settings}
@@ -90,17 +97,21 @@ func (a *authorityArea) compose() {
 	// The folder is known before the desktop names what the client runs in.
 	a.tunnel = r.computer().tunnel
 	a.tunnel.Place(filepath.Join(a.directory, "secure-mcp-connector"), a.facts)
+	a.reservation = reservationcap.New(reservationcap.Dependencies{
+		Desktop: a.facts, Slot: a.slot, Stops: r.computer().ingress.stopOwner, Starts: a.starts,
+		Records: settingssvc.Authorities{Settings: a.settings},
+	})
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
-		Starts: a.starts, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
+		Starts: a.starts, Reservation: a.reservation, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
 		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: a.folders,
 		Codex:     settingssvc.Codexes{Settings: a.settings},
 		Slot:      a.slot,
 		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Capability = startcap.New(startcap.Dependencies{
-		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
+		Records: settingssvc.Starts{Settings: a.settings}, Reservation: a.reservation,
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
 		Keys: custodysvc.Keys{Custody: r.computer().custody}, Desktop: a.facts,
 		Recovery: recoverypeer.New(contextct.New(r.chat().contexts)),
@@ -185,9 +196,9 @@ func newAdmissions() (*hostcap.Capability, *admission.Slot) {
 func (r *container) startConnection(area *authorityArea) error {
 	area.facts = r.computer().desktopFacts
 	area.compose()
-	r.computer().reserving.Authority = area.authority
+	r.computer().reserving.Capability, r.computer().authority = area.reservation, area.authority
 	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
-	reservation := authoritysvc.Reservation{Authority: area.authority}
+	reservation := area.reservation
 	owner := area.starts.Capability
 	resume := resumecap.New(resumecap.Dependencies{
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
@@ -203,7 +214,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: owner,
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
 		Reservation: reservation, Slot: area.slot, Folders: area.folders,
-		Taken: reservation.Busy, Busy: area.slot.Busy,
+		Taken: reservation.Changing, Busy: area.slot.Busy,
 		Earlier: area.tunnel.Earlier,
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})

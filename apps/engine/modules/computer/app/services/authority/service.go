@@ -11,19 +11,15 @@
 // (app/capabilities/start): the halt of a running connector, under whose turn the journal is
 // handed its stop, and the lifecycle's Stop of an idle one.
 //
-// One reservation admits one holder at a time and is only ever tried, never
-// waited for: a second is refused at once. The order of the locks is: the
-// reservation, then the connector's slot, then the turn of a halt, then one at
+// The order of the locks is: the reservation (app/capabilities/reservation),
+// which is only ever tried, then the connector's slot, then the turn of a halt, then one at
 // a time the settings owner's turn (inside which the stop journal's lock is
 // taken), the stop journal's, the lifecycle's, the connector's or the receipt's
-// own. mu guards
-// the holder alone and is held across no call. Because nothing waits for the
-// reservation, an owner that asks for it under a lock of its own cannot
-// deadlock; the connector key owner asks for it before its gate. names guards
+// own. names guards
 // the holds that the desktop keeps by name, and is let go before one of them is
 // given back. Inside the settings turn this service is called back only to
 // record the intent and to say whether the stop may write, and neither takes the
-// reservation or mu.
+// reservation.
 package authority
 
 import (
@@ -32,7 +28,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -81,8 +76,10 @@ type Dependencies struct {
 	Lifecycle  capability.ExecutionLifecycle
 	// Starts is the owner of the connector's starts and stops. It is composed
 	// after this one.
-	Starts  capability.AuthorityStarts
-	Session capability.AuthoritySession
+	Starts capability.AuthorityStarts
+	// Reservation is the one holder of a change. It is composed before this one.
+	Reservation capability.AuthorityReservation
+	Session     capability.AuthoritySession
 	// Ended hears that a stop was confirmed, and whether it ended a live
 	// connector: one with an open session, also where its client had died.
 	Ended   func(live bool)
@@ -107,12 +104,6 @@ type Dependencies struct {
 // Service is the one owner of a change of the Computer's authority.
 type Service struct {
 	deps Dependencies
-	// mu guards the reservation: the token of the hold that has it, zero where
-	// it is free, the tokens given out, and who holds it for what.
-	mu             gate
-	current, holds uint64
-	holder         Holder
-	running        admission.Command
 	// names guards the holds given out by name.
 	names gate
 	named map[string]*named
@@ -120,7 +111,7 @@ type Service struct {
 
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), names: make(gate, 1), named: map[string]*named{}}
+	return &Service{deps: deps, names: make(gate, 1), named: map[string]*named{}}
 }
 
 // halt asks the start owner for its halt under the original stop.

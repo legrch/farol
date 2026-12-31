@@ -157,7 +157,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		// A launch without a settings document has no owner of the key either.
 		bind.Custody(r.computer().custody, state, claim),
 		bind.Folders(r.computer().approved, r.computer().folders, state, r.computer().folderAdmissions, claim),
-		bind.Authority(r.computer().reserving.Authority, state, claim),
+		bind.Authority(r.computer().authority, state, claim),
 		bind.Connection(r.computer().connection, state, claim),
 		bind.Connector(r.computer().connector.Service),
 		bind.Support(evidencerpc.Where(r.computer().settings != nil && r.computer().support != nil, r.computer().support), claim),

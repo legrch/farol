@@ -4,16 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"reflect"
 	"slices"
 	"testing"
 	"time"
 
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -124,7 +125,8 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 }
 func (a admission) service() *authority.Service {
 	return authority.New(authority.Dependencies{
-		Records: a.owners, Changes: a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
+		Reservation: reservationcap.New(reservationcap.Dependencies{}),
+		Records:     a.owners, Changes: a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
 	})
 }
 

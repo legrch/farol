@@ -7,13 +7,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
@@ -22,15 +23,16 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -46,7 +48,6 @@ import (
 	"github.com/legrch/farol/tests/support/mapping"
 	rootstate "github.com/legrch/farol/tests/support/publication"
 	"github.com/legrch/farol/tests/support/workspacefixture"
-	"golang.org/x/sys/unix"
 )
 
 // typedCalls are the calls a composed root opens on the typed contract.
@@ -152,7 +153,7 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Starts: idleConnector{}})}
+var unconnected = lateReservation{reservationcap.New(reservationcap.Dependencies{Starts: idleConnector{}})}
 
 type idleConnector struct{ capability.AuthorityStarts }
 

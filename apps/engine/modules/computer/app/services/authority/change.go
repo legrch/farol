@@ -28,7 +28,7 @@ type ChangeResult struct {
 	// change, whatever became of the change: the connector was confirmed
 	// stopped, and the stopped settings were written.
 	ConnectorStopped, SettingsStopped bool
-	Held
+	capability.Held
 }
 
 // Change admits one command and makes its change. Once admitted it runs to its
@@ -74,7 +74,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	// A check that lasts between its calls would refuse every change until it
 	// ends or its time runs out. A revocation ends it, unless something else
 	// refuses the command anyway.
-	if admission.Revokes(kind, command.Command.Text("access")) && !s.taken() {
+	if admission.Revokes(kind, command.Command.Text("access")) && !s.deps.Reservation.Changing() {
 		s.deps.Slot.EndChecks()
 	}
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
@@ -118,7 +118,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	if !rule.Changes() {
 		return apply()
 	}
-	release, held := s.try(authorityChange, kind)
+	release, held := s.deps.Reservation.Take(capability.HolderChange, kind)
 	if release == nil {
 		result.Held = held
 		return s.refused(ctx, codeTransition)
@@ -272,7 +272,7 @@ func (s *Service) unsettled(ctx context.Context) bool {
 // changing reports a change under way that has the slot of a connector which
 // neither runs nor starts: the refusal names its holder, not the connector.
 func (s *Service) changing() bool {
-	if !s.taken() {
+	if !s.deps.Reservation.Changing() {
 		return false
 	}
 	state := s.deps.Starts.State()

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -207,8 +208,12 @@ func process(
 	must(t, err)
 	ids := 0
 	stopping := marked{launchRoot(t, root), f}
+	continuity.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
+		Stops: stops, Records: owner.Authorities{Settings: configured},
+		Starts: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
 	continuity.service = service.New(service.Dependencies{
-		Records: owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
+		Reservation: continuity.reservation,
+		Records:     owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Starts:  over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
 		Session: continuity, Slot: benchSlot{bench: continuity}, Ended: func(bool) {},
 		Desktop: continuity, Now: clock{}.Now,

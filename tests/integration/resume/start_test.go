@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -65,7 +65,7 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // the tunnel and the desktop, all answering at once unless a test says
 // otherwise; and the two real holds it is given.
 type outside struct {
-	reservation authorityapp.Reservation
+	reservation *reservationcap.Capability
 	slot        *admission.Slot
 
 	running, unresolved, stuck, pending, unsafe bool
@@ -173,7 +173,7 @@ func (c tunnel) State() tunneldomain.State {
 func starts(t *testing.T) (*startcap.Capability, *outside, app.Starts) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
-	c, around := startsOver(records, authorityapp.New(authorityapp.Dependencies{}), &admission.Slot{})
+	c, around := startsOver(records, reservationcap.New(reservationcap.Dependencies{}), &admission.Slot{})
 	return c, around, records
 }
 
@@ -208,8 +208,8 @@ func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (*startcap.Capability, *outside) {
-	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
+func startsOver(records app.Starts, holder *reservationcap.Capability, slot *admission.Slot) (*startcap.Capability, *outside) {
+	around := &outside{reservation: holder, slot: slot}
 	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
 		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),

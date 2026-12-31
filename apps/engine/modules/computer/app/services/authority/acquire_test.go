@@ -30,11 +30,11 @@ func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
 	slot, ctx := s.deps.Slot.(worldSlot).CheckSlot.(*admission.Slot), context.Background()
 	check := acquire(t, s, ctx)
-	if check.Status != Done || check.ID == "" || s.taken() || !slot.Busy() {
+	if check.Status != Done || check.ID == "" || reservationOf(s).Changing() || !slot.Busy() {
 		t.Fatalf("%+v", check)
 	}
 	giveBack(t, s, ctx, check.ID)
-	if slot.Busy() || s.taken() {
+	if slot.Busy() || reservationOf(s).Changing() {
 		t.Fatal("held after its release")
 	}
 	// The slot is another's, which no check waits for.

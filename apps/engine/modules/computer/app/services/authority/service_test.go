@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -300,13 +301,21 @@ func open(t *testing.T) (*Service, *world) {
 	t.Helper()
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
+	slot := worldSlot{w, new(admission.Slot)}
 	return New(Dependencies{
-		Records: w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
-		Changes: w, Folders: w, Codex: &program{w: w}, Slot: worldSlot{w, new(admission.Slot)}, AfterFunc: context.AfterFunc,
+		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: slot, Stops: w, Starts: w, Records: w}),
+		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
+		Changes: w, Folders: w, Codex: &program{w: w}, Slot: slot, AfterFunc: context.AfterFunc,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },
 		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },
 	}), w
+}
+
+// reservationOf is the reservation that s takes.
+func reservationOf(s *Service) *reservation.Capability {
+	owner, _ := s.deps.Reservation.(*reservation.Capability)
+	return owner
 }
 
 // command is a parsed owner command.

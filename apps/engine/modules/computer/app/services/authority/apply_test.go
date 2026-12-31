@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -55,12 +56,12 @@ func TestACommandCarriesWhatItsOwnersSaid(t *testing.T) {
 		t.Fatalf("%+v", drained)
 	}
 	w.running = false
-	held, ok := (Reservation{Authority: s}).HoldStart(context.Background())
+	held, ok := reservationOf(s).HoldStart(context.Background())
 	if !ok {
 		t.Fatal("start refused")
 	}
 	defer held()
-	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != connectorStart {
+	if refused := asks(t, s, renaming()); refused.Status != Refused || refused.Code != codeTransition || refused.HeldBy != capability.HolderStart {
 		t.Fatalf("%+v", refused)
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -96,12 +97,14 @@ type bench struct {
 	hooks   [][2]string
 	owner   *owner.Service
 	service *service.Service
-	events  []string
-	journal []map[string]any
-	save    bool
-	lost    bool
-	asked   int
-	claimed bool
+	// reservation is the one holder of a change.
+	reservation *reservationcap.Capability
+	events      []string
+	journal     []map[string]any
+	save        bool
+	lost        bool
+	asked       int
+	claimed     bool
 	// stops counts the lifecycle's Stops, proven names the confirmed one.
 	stops, proven int
 	ids           int
@@ -359,13 +362,13 @@ func (unrecorded) ForgetReleasedStop(context.Context) error { return nil }
 type reserved struct{ d *bench }
 
 func (r reserved) HoldStart(ctx context.Context) (func(), bool) {
-	return service.Reservation{Authority: r.d.service}.HoldStart(ctx)
+	return r.d.reservation.HoldStart(ctx)
 }
 func (r reserved) Held(ctx context.Context) bool {
-	return service.Reservation{Authority: r.d.service}.Held(ctx)
+	return r.d.reservation.Held(ctx)
 }
 func (r reserved) Stands(ctx context.Context) bool {
-	return service.Reservation{Authority: r.d.service}.Stands(ctx)
+	return r.d.reservation.Stands(ctx)
 }
 
 // Revision and Prepare complete the lifecycle as a start sees it.
@@ -455,6 +458,9 @@ func open(t *testing.T, given plan, text string) *bench {
 	if given.Unconfigured {
 		deps.Records = nil
 	}
+	d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: deps.Desktop, Slot: deps.Slot,
+		Stops: deps.Stops, Starts: deps.Starts, Records: deps.Records})
+	deps.Reservation = d.reservation
 	d.service = service.New(deps)
 	return d
 }
@@ -509,7 +515,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	before := d.digest()
 	ctx := context.Background()
 	if c.Plan.Held {
-		held, ok := (service.Reservation{Authority: d.service}).HoldStart(ctx)
+		held, ok := d.reservation.HoldStart(ctx)
 		if !ok {
 			t.Fatal("start refused")
 		}
@@ -522,7 +528,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	result, err := (service.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
 		// The key change's owner asks for the authority itself.
 		if keyed {
-			release, refused := service.Reservation{Authority: d.service}.ReserveKeyChange(ctx)
+			release, refused := d.reservation.ReserveKeyChange(ctx)
 			if release == nil {
 				return refused, nil
 			}
@@ -589,7 +595,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	if d.claimed {
 		t.Error("the connector's slot is kept")
 	}
-	_, acquired := (service.Reservation{Authority: d.service}).HoldChange(ctx)
+	_, acquired := d.reservation.HoldChange(ctx)
 	if acquired == c.Plan.Held {
 		t.Error("unexpected reservation state", acquired)
 	}
@@ -757,7 +763,9 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
 		stops := idle.Capability
-		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
+		d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
+			Starts: idle, Records: owner.Authorities{Settings: d.owner}})
+		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d, Reservation: d.reservation,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes

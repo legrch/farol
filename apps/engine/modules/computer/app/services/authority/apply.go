@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -22,7 +23,7 @@ type ApplyResult struct {
 	Code   string
 	// ConnectorStopped and SettingsStopped are those of a ChangeResult.
 	ConnectorStopped, SettingsStopped bool
-	Held
+	capability.Held
 	// WorkspaceID names a folder that was added.
 	WorkspaceID string
 	Revision    uint64

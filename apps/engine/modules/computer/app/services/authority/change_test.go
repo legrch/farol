@@ -3,20 +3,21 @@ package authority
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	grant "github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 const (
@@ -41,13 +42,13 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 	var start func()
 	w.on["apply"] = func() {
 		second = change(t, s, w, rename)
-		start, _ = (Reservation{Authority: s}).hold(connectorStart)
+		start, _ = reservationOf(s).Take(capability.HolderStart, "")
 	}
 	if first := change(t, s, w, rename); first.Status != Done || !first.Applied {
 		t.Fatal(first.Status, first.Code)
 	}
 	if second.Status != Refused || second.Code != codeTransition || second.Applied ||
-		second.HeldBy != authorityChange || second.Running != "computer.rename" {
+		second.HeldBy != capability.HolderChange || second.Running != "computer.rename" {
 		t.Fatal("a second change", second.Status, second.Code, second.Held)
 	}
 	if start != nil {
@@ -66,18 +67,18 @@ func TestASecondChangeIsRefusedWhileTheFirstRuns(t *testing.T) {
 func TestTheFactsAreJudgedAgainUnderTheReservation(t *testing.T) {
 	const folder = `{"kind":"computer.update-access","workspaceId":"00000000-0000-4000-8000-000000000001"}`
 	for name, row := range map[string]struct {
-		holder   Holder
+		holder   capability.Holder
 		activate func(*world)
 		code     string
 	}{
 		// A start in progress holds the slot of the connector.
-		"connector start": {connectorStart, func(w *world) { w.busy, w.running = true, true },
+		"connector start": {capability.HolderStart, func(w *world) { w.busy, w.running = true, true },
 			"CONNECTOR_STOP_REQUIRED"},
 	} {
 		for _, text := range []string{rename, folder} {
 			s, w := open(t)
 			w.on["looked"] = func() {
-				held, _ := (Reservation{Authority: s}).hold(row.holder)
+				held, _ := reservationOf(s).Take(row.holder, "")
 				row.activate(w)
 				held()
 			}
@@ -148,7 +149,7 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		if got := change(t, s, w, rename); got.Status != Refused || got.Code != codeTransition || got.Applied || len(w.asked) != 0 {
 			t.Fatal("a change at look", look, got.Status, got.Code, w.asked)
 		}
-		if s.taken() || w.claimed {
+		if reservationOf(s).Changing() || w.claimed {
 			t.Fatal("a refused change kept the authority or the slot at look", look)
 		}
 	}
@@ -175,11 +176,11 @@ func TestAClosedDesktopAdmitsNoNewAuthorityWork(t *testing.T) {
 		t.Fatal("a refused revocation ended a check", got.Code)
 	}
 	w.checking = false
-	if release, refused := (Reservation{Authority: s}).ReserveKeyChange(ctx); release != nil || refused.Status != Refused || refused.Code != codeTransition || w.claimed || s.taken() {
+	if release, refused := reservationOf(s).ReserveKeyChange(ctx); release != nil || refused.Status != Refused || refused.Code != codeTransition || w.claimed || reservationOf(s).Changing() {
 		t.Fatal("a key change", refused.Code)
 	}
 	w.closed = false
-	release, reserved := (Reservation{Authority: s}).ReserveKeyChange(ctx)
+	release, reserved := reservationOf(s).ReserveKeyChange(ctx)
 	if release == nil {
 		t.Fatal("an open desktop still refuses", reserved.Code)
 	}
@@ -245,7 +246,7 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a holder": {remove, func(_ *world, s *Service) {
-			_, _ = (Reservation{Authority: s}).hold(authorityChange)
+			_, _ = reservationOf(s).Take(capability.HolderChange, "")
 		}, codeTransition},
 	} {
 		s, w := open(t)
@@ -612,7 +613,7 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			seen[at] = ok
 		}
 		o := &owned{did: true, idling: func() { check("stop") }}
-		changes := New(Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
+		changes := New(Dependencies{Reservation: reservation.New(reservation.Dependencies{}), Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
 			Starts: o, Session: o, Slot: slot, Ended: func(bool) {}})
 		result, err := (Writer{Authority: changes,
 			Apply: func(context.Context) (connector.Recorded, error) {

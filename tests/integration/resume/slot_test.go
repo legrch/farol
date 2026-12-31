@@ -179,8 +179,8 @@ func TestTheResumesFolderCheckIsNotRefusedByTheResumesOwnHolds(t *testing.T) {
 		t.Fatal(marked.Status, marked.Code)
 	}
 	// One owner of the holds stands behind the drain, the check and the start.
-	folders, holder := foldersOver(a)
-	c, outer := startsOver(records, holder, a.slot)
+	folders, _ := foldersOver(a)
+	c, outer := startsOver(records, a.reservation, a.slot)
 	held, owed := 0, ""
 	a.reading = func() {
 		// The drain, which took both holds, recorded the connection as owed.

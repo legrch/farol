@@ -93,7 +93,8 @@ type connectionOwners struct {
 	// reserving and starting are the owners of the authority and of the starts as
 	// the owner of the key asks them. That one is composed first and asks when a
 	// key changes.
-	reserving  authoritysvc.Reservation
+	reserving  lateReservation
+	authority  *authoritysvc.Service
 	starting   lateStarts
 	connection *connectioncap.Capability
 	// log is the operations log of this backend.

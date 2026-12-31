@@ -1,4 +1,4 @@
-package authority
+package reservation
 
 import (
 	"context"
@@ -8,17 +8,11 @@ import (
 func TestTheReservationIsAskedWithoutBeingTaken(t *testing.T) {
 	s, _ := open(t)
 	ctx := context.Background()
-	taken := func() bool {
-		result, err := s.Taken(ctx, TakenQuery{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return result.Taken
-	}
+	taken := func() bool { return s.Held(ctx) }
 	if taken() {
 		t.Fatal("a fresh owner holds nothing")
 	}
-	held, ok := (Reservation{Authority: s}).HoldStart(ctx)
+	held, ok := s.HoldStart(ctx)
 	if !ok || held == nil || !taken() || !taken() {
 		t.Fatal("a hold is not seen, or asking freed it")
 	}

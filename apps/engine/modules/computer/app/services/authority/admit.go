@@ -28,7 +28,7 @@ func (s *Service) Admit(_ context.Context, query AdmitQuery) (*AdmitResult, erro
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return &AdmitResult{Code: code}, nil
 	}
-	if rule.Changes() && s.taken() {
+	if rule.Changes() && s.deps.Reservation.Changing() {
 		return &AdmitResult{Code: codeTransition}, nil
 	}
 	return &AdmitResult{}, nil

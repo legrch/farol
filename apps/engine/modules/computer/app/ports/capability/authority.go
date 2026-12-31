@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -190,6 +191,33 @@ type AuthoritySlot interface {
 	Claim() (release func(), ok bool)
 	// EndChecks ends the hold of every check that lasts between its calls.
 	EndChecks()
+}
+
+// Holder is what holds the reservation: a change of the authority or a
+// connector start. When two interleave exactly one proceeds, so that neither
+// starts carrying the authority the other is about to replace.
+type Holder string
+
+const (
+	HolderChange Holder = "authority-change"
+	HolderStart  Holder = "connector-start"
+)
+
+// Held names who holds the reservation that was asked for and, for a change,
+// its command.
+type Held struct {
+	HeldBy  Holder
+	Running admission.Command
+}
+
+// AuthorityReservation is the one reservation as the change of the authority
+// takes it.
+type AuthorityReservation interface {
+	// Take takes it without waiting. A nil release is a refusal, and held says
+	// who has it.
+	Take(Holder, admission.Command) (release func(), held Held)
+	// Changing reports that somebody holds it now.
+	Changing() bool
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key

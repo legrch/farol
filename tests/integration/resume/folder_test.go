@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +14,7 @@ import (
 
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -25,6 +25,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
@@ -51,6 +52,7 @@ type around struct {
 	running, pending bool
 	slot             *admission.Slot
 	lifecycle        error
+	reservation      *reservationcap.Capability
 	measured         authority.RootIdentity
 	asked            []string
 	revision         uint64
@@ -184,7 +186,9 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, 
 		change(&deps)
 	}
 	folders := folderapp.New(deps)
-	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
+	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
+		Stops: a, Starts: connectorOwner{a: a}, Records: a})
+	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
 		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
 	return resumed{Resumes: authorityapp.Resumes{Authority: admit, Slot: a.slot}, Folders: folders}, admit
 }
@@ -250,8 +254,8 @@ func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 		given func(*around, *authorityapp.Service)
 		code  string
 	}{
-		"reserved": {func(_ *around, admit *authorityapp.Service) {
-			if _, ok := (authorityapp.Reservation{Authority: admit}).HoldStart(context.Background()); !ok {
+		"reserved": {func(a *around, _ *authorityapp.Service) {
+			if _, ok := a.reservation.HoldStart(context.Background()); !ok {
 				panic("start refused")
 			}
 		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
