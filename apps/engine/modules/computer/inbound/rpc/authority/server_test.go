@@ -4,31 +4,33 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"strconv"
 	"testing"
 	"testing/synctest"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/netgex/rpc"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and notes what it was asked.
 type recorder struct {
-	applied  []service.ApplyCommand
+	applied  []authoritycap.ApplyCommand
 	acquired []service.AcquireCommand
 	released []service.ReleaseCommand
-	change   service.ApplyResult
+	change   authoritycap.ApplyResult
 	hold     service.AcquireResult
 	fails    error
 	// during runs while the owner has a command.
@@ -45,7 +47,7 @@ func (r *recorder) answered() error {
 	return r.fails
 }
 
-func (r *recorder) Apply(_ context.Context, command service.ApplyCommand) (*service.ApplyResult, error) {
+func (r *recorder) Apply(_ context.Context, command authoritycap.ApplyCommand) (*authoritycap.ApplyResult, error) {
 	r.applied = append(r.applied, command)
 	return &r.change, r.answered()
 }
@@ -68,10 +70,10 @@ func (r *recorder) state(ctx context.Context) (*computerv1.SettingsState, error)
 func (r *recorder) asked() int { return len(r.applied) + len(r.acquired) + len(r.released) }
 
 // opened are the methods over owner, opened as boot does.
-func opened(t *testing.T, owner Owner, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
+func opened(t *testing.T, changes Changes, holds Holds, state func(context.Context) (*computerv1.SettingsState, error)) map[string]envelope.Method {
 	t.Helper()
 	server := connect.NewServer()
-	New(owner, state).Register(server)
+	New(changes, holds, state).Register(server)
 	methods, err := rpc.Bind(server, invocation.Name, computerv1connect.AuthorityServiceChangeAuthorityProcedure,
 		computerv1connect.AuthorityServiceHoldAuthorityProcedure, computerv1connect.AuthorityServiceReleaseAuthorityProcedure)
 	if err != nil {
@@ -82,12 +84,12 @@ func opened(t *testing.T, owner Owner, state func(context.Context) (*computerv1.
 
 func served(t *testing.T, owner *recorder) map[string]envelope.Method {
 	t.Helper()
-	return opened(t, owner, owner.state)
+	return opened(t, owner, owner, owner.state)
 }
 
 // answering is a recorder whose answers have the shapes of the wire.
 func answering() *recorder {
-	return &recorder{change: service.ApplyResult{Status: service.Done}, hold: service.AcquireResult{Status: service.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
+	return &recorder{change: authoritycap.ApplyResult{Status: authoritycap.Done}, hold: service.AcquireResult{Status: authoritycap.Refused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}}
 }
 
 const (
@@ -222,7 +224,7 @@ func (still) State() connector.Process { return connector.Process{} }
 func holds(slot *admission.Slot) (*service.Service, *reservation.Capability) {
 	ids := 0
 	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot})
-	return service.New(service.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot, Reservation: held,
+	return service.New(service.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot,
 		AfterFunc: context.AfterFunc,
 		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }}), held
 }
@@ -238,7 +240,7 @@ func TestAHoldWhoseAnswerIsLostIsGivenBack(t *testing.T) {
 	slot, lost := new(admission.Slot), errors.New("lost")
 	owner, held := holds(slot)
 	taken := 0
-	methods := opened(t, owner, func(context.Context) (*computerv1.SettingsState, error) {
+	methods := opened(t, new(recorder), owner, func(context.Context) (*computerv1.SettingsState, error) {
 		if reserved(t, held) || slot.Busy() {
 			taken++
 		}
@@ -261,7 +263,7 @@ func TestAHoldIsOfTheConnectionItWasTakenOver(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		slot := new(admission.Slot)
 		owner, reservation := holds(slot)
-		methods := opened(t, owner, new(recorder).state)
+		methods := opened(t, new(recorder), owner, new(recorder).state)
 		connection, end := context.WithCancel(t.Context())
 		other, leave := context.WithCancel(t.Context())
 		defer end()

@@ -3,13 +3,13 @@ package authority
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
-var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
+var statuses = map[authoritycap.Status]string{authoritycap.Done: "done", authoritycap.Refused: "refused", authoritycap.Unknown: "unknown"}
 
 func optional(text string) *string {
 	if text == "" {
@@ -26,8 +26,8 @@ func (s *Server) shown(ctx context.Context) (*computerv1.SettingsState, error) {
 
 // asked is one command as the desktop spells it. Whether it is one is its owner's to
 // say, who answers that with the settings.
-func asked(in *computerv1.AuthorityChange) service.ApplyCommand {
-	out := service.ApplyCommand{Command: in.GetCommand()}
+func asked(in *computerv1.AuthorityChange) authoritycap.ApplyCommand {
+	out := authoritycap.ApplyCommand{Command: in.GetCommand()}
 	if change := in.GetChange(); change != nil {
 		out.Change = &authority.Change{Kind: change.GetKind(), Now: change.GetNow(), Revision: change.Revision,
 			CommandGeneration: change.CommandGeneration, Input: []byte(change.GetInput())}
@@ -54,7 +54,7 @@ func asked(in *computerv1.AuthorityChange) service.ApplyCommand {
 
 // checked is what the check of a Codex came to, nil for a command that had none or
 // that was refused before one.
-func checked(result *service.ApplyResult) *computerv1.AuthorityCodexChecked {
+func checked(result *authoritycap.ApplyResult) *computerv1.AuthorityCodexChecked {
 	if result.Failed != "" {
 		return &computerv1.AuthorityCodexChecked{Code: optional(string(result.Failed))}
 	}

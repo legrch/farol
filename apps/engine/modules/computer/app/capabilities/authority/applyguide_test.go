@@ -9,7 +9,7 @@ import (
 
 func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 	s, w := open(t)
-	g := NewGuide(s, func(string) { t.Fatal("unchanged identity") })
+	s.deps.Observed = func(string) { t.Fatal("unchanged identity") }
 	generation := uint64(9)
 	for _, row := range []struct {
 		step                 access.Step
@@ -23,7 +23,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		{access.Step{Kind: "git", WorkspaceID: "w", Value: "true"}, "history", "computer.update-git-history", `{"workspaceId":"w","approved":true}`},
 	} {
 		row.step.Generation = &generation
-		asked, ok := g.request(row.step)
+		asked, ok := s.request(row.step)
 		if !ok || asked.Change == nil || asked.Change.Generation != &generation || asked.Change.Kind != row.kind || string(asked.Change.Input) != row.input || asked.Command != `{"kind":"`+row.command+`",`+row.input[1:] {
 			t.Fatal(row.step, asked)
 		}
@@ -32,23 +32,23 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 		}
 	}
 	revision := uint64(12)
-	full, ok := g.request(access.Step{Kind: "commands", Value: "full", Generation: &generation, Revision: &revision})
+	full, ok := s.request(access.Step{Kind: "commands", Value: "full", Generation: &generation, Revision: &revision})
 	if !ok || full.Change.Revision != &revision || full.Change.Generation != &generation || full.Change.ReduceOnly {
 		t.Fatal("lost the conditions of Full access")
 	}
-	withdraw, ok := g.request(access.Step{Kind: "commands", Value: "workspace"})
+	withdraw, ok := s.request(access.Step{Kind: "commands", Value: "workspace"})
 	if !ok || !withdraw.Change.ReduceOnly || withdraw.Change.Generation != nil {
 		t.Fatal("an unbound withdrawal could become a grant")
 	}
 	ctx := context.Background()
-	if got := g.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c", Generation: &generation}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" || w.verified[0].Generation != &generation {
+	if got := s.ApplyGuide(ctx, access.Step{Kind: "verify", WorkspaceID: "w", CheckID: "c", Generation: &generation}); got.Status != "done" || len(w.verified) != 1 || w.verified[0].WorkspaceID != "w" || w.verified[0].CheckID != "c" || w.verified[0].Generation != &generation {
 		t.Fatal(got, w.verified)
 	}
-	if got := g.ApplyGuide(ctx, access.Step{Kind: "commands", Value: "workspace"}); got.Status != "unknown" || got.Code != "LOST" {
+	if got := s.ApplyGuide(ctx, access.Step{Kind: "commands", Value: "workspace"}); got.Status != "unknown" || got.Code != "LOST" {
 		t.Fatal(got)
 	}
 	for _, step := range []access.Step{{Kind: "git", Value: "yes"}, {Kind: "start"}} {
-		if got := g.ApplyGuide(ctx, step); got.Status != "refused" {
+		if got := s.ApplyGuide(ctx, step); got.Status != "refused" {
 			t.Fatal(got)
 		}
 	}
@@ -56,7 +56,7 @@ func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {
 
 func TestGuideReportsOnlyObservedDrift(t *testing.T) {
 	var lines []string
-	g := NewGuide(nil, func(line string) { lines = append(lines, line) })
+	g := New(Dependencies{Observed: func(line string) { lines = append(lines, line) }})
 	g.report("same")
 	g.report("device-renumbered")
 	g.report("different-object")

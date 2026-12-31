@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
@@ -192,7 +193,7 @@ type composed struct {
 	file        *unreadable
 	owner       *service.Service
 	root        *publicationsvc.Service
-	authority   *authoritysvc.Service
+	authority   *authoritycap.Capability
 	reservation *reservationcap.Capability
 	folders     *foldercap.Capability
 	browser     *browsecap.Capability
@@ -292,18 +293,18 @@ func compose(t *testing.T) *composed {
 	beside.Authorities = service.Authorities{Settings: c.owner}
 	reservation.Capability = reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: c.slot, Stops: beside, Starts: beside, Records: beside})
 	c.reservation = reservation.Capability
-	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
+	c.authority = authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Continuity: beside, Reservation: reservation.Capability,
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside, Changes: service.Changes{Settings: c.owner},
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	claim := settingsrpc.Claims()
 	c.window, err = invocation.Open(bind.Settings(c.owner, claim))
 	must(t, err)
-	c.change, err = invocation.Open(bind.Authority(c.authority, settingsrpc.New(c.owner).Shown, claim))
+	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Dependencies{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, claim))
 	must(t, err)
 	c.resume = resumesvc.New(resumesvc.Dependencies{
 		Records: service.Resumes{Settings: c.owner, Now: time.Now}, Checks: records,
 		Connector: unconnected{}, Desktop: beside,
-		Folders:   authoritysvc.Resumes{Authority: c.authority, Slot: c.slot},
+		Folders:   c.authority,
 		Authority: reservation.Capability,
 		Slot:      c.slot, Timers: systemclock.System{}, BuildID: composedBuild})
 	t.Cleanup(func() { _ = c.resume.Close(context.Background()) })
@@ -714,7 +715,7 @@ func TestCommandConsentOrder(t *testing.T) {
 					c.off("second")
 				}
 				choice := c.choice(level)
-				pause := &pausedGrant{GuideAuthority: authoritysvc.NewGuide(c.authority, func(string) {}), entered: make(chan struct{}), release: make(chan struct{})}
+				pause := &pausedGrant{GuideAuthority: c.authority, entered: make(chan struct{}), release: make(chan struct{})}
 				release := sync.OnceFunc(func() { close(pause.release) })
 				defer release()
 				owner := guide.New(guide.Dependencies{Settings: service.NewGuide(c.owner), Authority: pause, Connection: pause, Resume: pause, BuildID: composedBuild, NewID: profile.NewID})
@@ -786,7 +787,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	if state != "" || !step.CommitsFull() {
 		t.Fatal(step, state)
 	}
-	if got := authoritysvc.NewGuide(c.authority, func(string) {}).ApplyGuide(ctx, step); got.Status != "done" {
+	if got := c.authority.ApplyGuide(ctx, step); got.Status != "done" {
 		t.Fatal(got)
 	}
 	c.file.set(func() { c.file.armed = 2 })

@@ -10,11 +10,11 @@ import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configu
 // Stop, so a new one fails here until it has its place.
 const computer = "apps/engine/modules/computer";
 const owners = [
+  "app/capabilities/authority",
   "app/capabilities/reservation",
   "app/capabilities/start",
   "app/capabilities/connection",
   "app/services/custody",
-  "app/services/authority",
   "domain/connection",
   "domain/connector",
 ];
@@ -22,8 +22,6 @@ const owners = [
 // it answers instead. Every other file of theirs is read, a new one included.
 const elsewhere = new Map([
   ["app/capabilities/start/log.go", "what the operations log is told"],
-  ["app/services/authority/acquire.go", "the desktop's hold for an update"],
-  ["app/services/authority/codex.go", "the owner's choice of a Codex"],
   ["app/capabilities/connection/admit.go", "whether a health check may begin"],
   ["app/capabilities/connection/client.go", "the choice of a tunnel client"],
   ["app/capabilities/connection/judge.go", "what a health check found"],

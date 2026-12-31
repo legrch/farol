@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
@@ -77,7 +78,7 @@ func (r reading) Facts(ctx context.Context) (peer.RouteFacts, error) {
 
 // desktop is the wire's route of a change of the authority over these owners.
 func (a *approving) desktop() map[string]envelope.Method {
-	methods, err := invocation.Open(bind.Authority(a.changes, settingsrpc.New(a.saved).Shown, settingsrpc.Claims()))
+	methods, err := invocation.Open(bind.Authority(a.changes, authoritysvc.New(authoritysvc.Dependencies{}), settingsrpc.New(a.saved).Shown, settingsrpc.Claims()))
 	if err != nil {
 		panic(err)
 	}

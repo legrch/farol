@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -123,7 +123,7 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 	a.command = string(query.Kind)
 	return &authority.AdmitResult{Code: a.refuses}, a.reached("admit")
 }
-func (a admission) service() *authority.Service {
+func (a admission) service() *authority.Capability {
 	return authority.New(authority.Dependencies{
 		Reservation: reservationcap.New(reservationcap.Dependencies{}),
 		Records:     a.owners, Changes: a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
@@ -137,11 +137,11 @@ func (a admission) RecordRoute(ctx context.Context, command authority.RecordRout
 	return a.service().RecordRoute(ctx, command)
 }
 
-func (a admission) ClearRoute(ctx context.Context, command authority.ClearRouteCommand) (*authority.ClearRouteResult, error) {
+func (a admission) ClearRoute(ctx context.Context) (*authority.ClearRouteResult, error) {
 	if err := a.reached("authority"); err != nil {
 		return nil, err
 	}
-	return a.service().ClearRoute(ctx, command)
+	return a.service().ClearRoute(ctx)
 }
 
 func open() (*Contract, *owners) {
@@ -297,7 +297,7 @@ func TestAdmitsAsksForAnApproval(t *testing.T) {
 func TestAnAbsentOwnerRefuses(t *testing.T) {
 	_, o := open()
 	var none *settings.Service
-	var nobody *authority.Service
+	var nobody *authority.Capability
 	for name, c := range map[string]*Contract{"nil": nil, "no settings": New(nil, admission{o}), "no authority": New(o, nil), "typed": New(none, admission{o}), "typed authority": New(o, nobody)} {
 		ctx := context.Background()
 		_, facts := c.Facts(ctx)

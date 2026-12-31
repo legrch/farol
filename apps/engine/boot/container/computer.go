@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
@@ -94,7 +95,8 @@ type connectionOwners struct {
 	// the owner of the key asks them. That one is composed first and asks when a
 	// key changes.
 	reserving  lateReservation
-	authority  *authoritysvc.Service
+	authority  *authoritycap.Capability
+	holds      *authoritysvc.Service
 	starting   lateStarts
 	connection *connectioncap.Capability
 	// log is the operations log of this backend.

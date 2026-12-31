@@ -52,7 +52,7 @@ func (r *routeWriter) ForgetRoute(ctx context.Context) (connector.Recorded, erro
 	return connector.Recorded{Status: Done}, r.reached("clear")
 }
 
-func recordsRoute(t *testing.T) (*Service, *routeWriter) {
+func recordsRoute(t *testing.T) (*Capability, *routeWriter) {
 	s, w := open(t)
 	w.saved = nil
 	writes := &routeWriter{world: w, revision: 1}

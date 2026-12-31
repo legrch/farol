@@ -25,7 +25,7 @@ const (
 	strangers = `{"kind":"computer.remove-workspace","workspaceId":"00000000-0000-4000-8000-000000000066"}`
 )
 
-func change(t *testing.T, s *Service, w *world, text string) *ChangeResult {
+func change(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 	t.Helper()
 	result, err := (Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
 		return connector.Recorded{Status: connector.RecordDone}, w.reached("apply")
@@ -240,12 +240,12 @@ func TestARevocationEndsTheHoldOfACheck(t *testing.T) {
 	}
 	for name, row := range map[string]struct {
 		text  string
-		given func(*world, *Service)
+		given func(*world, *Capability)
 		code  string
 	}{
 		"more access": {`{"kind":"computer.update-access",` + folder + `,"access":"write"}`, nil, "CONNECTOR_STOP_REQUIRED"},
 		"a rename":    {rename, nil, "CONNECTOR_STOP_REQUIRED"},
-		"a holder": {remove, func(_ *world, s *Service) {
+		"a holder": {remove, func(_ *world, s *Capability) {
 			_, _ = reservationOf(s).Take(capability.HolderChange, "")
 		}, codeTransition},
 	} {
@@ -303,7 +303,7 @@ func granted(w *world) {
 	w.saved = w.saved.With("computer.workspaces", []any{held.With("access", "write").With("gitHistoryApproved", true)}).With("computer.commands", "workspace")
 }
 
-func apply(t *testing.T, s *Service, w *world, text string) *ChangeResult {
+func apply(t *testing.T, s *Capability, w *world, text string) *ChangeResult {
 	t.Helper()
 	result, err := (Writer{Authority: s, Apply: published(w, text)}).Change(context.Background(), ChangeCommand{Command: command(t, text)})
 	if err != nil {
@@ -561,7 +561,7 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
 	o := &owned{}
 	var ended []bool
-	s := &Service{deps: Dependencies{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}}
+	s := &Capability{deps: Dependencies{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}}
 	lost := errors.New("unconfirmed")
 	for _, row := range []struct {
 		asked bool
@@ -624,5 +624,33 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {
 			t.Fatal(kind, result, err, seen, slot.Busy())
 		}
+	}
+}
+
+func TestAHaltIsConfirmedOrAnError(t *testing.T) {
+	want := capability.Halted{Revision: connector.StartRevision{Lifetime: "host", Stop: 2},
+		Closure: capability.Closure{Closed: true, OperationID: "close", Digest: "digest",
+			BackendGeneration: "backend", RuntimeID: "runtime"}}
+	lost := errors.New("unconfirmed")
+	o := &owned{halted: want, err: lost}
+	ended := 0
+	s := &Capability{deps: Dependencies{Starts: o, Ended: func(live bool) {
+		if live {
+			ended++
+		}
+	}}}
+	halt := capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }}
+	if got, err := s.halt(context.Background(), halt); !errors.Is(err, lost) || got != (capability.Halted{}) || ended != 0 {
+		t.Fatal(got, err, ended)
+	}
+	o.err = nil
+	got, err := s.halt(context.Background(), halt)
+	if err != nil || got != want || o.asked.Parent != "parent" || o.asked.Admit == nil || ended != 1 {
+		t.Fatal(got, err, o.asked.Parent, ended)
+	}
+	// One that closed no session ended no live connector.
+	o.halted.Closure = capability.Closure{}
+	if _, err := s.halt(context.Background(), halt); err != nil || ended != 1 {
+		t.Fatal(err, ended)
 	}
 }

@@ -473,8 +473,8 @@ a lost transport, the supervision that decides one and
 `app/ports/capability/start.go`; `app/services/settings` answers the record port
 as `Starts`. The capability itself answers what the connection, the key's owner,
 the resume and a change of the authority ask of it, through the ports each of
-them declares. `app/services/authority` answers the
-reservation port as `Reservation`, and `app/services/custody` the key port as
+them declares. `app/capabilities/reservation` answers the
+reservation port, and `app/services/custody` the key port as
 `Keys`, which the tunnel's configuration already asks.
 `app/services/session` answers the session port as `Starts`, which stands where
 the desktop's host bridge stands: every open and close of the backend goes
@@ -991,11 +991,11 @@ at launch, after a command and after a delay over an unknown file mark.
   answers the record port as `Resumes`. Its folder check is the owner's ordinary
   `computer.verify-workspace`: admitted by the
   [authority's owner](authority.md) as every change that rebinds the authority,
-  then made by `app/capabilities/folder`; the authority's owner answers it as
-  `Resumes`. `app/services/settings` records the withdrawal of a check as
+  then made by `app/capabilities/folder`; `app/capabilities/authority` answers
+  it. `app/services/settings` records the withdrawal of a check as
   `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
-  Its two holds are the start's reservation and slot: the authority's
-  `Reservation` answers the first, `infra/admission` the second. Its connector is
+  Its two holds are the start's reservation and slot:
+  `app/capabilities/reservation` answers the first, `infra/admission` the second. Its connector is
   `app/capabilities/start`: `State` from memory, a
   `Start` under its own admissions, and `Drain`, the confirmed stop under the
   holds the resume has. It is refused where it asked nothing, without them or

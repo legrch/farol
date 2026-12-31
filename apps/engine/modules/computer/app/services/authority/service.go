@@ -1,25 +1,9 @@
-// Package authority owns the change of the Computer's authority: whether a
-// change may run now, the stop of the connector where it must be stopped, the
-// durable record of each step of that stop, the stopped settings and the change
-// itself. Every answer is done, refused (the change is not applied and nothing
-// of the change itself was written or sent) or unknown. A drain may have stopped
-// the connector and written the stopped settings before its change is refused or
-// lost: the answer says both apart. Unknown is never retried and no step is
-// repeated: the stop journal says where it stood.
+// Package authority owns the holds that the desktop keeps by name: each takes
+// the connector's slot as a check does, belongs to the connection that asked and
+// ends with it. The change of the authority itself is app/capabilities/authority.
 //
-// Every stop is made by the one owner of the connector's stops
-// (app/capabilities/start): the halt of a running connector, under whose turn the journal is
-// handed its stop, and the lifecycle's Stop of an idle one.
-//
-// The order of the locks is: the reservation (app/capabilities/reservation),
-// which is only ever tried, then the connector's slot, then the turn of a halt, then one at
-// a time the settings owner's turn (inside which the stop journal's lock is
-// taken), the stop journal's, the lifecycle's, the connector's or the receipt's
-// own. names guards
-// the holds that the desktop keeps by name, and is let go before one of them is
-// given back. Inside the settings turn this service is called back only to
-// record the intent and to say whether the stop may write, and neither takes the
-// reservation.
+// names guards the holds, and is let go before one of them is given back. No
+// lock of another owner is taken under it but the slot's own.
 package authority
 
 import (
@@ -29,29 +13,15 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 // Status is what became of one command.
 type Status = connector.RecordStatus
 
-const (
-	Done    = connector.RecordDone
-	Refused = connector.RecordRefused
-	Unknown = connector.RecordUnknown
-)
-
 // The codes of the answers, as the desktop has always spelled them.
 const (
-	codeInput       = "SETTINGS_INPUT_INVALID"
-	codeUnavailable = "SETTINGS_UNAVAILABLE"
-	codeWrite       = "SETTINGS_WRITE_FAILED"
-	codeTransition  = "AUTHORITY_CHANGE_IN_PROGRESS"
-	codeUnconfirmed = "CONNECTOR_STOP_UNCONFIRMED"
-	codeRunning     = "CONNECTOR_ALREADY_RUNNING"
-	// An original stop that this core could not finish restricts it. Waiting
-	// changes nothing: the next core is not bound by it.
-	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
+	codeTransition = "AUTHORITY_CHANGE_IN_PROGRESS"
+	codeRunning    = "CONNECTOR_ALREADY_RUNNING"
 )
 
 // gate is a lock held by filling it.
@@ -60,13 +30,6 @@ type gate chan struct{}
 func (g gate) lock() { g <- struct{}{} }
 
 func (g gate) unlock() { <-g }
-
-// Outcome is the answer to one command, with the document as it then stands.
-type Outcome struct {
-	Status   Status
-	Code     string
-	Document *document.Object
-}
 
 // Dependencies are the owners around one change.
 type Dependencies struct {
@@ -112,14 +75,4 @@ type Service struct {
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, names: make(gate, 1), named: map[string]*named{}}
-}
-
-// halt asks the start owner for its halt under the original stop.
-func (s *Service) halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
-	halted, err := s.deps.Starts.Halt(ctx, halt)
-	if err != nil {
-		return capability.Halted{}, err
-	}
-	s.deps.Ended(halted.Closure.Closed)
-	return halted, nil
 }

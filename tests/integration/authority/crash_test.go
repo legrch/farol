@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -189,7 +189,7 @@ var custody = access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", Com
 // generation is the one the running connector was opened with.
 func process(
 	t *testing.T, root string, create bool, f *fuse, generation string,
-) (*service.Service, *stop.Capability, *access.Store) {
+) (*authoritycap.Capability, *stop.Capability, *access.Store) {
 	t.Helper()
 	mode := "open"
 	if create {
@@ -211,7 +211,7 @@ func process(
 	continuity.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: continuity, Slot: benchSlot{bench: continuity},
 		Stops: stops, Records: owner.Authorities{Settings: configured},
 		Starts: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f})})
-	continuity.service = service.New(service.Dependencies{
+	continuity.service = authoritycap.New(authoritycap.Dependencies{
 		Reservation: continuity.reservation,
 		Records:     owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
 		Starts:  over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
@@ -223,7 +223,7 @@ func process(
 }
 
 // run makes one change and says whether the process died in it.
-func run(t *testing.T, s *service.Service, f *fuse, text string) (result *service.ChangeResult, died bool) {
+func run(t *testing.T, s *authoritycap.Capability, f *fuse, text string) (result *authoritycap.ChangeResult, died bool) {
 	t.Helper()
 	value, err := document.Decode([]byte(text))
 	must(t, err)
@@ -236,10 +236,10 @@ func run(t *testing.T, s *service.Service, f *fuse, text string) (result *servic
 			died = true
 		}
 	}()
-	result, err = (service.Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
+	result, err = (authoritycap.Writer{Authority: s, Apply: func(context.Context) (connector.Recorded, error) {
 		f.after("apply")
 		return connector.Recorded{Status: connector.RecordDone}, nil
-	}}).Change(context.Background(), service.ChangeCommand{Command: command})
+	}}).Change(context.Background(), authoritycap.ChangeCommand{Command: command})
 	must(t, err)
 	return result, false
 }
@@ -279,7 +279,7 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 	for _, step := range steps {
 		points = append(points, step.point)
 	}
-	if result.Status != service.Done || !slices.Equal(whole.reached, points) {
+	if result.Status != authoritycap.Done || !slices.Equal(whole.reached, points) {
 		t.Fatal(result.Status, result.Code, whole.reached)
 	}
 	for at, step := range steps {
@@ -328,8 +328,8 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			// Until the stop is complete, or a fresh start has proven the run that
 			// wrote it over, no new change runs.
 			got, _ := run(t, again, next, `{"kind":"computer.rename","name":"Another"}`)
-			if pending && (got.Status != service.Refused || got.Code != "AUTHORITY_STOP_UNFINISHED" || got.Applied) ||
-				!pending && got.Status != service.Done {
+			if pending && (got.Status != authoritycap.Refused || got.Code != "AUTHORITY_STOP_UNFINISHED" || got.Applied) ||
+				!pending && got.Status != authoritycap.Done {
 				t.Fatal("a change after the death", got.Status, got.Code)
 			}
 			// The release leaves the settings and the entry as the death left
@@ -342,7 +342,7 @@ func TestADeathAfterEveryStepLeavesAReadableJournal(t *testing.T) {
 			if bound || after.Phase != entry.Phase || settings.DocumentDigest(saved(t, root)) != kept {
 				t.Fatal("the release", bound, after.Phase)
 			}
-			if got, _ := run(t, again, &fuse{}, `{"kind":"computer.rename","name":"Released"}`); pending && got.Status != service.Done {
+			if got, _ := run(t, again, &fuse{}, `{"kind":"computer.rename","name":"Released"}`); pending && got.Status != authoritycap.Done {
 				t.Fatal("a change after the release", got.Status, got.Code)
 			}
 		})
@@ -360,7 +360,7 @@ func TestAConnectorOfAnotherGenerationIsNotStopped(t *testing.T) {
 	result, _ := run(t, s, f, folderChange)
 	ledger, err := stops.Status(context.Background())
 	must(t, err)
-	if result.Status != service.Refused || result.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || result.Applied ||
+	if result.Status != authoritycap.Refused || result.Code != "AUTHORITY_CHANGE_IN_PROGRESS" || result.Applied ||
 		len(ledger.Entries) != 0 || len(f.reached) != 0 || settings.DocumentDigest(saved(t, root)) != before {
 		t.Fatal(result.Status, result.Code, ledger.Entries, f.reached)
 	}

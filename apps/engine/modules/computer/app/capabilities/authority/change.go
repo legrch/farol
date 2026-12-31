@@ -10,6 +10,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
+// Writer binds one admitted change and its announcement to the same authority.
+type Writer struct {
+	Authority *Capability
+	// Apply makes the change once it is admitted and answers what became of it.
+	// It runs under the reservation of a command that holds it.
+	Apply func(context.Context) (connector.Recorded, error)
+	// Announce tells the owner of what the change writes that it is about to be
+	// made, once the command is admitted and before anything is stopped for it.
+	// Where the change is then not made, unmade is called: refused says that the
+	// answer is a refusal, and otherwise nobody knows what became of what was
+	// asked before the change. The code it then returns, where there is one, says
+	// that a restart may give back what was taken away, and is answered in place
+	// of the Stop's own. It may be absent.
+	Announce func(context.Context) (unmade func(refused bool) (code string))
+}
+
 // ChangeCommand is one owner command that asks to change something.
 type ChangeCommand struct {
 	// Command is the command as the desktop parsed it, its members in the order
@@ -37,22 +53,6 @@ func (w Writer) Change(ctx context.Context, command ChangeCommand) (*ChangeResul
 	result := &ChangeResult{}
 	result.Outcome = w.change(context.WithoutCancel(ctx), command, result)
 	return result, nil
-}
-
-// Writer binds one admitted change and its announcement to the same authority.
-type Writer struct {
-	Authority *Service
-	// Apply makes the change once it is admitted and answers what became of it.
-	// It runs under the reservation of a command that holds it.
-	Apply func(context.Context) (connector.Recorded, error)
-	// Announce tells the owner of what the change writes that it is about to be
-	// made, once the command is admitted and before anything is stopped for it.
-	// Where the change is then not made, unmade is called: refused says that the
-	// answer is a refusal, and otherwise nobody knows what became of what was
-	// asked before the change. The code it then returns, where there is one, says
-	// that a restart may give back what was taken away, and is answered in place
-	// of the Stop's own. It may be absent.
-	Announce func(context.Context) (unmade func(refused bool) (code string))
 }
 
 func (w Writer) change(ctx context.Context, command ChangeCommand, result *ChangeResult) (outcome Outcome) {
@@ -232,8 +232,36 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	return apply()
 }
 
+// byOwner has the change announced and made as the owner's write.
+func (w Writer) byOwner() Writer {
+	apply, announce, mark := w.Apply, w.Announce, w.Authority.deps.Changes.ByOwner
+	w.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
+	if announce != nil {
+		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
+	}
+	return w
+}
+
+// route changes the saved Task route. The Task brackets its own command, so it is
+// not told as one of the owner's here; what it announces and saves is his.
+func (s *Capability) route(ctx context.Context, asked, route *document.Object, apply func(context.Context) (connector.Recorded, error)) (*ChangeResult, error) {
+	writer := Writer{Authority: s, Apply: apply, Announce: s.deps.Changes.AnnouncedRoute(route)}
+	return writer.byOwner().Change(ctx, ChangeCommand{Command: asked})
+}
+
+// facts is who holds the authority now. A connector that is starting holds it
+// as a running one does.
+func (s *Capability) facts() admission.Facts {
+	busy := s.deps.Slot.Busy()
+	state := s.deps.Starts.State()
+	return admission.Facts{
+		ConnectorRunning: busy || state.Starting || state.Running,
+		Drainable:        !busy && !state.Starting,
+	}
+}
+
 // stopIdle asks the start owner for the lifecycle's Stop of an idle connector.
-func (s *Service) stopIdle(ctx context.Context) (bool, error) {
+func (s *Capability) stopIdle(ctx context.Context) (bool, error) {
 	// No tunnel runs, so an open session is that of a client that died.
 	_, open := s.deps.Session.Binding()
 	asked, err := s.deps.Starts.StopIdle(ctx)
@@ -246,7 +274,7 @@ func (s *Service) stopIdle(ctx context.Context) (bool, error) {
 // stopUnproven answers a change which gives access over a Stop that was not
 // confirmed. Where an original stop restricts, neither waiting nor another Stop
 // ends that: only the next core does.
-func (s *Service) stopUnproven(ctx context.Context) Outcome {
+func (s *Capability) stopUnproven(ctx context.Context) Outcome {
 	// Also where the journal cannot be read, by what it last knew.
 	if ledger, _ := s.deps.Stops.Status(ctx); ledger.Pending() {
 		return s.refused(ctx, codeStopUnfinished)
@@ -256,7 +284,7 @@ func (s *Service) stopUnproven(ctx context.Context) Outcome {
 
 // unsaved reports a command for a folder that is not saved, which is none to
 // stop for.
-func (s *Service) unsaved(ctx context.Context, command *document.Object) bool {
+func (s *Capability) unsaved(ctx context.Context, command *document.Object) bool {
 	id, named := command.Member("workspaceId")
 	saved := s.deps.Records.Current(ctx)
 	return named && saved != nil && folder(saved, id) == nil
@@ -264,17 +292,27 @@ func (s *Service) unsaved(ctx context.Context, command *document.Object) bool {
 
 // unsettled reports a connector effect without a known end, or a saved outcome
 // that is not known. A drain refuses over either, as over an unconfirmed Stop.
-func (s *Service) unsettled(ctx context.Context) bool {
+func (s *Capability) unsettled(ctx context.Context) bool {
 	saved := s.deps.Records.Current(ctx)
 	return s.deps.Starts.State().Unresolved || saved != nil && settings.Uncertain(saved)
 }
 
 // changing reports a change under way that has the slot of a connector which
 // neither runs nor starts: the refusal names its holder, not the connector.
-func (s *Service) changing() bool {
+func (s *Capability) changing() bool {
 	if !s.deps.Reservation.Changing() {
 		return false
 	}
 	state := s.deps.Starts.State()
 	return !state.Running && !state.Starting
+}
+
+// halt asks the start owner for its halt under the original stop.
+func (s *Capability) halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+	halted, err := s.deps.Starts.Halt(ctx, halt)
+	if err != nil {
+		return capability.Halted{}, err
+	}
+	s.deps.Ended(halted.Closure.Closed)
+	return halted, nil
 }

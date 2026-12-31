@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -115,10 +116,10 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			return bounded, end
 		}})
 	beside := quiet{Folders: records, slot: slot}
-	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
+	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: slot,
 		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
-		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
+		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: slot}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

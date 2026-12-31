@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"testing"
 
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 )
 
@@ -15,8 +16,8 @@ func TestAHoldAnswersWhatItsOwnerSaid(t *testing.T) {
 		result service.AcquireResult
 		want   string
 	}{
-		{"check", service.AcquireResult{Status: service.Done, ID: "hold"}, `{"status":"done","id":"hold",` + shownState + `}`},
-		{"check", service.AcquireResult{Status: service.Refused, Code: "CONNECTOR_ALREADY_RUNNING"}, `{"status":"refused","code":"CONNECTOR_ALREADY_RUNNING",` + shownState + `}`},
+		{"check", service.AcquireResult{Status: authoritycap.Done, ID: "hold"}, `{"status":"done","id":"hold",` + shownState + `}`},
+		{"check", service.AcquireResult{Status: authoritycap.Refused, Code: "CONNECTOR_ALREADY_RUNNING"}, `{"status":"refused","code":"CONNECTOR_ALREADY_RUNNING",` + shownState + `}`},
 	} {
 		r.hold, r.acquired = row.result, nil
 		answers(t, call(t, t.Context(), methods, holdName, "hold-"+strconv.Itoa(i), `{"kind":"`+row.kind+`"}`), row.want)

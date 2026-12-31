@@ -201,7 +201,7 @@ digest its search read, and `host.verify-codex` nothing: the engine takes the
 saved path, and answers `CODEX_HOST_NOT_CONFIGURED` where none is saved. Any other
 combination is refused before anything runs.
 
-`app/services/authority` keeps the order and `Codexes` of `app/services/settings`
+`app/capabilities/authority` keeps the order and `Codexes` of `app/services/settings`
 makes the check, over the check that Task publishes:
 
 1. A desktop that quits refuses, and so does a running connector,

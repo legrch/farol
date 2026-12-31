@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	folderapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
@@ -20,7 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	publicationapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -140,13 +140,13 @@ func (unused) Running() bool { return false }
 // resumed is the folder check as the resume asks for it, beside the folders'
 // owner that makes it.
 type resumed struct {
-	authorityapp.Resumes
+	*authoritycap.Capability
 	Folders *folderapp.Capability
 }
 
 // checking is both real owners over a settings file in memory and a real folder
 // of this test, which the settings approve and have not checked.
-func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
+func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 	t.Helper()
 	ctx := context.Background()
 	root, err := filepath.EvalSymlinks(t.TempDir())
@@ -176,7 +176,7 @@ func checking(t *testing.T) (resumed, *around, *authorityapp.Service) {
 
 // foldersOver is the real folder owner behind the real authority owner, over
 // the settings and the slot of a.
-func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authorityapp.Service) {
+func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, *authoritycap.Capability) {
 	records := app.Folders{Settings: a.owner}
 	deps := folderapp.Dependencies{Records: records, Roots: repo.Roots{}, Browser: browser{a: a},
 		Connector: unused{}, Slot: a.slot, BuildID: strings.Repeat("a", 64), Home: "/nonexistent-home",
@@ -188,9 +188,9 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, 
 	folders := folderapp.New(deps)
 	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: admissions{a: a}, Slot: connectorOwner{a: a},
 		Stops: a, Starts: connectorOwner{a: a}, Records: a})
-	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
+	admit := authoritycap.New(authoritycap.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a}, Reservation: a.reservation,
 		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
-	return resumed{Resumes: authorityapp.Resumes{Authority: admit, Slot: a.slot}, Folders: folders}, admit
+	return resumed{Capability: admit, Folders: folders}, admit
 }
 
 func (a *around) asks() capability.ResumeVerification {
@@ -251,17 +251,17 @@ func TestAFolderThatDoesNotAnswerIsToldApartFromOneThatFails(t *testing.T) {
 
 func TestARefusedFolderCheckReadsNothing(t *testing.T) {
 	for name, one := range map[string]struct {
-		given func(*around, *authorityapp.Service)
+		given func(*around, *authoritycap.Capability)
 		code  string
 	}{
-		"reserved": {func(a *around, _ *authorityapp.Service) {
+		"reserved": {func(a *around, _ *authoritycap.Capability) {
 			if _, ok := a.reservation.HoldStart(context.Background()); !ok {
 				panic("start refused")
 			}
 		}, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"pending stop": {func(a *around, _ *authorityapp.Service) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},
-		"quitting":     {func(a *around, _ *authorityapp.Service) { a.facts.Closed = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
-		"running":      {func(a *around, _ *authorityapp.Service) { a.running = true }, "CONNECTOR_STOP_REQUIRED"},
+		"pending stop": {func(a *around, _ *authoritycap.Capability) { a.pending = true }, "AUTHORITY_STOP_UNFINISHED"},
+		"quitting":     {func(a *around, _ *authoritycap.Capability) { a.facts.Closed = true }, "AUTHORITY_CHANGE_IN_PROGRESS"},
+		"running":      {func(a *around, _ *authoritycap.Capability) { a.running = true }, "CONNECTOR_STOP_REQUIRED"},
 	} {
 		folders, a, admit := checking(t)
 		one.given(a, admit)

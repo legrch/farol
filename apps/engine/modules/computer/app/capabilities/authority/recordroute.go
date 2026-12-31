@@ -18,7 +18,7 @@ type RecordRouteResult struct {
 }
 
 // RecordRoute saves an approved Task route once, as a change of the owner.
-func (s *Service) RecordRoute(ctx context.Context, command RecordRouteCommand) (*RecordRouteResult, error) {
+func (s *Capability) RecordRoute(ctx context.Context, command RecordRouteCommand) (*RecordRouteResult, error) {
 	route, err := document.Input("codexRoute", command.Route.Document())
 	if err != nil {
 		return &RecordRouteResult{Status: Refused, Code: codeInput}, nil
@@ -32,11 +32,4 @@ func (s *Service) RecordRoute(ctx context.Context, command RecordRouteCommand) (
 		return nil, err
 	}
 	return &RecordRouteResult{Status: made.Status, Code: made.Code}, nil
-}
-
-// route changes the saved Task route. The Task brackets its own command, so it is
-// not told as one of the owner's here; what it announces and saves is his.
-func (s *Service) route(ctx context.Context, asked, route *document.Object, apply func(context.Context) (connector.Recorded, error)) (*ChangeResult, error) {
-	writer := Writer{Authority: s, Apply: apply, Announce: s.deps.Changes.AnnouncedRoute(route)}
-	return writer.byOwner().Change(ctx, ChangeCommand{Command: asked})
 }

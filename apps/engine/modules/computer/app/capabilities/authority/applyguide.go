@@ -10,28 +10,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 )
 
-// Guide sends each change through the same admission and journal as Apply.
-type Guide struct {
-	owner    *Service
-	observed func(string)
-}
-
-func NewGuide(owner *Service, observed func(string)) Guide { return Guide{owner, observed} }
-
-var _ capability.GuideAuthority = Guide{}
-
-func (g Guide) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
-	command, ok := g.request(step)
+// ApplyGuide sends each change through the same admission and journal as Apply.
+func (s *Capability) ApplyGuide(ctx context.Context, step access.Step) capability.GuideOutcome {
+	command, ok := s.request(step)
 	if !ok {
 		return capability.GuideOutcome{Status: "refused", Code: codeInput}
 	}
-	result, err := g.owner.Apply(ctx, command)
+	result, err := s.Apply(ctx, command)
 	if err != nil || result == nil {
 		return capability.GuideOutcome{Status: "unknown"}
 	}
 	answer := capability.GuideOutcome{Status: "unknown", Code: result.Code}
 	if result.Verified != nil {
-		g.report(result.Verified.Drift)
+		s.report(result.Verified.Drift)
 		answer.Binding = result.Verified.Binding
 	}
 	switch result.Status {
@@ -48,7 +39,7 @@ func (g Guide) ApplyGuide(ctx context.Context, step access.Step) capability.Guid
 
 // request builds the journal command and settings input from the same fields.
 // The guide cannot supply an arbitrary command or a confirmation of a mark.
-func (g Guide) request(step access.Step) (ApplyCommand, bool) {
+func (s *Capability) request(step access.Step) (ApplyCommand, bool) {
 	input := document.New()
 	if step.WorkspaceID != "" {
 		input = input.With("workspaceId", step.WorkspaceID)
@@ -77,7 +68,7 @@ func (g Guide) request(step access.Step) (ApplyCommand, bool) {
 	default:
 		return ApplyCommand{}, false
 	}
-	now := g.owner.deps.Now().UTC().Format("2006-01-02T15:04:05.000Z")
+	now := s.deps.Now().UTC().Format("2006-01-02T15:04:05.000Z")
 	// The stop journal hashes the original desktop field order.
 	body := document.New().With("kind", command)
 	for _, key := range input.Keys() {
@@ -89,8 +80,8 @@ func (g Guide) request(step access.Step) (ApplyCommand, bool) {
 }
 
 // A changed device number is diagnostic only. Never log the folder path.
-func (g Guide) report(drift folderrules.Drift) {
+func (s *Capability) report(drift folderrules.Drift) {
 	if drift == folderrules.Renumbered || drift == folderrules.Different {
-		g.observed(`FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"` + string(drift) + `"}`)
+		s.deps.Observed(`FAROL_WORKSPACE_ROOT_OBSERVED:{"drift":"` + string(drift) + `"}`)
 	}
 }

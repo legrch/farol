@@ -5,6 +5,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
+	"github.com/legrch/netgex/rpc"
+
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
@@ -41,7 +44,6 @@ import (
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 // Support is the support report, where this launch has a publisher of it. claim
@@ -75,16 +77,16 @@ func Settings(settings *settingsapp.Service, claim func(string) error) invocatio
 // Authority is the change of the Computer's authority and the holds that exclude
 // one, where this launch has their owner. An answer carries what state reads; claim
 // spends an effect's operation ID.
-func Authority(authority *authoritysvc.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
+func Authority(change *authoritycap.Capability, holds *authoritysvc.Service, state func(context.Context) (*computerv1.SettingsState, error), claim func(string) error) invocation.Group {
 	return invocation.Group{
-		Register: func(server *connect.Server) { authorityrpc.New(authority, state).Register(server) },
+		Register: func(server *connect.Server) { authorityrpc.New(change, holds, state).Register(server) },
 		Procedures: []string{
 			computerv1connect.AuthorityServiceChangeAuthorityProcedure,
 			computerv1connect.AuthorityServiceHoldAuthorityProcedure,
 			computerv1connect.AuthorityServiceReleaseAuthorityProcedure,
 		},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(authority != nil, func() map[string]envelope.Method { return authorityrpc.Methods(opened, claim) })}
+			return []map[string]envelope.Method{envelope.When(change != nil && holds != nil, func() map[string]envelope.Method { return authorityrpc.Methods(opened, claim) })}
 		},
 	}
 }

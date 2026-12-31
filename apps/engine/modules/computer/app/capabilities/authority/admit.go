@@ -15,7 +15,7 @@ type AdmitResult struct{ Code string }
 // Admit is the first look of Change alone, for an owner that has long checks to
 // make before the change: it takes, stops and writes nothing, and it promises
 // nothing. Change looks again.
-func (s *Service) Admit(_ context.Context, query AdmitQuery) (*AdmitResult, error) {
+func (s *Capability) Admit(_ context.Context, query AdmitQuery) (*AdmitResult, error) {
 	rule, known := admission.Of(query.Kind)
 	switch {
 	case s.deps.Records == nil:
@@ -32,15 +32,4 @@ func (s *Service) Admit(_ context.Context, query AdmitQuery) (*AdmitResult, erro
 		return &AdmitResult{Code: codeTransition}, nil
 	}
 	return &AdmitResult{}, nil
-}
-
-// facts is who holds the authority now. A connector that is starting holds it
-// as a running one does.
-func (s *Service) facts() admission.Facts {
-	busy := s.deps.Slot.Busy()
-	state := s.deps.Starts.State()
-	return admission.Facts{
-		ConnectorRunning: busy || state.Starting || state.Running,
-		Drainable:        !busy && !state.Starting,
-	}
 }

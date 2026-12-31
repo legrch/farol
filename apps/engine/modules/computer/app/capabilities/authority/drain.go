@@ -2,9 +2,11 @@ package authority
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -17,7 +19,7 @@ import (
 // cleanup_intent, remove the verification receipt and read it back,
 // cleanup_ack, prerequisite_complete, and only then the change.
 type drain struct {
-	s *Service
+	s *Capability
 	// result is told what was stopped as it happens.
 	result *ChangeResult
 	// The settings the change was admitted over, as current reads them.
@@ -41,7 +43,7 @@ const (
 	unconfirmed
 )
 
-func (s *Service) drained(
+func (s *Capability) drained(
 	ctx context.Context, command *document.Object, result *ChangeResult, apply func() Outcome,
 ) Outcome {
 	saved := s.deps.Records.Current(ctx)
@@ -260,4 +262,34 @@ func (d *drain) advance(
 		return unconfirmed
 	}
 	return confirmed
+}
+
+// errContinuity is the closed failure for a record that cannot be read as one
+// consistent state. It names no cause.
+var errContinuity = errors.New("computer continuity status unavailable")
+
+// pendingContinuity reports a change of a folder's identity that still restricts
+// or is still recorded. A record that cannot be read is pending, and so is one
+// with a recorded delivery claim or with more than one change under way.
+func pendingContinuity(ctx context.Context, custody repo.ContinuityCustody) (bool, error) {
+	if custody == nil || ctx == nil || ctx.Err() != nil {
+		return true, errContinuity
+	}
+	state, err := custody.TransitionStatus(ctx)
+	if err != nil {
+		return true, err
+	}
+	if state.Delivery != "not_recorded" {
+		return true, errContinuity
+	}
+	recorded := 0
+	for _, entry := range state.Journal.Entries {
+		if entry.DischargedBy == "" && entry.Phase != journal.Committed && entry.Phase != journal.Refused {
+			recorded++
+		}
+	}
+	if recorded > 1 {
+		return true, errContinuity
+	}
+	return state.Restricted || recorded == 1, nil
 }

@@ -9,7 +9,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -75,7 +75,7 @@ type reader interface {
 type changes interface {
 	Admit(context.Context, authority.AdmitQuery) (*authority.AdmitResult, error)
 	RecordRoute(context.Context, authority.RecordRouteCommand) (*authority.RecordRouteResult, error)
-	ClearRoute(context.Context, authority.ClearRouteCommand) (*authority.ClearRouteResult, error)
+	ClearRoute(context.Context) (*authority.ClearRouteResult, error)
 }
 
 // Contract is the saved Task route.
@@ -86,7 +86,7 @@ type Contract struct {
 
 // New publishes the route of these two owners. Without either it refuses.
 func New(owner reader, admits changes) *Contract {
-	if owner == (*settings.Service)(nil) || admits == (*authority.Service)(nil) || owner == nil || admits == nil {
+	if owner == (*settings.Service)(nil) || admits == (*authority.Capability)(nil) || owner == nil || admits == nil {
 		return &Contract{}
 	}
 	return &Contract{settings: owner, authority: admits}
@@ -138,7 +138,7 @@ func (c *Contract) Clear(ctx context.Context) (Response, error) {
 	if c.absent() {
 		return Response{}, ErrUnavailable
 	}
-	made, err := c.authority.ClearRoute(ctx, authority.ClearRouteCommand{})
+	made, err := c.authority.ClearRoute(ctx)
 	if err != nil || made == nil {
 		return Response{Status: Unknown, Code: unsaved}, nil
 	}

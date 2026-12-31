@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
@@ -28,23 +30,25 @@ func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 
 func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
-	slot, ctx := s.deps.Slot.(worldSlot).CheckSlot.(*admission.Slot), context.Background()
+	// Beside the service, over its slot, as composition has it.
+	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: s.deps.Slot})
+	slot, ctx := s.deps.Slot.(*admission.Slot), context.Background()
 	check := acquire(t, s, ctx)
-	if check.Status != Done || check.ID == "" || reservationOf(s).Changing() || !slot.Busy() {
+	if check.Status != connector.RecordDone || check.ID == "" || held.Changing() || !slot.Busy() {
 		t.Fatalf("%+v", check)
 	}
 	giveBack(t, s, ctx, check.ID)
-	if slot.Busy() || reservationOf(s).Changing() {
+	if slot.Busy() || held.Changing() {
 		t.Fatal("held after its release")
 	}
 	// The slot is another's, which no check waits for.
 	free, _ := slot.Claim()
-	if got := acquire(t, s, ctx); got.Status != Refused || got.Code != "CONNECTOR_ALREADY_RUNNING" || got.ID != "" {
+	if got := acquire(t, s, ctx); got.Status != connector.RecordRefused || got.Code != "CONNECTOR_ALREADY_RUNNING" || got.ID != "" {
 		t.Fatalf("%+v", got)
 	}
 	free()
 	w.closed = true
-	if got := acquire(t, s, ctx); got.Status != Refused || got.Code != codeTransition || slot.Busy() {
+	if got := acquire(t, s, ctx); got.Status != connector.RecordRefused || got.Code != codeTransition || slot.Busy() {
 		t.Fatalf("%+v", got)
 	}
 }

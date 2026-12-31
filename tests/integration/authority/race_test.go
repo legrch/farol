@@ -14,12 +14,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -155,7 +155,7 @@ type around struct {
 	*racing
 	saved   *owner.Service
 	records owner.Starts
-	changes *service.Service
+	changes *authoritycap.Capability
 	// reservation is the one holder of a change.
 	reservation *reservationcap.Capability
 	stops       lateStops
@@ -194,7 +194,7 @@ func composed(t *testing.T) *around {
 	tunnel := racingTunnel{world}
 	a.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: world, Slot: slot, Stops: idleJournal{}, Starts: &a.stops,
 		Records: owner.Authorities{Settings: a.saved}})
-	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
+	a.changes = authoritycap.New(authoritycap.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world, Reservation: a.reservation,
 		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
 		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = owner.Starts{Settings: a.saved}
@@ -325,7 +325,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 			Now: "2026-12-23T00:00:00.000Z", Input: []byte("{" + text + "}")})
 		must(t, err)
 
-		var change *service.ChangeResult
+		var change *authoritycap.ChangeResult
 		var began capability.ConnectionAnswer
 		var both sync.WaitGroup
 		gun := make(chan struct{})
@@ -335,7 +335,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		both.Go(func() {
 			<-gun
 			time.Sleep(lead)
-			change, _ = (service.Writer{Authority: changes, Apply: func(ctx context.Context) (connector.Recorded, error) {
+			change, _ = (authoritycap.Writer{Authority: changes, Apply: func(ctx context.Context) (connector.Recorded, error) {
 				world.set(func() {
 					world.changing = true
 					if world.serving || world.running {
@@ -344,7 +344,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 				})
 				defer world.set(func() { world.changing = false })
 				return rename(ctx)
-			}}).Change(ctx, service.ChangeCommand{Command: command})
+			}}).Change(ctx, authoritycap.ChangeCommand{Command: command})
 		})
 		both.Go(func() {
 			<-gun
@@ -357,10 +357,10 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		if len(world.crossed) != 0 {
 			t.Fatal(round, world.crossed)
 		}
-		if change.Status == service.Unknown || began.Status == connector.RecordUnknown {
+		if change.Status == authoritycap.Unknown || began.Status == connector.RecordUnknown {
 			t.Fatal(round, change.Status, change.Code, began.Status, began.Code)
 		}
-		if change.Status == service.Done {
+		if change.Status == authoritycap.Done {
 			made++
 		}
 		if began.Status == connector.RecordDone {

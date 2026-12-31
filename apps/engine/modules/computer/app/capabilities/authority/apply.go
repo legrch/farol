@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -35,7 +34,7 @@ type ApplyResult struct {
 }
 
 // Apply reads one command of the owner and makes its change under Change.
-func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
+func (s *Capability) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
 	result := &ApplyResult{}
 	if command.Codex != nil {
 		return result, s.choose(ctx, command, result)
@@ -60,6 +59,63 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	return result, writer.admitted(ctx, change, result)
 }
 
+// choose has the Codex of one command checked and saves what was found under
+// Change. The program runs before anything is held, so that no other change waits
+// for it. What the command may do is therefore looked at twice: before the program
+// runs, and as every change is once it ended.
+func (s *Capability) choose(ctx context.Context, command ApplyCommand, result *ApplyResult) error {
+	refuse := func(code string) error {
+		result.Status, result.Code = Refused, code
+		return nil
+	}
+	parsed, read := request.Effect(command).Validate()
+	if !read {
+		return refuse(codeInput)
+	}
+	kind := admission.Command(parsed.Text("kind"))
+	if s.deps.Records == nil {
+		return refuse(codeUnavailable)
+	}
+	if s.deps.Desktop.Facts().Closed {
+		return refuse(codeTransition)
+	}
+	rule, _ := admission.Of(kind)
+	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
+		return refuse(code)
+	}
+	checked, err := s.deps.Codex.Check(ctx, *command.Codex)
+	if err != nil {
+		return err
+	}
+	if checked.Refused != "" {
+		return refuse(checked.Refused)
+	}
+	// Farol may have begun to quit meanwhile: then nothing is told or saved.
+	if s.deps.Desktop.Facts().Closed {
+		return refuse(codeTransition)
+	}
+	checked.Report(ctx)
+	result.Failed = checked.Failed
+	// A failed check of a Codex that is not the saved one says nothing about it. It
+	// is no change to admit or to stop anything for.
+	if checked.Apply == nil || checked.Unchanged != nil && checked.Unchanged(ctx) {
+		result.Status = Done
+		return nil
+	}
+	writer := Writer{Authority: s, Apply: checked.Apply, Announce: checked.Announce}
+	// The record of a failure is not the owner's write; see Apply.
+	if checked.Found != nil {
+		writer = writer.byOwner()
+	}
+	if err := writer.admitted(ctx, ChangeCommand{Command: parsed}, result); err != nil {
+		return err
+	}
+	if result.Status == Done {
+		result.Found = checked.Found
+	}
+	return nil
+}
+
 // admitted makes the change of one command and answers it.
 func (w Writer) admitted(ctx context.Context, change ChangeCommand, result *ApplyResult) error {
 	w.Authority.deps.Commanded(ctx, false)
@@ -76,7 +132,7 @@ func (w Writer) admitted(ctx context.Context, change ChangeCommand, result *Appl
 // read reads one command; false where it is none. A command names what is admitted
 // and recorded in the stop's journal, and the change beside it what is then
 // written, so both have to say the same. The owner of the folders fills result.
-func (s *Service) read(ctx context.Context, asked ApplyCommand, result *ApplyResult) (Writer, ChangeCommand, bool) {
+func (s *Capability) read(ctx context.Context, asked ApplyCommand, result *ApplyResult) (Writer, ChangeCommand, bool) {
 	command, ok := request.Effect(asked).Validate()
 	if !ok {
 		return Writer{}, ChangeCommand{}, false
@@ -107,7 +163,7 @@ func (s *Service) read(ctx context.Context, asked ApplyCommand, result *ApplyRes
 	return writer, out, true
 }
 
-func (s *Service) add(asked authority.Addition, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
+func (s *Capability) add(asked authority.Addition, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
 	return func(ctx context.Context) (connector.Recorded, error) {
 		added, err := s.deps.Folders.Add(ctx, s.folderFacts(false), asked)
 		if err != nil {
@@ -118,7 +174,7 @@ func (s *Service) add(asked authority.Addition, result *ApplyResult) func(contex
 	}
 }
 
-func (s *Service) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
+func (s *Capability) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
 	return func(ctx context.Context) (connector.Recorded, error) {
 		// This change has no slot of its own: whoever holds it works beside it.
 		verified, err := s.deps.Folders.Verify(ctx, s.folderFacts(s.deps.Slot.Busy()), asked)
@@ -128,21 +184,4 @@ func (s *Service) verify(asked authority.Verification, result *ApplyResult) func
 		result.Verified = &verified
 		return verified.Recorded, nil
 	}
-}
-
-// folderFacts is the desktop's admissions as the folders' owner asks them, now that
-// the change is made.
-func (s *Service) folderFacts(connecting bool) rules.Facts {
-	held := s.deps.Desktop.Facts()
-	return rules.Facts{Connecting: connecting, Closed: held.Closed, Editing: held.Editing}
-}
-
-// byOwner has the change announced and made as the owner's write.
-func (w Writer) byOwner() Writer {
-	apply, announce, mark := w.Apply, w.Announce, w.Authority.deps.Changes.ByOwner
-	w.Apply = func(ctx context.Context) (connector.Recorded, error) { return apply(mark(ctx)) }
-	if announce != nil {
-		w.Announce = func(ctx context.Context) func(bool) string { return announce(mark(ctx)) }
-	}
-	return w
 }

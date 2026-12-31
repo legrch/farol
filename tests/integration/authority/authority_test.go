@@ -27,12 +27,12 @@ import (
 	"testing/synctest"
 	"time"
 
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -96,7 +96,7 @@ type bench struct {
 	plan    plan
 	hooks   [][2]string
 	owner   *owner.Service
-	service *service.Service
+	service *authoritycap.Capability
 	// reservation is the one holder of a change.
 	reservation *reservationcap.Capability
 	events      []string
@@ -449,7 +449,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	must(t, err)
 	at, err := time.Parse(time.RFC3339, "2026-10-04T09:00:00.000Z")
 	must(t, err)
-	deps := service.Dependencies{
+	deps := authoritycap.Dependencies{
 		Records: owner.Authorities{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
 		Starts: over(d, d, tunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
 		Desktop: d, Now: func() time.Time { return at },
@@ -461,7 +461,7 @@ func open(t *testing.T, given plan, text string) *bench {
 	d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: deps.Desktop, Slot: deps.Slot,
 		Stops: deps.Stops, Starts: deps.Starts, Records: deps.Records})
 	deps.Reservation = d.reservation
-	d.service = service.New(deps)
+	d.service = authoritycap.New(deps)
 	return d
 }
 
@@ -492,18 +492,18 @@ func TestAuthorityChangeRows(t *testing.T) {
 // expected is the status the desktop's answer stands for, which it has no word
 // for: a lost write or an unconfirmed stop is unknown, and a drain that stops
 // being current is unknown once the journal was handed its stop.
-func expected(c row) service.Status {
+func expected(c row) authoritycap.Status {
 	switch c.R {
 	case "ok":
-		return service.Done
+		return authoritycap.Done
 	case "throws", "CONNECTOR_STOP_UNCONFIRMED", "SETTINGS_WRITE_FAILED":
-		return service.Unknown
+		return authoritycap.Unknown
 	case "AUTHORITY_CHANGE_IN_PROGRESS":
 		if len(c.Journal) != 0 {
-			return service.Unknown
+			return authoritycap.Unknown
 		}
 	}
-	return service.Refused
+	return authoritycap.Refused
 }
 
 func replay(t *testing.T, c row, texts map[string]string) {
@@ -525,7 +525,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 	must(t, err)
 	command, _ := value.(*document.Object)
 	keyed := command.Text("kind") == "connector.configure"
-	result, err := (service.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
+	result, err := (authoritycap.Writer{Authority: d.service, Apply: func(ctx context.Context) (connector.Recorded, error) {
 		// The key change's owner asks for the authority itself.
 		if keyed {
 			release, refused := d.reservation.ReserveKeyChange(ctx)
@@ -542,10 +542,10 @@ func replay(t *testing.T, c row, texts map[string]string) {
 			return connector.Recorded{Status: connector.RecordRefused, Code: "WORKSPACE_NOT_FOUND"}, nil
 		}
 		return connector.Recorded{Status: connector.RecordDone}, nil
-	}}).Change(ctx, service.ChangeCommand{Command: command})
+	}}).Change(ctx, authoritycap.ChangeCommand{Command: command})
 	must(t, err)
 	answer, wanted := result.Code, c.R
-	if result.Status == service.Done {
+	if result.Status == authoritycap.Done {
 		answer = "ok"
 	}
 	// A change that fails outside a drain reaches the desktop's caller as an
@@ -588,7 +588,7 @@ func replay(t *testing.T, c row, texts map[string]string) {
 		t.Error("says stopped", result.ConnectorStopped, result.SettingsStopped)
 	}
 	// Refused says that nothing of the change was written or admitted.
-	if result.Status == service.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
+	if result.Status == authoritycap.Refused && (keyed || !result.Applied) && (len(d.journal) != 0 || d.digest() != before) {
 		t.Error("refused although it wrote")
 	}
 	// No reservation and no slot outlives a change.
@@ -765,7 +765,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		stops := idle.Capability
 		d.reservation = reservationcap.New(reservationcap.Dependencies{Desktop: d, Slot: benchSlot{bench: d}, Stops: d,
 			Starts: idle, Records: owner.Authorities{Settings: d.owner}})
-		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d, Reservation: d.reservation,
+		changes := authoritycap.New(authoritycap.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d, Reservation: d.reservation,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes
@@ -781,12 +781,12 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		command, err := document.Decode([]byte(`{"kind":"host.verify-codex"}`))
 		must(t, err)
 		object, _ := command.(*document.Object)
-		result, err := (service.Writer{Authority: changes, Apply: func(context.Context) (connector.Recorded, error) {
+		result, err := (authoritycap.Writer{Authority: changes, Apply: func(context.Context) (connector.Recorded, error) {
 			return connector.Recorded{Status: connector.RecordDone}, nil
-		}}).Change(ctx, service.ChangeCommand{Command: object})
+		}}).Change(ctx, authoritycap.ChangeCommand{Command: object})
 		must(t, err)
 		<-done
-		if result.Status != service.Done || stopped.Status != connector.RecordDone {
+		if result.Status != authoritycap.Done || stopped.Status != connector.RecordDone {
 			t.Fatal(result.Status, result.Code, stopped.Status, stopped.Code)
 		}
 	})

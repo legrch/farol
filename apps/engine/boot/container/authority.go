@@ -9,6 +9,7 @@ import (
 	"time"
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
@@ -68,7 +69,8 @@ type authorityArea struct {
 	starts *lateStarts
 	// reservation is the one holder of a change of the authority.
 	reservation *reservationcap.Capability
-	authority   *authoritysvc.Service
+	authority   *authoritycap.Capability
+	holds       *authoritysvc.Service
 	// resume is told what a change ended, once it is composed.
 	resume *resumecap.Capability
 }
@@ -101,15 +103,18 @@ func (a *authorityArea) compose() {
 		Desktop: a.facts, Slot: a.slot, Stops: r.computer().ingress.stopOwner, Starts: a.starts,
 		Records: settingssvc.Authorities{Settings: a.settings},
 	})
-	a.authority = authoritysvc.New(authoritysvc.Dependencies{
-		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
+	a.authority = authoritycap.New(authoritycap.Dependencies{
+		Observed: func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) },
+		Runtime:  func() string { return a.facts.Facts().Runtime() },
+		Records:  settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
 		Starts: a.starts, Reservation: a.reservation, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
 		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: a.folders,
 		Codex:     settingssvc.Codexes{Settings: a.settings},
 		Slot:      a.slot,
-		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
+		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID,
 	})
+	a.holds = authoritysvc.New(authoritysvc.Dependencies{Desktop: a.facts, Slot: a.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc})
 	a.starts.Capability = startcap.New(startcap.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: a.reservation,
 		Slot: a.slot, Stops: r.computer().ingress.stopOwner, Lifecycle: lifecycle, Session: session, Tunnel: a.tunnel, Samples: a.tunnel,
@@ -196,14 +201,14 @@ func newAdmissions() (*hostcap.Capability, *admission.Slot) {
 func (r *container) startConnection(area *authorityArea) error {
 	area.facts = r.computer().desktopFacts
 	area.compose()
-	r.computer().reserving.Capability, r.computer().authority = area.reservation, area.authority
+	r.computer().reserving.Capability, r.computer().authority, r.computer().holds = area.reservation, area.authority, area.holds
 	r.computer().approved, r.computer().folders, r.computer().folderAdmissions = area.folders, area.commands, area.folderAdmissions()
 	reservation := area.reservation
 	owner := area.starts.Capability
 	resume := resumecap.New(resumecap.Dependencies{
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
 		Connector: owner,
-		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: func() string { return area.facts.Facts().Runtime() }},
+		Folders:   area.authority,
 		Desktop:   area.facts, Changed: r.connectionMoved, Authority: reservation, Slot: area.slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
@@ -219,7 +224,7 @@ func (r *container) startConnection(area *authorityArea) error {
 		Desktop: area.facts, Timers: systemclock.System{}, BuildID: r.buildID, Now: time.Now,
 	})
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
-		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
+		Settings: settingssvc.NewGuide(area.settings), Authority: area.authority,
 		Folder: area.folders, Connection: r.computer().connection,
 		Resume: resume, BuildID: r.buildID, NewID: profile.NewID,
 	})
