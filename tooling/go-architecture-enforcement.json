@@ -298,8 +298,30 @@
       "task",
       "transport"
     ],
-    "GO_IMPORT_NAME": [],
-    "GO_IMPORT_HIDDEN": []
+    "GO_IMPORT_NAME": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "tests",
+      "transport"
+    ],
+    "GO_IMPORT_HIDDEN": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "tests",
+      "transport"
+    ]
   },
   "exceptions": [],
   "baseline": [
