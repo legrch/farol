@@ -1816,8 +1816,11 @@ function domainErrorReports(row, file, tokens, dependencies) {
       makers.has(
         [2, 3, 4].map((step) => tokens[k + step]?.value ?? "").join(""),
       )
-    )
-      row(`${value} is an error of the domain: it stands in domain/errors.go`);
+    ) {
+      // `ErrX error = …` names the variable before its type.
+      const name = value === "error" ? tokens[k - 1].value : value;
+      row(`${name} is an error of the domain: it stands in domain/errors.go`);
+    }
   }
 }
 

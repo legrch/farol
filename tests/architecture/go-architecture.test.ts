@@ -3940,6 +3940,7 @@ var ErrAlone = errors.New("ALONE")
 var (
 	// errGrouped is private and still an error of the domain.
 	errGrouped = failure.New(failure.Refused, "GROUPED")
+	ErrTyped error = errors.New("TYPED")
 )
 type Code string
 func (c Code) Error() string { return string(c) }
@@ -3963,6 +3964,10 @@ func (f *Failure) Error() string { return f.Code }
       [
         `${at}/turn/turn.go`,
         "errGrouped is an error of the domain: it stands in domain/errors.go",
+      ],
+      [
+        `${at}/turn/turn.go`,
+        "ErrTyped is an error of the domain: it stands in domain/errors.go",
       ],
     ]);
   });
