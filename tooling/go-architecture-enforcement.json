@@ -900,11 +900,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses SetStageOwner"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses ShellCancel"
     },
     {
@@ -935,22 +930,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StageContext"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StageOver"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StagedNative"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StagedStage"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -986,11 +971,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StateFixture.SetStageClosed"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StateFixture.SetStageDone"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

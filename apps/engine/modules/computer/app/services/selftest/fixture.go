@@ -8,31 +8,27 @@ import (
 	testplan "github.com/legrch/farol/apps/engine/modules/computer/domain/plan"
 )
 
-// The fixtures below are test seams for the boot tests that predate this
-// package and set or read self-test state directly. They take no Gate, like
-// the field accesses they replace, and production code never constructs or
-// calls them. They are removed when those tests move next to the
-// operations they exercise.
+// The fixtures below are test seams for the tests of the whole composition
+// that set or read self-test state no operation leaves behind. They take no
+// Gate, and production code never constructs or calls them.
 
-// AttemptFixture is a scratch attempt's state.
+// AttemptFixture is the part of a scratch attempt's state those tests set.
 type AttemptFixture struct {
-	Workspace, Path              string
-	Generation                   uint64
-	Done                         chan struct{}
-	Admitted, Created, Attempted bool
-	Engine                       any
+	Done    chan struct{}
+	Created bool
+	Engine  any
 }
 
 // Attempt is a new attempt in the fixture's state.
 func (f AttemptFixture) Attempt() *Attempt {
-	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, st: &attempt{done: f.Done, admitted: f.Admitted, created: f.Created, attempted: f.Attempted, engine: f.Engine}}
+	return &Attempt{st: &attempt{done: f.Done, created: f.Created, engine: f.Engine}}
 }
 
-// AttemptFixtureOf reads an attempt's state.
+// AttemptFixtureOf reads an attempt's done channel.
 func AttemptFixtureOf(a *Attempt) AttemptFixture {
-	f := AttemptFixture{Workspace: a.workspace, Path: a.path, Generation: a.generation}
+	f := AttemptFixture{}
 	if a.st != nil {
-		f.Done, f.Admitted, f.Created, f.Attempted, f.Engine = a.st.done, a.st.admitted, a.st.created, a.st.attempted, a.st.engine
+		f.Done = a.st.done
 	}
 	return f
 }
@@ -102,9 +98,6 @@ func (f StateFixture) SetStagePending(held bool) { f.s.stagePending = held }
 func (f StateFixture) StageClosed() bool          { return f.s.stageClosed }
 func (f StateFixture) SetStageClosed(closed bool) { f.s.stageClosed = closed }
 
-// SetStageDone sets the held stage's done channel.
-func (f StateFixture) SetStageDone(done chan struct{}) { f.s.stageDone = done }
-
 // Preflight is the held standalone preflight; SetPreflight holds or clears it.
 func (f StateFixture) Preflight() chan struct{}             { return f.s.preflight }
 func (f StateFixture) SetPreflight(preflight chan struct{}) { f.s.preflight = preflight }
@@ -112,20 +105,11 @@ func (f StateFixture) SetPreflight(preflight chan struct{}) { f.s.preflight = pr
 // Baseline reports the confirmed staging baseline.
 func (f StateFixture) Baseline() bool { return f.s.baseline }
 
-// SetStageOwner replaces the stage owner a lease lends from.
-func SetStageOwner(l *Stage, owner StageOwner) { l.l.owner = owner }
-
-// StageContext is a lease's bounded context.
-func StageContext(l *Stage) context.Context { return l.l.ctx }
-
 // AbandonFixture abandons run through the service that began it.
 func AbandonFixture(run *Run) error {
 	_, err := ForRun(run.service, run).AbandonRun(context.Background(), AbandonRunCommand{})
 	return err
 }
-
-// Parent is the diagnostic parent's recovery disposition.
-func (f StateFixture) Parent() string { return f.s.Parent() }
 
 // FinishMarker lets a test hold publication inside the original parent gate.
 func (f StateFixture) FinishMarker(ctx context.Context, publish func()) bool {
@@ -172,15 +156,6 @@ func (f PlanOwnerFixture) Owner(v *Service) PlanOwner {
 func PlanOwnerRun(owner PlanOwner) *Run {
 	if p, ok := owner.(*planOwner); ok {
 		return p.run
-	}
-	return nil
-}
-
-// StagedStage is the stage lease of a staged attempt BeginStage returned,
-// nil for any other mutation.
-func StagedStage(m store.StagedMutation) *Stage {
-	if a, ok := m.(*stagedAttempt); ok {
-		return a.lease
 	}
 	return nil
 }

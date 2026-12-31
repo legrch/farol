@@ -7,8 +7,9 @@ import (
 )
 
 func TestFixturesRoundTrip(t *testing.T) {
-	a := AttemptFixture{Workspace: "work", Path: "p", Generation: 3, Created: true, Attempted: true}.Attempt()
-	if got := AttemptFixtureOf(a); got.Workspace != "work" || got.Path != "p" || got.Generation != 3 || !got.Created || !got.Attempted {
+	done := make(chan struct{})
+	a := AttemptFixture{Done: done, Created: true, Engine: "engine"}.Attempt()
+	if got := AttemptFixtureOf(a); got.Done != done || !a.st.created || a.st.engine != "engine" {
 		t.Fatal("attempt fixture", got)
 	}
 	h := newHarness(t, context.Background())
@@ -18,7 +19,7 @@ func TestFixturesRoundTrip(t *testing.T) {
 	f.SetRun(run)
 	f.SetStagePending(true)
 	f.SetStageClosed(true)
-	if f.Run() != run || !f.StagePending() || !f.StageClosed() || !f.Baseline() || f.Parent() != "settled" {
+	if f.Run() != run || !f.StagePending() || !f.StageClosed() || !f.Baseline() || h.parent() != "settled" {
 		t.Fatal("state fixture")
 	}
 	EditRun(run, func(r *RunFixture) { r.Active = true })
