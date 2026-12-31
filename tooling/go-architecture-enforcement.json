@@ -273,7 +273,19 @@
     "GO_SERVICE_FILE": [],
     "GO_USECASE_ORDER": [],
     "GO_SERVICE_EXTRA": [],
-    "GO_INTERNAL_EXPORT": []
+    "GO_INTERNAL_EXPORT": [],
+    "GO_ONE_LINE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
+    ]
   },
   "exceptions": [],
   "baseline": [
