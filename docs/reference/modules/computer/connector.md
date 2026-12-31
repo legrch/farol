@@ -159,11 +159,9 @@ lifetime in a compact `fence` set with no eviction and no count bound, so a
 late or lost reply can never mint replacement work, and connector Close,
 read-intent withdrawal and authority Deactivate need no reserved slots (a
 durable operation-ID record is deferred; a restart empties the set as before).
-The connector mutation, process, Settings and scratch ledgers refuse a reused
+The connector mutation, process and Settings ledgers refuse a reused
 operation ID for the whole lifetime. Their other admission refusals are a frozen
-ledger, a recovery reservation, a pending scratch admission, a draining process
-owner, the scratch stage checks (missing staging baseline, expired lifetime,
-closed stage, prior retirement error) and a full ledger (reported as the existing
+ledger, a recovery reservation, a draining process owner and a full ledger (reported as the existing
 UNKNOWN outcome). A ledger keeps at most 4,096 records in memory, and a lifetime
 runs any number of operations: [settled records leave it](#records-that-left-memory).
 A command whose operation ID the journal already holds, from an

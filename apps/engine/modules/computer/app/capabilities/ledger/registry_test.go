@@ -88,10 +88,9 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := new(ledger.RunToken)
 	decide := func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal { return admitting(*h.State()) }
 	mutation := &fileAttempt{workspace: "work", path: "a", generation: 3}
-	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: mutation, Owner: run, Decide: decide}); refusal != ledger.Admitted || err != nil {
+	if refusal, err := mutations.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: "mutation", Attempt: mutation, Decide: decide}); refusal != ledger.Admitted || err != nil {
 		t.Fatal(refusal, err)
 	}
 	process := &processAttempt{generation: 4}
@@ -108,7 +107,7 @@ func TestRecordsKeepEveryAttemptKindInOneLedger(t *testing.T) {
 		t.Fatal("views did not claim through the given claim", *viewed)
 	}
 	got := FixtureOf(records).Records()
-	if m := got["mutation"]; m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != mutation || m.Run != run || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil || m.Entry().Scratch {
+	if m := got["mutation"]; m == nil || !m.Pending || !m.ConnectorScope || m.Mutation != mutation || m.Workspace != "work" || m.Path != "a" || m.Generation != 3 || m.Entry().Edit != nil {
 		t.Fatalf("mutation record %#v", m)
 	}
 	if p := got["process"]; p == nil || !p.Pending || !p.ConnectorScope || p.Process != process || p.Generation != 4 || p.Entry().Process == nil {
@@ -193,7 +192,7 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mutate(t, view, "open", &fileAttempt{}, nil, ledger.Outcome{})
+	mutate(t, view, "open", &fileAttempt{}, ledger.Outcome{})
 	unknown := errors.New("unknown")
 	if out, err := records.Freeze(ctx, FreezeCommand{Unknown: unknown}); err != nil || out.Retired != unknown {
 		t.Fatal(out, err)
@@ -204,12 +203,12 @@ func TestRecordsRecoveryAndFreeze(t *testing.T) {
 }
 
 // mutate admits one connector mutation as its service does and ends it.
-func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fileAttempt, owner *ledger.RunToken, outcome ledger.Outcome) ledger.Refusal {
+func mutate(t *testing.T, view repo.Ledger[*fileAttempt], id string, attempt *fileAttempt, outcome ledger.Outcome) ledger.Refusal {
 	t.Helper()
-	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: id, Attempt: attempt, Owner: owner,
+	refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*fileAttempt]{OperationID: id, Attempt: attempt,
 		Decide: func(h repo.LedgerHeld[*fileAttempt]) ledger.Refusal {
 			_, exists := h.Attempt(id)
-			return ledger.AdmitConnectorMutation(*h.State(), false, exists, h.Len())
+			return ledger.AdmitConnectorMutation(*h.State(), exists, h.Len())
 		}})
 	if err != nil {
 		t.Fatal(id, err)
@@ -229,14 +228,12 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused := errors.New("refused before the engine")
-	run := new(ledger.RunToken)
-	// The oldest may not go: its outcome is unknown, or a self-test run owns it.
-	mutate(t, view, "unknown", &fileAttempt{}, nil, ledger.Outcome{})
-	mutate(t, view, "run", &fileAttempt{}, run, done)
-	mutate(t, view, "refused", &fileAttempt{unran: true}, nil, ledger.Outcome{Failure: refused, Settled: true})
-	mutate(t, view, "ran", &fileAttempt{}, nil, ledger.Outcome{Failure: refused, Settled: true})
-	for n := 4; n < ledger.Capacity+2; n++ {
-		if got := mutate(t, view, strconv.Itoa(n), &fileAttempt{}, nil, done); got != ledger.Admitted {
+	// The oldest may not go: its outcome is unknown.
+	mutate(t, view, "unknown", &fileAttempt{}, ledger.Outcome{})
+	mutate(t, view, "refused", &fileAttempt{unran: true}, ledger.Outcome{Failure: refused, Settled: true})
+	mutate(t, view, "ran", &fileAttempt{}, ledger.Outcome{Failure: refused, Settled: true})
+	for n := 3; n < ledger.Capacity+2; n++ {
+		if got := mutate(t, view, strconv.Itoa(n), &fileAttempt{}, done); got != ledger.Admitted {
 			t.Fatal("record", n, got)
 		}
 	}
@@ -254,15 +251,13 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 		if !errors.Is(h.Failure("refused"), refused) || h.Failure("ran") != nil {
 			t.Error("kept failure", h.Failure("refused"), h.Failure("ran"))
 		}
-		for _, id := range []string{"unknown", "run"} {
-			if attempt, _ := h.Attempt(id); attempt == nil || h.Entry(id).Rested {
-				t.Error("rested", id)
-			}
+		if attempt, _ := h.Attempt("unknown"); attempt == nil || h.Entry("unknown").Rested {
+			t.Error("rested unknown")
 		}
 	})
 	claims := len(*claimed)
 	for _, id := range []string{"refused", "ran"} {
-		if got := mutate(t, view, id, &fileAttempt{}, nil, done); got != ledger.Exists || len(*claimed) != claims {
+		if got := mutate(t, view, id, &fileAttempt{}, done); got != ledger.Exists || len(*claimed) != claims {
 			t.Fatal("a rested ID ran again", id, got)
 		}
 	}
@@ -277,53 +272,6 @@ func TestASettledRecordLeavesAFullLedger(t *testing.T) {
 	}
 }
 
-// A command that may have written beside its reach still withholds the self-test
-// once it left memory.
-func TestARestedCommandStillWithholdsTheSelfTest(t *testing.T) {
-	_, records, _ := newRecords(t)
-	view, err := records.Processes()
-	if err != nil {
-		t.Fatal(err)
-	}
-	collected := make(chan struct{})
-	close(collected)
-	command := func(id string, facts ledger.Process) {
-		refusal, err := view.Admit(context.Background(), repo.LedgerAdmission[*processAttempt]{OperationID: id, Attempt: &processAttempt{facts: facts},
-			Decide: func(h repo.LedgerHeld[*processAttempt]) ledger.Refusal {
-				return ledger.AdmitConnectorProcess(*h.State(), false, h.Entries(), false, h.Len(), "participant", false)
-			}})
-		if refusal != ledger.Admitted || err != nil {
-			t.Fatal(id, refusal, err)
-		}
-		view.With(func(h repo.LedgerHeld[*processAttempt]) { h.Finish(id, done) })
-	}
-	clean := ledger.Process{Result: true, Service: true, Published: true, Released: true, GroupConfirmed: true, DescendantConfirmed: true, Write: true, Collection: collected}
-	loose := clean
-	loose.DescendantConfirmed = false
-	command("loose", loose)
-	for n := 1; n < ledger.Capacity+1; n++ {
-		command(strconv.Itoa(n), clean)
-	}
-	view.With(func(h repo.LedgerHeld[*processAttempt]) {
-		if !h.Entry("loose").Rested {
-			t.Fatal("the oldest command stayed")
-		}
-		withheld := 0
-		h.Records()(func(id string, e ledger.Entry, _ *ledger.RunToken) bool {
-			if !ledger.StagingEligible(e) {
-				withheld++
-				if id != "loose" {
-					t.Error("withheld by", id)
-				}
-			}
-			return true
-		})
-		if withheld != 1 {
-			t.Error("withheld", withheld)
-		}
-	})
-}
-
 // Nothing leaves that the journal cannot answer for: the ledger stays full.
 func TestALedgerOfUnknownOutcomesStaysFull(t *testing.T) {
 	_, records, _ := newRecords(t)
@@ -332,9 +280,9 @@ func TestALedgerOfUnknownOutcomesStaysFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	for n := range ledger.Capacity {
-		mutate(t, view, strconv.Itoa(n), &fileAttempt{}, nil, ledger.Outcome{})
+		mutate(t, view, strconv.Itoa(n), &fileAttempt{}, ledger.Outcome{})
 	}
-	if got := mutate(t, view, "next", &fileAttempt{}, nil, done); got != ledger.Exhausted {
+	if got := mutate(t, view, "next", &fileAttempt{}, done); got != ledger.Exhausted {
 		t.Fatal(got)
 	}
 }
@@ -354,9 +302,7 @@ func TestARestedRecordKeepsNoTarget(t *testing.T) {
 // mutation that never ran keeps its refusal once its record rests.
 func TestARestedRecordKeepsOnlyTheRefusalOfAMutationThatNeverRan(t *testing.T) {
 	refused := errors.New("refused")
-	collected := make(chan struct{})
-	close(collected)
-	unstarted := ledger.Process{Collection: collected}
+	unstarted := ledger.Process{}
 	type fields = Fields[*fileAttempt, *processAttempt]
 	for name, test := range map[string]struct {
 		record        fields

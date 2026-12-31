@@ -16,9 +16,6 @@ func TestCheckSettingsEdit(t *testing.T) {
 		"admits":   {func(*harness) {}, ledger.Admitted},
 		"frozen":   {func(h *harness) { LedgerFixtureOf(h.ledger).State().Frozen = true }, ledger.Admitted},
 		"reserved": {func(h *harness) { LedgerFixtureOf(h.ledger).State().Reserved = true }, ledger.Reserved},
-		"scratch": {func(h *harness) {
-			LedgerFixtureOf(h.ledger).Records()["scratch"] = &record{pending: true, scratch: true}
-		}, ledger.Staging},
 	} {
 		h := newHarness(t)
 		test.arrange(h)

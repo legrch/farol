@@ -13,7 +13,7 @@ type Edit struct {
 }
 
 func NewEdit(workspace string, op mutation.Operation) (Edit, error) {
-	if !mutation.Identifier(workspace, 120) || mutation.ValidateInput(op) != nil || op.Kind() == mutation.ScratchKind {
+	if !mutation.Identifier(workspace, 120) || mutation.ValidateInput(op) != nil {
 		return Edit{}, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	return Edit{workspace: workspace, operation: op.Clone()}, nil

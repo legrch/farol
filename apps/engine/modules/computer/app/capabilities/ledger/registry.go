@@ -47,9 +47,7 @@ type Fields[M mutating, P supervised] struct {
 	Observer repo.SettingsObserver
 	Mutation M
 	Process  P
-	// Run is the self-test run the record keeps.
-	Run     *ledger.RunToken
-	Failure error
+	Failure  error
 	// Rested marks what stays of a record that left memory.
 	Rested bool
 }
@@ -62,7 +60,7 @@ func (f *Fields[M, P]) Entry() ledger.Entry {
 	}
 	var process P
 	var mutation M
-	entry := ledger.Entry{Phase: ledger.PhaseOf(f.Pending, f.Settled), Failed: f.Failure != nil,
+	entry := ledger.Entry{Phase: ledger.PhaseOf(f.Pending, f.Settled),
 		Edit: ledger.SettingsEdit(f.ConnectorScope, f.Workspace, f.Path, f.Generation)}
 	if f.Process != process {
 		facts := f.Process.Process()
@@ -74,11 +72,10 @@ func (f *Fields[M, P]) Entry() ledger.Entry {
 }
 
 // Rest implements recorded. What stays once the journal can answer for the record
-// is the mark that it left and, for a mutation that never ran, its refusal. A
-// self-test run's record stays whole.
+// is the mark that it left and, for a mutation that never ran, its refusal.
 func (r *row[M, P]) Rest() (*row[M, P], bool) {
 	was := r.Entry()
-	if !ledger.Rests(was) || r.Run != nil {
+	if !ledger.Rests(was) {
 		return nil, false
 	}
 	kept := &row[M, P]{Settled: true, ConnectorScope: true, Rested: true}
@@ -103,10 +100,9 @@ func (r *row[M, P]) Finish(o ledger.Outcome) {
 
 // access is the record accessors every attempt kind shares, around the kind's
 // own attempt and pending record.
-func accessorsOf[M mutating, P supervised, A comparable](claim func(string) error, attempt func(*row[M, P]) A, pending func(A, *ledger.RunToken) *row[M, P]) accessors[*row[M, P], A] {
+func accessorsOf[M mutating, P supervised, A comparable](claim func(string) error, attempt func(*row[M, P]) A, pending func(A) *row[M, P]) accessors[*row[M, P], A] {
 	return accessors[*row[M, P], A]{
 		Attempt: attempt, New: pending, Claim: claim,
-		Owner:   func(r *row[M, P]) *ledger.RunToken { return r.Run },
 		Failure: func(r *row[M, P]) error { return r.Failure },
 		Fail:    func(r *row[M, P], err error) { r.Failure = err },
 		Settle:  func(r *row[M, P], settled bool) { r.Settled = settled },

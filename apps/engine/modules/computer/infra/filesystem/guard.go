@@ -31,11 +31,7 @@ func withMutationPublication(ctx context.Context, request store.MutationRequest,
 		}
 		if ctx == nil || ctx.Err() != nil {
 			result = refusal("WORKSPACE_MUTATION_CANCELLED")
-		} else if result = checkScratchMutationCustody(request); result == nil {
-			result = walk.check()
-			if result != nil {
-				return result
-			}
+		} else if result = walk.check(); result == nil {
 			attempted = true
 			result = publish()
 		}

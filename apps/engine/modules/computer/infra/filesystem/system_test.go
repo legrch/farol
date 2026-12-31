@@ -11,151 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	"golang.org/x/sys/unix"
 )
-
-// Disposable native filesystem: no live profile, process or journal is used.
-func TestNativeScratchMutationRejectsDisplacedParent(t *testing.T) {
-	for _, displaced := range []bool{false, true} {
-		t.Run(strconv.FormatBool(displaced), func(t *testing.T) {
-			base, err := filepath.EvalSymlinks(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			workspace := filepath.Join(base, "workspace")
-			if err := os.Mkdir(workspace, 0700); err != nil {
-				t.Fatal(err)
-			}
-			const id = "00000000-0000-4000-8000-000000000001"
-			leaf := mutation.ScratchPath(id)
-			dir := filepath.Join(workspace, leaf)
-			if err := os.Mkdir(dir, 0700); err != nil {
-				t.Fatal(err)
-			}
-			var rootStat, dirStat unix.Stat_t
-			if unix.Lstat(workspace, &rootStat) != nil || unix.Lstat(dir, &dirStat) != nil {
-				t.Fatal("fixture stat")
-			}
-			root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(rootStat.Dev), 10), Inode: strconv.FormatUint(rootStat.Ino, 10)}
-			binding := mutation.ScratchCleanupBinding{Creation: mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: id, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64), RelativePath: leaf, Scratch: mutation.ScratchBinding{RunID: id, Root: workspace, Leaf: leaf, RootIdentity: mutation.DirectoryIdentity{Device: root.Device, Inode: root.Inode}, ExpectedInventory: mutation.EmptyScratchInventory}}, Directory: mutation.DirectoryIdentity{Device: strconv.FormatUint(uint64(dirStat.Dev), 10), Inode: strconv.FormatUint(dirStat.Ino, 10)}}
-			fd, err := unix.Open(dir, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			directoryHold := &scratchDirectoryCustody{fd: fd, identity: binding.Directory, uid: uint32(os.Getuid())}
-			t.Cleanup(func() { _ = directoryHold.Close() })
-			request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: mutation.Write{RelativePath: leaf + "/check.txt", Content: "test"}, ScratchParent: &binding, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, fn func() error) error {
-				if displaced {
-					if err := os.Rename(dir, dir+"-held"); err != nil {
-						return err
-					}
-					if err := os.Mkdir(dir, 0700); err != nil {
-						return err
-					}
-				}
-				return fn()
-			}}
-			request.HoldScratchFile = true
-			request.ScratchDirectoryHold = directoryHold
-			out, err := NewMutable(base).Mutate(context.Background(), request)
-			if !displaced {
-				if err != nil || out == nil || !out.ScratchFile.Valid() || out.ScratchFileHold == nil || out.ScratchFileHold.Check(out.ScratchFile) != nil {
-					t.Fatalf("write %#v %v", out, err)
-				}
-				if b, err := os.ReadFile(filepath.Join(dir, "check.txt")); err != nil || string(b) != "test" {
-					t.Fatal("write not visible", err)
-				}
-				edit := request
-				edit.Operation = mutation.Edit{RelativePath: leaf + "/check.txt", ExpectedSHA256: payloadHash([]byte("test")), Edits: []mutation.TextEdit{{OldText: "test", NewText: "updated"}}}
-				edit.ScratchExpectedFile = &out.ScratchFile
-				edit.ScratchPreviousFile = out.ScratchFileHold
-				edited, err := NewMutable(base).Mutate(context.Background(), edit)
-				if err != nil || edited == nil || !edited.ScratchFile.Valid() || edited.ScratchFile == out.ScratchFile || edited.ScratchFileHold == nil || edited.ScratchFileHold.Check(edited.ScratchFile) != nil {
-					t.Fatalf("edit %#v %v", edited, err)
-				}
-				if b, err := os.ReadFile(filepath.Join(dir, "check.txt")); err != nil || string(b) != "updated" {
-					t.Fatal("edit not visible", err)
-				}
-				if err := out.ScratchFileHold.Close(); err != nil {
-					t.Fatal(err)
-				}
-				if err := edited.ScratchFileHold.Close(); err != nil {
-					t.Fatal(err)
-				}
-				if edited.ScratchFileHold.Check(edited.ScratchFile) == nil {
-					t.Fatal("closed file descriptor accepted")
-				}
-			} else {
-				if err == nil || out != nil {
-					t.Fatal("displaced parent admitted")
-				}
-				for _, path := range []string{dir, dir + "-held"} {
-					if _, err := os.Lstat(filepath.Join(path, "check.txt")); !os.IsNotExist(err) {
-						t.Fatal("published under displaced parent", err)
-					}
-				}
-			}
-		})
-	}
-}
-
-func TestNativeScratchFileHoldPinsUnlinkedInode(t *testing.T) {
-	base, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(base, "check.txt")
-	if err := os.WriteFile(path, []byte("same"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fs := nativeMutation{}
-	version, err := fs.stat(fd)
-	if err != nil {
-		_ = unix.Close(fd)
-		t.Fatal(err)
-	}
-	hold, err := fs.holdScratchFile(fd, version)
-	if err != nil {
-		_ = unix.Close(fd)
-		t.Fatal(err)
-	}
-	if err := unix.Close(fd); err != nil {
-		_ = hold.Close()
-		t.Fatal(err)
-	}
-	identity := mutation.DirectoryIdentity{Device: strconv.FormatUint(version.dev, 10), Inode: strconv.FormatUint(version.ino, 10)}
-	if err := hold.Check(identity); err != nil {
-		_ = hold.Close()
-		t.Fatal(err)
-	}
-	if err := os.Remove(path); err != nil {
-		_ = hold.Close()
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(path, []byte("same"), 0600); err != nil {
-		_ = hold.Close()
-		t.Fatal(err)
-	}
-	var replacement unix.Stat_t
-	if err := unix.Lstat(path, &replacement); err != nil || replacement.Ino == version.ino {
-		_ = hold.Close()
-		t.Fatal("held inode was reused", err)
-	}
-	if hold.Check(identity) == nil {
-		_ = hold.Close()
-		t.Fatal("unlinked original accepted as live file")
-	}
-	if err := hold.Close(); err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestRepositoryConfigNativeOrdinaryReadCreateEdit(t *testing.T) {
 	d, home, repo := repositoryConfigNativeFixture(t)
@@ -260,5 +118,68 @@ func TestAgentStoresNativeReadListSearchCreateEdit(t *testing.T) {
 				expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 			})
 		}
+	}
+}
+
+// Disposable physical filesystem only: no live profile, journal or MCP.
+func TestNativeRemoveOneFilePreservesNeighbor(t *testing.T) {
+	d := fixture(t)
+	put(t, d, "owned.md", []byte("owned"))
+	put(t, d, "neighbor.md", []byte("keep"))
+	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
+	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	out, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request)
+	if err != nil || out == nil || out.BeforeSHA256 == nil || *out.BeforeSHA256 != op.ExpectedSHA256 || out.AfterSHA256 != "" {
+		t.Fatalf("bad removal: %+v %v", out, err)
+	}
+	if _, err := os.Lstat(filepath.Join(d.Root, "owned.md")); !os.IsNotExist(err) {
+		t.Fatalf("target remains: %v", err)
+	}
+	neighbor, err := os.ReadFile(filepath.Join(d.Root, "neighbor.md"))
+	if err != nil || string(neighbor) != "keep" {
+		t.Fatal("neighbor changed")
+	}
+	entries, err := os.ReadDir(d.Root)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "neighbor.md" {
+		t.Fatalf("successful removal retained a stage: %v %v", entries, err)
+	}
+}
+
+type nativeMoveRace struct {
+	mutationFS
+	before func() error
+}
+
+func (f nativeMoveRace) moveExclusive(from int, name string, to int, target string) error {
+	if err := f.before(); err != nil {
+		return err
+	}
+	return f.mutationFS.moveExclusive(from, name, to, target)
+}
+
+// The external replacement is injected immediately before the real
+// rename. This is a disposable race witness, not adversarial same-UID isolation.
+func TestNativeRemoveRetainsReplacementAtMoveBoundary(t *testing.T) {
+	d := fixture(t)
+	put(t, d, "owned.md", []byte("owned"))
+	put(t, d, "replacement.tmp", []byte("replacement"))
+	op := mutation.Remove{RelativePath: "owned.md", ExpectedSHA256: payloadHash([]byte("owned"))}
+	request := store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+	m := NewMutable(d.Root + "-home")
+	m.fs = nativeMoveRace{mutationFS: m.fs, before: func() error {
+		return os.Rename(filepath.Join(d.Root, "replacement.tmp"), filepath.Join(d.Root, "owned.md"))
+	}}
+	out, err := m.Mutate(context.Background(), request)
+	nativeCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
+	if out != nil {
+		t.Fatal("replacement must not produce a success receipt")
+	}
+	entries, err := os.ReadDir(d.Root)
+	if err != nil || len(entries) != 1 || !strings.HasPrefix(entries[0].Name(), ".farol-mutation-") {
+		t.Fatalf("expected retained stage: %v %v", entries, err)
+	}
+	data, err := os.ReadFile(filepath.Join(d.Root, entries[0].Name(), "candidate"))
+	if err != nil || string(data) != "replacement" {
+		t.Fatalf("replacement was not retained: %q %v", data, err)
 	}
 }

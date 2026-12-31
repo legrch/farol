@@ -60,11 +60,9 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorMutation(*held.State(), held.ScratchPending(), exists, held.Len())
+			return ledger.AdmitConnectorMutation(*held.State(), exists, held.Len())
 		}})
 	switch {
-	case decision == ledger.Staging:
-		return nil, bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	case decision != ledger.Admitted:
 		return nil, outcomeUnknown()
 	}

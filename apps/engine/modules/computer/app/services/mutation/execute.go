@@ -49,14 +49,12 @@ type Receipt struct {
 	Replacements            uint32
 	BeforeSHA256            *string
 	AfterSHA256             string
-	Directory               state.DirectoryIdentity
 }
 
 // Failure is a recorded failure. It says nothing of another try: none is ever
 // allowed.
 type Failure struct {
 	Code, Source string
-	Directory    state.DirectoryIdentity
 }
 
 // executeBound is the single admission/native/publication engine. Task and
@@ -137,7 +135,7 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 func (s *Service) terminalNative(ctx context.Context, op state.Operation, record state.State, native *store.MutationReceipt, err error) (*state.State, string, error) {
 	var receipt *state.Receipt
 	if native != nil {
-		receipt = &state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256, Directory: native.Directory}
+		receipt = &state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256}
 	}
 	terminal, err := folder.Terminal(record, op, receipt, err)
 	if err != nil || terminal == nil {
@@ -162,10 +160,10 @@ type attemptResult struct {
 func resultOf(record *state.State, publication string) *attemptResult {
 	out := &attemptResult{Phase: string(record.Phase()), Publication: publication}
 	if receipt := record.Receipt(); receipt != nil {
-		out.Receipt = &Receipt{Operation: string(receipt.Operation), RelativePath: receipt.RelativePath, Bytes: receipt.Bytes, Replacements: receipt.Replacements, BeforeSHA256: cloneHash(receipt.BeforeSHA256), AfterSHA256: receipt.AfterSHA256, Directory: receipt.Directory}
+		out.Receipt = &Receipt{Operation: string(receipt.Operation), RelativePath: receipt.RelativePath, Bytes: receipt.Bytes, Replacements: receipt.Replacements, BeforeSHA256: cloneHash(receipt.BeforeSHA256), AfterSHA256: receipt.AfterSHA256}
 	}
 	if failure := record.Failure(); failure != nil {
-		out.Failure = &Failure{Code: failure.Code, Source: failure.Source, Directory: failure.Directory}
+		out.Failure = &Failure{Code: failure.Code, Source: failure.Source}
 	}
 	if record.Phase() == state.Prepared {
 		out.Phase = string(state.OutcomeUnknown)

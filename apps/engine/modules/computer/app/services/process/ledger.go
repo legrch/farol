@@ -82,9 +82,6 @@ func (p *Attempt) CollectionDone() <-chan struct{} { return p.collectionDone }
 // CollectionErr is the collection's uncertainty, if any.
 func (p *Attempt) CollectionErr() error { return p.collectionErr }
 
-// CancelUnknown reports an uncertain cancellation.
-func (p *Attempt) CancelUnknown() bool { return p.cancelUnknown }
-
 // Publication is the acknowledged digest of the published result.
 func (p *Attempt) Publication() string { return p.execution.Publication }
 
@@ -98,15 +95,7 @@ func (p *Attempt) hasService() bool { return p.service != nil || p.released != n
 // qualified retained state, never a lack of telemetry.
 func (p *Attempt) Process() ledger.Process {
 	facts := ledger.Process{ParticipantID: p.participant, Full: p.full, Result: p.execution.Result != nil, Service: p.hasService(), Published: p.execution.Publication != "",
-		InputUnknown: p.inputUnknown, CollectionFailed: p.collectionErr != nil, CancelUnknown: p.cancelUnknown, Released: p.released != nil}
-	if p.collectionDone != nil {
-		facts.Collection = p.collectionDone
-	}
-	if r := p.execution.Result; r != nil {
-		facts.GroupConfirmed = r.Observation.GroupCleanup == process.CleanupConfirmed
-		facts.DescendantConfirmed = r.Observation.DescendantCleanup == process.CleanupConfirmed
-		facts.Write = r.Intent.Seal.Write
-	}
+		Released: p.released != nil}
 	if p.inputUnknown || p.cancelUnknown || p.collectionErr != nil || p.execution.Unacknowledged() || p.collectionDone == nil {
 		facts.Unknown = true
 		return facts

@@ -103,7 +103,7 @@ The native producer uses descriptor-relative no-follow traversal. The saved
 device/inode pair of a workspace is a diagnostic only; the live identities of the
 root and each parent are pinned for one operation, and the names, modes and owners
 are rechecked before effects. The root must belong to the current user and may be
-writable by others; a scratch directory must be private (`0700`). Symlinks, hardlinks, FIFO/nonregular files,
+writable by others. Symlinks, hardlinks, FIFO/nonregular files,
 credential exclusions, Git metadata and write-denied paths are refused. There is
 no plain-rename fallback on any platform.
 
@@ -123,9 +123,7 @@ The producers share their code except where this table says otherwise.
 | Change then undone        | Nanosecond file times expose it to a recheck                          | Coarse file times can hide one made within the same kernel tick                                    |
 
 A green Linux run says nothing about the Darwin rename calls or about APFS
-aliases; a change to these adapters still needs their tests on a Mac. The staged
-scratch publication keeps its own rule on both: after its staging mkdir, any
-rename failure, including an unsupported one, is unknown.
+aliases; a change to these adapters still needs their tests on a Mac.
 
 Writes may create absent parents. Each visible workspace-parent mkdir uses the
 same request owner gate as final file publication: current authority and pinned

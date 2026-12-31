@@ -36,6 +36,5 @@ func (l *book[P]) recoveryDisposition(_ context.Context, q recoveryDispositionQu
 
 // disposition judges the ledger. The caller holds the Gate.
 func (l *book[P]) disposition(reserved bool) ledger.Disposition {
-	return ledger.Dispose(ledger.Recovery{Ready: l.ready(), State: l.state, Reserved: reserved,
-		Parent: ledger.SettledLedger}, l.entries)
+	return ledger.Dispose(ledger.Recovery{Ready: l.ready(), State: l.state, Reserved: reserved}, l.entries)
 }

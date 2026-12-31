@@ -18,7 +18,3 @@ func (*Repository) freshHistory(context.Context, SettledSelection) (bool, error)
 func (*Repository) InspectFreshProcesses(context.Context, SettledSelection) (bool, error) {
 	return false, unavailable()
 }
-
-func (*Repository) InspectStagingProcesses(context.Context, SettledSelection) (bool, error) {
-	return false, unavailable()
-}

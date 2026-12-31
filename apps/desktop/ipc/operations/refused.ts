@@ -43,9 +43,6 @@ export const refusedCodes = [
   // A refused fresh-session close starts no drain: it was malformed or the one
   // attempt is already claimed.
   "FRESH_SESSION_CLOSE_REFUSED",
-  "COMPUTER_SELFTEST_HISTORY_FULL",
-  "COMPUTER_SELFTEST_MARKER_REQUIRED",
-  "COMPUTER_SELFTEST_UNRESOLVED",
   "process_audit_reference_invalid",
   "invalid_fresh_status",
   "STARTUP_PRESERVED_MUTATION_CONTRACT_UNSUPPORTED",

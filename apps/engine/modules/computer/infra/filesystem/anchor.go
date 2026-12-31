@@ -115,7 +115,7 @@ func (m *Mutable) root(d store.MutationDescriptor) (*mutationWalk, int, error) {
 	}
 	v := walk.pins[len(walk.pins)-1].version
 	// Same root rule as openedRoot (owner decision D49): the root must belong to
-	// the current user; group/other write on it is allowed. Scratch directories
+	// the current user; group/other write on it is allowed. Stage directories
 	// keep their own private-mode (0700) checks elsewhere.
 	if v.uid != m.fs.uid() {
 		walk.close()

@@ -17,14 +17,10 @@ type attempt struct{ id string }
 // carrier is a ledger record that may keep an attempt.
 type carrier struct {
 	*record
-	a     *attempt
-	owner *ledger.RunToken
+	a *attempt
 }
 
 var _ repo.Ledger[*attempt] = (*view[*carrier, *attempt])(nil)
-
-// testRun is the self-test run admissions in these tests keep.
-var testRun = new(ledger.RunToken)
 
 // viewHarness is one ledger of carriers over the harness's gates and claim
 // set, and a view whose every port checks which gate it runs under.
@@ -55,10 +51,9 @@ func newViewHarness(t *testing.T) *viewHarness {
 	}
 	h.view, err = newView(h.ledger, accessors[*carrier, *attempt]{
 		Attempt: func(c *carrier) *attempt { held("Attempt"); return c.a },
-		Owner:   func(c *carrier) *ledger.RunToken { held("Owner"); return c.owner },
-		New: func(a *attempt, owner *ledger.RunToken) *carrier {
+		New: func(a *attempt) *carrier {
 			held("New")
-			return &carrier{record: &record{pending: true}, a: a, owner: owner}
+			return &carrier{record: &record{pending: true}, a: a}
 		},
 		Failure: func(c *carrier) error { held("Failure"); return c.failure },
 		Fail:    func(c *carrier, err error) { held("Fail"); c.failure = err },
@@ -83,7 +78,7 @@ func newViewHarness(t *testing.T) *viewHarness {
 
 func (h *viewHarness) admit(t *testing.T, id string, a *attempt, refusal ledger.Refusal) (ledger.Refusal, error) {
 	t.Helper()
-	return h.view.Admit(context.Background(), repo.LedgerAdmission[*attempt]{OperationID: id, Attempt: a, Owner: testRun,
+	return h.view.Admit(context.Background(), repo.LedgerAdmission[*attempt]{OperationID: id, Attempt: a,
 		Decide: func(held repo.LedgerHeld[*attempt]) ledger.Refusal {
 			if !h.gate.held.Load() {
 				t.Error("Decide ran without the ledger gate")
@@ -112,8 +107,8 @@ func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
 		t.Fatal(refusal, err, h.claimed)
 	}
 	r := LedgerFixtureOf(h.ledger).Records()["op"]
-	if r == nil || r.a != a || r.owner != testRun || !r.pending {
-		t.Fatal("record not inserted pending with its attempt and owner", r)
+	if r == nil || r.a != a || !r.pending {
+		t.Fatal("record not inserted pending with its attempt", r)
 	}
 	if claim.FixtureOf(h.claims).Len() != 1 {
 		t.Fatal("the claim did not reach the claim set")
@@ -125,7 +120,7 @@ func TestViewAdmitInsertsUnderTheGateThenClaimsOutsideIt(t *testing.T) {
 
 func TestViewAdmitRefusalInsertsAndClaimsNothing(t *testing.T) {
 	h := newViewHarness(t)
-	for _, refusal := range []ledger.Refusal{ledger.Frozen, ledger.Draining, ledger.Reserved, ledger.Staging, ledger.Exhausted} {
+	for _, refusal := range []ledger.Refusal{ledger.Frozen, ledger.Draining, ledger.Reserved, ledger.Exhausted} {
 		if got, err := h.admit(t, "op", &attempt{}, refusal); got != refusal || err != nil {
 			t.Fatal(refusal, got, err)
 		}
@@ -213,8 +208,8 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 	h := newViewHarness(t)
 	a, b := &attempt{id: "a"}, &attempt{id: "b"}
 	records := LedgerFixtureOf(h.ledger).Records()
-	records["a"] = &carrier{record: &record{pending: true}, a: a, owner: testRun}
-	records["b"] = &carrier{record: &record{settled: true, scratch: true}, a: b}
+	records["a"] = &carrier{record: &record{pending: true}, a: a}
+	records["b"] = &carrier{record: &record{settled: true}, a: b}
 	records["plain"] = &carrier{record: &record{pending: true}}
 	records["nil"] = nil
 	failure := errors.New("lost")
@@ -238,8 +233,8 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 			held.Fail(id, failure)
 			held.Settle(id, true)
 		}
-		if held.Entry("a").Phase != ledger.Pending || held.Len() != 4 || held.ScratchPending() {
-			t.Error("entry, length or scratch")
+		if held.Entry("a").Phase != ledger.Pending || held.Len() != 4 {
+			t.Error("entry or length")
 		}
 		held.Finish("a", ledger.Outcome{Failure: failure})
 		held.Settle("b", false)
@@ -259,17 +254,6 @@ func TestViewWithReadsAndChangesRecordsUnderTheGate(t *testing.T) {
 		held.Entries()(func(ledger.Entry) bool { entries++; return true })
 		if entries != 4 {
 			t.Error("entries", entries)
-		}
-		owners, missing := map[string]*ledger.RunToken{}, 0
-		held.Records()(func(id string, e ledger.Entry, owner *ledger.RunToken) bool {
-			owners[id] = owner
-			if e.Missing {
-				missing++
-			}
-			return true
-		})
-		if len(owners) != 4 || owners["a"] != testRun || owners["b"] != nil || owners["plain"] != nil || owners["nil"] != nil || missing != 1 {
-			t.Error("records", owners, missing)
 		}
 	})
 	if calls != 1 || !LedgerFixtureOf(h.ledger).State().Draining || h.gate.held.Load() {

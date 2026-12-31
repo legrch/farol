@@ -12,6 +12,43 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
+// settledBytes is one record of a store held in memory.
+type settledBytes struct {
+	key string
+	raw []byte
+}
+
+func qualifyFreshProcessHistory(entries []settledBytes, selection SettledSelection) (bool, error) {
+	return qualifyProcessHistoryBoundedContext(context.Background(), entries, selection, len(entries))
+}
+
+// qualifyProcessHistoryBoundedContext runs the one qualifier over records held
+// in memory.
+func qualifyProcessHistoryBoundedContext(ctx context.Context, entries []settledBytes, selection SettledSelection, limit int) (bool, error) {
+	if ctx == nil || ctx.Err() != nil {
+		return false, unavailable()
+	}
+	if len(entries) > limit {
+		return false, preservedRefusal()
+	}
+	q, err := newHistoryQualifier(ctx, selection)
+	if err != nil {
+		return false, err
+	}
+	for _, entry := range entries {
+		if err := q.add(entry.key, entry.raw); err != nil {
+			return false, err
+		}
+	}
+	return q.finish()
+}
+
+// add qualifies one record on its own. Checks that need another record wait
+// for finish.
+func (q *historyQualifier) add(key string, raw []byte) error {
+	return q.read(key, raw)()
+}
+
 func TestFreshCancelledEmptyHistoryRefuses(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -47,86 +84,6 @@ func freshHistoryBoundaryFixtureForCancellation(t *testing.T) (SettledSelection,
 		t.Fatal(err)
 	}
 	return SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}, []settledBytes{{key: key, raw: raw}}
-}
-
-func TestFreshHistoryPreservesMarkerAndChecksSettledParent(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	b := domain.SelfTestBinding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: scratchTestRun, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 2}
-	key, _ := selfTestMarkerKey(b)
-	for _, phase := range []domain.SelfTestMarkerPhase{domain.SelfTestMarkerSelected, domain.SelfTestMarkerSettling, domain.SelfTestMarkerSettled} {
-		marker, _ := domain.RestoreSelfTestMarker(b, phase)
-		raw, err := encodeSelfTestMarker(marker)
-		if err != nil {
-			t.Fatal(err)
-		}
-		entries := []settledBytes{{key: key, raw: raw}}
-		_, err = qualifyFreshProcessHistory(entries, selection)
-		if (phase != domain.SelfTestMarkerSelected) != (err != nil) {
-			t.Fatal("invalid marker qualification", phase, err)
-		}
-		if phase == domain.SelfTestMarkerSelected {
-			ok, err := qualifyStagingHistory(entries, selection)
-			if err != nil || ok {
-				t.Fatal("unsettled marker granted staging", phase, err)
-			}
-			continue
-		}
-		parent, err := domain.RestoreSelfTest(b, domain.Failed, &domain.SelfTestResult{Status: "failed", Steps: []domain.SelfTestStep{{Name: "scratch", Status: "fail", Operation: scratchTestRun}}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		parentRaw, _ := encodeSelfTest(parent)
-		parentKey, _ := selfTestKey(b.Identity)
-		entries = append(entries, settledBytes{key: parentKey, raw: parentRaw})
-		if _, err := qualifyFreshProcessHistory(entries, selection); err != nil {
-			t.Fatal("valid marker rejected", err)
-		}
-		if ok, err := qualifyStagingHistory(entries, selection); err != nil || ok != (phase == domain.SelfTestMarkerSettled) {
-			t.Fatal("settled marker rejected", err)
-		}
-	}
-}
-
-func TestFreshHistoryRejectsSelectedMarkerBoundToDifferentParent(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	b := domain.SelfTestBinding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: scratchTestRun, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 2}
-	marker, _ := domain.RestoreSelfTestMarker(b, domain.SelfTestMarkerSelected)
-	markerRaw, _ := encodeSelfTestMarker(marker)
-	markerKey, _ := selfTestMarkerKey(b)
-	b.WorkspaceID = "other"
-	parent, _ := domain.RestoreSelfTest(b, domain.Prepared, nil)
-	parentRaw, _ := encodeSelfTest(parent)
-	parentKey, _ := selfTestKey(b.Identity)
-	if _, err := qualifyFreshProcessHistory([]settledBytes{{key: markerKey, raw: markerRaw}, {key: parentKey, raw: parentRaw}}, selection); err == nil {
-		t.Fatal("crossed binding accepted")
-	}
-}
-
-func TestStagingHistoryAcceptsSelectedMarkerOnlyWithExactKnownTerminal(t *testing.T) {
-	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	b := domain.SelfTestBinding{Identity: domain.Identity{Scope: domain.ScopeOwnerSettings, OperationID: scratchTestRun, OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, WorkspaceID: "work", ComputerGeneration: 7, Version: 2}
-	marker, _ := domain.RestoreSelfTestMarker(b, domain.SelfTestMarkerSelected)
-	markerRaw, _ := encodeSelfTestMarker(marker)
-	markerKey, _ := selfTestMarkerKey(b)
-	for _, phase := range []domain.Phase{domain.Prepared, domain.OutcomeUnknown, domain.Failed} {
-		var result *domain.SelfTestResult
-		if phase == domain.OutcomeUnknown {
-			result = &domain.SelfTestResult{Status: "unknown"}
-		}
-		if phase == domain.Failed {
-			result = &domain.SelfTestResult{Status: "failed", Steps: []domain.SelfTestStep{{Name: "scratch", Status: "fail", Operation: scratchTestRun}}}
-		}
-		parent, err := domain.RestoreSelfTest(b, phase, result)
-		if err != nil {
-			t.Fatal(err)
-		}
-		parentRaw, _ := encodeSelfTest(parent)
-		parentKey, _ := selfTestKey(b.Identity)
-		allowed, err := qualifyStagingHistory([]settledBytes{{key: markerKey, raw: markerRaw}, {key: parentKey, raw: parentRaw}}, selection)
-		if err != nil || allowed != (phase == domain.Failed) {
-			t.Fatal("incorrect marker qualification", phase, allowed, err)
-		}
-	}
 }
 
 func TestFreshProcessHistorySeparatesReservationExitAndCleanup(t *testing.T) {
@@ -244,12 +201,6 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 	}
 	unknownWrite := false
 	parents := map[string]domain.Identity{}
-	scratchParents := map[string]*domain.State{}
-	cleanupChildren := map[string]*domain.ScratchCleanupState{}
-	fileCleanupChildren := map[string]*domain.ScratchFileCleanupState{}
-	mutationParents := map[string]*domain.State{}
-	selfTestParents := map[string]*domain.SelfTestState{}
-	selfTestMarkers := map[string]*domain.SelfTestMarker{}
 	seen := map[string]bool{}
 	expected := make([]legacyExpectedRecord, len(entries))
 	for n, entry := range entries {
@@ -270,62 +221,20 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 		}
 		expected[n] = legacyExpectedRecord{Key: entry.key}
 		var identity domain.Identity
-		var cleanupKey string
+		var retiredKey string
 		switch {
-		case header.Version == 2 && header.Kind == "workspace_owner_mutation", header.Version == 3 && header.Kind == "workspace_connector_mutation", header.Version == scratchVersion && header.Kind == scratchKind:
+		case header.Version == 2 && header.Kind == "workspace_owner_mutation", header.Version == 3 && header.Kind == "workspace_connector_mutation":
 			state, err := decode(entry.raw)
 			if err != nil {
 				return false, preservedRefusal()
 			}
 			identity = state.Binding().Identity
-			mutationParents[entry.key] = state
-			if header.Version == scratchVersion && header.Kind == scratchKind {
-				scratchParents[entry.key] = state
-			}
-		case header.Version == scratchCleanupVersion && header.Kind == scratchCleanupKind:
-			state, err := decodeScratchCleanup(entry.raw)
-			if err != nil || state == nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Binding().Creation.Identity
-			cleanupKey, err = scratchCleanupKey(identity)
+		case retired(header.Version, header.Kind):
+			var err error
+			identity, retiredKey, _, err = decodeRetired(entry.raw)
 			if err != nil {
 				return false, preservedRefusal()
 			}
-			cleanupChildren[entry.key] = state
-		case header.Version == scratchFileCleanupVersion && header.Kind == scratchFileCleanupKind:
-			state, err := decodeScratchFileCleanup(entry.raw)
-			if err != nil || state == nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Inventory().Creation.Creation.Identity
-			cleanupKey, err = scratchCleanupKey(identity)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			fileCleanupChildren[entry.key] = state
-		case header.Version == selfTestVersion && header.Kind == selfTestKind:
-			state, err := decodeSelfTest(entry.raw)
-			if err != nil || state == nil {
-				return false, preservedRefusal()
-			}
-			identity = state.Binding().Identity
-			selfTestParents[entry.key] = state
-			cleanupKey, err = selfTestKey(identity)
-			if err != nil {
-				return false, preservedRefusal()
-			}
-		case header.Version == selfTestMarkerVersion && header.Kind == selfTestMarkerKind:
-			marker, err := decodeSelfTestMarker(entry.raw)
-			if err != nil || marker == nil {
-				return false, preservedRefusal()
-			}
-			identity = marker.Binding().Identity
-			cleanupKey, err = selfTestMarkerKey(marker.Binding())
-			if err != nil {
-				return false, preservedRefusal()
-			}
-			selfTestMarkers[entry.key] = marker
 		case header.Version == 4 && header.Kind == "workspace_connector_process":
 			scope, intent, err := decodeProcess(entry.raw)
 			if err != nil {
@@ -353,64 +262,13 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 			return false, preservedRefusal()
 		}
 		key, err := recordKey(identity)
-		if cleanupKey != "" {
-			key = cleanupKey
+		if retiredKey != "" {
+			key = retiredKey
 		}
 		if err != nil || key != entry.key || identity.OwnerID != selection.OwnerID || identity.ProfileID != selection.ProfileID || identity.ComputerID != selection.ComputerID {
 			return false, preservedRefusal()
 		}
 		expected[n].Identity = identity
-	}
-	for _, marker := range selfTestMarkers {
-		if ctx.Err() != nil {
-			return false, unavailable()
-		}
-		key, err := selfTestKey(marker.Binding().Identity)
-		if err != nil {
-			return false, preservedRefusal()
-		}
-		parent := selfTestParents[key]
-		if parent != nil && parent.Binding() != marker.Binding() {
-			return false, preservedRefusal()
-		}
-		if marker.Phase() == domain.SelfTestMarkerSelected {
-			continue
-		}
-		if parent == nil || parent.Binding() != marker.Binding() || (parent.Phase() != domain.Completed && parent.Phase() != domain.Failed) {
-			return false, preservedRefusal()
-		}
-	}
-	for _, cleanup := range cleanupChildren {
-		if ctx.Err() != nil {
-			return false, unavailable()
-		}
-		binding := cleanup.Binding()
-		parentKey, err := recordKey(binding.Creation.Identity)
-		if err != nil {
-			return false, preservedRefusal()
-		}
-		parent := scratchParents[parentKey]
-		if parent == nil || parent.Phase() != domain.Completed || parent.Binding() != binding.Creation || parent.Receipt() == nil || parent.Receipt().Operation != domain.ScratchKind || parent.Receipt().Directory != binding.Directory {
-			return false, preservedRefusal()
-		}
-	}
-	for _, cleanup := range fileCleanupChildren {
-		if ctx.Err() != nil {
-			return false, unavailable()
-		}
-		inventory := cleanup.Inventory()
-		parentKey, err := recordKey(inventory.Creation.Creation.Identity)
-		if err != nil {
-			return false, preservedRefusal()
-		}
-		fileKey, err := recordKey(inventory.Mutation.Identity)
-		if err != nil {
-			return false, preservedRefusal()
-		}
-		witness, err := domain.NewScratchFileInventory(scratchParents[parentKey], mutationParents[fileKey], inventory.File)
-		if err != nil || witness == nil || *witness != inventory {
-			return false, preservedRefusal()
-		}
 	}
 	for n, entry := range entries {
 		if ctx.Err() != nil {

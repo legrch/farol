@@ -44,14 +44,6 @@ func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection Settled
 	if err != nil {
 		return false, err
 	}
-	// A record a later one asks for is read again, and must be the same file.
-	q.fetch = func(key string) ([]byte, error) {
-		stamp, ok := stamps[key]
-		if !ok {
-			return nil, unavailable()
-		}
-		return observation.again(key, stamp)
-	}
 	unknown, err = q.finish()
 	if err != nil {
 		return false, err

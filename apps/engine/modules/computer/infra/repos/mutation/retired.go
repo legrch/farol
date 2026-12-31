@@ -1,0 +1,113 @@
+package mutation
+
+import (
+	"bytes"
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"strconv"
+	"unicode/utf8"
+
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+)
+
+// The self-test of the connector is gone and nothing writes its records. Journals
+// written before still hold them, and an unknown kind refuses a whole start, so
+// these five kinds stay recognised, each from the one version it was written as:
+//
+//	workspace_owner_selftest_scratch       7
+//	workspace_owner_selftest_cleanup       8
+//	workspace_owner_selftest_file_cleanup  9
+//	workspace_owner_selftest_run           10
+//	workspace_owner_selftest_marker        11
+//
+// One is read only as far as telling it from a damaged record: its canonical
+// envelope and the key its identity gives it. It is counted in no result, blocks
+// nothing and is never executed, rewritten or deleted. A scratch record lies
+// under the key of an ordinary owner edit, so its operation ID stays used.
+const scratchVersion = 7
+const scratchKind = "workspace_owner_selftest_scratch"
+
+// scratchEnvelope is how a scratch record starts.
+var scratchEnvelope = []byte(`{"schemaVersion":7,`)
+
+// retiredKinds names each retired version's kind and the namespace of its keys.
+var retiredKinds = map[uint8]struct{ kind, namespace string }{
+	scratchVersion: {scratchKind, "owner-settings-v2"},
+	8:              {"workspace_owner_selftest_cleanup", "owner-selftest-cleanup-v1"},
+	9:              {"workspace_owner_selftest_file_cleanup", "owner-selftest-cleanup-v1"},
+	10:             {"workspace_owner_selftest_run", "owner-selftest-run-v1"},
+	11:             {"workspace_owner_selftest_marker", "owner-selftest-marker-v1"},
+}
+
+func retired(version uint8, kind string) bool {
+	known, ok := retiredKinds[version]
+	return ok && known.kind == kind
+}
+
+// decodeRetired returns a retired record's identity, the key it must be under
+// and its body.
+func decodeRetired(raw []byte) (domain.Identity, string, json.RawMessage, error) {
+	corrupt := func() (domain.Identity, string, json.RawMessage, error) {
+		return domain.Identity{}, "", nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+	}
+	var e struct {
+		Version uint8           `json:"schemaVersion"`
+		Kind    string          `json:"kind"`
+		Record  json.RawMessage `json:"record"`
+	}
+	if len(raw) == 0 || len(raw) > maxRecordBytes || !utf8.Valid(raw) || decodeStrict(raw, &e) != nil || !retired(e.Version, e.Kind) {
+		return corrupt()
+	}
+	line := bytes.NewBufferString(`{"schemaVersion":` + strconv.Itoa(int(e.Version)) + `,"kind":` + quoteJS(e.Kind) + `,"record":`)
+	if json.Compact(line, e.Record) != nil || !bytes.Equal(append(line.Bytes(), "}\n"...), raw) {
+		return corrupt()
+	}
+	// The cleanups name the identity of the creation they cleaned up.
+	var named struct {
+		Identity         *ownerIdentity `json:"identity"`
+		CreationIdentity *ownerIdentity `json:"creationIdentity"`
+		Creation         struct {
+			Record struct {
+				Identity *ownerIdentity `json:"identity"`
+			} `json:"record"`
+		} `json:"creation"`
+	}
+	if json.Unmarshal(e.Record, &named) != nil {
+		return corrupt()
+	}
+	i := cmp.Or(named.Identity, named.CreationIdentity, named.Creation.Record.Identity)
+	if i == nil {
+		return corrupt()
+	}
+	identity := domain.Identity{Scope: i.Scope, OperationID: i.OperationID, OwnerID: i.OwnerID, ProfileID: i.ProfileID, ComputerID: i.ComputerID}
+	if identity.Scope != domain.ScopeOwnerSettings || !domain.ValidIdentity(identity) {
+		return corrupt()
+	}
+	digest := sha256.Sum256([]byte(`["` + retiredKinds[e.Version].namespace + `",` + quoteJS(i.OperationID) + "," + quoteJS(i.OwnerID) + "," + quoteJS(i.ProfileID) + "," + quoteJS(i.ComputerID) + "]"))
+	return identity, hex.EncodeToString(digest[:]) + ".json", e.Record, nil
+}
+
+// usedScratch is a scratch record as the journal answers for its key: a prepared
+// edit of the scratch folder, which no request matches.
+func usedScratch(raw []byte) (*domain.State, error) {
+	identity, _, body, err := decodeRetired(raw)
+	if err != nil {
+		return nil, err
+	}
+	var r struct {
+		ComputerGeneration uint64 `json:"computerGeneration"`
+		WorkspaceID        string `json:"workspaceId"`
+		RelativePath       string `json:"relativePath"`
+		RequestDigest      string `json:"requestDigest"`
+	}
+	if json.Unmarshal(body, &r) != nil {
+		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+	}
+	state, err := domain.NewPrepared(domain.Binding{Identity: identity, ComputerGeneration: r.ComputerGeneration, WorkspaceID: r.WorkspaceID, RelativePath: r.RelativePath, RequestDigest: r.RequestDigest})
+	if err != nil {
+		return nil, failure("WORKSPACE_MUTATION_STATE_CORRUPT")
+	}
+	return state, nil
+}

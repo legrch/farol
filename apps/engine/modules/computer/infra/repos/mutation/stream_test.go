@@ -54,8 +54,8 @@ func TestStreamHoldsNoRecordDescriptorWhileCounting(t *testing.T) {
 	if err != nil || visits != len(entries) || len(stamps) != len(entries) {
 		t.Fatalf("visits=%d stamps=%d err=%v", visits, len(stamps), err)
 	}
-	if first != last || first > baseline+2 || len(o.files) != 0 {
-		t.Fatalf("descriptors: baseline=%d first=%d last=%d retained=%d", baseline, first, last, len(o.files))
+	if first != last || first > baseline+2 {
+		t.Fatalf("descriptors: baseline=%d first=%d last=%d", baseline, first, last)
 	}
 	if err := o.confirm(stamps); err != nil {
 		t.Fatal(err)

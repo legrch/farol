@@ -36,7 +36,7 @@ func (l *book[P]) freeze(_ context.Context, cmd FreezeCommand) (*FreezeResult, e
 		return &FreezeResult{Retired: l.state.Retired}, nil
 	}
 	l.state.Frozen = true
-	if ledger.Retire(false, l.entries) {
+	if ledger.Retire(l.entries) {
 		l.state.Retired = cmd.Unknown
 	}
 	return &FreezeResult{Retired: l.state.Retired}, nil

@@ -125,62 +125,34 @@ terminal result names. The history qualifier admits such a chunk only under its
 own key and only while the record of its process is still the v4 reservation:
 the command stays unknown, a write keeps the earlier-write warning, and no read
 returns the chunk as a result. A chunk with no parent, or below a terminal that
-does not name it, still refuses. The fresh start, the staging baseline and the
-self-test inventory read through this one qualifier, so none of them refuses
-that store later. The retention planner, currently unused, still refuses an unnamed chunk.
+does not name it, still refuses.
 
 Builds that no release carried kept these files in `mutations-leftovers/` inside
 the Computer root. Only a Dev profile can hold that directory. The fresh start moves its files to `computer-leftovers/`
 and removes it, when it is a private directory that holds only private stage
 files of one name each. Otherwise it stays as it is.
 
-No other reader moves anything. The staging baseline and the self-test inventory
-still refuse over a stage file. The folder journal reads only `mutations/` and
-refuses while the stage file of the record it wants is there. Fresh and staging
-admission still evaluate retained process evidence and refuse uncertain writes.
+No other reader moves anything. The folder journal reads only `mutations/` and
+refuses while the stage file of the record it wants is there.
 
-## Retention planner (pure)
+## Records of the removed self-test
 
-`policy.go`, `plan.go` and `clock.go` decide which retained groups a cleanup
-pass would prune or expire. They read metadata and a trusted clock and have no
-filesystem, process or ambient-clock effect; nothing here deletes a record and
-nothing calls them yet.
+Nothing writes them now, and journals written before still hold them. An unknown
+record kind refuses the whole start, so these stay recognised, each from the one
+schema version it was written as:
 
-- A group is a connected set of records (a terminal and its output chunks, a
-  scratch parent with its cleanup child and file mutation, a self-test parent
-  and its marker). It is deleted whole or not at all. Group age is trusted now
-  minus the newest clamped mtime among its members.
-- Settled groups are prunable when older than 7 days, which is also the Shell
-  replay floor. A group with any protected member (a v4 intent, an unconfirmed
-  write terminal, a prepared or `outcome_unknown` record) is prunable only at 30
-  days and is then marked `expire`, so its bytes go to the audit log first. The
-  caller decides which members are protected and which records link; the planner
-  trusts that metadata and refuses an undecodable record, a stage file, an orphan
-  chunk, a link to a missing key or a repeated key (`errRetentionStore`).
-- A pass starts when 256 groups or 4 MiB are prunable, or any prunable group is
-  older than 14 days. It selects at most 512 groups (a larger supplied batch is
-  clamped), oldest first. The size walls of the old builds (4,096 names, 64 MiB)
-  never delete anything; a store still above them after the selected groups are
-  gone (none when no pass starts) is reported as `unknown`. Policy floors (7 and
-  30 days) are enforced by `bounded()`.
-- `retention/clock.json` (`retentionClock`) is a new format in this release: no
-  earlier build wrote it, and a file in any earlier or non-canonical format is
-  treated as absent, which restarts the two-start rule. It keeps the highest wall clock any start
-  has seen and credits only wall time above it, at most 24 hours of trusted time
-  per start, so a forward jump of J days moves it by one day and a clock that
-  alternates between two times credits nothing twice. Trusted time never exceeds
-  the wall clock of the start that wrote it. A wall clock below the mark credits
-  nothing, keeps the mark, closes the gate, pulls trusted time down to the wall
-  clock when it is below it and resets the first-start anchor, so records
-  written under a clock that is behind never look older than the trusted time
-  that has passed since; the gate stays closed until a start whose wall is strictly above
-  the mark (equality never reopens it; the state carries an `open` flag, and a
-  state written without it restarts the rule), which can be a long delay after a
-  large forward jump. Every rollback also restarts the two-start wait. An unreadable or
-  missing file, or an unknown profile creation time, closes the gate; no prune or
-  expiry runs until trusted time is 24 hours past the first recorded start. An
-  mtime in the future by more than five minutes or older than the profile's
-  creation counts as trusted now.
-- The property test builds random stores of every group kind from real encoded
-  records and requires the unchanged fresh qualifier to accept what remains after
-  every plan.
+| Kind                                    | Version | Key namespace               |
+| --------------------------------------- | ------- | --------------------------- |
+| `workspace_owner_selftest_scratch`      | 7       | `owner-settings-v2`         |
+| `workspace_owner_selftest_cleanup`      | 8       | `owner-selftest-cleanup-v1` |
+| `workspace_owner_selftest_file_cleanup` | 9       | `owner-selftest-cleanup-v1` |
+| `workspace_owner_selftest_run`          | 10      | `owner-selftest-run-v1`     |
+| `workspace_owner_selftest_marker`       | 11      | `owner-selftest-marker-v1`  |
+
+One is read only as far as telling it from a damaged record: the canonical
+envelope, the identity and the key that identity gives it, under the selected
+owner, profile and Computer. A damaged one refuses the start as any record does.
+It is counted in no result, needs no other record beside it, blocks nothing and
+is never executed, rewritten or deleted. A scratch record lies under the key of
+an ordinary owner edit, so its operation ID stays used: a new edit under it is
+refused as `COMPUTER_MUTATION_OPERATION_CONFLICT`.

@@ -14,11 +14,8 @@ import (
 type accessors[P recorded[P], A comparable] struct {
 	// Attempt is the record's attempt of kind A, the zero A for none.
 	Attempt func(P) A
-	// New is the pending record of a newly admitted attempt and the
-	// self-test run it keeps, nil for none.
-	New func(A, *ledger.RunToken) P
-	// Owner is the self-test run the record keeps, nil for none.
-	Owner func(P) *ledger.RunToken
+	// New is the pending record of a newly admitted attempt.
+	New func(A) P
 	// Failure is the error the record keeps.
 	Failure func(P) error
 	// Fail keeps a later error on the record without changing its phase.
@@ -40,7 +37,7 @@ type view[P recorded[P], A comparable] struct {
 
 // newView returns the view of l for attempt kind A.
 func newView[P recorded[P], A comparable](l *book[P], a accessors[P, A]) (*view[P, A], error) {
-	if l == nil || a.Attempt == nil || a.New == nil || a.Owner == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
+	if l == nil || a.Attempt == nil || a.New == nil || a.Failure == nil || a.Fail == nil || a.Settle == nil || a.Claim == nil {
 		return nil, errDependencies
 	}
 	return &view[P, A]{l: l, a: a}, nil
@@ -80,7 +77,7 @@ func (v *view[P, A]) decide(cmd repo.LedgerAdmission[A]) ledger.Refusal {
 		refusal = ledger.Exists
 	}
 	if refusal == ledger.Admitted {
-		v.l.insert(cmd.OperationID, v.a.New(cmd.Attempt, cmd.Owner))
+		v.l.insert(cmd.OperationID, v.a.New(cmd.Attempt))
 	}
 	return refusal
 }
@@ -157,7 +154,6 @@ func (h *held[P, A]) Settle(id string, settled bool) {
 }
 
 func (h *held[P, A]) State() *ledger.State { return &h.live().l.state }
-func (h *held[P, A]) ScratchPending() bool { return h.live().l.scratchPending() }
 func (h *held[P, A]) Len() int             { return len(h.live().l.records) }
 
 func (h *held[P, A]) Entries() ledger.Entries {
@@ -166,30 +162,6 @@ func (h *held[P, A]) Entries() ledger.Entries {
 		h.live()
 		l.entries(yield)
 	}
-}
-
-func (h *held[P, A]) Records() func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
-	v := h.live()
-	return func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
-		h.live()
-		for id, r := range v.l.records {
-			if !yield(id, entry(r), v.owner(r)) {
-				return
-			}
-		}
-		if w := v.l.withheld; w != nil {
-			yield(w.id, w.entry, nil)
-		}
-	}
-}
-
-// owner is the run a record keeps; a key without a record keeps none.
-func (v *view[P, A]) owner(r P) *ledger.RunToken {
-	var missing P
-	if r == missing {
-		return nil
-	}
-	return v.a.Owner(r)
 }
 
 func (h *held[P, A]) Attempts() func(yield func(string, A) bool) {

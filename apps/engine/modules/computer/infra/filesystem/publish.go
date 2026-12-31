@@ -12,7 +12,7 @@ import (
 // publish is one admitted attempt. A swap verification failure may perform at
 // most one internal guarded undo before returning. There is no retry/fallback
 // after a reported unknown/refusal. See mutation.md for same-user race residuals.
-func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, walk *mutationWalk, parent int, leaf string, payload []byte, previous *fileVersion, result *fileVersion, output *store.ScratchFileCustody) (err error) {
+func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, walk *mutationWalk, parent int, leaf string, payload []byte, previous *fileVersion) (err error) {
 	if len(payload) > mutation.MaxBytes {
 		return refusal("WORKSPACE_FILE_TOO_LARGE")
 	}
@@ -72,15 +72,6 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
 	}
 	owned = &opened
-	var custody store.ScratchFileCustody
-	defer func() {
-		if custody != nil {
-			if closeErr := custody.Close(); closeErr != nil {
-				settled = true // Preserve candidate after an unconfirmed close.
-				err = mutationError("MUTATION_OUTCOME_UNKNOWN")
-			}
-		}
-	}()
 	mode := uint32(0644)
 	if previous != nil {
 		mode = previous.mode & 07777
@@ -99,16 +90,6 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 		err = m.fs.sync(fd)
 	}
 	written, statErr := m.fs.stat(fd)
-	if err == nil && statErr == nil && request.HoldScratchFile {
-		if output == nil {
-			m.fs.close(fd)
-			return mutationError("MUTATION_OUTCOME_UNKNOWN")
-		}
-		custody, err = m.fs.holdScratchFile(fd, written)
-		if err == nil && custody == nil {
-			err = mutationError("MUTATION_OUTCOME_UNKNOWN")
-		}
-	}
 	m.fs.close(fd)
 	// The deferred cleanup removes the candidate that could not be given what
 	// the old file has.
@@ -232,13 +213,6 @@ func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, wa
 	}
 	if ctx.Err() != nil || walk.check() != nil || !m.unchanged(parent, leaf, written, hash, false) {
 		return mutationError("MUTATION_OUTCOME_UNKNOWN")
-	}
-	if result != nil {
-		*result = written
-	}
-	if custody != nil {
-		*output = custody
-		custody = nil
 	}
 	return nil
 }

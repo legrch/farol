@@ -30,5 +30,5 @@ type checkSettingsEditResult struct {
 func (l *book[P]) checkSettingsEdit(_ context.Context, _ checkSettingsEditQuery) (*checkSettingsEditResult, error) {
 	l.gate.Lock()
 	defer l.gate.Unlock()
-	return &checkSettingsEditResult{Refusal: ledger.CheckSettings(l.state, l.scratchPending())}, nil
+	return &checkSettingsEditResult{Refusal: ledger.CheckSettings(l.state)}, nil
 }

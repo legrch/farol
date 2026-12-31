@@ -1,5 +1,5 @@
 // Package ledger holds the rules of the Computer operation ledger: the
-// original mutation, process and scratch attempts of one backend lifetime. It
+// original mutation and process attempts of one backend lifetime. It
 // knows record phases, the ceiling on those in memory and which may leave it,
 // which admissions a ledger refuses and how settled it is for a connector
 // recovery. It holds no records and takes no lock; the ledger capability owns
@@ -79,32 +79,12 @@ type Process struct {
 	Unknown bool
 	// Busy: input, cancellation, capture or collection is in progress.
 	Busy bool
-	// The facts below are the retained original as the self-test staging
-	// rules read them; Unknown and Busy above do not depend on them.
-	//
 	// Result: its terminal result was captured. Service: its engine was
 	// constructed. Published: its terminal publication was acknowledged.
 	Result, Service, Published bool
-	// CollectionFailed: its collection ended uncertain. CancelUnknown: its
-	// cancellation is uncertain.
-	CollectionFailed, CancelUnknown bool
-	// InputUnknown is independent of terminal output and its publication.
-	InputUnknown bool
 	// Released: its published output left memory for the store.
 	Released bool
-	// GroupConfirmed and DescendantConfirmed: its captured result confirmed
-	// the process group's and the descendants' cleanup. Write: the captured
-	// result's seal allowed writes.
-	GroupConfirmed, DescendantConfirmed, Write bool
-	// Collection is closed once the original collection ended; nil when the
-	// attempt has no collector. It is only ever waited on, never a decision.
-	Collection <-chan struct{}
 }
-
-// RunToken identifies one self-test run on the records it admits. Only its
-// address is compared; it carries no authority and no state. It has a field
-// so that two tokens never share an address.
-type RunToken struct{ _ byte }
 
 // Edit is the identity of a Settings edit record: the workspace, path and
 // Computer generation it was admitted for.
@@ -118,12 +98,8 @@ type Entry struct {
 	// Missing is a key without a record.
 	Missing bool
 	Phase   Phase
-	// Scratch is a staged self-test scratch attempt.
-	Scratch bool
 	// Process is the original process of a process record, nil otherwise.
 	Process *Process
-	// Failed: the record keeps an error.
-	Failed bool
 	// Earlier: the journal held the operation before the record's attempt,
 	// which therefore owns nothing of it.
 	Earlier bool
@@ -140,11 +116,10 @@ type Entry struct {
 type Entries func(yield func(Entry) bool)
 
 // Rests reports that a record may leave memory: it is settled and the journal
-// answers every later question about it. An edit or a scratch attempt stays,
-// as does a process that is busy, uncertain, or still holds a result the
+// answers every later question about it. An edit stays, as does a process that is busy, uncertain, or still holds a result the
 // journal has not acknowledged or its output in memory.
 func Rests(e Entry) bool {
-	if e.Missing || e.Phase != Settled || e.Scratch || e.Edit != nil {
+	if e.Missing || e.Phase != Settled || e.Edit != nil {
 		return false
 	}
 	p := e.Process

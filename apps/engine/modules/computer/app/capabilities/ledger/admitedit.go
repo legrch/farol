@@ -28,7 +28,7 @@ func (a admitted[M, P]) Finish(_ context.Context, outcome ledger.Outcome, observ
 	_ = a.admission.finish(outcome, func(r *row[M, P]) { r.Observer = observer })
 }
 
-// admitSettingsEdit rechecks recovery and scratch admission and inserts the
+// admitSettingsEdit rechecks recovery admission and inserts the
 // pending record in one critical section, then releases the Gate and claims
 // the operation ID. A refusal changes nothing and claims nothing. A refused
 // claim leaves the record settled with the claim's refusal, which it
@@ -40,7 +40,7 @@ func (l *book[P]) admitSettingsEdit(ctx context.Context, id string, pending P) (
 	}
 	l.gate.Lock()
 	l.room()
-	refusal := ledger.AdmitSettings(l.state, l.scratchPending(), l.lookup(id) != missing, len(l.records))
+	refusal := ledger.AdmitSettings(l.state, l.lookup(id) != missing, len(l.records))
 	if refusal == ledger.Admitted {
 		l.insert(id, pending)
 	}

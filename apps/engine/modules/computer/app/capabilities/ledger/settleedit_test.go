@@ -9,7 +9,6 @@ import (
 func TestSettleSettingsEditSettlesOnlyTheObservedEditUnderTheGate(t *testing.T) {
 	want := ledger.Edit{Workspace: "work", Path: "note.md", Generation: 3}
 	other := ledger.Edit{Workspace: "work", Path: "other.md", Generation: 3}
-	scratch := ledger.Edit{Workspace: "work", Path: ".farol-self-test-op", Generation: 3}
 	for _, test := range []struct {
 		name    string
 		record  *edited
@@ -21,7 +20,6 @@ func TestSettleSettingsEditSettlesOnlyTheObservedEditUnderTheGate(t *testing.T) 
 		{"another edit", &edited{record: &record{}, edit: &other}, want, false},
 		{"another generation", &edited{record: &record{}, edit: &want}, ledger.Edit{Workspace: "work", Path: "note.md", Generation: 4}, false},
 		{"pending", &edited{record: &record{pending: true}, edit: &want}, want, false},
-		{"self-test scratch", &edited{record: &record{scratch: true}, edit: &scratch}, scratch, false},
 		{"observed edit", &edited{record: &record{}, edit: &want}, want, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

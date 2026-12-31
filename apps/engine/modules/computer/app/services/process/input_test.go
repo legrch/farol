@@ -120,7 +120,7 @@ func TestDrainWaitsForFinalInputDispositionAndKeepsOutput(t *testing.T) {
 			t.Fatal("retirement", err, lost)
 		}
 		facts := p.Process()
-		if !facts.Result || string(p.execution.Result.Observation.Stdout) != "kept" || !facts.Published || facts.InputUnknown != lost || facts.Unknown != lost || pipe.cancels != 1 || pipe.writes != 1 {
+		if !facts.Result || string(p.execution.Result.Observation.Stdout) != "kept" || !facts.Published || p.inputUnknown != lost || facts.Unknown != lost || pipe.cancels != 1 || pipe.writes != 1 {
 			t.Fatal(facts, pipe.cancels, pipe.writes)
 		}
 	}

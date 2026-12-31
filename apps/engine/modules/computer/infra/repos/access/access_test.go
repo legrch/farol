@@ -42,8 +42,8 @@ func (a *nativePublicationTask) WithCurrent(_ context.Context, inspect func(*aut
 }
 
 type nativePublicationRecords struct {
-	repo.ScratchRepository // the cleanups are no part of this double
-	record                 *mutation.State
+	repo.MutationRepository
+	record *mutation.State
 }
 
 func (j *nativePublicationRecords) Admit(_ context.Context, s *mutation.State) (repo.MutationAdmission, error) {

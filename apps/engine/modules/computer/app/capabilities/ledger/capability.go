@@ -18,7 +18,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
 // Gate is one non-recursive lock. Lock blocks until it is held; Unlock
@@ -60,16 +59,16 @@ func New[M mutating, P supervised](d Dependencies, claim func(string) error) (*C
 	out := &Capability[M, P]{ledger: l}
 	out.mutations, err = newView(l, accessorsOf(claim,
 		func(r *row[M, P]) M { return r.Mutation },
-		func(a M, run *ledger.RunToken) *row[M, P] {
-			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Mutation: a}
+		func(a M) *row[M, P] {
+			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Mutation: a}
 		}))
 	if err != nil {
 		return nil, err
 	}
 	out.processes, err = newView(l, accessorsOf(claim,
 		func(r *row[M, P]) P { return r.Process },
-		func(a P, run *ledger.RunToken) *row[M, P] {
-			return &row[M, P]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Run: run, Process: a}
+		func(a P) *row[M, P] {
+			return &row[M, P]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Process: a}
 		}))
 	if err != nil {
 		return nil, err

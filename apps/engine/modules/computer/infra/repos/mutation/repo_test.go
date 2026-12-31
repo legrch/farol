@@ -42,7 +42,6 @@ func fixture() (*Repository, *memory, *domain.State) {
 func (m *memory) check() error { m.checks++; return m.checkErr }
 
 // keys: this double lists nothing; historyMemory does.
-func (m *memory) keys() ([]string, error) { return nil, unavailable() }
 func (m *memory) read(key string) ([]byte, error) {
 	m.reads++
 	v := bytes.Clone(m.files[key])

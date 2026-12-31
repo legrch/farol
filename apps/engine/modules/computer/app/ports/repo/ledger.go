@@ -28,12 +28,10 @@ type Ledger[A comparable] interface {
 }
 
 // LedgerAdmission is one attempt to admit. Decide runs with the Gate held
-// and returns the refusal; ledger.Admitted inserts. Owner is the self-test
-// run the new record keeps, or nil.
+// and returns the refusal; ledger.Admitted inserts.
 type LedgerAdmission[A comparable] struct {
 	OperationID string
 	Attempt     A
-	Owner       *ledger.RunToken
 	Decide      func(LedgerHeld[A]) ledger.Refusal
 }
 
@@ -55,8 +53,6 @@ type LedgerHeld[A comparable] interface {
 	Settle(id string, settled bool)
 	// State is the ledger's admission state, valid while the Gate is held.
 	State() *ledger.State
-	// ScratchPending reports a self-test scratch admission in progress.
-	ScratchPending() bool
 	// Len is the number of records.
 	Len() int
 	// Entries yields every record's entry.
@@ -64,7 +60,4 @@ type LedgerHeld[A comparable] interface {
 	// Attempts yields every operation ID with an attempt of this kind, in no
 	// fixed order.
 	Attempts() func(yield func(string, A) bool)
-	// Records yields every operation ID with its entry and the self-test run
-	// its record keeps, nil for none, in no fixed order.
-	Records() func(yield func(string, ledger.Entry, *ledger.RunToken) bool)
 }

@@ -81,11 +81,10 @@ func TestStartAdmissionOrder(t *testing.T) {
 		code    string
 		claimed bool
 	}{
-		"staging-scratch": {func(h *connectorHarness) { h.l.scratch = true }, "PROCESS_UNAVAILABLE", false},
-		"frozen":          {func(h *connectorHarness) { h.l.state.Frozen = true }, "PROCESS_OUTCOME_UNKNOWN", false},
-		"draining":        {func(h *connectorHarness) { h.l.state.Draining = true }, "PROCESS_OUTCOME_UNKNOWN", false},
-		"claim":           {func(h *connectorHarness) { h.l.claim = errors.New("claimed") }, "", true},
-		"no-reservation":  {func(h *connectorHarness) { h.d.Journal = &journalDouble{} }, "PROCESS_UNAVAILABLE", true},
+		"frozen":         {func(h *connectorHarness) { h.l.state.Frozen = true }, "PROCESS_OUTCOME_UNKNOWN", false},
+		"draining":       {func(h *connectorHarness) { h.l.state.Draining = true }, "PROCESS_OUTCOME_UNKNOWN", false},
+		"claim":          {func(h *connectorHarness) { h.l.claim = errors.New("claimed") }, "", true},
+		"no-reservation": {func(h *connectorHarness) { h.d.Journal = &journalDouble{} }, "PROCESS_UNAVAILABLE", true},
 		"crossed": {func(h *connectorHarness) {
 			h.slot.admitFn = func() error { return authority.Fail("AUTHORITY_EXPIRED", "task-grant") }
 		}, "", true},

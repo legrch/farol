@@ -25,7 +25,6 @@ type ledgerDouble struct {
 	gate    sync.Mutex
 	held    atomic.Bool
 	state   ledger.State
-	scratch bool
 	records map[string]*recordDouble
 	claims  []string
 	claim   error
@@ -35,7 +34,6 @@ type recordDouble struct {
 	attempt          *Attempt
 	pending, settled bool
 	failure          error
-	owner            *ledger.RunToken
 	rested           bool
 }
 
@@ -45,7 +43,7 @@ func (l *ledgerDouble) Admit(_ context.Context, a repo.LedgerAdmission[*Attempt]
 	refusal := ledger.Admitted
 	l.With(func(held repo.LedgerHeld[*Attempt]) {
 		if refusal = a.Decide(held); refusal == ledger.Admitted {
-			l.records[a.OperationID] = &recordDouble{attempt: a.Attempt, pending: true, owner: a.Owner}
+			l.records[a.OperationID] = &recordDouble{attempt: a.Attempt, pending: true}
 		}
 	})
 	if refusal != ledger.Admitted {
@@ -98,19 +96,7 @@ func (h ledgerHeld) Settle(id string, settled bool) { h.l.records[id].settled = 
 
 func (h ledgerHeld) State() *ledger.State { return &h.l.state }
 
-func (h ledgerHeld) ScratchPending() bool { return h.l.scratch }
-
 func (h ledgerHeld) Len() int { return len(h.l.records) }
-
-func (h ledgerHeld) Records() func(func(string, ledger.Entry, *ledger.RunToken) bool) {
-	return func(yield func(string, ledger.Entry, *ledger.RunToken) bool) {
-		for id, r := range h.l.records {
-			if !yield(id, h.Entry(id), r.owner) {
-				return
-			}
-		}
-	}
-}
 
 func (h ledgerHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(yield func(string, *Attempt) bool) {

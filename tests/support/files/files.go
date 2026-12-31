@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Unasked refuses every call. A double embeds it and declares the calls that its
@@ -17,7 +16,7 @@ type Unasked struct{}
 
 var (
 	_ store.Files            = Unasked{}
-	_ store.ScratchWorkspace = Unasked{}
+	_ store.MutableWorkspace = Unasked{}
 )
 
 func refused() error { return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace") }
@@ -48,34 +47,6 @@ func (Unasked) GitMetadata(context.Context, port.Root, bool) (*authority.GitMeta
 	return nil, refused()
 }
 
-func (Unasked) ReadScratch(context.Context, store.ReadRequest, store.ScratchReadBinding) (*store.ReadResponse, error) {
-	return nil, refused()
-}
-
-func (Unasked) ListScratch(context.Context, store.ListRequest, store.ScratchReadBinding) (*store.ListResponse, error) {
-	return nil, refused()
-}
-
-func (Unasked) SearchScratch(context.Context, store.SearchRequest, store.ScratchReadBinding) (*store.SearchResponse, error) {
-	return nil, refused()
-}
-
 func (Unasked) Mutate(context.Context, store.MutationRequest) (*store.MutationReceipt, error) {
 	return nil, refused()
-}
-
-func (Unasked) CreateStagedScratch(context.Context, store.MutationRequest, int, port.Root) (*store.MutationReceipt, error) {
-	return nil, refused()
-}
-
-func (Unasked) MutateScratch(context.Context, store.MutationRequest, mutation.ScratchCleanupBinding) (*store.MutationReceipt, error) {
-	return nil, refused()
-}
-
-func (Unasked) RemoveEmptyScratch(context.Context, store.ScratchCleanupRequest) error {
-	return refused()
-}
-
-func (Unasked) RemoveScratchFile(context.Context, store.ScratchFileCleanupRequest) error {
-	return refused()
 }

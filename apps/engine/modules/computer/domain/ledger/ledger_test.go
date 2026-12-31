@@ -57,12 +57,10 @@ func TestRests(t *testing.T) {
 		want  bool
 	}{
 		"settled file":      {Entry{Phase: Settled}, true},
-		"refused":           {Entry{Phase: Settled, Failed: true}, true},
 		"repeat":            {Entry{Phase: Settled, Earlier: true}, true},
 		"missing":           {Entry{Missing: true, Phase: Settled}, false},
 		"pending":           {Entry{Phase: Pending}, false},
 		"unsettled":         {Entry{Phase: Unsettled}, false},
-		"scratch":           {Entry{Phase: Settled, Scratch: true}, false},
 		"edit":              {Entry{Phase: Settled, Edit: &Edit{}}, false},
 		"released process":  {with(func(*Process) {}), true},
 		"never started":     {Entry{Phase: Settled, Process: &Process{}}, true},

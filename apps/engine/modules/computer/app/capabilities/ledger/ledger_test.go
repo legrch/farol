@@ -58,13 +58,13 @@ func (g *probeGate) TryLock() bool {
 
 // record is a ledger record double.
 type record struct {
-	pending, settled, scratch bool
-	failure                   error
-	owner                     string
+	pending, settled bool
+	failure          error
+	owner            string
 }
 
 func (r *record) Entry() ledger.Entry {
-	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Scratch: r.scratch}
+	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled)}
 }
 func (r *record) Finish(o ledger.Outcome) {
 	r.failure, r.pending, r.settled = o.Failure, o.Phase() == ledger.Pending, o.Phase() == ledger.Settled
@@ -149,20 +149,19 @@ func TestNewLedgerRequiresEveryPort(t *testing.T) {
 func TestLedgerEntriesReadMissingRecords(t *testing.T) {
 	h := newHarness(t)
 	LedgerFixtureOf(h.ledger).Records()["missing"] = nil
-	LedgerFixtureOf(h.ledger).Records()["pending"] = &record{pending: true, scratch: true}
+	LedgerFixtureOf(h.ledger).Records()["pending"] = &record{pending: true}
 	var missing, pending int
 	h.gate.Lock()
 	h.ledger.entries(func(e ledger.Entry) bool {
 		if e.Missing {
 			missing++
-		} else if e.Phase == ledger.Pending && e.Scratch {
+		} else if e.Phase == ledger.Pending {
 			pending++
 		}
 		return true
 	})
-	scratch := h.ledger.scratchPending()
 	h.gate.Unlock()
-	if missing != 1 || pending != 1 || !scratch {
-		t.Fatal(missing, pending, scratch)
+	if missing != 1 || pending != 1 {
+		t.Fatal(missing, pending)
 	}
 }

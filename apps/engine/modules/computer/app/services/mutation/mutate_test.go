@@ -23,7 +23,6 @@ import (
 type mutationLedger struct {
 	gate    sync.Mutex
 	state   ledger.State
-	scratch bool
 	records map[string]*mutationRecord
 	claims  []string
 	claim   error
@@ -80,12 +79,8 @@ func (h mutationHeld) Finish(id string, o ledger.Outcome) {
 func (h mutationHeld) Fail(id string, err error)      { h.l.records[id].failure = err }
 func (h mutationHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
 func (h mutationHeld) State() *ledger.State           { return &h.l.state }
-func (h mutationHeld) ScratchPending() bool           { return h.l.scratch }
 func (h mutationHeld) Len() int                       { return len(h.l.records) }
 func (h mutationHeld) Entries() ledger.Entries        { return func(func(ledger.Entry) bool) {} }
-func (h mutationHeld) Records() func(func(string, ledger.Entry, *ledger.RunToken) bool) {
-	return func(func(string, ledger.Entry, *ledger.RunToken) bool) {}
-}
 func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(func(string, *Attempt) bool) {}
 }
@@ -172,10 +167,7 @@ func TestMutateRefusalsBeforeTheEngine(t *testing.T) {
 	bad := h.command("bad id")
 	_, err := For(h.c, h.slot).Mutate(ctx, bad)
 	boundaryCode(t, err, "COMPUTER_INVALID_REQUEST")
-	h.l.scratch = true
-	_, err = For(h.c, h.slot).Mutate(ctx, h.command("staged"))
-	boundaryCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
-	h.l.scratch, h.l.state.Draining = false, true
+	h.l.state.Draining = true
 	if _, err := For(h.c, h.slot).Mutate(ctx, h.command("draining")); err != nil {
 		t.Fatal("a draining ledger refused a connector mutation", err)
 	}

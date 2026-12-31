@@ -94,7 +94,7 @@ func conflict() error {
 }
 
 // Terminal judges the native answer while the requested bytes are still
-// available. An uncertain scratch creation keeps its directory evidence.
+// available.
 func Terminal(record mutation.State, op mutation.Operation, receipt *mutation.Receipt, err error) (*mutation.State, error) {
 	if err == nil && receipt != nil && receipt.Matches(op) {
 		if done, e := record.Complete(*receipt); e == nil {
@@ -103,12 +103,7 @@ func Terminal(record mutation.State, op mutation.Operation, receipt *mutation.Re
 	}
 	unknown := mutation.NativeFailure("")
 	var failure *authority.Failure
-	switch {
-	case op.Kind() == mutation.ScratchKind && receipt != nil && receipt.Directory != (mutation.DirectoryIdentity{}):
-		if receipt.Directory.Valid() {
-			unknown.Directory = receipt.Directory
-		}
-	case errors.As(err, &failure) && failure != nil:
+	if errors.As(err, &failure) && failure != nil {
 		refusal := mutation.Failure{Code: failure.Code, Source: failure.Source}
 		if failure.Source == "native-workspace" {
 			refusal = mutation.NativeFailure(failure.Code)

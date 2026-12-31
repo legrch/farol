@@ -59,10 +59,10 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorProcess(*held.State(), held.ScratchPending(), held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
+			return ledger.AdmitConnectorProcess(*held.State(), held.Entries(), exists, held.Len(), attempt.participant, attempt.full)
 		}})
 	switch {
-	case decision == ledger.Staging || decision == ledger.AtCapacity:
+	case decision == ledger.AtCapacity:
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	case decision != ledger.Admitted:
 		return nil, uncertain()
