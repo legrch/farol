@@ -7,20 +7,18 @@
 package lifecycle
 
 import (
-	"crypto/rand"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	fence "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
+	"github.com/legrch/farol/pkg/id"
+	"golang.org/x/sys/unix"
 )
 
 // Repo holds only paths: nothing is touched until a method asks.
@@ -126,10 +124,5 @@ func (r *Repo) Sync() error {
 
 // Identity is a random version 4 identity, as the member markers are named.
 func (r *Repo) Identity() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
+	return id.Random{}.New()
 }

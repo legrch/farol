@@ -276,11 +276,3 @@ func TestOpenEndsWithItsContext(t *testing.T) {
 	}
 	<-done
 }
-
-func TestNoncesAreFreshUUIDs(t *testing.T) {
-	first, err := newID()
-	second, again := newID()
-	if err != nil || again != nil || first == second || len(first) != 36 || first[14] != '4' {
-		t.Fatal(first, second, err, again)
-	}
-}

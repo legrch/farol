@@ -4,9 +4,7 @@ package connector
 
 import (
 	"context"
-	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"net"
 	"path/filepath"
 	"slices"
@@ -17,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/ipc"
 )
 
@@ -60,7 +59,7 @@ type IDs struct{}
 
 // NewID is one random UUID.
 func (IDs) NewID() (string, error) {
-	return newID()
+	return id.Random{}.New()
 }
 
 var (
@@ -81,7 +80,7 @@ func (e Entry) Open(ctx context.Context, endpoint domain.Endpoint) (client.Membe
 	if ended := ctx.Err(); ended != nil {
 		return nil, failure.Wrap(failure.Refused, codeCancelled, ended)
 	}
-	nonce, err := newID()
+	nonce, err := id.Random{}.New()
 	if err != nil {
 		return nil, failure.New(failure.Unavailable, codeUnavailable)
 	}
@@ -160,14 +159,4 @@ func (s *session) greet(token string) error {
 	}
 	s.capabilities = slices.Clone(identity.Capabilities)
 	return nil
-}
-
-// newID is one random UUID.
-func newID() (string, error) {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
-	}
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[:4], b[4:6], b[6:8], b[8:10], b[10:]), nil
 }

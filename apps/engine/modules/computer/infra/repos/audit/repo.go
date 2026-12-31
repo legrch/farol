@@ -7,7 +7,6 @@
 package audit
 
 import (
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/limit"
 )
 
@@ -73,10 +73,9 @@ func (r *Repository) name(at int64) string {
 
 // NewID is a fresh version 4 UUID.
 func (r *Repository) NewID() string {
-	var b [16]byte
-	rand.Read(b[:])
-	b[6], b[8] = b[6]&0x0f|0x40, b[8]&0x3f|0x80
-	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
+	// Reading randomness never fails: the process dies where there is none.
+	made, _ := id.Random{}.New()
+	return made
 }
 
 // Writer is the name of this writer's own diagnostics.

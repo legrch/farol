@@ -1,4 +1,4 @@
-// Package id makes the random identities shared by Chat and Task.
+// Package id makes the random identities the engine names things with.
 package id
 
 import (
