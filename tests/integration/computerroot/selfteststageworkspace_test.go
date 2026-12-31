@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 
 type stagedScratchMissingCustody struct{}
@@ -31,16 +30,15 @@ func (stagedScratchMissingCustody) CreateStagedScratch(_ context.Context, r comp
 func TestStagedScratchMissingCustodyIsUnknownBeforeSave(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: "/work", Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := stageLedgerOver(stageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+		return use(ctx, 1, port.Root{})
+	}), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	w := stagedWorkspaceFor(t, ledger, id, stagedScratchMissingCustody{}, true)
 	selected, err := w.BeginStage(context.Background(), computerstore.MutationRequest{Workspace: computerstore.MutationDescriptor{WorkspaceID: "work"}, Operation: mutation.Scratch{Binding: binding}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	attempt := selected
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
-		return use(ctx, 1, port.Root{})
-	}))
 	receipt, err := attempt.Execute(context.Background())
 	var f *authority.Failure
 	if !errors.As(err, &f) || f.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || receipt == nil || !receipt.Directory.Valid() {
@@ -54,7 +52,9 @@ func TestStagedScratchMissingCustodyIsUnknownBeforeSave(t *testing.T) {
 func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: "/work", Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := stageLedgerOver(stageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error {
+		return errors.New("native result unconfirmed")
+	}), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	w := stagedWorkspaceFor(t, ledger, id, filesystem.NewMutable("/work"), false)
 	request := computerstore.MutationRequest{Workspace: computerstore.MutationDescriptor{WorkspaceID: "work"}, Operation: mutation.Scratch{Binding: binding}}
 	foreign := request
@@ -62,17 +62,11 @@ func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) 
 	if value, err := w.BeginStage(context.Background(), foreign); value != nil || err == nil {
 		t.Fatal("foreign workspace admitted")
 	}
-	if selftestsvc.AttemptFixtureOf(ledger.fixture().Records()[id].Stage).Attempted {
-		t.Fatal("foreign request consumed original attempt")
-	}
 	selected, err := w.BeginStage(context.Background(), request)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatal("foreign request consumed original attempt", err)
 	}
 	attempt := selected
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error {
-		return errors.New("native result unconfirmed")
-	}))
 	if _, err := attempt.Execute(context.Background()); err == nil {
 		t.Fatal("unknown native result promoted")
 	}
@@ -91,19 +85,18 @@ func TestStagedScratchWorkspaceBindsOriginalOperationAndWorkspace(t *testing.T) 
 func TestStagedScratchExecuteCancellationReachesOriginalLease(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: "/work", Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: "7", Inode: "2"}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	entered := make(chan struct{})
+	ledger := stageLedgerOver(stageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
+		close(entered)
+		<-ctx.Done()
+		return ctx.Err()
+	}), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	w := stagedWorkspaceFor(t, ledger, id, filesystem.NewMutable("/work"), false)
 	selected, err := w.BeginStage(context.Background(), computerstore.MutationRequest{Workspace: computerstore.MutationDescriptor{WorkspaceID: "work"}, Operation: mutation.Scratch{Binding: binding}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	attempt := selected
-	entered := make(chan struct{})
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
-		close(entered)
-		<-ctx.Done()
-		return ctx.Err()
-	}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { _, err := attempt.Execute(ctx); done <- err }()

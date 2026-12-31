@@ -21,13 +21,13 @@ func TestSelfTestRunFenceReservesBeforeEffectsAndAbandonsOnlyUnstarted(t *testin
 	const id = "00000000-0000-4000-8000-000000000001"
 	s := runGateFixture()
 	run, err := s.beginSelfTestRun(context.Background(), id, "work")
-	if err != nil || run == nil || !s.fixture().ScratchPending() {
+	if err != nil || run == nil || !scratchPending(s) {
 		t.Fatal("run did not reserve its fence", err)
 	}
 	if second, err := s.beginSelfTestRun(context.Background(), id, "work"); err == nil || second != nil {
 		t.Fatal("concurrent run admitted")
 	}
-	if err := selftestsvc.AbandonFixture(run); err != nil || s.fixture().ScratchPending() {
+	if err := selftestsvc.AbandonFixture(run); err != nil || scratchPending(s) {
 		t.Fatal("unstarted run did not release", err)
 	}
 	if err := selftestsvc.AbandonFixture(run); err == nil {
@@ -53,7 +53,7 @@ func TestSelfTestRunBindsOriginalStageAndRetainsAdmittedAttempt(t *testing.T) {
 		t.Fatal("original stage refused", err)
 	}
 	lease.Release()
-	if err := selftestsvc.AbandonFixture(run); err == nil || !s.fixture().ScratchPending() {
+	if err := selftestsvc.AbandonFixture(run); err == nil || !scratchPending(s) {
 		t.Fatal("admitted operation lost its fence")
 	}
 	var unknown *authority.Failure
@@ -169,7 +169,7 @@ func TestSelfTestRunCloseJoinsAttemptBeforeStageBegins(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("close did not join completed attempt")
 	}
-	if !s.fixture().ScratchPending() {
+	if !scratchPending(s) {
 		t.Fatal("cancelled admitted run lost its fence")
 	}
 }

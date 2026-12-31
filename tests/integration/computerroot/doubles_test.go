@@ -12,7 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -330,13 +332,50 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 	return &out.Receipt, nil
 }
 
-func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
-
-// consumed counts the Task and Turn IDs the root has admitted.
-func (s *ComputerIngress) consumed() int {
-	tasks, turns := s.reads().Consumed()
-	return len(tasks) + len(turns)
+// requireUnshared proves through admission that the read intents were left
+// without a Chat owner or a preview, and with taskID and turnID free. It
+// publishes an approval that admits over a Store of its own and installs a
+// controlled Chat owner, so ask it last.
+func (s *ComputerIngress) requireUnshared(t *testing.T, taskID, turnID string) {
+	t.Helper()
+	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
+	approval := authority.Approval{OwnerID: s.ownerID, ComputerID: s.computerID, Generation: 3,
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
+	store := &chatComputerStore{Repository: accessrepo.New(), approval: approval, clock: clock, revision: 1}
+	store.PutApproval(approval)
+	s.store = store
+	fence, err := s.rootState().Withdraw()
+	if err != nil {
+		t.Fatal(err)
+	}
+	publication := wire.ComputerAuthorityPublication{Fence: strconv.FormatUint(fence, 10), StoreRevision: "1", Generation: "3"}
+	withKnown(s, publication, approval.Clone())
+	in := readIntentAdmission{Publication: s.receipt(), SessionId: "session", TaskId: taskID, TurnId: turnID, WorkspaceIds: []string{"work"}}
+	if out, err := s.Admit(context.Background(), "probe-without-chat", in); out != nil || failure.Of(err) != failure.Refused || operationClaimed(s, "probe-without-chat") {
+		t.Fatal("admitted or claimed without a Chat owner", out, err)
+	}
+	if err := intentsvc.Share(s.intents, admittingChat{}); err != nil {
+		t.Fatal("a shared Chat host or a preview was left", err)
+	}
+	if err := intentsvc.Attach(s.intents, admittingChat{}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := s.Admit(context.Background(), "probe-free-ids", in); err != nil || out == nil {
+		t.Fatal("Task and Turn IDs were not left free", out, err)
+	}
 }
+
+// admittingChat is a controlled Chat owner that admits every preview.
+type admittingChat struct{}
+
+func (admittingChat) Admit(context.Context, intent.Binding, string) (computerpeer.IntentOwner, error) {
+	return admittedOwner{}, nil
+}
+
+type admittedOwner struct{ computerpeer.IntentOwner }
+
+func (admittedOwner) Current() (computerpeer.CurrentTaskAdmission, error) { return nil, nil }
 
 // Framed requests omit an absent operation ID.
 func taskWireOptional(value string) *string {

@@ -111,7 +111,7 @@ func TestStageRetirementPreservesUnconfirmedOutcome(t *testing.T) {
 	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Retry != "never" {
 		t.Fatal("stage retirement was promoted to settled", err)
 	}
-	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || !ledger.fixture().State().Frozen {
+	if err := ledger.freezeForRetirement(); !errors.As(err, &failure) || !ledgerState(ledger).Frozen {
 		t.Fatal("retirement lost sticky result", err)
 	}
 }
@@ -192,10 +192,8 @@ func TestSelfTestHeldStateAgainstEveryAdmission(t *testing.T) {
 			} else {
 				got += " parent:refused"
 			}
-			s.fixture().Gate().Lock()
-			got += " staging:" + map[bool]string{false: "false", true: "true"}[s.fixture().ScratchPending()]
-			got += " recovery:" + string(s.fixture().Disposition(false))
-			s.fixture().Gate().Unlock()
+			got += " staging:" + map[bool]string{false: "false", true: "true"}[scratchPending(s)]
+			got += " recovery:" + string(ledgerDisposition(s))
 			_, err := connector.mutate(context.Background(), connectorSlotHandle(t, connector), "write", "call", connectorWriteFixture())
 			got += " mutate:" + code(err)
 			got += " retire:" + code(s.freezeForRetirement())

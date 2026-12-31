@@ -548,9 +548,7 @@ func TestConnectorProcessWireExactOutcomePerRefusal(t *testing.T) {
 		s.mutations().fixture().Gate().Unlock()
 	}
 	change := func(s *computerConnector, edit func(*ledgerdomain.State, *settingsMutationOperation)) {
-		s.mutations().fixture().Gate().Lock()
-		edit(s.mutations().fixture().State(), s.mutations().fixture().Records()["wire-process"])
-		s.mutations().fixture().Gate().Unlock()
+		editLedgerState(s.mutations(), func(v *ledgerdomain.State) { edit(v, s.mutations().fixture().Records()["wire-process"]) })
 	}
 	start := func(s *computerConnector) (string, string, any) {
 		return "computer.process.start", "start-op", processWireStart(t, s)

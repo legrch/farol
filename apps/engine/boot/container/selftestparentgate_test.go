@@ -156,36 +156,46 @@ func (g *closeLogGate) Unlock() { g.mu.Unlock() }
 // held stage, a run keeping custody that logs its close, and the original
 // parent's quick shell check with its collector still running.
 type closeFixture struct {
-	rt                                *container
-	log                               *closeLog
-	owner                             *stageinfra.Owner
-	ownerActive, stageDone, collector chan struct{}
-	shutdownEntered, shutdownRelease  chan struct{}
-	closed                            chan error
+	rt                               *container
+	log                              *closeLog
+	owner                            *stageinfra.Owner
+	ownerActive, collector           chan struct{}
+	stage                            *selftestsvc.Stage
+	shutdownEntered, shutdownRelease chan struct{}
+	closed                           chan error
 }
 
 func newCloseFixture(t *testing.T) *closeFixture {
 	t.Helper()
 	const run = "00000000-0000-4000-8000-000000000001"
 	ids, _ := selfTestIDsV2(run)
-	f := &closeFixture{log: &closeLog{}, ownerActive: make(chan struct{}), stageDone: make(chan struct{}), collector: make(chan struct{}),
+	f := &closeFixture{log: &closeLog{}, ownerActive: make(chan struct{}), collector: make(chan struct{}),
 		shutdownEntered: make(chan struct{}), shutdownRelease: make(chan struct{}), closed: make(chan error, 1)}
 	connector, _, _, _, _ := connectorMutationFixture(t)
 	endpoint := connectorEndpointOf(t, connector)
 	endpoint.closing, endpoint.release = f.shutdownEntered, f.shutdownRelease
 	ledger := connector.mutations()
+	f.owner = stageinfra.Fixture{Active: f.ownerActive}.Owner()
+	// The held stage is reserved by the attempt's own record, which then goes.
 	underLedgerGate(ledger, func() {
+		ledger.fixture().Put(run, &settingsMutationOperation{Pending: true, Path: mutation.ScratchPath(run), Stage: selftestsvc.AttemptFixture{}.Attempt()})
+	})
+	selftestsvc.Bind(ledger.selftest, true, f.owner, context.Background())
+	stage, err := selftestsvc.Reserve(context.Background(), ledger.selftest, run, "")
+	if err != nil {
+		t.Fatal("stage refused", err)
+	}
+	f.stage = stage
+	underLedgerGate(ledger, func() {
+		ledger.fixture().Delete(run)
 		ledger.fixture().Put(ids.Quick, &settingsMutationOperation{Process: processsvc.Fixture{CollectionDone: f.collector}.Attempt()})
 	})
 	if !ledger.beginSelfTestParent(run, func() { f.log.add("parent cancel") }) {
 		t.Fatal("parent refused")
 	}
 	selftestsvc.SetParentGate(ledger.selftest, &closeLogGate{log: f.log})
-	f.owner = stageinfra.Fixture{Active: f.ownerActive}.Owner()
 	underLedgerGate(ledger, func() {
 		state := ledger.staging()
-		state.SetStagePending(true)
-		state.SetStageDone(f.stageDone)
 		held := selftestsvc.RunFixtureFor(context.Background(), ledger.selftest, "", "", func() { f.log.add("run cancel") })
 		editRun(held, func(r *selftestsvc.RunFixture) { r.ScratchCustody = closeLogCustody{log: f.log} })
 		state.SetRun(held)
@@ -258,7 +268,7 @@ func TestRuntimeCloseRunsSelfTestPhasesInOrder(t *testing.T) {
 		}
 		close(f.ownerActive)
 		f.step(t, "stage join", started, false)
-		close(f.stageDone)
+		f.stage.Release()
 		f.step(t, "parent wait", started+",parent gate", false)
 		finishParent(ledger.selftest, true)
 		f.step(t, "connector shutdown", started+",parent gate,parent gate,custody close", true)
@@ -278,7 +288,7 @@ func TestRuntimeCloseJoinsAHeldStageAfterTheParentFinished(t *testing.T) {
 		f.start()
 		started := "parent gate,run cancel,parent gate"
 		f.step(t, "stage join", started, false)
-		close(f.stageDone)
+		f.stage.Release()
 		f.step(t, "connector shutdown", started+",parent gate,custody close", true)
 		close(f.shutdownRelease)
 		f.step(t, "collectors", started+",parent gate,custody close,parent gate", true)
@@ -399,7 +409,7 @@ func TestRuntimeCloseFreezesChatAfterTheCollectorsAndBeforeResults(t *testing.T)
 		}
 		finishParent(viewMutations(f.rt.computer().mutations).selftest, false)
 		close(f.ownerActive)
-		close(f.stageDone)
+		f.stage.Release()
 		f.start()
 		synctest.Wait()
 		close(f.shutdownRelease)

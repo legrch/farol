@@ -17,6 +17,7 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -75,12 +76,12 @@ func TestConnectorRecoverySettledExactReopenRetainsOriginal(t *testing.T) {
 	// The closed origin keeps the original binding and publication: the
 	// recovery Open below names both exactly, and an Open naming another is
 	// refused (TestConnectorRecoveryExactOriginAndCurrentConsent).
-	if disposition != "settled" || s.mutations().fixture().State().Frozen || *in.RecoveryFrom != original {
+	if disposition != "settled" || ledgerState(s.mutations()).Frozen || *in.RecoveryFrom != original {
 		t.Fatal("Close changed owner provenance or froze ledger", disposition)
 	}
 	out := connectorOpen(t, s, "recovery-open", in)
 	if out.Endpoint.Binding.RuntimeId != in.RuntimeId || out.Endpoint.Binding.ConnectorGeneration != original.ConnectorGeneration ||
-		access.publications != 1 || s.mutations().fixture().State().Reserved {
+		access.publications != 1 || ledgerState(s.mutations()).Reserved {
 		t.Fatal("exact settled recovery failed", out)
 	}
 	observed, err := s.observeMutation(context.Background(), connectorSlotHandle(t, s), "original", mutationsvc.ConnectorObservation{WorkspaceID: "work", RelativePath: "note.md"})
@@ -203,9 +204,11 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 				record.Process = processsvc.Fixture{}.Attempt()
 				want = "operation_unknown"
 			case "frozen":
-				s.mutations().fixture().State().Frozen, want = true, "unavailable"
+				editLedgerState(s.mutations(), func(v *ledgerdomain.State) { v.Frozen = true })
+				want = "unavailable"
 			case "draining":
-				s.mutations().fixture().State().Draining, want = true, "unavailable"
+				editLedgerState(s.mutations(), func(v *ledgerdomain.State) { v.Draining = true })
+				want = "unavailable"
 			case "unqualified":
 				s.mutations().dependencies.Digester, want = nil, "unavailable"
 			case "shared-authority-unknown":
@@ -217,7 +220,7 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			if disposition != want {
 				t.Fatalf("disposition %s, want %s", disposition, want)
 			}
-			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || s.mutations().fixture().State().Reserved {
+			if out, err := s.Open(context.Background(), "recovery-refused", in); err == nil || out != nil || access.publications != 1 || ledgerState(s.mutations()).Reserved {
 				t.Fatal("unsettled recovery admitted or leaked reservation", out, err)
 			}
 			if s.mutations().fixture().Records()["original"] != record {
@@ -312,7 +315,7 @@ func TestConnectorRecoveryRechecksLedgerAfterClose(t *testing.T) {
 	out, err := s.Open(context.Background(), "recovery-refused", in)
 	close(release)
 	mutationErr := <-done
-	if out != nil || err == nil || mutationErr != nil || access.publications != 1 || s.mutations().fixture().State().Frozen {
+	if out != nil || err == nil || mutationErr != nil || access.publications != 1 || ledgerState(s.mutations()).Frozen {
 		t.Fatal("Close snapshot authorized a later pending ledger", out, err, mutationErr)
 	}
 }
@@ -331,7 +334,7 @@ func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 	start := s.Dial
 	entered, release := make(chan struct{}), make(chan struct{})
 	s.Dial = func(ctx context.Context, binding wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
-		if !s.mutations().fixture().TryLock() {
+		if !tryLedger(s.mutations()) {
 			return nil, errors.New("endpoint IO under ledger mutex")
 		}
 		s.mutations().fixture().Gate().Unlock()
@@ -367,7 +370,7 @@ func TestConnectorRecoveryReservationRefusesConcurrentAdmissions(t *testing.T) {
 		t.Error("Settings waited on publication IO instead of refusing reservation")
 	}
 	close(release)
-	if err := <-done; err != nil || s.mutations().fixture().State().Reserved || len(s.mutations().fixture().Records()) != 0 || journal.reserves != 0 || child.spawns != 0 {
+	if err := <-done; err != nil || ledgerState(s.mutations()).Reserved || len(s.mutations().fixture().Records()) != 0 || journal.reserves != 0 || child.spawns != 0 {
 		t.Fatal("reservation leaked or racing effect admitted", err)
 	}
 }
@@ -392,7 +395,7 @@ func TestConnectorRecoveryRevokeRaceNeverDisclosesEndpoint(t *testing.T) {
 			// tests TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal and
 			// TestOpenFailuresAfterPublicationAreUnknown pin the consumed
 			// origin and the failed Open's startup-uncertain slot.
-			if out != nil || err == nil || s.mutations().fixture().State().Reserved || (stage == "before-endpoint" && starts != 0) {
+			if out != nil || err == nil || ledgerState(s.mutations()).Reserved || (stage == "before-endpoint" && starts != 0) {
 				t.Fatal("late revoke disclosed or reset publication uncertainty", out, err)
 			}
 			if _, err := s.Open(context.Background(), "recovery-retry", in); err == nil || access.publications != 2 {

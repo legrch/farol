@@ -38,6 +38,7 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	nativeprocess "github.com/legrch/farol/apps/engine/modules/computer/infra/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -883,11 +884,10 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			_, admitted := runtime.chat().historyAuthority.AdmitHistoryRead(context.Background())
 			ran[3] = admitted != nil
 			ran[4] = o.store.reads > 0
-			ran[5] = ledger.fixture().State().Draining
+			editLedgerState(ledger, func(v *ledgerdomain.State) { ran[5] = v.Draining })
 			// A drained or frozen ledger refuses a parent by itself; without
 			// those marks only the retired parent does.
-			underLedgerGate(ledger, func() {
-				state := ledger.fixture().State()
+			editLedgerState(ledger, func(state *ledgerdomain.State) {
 				state.Draining, state.Frozen, state.Retired = false, false, nil
 			})
 			ran[6] = !beginParent(ledger.selftest, "probe", func() {})

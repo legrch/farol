@@ -105,7 +105,7 @@ func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
 		t.Fatal("receipt not actual bytes")
 	}
 	afterChat, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
-	if err != nil || string(before) != string(afterChat) || runtime.computer().ingress.consumed() != 0 {
+	if err != nil || string(before) != string(afterChat) {
 		t.Fatal("Settings created synthetic Chat/Task authority")
 	}
 	// Exact mutation root survived actual retirement and a distinct backend owner.

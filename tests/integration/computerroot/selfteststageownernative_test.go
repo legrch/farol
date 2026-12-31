@@ -93,9 +93,7 @@ func TestNativeComputerStageOwnerJoinsOriginalDescriptor(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("attempt did not enter")
 	}
-	ledger.fixture().Gate().Lock()
-	recovery := string(ledger.fixture().Disposition(false))
-	ledger.fixture().Gate().Unlock()
+	recovery := string(ledgerDisposition(ledger))
 	if recovery != "pending_operation" {
 		t.Fatal("recovery ignored active staging", recovery)
 	}

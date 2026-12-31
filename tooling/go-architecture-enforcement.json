@@ -500,22 +500,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Fixture.Captured"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses Fixture.SetApprovals"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/intent",
       "detail": "No other production package uses FixtureOf"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/intent",
-      "detail": "No other production package uses Preview.Activated"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -720,11 +710,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/publication",
-      "detail": "No other production package uses Known.CurrentApproval"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/publication",
       "detail": "No other production package uses Prepared"
     },
     {
@@ -915,11 +900,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses SetStageOwner"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses ShellCancel"
     },
     {
@@ -950,22 +930,12 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StageContext"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StageOver"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StagedNative"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StagedStage"
     },
     {
       "code": "GO_INTERNAL_EXPORT",
@@ -1005,11 +975,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/selftest",
-      "detail": "No other production package uses StateFixture.SetStageDone"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/selftest",
       "detail": "No other production package uses StateFixture.SetStagePending"
     },
     {
@@ -1036,11 +1001,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses Fixture.CheckRecovery"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Fixture.SetClock"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

@@ -256,7 +256,7 @@ func (n *connectorProcessNativeDouble) Spawn(ctx context.Context, request client
 // again: one that the caller itself holds never comes free.
 func ledgerGateFree(s *computerConnector) bool {
 	for deadline := time.Now().Add(time.Second); ; time.Sleep(time.Millisecond) {
-		if s.mutations().fixture().TryLock() {
+		if tryLedger(s.mutations()) {
 			s.mutations().fixture().Gate().Unlock()
 			return true
 		}
@@ -714,7 +714,7 @@ type ledgerProbeGate struct {
 }
 
 func (g *ledgerProbeGate) Lock() {
-	free := g.ledger.fixture().TryLock()
+	free := tryLedger(g.ledger)
 	if free {
 		g.ledger.fixture().Gate().Unlock()
 	}

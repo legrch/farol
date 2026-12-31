@@ -2,10 +2,10 @@ package claim
 
 import "github.com/legrch/farol/apps/engine/kernel/domain/fence"
 
-// Fixture is a test seam over one claim set for the boot tests that predate
-// this package and read the claim set directly. It takes no Gate, exactly
-// like the field reads it replaces, and production code never constructs it.
-// It is removed when those tests move next to the operations they exercise.
+// Fixture is a test seam that reads one claim set, without its Gate, for the
+// tests of the whole composition and of the ledger over it. No operation reads
+// the set: Claim consumes the ID it asks about and refuses on a revoked root
+// too. Production code never constructs it.
 type Fixture struct{ c *Capability }
 
 // FixtureOf returns the test seam of c.

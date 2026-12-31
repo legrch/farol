@@ -14,7 +14,6 @@ import (
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	"github.com/legrch/farol/tests/support/temporary"
 	"golang.org/x/sys/unix"
 )
@@ -56,7 +55,9 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 	root := port.Root{Path: workspace, Device: strconv.FormatUint(uint64(wsStat.Dev), 10), Inode: strconv.FormatUint(wsStat.Ino, 10)}
 	id := "00000000-0000-4000-8000-000000000001"
 	binding := mutation.ScratchBinding{RunID: id, Root: workspace, Leaf: mutation.ScratchPath(id), RootIdentity: mutation.DirectoryIdentity{Device: root.Device, Inode: root.Inode}, ExpectedInventory: mutation.EmptyScratchInventory}
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := stageLedgerOver(stageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
+		return use(ctx, fd, port.Root{Path: stagePath, Device: strconv.FormatUint(uint64(stageStat.Dev), 10), Inode: strconv.FormatUint(stageStat.Ino, 10)})
+	}), context.Background(), map[string]*settingsMutationOperation{id: {Workspace: "work", Path: binding.Leaf, Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	w := stagedWorkspaceFor(t, ledger, id, filesystem.NewMutable(base), false)
 	request := computerstore.MutationRequest{Workspace: computerstore.MutationDescriptor{WorkspaceID: "work", Root: workspace, ApprovedRoot: root}, Operation: mutation.Scratch{Binding: binding}, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 	selected, err := w.BeginStage(context.Background(), request)
@@ -64,9 +65,6 @@ func TestNativeStagedWorkspaceRetainsGateUntilRelease(t *testing.T) {
 		t.Fatal(err)
 	}
 	attempt := selected
-	selftestsvc.SetStageOwner(selftestsvc.StagedStage(attempt), stageOwnerFunc(func(ctx context.Context, use func(context.Context, int, port.Root) error) error {
-		return use(ctx, fd, port.Root{Path: stagePath, Device: strconv.FormatUint(uint64(stageStat.Dev), 10), Inode: strconv.FormatUint(stageStat.Ino, 10)})
-	}))
 	result, err := attempt.Execute(context.Background())
 	if err != nil || result == nil || !result.Directory.Valid() {
 		t.Fatalf("publication: %#v %v", result, err)

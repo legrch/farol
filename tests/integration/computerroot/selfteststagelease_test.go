@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 )
 
 // Controlled native callback and in-memory ledger only; not a filesystem,
@@ -18,26 +17,26 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
 	lifetime, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), lifetime, map[string]*settingsMutationOperation{id: {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	entered, releaseRun, runDone := make(chan context.Context, 1), make(chan struct{}), make(chan error, 1)
+	ledger := stageLedgerOver(stageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
+		entered <- ctx
+		<-releaseRun
+		return ctx.Err()
+	}), lifetime, map[string]*settingsMutationOperation{id: {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entered, releaseRun, runDone := make(chan struct{}), make(chan struct{}), make(chan error, 1)
-	selftestsvc.SetStageOwner(lease, stageOwnerFunc(func(ctx context.Context, _ func(context.Context, int, port.Root) error) error {
-		close(entered)
-		<-releaseRun
-		return ctx.Err()
-	}))
 	go func() { runDone <- lease.Run(func(context.Context, int, port.Root) error { return nil }) }()
+	var lent context.Context
 	select {
-	case <-entered:
+	case lent = <-entered:
 	case <-time.After(time.Second):
 		t.Fatal("run not entered")
 	}
 	cancel()
 	select {
-	case <-selftestsvc.StageContext(lease).Done():
+	case <-lent.Done():
 	case <-time.After(time.Second):
 		t.Fatal("cancellation not delivered")
 	}
@@ -51,7 +50,7 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 		t.Fatal("released during native run")
 	case <-waited:
 		t.Fatal("wait finished during native run")
-	default:
+	case <-time.After(50 * time.Millisecond):
 	}
 	if _, err := ledger.beginSelfTestStage(context.Background(), id); err == nil {
 		t.Fatal("same operation admitted twice")
@@ -83,12 +82,11 @@ func TestStageLeaseJoinsNativeBeforeReleaseAndPreventsReplay(t *testing.T) {
 
 func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	id := "00000000-0000-4000-8000-000000000001"
-	ledger := withStagingLedger(true, stageinfra.Fixture{}.Owner(), context.Background(), map[string]*settingsMutationOperation{id: {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
+	ledger := stageLedgerOver(stageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error { return nil }), context.Background(), map[string]*settingsMutationOperation{id: {Pending: true, Path: mutation.ScratchPath(id), Stage: selftestsvc.AttemptFixture{}.Attempt()}})
 	lease, err := ledger.beginSelfTestStage(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	selftestsvc.SetStageOwner(lease, stageOwnerFunc(func(context.Context, func(context.Context, int, port.Root) error) error { return nil }))
 	if err := lease.Run(func(context.Context, int, port.Root) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -106,6 +104,14 @@ func TestStageLeaseKeepsGateAfterRunUntilTerminalSaveFinishes(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("gate did not close")
 	}
+}
+
+// stageLedgerOver is a literal ledger owner holding records whose stage owner
+// is owner, with the staging baseline confirmed.
+func stageLedgerOver(owner selftestsvc.StageOwner, lifetime context.Context, records map[string]*settingsMutationOperation) *SettingsMutationIngress {
+	s := withLedger(&SettingsMutationIngress{}, records)
+	selftestsvc.Bind(s.selftest, true, owner, lifetime)
+	return s
 }
 
 // stageOwnerFunc is a stage owner over one func.

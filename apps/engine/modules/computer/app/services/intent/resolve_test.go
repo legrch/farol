@@ -72,6 +72,8 @@ func TestResolveRefusalsAndUnknownOutcomes(t *testing.T) {
 	}{
 		"cancelled": {func(_ *world, _ *ResolveCommand, stop context.CancelFunc) { stop() }, "refused read_intent_selection_invalid", false, false},
 		"authority": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.active = false }, "refused read_intent_authority_withdrawn", false, false},
+		"receipt":   {func(_ *world, c *ResolveCommand, _ context.CancelFunc) { c.Receipt.TaskID = "other" }, "read_intent_not_owned", false, false},
+		"withdrawn": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.service.captured["admit"].withdrawn = true }, "refused read_intent_account_not_approved", false, false},
 		"catalogue": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) { w.fail["catalogue"] = failure }, "refused read_intent_selection_invalid", false, false},
 		"resolver": {func(w *world, _ *ResolveCommand, _ context.CancelFunc) {
 			w.fail["resolve-principal"] = failure
@@ -94,6 +96,10 @@ func TestResolveRefusalsAndUnknownOutcomes(t *testing.T) {
 		stop()
 		if out != nil || outcome(err) != c.want || (w.logged("claim") != 0) != c.claimed || (w.poisoned != 0) != c.poisoned {
 			t.Fatal(name, out, outcome(err), w.log)
+		}
+		// Only a capture whose publication is unknown is retained.
+		if p := w.service.captured["admit"]; (p.modelCapture != nil) != c.poisoned {
+			t.Fatal(name, "capture retained")
 		}
 	}
 }

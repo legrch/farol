@@ -122,9 +122,9 @@ type Known struct {
 	RefreshCount uint64
 }
 
-// CurrentApproval is the latest acknowledged approval: the last renewal's,
+// currentApproval is the latest acknowledged approval: the last renewal's,
 // or the published one.
-func (k *Known) CurrentApproval() authority.Approval {
+func (k *Known) currentApproval() authority.Approval {
 	if k.Current != nil {
 		return k.Current.Clone()
 	}

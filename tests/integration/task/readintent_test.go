@@ -802,9 +802,8 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 		if out != nil || err == nil || err.Error() != "CHAT_ADMISSION_UNKNOWN" || !operationClaimed(computer, "lost-chat") || store.admits != 0 {
 			t.Fatal("Chat failure", out, err, store.admits)
 		}
-		tasks, turns := computer.reads().Consumed()
-		if _, captured := computer.reads().Lookup("lost-chat"); !tasks["task"] || !turns["turn"] || captured || !computer.rootState().Unknown() {
-			t.Fatal("identities not consumed before Chat")
+		if !computer.rootState().Unknown() {
+			t.Fatal("root open after an unconfirmed Chat admission")
 		}
 	})
 	t.Run("Store failure", func(t *testing.T) {
@@ -814,9 +813,8 @@ func TestReadIntentAdmissionConsumesBeforeChatAndCapturesBeforeStore(t *testing.
 		if out != nil || err == nil || err.Error() != "COMPUTER_ADMISSION_UNKNOWN" || store.admits != 1 {
 			t.Fatal("Store failure", out, err, store.admits)
 		}
-		c, ok := computer.reads().Lookup("refused-store")
-		if !ok || c.Owner() == nil || c.Admitted() || c.Routed() || c.Activated() || heldRoute(computer) != nil || !computer.rootState().Unknown() {
-			t.Fatal("Chat owner not captured before the Store")
+		if heldRoute(computer) != nil || !computer.rootState().Unknown() {
+			t.Fatal("a route was installed or the root left open")
 		}
 	})
 }
@@ -1298,14 +1296,8 @@ func readAccountOutcome(err error) (*envelope.Outcome, error) {
 	return &envelope.Outcome{Status: "ok"}, nil
 }
 
-func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
-
-func (s *ComputerIngress) capturedRead(a intentdomain.Receipt) (intentsvc.Preview, error) {
-	return s.reads().Captured(a)
-}
-
 func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
-	s.reads().SetApprovals(clock)
+	intentsvc.FixtureOf(s.intents).SetApprovals(clock)
 }
 
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
@@ -1313,10 +1305,4 @@ func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) 
 	if err := intentsvc.Attach(s.intents, container.IntentChat(conversation.New(chatlifecycle.For(chat)), nil)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// consumed counts the Task and Turn IDs the root has admitted.
-func (s *ComputerIngress) consumed() int {
-	tasks, turns := s.reads().Consumed()
-	return len(tasks) + len(turns)
 }

@@ -168,6 +168,24 @@ func (p *taskPublicationFixture) publish(t *testing.T, m *sourcect.CodexSource) 
 	return r
 }
 
+// requireFreeIDs proves by admission that nothing consumed taskID or turnID. It
+// republishes and admits, so ask it last. A root that is unknown or out of
+// fences admits nothing by design, so there is nothing to ask of it.
+func (p *taskPublicationFixture) requireFreeIDs(t *testing.T, taskID, turnID string) {
+	t.Helper()
+	if p.ingress.revoked() || p.ingress.rootState().Exhausted() {
+		return
+	}
+	// Admission reads the real clock, which a fixture's approval may be behind,
+	// and the Store its own: give both the present.
+	p.store.clock.now = time.UnixMilli(time.Now().UnixMilli()).UTC()
+	p.approval.ExpiresAt = p.store.clock.now.Add(time.Hour)
+	in := readIntentAdmission{Publication: *p.publish(t, nil), SessionId: "session", TaskId: taskID, TurnId: turnID, WorkspaceIds: []string{p.approval.Workspaces[0].WorkspaceID}}
+	if out, err := p.ingress.Admit(context.Background(), "probe-free-ids", in); err != nil || out == nil {
+		t.Fatal("Task and Turn IDs were not left free", out, err)
+	}
+}
+
 func (p *taskPublicationFixture) read() (codexclient.AuthoritySnapshot, error) {
 	return p.ingress.currentCodexAuthority(context.Background(), p.input.HostID, p.input.ScratchRoot)
 }
@@ -697,8 +715,8 @@ func TestWithdrawalBarsAnAdmissionBetweenCheckAndClaim(t *testing.T) {
 	if withdrawal := <-done; withdrawal != nil || !operationClaimed(p.ingress, "document-change") {
 		t.Fatal("document withdrawal", withdrawal)
 	}
-	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") || p.ingress.consumed() != 0 {
-		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"), p.ingress.consumed())
+	if out != nil || failure.Of(err) != failure.Refused || operationClaimed(p.ingress, "pending") {
+		t.Fatal("barred admission", out, err, operationClaimed(p.ingress, "pending"))
 	}
 	if len(p.f.chat.journal.entries) != entries || p.store.admits != 0 {
 		t.Fatal("barred admission wrote a journal", len(p.f.chat.journal.entries)-entries, p.store.admits)
@@ -854,9 +872,8 @@ func TestRootAdmissionCrossedAfterTheParticipantIsUnknown(t *testing.T) {
 		t.Fatal("crossed admission", out, err, withdrawals, p.store.admits)
 	}
 	installed := heldRoute(p.ingress)
-	captured, found := p.ingress.reads().Lookup("admit-crossed")
-	if installed != route || !found || captured.Admitted() || captured.Routed() || captured.Activated() {
-		t.Fatal("crossed admission installed a route or a usable capture")
+	if installed != route {
+		t.Fatal("crossed admission installed a route")
 	}
 	if selected, err := p.ingress.route.Selected(); err == nil || selected != nil {
 		t.Fatal("unknown root selected a route", selected)

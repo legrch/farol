@@ -591,7 +591,7 @@ func TestComputerRenewalHoldsTheProjectionAcrossCommitAndReadback(t *testing.T) 
 	if err := <-renewed; err != nil || store.updates != 2 || s.root.known().RefreshCount != 2 {
 		t.Fatal("parked renewal", err, store.updates)
 	}
-	if err := <-observed; err != nil || !expiry.Equal(store.approval.ExpiresAt) || !expiry.Equal(s.root.known().CurrentApproval().ExpiresAt) {
+	if err := <-observed; err != nil || !expiry.Equal(store.approval.ExpiresAt) || !expiry.Equal(latestApproval(s.root.known()).ExpiresAt) {
 		t.Fatal("Settings read after the renewal", err, expiry)
 	}
 }
@@ -720,4 +720,13 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			}
 		})
 	}
+}
+
+// latestApproval is the approval in force on a record: the last renewal's, or
+// the published one.
+func latestApproval(known *publication.Known) authority.Approval {
+	if known.Current != nil {
+		return *known.Current
+	}
+	return known.Approval
 }

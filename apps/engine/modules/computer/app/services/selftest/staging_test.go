@@ -190,7 +190,7 @@ func TestStagedExecuteForwardsCancellationToItsLease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if StagedStage(m) == nil || StagedStage(nil) != nil {
+	if a, ok := m.(*stagedAttempt); !ok || a.lease == nil {
 		t.Fatal("stage seam")
 	}
 	ctx, cancel := context.WithCancel(context.Background())

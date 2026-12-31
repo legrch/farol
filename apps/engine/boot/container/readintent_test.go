@@ -442,10 +442,8 @@ func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in
 	return &readWithdrawn{Admission: in.Admission}, nil
 }
 
-func (s *ComputerIngress) reads() intentsvc.Fixture { return intentsvc.FixtureOf(s.intents) }
-
 func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
-	s.reads().SetApprovals(clock)
+	intentsvc.FixtureOf(s.intents).SetApprovals(clock)
 }
 
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
@@ -453,10 +451,4 @@ func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) 
 	if err := intentsvc.Attach(s.intents, IntentChat(conversation.New(chatlifecycle.For(chat)), nil)); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// consumed counts the Task and Turn IDs the root has admitted.
-func (s *ComputerIngress) consumed() int {
-	tasks, turns := s.reads().Consumed()
-	return len(tasks) + len(turns)
 }

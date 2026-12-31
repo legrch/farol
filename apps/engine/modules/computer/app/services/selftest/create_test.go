@@ -180,13 +180,13 @@ func TestCreateScratchKeepsTheRunsCustodyOrClosesIt(t *testing.T) {
 				t.Fatal("outcome", out, err, hold.closes)
 			}
 			r := h.l.records[original]
-			if r == nil || r.pending || r.settled != c.settled || AttemptFixtureOf(r.attempt).Created != c.created {
+			if r == nil || r.pending || r.settled != c.settled || r.attempt.st.created != c.created {
 				t.Fatal("record", r)
 			}
 			if c.run && (RunFixtureOf(run).ScratchCustody != nil) != c.kept {
 				t.Fatal("custody", RunFixtureOf(run).ScratchCustody)
 			}
-			if engine := AttemptFixtureOf(r.attempt).Engine; (engine != nil) != (c.buildErr == nil) {
+			if engine := r.attempt.st.engine; (engine != nil) != (c.buildErr == nil) {
 				t.Fatal("engine kept for observation", engine)
 			}
 			if again, err := h.v.createScratch(context.Background(), createCommand(run, native, e)); again != nil || err == nil || native.creates > 1 {

@@ -8,11 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
@@ -153,6 +155,16 @@ func operationClaims(root *ComputerIngress) int {
 	root.held.State.Lock()
 	defer root.held.State.Unlock()
 	return root.claims().Len()
+}
+
+// editLedgerState changes the ledger's admission state with its Gate held,
+// through a view of the ledger's own.
+func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
+	view, err := s.Processes()
+	if err != nil {
+		panic(err)
+	}
+	view.With(func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
 }
 
 // withStaging configures s's stage owner as its runtime does: the staging

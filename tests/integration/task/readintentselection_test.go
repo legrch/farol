@@ -166,9 +166,13 @@ func TestReadIntentSelectionRefusesInvalidPolicyBeforeClaim(t *testing.T) {
 			if out, err := s.resolveRead(ctx, "invalid-selection", in); err == nil || out != nil || len(f.journal.entries) != entries || s.claims().Len() != claims || f.physical.sends != 0 {
 				t.Fatal("invalid selection had effects", out, err)
 			}
-			c, err := s.capturedRead(a)
-			if err == nil && c.Capture() != nil {
-				t.Fatal("invalid capture retained")
+			got, err := s.resolveRead(context.Background(), "selection-after-refusal", readintent.Model(a))
+			if variant == "withdrawn" || variant == "authority" {
+				if err == nil || got != nil {
+					t.Fatal("withdrawn preview was resolved", got, err)
+				}
+			} else if err != nil || got == nil || got.Admission != a || got.Selection != readIntentPromotion(a).Selection {
+				t.Fatal("refusal left the preview unresolvable", got, err)
 			}
 		})
 	}

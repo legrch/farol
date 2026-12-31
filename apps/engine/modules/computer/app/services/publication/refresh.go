@@ -111,7 +111,7 @@ func (s *Service) refresh(ctx context.Context, scope *Renewal, poll bool, out *R
 				return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 			}
 			if status.Generation != p.Approval.Generation ||
-				!authority.SameApprovalPolicy(*stored, p.Approval) || !stored.ExpiresAt.Equal(p.CurrentApproval().ExpiresAt) {
+				!authority.SameApprovalPolicy(*stored, p.Approval) || !stored.ExpiresAt.Equal(p.currentApproval().ExpiresAt) {
 				return s.unavailable()
 			}
 			if !p.Renewable {
