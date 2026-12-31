@@ -109,6 +109,12 @@ type with behavior, including an error type with an `Error` method, belongs to
 An interface holds the methods its consumer calls. It is split by consumer only
 when the consumers need different rights or methods.
 
+A method of a repository takes, after the context, at most one value: an id, a
+filter, an entity or a struct `{Method}Params` that stands under its interface.
+Two values of one type can change places and the compiler says nothing; a struct
+names each of them. A function that the method calls back does not count
+(`GO_REPO_VALUE`).
+
 The adapters mirror these kinds: a module's `infra` holds only `clients/<name>`,
 `peers/<name>` and `repos/<name>` (`GO_INFRA_SHAPE`, ADR-0002). What is state in
 memory without IO is a capability and lies in `app/capabilities`.
@@ -230,6 +236,7 @@ Each code reports everywhere and blocks in a module once that module is clean.
 | `GO_ERROR_INLINE`      | `errors.New` inside a function.                                                                                               |
 | `GO_CONTRACT_SERVICE`  | A contract holds a concrete service or capability, or publishes an app, domain or infra type of its module.                   |
 | `GO_PORT_VALUE`        | A `Command`, `Query` or `Result` of an application service reaches a type of a port or a function through its exported parts. |
+| `GO_REPO_VALUE`        | A method of a repository port takes more than one value after the context. A function it calls back does not count.           |
 
 The rules read tokens, not types. `GO_ERROR_TEXT` does not see a parenthesized or
 concatenated text, or a text stored by an earlier statement. A name that hides
