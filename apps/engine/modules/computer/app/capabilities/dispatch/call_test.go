@@ -146,3 +146,89 @@ func TestCallsReachTheEngineInTheClientsOrder(t *testing.T) {
 	<-ended
 	<-ended
 }
+
+// The connection is told when nobody waits any more, so that a request which is
+// still waiting to be written is not sent.
+func TestACancelledCallWithdrawsItsRequest(t *testing.T) {
+	session, e, _ := started(t)
+	call := session.Enter("tool", nil)
+	out := make(chan string, 1)
+	go func() {
+		// The tool reaches the connection with the context of its work.
+		out <- string(shown(e.session.Gate.Pass(call.ctx, &work{effect: true, run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
+			_, _ = e.session.Member.Call(ctx, client.MemberCall{Method: "one"})
+			return said("ok", "")
+		}})))
+	}()
+	asked := <-e.requests
+	select {
+	case <-asked.Withdrawn:
+		t.Fatal("withdrawn before the cancellation")
+	default:
+	}
+	call.Cancel()
+	select {
+	case <-asked.Withdrawn:
+	case <-time.After(20 * time.Second):
+		t.Fatal("not withdrawn")
+	}
+	close(asked.returns)
+	<-out
+}
+
+// An answer that the client did not get hides the outcome of an effect that may
+// have happened, and of nothing else.
+func TestAnUndeliveredEffectHasNoKnownOutcome(t *testing.T) {
+	for name, c := range map[string]struct {
+		effect     bool
+		status     string
+		unresolved bool
+	}{
+		"an effect":   {true, "ok", true},
+		"a read":      {false, "ok", false},
+		"refused":     {true, "refused", false},
+		"unavailable": {true, "unavailable", false},
+		"unsupported": {true, "unsupported", false},
+	} {
+		session, e, _ := started(t)
+		e.call = func(ctx context.Context, _ []byte) []byte {
+			return shown(e.session.Gate.Pass(ctx, &work{effect: c.effect, run: func(context.Context, capability.ToolAttempt) *document.Object {
+				return said(c.status, "")
+			}}))
+		}
+		call := session.Enter("tool", nil)
+		run(call)
+		call.Undelivered()
+		session.Answer()
+		if got := session.Leave(); got.Unresolved != c.unresolved {
+			t.Error(name, got)
+		}
+	}
+}
+
+func TestAPanicOfTheToolsIsAProblemAndEndsTheCall(t *testing.T) {
+	session, e, _ := started(t)
+	e.call = func(context.Context, []byte) []byte { panic("secret") }
+	if got := run(session.Enter("tool", nil)); got != problem {
+		t.Fatal(got)
+	}
+	session.Answer()
+	if got := session.Leave(); !got.Verified {
+		t.Fatal("the call stayed under way")
+	}
+}
+
+func TestAPanicAfterAnEffectLeavesItUnresolved(t *testing.T) {
+	session, e, _ := started(t)
+	e.call = func(ctx context.Context, _ []byte) []byte {
+		e.session.Gate.Pass(ctx, &work{effect: true, run: func(context.Context, capability.ToolAttempt) *document.Object { return said("ok", "") }})
+		panic("secret")
+	}
+	if got := run(session.Enter("tool", nil)); got != problem {
+		t.Fatal(got)
+	}
+	session.Answer()
+	if got := session.Leave(); !got.Unresolved {
+		t.Fatal("nobody was told what became of the effect", got)
+	}
+}

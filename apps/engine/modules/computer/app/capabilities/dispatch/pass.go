@@ -1,0 +1,144 @@
+package dispatch
+
+import (
+	"context"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
+
+const (
+	statusUnavailable = "unavailable"
+	statusUnsupported = "unsupported"
+	statusRefused     = "refused"
+	statusUnknown     = "unknown"
+
+	codeStopping = "COMPUTER_MCP_STOPPING"
+	codeAborted  = "computer_mcp_aborted_after_dispatch"
+	codeHandler  = "computer_mcp_handler_failed"
+)
+
+// The call in the context owns its session. The gate holds no live ports.
+type gate struct{}
+
+// Pass is the gate of the tools: it runs the work of the call that the context
+// belongs to and classifies its outcome.
+func (gate) Pass(ctx context.Context, work capability.ToolWork) *document.Object {
+	call, _ := ctx.Value(held{}).(*Call)
+	if call == nil {
+		return work.Fail(capability.ToolAttempt{}, statusRefused, codeHandler)
+	}
+	return call.pass(work)
+}
+
+func (c *Call) pass(work capability.ToolWork) *document.Object {
+	s, effect := c.session, work.Effect()
+	over, end := context.WithCancel(c.ctx)
+	defer end()
+	go func() {
+		select {
+		case <-s.serving.Done():
+			end()
+		case <-over.Done():
+		}
+	}()
+	attempt := capability.ToolAttempt{Resent: s.resent(effect), Over: over.Done()}
+	var (
+		answer          *document.Object
+		marked          *mark
+		dispatched, cut bool
+	)
+	_, stopping := s.closing()
+	switch {
+	case c.Cancelled():
+		answer = work.Fail(attempt, statusRefused, capability.CodeUnstarted)
+	case !c.entered || stopping:
+		answer = work.Fail(attempt, statusRefused, codeStopping)
+	default:
+		dispatched = true
+		marked, attempt.Resent = s.mark(effect)
+		answer, cut = c.work(work, attempt, effect.Changes)
+		s.turn(c)
+	}
+	answer = c.judge(work, attempt, answer, effect, dispatched, cut)
+	if effect.Effect && dispatched && answer.Text("status") == statusUnknown {
+		s.doubt()
+	}
+	// Set before Finish, so that a panic there leaves the effect counted.
+	c.effected = effect.Effect && dispatched
+	answer = work.Finish(s.ctx, attempt, answer)
+	switch answer.Text("status") {
+	case statusRefused, statusUnavailable, statusUnsupported:
+		// It had no effect that a later call could point at.
+		c.effected = false
+		s.unmark(effect, marked)
+	}
+	return answer
+}
+
+// judge is the last classification: what the client or a Stop overtook has no
+// known outcome, whatever the engine still said. That holds for a request that
+// was never written, too: it is too cautious and never wrong, and it is what the
+// JavaScript server says.
+func (c *Call) judge(work capability.ToolWork, attempt capability.ToolAttempt, answer *document.Object, effect capability.ToolEffect, dispatched, cut bool) *document.Object {
+	closing, stopping := c.session.closing()
+	// The engine ends what a Stop overtakes and says so itself: that stands.
+	refused := dispatched && answer.Text("status") == statusRefused && answer.Text("code") == codeStopping
+	overtaken := statusRefused
+	if dispatched {
+		overtaken = statusUnknown
+	}
+	switch {
+	case cut:
+	case c.Cancelled() && dispatched:
+		answer = work.Fail(attempt, overtaken, codeAborted)
+	case c.Cancelled():
+		answer = work.Fail(attempt, overtaken, capability.CodeUnstarted)
+	case stopping && !refused:
+		answer = work.Fail(attempt, overtaken, codeStopping)
+	}
+	// A closing process that got no outcome of a read has read nothing.
+	if !effect.Changes && dispatched && closing && answer.Text("status") == statusUnknown {
+		if _, held := answer.Member("data"); !held {
+			answer = work.Fail(attempt, statusUnavailable, answer.Text("code"))
+		}
+	}
+	return answer
+}
+
+// work runs the work until it returns or the session answers what is overdue.
+// The call then stays under way until the tool returns.
+func (c *Call) work(work capability.ToolWork, attempt capability.ToolAttempt, changes bool) (answer *document.Object, cut bool) {
+	done := make(chan *document.Object, 1)
+	go func() { done <- c.guarded(work, attempt) }()
+	select {
+	case answer = <-done:
+		return answer, false
+	case <-c.session.late:
+	}
+	select {
+	case answer = <-done:
+		return answer, false
+	default:
+	}
+	c.overdue = true
+	go func() {
+		<-done
+		c.session.release(c)
+	}()
+	status := statusUnavailable
+	if changes {
+		status = statusUnknown
+	}
+	return work.Fail(attempt, status, codeStopping), true
+}
+
+// guarded runs the tool. A panic proves nothing about the outcome.
+func (c *Call) guarded(work capability.ToolWork, attempt capability.ToolAttempt) (answer *document.Object) {
+	defer func() {
+		if recover() != nil {
+			answer = work.Fail(attempt, statusUnknown, codeHandler)
+		}
+	}()
+	return work.Run(context.WithValue(c.session.ctx, held{}, c), attempt)
+}

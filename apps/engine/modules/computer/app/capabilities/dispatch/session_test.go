@@ -4,11 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -113,25 +111,6 @@ func TestAnEngineThatIsGoneIsNotLeft(t *testing.T) {
 	}
 }
 
-func TestAWatchThatWasNotTakenIsAskedAgain(t *testing.T) {
-	session, e, timers := started(t)
-	for i, code := range []string{"backpressure", "handler_backpressure"} {
-		e.observed <- failure.New(failure.Unavailable, code)
-		fire(t, timers, observeAgain, i+1)
-	}
-	select {
-	case <-session.Over():
-		t.Fatal("a read that nobody was asked counted as a Stop")
-	default:
-	}
-	// Any other failure says nothing about a Stop, so it counts as one.
-	e.observed <- failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_REVOKED")
-	<-session.Over()
-	if _, stopping := session.closing(); !stopping {
-		t.Fatal("no Stop")
-	}
-}
-
 func TestALeaveRefusedAsBusyIsAskedAgain(t *testing.T) {
 	busy := failure.New(failure.Refused, "COMPUTER_MCP_MEMBER_BUSY")
 	for _, c := range []struct {
@@ -161,85 +140,5 @@ func TestALeaveRefusedAsBusyIsAskedAgain(t *testing.T) {
 				t.Fatal(got, len(e.left))
 			}
 		})
-	}
-}
-
-// No call can be served before the engine was asked about a Stop.
-func TestAStopIsWatchedForBeforeACallIsServed(t *testing.T) {
-	e, _, service := opening(t, "")
-	e.asked = make(chan struct{})
-	t.Cleanup(e.end)
-	ready := make(chan struct{})
-	go func() {
-		defer close(ready)
-		if _, err := service.Open(context.Background(), OpenCommand{File: "file"}); err != nil {
-			t.Error(err)
-		}
-	}()
-	select {
-	case <-ready:
-		t.Fatal("started before the question was out")
-	case <-time.After(50 * time.Millisecond):
-	}
-	close(e.asked)
-	<-ready
-}
-
-// The connection is told when nobody waits any more, so that a request which is
-// still waiting to be written is not sent.
-func TestACancelledCallWithdrawsItsRequest(t *testing.T) {
-	session, e, _ := started(t)
-	call := session.Enter("tool", nil)
-	out := make(chan string, 1)
-	go func() {
-		// The tool reaches the connection with the context of its work.
-		out <- string(shown(e.session.Gate.Pass(call.ctx, &work{effect: true, run: func(ctx context.Context, _ capability.ToolAttempt) *document.Object {
-			_, _ = e.session.Member.Call(ctx, client.MemberCall{Method: "one"})
-			return said("ok", "")
-		}})))
-	}()
-	asked := <-e.requests
-	select {
-	case <-asked.Withdrawn:
-		t.Fatal("withdrawn before the cancellation")
-	default:
-	}
-	call.Cancel()
-	select {
-	case <-asked.Withdrawn:
-	case <-time.After(20 * time.Second):
-		t.Fatal("not withdrawn")
-	}
-	close(asked.returns)
-	<-out
-}
-
-// An answer that the client did not get hides the outcome of an effect that may
-// have happened, and of nothing else.
-func TestAnUndeliveredEffectHasNoKnownOutcome(t *testing.T) {
-	for name, c := range map[string]struct {
-		effect     bool
-		status     string
-		unresolved bool
-	}{
-		"an effect":   {true, "ok", true},
-		"a read":      {false, "ok", false},
-		"refused":     {true, "refused", false},
-		"unavailable": {true, "unavailable", false},
-		"unsupported": {true, "unsupported", false},
-	} {
-		session, e, _ := started(t)
-		e.call = func(ctx context.Context, _ []byte) []byte {
-			return shown(e.session.Gate.Pass(ctx, &work{effect: c.effect, run: func(context.Context, capability.ToolAttempt) *document.Object {
-				return said(c.status, "")
-			}}))
-		}
-		call := session.Enter("tool", nil)
-		run(call)
-		call.Undelivered()
-		session.Answer()
-		if got := session.Leave(); got.Unresolved != c.unresolved {
-			t.Error(name, got)
-		}
 	}
 }

@@ -9,9 +9,9 @@ import (
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/registry"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/run"
 	evidencecommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/evidence"
@@ -49,7 +49,7 @@ func ComputerHost(buildID string) *run.Service {
 
 // ComputerServer is the role of the command that serves the Computer tools to a
 // client of the Model Context Protocol.
-func ComputerServer() (*dispatch.Service, error) {
+func ComputerServer() (*dispatch.Capability, error) {
 	clock, ids := systemclock.System{}, connectorinfra.IDs{}
 	journals := journal.New(journal.Dependencies{IDs: ids, Timers: clock, Clock: clock, WithTimeout: context.WithTimeout})
 	tools := registry.New(registry.Dependencies{Shapes: connectorinfra.Shapes{}, IDs: ids, Timers: clock, Clock: clock, Journals: journals})

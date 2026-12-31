@@ -19,8 +19,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/dispatch"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/dispatch"
 	"github.com/legrch/farol/pkg/pipe"
 	"github.com/legrch/netgex/command"
 )
@@ -42,7 +42,7 @@ const flushWithin = time.Second
 // New returns the command. Its arguments are exactly --launch-contract and the
 // file. It exits 0 when it left the engine, or lost nothing by not leaving, and
 // else 1.
-func New(service *dispatch.Service) command.Command {
+func New(opener *dispatch.Capability) command.Command {
 	return command.Command{Name: Name, Run: func(args []string, in io.ReadCloser, out io.WriteCloser, diagnostics io.Writer) int {
 		// A client that is gone fails a write; it does not end the process
 		// before it has left the engine.
@@ -51,7 +51,7 @@ func New(service *dispatch.Service) command.Command {
 			_, _ = io.WriteString(diagnostics, wordsUnstarted)
 			return 1
 		}
-		opened, err := service.Open(context.Background(), dispatch.OpenCommand{File: args[1]})
+		session, err := opener.Open(context.Background(), args[1])
 		if err != nil {
 			_, _ = io.WriteString(diagnostics, wordsUnstarted)
 			return 1
@@ -60,7 +60,7 @@ func New(service *dispatch.Service) command.Command {
 		ended := make(chan struct{}, 2)
 		defer once(syscall.SIGINT, ended)()
 		defer once(syscall.SIGTERM, ended)()
-		return serve(opened.Session, ended, in, out, diagnostics)
+		return serve(session, ended, in, out, diagnostics)
 	}}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -111,7 +112,16 @@ func (e *entry) Load(file string) (client.MemberLaunch, error) {
 		Opened: connector.Opened{Execution: wire.Execution{TaskID: "task"}}}, nil
 }
 
+var errStep = failure.New(failure.Unavailable, "step")
+
 type members struct{ *entry }
+
+func (e members) Open(context.Context, connector.Endpoint) (client.Member, error) {
+	if e.fails == "open" {
+		return nil, errStep
+	}
+	return e.member, nil
+}
 
 type tools struct{ *entry }
 
@@ -121,15 +131,34 @@ func (e tools) Call(ctx context.Context, _ string, arguments []byte) ([]byte, er
 	return e.call(ctx, arguments), nil
 }
 
+func (e tools) Open(_ context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
+	if e.fails == "tools" {
+		return nil, nil, errStep
+	}
+	e.session = session
+	return e, func(context.Context) { e.settled++ }, nil
+}
+
+func opening(t *testing.T, fails string) (*entry, *fake.Timers, *Capability) {
+	t.Helper()
+	e := &entry{fails: fails, member: &member{observed: make(chan error, 4), requests: make(chan request), done: make(chan struct{})}}
+	timers := &fake.Timers{}
+	opener, err := New(Dependencies{Entry: members{e}, Tools: tools{e}, Timers: timers, WithTimeout: context.WithTimeout})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e, timers, opener
+}
+
 func started(t *testing.T) (*Session, *entry, *fake.Timers) {
 	t.Helper()
-	e, timers, service := opening(t, "")
-	opened, err := service.Open(context.Background(), OpenCommand{File: "file"})
+	e, timers, opener := opening(t, "")
+	opened, err := opener.Open(context.Background(), "file")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(e.end)
-	return opened.Session, e, timers
+	return opened, e, timers
 }
 
 // fire waits for the nth timer of a length and lets it pass.
@@ -151,25 +180,73 @@ func fire(t *testing.T, timers *fake.Timers, length time.Duration, nth int) {
 	t.Fatal("no timer", length)
 }
 
-func TestStartJoinsAndOpensTheTools(t *testing.T) {
-	session, e, _ := started(t)
-	if e.joined != "digest of file" || e.session.Launch.Opened.Execution.TaskID != "task" || e.session.Member != client.Member(tracked{e.member, session}) || e.session.Gate == nil {
-		t.Fatal(e.joined, e.session)
+// work is one call: its answers are the status and the code.
+type work struct {
+	effect    bool
+	operation string
+	run       func(context.Context, capability.ToolAttempt) *document.Object
+	finished  int
+	resent    bool
+}
+
+func (w *work) Effect() capability.ToolEffect {
+	return capability.ToolEffect{Effect: w.effect, Changes: w.effect, Family: "family", OperationID: w.operation}
+}
+
+func (w *work) Run(ctx context.Context, attempt capability.ToolAttempt) *document.Object {
+	if w.run == nil {
+		return said("ok", "")
 	}
-	if got := string(session.Tools()); got != "the tools" {
-		t.Fatal(got)
+	return w.run(ctx, attempt)
+}
+
+func (w *work) Fail(_ capability.ToolAttempt, status, code string) *document.Object {
+	return said(status, code)
+}
+
+func said(status, code string) *document.Object {
+	return document.New(document.Pair{Key: "status", Value: status}, document.Pair{Key: "code", Value: code})
+}
+
+func (w *work) Finish(_ context.Context, attempt capability.ToolAttempt, answer *document.Object) *document.Object {
+	w.finished++
+	w.resent = attempt.Resent
+	return answer
+}
+
+func shown(answer *document.Object) []byte {
+	return []byte(answer.Text("status") + " " + answer.Text("code"))
+}
+
+// run gives the result of a call that reached the tools.
+func run(call *Call) string {
+	result, err := call.Run()
+	if err != nil {
+		return err.Error()
 	}
+	return string(result)
+}
+
+func pass(session *Session, e *entry, w *work, before func(*Call)) string {
+	e.call = func(ctx context.Context, _ []byte) []byte {
+		return shown(e.session.Gate.Pass(ctx, w))
+	}
+	call := session.Enter("tool", nil)
+	if before != nil {
+		before(call)
+	}
+	return run(call)
 }
 
 func TestNewRequiresEveryDependency(t *testing.T) {
-	_, _, service := opening(t, "")
+	_, _, opener := opening(t, "")
 	for name, omit := range map[string]func(*Dependencies){
 		"Entry":       func(d *Dependencies) { d.Entry = nil },
 		"Tools":       func(d *Dependencies) { d.Tools = nil },
 		"Timers":      func(d *Dependencies) { d.Timers = nil },
 		"WithTimeout": func(d *Dependencies) { d.WithTimeout = nil },
 	} {
-		deps := service.dependencies
+		deps := opener.dependencies
 		omit(&deps)
 		if got, err := New(deps); got != nil || err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("missing %s: %v, %v", name, got, err)

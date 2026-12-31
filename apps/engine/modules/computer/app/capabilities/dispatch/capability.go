@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Dependencies are what the service needs. All are required.
+// Dependencies are what the capability needs. All are required.
 type Dependencies struct {
 	Entry  client.MemberEntry
 	Tools  capability.ToolEntry
@@ -21,11 +21,11 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service opens sessions.
-type Service struct{ dependencies Dependencies }
+// Capability opens sessions.
+type Capability struct{ dependencies Dependencies }
 
 // New checks every dependency before a session can start.
-func New(dependencies Dependencies) (*Service, error) {
+func New(dependencies Dependencies) (*Capability, error) {
 	switch {
 	case dependencies.Entry == nil:
 		return nil, failure.New(failure.Unavailable, "dispatch_missing_Entry")
@@ -36,5 +36,5 @@ func New(dependencies Dependencies) (*Service, error) {
 	case dependencies.WithTimeout == nil:
 		return nil, failure.New(failure.Unavailable, "dispatch_missing_WithTimeout")
 	}
-	return &Service{dependencies: dependencies}, nil
+	return &Capability{dependencies: dependencies}, nil
 }
