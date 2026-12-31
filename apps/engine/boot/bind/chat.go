@@ -4,12 +4,11 @@ package bind
 
 import (
 	"connectrpc.com/connect/v2"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	archiveapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	savedapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	dispatchapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
-	handoffapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	historyapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	registryapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
@@ -38,7 +37,7 @@ import (
 // and its calls are not opened.
 type ChatServices struct {
 	Archive    *archiveapp.Service
-	History    *handoffapp.HistoryReader
+	History    *historyapp.Service
 	Operations *operationapp.Service
 	Saved      *savedapp.Service
 	Sender     *dispatchapp.Service

@@ -90,7 +90,7 @@ func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
 }
 
 // These memory ports supply labelled CPU persistence for a real empty Chat
-// lifecycle and handoff service. They establish no native journal/host proof.
+// lifecycle and handoff capability. They establish no native journal/host proof.
 type nativeReadRetirementJournal struct {
 	chatComputerJournal
 	root        journal.Root

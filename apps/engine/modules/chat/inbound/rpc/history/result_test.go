@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -104,7 +104,7 @@ func TestResultEchoesTheRequestedKeyAndIsExactWhenIncomplete(t *testing.T) {
 	s := &history{result: result}
 	out := call(t, s, "result", requestKey, "")
 	want := resultHead + `"admissionSource":"unknown","observationSource":"unknown","evidenceId":"evidence","pinnedSource":"pinned"},"phase":"streaming","outcome":"unknown","code":"CHAT_PENDING","text":"","complete":false,"acknowledged":false}`
-	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (handoff.HistoryKey{BackendGeneration: "original", OperationID: "operation"}) {
+	if out.Status != "ok" || out.Code != "" || string(out.Data) != want || s.calls != 1 || s.key != (app.ReadQuery{BackendGeneration: "original", OperationID: "operation"}) {
 		t.Fatal("result not exact", string(out.Data), s.key)
 	}
 }

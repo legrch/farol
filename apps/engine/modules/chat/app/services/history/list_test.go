@@ -1,4 +1,4 @@
-package handoff
+package history
 
 import (
 	"context"
@@ -13,7 +13,7 @@ func TestHistoryListRejectsMalformedPageOrRevokedLease(t *testing.T) {
 			if fault == "withdraw" {
 				s.hook = func() { a.revision++ }
 			}
-			got, err := r.List(context.Background(), 0)
+			got, err := r.List(context.Background(), ListQuery{})
 			if err == nil || got != nil || results.reads != 0 {
 				t.Fatal("invalid page disclosed", err)
 			}

@@ -1,4 +1,4 @@
-package handoff
+package history
 
 import (
 	"context"
@@ -8,6 +8,35 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
+
+func TestHistoryReadListsAndReturnsOriginalResultWithoutUsingExecutionProof(t *testing.T) {
+	r, store, _, results, next := historyFixture(t)
+	ctx := context.Background()
+	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	page, err := r.List(ctx, ListQuery{})
+	if err != nil || page == nil || page.Total != 1 || len(page.Entries) != 1 || queryOf(page.Entries[0]) != historyKey() || results.reads != 0 {
+		t.Fatal("listing did not preserve bounded original reference", err)
+	}
+	for n := 0; n < 2; n++ {
+		got, err := r.Read(ctx, queryOf(page.Entries[0]))
+		if err != nil || got == nil || got.Result.Binding != results.want.Binding || got.Result.Text != string(results.value.Payload) || got.Result.Requested != results.value.Conversation.Requested || got.Result.Observed != results.value.Conversation.Observed || got.Result.Evidence != results.value.Conversation.Evidence || got.Result.ProviderUserTurnID != "provider-user" || got.Result.ProviderReplyID != "provider-reply" || got.Result.Phase != "delivered" || !got.Result.Complete || !got.Result.Acknowledged {
+			t.Fatal("exact historical result missing", err)
+		}
+		got.Result.Text = "changed returned value"
+	}
+	if store.calls != 4 || results.reads != 2 {
+		t.Fatal("read/list published new work")
+	}
+	if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { return nil }); err == nil {
+		t.Fatal("history reset execution proof")
+	}
+	page, err = r.List(ctx, ListQuery{Offset: 1})
+	if err != nil || page.Entries == nil || len(page.Entries) != 0 {
+		t.Fatal("end page", err)
+	}
+}
 
 func TestHistoryReadRefusesCrossedOriginBeforeResultIO(t *testing.T) {
 	for name, mutate := range map[string]func(*repo.HistoryMatch){
@@ -74,4 +103,8 @@ func TestHistoryReadRefusesBadRetainedPayloadAndLateCancellation(t *testing.T) {
 			}
 		})
 	}
+}
+
+func queryOf(entry Entry) ReadQuery {
+	return ReadQuery{BackendGeneration: entry.Binding.BackendGeneration, OperationID: entry.Binding.OperationID}
 }

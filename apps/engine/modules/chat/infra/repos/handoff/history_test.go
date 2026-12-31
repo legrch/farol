@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	answers "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	answers "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -201,7 +201,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 		if err != nil {
 			t.Fatal(err)
 		}
-		reader, err := answers.NewHistoryReader(successor.History, answers.HistoryDependencies{
+		reader, err := answers.New(answers.Dependencies{Origin: successor.History,
 			Authority: compatibilityHistoryAuthority{capability.HistoryReadScope{ProfileID: successor.Scope().ProfileID, BackendGeneration: successor.Scope().BackendGeneration, OwnerID: "owner"}},
 			Results:   compatibilityHistoryResults{}, ResultBytesLimit: 8192,
 		})
@@ -209,7 +209,7 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			t.Fatal(err)
 		}
 		calls, count := d.calls, len(d.records)
-		page, err := reader.List(ctx, 0)
+		page, err := reader.List(ctx, answers.ListQuery{})
 		if err != nil || page == nil || page.Entries == nil {
 			t.Fatal("history became unavailable across empty build edge", err)
 		}
@@ -217,13 +217,13 @@ func TestHistoryCrossBuildEmptyPrefixPreservesLaterSameBuildHistory(t *testing.T
 			if page.Total != 0 || len(page.Entries) != 0 {
 				t.Fatal("empty chain fabricated history")
 			}
-			if got, err := reader.List(ctx, 1); got != nil || err == nil {
+			if got, err := reader.List(ctx, answers.ListQuery{Offset: 1}); got != nil || err == nil {
 				t.Fatal("empty history accepted invalid offset")
 			}
-		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Key != historyKey(r.Receipt.Write.Turns[0]) || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
+		} else if page.Total != 1 || len(page.Entries) != 1 || page.Entries[0].Binding != r.Receipt.Write.Turns[0].Binding {
 			t.Fatal("empty ancestors hid later meaningful same-build history")
 		}
-		if got, err := reader.Read(ctx, handoff.HistoryKey{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, handoff.Refused) {
+		if got, err := reader.Read(ctx, answers.ReadQuery{BackendGeneration: "generation-1", OperationID: "missing"}); got != nil || !errors.Is(err, handoff.Refused) {
 			t.Fatal("empty ancestor fabricated a result", err)
 		}
 		if d.calls != calls || len(d.records) != count || d.fenced {

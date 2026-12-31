@@ -18,7 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/continuity"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/dispatch"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
@@ -70,7 +70,7 @@ type chatOwners struct {
 	retirement       *chatretirement.Service
 	session          *chatsession.Service
 	historyAuthority *chathistory.Capability
-	history          *chathandoff.HistoryReader
+	history          *historysvc.Service
 	retiredArchive   *chatarchive.Service
 	tabs             *registry.Service
 	operations       *chatoperation.Service
@@ -214,11 +214,11 @@ func (a *chatArea) openHistory() error {
 			return err
 		},
 		Empty: func() (err error) {
-			owned.chat().history, err = chathandoff.NewEmptyHistoryReader(a.scope, owned.chat().historyAuthority)
+			owned.chat().history, err = historysvc.NewEmpty(historysvc.Dependencies{Scope: a.scope, Authority: owned.chat().historyAuthority})
 			return err
 		},
 		Recorded: func() (err error) {
-			owned.chat().history, err = chathandoff.NewHistoryReader(owned.chat().historyOrigin, chathandoff.HistoryDependencies{Authority: owned.chat().historyAuthority, Results: owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
+			owned.chat().history, err = historysvc.New(historysvc.Dependencies{Origin: owned.chat().historyOrigin, Authority: owned.chat().historyAuthority, Results: owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit})
 			return err
 		},
 		Archive: func() (err error) {
