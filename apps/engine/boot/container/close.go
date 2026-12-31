@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
@@ -42,7 +42,7 @@ func (r *container) release() error {
 		desktoplifetime.Owned(computers.settings, settingssvc.RetireSettings),
 		r.withdrawAndCloseHandoff,
 		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
-		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Service) error {
+		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error {
 			_, err := s.FreezeAdmissions(context.Background(), chatlifecycle.FreezeAdmissionsCommand{})
 			return err
 		}),

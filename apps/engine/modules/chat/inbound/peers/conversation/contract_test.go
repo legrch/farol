@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
@@ -105,7 +105,7 @@ func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) 
 		t.Fatal(err)
 	}
 	i := conversation.Input{Required: conversation.RequiredControls{Model: true, Effort: true}, Binding: conversation.Binding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 31, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 2}, Selection: conversation.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low"}, Prompt: "fixture input"}
-	return conversation.New(lifecycle.For(s)), b, i
+	return conversation.New(s), b, i
 }
 
 // A handle without a turn refuses, and another owner's admission is not taken.
@@ -146,8 +146,8 @@ func assertConversationFailure(t *testing.T, err error, code string) {
 }
 
 func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
-	var missing *lifecycle.Service
-	f, ctx := conversation.New(lifecycle.For(missing)), context.Background()
+	var missing *lifecycle.Capability
+	f, ctx := conversation.New(missing), context.Background()
 	authorization := func(context.Context, *conversation.SendCurrent) error { return nil }
 	for name, call := range map[string]func() error{
 		"staged": func() error {

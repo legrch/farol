@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -18,7 +19,6 @@ import (
 	chatarchive "github.com/legrch/farol/apps/engine/modules/chat/app/services/archive"
 	chatsaved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
 	historysvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/history"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
@@ -63,7 +63,7 @@ type chatOwners struct {
 	conversations    *ChatIngress
 	results          *result.Native
 	journal          *chatrepo.Repository
-	lifecycle        *chatlifecycle.Service
+	lifecycle        *chatlifecycle.Capability
 	handoffRepo      *handoffrepo.Repository
 	historyOrigin    *handoffowner.Origin
 	retirement       *chatretirement.Service
@@ -184,9 +184,9 @@ func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
 	return result.NewNative(ctx, a.lifetime, result.Root{Path: chat.Path, ProfileID: chat.ProfileID, Identity: journal.Root{Device: chat.Device, Inode: chat.Inode, OwnerUID: chat.OwnerUID}}, a.scope, result.TextLimits(), a.owned.fresh.StoreMode(a.launch.StoreMode))
 }
 
-// startLifecycle starts Chat's lifecycle service, which opens the journal it
+// startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
-func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*chatlifecycle.Service, error) {
+func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*chatlifecycle.Capability, error) {
 	return chatlifecycle.New(ctx, a.scope, chatlifecycle.Dependencies{Gate: gate.New(), Journal: a.owned.chat().journal, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: chatcodec.Lifecycle{}})
 }
 
@@ -234,9 +234,9 @@ func (c *ChatIngress) Owner() string { return c.owner }
 
 // NewChatIngress builds the published facade and the service of the live turns over
 // the same owner, so that the handles of one belong to the other.
-func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string) (*ChatIngress, error) {
+func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner string) (*ChatIngress, error) {
 	turns, err := turn.New(turn.Dependencies{
-		Conversations: chatlifecycle.NewConversations(chat),
+		Conversations: chat,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.New(intent.SHA256{}),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
@@ -246,7 +246,7 @@ func NewChatIngress(chat *chatlifecycle.Service, peer wire.Context, owner string
 	if err != nil {
 		return nil, err
 	}
-	facade := conversation.New(chatlifecycle.For(chat))
+	facade := conversation.New(chat)
 	return &ChatIngress{Turns: conversation.NewTurns(turns), peer: peer, owner: owner, Facade: facade, Service: turns}, nil
 }
 

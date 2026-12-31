@@ -9,10 +9,11 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
@@ -473,7 +474,7 @@ func (*resultFixture) Read(context.Context, store.ResultRead) (*store.RetainRequ
 }
 func (*resultFixture) Fence(context.Context) error { panic("unused fixture capability") }
 
-func serviceFixture(t *testing.T) (*lifecycle.Service, *exchangeFixture, *resultFixture, conversation.Input) {
+func serviceFixture(t *testing.T) (*lifecycle.Capability, *exchangeFixture, *resultFixture, conversation.Input) {
 	t.Helper()
 	a, e, _ := adapterFixture(t)
 	retained := &resultFixture{}
@@ -481,12 +482,14 @@ func serviceFixture(t *testing.T) (*lifecycle.Service, *exchangeFixture, *result
 	return s, e, retained, i
 }
 
-func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecycle.Service, conversation.Input) {
+func ownerOver(t *testing.T, b client.Browser, written *journalFixture, retained *resultFixture) (*lifecycle.Capability, conversation.Input) {
 	t.Helper()
-	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: written, Browser: b, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: b}
+	s, err := lifecycle.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: gate.New(), Journal: written, Browser: routes, Results: retained, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	i := conversation.Input{Required: domainselection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 17, ParticipantID: "participant", TurnID: "turn-1", OperationID: "operation-1", TurnGeneration: 1}, Selection: selectionFixture(), Prompt: "fixture input"}
 	return s, i
 }
@@ -529,7 +532,7 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 			if err != nil || !result.Complete {
 				t.Fatal(err)
 			}
-			if err := c.Acknowledge(ctx, result.ResultID); err != nil {
+			if err := acknowledgeOn(ctx, c, result.ResultID); err != nil {
 				t.Fatal(err)
 			}
 			if err := c.Observe(ctx, deadline); err != nil {
@@ -606,8 +609,8 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			}
 			if moment == "prepare" {
 				expire()
-				out, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-				if err != domainlifecycle.Unavailable || out == nil || out.Withdrawn != i.Binding || len(e.calls) != 0 {
+				out, err := s.PrepareNext(ctx, deadline)
+				if !errors.Is(err, domainlifecycle.Unavailable) || out == nil || *out != i.Binding || len(e.calls) != 0 {
 					t.Fatal(out, err, len(e.calls))
 				}
 				if result, err := c.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" {
@@ -643,7 +646,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 				}
 			}
 			for n := 0; n < 2; n++ {
-				if err := c.Send(ctx, deadline); n == 0 && err != wantErr || n == 1 && err == nil {
+				if err := c.Send(ctx, deadline); n == 0 && !errors.Is(err, wantErr) || n == 1 && err == nil {
 					t.Fatal(n, err)
 				}
 				sends := 0
@@ -828,20 +831,36 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 	}
 }
 
-func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
-	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-	if r == nil {
+// pages keeps the route that each owner's browser was last asked to prepare.
+type pages struct {
+	client.Browser
+	last browser.Binding
+}
+
+func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	reply, err := p.Browser.Prepare(r)
+	if reply != nil {
+		p.last = reply.Binding
+	}
+	return reply, err
+}
+
+var pagesOf = map[*lifecycle.Capability]*pages{}
+
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*browser.Binding, error) {
+	if _, err := s.PrepareNext(ctx, deadline); err != nil {
 		return nil, err
 	}
-	return &r.Binding, err
+	page := pagesOf[s].last
+	return &page, nil
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input conversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(s).Create(ctx, input)
+func createOn(s *lifecycle.Capability, ctx context.Context, input conversation.Input) (capability.LiveConversation, error) {
+	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input conversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(s).Follow(ctx, previous, input)
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input conversation.Input) (capability.LiveConversation, error) {
+	return s.Follow(ctx, previous, input)
 }
 
 // A gone page is told as such by each call that waits for it; every other
@@ -871,4 +890,10 @@ func TestAGonePagePassesThroughEveryWait(t *testing.T) {
 			}
 		}
 	}
+}
+
+// acknowledgeOn takes the delivery of a result as its admitted recipient.
+func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+	binding, _ := c.Admission()
+	return c.AcknowledgeResult(ctx, binding, resultID)
 }

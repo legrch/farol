@@ -7,8 +7,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
@@ -33,13 +33,13 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 }
 
 // turnsOver is the facade and the service of the live turns of one Chat owner.
-func turnsOver(t *testing.T, s *lifecycle.Service) (*conversation.Facade, *turn.Service, *conversation.Turns) {
+func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Facade, *turn.Service, *conversation.Turns) {
 	t.Helper()
-	service, err := turn.New(turn.Dependencies{Conversations: lifecycle.NewConversations(s), ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(nil), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New()})
+	service, err := turn.New(turn.Dependencies{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(nil), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return conversation.New(lifecycle.For(s)), service, conversation.NewTurns(service)
+	return conversation.New(s), service, conversation.NewTurns(service)
 }
 
 func mustPromote(t *testing.T, f *conversation.Facade, input conversation.Input) *conversation.Handle {

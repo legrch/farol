@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -21,11 +21,11 @@ import (
 func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	store := &accessrepo.Store{}
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
-	service, doubles := &chatlifecycle.Service{}, &workspacefixture.Workspace{}
+	service, doubles := &chatlifecycle.Capability{}, &workspacefixture.Workspace{}
 	routes := map[string]func() (bool, error){}
 	for name, compose := range map[string]struct {
 		store         *accessrepo.Store
-		chat          *chatlifecycle.Service
+		chat          *chatlifecycle.Capability
 		native        computerstore.Files
 		owner, device string
 		peer          wire.Context

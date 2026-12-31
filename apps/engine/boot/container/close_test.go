@@ -22,10 +22,10 @@ import (
 
 	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -698,7 +698,7 @@ func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 		t.Fatal("retirement of a journal without a root", err)
 	}
 	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
-	if _, err := chatlifecycle.For(chat).Admit(ctx, binding, strings.Repeat("a", 64)); err != domainlifecycle.Code("CHAT_LIFECYCLE_FROZEN") {
+	if _, err := chat.Admit(ctx, binding, strings.Repeat("a", 64)); err != domainlifecycle.Code("CHAT_LIFECYCLE_FROZEN") {
 		t.Fatal("admissions stayed open", err)
 	}
 }

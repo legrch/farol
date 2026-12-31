@@ -8,9 +8,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -306,28 +306,24 @@ func terminateReceipt(t *testing.T, s *Capability, b handoff.Binding, id string,
 	return *p
 }
 
-func admitOn(s *lifecycle.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycle.Handle, error) {
-	return lifecycle.For(s).Admit(ctx, b, digest)
+func admitOn(s *lifecycle.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+	return s.Admit(ctx, b, digest)
 }
 
-func prepareOn(s *lifecycle.Service, ctx context.Context, deadline uint64) (*browser.Binding, error) {
-	r, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-	if r == nil {
-		return nil, err
-	}
-	return &r.Binding, err
+func prepareOn(s *lifecycle.Capability, ctx context.Context, deadline uint64) (*turn.TurnBinding, error) {
+	return s.PrepareNext(ctx, deadline)
 }
 
-func createOn(s *lifecycle.Service, ctx context.Context, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(s).Create(ctx, input)
+func createOn(s *lifecycle.Capability, ctx context.Context, input domainconversation.Input) (capability.LiveConversation, error) {
+	return s.Create(ctx, input)
 }
 
-func followOn(s *lifecycle.Service, ctx context.Context, previous *lifecycle.Conversation, input domainconversation.Input) (*lifecycle.Conversation, error) {
-	return lifecycle.For(s).Follow(ctx, previous, input)
+func followOn(s *lifecycle.Capability, ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
+	return s.Follow(ctx, previous, input)
 }
 
-func withdrawOn(s *lifecycle.Service, ctx context.Context, h *lifecycle.Handle) error {
-	return lifecycle.For(s).Withdraw(ctx, h)
+func withdrawOn(_ *lifecycle.Capability, ctx context.Context, h capability.ReadTurn) error {
+	return h.Withdraw(ctx)
 }
 
 // The helpers below keep each operation's value shape for the cases and hold the
@@ -358,7 +354,7 @@ func consumeOnce(s *Capability, ctx context.Context, publication handoff.Publica
 }
 
 // retired returns the original proof only on success.
-func retired(s *lifecycle.Service, ctx context.Context) (repo.CleanRetirement, error) {
+func retired(s *lifecycle.Capability, ctx context.Context) (repo.CleanRetirement, error) {
 	out, err := lifecycle.Retire(ctx, s)
 	if err != nil {
 		return nil, err
@@ -549,4 +545,10 @@ func TestExactChainAndOneShotProof(t *testing.T) {
 	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { calls++; return nil }); !errors.Is(err, handoff.Refused) || calls != 1 {
 		t.Fatal("proof replay", err)
 	}
+}
+
+// acknowledgeOn takes the delivery of a result as its admitted recipient.
+func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
+	binding, _ := c.Admission()
+	return c.AcknowledgeResult(ctx, binding, resultID)
 }

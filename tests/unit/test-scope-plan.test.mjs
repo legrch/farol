@@ -225,7 +225,7 @@ describe("source test scopes", () => {
     for (const file of unitIntegrationFiles)
       expect(classified.nodeUnit).toContain(file);
     expect(classified.goUnit).toContain(
-      "./apps/engine/modules/chat/app/services/lifecycle",
+      "./apps/engine/modules/chat/app/capabilities/lifecycle",
     );
     expect(classified.goIntegration).toContain(
       "./apps/engine/modules/chat/infra/repos/handoff",

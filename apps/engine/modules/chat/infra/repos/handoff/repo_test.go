@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -953,7 +953,7 @@ func consumeOnce(s *policy.Capability, ctx context.Context, next handoff.Consump
 }
 
 // retired returns the original proof only on success.
-func retired(s *lifecycle.Service, ctx context.Context) (repoport.CleanRetirement, error) {
+func retired(s *lifecycle.Capability, ctx context.Context) (repoport.CleanRetirement, error) {
 	out, err := lifecycle.Retire(ctx, s)
 	if (out == nil) == (err == nil) {
 		panic("retirement result disagrees with its refusal")

@@ -19,9 +19,9 @@ import (
 	"time"
 
 	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
+	lifecycleapp "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	lifecycleapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -1132,12 +1132,12 @@ func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	}
 }
 
-func admitOn(s *lifecycleapp.Service, ctx context.Context, b turn.TurnBinding, digest string) (*lifecycleapp.Handle, error) {
-	return lifecycleapp.For(s).Admit(ctx, b, digest)
+func admitOn(s *lifecycleapp.Capability, ctx context.Context, b turn.TurnBinding, digest string) (capability.ReadTurn, error) {
+	return s.Admit(ctx, b, digest)
 }
 
-func withdrawOn(s *lifecycleapp.Service, ctx context.Context, h *lifecycleapp.Handle) error {
-	return lifecycleapp.For(s).Withdraw(ctx, h)
+func withdrawOn(_ *lifecycleapp.Capability, ctx context.Context, h capability.ReadTurn) error {
+	return h.Withdraw(ctx)
 }
 
 // rootEntries lists everything under a Chat root, so that a refusal can be held

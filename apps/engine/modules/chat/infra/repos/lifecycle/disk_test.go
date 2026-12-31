@@ -13,10 +13,10 @@ import (
 	"strings"
 	"testing"
 
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
@@ -85,7 +85,7 @@ func nativeRetirementScope(root Root, generation string) journal.Scope {
 	return journal.Scope{ProfileID: root.ProfileID, BackendGeneration: generation}
 }
 
-func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits Limits) (*Repository, *app.Service) {
+func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits Limits) (*Repository, *app.Capability) {
 	t.Helper()
 	r, err := New(context.Background(), root, limits)
 	if err != nil {
@@ -98,7 +98,7 @@ func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits 
 	return r, s
 }
 
-func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope journal.Scope) *app.Handle {
+func nativeKnownTerminalTurn(t *testing.T, s *app.Capability, scope journal.Scope) capability.ReadTurn {
 	t.Helper()
 	b := turn.TurnBinding{ProfileID: scope.ProfileID, BackendGeneration: scope.BackendGeneration, OwnerID: "native-owner", SessionID: "native-session", TaskID: "native-task", TaskEpoch: 7, ParticipantID: "native-participant", TurnID: "turn-" + scope.BackendGeneration, OperationID: "operation-" + scope.BackendGeneration, TurnGeneration: 1}
 	h, err := admitOn(s, context.Background(), b, strings.Repeat("a", 64))
@@ -122,7 +122,7 @@ func nativeKnownTerminalTurn(t *testing.T, s *app.Service, scope journal.Scope) 
 	return h
 }
 
-func nativeKnownRetirement(t *testing.T, s *app.Service) (repo.CleanRetirement, journal.RetirementReceipt) {
+func nativeKnownRetirement(t *testing.T, s *app.Capability) (repo.CleanRetirement, journal.RetirementReceipt) {
 	t.Helper()
 	origin, err := retired(s, context.Background())
 	if err != nil || origin == nil {
@@ -169,7 +169,7 @@ func nativeRetirementPublication(t *testing.T, root Root, limits Limits) (record
 	return value, sha256.Sum256(raw)
 }
 
-func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repository, *app.Service) {
+func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repository, *app.Capability) {
 	t.Helper()
 	r, err := NewAfterRetirement(context.Background(), root, next, limits, origin)
 	if err != nil {
@@ -716,8 +716,8 @@ type promotionJournal struct {
 	root       Root
 	limits     Limits
 	repository *Repository
-	service    *app.Service
-	staged     *app.Conversation
+	service    *app.Capability
+	staged     capability.StagedTurn
 	input      domainconversation.Input
 }
 
@@ -745,16 +745,20 @@ func newPromotionJournal(t *testing.T) *promotionJournal {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = n.repository.Close() })
-	n.service, err = app.New(ctx, scope, n.dependencies(n.repository))
+	deps := n.dependencies(n.repository)
+	routes := &pages{Browser: deps.Browser}
+	deps.Browser = routes
+	n.service, err = app.New(ctx, scope, deps)
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[n.service] = routes
 	n.input = domainconversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(n.service, ctx, n.input.Binding, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stage, err := app.For(n.service).Stage(ctx, h, n.input, func(context.Context, capability.SendCurrent) error { return nil })
+	stage, err := h.Stage(ctx, n.input, func(context.Context, capability.SendCurrent) error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}

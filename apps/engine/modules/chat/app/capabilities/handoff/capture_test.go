@@ -9,11 +9,11 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -497,7 +497,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 		if err != nil || !r.Complete {
 			t.Fatal("missing completed result", err)
 		}
-		if err := c.Acknowledge(ctx, r.ResultID); err != nil {
+		if err := acknowledgeOn(ctx, c, r.ResultID); err != nil {
 			t.Fatal(err)
 		}
 		if err := c.Observe(ctx, 100); err != nil {
@@ -588,7 +588,21 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					handles = append(handles, c.AdmissionOwner())
+					// An exact repeat of the admission answers the turn's handle.
+					target := domainconversation.Target{Mode: domainconversation.NewSaved, Required: i.Required, Selection: i.Selection, Resolution: i.Resolution}
+					intended, err := codec.Lifecycle{}.TurnIntent(fixed, target, i.Prompt)
+					if err != nil || c == nil {
+						t.Fatal(err)
+					}
+					digest, err := intent.SHA256{}.Digest(intended)
+					if err != nil {
+						t.Fatal(err)
+					}
+					h, err := admitOn(actual, ctx, fixed, digest)
+					if err != nil {
+						t.Fatal(err)
+					}
+					handles = append(handles, h)
 					continue
 				}
 				h, err := admitOn(actual, ctx, fixed, strings.Repeat("a", 64))

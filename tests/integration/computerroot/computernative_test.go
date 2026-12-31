@@ -18,7 +18,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
@@ -83,7 +83,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 	}
 	binding := turn.TurnBinding{ProfileID: profile, BackendGeneration: backend, OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant", TurnID: "turn", OperationID: "admit-turn", TurnGeneration: 11}
 	intent := sha256.Sum256([]byte("bounded-native-fixture"))
-	handle, err := chatlifecycle.For(owner).Admit(ctx, binding, hex.EncodeToString(intent[:]))
+	handle, err := owner.Admit(ctx, binding, hex.EncodeToString(intent[:]))
 	if err != nil || handle == nil {
 		t.Fatalf("known Chat admission: %v", err)
 	}

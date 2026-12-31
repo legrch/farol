@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -151,7 +151,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 
 type chatComputerFixture struct {
 	ingress  *ChatIngress
-	service  *chatlifecycle.Service
+	service  *chatlifecycle.Capability
 	journal  *chatComputerJournal
 	physical *chatComputerPhysical
 }
@@ -896,9 +896,9 @@ func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 	s.approvals = clock
 }
 
-func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
+func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Capability) {
 	t.Helper()
-	if err := intentsvc.Attach(s.intents, IntentChat(conversation.New(chatlifecycle.For(chat)), nil)); err != nil {
+	if err := intentsvc.Attach(s.intents, IntentChat(conversation.New(chat), nil)); err != nil {
 		t.Fatal(err)
 	}
 }

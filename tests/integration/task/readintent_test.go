@@ -16,8 +16,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -1296,9 +1296,9 @@ func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
 	s.approvals = clock
 }
 
-func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {
+func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Capability) {
 	t.Helper()
-	if err := intentsvc.Attach(s.intents, container.IntentChat(conversation.New(chatlifecycle.For(chat)), nil)); err != nil {
+	if err := intentsvc.Attach(s.intents, container.IntentChat(conversation.New(chat), nil)); err != nil {
 		t.Fatal(err)
 	}
 }

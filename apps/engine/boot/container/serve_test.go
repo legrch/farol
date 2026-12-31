@@ -18,7 +18,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	chatretirement "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -67,7 +67,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	defer cancel()
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
 	launch := NativeLaunch{OwnerID: "owner", ComputerID: "computer"}
-	owned := &container{profile: &profile.Qualified{}, chats: chatOwners{lifecycle: &chatlifecycle.Service{}}, computers: computerOwners{store: &accessrepo.Store{}, mutationStore: &mutationrepo.Repository{}}}
+	owned := &container{profile: &profile.Qualified{}, chats: chatOwners{lifecycle: &chatlifecycle.Capability{}}, computers: computerOwners{store: &accessrepo.Store{}, mutationStore: &mutationrepo.Repository{}}}
 	stores := &storageArea{launch: launch, owned: owned}
 	chats := &chatArea{lifetime: ctx, launch: launch, scope: journal.Scope{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration}, peer: peer, stores: stores, owned: owned}
 	computers := &computerArea{lifetime: ctx, buildID: "build", launch: launch, peer: peer, stores: stores, owned: owned, files: &filesystem.Policies{}}
@@ -117,7 +117,7 @@ var startSteps = map[string]string{
 	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
 	"results":          "apps/engine/modules/chat/infra/result.NewNative",
-	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
+	"chat lifecycle":   "apps/engine/modules/chat/app/capabilities/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
 	// Only a retirement replaces a journal; no start reaches it.

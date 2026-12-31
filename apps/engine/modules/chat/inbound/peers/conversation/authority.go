@@ -66,9 +66,9 @@ func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
-	staged, err := f.service.Stage(ctx, r.actual, toInput(input), mapSendAuthorization(authorization))
+	staged, err := r.actual.Stage(ctx, toInput(input), mapSendAuthorization(authorization))
 	if err != nil {
 		return nil, failure(err)
 	}
-	return &Handle{current: staged}, nil
+	return &Handle{current: staged, source: r.actual}, nil
 }

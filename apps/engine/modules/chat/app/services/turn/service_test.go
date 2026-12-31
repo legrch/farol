@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
@@ -308,15 +307,16 @@ func chatAccountAuthorizationCapture(t *testing.T, account *client.ApprovedAccou
 	return a
 }
 
-func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input domainconversation.Input, a capability.SendAuthorization) *lifecycle.Conversation {
+func chatAccountAuthorizationPromote(t *testing.T, f *chatFixture, input domainconversation.Input, a capability.SendAuthorization) capability.LiveConversation {
 	t.Helper()
 	ctx := context.Background()
 	// Capability factory only: this never constructs or executes a Computer read.
-	admitted, err := lifecycle.For(f.service).Admit(ctx, input.Binding, strings.Repeat("a", 64))
+	admitted, err := f.service.Admit(ctx, input.Binding, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal("private Chat admission", err)
 	}
-	h, err := lifecycle.For(f.service).Stage(ctx, admitted, input, a)
+	staged, err := admitted.Stage(ctx, input, a)
+	h := staged
 	if err != nil || h == nil {
 		t.Fatal("capture final Send authorization", h, err)
 	}
@@ -338,15 +338,11 @@ type preparedTurn struct {
 func chatAccountAuthorizationPrepare(t *testing.T, f *chatFixture, binding turn.TurnBinding) preparedTurn {
 	t.Helper()
 	ctx := context.Background()
-	p, err := f.service.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: 10000})
-	if err != nil {
-		t.Fatal("prepare exact Chat turn", err)
+	named, err := f.service.PrepareNext(ctx, 10000)
+	if err != nil || named == nil || *named != binding {
+		t.Fatal("prepare exact Chat turn", named, err)
 	}
-	owner, err := f.service.PreparedOwner(ctx, lifecycle.PreparedOwnerQuery{Binding: p.Binding})
-	if err != nil || owner.Binding != binding {
-		t.Fatal("prepare exact Chat turn", owner, err)
-	}
-	return preparedTurn{Binding: owner.Binding, ConversationID: p.Binding.ConversationID}
+	return preparedTurn{Binding: *named, ConversationID: f.physical.prepared}
 }
 
 // orderedGate records every acquisition of one of the two owner gates.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -52,7 +52,7 @@ func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.O
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func runningFacade(t *testing.T) (*lifecycle.Service, *runningBrowser, *journal, *memoryresults.Store, conversation.Input) {
+func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journal, *memoryresults.Store, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true

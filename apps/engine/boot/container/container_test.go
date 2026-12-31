@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
@@ -149,7 +149,7 @@ type computerClockFixture struct{ now time.Time }
 func (c *computerClockFixture) Now() time.Time { return c.now }
 
 func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
-	run := container{profile: new(profile.Qualified), chats: chatOwners{journal: new(chatrepo.Repository), browser: new(exchange.Exchange), results: new(result.Native), lifecycle: new(chatlifecycle.Service), conversations: new(ChatIngress), tabs: new(registry.Service)}, computers: computerOwners{store: new(accessrepo.Store), ingress: new(ComputerIngress), connector: new(Connector)}}
+	run := container{profile: new(profile.Qualified), chats: chatOwners{journal: new(chatrepo.Repository), browser: new(exchange.Exchange), results: new(result.Native), lifecycle: new(chatlifecycle.Capability), conversations: new(ChatIngress), tabs: new(registry.Service)}, computers: computerOwners{store: new(accessrepo.Store), ingress: new(ComputerIngress), connector: new(Connector)}}
 	if err := run.required(NativeLaunch{}); err != nil {
 		t.Fatal(err)
 	}

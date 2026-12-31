@@ -3,7 +3,7 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 )
 
@@ -22,9 +22,9 @@ func (t *Turns) Retain(ctx context.Context, id string, binding Binding, live *Ha
 	return err
 }
 
-func (h *Handle) retained() lifecycle.Live {
+func (h *Handle) retained() capability.LiveConversation {
 	if h == nil {
-		return lifecycle.Live{}
+		return nil
 	}
-	return h.current.Live()
+	return h.current
 }

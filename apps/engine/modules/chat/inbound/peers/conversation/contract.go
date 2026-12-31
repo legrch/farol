@@ -7,7 +7,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
@@ -60,25 +59,21 @@ func failure(err error) error {
 	return &Failure{Code: code, Source: "chat-conversation", Retry: "never"}
 }
 
-// conversations is what the facade asks of the lifecycle owner.
-type conversations interface {
-	Stage(context.Context, *lifecycle.Handle, domainconversation.Input, capability.SendAuthorization) (*lifecycle.Conversation, error)
-	Admit(context.Context, turn.TurnBinding, string) (*lifecycle.Handle, error)
-	Withdraw(context.Context, *lifecycle.Handle) error
-}
+// conversations is what the facade asks of the lifecycle owner: the port of its
+// read intents.
+type conversations interface{ capability.ReadTurns }
 
 // Facade is captured from trusted composition of one existing lifecycle owner.
 // Handle is created only by successful source admission; IDs/URLs cannot forge it.
 type Facade struct{ service conversations }
-type Handle struct{ current *lifecycle.Conversation }
-
-func New(service conversations) *Facade {
-	// A nil service must stay absent so that every operation refuses it.
-	if service == lifecycle.For(nil) {
-		return &Facade{}
-	}
-	return &Facade{service: service}
+type Handle struct {
+	current capability.StagedTurn
+	source  capability.ReadTurn
 }
+
+// New captures the owner. An absent owner, also a nil pointer in the port,
+// refuses every operation itself.
+func New(service conversations) *Facade { return &Facade{service: service} }
 func toInput(i Input) domainconversation.Input {
 	return domainconversation.Input{Required: toRequired(i.Required), Binding: toBinding(i.Binding), Selection: toSelection(i.Selection), Resolution: toResolution(i.Resolution), Prompt: i.Prompt}
 }

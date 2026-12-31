@@ -19,11 +19,11 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -56,9 +56,9 @@ import (
 
 // newTurns composes the service as boot does, but over a fixed account clock and
 // what a test chooses.
-func newTurns(service *chatlifecycle.Service, peer wire.Context, owner string, choose ...func(*turnsvc.Dependencies)) (*turnsvc.Service, error) {
+func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string, choose ...func(*turnsvc.Dependencies)) (*turnsvc.Service, error) {
 	parts := turnsvc.Dependencies{
-		Conversations: chatlifecycle.NewConversations(service),
+		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.New(intent.SHA256{}),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
@@ -360,7 +360,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	facade := conversation.New(chatlifecycle.For(service))
+	facade := conversation.New(service)
 	opened, methods := served(t, turns)
 	return &chatFixture{opened: opened, methods: methods, turns: turns, minted: minted, facade: facade, shared: conversation.NewTurns(turns), journal: journal, physical: physical}
 }

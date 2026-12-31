@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
@@ -241,7 +241,7 @@ func (a *computerArea) stopOwner() *stop.Capability {
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, native computerstore.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability, native computerstore.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if err := rootinfra.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -254,7 +254,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 		return nil, connectorrpc.CompositionFailure(err)
 	}
 	s.taskCurrentSource = TaskCurrentSource()
-	err = intentsvc.Attach(s.intents, IntentChat(conversation.New(chatlifecycle.For(chat)), nil))
+	err = intentsvc.Attach(s.intents, IntentChat(conversation.New(chat), nil))
 	if err != nil {
 		return nil, err
 	}

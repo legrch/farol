@@ -9,9 +9,10 @@ import (
 	"strings"
 	"testing"
 
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -73,7 +74,7 @@ func (*providerCodecBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbro
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *providerCodecBrowser, *app.Conversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -82,10 +83,12 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, 
 		t.Fatal(err)
 	}
 	browser := &providerCodecBrowser{}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: browser}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	c, err := createOn(s, ctx, i)
 	if err != nil {
@@ -117,7 +120,7 @@ func codecRoundtrip(t *testing.T, r *Repository, p *physicalFixture) record {
 	return stored
 }
 
-func completeCodecConversation(t *testing.T, c *app.Conversation) {
+func completeCodecConversation(t *testing.T, c capability.LiveConversation) {
 	t.Helper()
 	ctx := context.Background()
 	// Accepted was already observed; delta, completion and quiescence follow.
@@ -130,7 +133,7 @@ func completeCodecConversation(t *testing.T, c *app.Conversation) {
 	if err != nil || result == nil || !result.Complete || result.ProviderConversationID != codecProviderCID || result.Text != codecFixtureAnswer {
 		t.Fatal("bound result lost identity/content", result, err)
 	}
-	if err := c.Acknowledge(ctx, result.ResultID); err != nil {
+	if err := acknowledgeOn(ctx, c, result.ResultID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -310,17 +313,19 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Service, *app.Handle, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capability, capability.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: &providerCodecBrowser{}}
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	i := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	h, err := admitOn(s, context.Background(), i.Binding, digest)
 	if err != nil {
@@ -609,15 +614,17 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 		t.Fatal(err)
 	}
 	browser := &unsentCodecBrowser{unsent: true}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: browser, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	routes := &pages{Browser: browser}
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	pagesOf[s] = routes
 	input := conversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
 	if _, err := createOn(s, ctx, input); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := s.PrepareNext(ctx, app.PrepareNextCommand{DeadlineMillis: 100}); err != domainlifecycle.Unavailable || out == nil {
+	if out, err := s.PrepareNext(ctx, 100); !errors.Is(err, domainlifecycle.Unavailable) || out == nil {
 		t.Fatal(out, err)
 	}
 	stored := codecRoundtrip(t, r, p)

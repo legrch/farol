@@ -40,7 +40,7 @@ var steps = map[string]string{
 	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
 	"results":          "apps/engine/modules/chat/infra/result.NewNative",
-	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",
+	"chat lifecycle":   "apps/engine/modules/chat/app/capabilities/lifecycle.New",
 	"mutation store":   "apps/engine/modules/computer/infra/repos/mutation.New",
 	"mutation history": "apps/engine/modules/computer/infra/repos/mutation.(*Repository).FreshHistory",
 	// Only a retirement replaces a journal; no start reaches it.

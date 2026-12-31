@@ -18,8 +18,8 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -149,7 +149,7 @@ func (p *chatComputerPhysical) Exchange(_ context.Context, c bridge.Command) (br
 
 type chatComputerFixture struct {
 	ingress  *container.ChatIngress
-	service  *chatlifecycle.Service
+	service  *chatlifecycle.Capability
 	journal  *chatComputerJournal
 	physical *chatComputerPhysical
 }
