@@ -409,11 +409,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/session",
-      "detail": "No other production package uses Unpublished"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/mutation",
       "detail": "No other production package uses Dependencies"
     },

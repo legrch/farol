@@ -1,4 +1,4 @@
-package session
+package bridge
 
 import (
 	"context"
@@ -12,7 +12,7 @@ import (
 // wait for this one without a limit. Under an original stop nothing is asked
 // unless a session is open. The owner's Stop over an open or a close that ended
 // unknown settles the session instead.
-func (s *Starts) Close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
+func (s *Capability) Close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
 	s.Closes.Lock()
 	defer s.Closes.Unlock()
 	if order.OriginalStopParent != "" {
@@ -39,7 +39,7 @@ func (s *Starts) Close(ctx context.Context, order capability.CloseOrder) (connec
 // settle lets go of what an open or a close left unknown, where the session can
 // prove that nothing of it is live. No session is named afterwards, and no
 // recovery starts from it.
-func (s *Starts) settle(ctx context.Context, clientGone bool) error {
+func (s *Capability) settle(ctx context.Context, clientGone bool) error {
 	bounded, cancel := s.WithTimeout(ctx, closeBound)
 	defer cancel()
 	if err := s.Sessions.Settle(bounded, clientGone); err != nil {
@@ -52,7 +52,7 @@ func (s *Starts) settle(ctx context.Context, clientGone bool) error {
 }
 
 // close asks the session for one close of what was opened here.
-func (s *Starts) close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
+func (s *Capability) close(ctx context.Context, order capability.CloseOrder) (connector.Closure, error) {
 	none := connector.Closure{}
 	// A close under way needs no mark of its own: closes admits one at a time,
 	// and the session stays current, which refuses an open, until it ends.
@@ -82,11 +82,11 @@ func (s *Starts) close(ctx context.Context, order capability.CloseOrder) (connec
 // acknowledged asks one close within its bound and answers its receipt. The
 // session retains the receipt's digest as part of the close itself, so it is
 // taken before the session answers.
-func (s *Starts) acknowledged(ctx context.Context, operation string, current wire.Binding, order capability.CloseOrder) (connector.CloseReceipt, string, error) {
+func (s *Capability) acknowledged(ctx context.Context, operation string, current wire.Binding, order capability.CloseOrder) (connector.CloseReceipt, string, error) {
 	id := s.Home.Identity()
 	receipt, digest := connector.CloseReceipt{Binding: current}, ""
 	byOwner := order.Ended == connector.EndedByOwner
-	command := CloseCommand{OperationID: operation, Binding: current, OriginalStopParent: order.OriginalStopParent,
+	command := connector.CloseCommand{OperationID: operation, Binding: current, OriginalStopParent: order.OriginalStopParent,
 		Ordinary: !byOwner, OwnerStop: byOwner, ClientGone: order.ClientGone,
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID}
 	acknowledge := func(recovery string) (_ string, err error) {
@@ -94,7 +94,7 @@ func (s *Starts) acknowledged(ctx context.Context, operation string, current wir
 		digest, err = s.Digests.CloseDigest(receipt)
 		return digest, err
 	}
-	if !command.shaped() {
+	if !command.Shaped() {
 		return connector.CloseReceipt{}, "", s.Unavailable()
 	}
 	bounded, cancel := s.WithTimeout(ctx, closeBound)

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 func (g guardDouble) Close() { g.calls.add("guard close") }
@@ -28,7 +30,7 @@ func (h *harness) verifyClose(q originalClose) error {
 func TestVerifyOriginalCloseMatchesOnlyTheExactAcknowledgement(t *testing.T) {
 	h := newHarness(t)
 	h.open("first")
-	if _, err := h.close("close", func(c *CloseCommand) { c.OriginalStopParent = "parent" }); err != nil {
+	if _, err := h.close("close", func(c *connector.CloseCommand) { c.OriginalStopParent = "parent" }); err != nil {
 		t.Fatal(err)
 	}
 	exact := originalClose{ParentID: "parent", OperationID: "close", ReceiptDigest: "digest-close", BackendGeneration: "backend", RuntimeID: "runtime"}

@@ -478,13 +478,13 @@ the resume and a change of the authority ask of it, through the ports each of
 them declares. `app/capabilities/reservation` answers the
 reservation port, and `app/capabilities/custody` the key port, which the
 tunnel's configuration already asks.
-`app/capabilities/session` answers the session port as `Starts`, which stands where
+`app/capabilities/bridge` answers the session port, which stands where
 the desktop's host bridge stands: every open and close of the backend goes
-through it, and what the session says
+through it, and what `app/capabilities/session` says
 [published nothing](#an-open-that-failed) is refused. The composer gives it the
 publication of a Computer generation, the launch folder, its two locks and the
-digester of a close's receipt. The session itself answers the original stop's
-owner. Each
+digester of a close's receipt. `app/capabilities/session` itself answers the
+original stop's owner. Each
 call has its own bound, the publication and the closing included, and what is
 composed returns when its context ends. The one exception is the publication
 effects gate, whose wait no context ends.
@@ -577,15 +577,15 @@ say nothing of it.
 ### An open that failed
 
 Every failure of an Open before the first possible participant publication is
-`Unpublished` (`app/capabilities/session`): the settings are not current, the
+`Unpublished` (`domain/connector`): the settings are not current, the
 approval was not refreshed, the limit is reached, a slot is already there, the
-participant owner was not made. The session's `Starts` answers each as never sent,
+participant owner was not made. The bridge answers each as never sent,
 with the failure's own code or `connector_open_refused_before_publication`, and holds
 nothing back: the next open is asked like any other.
 
 Any other failure may have published: the publication itself or a step after it,
 an answer without its launch contract, a close that was not acknowledged.
-The session's `Starts` then asks no further open or close of this backend, since
+The bridge then asks no further open or close of this backend, since
 neither is asked twice. The owner's Stop is the way out. It asks the session to settle
 the slot, and a slot whose close was never asked is closed, once. After a close
 that did not come to its end, the endpoint's handlers and the lease renewal are
@@ -692,7 +692,7 @@ close of a quitting desktop leaves it to Quit's Stop, which closes the
 supervision before it halts. A Stop that arrives while the lifecycle prepares
 withdraws the start like any other.
 
-The session's `Starts` sends the close of each, with the owner's reason or the
+The bridge sends the close of each, with the owner's reason or the
 original stop's parent, and answers the operation and the digest of the reply. Where no
 session is open it refuses a parent with nothing sent. A close of unknown outcome
 is never sent again.

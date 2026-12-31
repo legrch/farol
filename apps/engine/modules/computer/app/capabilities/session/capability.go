@@ -106,6 +106,8 @@ type Capability[A any] struct {
 
 var _ capability.StopConnectorEvidence = (*Capability[struct{}])(nil)
 
+var _ capability.StartSessions = (*Capability[struct{}])(nil)
+
 // errDependencies reports a Capability constructed without a required port.
 var errDependencies = errors.New("session: missing dependency")
 

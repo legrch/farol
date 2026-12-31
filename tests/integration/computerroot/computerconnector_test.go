@@ -68,7 +68,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
 		return nil, workspacedomain.Unavailable()
 	}
-	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
+	command := connectordomain.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
 	if in.RecoveryFrom != nil {
 		from := mapping.BindingFromWire(*in.RecoveryFrom)
@@ -96,7 +96,7 @@ func (s *computerConnector) Close(ctx context.Context, operation string, in wire
 		receipt.Recovery, closed.Recovery = recovery, &recovery
 		return connectorinfra.Digest{}.CloseDigest(receipt)
 	}
-	_, err := s.Service.Close(ctx, session.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
+	_, err := s.Service.Close(ctx, connectordomain.CloseCommand{OperationID: operation, Binding: receipt.Binding, OriginalStopParent: parent,
 		Ordinary: in.Reason == nil, OwnerStop: in.Reason != nil && *in.Reason == "owner_stop",
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID}, acknowledge)
 	if err != nil {

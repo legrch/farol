@@ -16,21 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// OpenCommand opens the backend lifetime's connector slot. The caller has
-// already validated the request's wire shape; the caller supplies exact
-// acknowledged Settings provenance, never workspaces, capabilities or
-// execution IDs. LifecycleRoot is absent when nil. RecoveryFrom names the closed
-// slot an automatic recovery Open replaces.
-type OpenCommand struct {
-	OperationID         string
-	Publication         wire.Publication
-	RuntimeID           string
-	ConnectorGeneration string
-	LaunchDigest        string
-	LifecycleRoot       *string
-	RecoveryFrom        *wire.Binding
-}
-
 // Open opens the one connector slot of this backend lifetime.
 //
 // Before the first possible participant publication every failure is a
@@ -45,32 +30,15 @@ type OpenCommand struct {
 //
 // The PublicationGate is taken after the approval refresh, which takes it
 // itself, and held to return; a recovery reservation is released inside it.
-func (s *Capability[A]) Open(ctx context.Context, cmd OpenCommand) (connector.Opened, error) {
+func (s *Capability[A]) Open(ctx context.Context, cmd connector.OpenCommand) (connector.Opened, error) {
 	// Set right before the first possible publication, and never cleared.
 	published := false
 	opened, err := s.open(ctx, cmd, &published)
 	if err != nil && !published {
-		return connector.Opened{}, &Unpublished{cause: err}
+		return connector.Opened{}, &connector.Unpublished{Cause: err}
 	}
 	return opened, err
 }
-
-// shaped reports a command within the limits of the values it names. A
-// lifecycle root has none: the codec judges it.
-func (c OpenCommand) shaped() bool {
-	return c.Publication.Valid() && wire.ValidID(c.RuntimeID) && wire.ValidDecimal(c.ConnectorGeneration) &&
-		connector.ValidDigest(c.LaunchDigest) &&
-		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
-}
-
-// Unpublished is the failure of an Open which published nothing: every one
-// before the first possible participant publication, and no other. It says
-// nothing of an earlier Open, whose slot may be what refused this one.
-type Unpublished struct{ cause error }
-
-func (e *Unpublished) Error() string { return e.cause.Error() }
-
-func (e *Unpublished) Unwrap() error { return e.cause }
 
 // limited refuses an Open for the number made within openWindow: only time
 // helps, and Until is when the next one is admitted.
@@ -86,7 +54,7 @@ func (e *limited) Unwrap() error { return e.cause }
 // Code is the code of the refusal, which its cause does not have.
 func (e *limited) Code() string { return capability.CodeStartLimit }
 
-func (s *Capability[A]) open(ctx context.Context, cmd OpenCommand, published *bool) (connector.Opened, error) {
+func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, published *bool) (connector.Opened, error) {
 	if err := s.enter(ctx); err != nil {
 		return connector.Opened{}, err
 	}
@@ -142,7 +110,7 @@ func (s *Capability[A]) open(ctx context.Context, cmd OpenCommand, published *bo
 // refused; a mismatch or a later refusal does not restore it. The Settings
 // connector generation is preserved across recovery; the runtime must
 // change.
-func (s *Capability[A]) consumeRecovery(cmd OpenCommand) (*Closed[A], error) {
+func (s *Capability[A]) consumeRecovery(cmd connector.OpenCommand) (*Closed[A], error) {
 	if cmd.RecoveryFrom == nil {
 		return nil, nil
 	}
@@ -177,7 +145,7 @@ func (s *Capability[A]) currentApproval(ctx context.Context, publication wire.Pu
 // publish runs the rest of Open under the publication gate: current approval,
 // recovery reservation, the launch, the participant publication and the
 // endpoint.
-func (s *Capability[A]) publish(ctx context.Context, cmd OpenCommand, origin *Closed[A], published *bool) (connector.Opened, error) {
+func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, origin *Closed[A], published *bool) (connector.Opened, error) {
 	approval, err := s.currentApproval(ctx, cmd.Publication)
 	if err != nil {
 		return connector.Opened{}, err
@@ -260,7 +228,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd OpenCommand, origin *Cl
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Capability[A]) start(ctx context.Context, cmd OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch, reason process.NativeRefusalReason, prior *background) (connector.Opened, error) {
+func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch, reason process.NativeRefusalReason, prior *background) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err
@@ -355,7 +323,7 @@ func (s *Capability[A]) checkRecovery(ctx context.Context, origin *Closed[A]) er
 // revocation more for one which still is, since that read proves that nothing
 // has revoked it. A failed liveness read refuses this Open and keeps the
 // participant.
-func (s *Capability[A]) selectRetained(ctx context.Context, cmd OpenCommand, launch *repo.ConnectorLaunch) (bool, error) {
+func (s *Capability[A]) selectRetained(ctx context.Context, cmd connector.OpenCommand, launch *repo.ConnectorLaunch) (bool, error) {
 	if s.retained == nil {
 		return false, nil
 	}

@@ -142,3 +142,27 @@ func (r *KeyRecovery) Same(other *KeyRecovery) bool {
 	}
 	return r.TunnelID == nil || *r.TunnelID == *other.TunnelID
 }
+
+// CloseCommand closes the current slot. The caller has already validated the
+// request's wire shape. Binding must equal the current slot's binding.
+// OriginalStopParent names an original C7 Stop parent, or is empty. Ordinary
+// is a Close without a reason, the only kind that may retain its participant;
+// OwnerStop is a Close for an owner stop. OwnerID and ComputerID are recorded
+// in the closed origin.
+type CloseCommand struct {
+	OperationID        string
+	Binding            wire.Binding
+	OriginalStopParent string
+	Ordinary           bool
+	OwnerStop          bool
+	// ClientGone: nothing reads the endpoint's files again.
+	ClientGone bool
+	OwnerID    string
+	ComputerID string
+}
+
+// Shaped reports a command within the limits of the values it names. No parent
+// is an ordinary command.
+func (c CloseCommand) Shaped() bool {
+	return c.Binding.Valid() && (c.OriginalStopParent == "" || wire.ValidID(c.OriginalStopParent))
+}

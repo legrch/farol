@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // Attempts are bounded per window, not per lifetime; a clock that moved
@@ -37,7 +38,7 @@ func TestOpenAttemptsAreBoundedPerWindow(t *testing.T) {
 	}
 	_, err := h.openWith(h.openCommand("beyond"))
 	var limited *limited
-	var unpublished *Unpublished
+	var unpublished *connector.Unpublished
 	if !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) || !errors.As(err, &limited) ||
 		limited.Code() != capability.CodeStartLimit || !limited.Until.Equal(h.clock.now.Add(openWindow)) || len(h.calls.take()) != 0 {
 		t.Fatal("burst beyond the allowance admitted", err)

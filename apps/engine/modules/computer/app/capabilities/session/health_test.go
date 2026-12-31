@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -170,7 +171,7 @@ func TestHealthRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 			if _, err := h.health(old); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := h.close("close", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = !ownerStop, ownerStop }); err != nil {
+			if _, err := h.close("close", func(c *connector.CloseCommand) { c.Ordinary, c.OwnerStop = !ownerStop, ownerStop }); err != nil {
 				t.Fatal(err)
 			}
 			next := h.openCommand("second")
@@ -202,7 +203,7 @@ func TestHealthRefusesTheOldSlotAfterCloseAndOpen(t *testing.T) {
 func (h *harness) ownerStopped() {
 	h.t.Helper()
 	h.open("stopped")
-	if _, err := h.close("stop", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
+	if _, err := h.close("stop", func(c *connector.CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
 		h.t.Fatal(err)
 	}
 	if closed := h.service.closed; closed == nil || !closed.OwnerStopped || !closed.Retired {

@@ -331,15 +331,15 @@ func (l *ledgerDouble) ReleaseRecovery() {
 	l.p.calls.add("release recovery")
 }
 
-func (h *harness) openCommand(operation string) OpenCommand {
-	return OpenCommand{OperationID: operation, Publication: wire.Publication{Generation: "3", Fence: "9"}, RuntimeID: "runtime",
+func (h *harness) openCommand(operation string) connector.OpenCommand {
+	return connector.OpenCommand{OperationID: operation, Publication: wire.Publication{Generation: "3", Fence: "9"}, RuntimeID: "runtime",
 		ConnectorGeneration: "7", LaunchDigest: "launch"}
 }
 
 // openResult is what one Open answered.
 type openResult struct{ Opened connector.Opened }
 
-func (h *harness) openWith(cmd OpenCommand) (*openResult, error) {
+func (h *harness) openWith(cmd connector.OpenCommand) (*openResult, error) {
 	opened, err := h.service.Open(context.Background(), cmd)
 	if err != nil {
 		return nil, err
@@ -425,27 +425,33 @@ func samePolicy(a, b authority.Policy) bool {
 // attempt window, publishes nothing and builds no guard.
 func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 	for name, test := range map[string]struct {
-		arrange func(*harness, *OpenCommand) context.Context
+		arrange func(*harness, *connector.OpenCommand) context.Context
 	}{
-		"nil context": {func(*harness, *OpenCommand) context.Context { return nil }},
-		"ended context": {func(*harness, *OpenCommand) context.Context {
+		"nil context": {func(*harness, *connector.OpenCommand) context.Context { return nil }},
+		"ended context": {func(*harness, *connector.OpenCommand) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx
 		}},
-		"ended lifetime": {func(h *harness, _ *OpenCommand) context.Context { h.service.cancel(); return context.Background() }},
-		"current slot":   {func(h *harness, _ *OpenCommand) context.Context { h.open("first"); return context.Background() }},
-		"attempt window spent": {func(h *harness, _ *OpenCommand) context.Context {
+		"ended lifetime": {func(h *harness, _ *connector.OpenCommand) context.Context {
+			h.service.cancel()
+			return context.Background()
+		}},
+		"current slot": {func(h *harness, _ *connector.OpenCommand) context.Context {
+			h.open("first")
+			return context.Background()
+		}},
+		"attempt window spent": {func(h *harness, _ *connector.OpenCommand) context.Context {
 			for range openBurst {
 				h.service.recentOpens = append(h.service.recentOpens, h.clock.now)
 			}
 			return context.Background()
 		}},
-		"foreign ledger": {func(h *harness, _ *OpenCommand) context.Context {
+		"foreign ledger": {func(h *harness, _ *connector.OpenCommand) context.Context {
 			h.ports.composition.Foreign = true
 			return context.Background()
 		}},
-		"invalid lifecycle root": {func(h *harness, cmd *OpenCommand) context.Context {
+		"invalid lifecycle root": {func(h *harness, cmd *connector.OpenCommand) context.Context {
 			root := "relative"
 			cmd.LifecycleRoot, h.ports.invalidRoot = &root, true
 			return context.Background()
@@ -458,7 +464,7 @@ func TestOpenRefusalsBeforeTheClaimConsumeNothing(t *testing.T) {
 			h.calls.take()
 			before := len(h.service.recentOpens)
 			out, err := h.service.Open(ctx, cmd)
-			var unpublished *Unpublished
+			var unpublished *connector.Unpublished
 			if out != (connector.Opened{}) || !errors.Is(err, errUnavailable) || !errors.As(err, &unpublished) {
 				t.Fatal(out, err)
 			}
@@ -480,23 +486,23 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 	cause := errors.New("cause")
 	for _, test := range []struct {
 		name     string
-		arrange  func(*harness, *OpenCommand)
+		arrange  func(*harness, *connector.OpenCommand)
 		err      error
 		log      []string
 		attempts int
 	}{
-		{"claim", func(h *harness, _ *OpenCommand) { h.root.claimErr = cause }, cause, []string{"claim open"}, 0},
-		{"settings", func(h *harness, _ *OpenCommand) { h.ports.settingsErr = cause }, cause, []string{"claim open", "settings 9"}, 1},
-		{"refresh", func(h *harness, _ *OpenCommand) { h.ports.refreshErr = cause }, cause, []string{"claim open", "settings 9", "refresh"}, 1},
-		{"approval", func(h *harness, _ *OpenCommand) { h.ports.approvalErr = cause }, cause,
+		{"claim", func(h *harness, _ *connector.OpenCommand) { h.root.claimErr = cause }, cause, []string{"claim open"}, 0},
+		{"settings", func(h *harness, _ *connector.OpenCommand) { h.ports.settingsErr = cause }, cause, []string{"claim open", "settings 9"}, 1},
+		{"refresh", func(h *harness, _ *connector.OpenCommand) { h.ports.refreshErr = cause }, cause, []string{"claim open", "settings 9", "refresh"}, 1},
+		{"approval", func(h *harness, _ *connector.OpenCommand) { h.ports.approvalErr = cause }, cause,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "gate free"}, 1},
-		{"generation", func(_ *harness, cmd *OpenCommand) { cmd.ConnectorGeneration = "0" }, errUnavailable,
+		{"generation", func(_ *harness, cmd *connector.OpenCommand) { cmd.ConnectorGeneration = "0" }, errUnavailable,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "gate free"}, 1},
-		{"id", func(h *harness, _ *OpenCommand) { h.ports.idErrAt = 3 }, nil,
+		{"id", func(h *harness, _ *connector.OpenCommand) { h.ports.idErrAt = 3 }, nil,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "guard close", "gate free"}, 1},
-		{"owner", func(h *harness, _ *OpenCommand) { h.ports.ownerErr = cause }, cause,
+		{"owner", func(h *harness, _ *connector.OpenCommand) { h.ports.ownerErr = cause }, cause,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "guard close", "gate free"}, 1},
-		{"publish", func(h *harness, _ *OpenCommand) { h.ports.participant.publishErr = cause }, cause,
+		{"publish", func(h *harness, _ *connector.OpenCommand) { h.ports.participant.publishErr = cause }, cause,
 			[]string{"claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "publish*", "guard close", "gate free"}, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -507,7 +513,7 @@ func TestOpenRefusalsAfterTheClaimPublishNothing(t *testing.T) {
 			if out != nil || err == nil || test.err != nil && !errors.Is(err, test.err) || unknownPublication(err) {
 				t.Fatal(out, err)
 			}
-			var unpublished *Unpublished
+			var unpublished *connector.Unpublished
 			if errors.As(err, &unpublished) != (test.name != "publish") {
 				t.Fatal("what was published", err)
 			}
@@ -531,28 +537,28 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 	root := "/profile/lifecycle"
 	for _, test := range []struct {
 		name    string
-		arrange func(*harness, *OpenCommand)
+		arrange func(*harness, *connector.OpenCommand)
 		last    string
 	}{
-		{"ceiling", func(h *harness, _ *OpenCommand) { h.ports.participant.ceilingErr = cause }, "ceiling*"},
-		{"route", func(h *harness, _ *OpenCommand) { h.ports.routeErr = cause }, "route opened id-4*"},
-		{"start", func(h *harness, _ *OpenCommand) { h.ports.startErr = cause }, "start opened runtime*"},
-		{"no endpoint", func(h *harness, _ *OpenCommand) { h.ports.startNil = true }, "start opened runtime*"},
-		{"endpoint binding", func(h *harness, _ *OpenCommand) {
+		{"ceiling", func(h *harness, _ *connector.OpenCommand) { h.ports.participant.ceilingErr = cause }, "ceiling*"},
+		{"route", func(h *harness, _ *connector.OpenCommand) { h.ports.routeErr = cause }, "route opened id-4*"},
+		{"start", func(h *harness, _ *connector.OpenCommand) { h.ports.startErr = cause }, "start opened runtime*"},
+		{"no endpoint", func(h *harness, _ *connector.OpenCommand) { h.ports.startNil = true }, "start opened runtime*"},
+		{"endpoint binding", func(h *harness, _ *connector.OpenCommand) {
 			h.ports.endpoint = &connector.Endpoint{Binding: wire.Binding{RuntimeID: "other"}}
 		}, "start opened runtime*"},
-		{"endpoint shape", func(h *harness, _ *OpenCommand) { h.ports.invalidEndpoint = true }, "start opened runtime*"},
-		{"encode", func(h *harness, cmd *OpenCommand) {
+		{"endpoint shape", func(h *harness, _ *connector.OpenCommand) { h.ports.invalidEndpoint = true }, "start opened runtime*"},
+		{"encode", func(h *harness, cmd *connector.OpenCommand) {
 			cmd.LifecycleRoot, h.ports.encodeErr = &root, cause
 		}, "encode id-5 /profile/lifecycle*"},
-		{"launch", func(h *harness, cmd *OpenCommand) {
+		{"launch", func(h *harness, cmd *connector.OpenCommand) {
 			cmd.LifecycleRoot, h.ports.launchErr = &root, cause
 		}, "launch 6*"},
-		{"opened shape", func(h *harness, cmd *OpenCommand) {
+		{"opened shape", func(h *harness, cmd *connector.OpenCommand) {
 			cmd.LifecycleRoot, h.ports.invalidOpened = &root, true
 		}, "launch 6*"},
-		{"reconnect", func(h *harness, _ *OpenCommand) { h.ports.participant.reconnectErr = cause }, "reconnect*"},
-		{"store refusal", func(h *harness, _ *OpenCommand) {
+		{"reconnect", func(h *harness, _ *connector.OpenCommand) { h.ports.participant.reconnectErr = cause }, "reconnect*"},
+		{"store refusal", func(h *harness, _ *connector.OpenCommand) {
 			h.ports.participant.reconnectErr = authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner")
 		}, "reconnect*"},
 	} {
@@ -598,17 +604,17 @@ func TestOpenFailuresAfterPublicationAreUnknown(t *testing.T) {
 // A recovery Open consumes the closed origin and retires its owner stop
 // presentation before any refusal; a mismatch does not restore it.
 func TestOpenRecoveryConsumesTheOriginBeforeAnyRefusal(t *testing.T) {
-	mismatches := map[string]func(*harness, *OpenCommand){
-		"binding":     func(_ *harness, cmd *OpenCommand) { cmd.RecoveryFrom.BuildID = "other" },
-		"publication": func(_ *harness, cmd *OpenCommand) { cmd.Publication.Fence = "8" },
-		"profile":     func(h *harness, _ *OpenCommand) { h.ports.identity.ProfileID = "other" },
-		"backend":     func(h *harness, _ *OpenCommand) { h.ports.identity.BackendGeneration = "other" },
-		"build":       func(h *harness, _ *OpenCommand) { h.ports.identity.BuildID = "other" },
-		"owner":       func(h *harness, _ *OpenCommand) { h.ports.identity.OwnerID = "other" },
-		"computer":    func(h *harness, _ *OpenCommand) { h.ports.identity.ComputerID = "other" },
-		"generation":  func(_ *harness, cmd *OpenCommand) { cmd.ConnectorGeneration = "8" },
-		"runtime":     func(_ *harness, cmd *OpenCommand) { cmd.RuntimeID = "runtime" },
-		"spent window": func(h *harness, _ *OpenCommand) {
+	mismatches := map[string]func(*harness, *connector.OpenCommand){
+		"binding":     func(_ *harness, cmd *connector.OpenCommand) { cmd.RecoveryFrom.BuildID = "other" },
+		"publication": func(_ *harness, cmd *connector.OpenCommand) { cmd.Publication.Fence = "8" },
+		"profile":     func(h *harness, _ *connector.OpenCommand) { h.ports.identity.ProfileID = "other" },
+		"backend":     func(h *harness, _ *connector.OpenCommand) { h.ports.identity.BackendGeneration = "other" },
+		"build":       func(h *harness, _ *connector.OpenCommand) { h.ports.identity.BuildID = "other" },
+		"owner":       func(h *harness, _ *connector.OpenCommand) { h.ports.identity.OwnerID = "other" },
+		"computer":    func(h *harness, _ *connector.OpenCommand) { h.ports.identity.ComputerID = "other" },
+		"generation":  func(_ *harness, cmd *connector.OpenCommand) { cmd.ConnectorGeneration = "8" },
+		"runtime":     func(_ *harness, cmd *connector.OpenCommand) { cmd.RuntimeID = "runtime" },
+		"spent window": func(h *harness, _ *connector.OpenCommand) {
 			h.root.claimErr = errors.New("unreachable")
 			h.service.recentOpens = slices.Repeat([]time.Time{h.clock.now}, openBurst)
 		},
@@ -651,24 +657,24 @@ func TestOpenRecoveryRefusalsConsumeExactly(t *testing.T) {
 	root := "/profile/lifecycle"
 	for _, test := range []struct {
 		name                                  string
-		arrange                               func(*harness, *OpenCommand) context.Context
+		arrange                               func(*harness, *connector.OpenCommand) context.Context
 		consumed, claimed, attempted, release bool
 	}{
-		{name: "ended context", arrange: func(*harness, *OpenCommand) context.Context {
+		{name: "ended context", arrange: func(*harness, *connector.OpenCommand) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx
 		}},
-		{name: "invalid lifecycle root", arrange: func(h *harness, cmd *OpenCommand) context.Context {
+		{name: "invalid lifecycle root", arrange: func(h *harness, cmd *connector.OpenCommand) context.Context {
 			h.ports.invalidRoot = true
 			cmd.LifecycleRoot = &root
 			return context.Background()
 		}, consumed: true},
-		{name: "reservation", arrange: func(h *harness, _ *OpenCommand) context.Context {
+		{name: "reservation", arrange: func(h *harness, _ *connector.OpenCommand) context.Context {
 			h.ports.reserveErr = errors.New("unsettled")
 			return context.Background()
 		}, consumed: true, claimed: true, attempted: true},
-		{name: "first ledger recheck", arrange: func(h *harness, _ *OpenCommand) context.Context {
+		{name: "first ledger recheck", arrange: func(h *harness, _ *connector.OpenCommand) context.Context {
 			h.ports.checkErr[1] = errors.New("unsettled")
 			return context.Background()
 		}, consumed: true, claimed: true, attempted: true, release: true},
@@ -710,7 +716,7 @@ func boolInt(b bool) int {
 func (h *harness) closeForRecovery() {
 	h.t.Helper()
 	h.open("first")
-	if _, err := h.close("stop", func(c *CloseCommand) {
+	if _, err := h.close("stop", func(c *connector.CloseCommand) {
 		c.Ordinary, c.OwnerStop = false, true
 	}); err != nil {
 		h.t.Fatal(err)
@@ -721,7 +727,7 @@ func (h *harness) closeForRecovery() {
 	h.calls.take()
 }
 
-func (h *harness) recoveryCommand() OpenCommand {
+func (h *harness) recoveryCommand() connector.OpenCommand {
 	cmd := h.openCommand("recover")
 	cmd.Publication = h.closedPublication()
 	cmd.RuntimeID = "recovered"

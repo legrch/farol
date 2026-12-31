@@ -228,8 +228,8 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 // closed is what one Close answered.
 type closeResult struct{ Recovery string }
 
-func (h *harness) close(operation string, change func(*CloseCommand)) (*closeResult, error) {
-	cmd := CloseCommand{OperationID: operation, Binding: h.binding, Ordinary: true, OwnerID: "owner", ComputerID: "computer"}
+func (h *harness) close(operation string, change func(*connector.CloseCommand)) (*closeResult, error) {
+	cmd := connector.CloseCommand{OperationID: operation, Binding: h.binding, Ordinary: true, OwnerID: "owner", ComputerID: "computer"}
 	acknowledge := func(recovery string) (string, error) {
 		h.calls.add("acknowledge %s", recovery)
 		return "digest-" + operation, nil
@@ -614,7 +614,7 @@ func TestCloseAndShutdownJoinARenewalInFlight(t *testing.T) {
 					done <- h.service.Shutdown(context.Background())
 					return
 				}
-				_, err := h.close("close", func(c *CloseCommand) { c.Binding = opened.Opened.Endpoint.Binding })
+				_, err := h.close("close", func(c *connector.CloseCommand) { c.Binding = opened.Opened.Endpoint.Binding })
 				done <- err
 			}()
 			select {

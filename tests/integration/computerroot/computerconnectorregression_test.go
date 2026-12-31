@@ -11,7 +11,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -55,7 +54,7 @@ func TestComputerConnectorReadOnlyProfileWithMutationOwner(t *testing.T) {
 func TestComputerConnectorConstructorRefusalDoesNotPoisonRetirement(t *testing.T) {
 	s, journal, _, endpoint, in := newConnectorFixture(t)
 	journal.clock.now = journal.approval.ExpiresAt.Add(time.Second)
-	var unpublished *session.Unpublished
+	var unpublished *connectordomain.Unpublished
 	if opened, err := s.Open(context.Background(), "expired-open", in); opened != nil || !errors.As(err, &unpublished) {
 		t.Fatal("pure constructor refusal lost exact phase", opened, err)
 	}

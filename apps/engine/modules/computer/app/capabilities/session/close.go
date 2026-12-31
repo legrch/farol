@@ -3,26 +3,8 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
-
-// CloseCommand closes the current slot. The caller has already validated the
-// request's wire shape. Binding must equal the current slot's binding.
-// OriginalStopParent names an original C7 Stop parent, or is empty. Ordinary
-// is a Close without a reason, the only kind that may retain its participant;
-// OwnerStop is a Close for an owner stop. OwnerID and ComputerID are recorded
-// in the closed origin.
-type CloseCommand struct {
-	OperationID        string
-	Binding            wire.Binding
-	OriginalStopParent string
-	Ordinary           bool
-	OwnerStop          bool
-	// ClientGone: nothing reads the endpoint's files again.
-	ClientGone bool
-	OwnerID    string
-	ComputerID string
-}
 
 // Close closes the current slot of exactly the given binding. An original
 // Stop Close is admitted only for the connector its parent recorded; an
@@ -31,7 +13,7 @@ type CloseCommand struct {
 // error, and every later Close returns that error without new IO. acknowledge
 // records the recovery disposition and returns the digest while the closed slot
 // is still guarded; the answer is that disposition.
-func (s *Capability[A]) Close(ctx context.Context, cmd CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+func (s *Capability[A]) Close(ctx context.Context, cmd connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
 	// Read before the wait: a ledger composed meanwhile is not the origin's.
 	ledger := s.home.Ledger()
 	if err := s.enter(ctx); err != nil {
@@ -87,10 +69,4 @@ func (s *Capability[A]) Close(ctx context.Context, cmd CloseCommand, acknowledge
 	}
 	s.closedParentID, s.closedOperationID, s.closedDigest = parent, cmd.OperationID, digest
 	return disposition, nil
-}
-
-// shaped reports a command within the limits of the values it names. No parent
-// is an ordinary command.
-func (c CloseCommand) shaped() bool {
-	return c.Binding.Valid() && (c.OriginalStopParent == "" || wire.ValidID(c.OriginalStopParent))
 }

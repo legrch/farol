@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -36,7 +37,7 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 	h := newHarness(t)
 	h.open("first")
 	h.calls.take()
-	if _, err := h.close("close", func(c *CloseCommand) { c.OriginalStopParent = "parent" }); err != nil {
+	if _, err := h.close("close", func(c *connector.CloseCommand) { c.OriginalStopParent = "parent" }); err != nil {
 		t.Fatal(err)
 	}
 	requireCalls(t, h.calls.take(), "validate stop parent build backend runtime 7", "claim close", "guard close", "detach first",
@@ -49,25 +50,25 @@ func TestOriginalStopCloseValidatesItsParentAndConsumesTheParticipant(t *testing
 // Missing stop capabilities refuse exactly as the failed store assertion did:
 // before the claim and before any close step.
 func TestCloseRefusesBeforeAnyEffect(t *testing.T) {
-	for name, setup := range map[string]func(*harness, *CloseCommand){
-		"no original stop validator": func(h *harness, c *CloseCommand) {
+	for name, setup := range map[string]func(*harness, *connector.CloseCommand){
+		"no original stop validator": func(h *harness, c *connector.CloseCommand) {
 			h.service.originalStop = nil
 			c.OriginalStopParent = "parent"
 		},
-		"original stop mismatch": func(h *harness, c *CloseCommand) {
+		"original stop mismatch": func(h *harness, c *connector.CloseCommand) {
 			h.stop.validateErr = errors.New("other connector")
 			c.OriginalStopParent = "parent"
 		},
-		"no stop restriction":  func(h *harness, _ *CloseCommand) { h.service.restriction = nil },
-		"stop pending":         func(h *harness, _ *CloseCommand) { h.stop.restricted = true },
-		"crossed binding":      func(_ *harness, c *CloseCommand) { c.Binding.RuntimeID = "other" },
-		"claimed operation ID": func(h *harness, _ *CloseCommand) { h.root.claimErr = errors.New("claimed") },
+		"no stop restriction":  func(h *harness, _ *connector.CloseCommand) { h.service.restriction = nil },
+		"stop pending":         func(h *harness, _ *connector.CloseCommand) { h.stop.restricted = true },
+		"crossed binding":      func(_ *harness, c *connector.CloseCommand) { c.Binding.RuntimeID = "other" },
+		"claimed operation ID": func(h *harness, _ *connector.CloseCommand) { h.root.claimErr = errors.New("claimed") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			slot := h.open("first")
-			var cmd *CloseCommand
-			_, err := h.close("close", func(c *CloseCommand) { setup(h, c); cmd = c })
+			var cmd *connector.CloseCommand
+			_, err := h.close("close", func(c *connector.CloseCommand) { setup(h, c); cmd = c })
 			if err == nil {
 				t.Fatal("close admitted")
 			}
@@ -94,7 +95,7 @@ func TestCloseWithoutAcknowledgementRefusesBeforeClaim(t *testing.T) {
 	h := newHarness(t)
 	slot := h.open("first")
 	h.calls.take()
-	_, err := h.service.Close(context.Background(), CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, nil)
+	_, err := h.service.Close(context.Background(), connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, nil)
 	if !errors.Is(err, errUnavailable) || h.service.current != slot || slot.Closing() {
 		t.Fatal("close without acknowledgement", err)
 	}
@@ -116,9 +117,9 @@ func TestCloseWithoutASlotRefuses(t *testing.T) {
 // The endpoint's files go once the close that was told nobody reads them has
 // settled every handle; a failed close keeps them.
 func TestACloseRetiresTheEndpointOnlyWhenItsClientIsGone(t *testing.T) {
-	gone := func(cmd *CloseCommand) { cmd.ClientGone = true }
+	gone := func(cmd *connector.CloseCommand) { cmd.ClientGone = true }
 	for name, test := range map[string]struct {
-		change func(*CloseCommand)
+		change func(*connector.CloseCommand)
 		fail   error
 		want   int
 	}{
@@ -172,7 +173,7 @@ func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
 	lost := errors.New("store")
 	h.owner.stopErr = lost
 	h.calls.take()
-	out, err := h.close("close", func(c *CloseCommand) { c.OriginalStopParent = "parent" })
+	out, err := h.close("close", func(c *connector.CloseCommand) { c.OriginalStopParent = "parent" })
 	if out != nil || !errors.Is(err, lost) {
 		t.Fatal(out, err)
 	}
@@ -186,7 +187,7 @@ func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
 	}
 	kept("close")
 	h.owner.stopErr = nil
-	if out, err := h.close("again", func(c *CloseCommand) { c.OriginalStopParent = "parent" }); out != nil || err == nil {
+	if out, err := h.close("again", func(c *connector.CloseCommand) { c.OriginalStopParent = "parent" }); out != nil || err == nil {
 		t.Fatal("the second Close settled", out, err)
 	}
 	if err := h.service.Shutdown(context.Background()); err == nil {
@@ -204,26 +205,26 @@ func TestAFailedOriginalStopIsNeverAcknowledged(t *testing.T) {
 // it.
 func TestOnlyACleanOrdinaryCloseRetainsTheParticipant(t *testing.T) {
 	for name, test := range map[string]struct {
-		setup  func(*harness, *CloseCommand)
+		setup  func(*harness, *connector.CloseCommand)
 		want   string
 		retain bool
 	}{
-		"ordinary":        {func(*harness, *CloseCommand) {}, "owner release", true},
-		"with a reason":   {func(_ *harness, c *CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
-		"release refused": {func(h *harness, _ *CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
-		"no participant":  {func(h *harness, _ *CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
-		"uncertain start": {func(h *harness, _ *CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
-		"original stop fails": {func(h *harness, c *CloseCommand) {
+		"ordinary":        {func(*harness, *connector.CloseCommand) {}, "owner release", true},
+		"with a reason":   {func(_ *harness, c *connector.CloseCommand) { c.Ordinary = false }, "owner withdraw", false},
+		"release refused": {func(h *harness, _ *connector.CloseCommand) { h.owner.releaseErr = errors.New("unconfirmed") }, "owner withdraw", false},
+		"no participant":  {func(h *harness, _ *connector.CloseCommand) { h.service.current.participant = nil }, "owner withdraw", false},
+		"uncertain start": {func(h *harness, _ *connector.CloseCommand) { h.service.current.startupUncertain = true }, "owner withdraw", false},
+		"original stop fails": {func(h *harness, c *connector.CloseCommand) {
 			c.OriginalStopParent, h.owner.stopErr = "parent", errors.New("store")
 		}, "owner withdraw stop parent", false},
-		"original stop":      {func(_ *harness, c *CloseCommand) { c.OriginalStopParent = "parent" }, "owner withdraw stop parent", false},
-		"endpoint unsettled": {func(h *harness, _ *CloseCommand) { h.transport.closeErr = errors.New("unsettled") }, "owner withdraw", false},
+		"original stop":      {func(_ *harness, c *connector.CloseCommand) { c.OriginalStopParent = "parent" }, "owner withdraw stop parent", false},
+		"endpoint unsettled": {func(h *harness, _ *connector.CloseCommand) { h.transport.closeErr = errors.New("unsettled") }, "owner withdraw", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
 			h.open("first")
 			h.calls.take()
-			_, _ = h.close("close", func(c *CloseCommand) { test.setup(h, c) })
+			_, _ = h.close("close", func(c *connector.CloseCommand) { test.setup(h, c) })
 			calls := h.calls.take()
 			found := false
 			for _, call := range calls {
@@ -249,7 +250,7 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 		if !confirmed {
 			h.owner.confirmErr = errors.New("presentation refused")
 		}
-		if _, err := h.close("close", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
+		if _, err := h.close("close", func(c *connector.CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
 			t.Fatal(err)
 		}
 		closed := h.service.closed
@@ -265,13 +266,13 @@ func TestOwnerStopCloseRecordsTheRetiredOwnerOnlyWhenConfirmed(t *testing.T) {
 func TestCloseWithAFailedAcknowledgementKeepsTheClosureWithoutADigest(t *testing.T) {
 	h := newHarness(t)
 	h.open("earlier")
-	if _, err := h.service.Close(context.Background(), CloseCommand{OperationID: "close-earlier",
+	if _, err := h.service.Close(context.Background(), connector.CloseCommand{OperationID: "close-earlier",
 		Binding: h.binding, OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent-earlier"}, func(string) (string, error) { return "digest-earlier", nil }); err != nil {
 		t.Fatal(err)
 	}
 	h.open("first")
 	failed := func(string) (string, error) { return "", errors.New("encode") }
-	_, err := h.service.Close(context.Background(), CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
+	_, err := h.service.Close(context.Background(), connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true,
 		OwnerID: "owner", ComputerID: "computer", OriginalStopParent: "parent"}, failed)
 	if !errors.Is(err, errUnavailable) || h.service.current != nil || h.service.closed == nil || h.service.closedDigest != "" {
 		t.Fatal("failed acknowledgement", err)
@@ -298,7 +299,7 @@ func TestCloseReportsAnUnjoinedRenewal(t *testing.T) {
 	h.calls.take()
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	_, err := h.service.Close(ctx, CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, func(string) (string, error) { return "", nil })
+	_, err := h.service.Close(ctx, connector.CloseCommand{OperationID: "close", Binding: h.binding, Ordinary: true}, func(string) (string, error) { return "", nil })
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal("unjoined renewal not reported", err)
 	}

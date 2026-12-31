@@ -10,12 +10,12 @@ import (
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	bridgecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/bridge"
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
-	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -90,9 +90,9 @@ func (a *authorityArea) compose() {
 	r := a.runtime
 	lifecycle := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
-	session := &sessioncap.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
+	session := bridgecap.New(bridgecap.Dependencies{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
-		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
+		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)})
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
 	// The folder is known before the desktop names what the client runs in.
 	a.tunnel = r.computer().tunnel

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
@@ -89,7 +90,7 @@ func TestPollingRefusesEverySlotThatIsNotCurrentStartedAndNamed(t *testing.T) {
 			}
 		},
 		"closed by owner stop": func(h *harness, _ *pollingSample) {
-			if _, err := h.close("close", func(c *CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
+			if _, err := h.close("close", func(c *connector.CloseCommand) { c.Ordinary, c.OwnerStop = false, true }); err != nil {
 				h.t.Fatal(err)
 			}
 		},

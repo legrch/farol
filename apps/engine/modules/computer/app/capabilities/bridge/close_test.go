@@ -1,4 +1,4 @@
-package session
+package bridge
 
 import (
 	"context"
@@ -12,9 +12,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
 func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
@@ -30,7 +31,7 @@ func TestAStartOpensAndClosesTheRealSession(t *testing.T) {
 	if err != nil || opened != (capability.Opened{LaunchFile: "/launch.json", LaunchSHA256: strings.Repeat("d", 64)}) {
 		t.Fatal(opened, err)
 	}
-	want := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "first", ConnectorGeneration: "7"}
+	want := connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "first", ConnectorGeneration: "7"}
 	if binding, open := s.Binding(); !open || binding != want {
 		t.Fatal(binding, open)
 	}
@@ -229,7 +230,7 @@ func TestAFailedCloseIsNeverAskedAgain(t *testing.T) {
 func TestACloseUnderAnOriginalStopIsProvenByTheSession(t *testing.T) {
 	ctx := context.Background()
 	s, p := started(t)
-	proofs := s.Sessions.(*Capability[struct{}])
+	proofs := s.Sessions.(*session.Capability[struct{}])
 	if _, err := s.Open(ctx, startRequest("open", "first")); err != nil {
 		t.Fatal(err)
 	}
@@ -357,7 +358,7 @@ func TestASecondCloseSendsNothing(t *testing.T) {
 // owner's by its order, and digests exactly the receipt it answers.
 func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 	ctx := context.Background()
-	binding := wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
+	binding := connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}
 	for name, tc := range map[string]struct {
 		order               capability.CloseOrder
 		ordinary, ownerStop bool
@@ -386,8 +387,8 @@ func TestACloseDigestsTheReceiptItAnswers(t *testing.T) {
 			Digest: hex.EncodeToString(sum[:])}); closure != want || digest != want.Digest {
 			t.Fatal(name, closure, digest)
 		}
-		got := sessions.got[1].(CloseCommand)
-		want := CloseCommand{OperationID: "close-x", Binding: binding, OriginalStopParent: tc.order.OriginalStopParent,
+		got := sessions.got[1].(connector.CloseCommand)
+		want := connector.CloseCommand{OperationID: "close-x", Binding: binding, OriginalStopParent: tc.order.OriginalStopParent,
 			Ordinary: tc.ordinary, OwnerStop: tc.ownerStop, OwnerID: "owner", ComputerID: "computer"}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("%s %+v", name, got)
@@ -410,7 +411,7 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 		"no shape": {parent: "a parent", err: errUnavailable, asked: 1},
 	} {
 		s, _ := started(t)
-		sessions := &startSessions{open: openedAs(wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend",
+		sessions := &startSessions{open: openedAs(connectorwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend",
 			RuntimeID: "runtime", ConnectorGeneration: "7"}), onClose: func(acknowledge func(string) (string, error)) error {
 			if _, err := acknowledge("settled"); err != nil {
 				return err
@@ -429,4 +430,30 @@ func TestARefusedCloseAnswersNothing(t *testing.T) {
 			t.Fatal(name, "the session is not known to be closed")
 		}
 	}
+}
+
+// closes records what each close asked of the sessions owner.
+type closes struct {
+	capability.StartSessions
+	commands []connector.CloseCommand
+}
+
+func (c *closes) Close(ctx context.Context, command connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+	c.commands = append(c.commands, command)
+	return c.StartSessions.Close(ctx, command, acknowledge)
+}
+
+// timed records what was left of each close's own bound.
+type timed struct {
+	capability.StartSessions
+	left []time.Duration
+}
+
+func (s *timed) Close(ctx context.Context, command connector.CloseCommand, acknowledge func(string) (string, error)) (string, error) {
+	deadline, bounded := ctx.Deadline()
+	if !bounded || ctx.Err() != nil {
+		return "", errors.New("closed under no bound of its own")
+	}
+	s.left = append(s.left, time.Until(deadline))
+	return s.StartSessions.Close(ctx, command, acknowledge)
 }
