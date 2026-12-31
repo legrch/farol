@@ -30,9 +30,9 @@ func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 
 func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
-	// Beside the service, over its slot, as composition has it.
-	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: s.deps.Slot})
 	slot, ctx := s.deps.Slot.(*admission.Slot), context.Background()
+	// Beside the service, over its slot, as composition has it.
+	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: slot})
 	check := acquire(t, s, ctx)
 	if check.Status != connector.RecordDone || check.ID == "" || held.Changing() || !slot.Busy() {
 		t.Fatalf("%+v", check)

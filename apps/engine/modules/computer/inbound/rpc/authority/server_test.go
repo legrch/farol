@@ -224,7 +224,7 @@ func (still) State() connector.Process { return connector.Process{} }
 func holds(slot *admission.Slot) (*service.Service, *reservation.Capability) {
 	ids := 0
 	held := reservation.New(reservation.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot})
-	return service.New(service.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot,
+	return service.New(service.Dependencies{Desktop: still{}, Slot: slot,
 		AfterFunc: context.AfterFunc,
 		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }}), held
 }
