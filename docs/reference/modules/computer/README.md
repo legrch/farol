@@ -114,7 +114,7 @@ The application names what a digest or a size means and its adapter encodes the
 bytes: `infra/connector` digests the receipts a slot discloses and the
 receipt of a close, `infra/filesystem` binds a read diagnostic and measures a
 mutation request. The one exception is the audit entry limit of
-`app/services/process`, measured there until the pinned process files are next
+`app/capabilities/command`, measured there until the pinned process files are next
 qualified.
 
 `inbound/peers/publication` is the one value per root through which a neighbor

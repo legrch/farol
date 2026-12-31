@@ -401,7 +401,8 @@ At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
 but does not select the closed GS1 views. `app/services/mutation` still
 requires both process and mutation producers before admitting Shell;
-`apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel. Catalogue refresh
+`apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel over the attempts of
+`app/capabilities/command`. Catalogue refresh
 cannot select the separate GS1 producer.
 
 Lead can map only the three closed input views to `GitReadArguments`, build the
@@ -458,7 +459,8 @@ The build tag keeps this real native operation out of ordinary pure tests.
 ## Trusted composition
 
 For each command `app/services/process` supplies the selected participant's
-execution lease, a prepared native launch and a durable reservation owner to
+execution lease and a prepared native launch, and the attempt of
+`app/capabilities/command` supplies a durable reservation owner, to
 `Open` of the `ProcessEngine` port. `app/capabilities/process` implements it with
 a dedicated no-IO gate per command and the clock boot gives it.
 `inbound/rpc/process` maps the service's results and failures to the wire.
