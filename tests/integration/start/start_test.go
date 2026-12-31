@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"os"
 	"path/filepath"
 	"slices"
@@ -118,10 +119,11 @@ type desktop struct {
 
 	save, readback, unreadable bool
 	closed, running            bool
-	observing, resumable       bool
 	slotHeld, reservationHeld  bool
-	binding                    *wire.Binding
-	stops                      int
+	// cancel ends the context of the command that runs.
+	cancel  context.CancelFunc
+	binding *wire.Binding
+	stops   int
 }
 
 func (d *desktop) id() string {
@@ -147,14 +149,14 @@ func (d *desktop) meanwhile(event string) {
 	}
 	switch d.row.During[event] {
 	case "cancel":
-		_, err := d.service.Withdraw(context.Background(), service.WithdrawCommand{})
-		must(d.t, err)
+		d.cancel()
 	case "close":
 		d.closed = true
 	case "sleep":
-		d.observing = false
+		d.service.Signal(context.Background(), capability.ConnectionSuspended)
+		d.service.Signal(context.Background(), capability.ConnectionResumed)
 	case "sleep-forever":
-		d.observing, d.resumable = false, false
+		d.service.Signal(context.Background(), capability.ConnectionChanging)
 	case "edit":
 		value, err := document.Decode([]byte(`{"openAtLaunch":"home","sidebarDefault":"full","activityDetail":"technical"}`))
 		must(d.t, err)
@@ -497,7 +499,7 @@ func (d *desktop) digest() string {
 // compose builds one process over the folder.
 func compose(t *testing.T, root string, script row) *desktop {
 	t.Helper()
-	d := &desktop{t: t, root: root, row: script, observing: true, resumable: true,
+	d := &desktop{t: t, root: root, row: script,
 		closed: script.Setup.Closed, running: script.Setup.Running,
 		slotHeld: script.Setup.SlotBusy, reservationHeld: script.Setup.Reserved, save: script.Setup.SaveFails}
 	file, err := store.Open(root)
@@ -516,6 +518,7 @@ func compose(t *testing.T, root string, script row) *desktop {
 			return &tunneldomain.Executable{Path: shipped, SHA256: shippedSHA}
 		},
 		BuildID: buildID, Now: func() time.Time { return at }, NewID: d.id,
+		Samples: d, Wait: func(ctx context.Context, _ time.Duration) error { return ctx.Err() },
 	})
 	return d
 }
@@ -537,47 +540,42 @@ func open(t *testing.T, script row, text string) *desktop {
 	return d
 }
 
-// run answers the row's command; a recovery is of the transport that was
-// captured before anything happened.
-func (d *desktop) run(op string) (outcome service.Outcome) {
-	ctx := context.Background()
+// Sample answers that the transport is lost, which a recovery acts on at once.
+func (d *desktop) Sample(context.Context, string) (connector.Verdict, bool) {
+	return connector.TransportExited, true
+}
+
+// recovered is the report's code of a recovery that opened anew.
+const recovered = "recovered_attachment_check_needed"
+
+// run answers the row's command; a recovery is the one that a look at the lost
+// transport runs. Its report tells the code alone: no status, attempt or
+// runtime, and none where nothing was captured.
+func (d *desktop) run(op string) (outcome capability.ConnectionAnswer) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	d.cancel = cancel
 	d.recovering = op == "recover"
 	if d.recovering {
-		snapshot, err := d.owner.Snapshot(ctx, owner.SnapshotQuery{})
-		must(d.t, err)
-		held, err := settings.Held(snapshot.Document)
-		must(d.t, err)
-		attempt := service.ForRecovery(d.service, func() bool { return d.observing },
-			func(context.Context) func() bool {
-				if !d.resumable {
-					return nil
-				}
-				return func() bool { return true }
-			})
-		result, err := attempt.Recover(ctx, service.RecoverCommand{
-			Original: service.Transport{Binding: *d.binding, Revision: held.Revision,
-				ComputerGeneration: held.Computer.Generation, ConnectorGeneration: held.Connector.Generation,
-				RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration},
-		})
-		must(d.t, err)
-		return result.Outcome
+		for _, report := range d.service.Observe(ctx) {
+			outcome.Code = report.Code
+			if report.Code == recovered {
+				outcome.Status, outcome.Code = connector.RecordDone, ""
+			}
+		}
+		return outcome
 	}
-	intent := connector.StartByOwner
+	var asked capability.ConnectionStart
 	switch op {
 	case "repair":
-		intent = connector.RepairByOwner
+		asked.Repair = true
 	case "resume":
-		intent = connector.ResumeAtLaunch
+		asked.Resume = true
 	case "held":
-		intent = connector.StartWithKey
-	}
-	command := service.StartCommand{Intent: intent}
-	if intent.Reserved() {
+		asked.Held = true
 		d.slotHeld, d.reservationHeld = true, true
 	}
-	result, err := d.service.Start(ctx, command)
-	must(d.t, err)
-	return result.Outcome
+	return d.service.Start(ctx, asked)
 }
 
 func (d *desktop) dies(op string) (died bool) {
@@ -593,7 +591,7 @@ func (d *desktop) dies(op string) (died bool) {
 	return false
 }
 
-func answered(outcome service.Outcome) string {
+func answered(outcome capability.ConnectionAnswer) string {
 	if outcome.Status == connector.RecordDone {
 		return "ok"
 	}
@@ -672,10 +670,14 @@ func TestConnectorStartRows(t *testing.T) {
 					t.Fatal("refused after an effect", d.events)
 				}
 			}
+			// A recovery's report carries neither an attempt nor a runtime.
+			if c.Op == "recover" {
+				return
+			}
 			switch {
 			case (c.A == nil) != (outcome.Attempt == nil):
 				t.Fatalf("attempt %+v, not %+v", outcome.Attempt, c.A)
-			case c.A != nil && *outcome.Attempt != service.Attempt{
+			case c.A != nil && *outcome.Attempt != connection.Attempt{
 				RequestID: c.A.RequestID, OperationID: c.A.OperationID, Unknown: c.A.Outcome == "unknown"}:
 				t.Fatalf("attempt %+v, not %+v", outcome.Attempt, c.A)
 			}

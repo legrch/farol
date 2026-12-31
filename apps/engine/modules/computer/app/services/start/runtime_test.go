@@ -10,8 +10,8 @@ import (
 func TestAStartOfUnknownFateIsRecordedAsUnknown(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["start"] = "lost"
-	outcome := run(t, s, StartCommand{})
-	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) || !w.called("runtime:outcome_unknown") {
+	outcome := run(t, s, connector.StartByOwner)
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedUnknown) || !w.called("runtime:outcome_unknown") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
@@ -32,25 +32,25 @@ func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
 			w, s := newWorld(t, "stopped")
 			w.answers["start"] = c.answer
 			w.hooks["start"] = func() { c.during(t, w, s) }
-			outcome := run(t, s, StartCommand{})
-			if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) || w.runtime(t) != nil {
+			outcome := run(t, s, connector.StartByOwner)
+			if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedUnknown) || w.runtime(t) != nil {
 				t.Fatal(outcome.Status, outcome.Code, w.calls())
 			}
 			w.closed = false
 			clear(w.answers)
 			clear(w.hooks)
-			if again := run(t, s, StartCommand{}); again.Code != string(connector.RefusedRunning) {
+			if again := run(t, s, connector.StartByOwner); again.Code != string(connector.RefusedRunning) {
 				t.Fatal(again.Status, again.Code)
 			}
 			w.answers["wait-stop"] = "fail"
-			if repair := run(t, s, StartCommand{Intent: connector.RepairByOwner}); repair.Code != string(connector.RefusedStopUnconfirmed) {
+			if repair := run(t, s, connector.RepairByOwner); repair.Code != string(connector.RefusedStopUnconfirmed) {
 				t.Fatal(repair.Status, repair.Code)
 			}
 			clear(w.answers)
 			if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed {
 				t.Fatal("the stop was not confirmed", w.calls())
 			}
-			if next := run(t, w.service(), StartCommand{}); next.Status != connector.RecordDone {
+			if next := run(t, w.service(), connector.StartByOwner); next.Status != connector.RecordDone {
 				t.Fatal(next.Status, next.Code)
 			}
 		})
@@ -63,7 +63,7 @@ func TestAFailedStepBeforeTheClientSaysItIsGone(t *testing.T) {
 	for step, code := range map[string]connector.Refusal{"configure": connector.RefusedConfigure, "doctor": connector.RefusedDoctor} {
 		w, s := newWorld(t, "stopped")
 		w.answers[step] = "refused"
-		if outcome := run(t, s, StartCommand{}); outcome.Status != Unknown || outcome.Code != string(code) || !outcome.Gone {
+		if outcome := run(t, s, connector.StartByOwner); outcome.Status != connector.RecordUnknown || outcome.Code != string(code) || !outcome.Gone {
 			t.Fatal(step, outcome.Status, outcome.Code, outcome.Gone, w.calls())
 		}
 	}

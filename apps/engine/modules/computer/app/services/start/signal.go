@@ -1,30 +1,30 @@
 package start
 
-import "context"
+import (
+	"context"
 
-// SignalCommand passes one event.
-type SignalCommand struct{ Signal Signal }
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+)
 
-// SignalResult is its answer.
-type SignalResult struct{}
-
-// Signal applies the event. It starts no observation.
-func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalResult, error) {
+// Signal applies one event to the supervision, which refuses none. It starts no
+// observation.
+func (s *Service) Signal(ctx context.Context, event capability.ConnectionEvent) {
 	s.mu.lock()
-	switch command.Signal {
-	case suspended:
+	switch event {
+	// ConnectionSuspended expires what was observed; an admitted recovery waits.
+	case capability.ConnectionSuspended:
 		s.supervision.Suspend()
 		s.again = false
 		s.mu.unlock()
-		return &SignalResult{}, nil
-	case resumed:
+		return
+	case capability.ConnectionResumed:
 		s.supervision.Resume()
-	case invalidated, suppressed:
+	case capability.ConnectionChanging, capability.ConnectionStopping:
 		s.supervision.Invalidate()
 		s.again = false
-	case abandoned:
+	case capability.ConnectionAbandoned:
 		s.abandoned = true
-	case closed:
+	case capability.ConnectionClosed:
 		s.supervision.Close()
 		s.again = false
 		s.closes++
@@ -32,30 +32,12 @@ func (s *Service) Signal(ctx context.Context, command SignalCommand) (*SignalRes
 	close(s.wake)
 	s.wake = make(chan struct{})
 	s.mu.unlock()
-	if command.Signal == closed {
+	if event == capability.ConnectionClosed {
 		s.endLeftOnClose()
 	}
-	if command.Signal == suppressed {
+	if event == capability.ConnectionStopping {
 		if original, captured := s.capture(ctx); captured {
 			s.spend(original.key())
 		}
 	}
-	return &SignalResult{}, nil
 }
-
-// Signal is one event of the host or the owner for the supervision.
-type Signal uint8
-
-const (
-	// suspended expires what was observed; an admitted recovery waits.
-	suspended Signal = iota + 1
-	resumed
-	// invalidated: a Stop, a settings change, or a Quit.
-	invalidated
-	// suppressed invalidates and never acts on the present runtime.
-	suppressed
-	// closed ends the supervision.
-	closed
-	// abandoned: the desktop is gone. It admits nothing more in this process.
-	abandoned
-)

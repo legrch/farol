@@ -93,8 +93,7 @@ func (a *authorityArea) compose() {
 	a.authority = authoritysvc.New(authoritysvc.Dependencies{
 		Records: settingssvc.Authorities{Settings: a.settings}, Stops: r.computer().ingress.stopOwner,
 		Continuity: r.computer().ingress.continuity, Lifecycle: lifecycle,
-		Connector: startsvc.Connector{Tunnel: a.tunnel, Slot: a.slot, Session: session, Starts: a.starts,
-			Ended: func(live bool) { a.resume.Ended(live) }},
+		Starts: a.starts, Session: session, Ended: func(live bool) { a.resume.Ended(live) },
 		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: a.folders,
 		Codex:     settingssvc.Codexes{Settings: a.settings},
 		Slot:      a.slot,
@@ -192,7 +191,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	owner := area.starts.Service
 	resume := resumecap.New(resumecap.Dependencies{
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
-		Connector: startsvc.Resumes{Owner: owner},
+		Connector: owner,
 		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: func() string { return area.facts.Facts().Runtime() }},
 		Desktop:   area.facts, Changed: r.window().NotifyMoved, Authority: reservation, Slot: area.slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
@@ -201,7 +200,7 @@ func (r *container) startConnection(area *authorityArea) error {
 	r.computer().connection = connectionsvc.New(connectionsvc.Dependencies{
 		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
 		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
-		Records: settingssvc.Starts{Settings: area.settings}, Starts: startsvc.Connection{Owner: owner},
+		Records: settingssvc.Starts{Settings: area.settings}, Starts: owner,
 		Resume: area.resume, Keys: custodysvc.Connection{Custody: r.computer().custody},
 		Reservation: reservation, Slot: area.slot, Folders: area.folders,
 		Taken: reservation.Busy, Busy: area.slot.Busy,

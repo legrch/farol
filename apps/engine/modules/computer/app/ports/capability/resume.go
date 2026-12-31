@@ -34,7 +34,7 @@ type ResumeChecks interface {
 	Check(context.Context, settings.CheckCommand) connector.Recorded
 }
 
-// ResumeAnswer is what became of one command the resume sent to another owner.
+// ResumeAnswer is what became of one folder check the resume asked for.
 // A refused one provably did nothing; a code beside RecordDone says the command
 // was recorded and still did not succeed.
 type ResumeAnswer struct {
@@ -47,23 +47,14 @@ type ResumeAnswer struct {
 // ResumeConnector is the connector's owner as the automatic resume uses it.
 type ResumeConnector interface {
 	// State answers from memory.
-	State() ResumeState
+	State() connector.Process
 	// Start runs one start to its recorded end, under its own admissions.
 	// Cancelling ctx ends the waiting, not the ownership: a start that was sent
 	// is recorded before Start answers, and is never refused for the cancel.
-	Start(ctx context.Context, repair, resume bool) ResumeAnswer
-	// Stop is the drain of the running connector: done only where the stop is
+	Start(context.Context, ConnectionStart) ConnectionAnswer
+	// Drain is the drain of the running connector: done only where the stop is
 	// confirmed, refused only where nothing was sent, unknown otherwise.
-	Stop(context.Context) ResumeAnswer
-}
-
-// ResumeState is the connector process as this process holds it.
-type ResumeState struct {
-	Running bool
-	// Unresolved: an effect of the connector has no confirmed end.
-	Unresolved bool
-	// Starting: a start is under way.
-	Starting bool
+	Drain(context.Context) ConnectionAnswer
 }
 
 // ResumeFolders is the folders' owner as the resume asks it.

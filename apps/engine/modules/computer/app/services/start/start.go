@@ -3,38 +3,61 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// StartCommand names one start. A key change holds both admissions and
-// passes a context canceled by its own withdrawal.
-type StartCommand struct{ Intent connector.StartIntent }
+// Start runs one start or repair to its recorded end. Ending ctx withdraws it:
+// the owner still records what it sent before it answers. A key change holds
+// both admissions and passes a context canceled by its own withdrawal.
+func (s *Service) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+	return s.startFor(ctx, intent(asked))
+}
 
-// StartResult is its answer.
-type StartResult struct{ Outcome }
+// intent is why this start is made.
+func intent(asked capability.ConnectionStart) connector.StartIntent {
+	switch {
+	case asked.Resume && asked.Repair:
+		return connector.RepairAtLaunch
+	case asked.Resume:
+		return connector.ResumeAtLaunch
+	case asked.Held && asked.Repair:
+		return connector.RepairWithKey
+	case asked.Held:
+		return connector.StartWithKey
+	case asked.Change && asked.Repair:
+		return connector.RepairAfterChange
+	case asked.Change:
+		return connector.StartAfterChange
+	case asked.Repair:
+		return connector.RepairByOwner
+	default:
+		return connector.StartByOwner
+	}
+}
 
-// Start runs one start to its recorded end.
-func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
+// startFor runs the start of one intent.
+func (s *Service) startFor(ctx context.Context, intent connector.StartIntent) capability.ConnectionAnswer {
 	// Only a recovery with the original binding may skip the Stop revision.
-	if !command.Intent.Requestable() {
-		return &StartResult{s.refused(ctx, connector.RefusedAuthority)}, nil
+	if !intent.Requestable() {
+		return refused(connector.RefusedAuthority)
 	}
 	// Registered before the reservation is asked: a Withdraw from here on
-	// cancels this attempt, and its Settled waits for the attempt's end.
+	// cancels this attempt, and its channel waits for the attempt's end.
 	run, done, begun := s.begin(ctx)
 	if begun {
 		defer done()
 	}
-	ended := s.row(ctx, command.Intent)
+	ended := s.row(ctx, intent)
 	if !begun {
-		return &StartResult{ended(s.refused(ctx, connector.RefusedRunning), false)}, nil
+		return ended(refused(connector.RefusedRunning), false)
 	}
-	outcome := s.admitted(ctx, run, command.Intent)
+	outcome := s.admitted(ctx, run, intent)
 	outcome.Begun = run.nth
-	if command.Intent.Resumes() {
+	if intent.Resumes() {
 		s.waits(run.nth, outcome.Code)
 	}
-	return &StartResult{ended(outcome, run.left)}, nil
+	return ended(outcome, run.left)
 }
 
 // waits keeps the count of an attempt of Farol's own that only waited for an
@@ -50,19 +73,19 @@ func (s *Service) waits(nth uint64, code string) {
 
 // admitted takes the reservation and the slot, unless the caller holds them,
 // and runs the start under them.
-func (s *Service) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) Outcome {
+func (s *Service) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) capability.ConnectionAnswer {
 	if !intent.Reserved() {
 		if s.deps.Slot.Busy() {
-			return s.refused(ctx, connector.RefusedRunning)
+			return refused(connector.RefusedRunning)
 		}
 		end, held := s.deps.Reservation.HoldStart(ctx)
 		if !held {
-			return s.refused(ctx, connector.RefusedAuthority)
+			return refused(connector.RefusedAuthority)
 		}
 		defer end()
 		release, claimed := s.deps.Slot.Claim()
 		if !claimed {
-			return s.refused(ctx, connector.RefusedRunning)
+			return refused(connector.RefusedRunning)
 		}
 		defer release()
 	}
@@ -70,7 +93,7 @@ func (s *Service) admitted(ctx context.Context, run *attempt, intent connector.S
 }
 
 // start is the admitted sequence. The order is the contract.
-func (a *attempt) start(intent connector.StartIntent) Outcome {
+func (a *attempt) start(intent connector.StartIntent) capability.ConnectionAnswer {
 	released, refusal := a.checkStops(intent)
 	if refusal.Status != 0 {
 		return refusal

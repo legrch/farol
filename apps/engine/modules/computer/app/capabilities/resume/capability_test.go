@@ -89,7 +89,7 @@ type world struct {
 	held  *document.Object
 	log   []string
 	facts host.Facts
-	state capability.ResumeState
+	state connector.Process
 	// configuring: a configuration request is being served.
 	configuring bool
 	// standing counts the quiets not yet released.
@@ -106,8 +106,8 @@ type world struct {
 	inode       string
 	// The answers; nil succeeds and writes what the owner would write.
 	verify   func(context.Context, capability.ResumeVerification) capability.ResumeAnswer
-	start    func(context.Context) capability.ResumeAnswer
-	stop     func() capability.ResumeAnswer
+	start    func(context.Context) capability.ConnectionAnswer
+	stop     func() capability.ConnectionAnswer
 	recorded connector.RecordStatus
 	withdraw connector.RecordStatus
 	// reading runs before a document is answered.
@@ -251,15 +251,15 @@ func (w *world) Check(_ context.Context, command settings.CheckCommand) connecto
 	return connector.Recorded{Status: connector.RecordDone, Document: w.held}
 }
 
-func (w *world) State() capability.ResumeState {
+func (w *world) State() connector.Process {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.state
 }
 
-func (w *world) Start(ctx context.Context, repair, resume bool) capability.ResumeAnswer {
-	if repair || !resume {
-		w.t.Errorf("start repair=%v resume=%v", repair, resume)
+func (w *world) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+	if asked != (capability.ConnectionStart{Resume: true}) {
+		w.t.Errorf("start %+v", asked)
 	}
 	w.note("start")
 	if w.start != nil {
@@ -270,25 +270,25 @@ func (w *world) Start(ctx context.Context, repair, resume bool) capability.Resum
 			With("connectors.secureMcp.runtime", ready().Get("connectors.secureMcp.runtime"))
 	})
 	w.set(func() { w.state.Running = true })
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capability.ConnectionAnswer{Status: connector.RecordDone}
 }
 
-func (w *world) Stop(ctx context.Context) capability.ResumeAnswer {
+func (w *world) Drain(ctx context.Context) capability.ConnectionAnswer {
 	w.note("stop")
 	if w.stop != nil {
-		if answer := w.stop(); !succeeded(answer) {
+		if answer := w.stop(); !succeeded(answer.Status, answer.Code) {
 			return answer
 		}
 	}
 	if ctx.Err() != nil {
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	w.set(func() { w.state.Running = false })
 	return stopped
 }
 
 // stopped is a confirmed stop.
-var stopped = capability.ResumeAnswer{Status: connector.RecordDone}
+var stopped = capability.ConnectionAnswer{Status: connector.RecordDone}
 
 func (w *world) Verify(ctx context.Context, check capability.ResumeVerification) capability.ResumeAnswer {
 	own := ""
@@ -312,8 +312,8 @@ func (w *world) passes(check capability.ResumeVerification) capability.ResumeAns
 	return capability.ResumeAnswer{Status: connector.RecordDone}
 }
 
-func refuses(context.Context) capability.ResumeAnswer {
-	return capability.ResumeAnswer{Status: connector.RecordRefused}
+func refuses(context.Context) capability.ConnectionAnswer {
+	return capability.ConnectionAnswer{Status: connector.RecordRefused}
 }
 
 func (w *world) Identify(context.Context, string) (authority.RootIdentity, bool, error) {

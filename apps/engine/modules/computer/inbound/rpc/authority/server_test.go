@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"strconv"
 	"testing"
 	"testing/synctest"
@@ -209,18 +210,17 @@ func TestAFailedCommandIsNoRefusal(t *testing.T) {
 // still is a desktop that is open and at rest, beside a connector that never runs.
 type still struct {
 	capability.Admissions
-	capability.ExecutionConnector
+	capability.AuthorityStarts
 	capability.OriginalStops
 }
 
-func (still) Facts() host.Facts { return host.Facts{} }
-func (still) Running() bool     { return false }
-func (still) Starting() bool    { return false }
+func (still) Facts() host.Facts        { return host.Facts{} }
+func (still) State() connector.Process { return connector.Process{} }
 
 // holds is the owner of the authority over slot, beside a desktop at rest.
 func holds(slot *admission.Slot) *service.Service {
 	ids := 0
-	return service.New(service.Dependencies{Desktop: still{}, Connector: still{}, Stops: still{}, Slot: slot,
+	return service.New(service.Dependencies{Desktop: still{}, Starts: still{}, Stops: still{}, Slot: slot,
 		AfterFunc: context.AfterFunc,
 		NewID:     func() string { ids++; return "hold-" + strconv.Itoa(ids) }})
 }

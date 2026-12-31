@@ -57,6 +57,12 @@ func ready(t *testing.T) *document.Object {
 	return nil
 }
 
+// worldSlot is the slot of a world, with the real checks.
+type worldSlot struct {
+	*world
+	capability.CheckSlot
+}
+
 // world is every port: what each answers, the failure a test gives it and the
 // order they were asked in.
 type world struct {
@@ -156,24 +162,20 @@ func (w *world) ConfirmedStop(context.Context, connector.StartRevision) (capabil
 	return capability.ConfirmedStop{LifecycleID: "lifecycle", StopRevision: "1", PreparationRevision: "0"}, !w.failures["confirmed"]
 }
 
-func (w *world) Running() bool { return w.running }
-
 func (w *world) Busy() bool { return w.busy || w.claimed || w.checking }
 
 func (w *world) EndChecks() { w.checking = false }
 
-// Starting is the last fact a look reads: what runs on "looked" comes between
-// that look and the reservation.
-func (w *world) Starting() bool {
-	was := w.starting
+// State is the last fact a look reads: what runs on "looked" comes between that
+// look and the reservation.
+func (w *world) State() connector.Process {
+	state := connector.Process{Running: w.running, Starting: w.starting, Unresolved: w.unresolved}
 	if run := w.on["looked"]; run != nil {
 		delete(w.on, "looked")
 		run()
 	}
-	return was
+	return state
 }
-
-func (w *world) Unresolved() bool { return w.unresolved }
 
 func (w *world) Claim() (func(), bool) {
 	if w.Busy() || w.failures["claim"] {
@@ -299,8 +301,8 @@ func open(t *testing.T) (*Service, *world) {
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
 	return New(Dependencies{
-		Records: w, Stops: w, Continuity: w, Lifecycle: w, Connector: w, Desktop: w,
-		Changes: w, Folders: w, Codex: &program{w: w}, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
+		Records: w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
+		Changes: w, Folders: w, Codex: &program{w: w}, Slot: worldSlot{w, new(admission.Slot)}, AfterFunc: context.AfterFunc,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },
 		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },
@@ -316,4 +318,63 @@ func command(t *testing.T, text string) *document.Object {
 	}
 	object, _ := value.(*document.Object)
 	return object
+}
+
+// owned answers the halt and the idle Stop of a connector as it is told to.
+type owned struct {
+	capability.AuthorityStarts
+	halted    capability.Halted
+	asked     capability.OriginalHalt
+	idle, did bool
+	err       error
+	// unbound: no session is open.
+	unbound bool
+	// idling runs inside StopIdle.
+	idling func()
+}
+
+func (o *owned) State() connector.Process { return connector.Process{} }
+
+func (o *owned) Halt(_ context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+	o.asked = halt
+	return o.halted, o.err
+}
+
+func (o *owned) StopIdle(context.Context) (bool, error) {
+	if o.idling != nil {
+		o.idling()
+	}
+	return o.did, o.err
+}
+
+func (o *owned) Binding() (wire.Binding, bool) {
+	return wire.Binding{RuntimeID: "runtime"}, !o.unbound
+}
+
+func TestAHaltIsConfirmedOrAnError(t *testing.T) {
+	want := capability.Halted{Revision: connector.StartRevision{Lifetime: "host", Stop: 2},
+		Closure: capability.Closure{Closed: true, OperationID: "close", Digest: "digest",
+			BackendGeneration: "backend", RuntimeID: "runtime"}}
+	lost := errors.New("unconfirmed")
+	o := &owned{halted: want, err: lost}
+	ended := 0
+	s := &Service{deps: Dependencies{Starts: o, Ended: func(live bool) {
+		if live {
+			ended++
+		}
+	}}}
+	halt := capability.OriginalHalt{Parent: "parent", Admit: func(context.Context) bool { return true }}
+	if got, err := s.halt(context.Background(), halt); !errors.Is(err, lost) || got != (capability.Halted{}) || ended != 0 {
+		t.Fatal(got, err, ended)
+	}
+	o.err = nil
+	got, err := s.halt(context.Background(), halt)
+	if err != nil || got != want || o.asked.Parent != "parent" || o.asked.Admit == nil || ended != 1 {
+		t.Fatal(got, err, o.asked.Parent, ended)
+	}
+	// One that closed no session ended no live connector.
+	o.halted.Closure = capability.Closure{}
+	if _, err := s.halt(context.Background(), halt); err != nil || ended != 1 {
+		t.Fatal(err, ended)
+	}
 }

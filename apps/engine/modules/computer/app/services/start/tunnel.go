@@ -3,18 +3,17 @@ package start
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // tunnel configures, checks and starts the client, and records the runtime and
 // its launch. A step that a withdrawal refused says nothing about the
 // runtime.
-func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capability.Opened) Outcome {
+func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, reference string, opened capability.Opened) capability.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	computer, generation := held.Computer.Generation, held.Connector.Generation
 	runtime := connector.Attempt{

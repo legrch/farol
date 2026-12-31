@@ -15,28 +15,26 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
-	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
-	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
-	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
-	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
-	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
-	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
+	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
+	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
+	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
+	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
+	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -117,13 +115,11 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Starts: idleConnector{}})}
 
-type idleConnector struct{ capability.ExecutionConnector }
+type idleConnector struct{ capability.AuthorityStarts }
 
-func (idleConnector) Running() bool { return false }
-
-func (idleConnector) Starting() bool { return false }
+func (idleConnector) State() connector.Process { return connector.Process{} }
 
 func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})

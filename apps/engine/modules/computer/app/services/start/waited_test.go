@@ -1,10 +1,11 @@
 package start
 
 import (
-	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // A recovery that an earlier client holds, at its halt or at its new start,
@@ -14,14 +15,14 @@ func TestARecoveryThatMetAnEarlierClientLeavesItToBeSettled(t *testing.T) {
 	for name, event := range map[string]string{"at its halt": "tunnel-stop", "at its start": "start"} {
 		w, s, original := lost(t)
 		w.answers[event] = "held"
-		result := recovery(t, s, RecoverCommand{Original: original})
-		if result.Status != Unknown || result.Code != client.TunnelEarlierClient || !settings.Unsettled(w.document) {
+		result := recovery(t, s, original)
+		if result.Status != connector.RecordUnknown || result.Code != client.TunnelEarlierClient || !settings.Unsettled(w.document) {
 			t.Fatal(name, result.Status, result.Code, w.calls())
 		}
-		first, _ := s.Waited(context.Background(), WaitedCommand{})
-		second, _ := s.Waited(context.Background(), WaitedCommand{})
-		if first.Begun != 1 || second.Begun != 0 {
-			t.Fatal(name, first.Begun, second.Begun)
+		first := s.Waited()
+		second := s.Waited()
+		if first != 1 || second != 0 {
+			t.Fatal(name, first, second)
 		}
 	}
 }

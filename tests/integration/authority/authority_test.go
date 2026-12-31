@@ -325,18 +325,25 @@ func (onDesktop) Facts() host.Facts { return host.Facts{} }
 // effect of unknown outcome are the row's.
 type starts struct {
 	*start.Service
-	d *bench
+	d       *bench
+	stopped capability.StartTunnel
 }
 
-func (s starts) State(context.Context, start.StateQuery) (*start.StateResult, error) {
-	return &start.StateResult{Starting: s.d.plan.Starting, Unresolved: s.d.plan.Unresolved}, nil
+func (s starts) State() connector.Process {
+	return connector.Process{Running: s.stopped.State().Running, Starting: s.d.plan.Starting, Unresolved: s.d.plan.Unresolved}
 }
 
-// over composes the connector of a change over the owner of its stops.
-func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) start.Connector {
+// benchSlot is the slot of a row's desktop, which no check asks for here.
+type benchSlot struct {
+	*bench
+	capability.CheckSlot
+}
+
+// over composes the owner of the stops of a change over a row's desktop.
+func over(d *bench, lifecycle capability.StartLifecycle, stopped capability.StartTunnel, sessions capability.StartSession) starts {
 	owner := start.New(start.Dependencies{Records: nothingShown{}, Stops: unrecorded{d}, Slot: d, Reservation: reserved{d},
 		Lifecycle: lifecycle, Tunnel: stopped, Session: sessions, Desktop: onDesktop{}, Log: unlogged{}, RowID: func() string { return "row" }, Now: time.Now})
-	return start.Connector{Tunnel: stopped, Slot: d, Session: sessions, Starts: starts{owner, d}, Ended: func(bool) {}}
+	return starts{owner, d, stopped}
 }
 
 // unrecorded is the journal as the owner of the stops looks at it, apart from
@@ -441,8 +448,8 @@ func open(t *testing.T, given plan, text string) *bench {
 	must(t, err)
 	deps := service.Dependencies{
 		Records: owner.Authorities{Settings: d.owner}, Stops: d, Continuity: d, Lifecycle: d,
-		Connector: over(d, d, tunnel{d: d}, session{d: d}),
-		Desktop:   d, Now: func() time.Time { return at },
+		Starts: over(d, d, tunnel{d: d}, session{d: d}), Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {},
+		Desktop: d, Now: func() time.Time { return at },
 		NewID: func() string { d.ids++; return id(fmt.Sprintf("%02d", d.ids)) },
 	}
 	if given.Unconfigured {
@@ -749,17 +756,17 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		d := open(t, plan{}, text)
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
-		stops := idle.Starts.(starts).Service
+		stops := idle.Service
 		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
-			Continuity: d, Lifecycle: lifetime, Connector: idle, Desktop: d,
+			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})
 		d.service = changes
-		var stopped *start.StopResult
+		var stopped capability.ConnectionStopped
 		done := make(chan struct{})
 		lifetime.begun = func() {
 			go func() {
 				defer close(done)
-				stopped, _ = stops.Stop(ctx, start.StopCommand{Owner: true})
+				stopped = stops.Stop(ctx, capability.ConnectionStop{Owner: true})
 			}()
 			synctest.Wait()
 		}

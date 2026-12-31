@@ -301,9 +301,7 @@ func (o *owner) ReleaseCredential(_ context.Context, generation, revision uint64
 func (*owner) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	return func() {}, connector.Recorded{Status: connector.RecordDone}
 }
-func (*owner) Running(context.Context) bool    { return false }
-func (*owner) Unresolved(context.Context) bool { return false }
-func (*owner) Absent(context.Context) bool     { return true }
+func (*owner) State() connector.Process { return connector.Process{} }
 
 // heard keeps the error of the last store.
 type heard struct {
@@ -420,7 +418,8 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 				return nil
 			}
 			file.looked = func() { reads++ }
-			s := service.New(service.Dependencies{Authority: records, Records: records, Keys: keys, Process: records})
+			s := service.New(service.Dependencies{Authority: records, Records: records, Keys: keys, Process: records,
+				Left: func(context.Context) error { return nil }})
 			typed := connector.NewSecret(c.typed)
 			out, err := s.Configure(context.Background(), service.ConfigureCommand{TunnelID: tunnelAfter, Key: &typed})
 			if err != nil || out.Status != c.status || out.Code != c.code || out.Recovery != nil {

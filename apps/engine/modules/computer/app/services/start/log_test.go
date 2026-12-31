@@ -11,6 +11,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -31,7 +32,7 @@ func sentAndWithdrawn(t *testing.T) (*world, *Service) {
 	t.Helper()
 	w, s := newWorld(t, "stopped")
 	w.hooks["start"] = func() { withdraw(t, w, s) }
-	if outcome := run(t, s, StartCommand{}); outcome.Code != string(connector.RefusedUnknown) {
+	if outcome := run(t, s, connector.StartByOwner); outcome.Code != string(connector.RefusedUnknown) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	clear(w.hooks)
@@ -41,9 +42,7 @@ func sentAndWithdrawn(t *testing.T) (*world, *Service) {
 
 func signalClosed(t *testing.T, s *Service) {
 	t.Helper()
-	if _, err := s.Signal(context.Background(), SignalCommand{Signal: closed}); err != nil {
-		t.Fatal(err)
-	}
+	s.Signal(context.Background(), capability.ConnectionClosed)
 }
 
 // The Stop which overtook a sent start decides the end of its row. The start
@@ -59,13 +58,13 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 						intent = connector.RepairByOwner
 						w, s = connected(t)
 					}
-					var stopped <-chan Outcome
+					var stopped <-chan capability.ConnectionAnswer
 					w.hooks["start"] = func() {
 						w.answers["confirm-stop"] = fails
-						stopped = stopAside(t, s, context.Background(), StopCommand{Owner: true})
+						stopped = stopAside(t, s, context.Background(), capability.ConnectionStop{Owner: true})
 						synctest.Wait()
 					}
-					started := run(t, s, StartCommand{Intent: intent})
+					started := run(t, s, intent)
 					outcome := <-stopped
 					if started.Code != string(connector.RefusedUnknown) || (outcome.Status == connector.RecordDone) != (fails == "") {
 						t.Fatal(started.Status, started.Code, outcome.Status, outcome.Code, w.calls())
@@ -80,7 +79,7 @@ func TestTheStopEndsTheRowOfTheSentStartItOvertook(t *testing.T) {
 					// The row is ended: no later halt or close ends it again.
 					clear(w.hooks)
 					clear(w.answers)
-					stop(t, s, context.Background(), StopCommand{Owner: true})
+					stop(t, s, context.Background(), capability.ConnectionStop{Owner: true})
 					signalClosed(t, s)
 					w.wrote(t, opened(logOwner, logStop), closedRow(logStop, connectorEnd{}))
 				})
@@ -95,11 +94,11 @@ func TestAStartWhichEndsAfterItsHaltStillEndsItsRow(t *testing.T) {
 		w, s := newWorld(t, "stopped")
 		release := make(chan struct{})
 		w.hooks["start"] = func() { <-release }
-		started := make(chan Outcome, 1)
-		go func() { started <- run(t, s, StartCommand{}) }()
+		started := make(chan capability.ConnectionAnswer, 1)
+		go func() { started <- run(t, s, connector.StartByOwner) }()
 		synctest.Wait()
 		ctx, cancel := context.WithCancel(context.Background())
-		stopped := stopAside(t, s, ctx, StopCommand{Owner: true})
+		stopped := stopAside(t, s, ctx, capability.ConnectionStop{Owner: true})
 		synctest.Wait()
 		cancel()
 		unconfirmedStop(t, "a start that does not end in time", <-stopped)
@@ -124,7 +123,7 @@ func TestARowNoStopTookEndsUnknownAtTheClose(t *testing.T) {
 		withdraw(t, w, s)
 		signalClosed(t, s)
 	}
-	run(t, s, StartCommand{})
+	run(t, s, connector.StartByOwner)
 	w.wrote(t, opened(logOwner, logStart), closedRow(logStart, unknownStart))
 }
 
@@ -135,7 +134,7 @@ func TestTheCloseOfAQuitLeavesTheRowToItsStop(t *testing.T) {
 	w.closed = true
 	signalClosed(t, s)
 	w.wrote(t)
-	stop(t, s, context.Background(), StopCommand{})
+	stop(t, s, context.Background(), capability.ConnectionStop{})
 	w.wrote(t, opened(logFarol, logStop), closedRow(logStop, connectorEnd{}),
 		closedRow(logStart, failedStart))
 
@@ -149,12 +148,12 @@ func TestTheCloseOfAQuitLeavesTheRowToItsStop(t *testing.T) {
 // The start of the window's folder flow is Farol's.
 func TestTheRowSaysWhoAskedForAStart(t *testing.T) {
 	for _, row := range []struct {
-		command StartCommand
+		command connector.StartIntent
 		source  string
 	}{
-		{StartCommand{}, logOwner},
-		{StartCommand{Intent: connector.ResumeAtLaunch}, logFarol},
-		{StartCommand{Intent: connector.StartAfterChange}, logFarol},
+		{connector.StartByOwner, logOwner},
+		{connector.ResumeAtLaunch, logFarol},
+		{connector.StartAfterChange, logFarol},
 	} {
 		w, s := newWorld(t, "stopped")
 		if outcome := run(t, s, row.command); outcome.Status != connector.RecordDone {

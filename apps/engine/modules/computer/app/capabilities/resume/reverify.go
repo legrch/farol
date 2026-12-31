@@ -193,7 +193,7 @@ func (s *Capability) reverify() reverified {
 		answer = s.deps.Folders.Verify(s.ctx, capability.ResumeVerification{
 			WorkspaceID: folder.WorkspaceID, Revision: &revision, Confirms: &measured})
 	}
-	passed, unjudged := succeeded(answer), false
+	passed, unjudged := succeeded(answer.Status, answer.Code), false
 	if answer.Status == connector.RecordUnknown {
 		// What is unknown is whether the check was recorded, and the file says.
 		// Without the mark it was. As it was before, nothing was recorded or

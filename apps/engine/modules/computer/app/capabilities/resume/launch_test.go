@@ -106,7 +106,9 @@ func TestAnUnknownAnswerIsNeverARefusalAndNothingRepeatsIt(t *testing.T) {
 	}
 	starts := func(status connector.RecordStatus) func(*world) {
 		return func(w *world) {
-			w.start = func(context.Context) capability.ResumeAnswer { return answer(status, "") }
+			w.start = func(context.Context) capability.ConnectionAnswer {
+				return capability.ConnectionAnswer{Status: status}
+			}
 		}
 	}
 	for name, row := range map[string]struct {

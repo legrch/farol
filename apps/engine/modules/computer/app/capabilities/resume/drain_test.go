@@ -21,7 +21,7 @@ func TestARunningConnectorIsStoppedUnderBothHoldsAndRecorded(t *testing.T) {
 }
 
 func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
-	for name, answer := range map[string]capability.ResumeAnswer{
+	for name, answer := range map[string]capability.ConnectionAnswer{
 		"unknown":                 {Status: connector.RecordUnknown},
 		"done and not successful": {Status: connector.RecordDone, Code: "CONNECTOR_STOP_UNCONFIRMED"},
 		"no class":                {},
@@ -29,7 +29,7 @@ func TestAnUnconfirmedStopRecordsNothingAndIsNotRepeated(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
-			w.stop = func() capability.ResumeAnswer { return answer }
+			w.stop = func() capability.ConnectionAnswer { return answer }
 			if got := w.launch(); got != checkFailed || w.view() != connector.StopUnconfirmed {
 				t.Fatal(got, w.view())
 			}
@@ -49,9 +49,9 @@ func TestARefusedDrainIsAWaitAndNotAnUnconfirmedStop(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
 	pending := true
-	w.stop = func() capability.ResumeAnswer {
+	w.stop = func() capability.ConnectionAnswer {
 		if pending {
-			return capability.ResumeAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
+			return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: "AUTHORITY_CHANGE_IN_PROGRESS"}
 		}
 		return stopped
 	}
@@ -110,7 +110,7 @@ func TestTheQuietStandsOverTheStopAndItsRecord(t *testing.T) {
 		defer w.mu.Unlock()
 		seen = append(seen, w.standing)
 	}
-	w.stop = func() capability.ResumeAnswer { stands(); return stopped }
+	w.stop = func() capability.ConnectionAnswer { stands(); return stopped }
 	w.drained = stands
 	w.launch()
 	if !slices.Equal(seen, []int{1, 1}) || w.standing != 0 {
@@ -288,7 +288,7 @@ func TestQuitDuringTheDrainSendsNoCheck(t *testing.T) {
 			w := compose(t, marked(ready()))
 			w.state.Running = true
 			closed := make(chan struct{})
-			w.stop = func() capability.ResumeAnswer {
+			w.stop = func() capability.ConnectionAnswer {
 				if name == "Quit" {
 					w.set(func() { w.facts.Closed = true })
 					close(closed)

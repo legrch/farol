@@ -11,13 +11,13 @@ import (
 // Farol says that it is restoring from the run that starts until the connection
 // is back or it will not try by itself.
 func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
-	refused := func(code string) capability.ResumeAnswer {
-		return capability.ResumeAnswer{Status: connector.RecordRefused, Code: code}
+	refused := func(code string) capability.ConnectionAnswer {
+		return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: code}
 	}
 	t.Run("while the start is under way", func(t *testing.T) {
 		w := compose(t, ready())
 		under := false
-		w.start = func(context.Context) capability.ResumeAnswer {
+		w.start = func(context.Context) capability.ConnectionAnswer {
 			under = w.restoring()
 			return refused(string(connector.RefusedStart))
 		}
@@ -37,7 +37,7 @@ func TestOnlyAStartFarolStillMeansToMakeIsRestoring(t *testing.T) {
 	})
 	t.Run("not after the owner's Stop", func(t *testing.T) {
 		w := compose(t, ready())
-		w.start = func(context.Context) capability.ResumeAnswer {
+		w.start = func(context.Context) capability.ConnectionAnswer {
 			return refused(string(connector.RefusedRunning))
 		}
 		if got := w.launch(); got != waiting || !w.restoring() {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -112,9 +113,9 @@ func (s *Service) sampled(ctx context.Context, sample connectorSample) {
 // row opens the row of a start or a repair and answers what writes its end, or
 // leaves it to a halt where left says so. A start under a key change is part of its
 // caller's change, which has a row of its own.
-func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(outcome Outcome, left bool) Outcome {
+func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(outcome capability.ConnectionAnswer, left bool) capability.ConnectionAnswer {
 	if intent.Reserved() {
-		return func(outcome Outcome, _ bool) Outcome { return outcome }
+		return func(outcome capability.ConnectionAnswer, _ bool) capability.ConnectionAnswer { return outcome }
 	}
 	operation := connectorOperation{kind: logStart, source: logOwner}
 	if intent.Repairs() {
@@ -125,7 +126,7 @@ func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(ou
 	}
 	kept := context.WithoutCancel(ctx)
 	ended := s.beginRow(kept, operation)
-	return func(outcome Outcome, left bool) Outcome {
+	return func(outcome capability.ConnectionAnswer, left bool) capability.ConnectionAnswer {
 		if left {
 			s.leaveRow(func(end halting) { ended(kept, haltedEnd(end)) })
 		} else {
@@ -137,7 +138,7 @@ func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(ou
 
 // startEnd is a start's end as the operations log says it. What was not done is
 // never told without a code: the log reads that as done.
-func startEnd(outcome Outcome) connectorEnd {
+func startEnd(outcome capability.ConnectionAnswer) connectorEnd {
 	end := connectorEnd{code: outcome.Code, lost: outcome.Attempt != nil && outcome.Attempt.Unknown}
 	if outcome.Status != connector.RecordDone && end.code == "" {
 		end.code = string(connector.RefusedStart)

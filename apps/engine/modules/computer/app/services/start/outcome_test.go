@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -12,17 +13,16 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	var settled <-chan struct{}
 	w.hooks["start"] = func() {
-		result, _ := s.Withdraw(context.Background(), WithdrawCommand{})
-		settled = result.Settled
+		settled = s.withdraw()
 		select {
 		case <-settled:
 			t.Error("settled while the start is under way")
 		default:
 		}
 	}
-	outcome := run(t, s, StartCommand{})
+	outcome := run(t, s, connector.StartByOwner)
 	<-settled
-	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) {
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedUnknown) {
 		t.Fatal(outcome.Status, outcome.Code)
 	}
 	// What was sent is recorded.
@@ -35,20 +35,18 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 // further and waits for no client, and no later one begins an effect.
 func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	abandon := func(s *Service) {
-		if _, err := s.Signal(context.Background(), SignalCommand{Signal: abandoned}); err != nil {
-			t.Fatal(err)
-		}
+		s.Signal(context.Background(), capability.ConnectionAbandoned)
 	}
 	w, s := newWorld(t, "stopped")
 	w.hooks["doctor"] = func() { abandon(s) }
-	if outcome := run(t, s, StartCommand{}); outcome.Status == connector.RecordDone || w.called("start") {
+	if outcome := run(t, s, connector.StartByOwner); outcome.Status == connector.RecordDone || w.called("start") {
 		t.Fatal(outcome.Status, w.calls())
 	}
 
 	w, s = newWorld(t, "stopped")
 	w.hooks["start"] = func() { abandon(s) }
-	outcome := run(t, s, StartCommand{})
-	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedUnknown) {
+	outcome := run(t, s, connector.StartByOwner)
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedUnknown) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	if runtime := w.runtime(t); runtime != nil && runtime.State == connector.RuntimeReady {
@@ -57,7 +55,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 
 	w, s = newWorld(t, "stopped")
 	abandon(s)
-	if outcome := run(t, s, StartCommand{}); outcome.Status == connector.RecordDone || w.called("open") || w.called("configure") {
+	if outcome := run(t, s, connector.StartByOwner); outcome.Status == connector.RecordDone || w.called("open") || w.called("configure") {
 		t.Fatal(outcome.Status, w.calls())
 	}
 }
@@ -70,11 +68,9 @@ func TestNothingIsSentAfterAWithdrawal(t *testing.T) {
 	for i, step := range order {
 		w, s := newWorld(t, "stopped")
 		w.hooks[step] = func() {
-			if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
-				t.Fatal(err)
-			}
+			s.withdraw()
 		}
-		outcome := run(t, s, StartCommand{})
+		outcome := run(t, s, connector.StartByOwner)
 		if outcome.Status == connector.RecordDone || !slices.Equal(w.calls(), order[:i+1]) {
 			t.Fatal(step, outcome.Code, w.calls())
 		}
@@ -92,7 +88,7 @@ func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 			w.answers[step] = "fail"
 		}
 		w.hooks[step] = func() { withdraw(t, w, s) }
-		outcome := run(t, s, StartCommand{})
+		outcome := run(t, s, connector.StartByOwner)
 		if outcome.Code != string(connector.RefusedStart) || w.runtime(t) != nil || w.called(never) {
 			t.Fatal(step, outcome.Status, outcome.Code, w.calls())
 		}
@@ -101,20 +97,18 @@ func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 
 func withdraw(t *testing.T, _ *world, s *Service) {
 	t.Helper()
-	if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
-		t.Fatal(err)
-	}
+	s.withdraw()
 }
 
 // An unknown runtime that could not be saved still restricts this process.
 func TestALostUnknownRecordRestrictsLaterStarts(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["open"], w.answers["runtime:outcome_unknown"] = "bare", "fail"
-	if first := run(t, s, StartCommand{}); first.Status != Unknown {
+	if first := run(t, s, connector.StartByOwner); first.Status != connector.RecordUnknown {
 		t.Fatal(first.Code)
 	}
 	w.events = nil
-	again := run(t, s, StartCommand{Intent: connector.RepairByOwner})
+	again := run(t, s, connector.RepairByOwner)
 	if again.Status != connector.RecordRefused || again.Code != string(connector.RefusedUnknown) || w.called("open") {
 		t.Fatal(again.Status, again.Code, w.calls())
 	}

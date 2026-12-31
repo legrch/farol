@@ -488,3 +488,21 @@ func TestUnknownShowsTheCurrentDocument(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestTheProcessIsWhatItsOwnersHold(t *testing.T) {
+	for name, state := range map[string]connector.Process{
+		"neither":             {},
+		"tunnel runs":         {Running: true},
+		"an effect is unsure": {Unresolved: true},
+	} {
+		left := errors.New("a client was left")
+		s := &Service{deps: Dependencies{Left: func(context.Context) error { return left }}}
+		if s.absent(context.Background(), state) || (&Service{}).absent(context.Background(), state) {
+			t.Fatal(name, "says that no client was left")
+		}
+		left = nil
+		if s.absent(context.Background(), state) != (!state.Running && !state.Unresolved) {
+			t.Fatal(name, "of the absence")
+		}
+	}
+}

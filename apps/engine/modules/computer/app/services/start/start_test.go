@@ -6,22 +6,19 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-func run(t *testing.T, s *Service, command StartCommand) Outcome {
+func run(t *testing.T, s *Service, intent connector.StartIntent) capability.ConnectionAnswer {
 	t.Helper()
-	result, err := s.Start(context.Background(), command)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result.Outcome
+	return s.startFor(context.Background(), intent)
 }
 
 func TestAStartRunsInItsOrder(t *testing.T) {
 	w, s := newWorld(t, "stopped")
-	outcome := run(t, s, StartCommand{})
+	outcome := run(t, s, connector.StartByOwner)
 	want := []string{"original-stop", "verify", "key", "open", "prepare", "resources",
 		"configure", "profile-write", "doctor", "resources", "start", "runtime:ready"}
 	if outcome.Status != connector.RecordDone || outcome.Evidence == nil || !slices.Equal(w.calls(), want) {
@@ -39,15 +36,15 @@ func TestAStartRunsInItsOrder(t *testing.T) {
 
 func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 	w, s := newWorld(t, "stopped")
-	var second, held Outcome
+	var second, held capability.ConnectionAnswer
 	w.hooks["open"] = func() {
-		second = run(t, s, StartCommand{})
-		held = run(t, s, StartCommand{Intent: connector.StartWithKey})
+		second = run(t, s, connector.StartByOwner)
+		held = run(t, s, connector.StartWithKey)
 	}
-	if first := run(t, s, StartCommand{}); first.Status != connector.RecordDone {
+	if first := run(t, s, connector.StartByOwner); first.Status != connector.RecordDone {
 		t.Fatal(first.Code)
 	}
-	for _, outcome := range []Outcome{second, held} {
+	for _, outcome := range []capability.ConnectionAnswer{second, held} {
 		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedRunning) {
 			t.Fatal(outcome.Status, outcome.Code)
 		}
@@ -69,21 +66,21 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 	}
 	for name, c := range map[string]struct {
 		document string
-		command  StartCommand
+		command  connector.StartIntent
 		answers  map[string]string
 		effects  [][2]string
 	}{
-		"a start":  {"stopped", StartCommand{}, nil, append([][2]string{{"client", "probe"}}, launch...)},
-		"a repair": {"ready", StartCommand{Intent: connector.RepairByOwner}, nil, append([][2]string{{"begin-stop", "revision"}, {"stopped", "confirm-stop"}, {"client", "probe"}, {"app", "runtime:ready"}}, launch...)},
-		"a resume of an unfit client": {"stopped", StartCommand{Intent: connector.ResumeAtLaunch}, map[string]string{"verify": "fail"},
+		"a start":  {"stopped", connector.StartByOwner, nil, append([][2]string{{"client", "probe"}}, launch...)},
+		"a repair": {"ready", connector.RepairByOwner, nil, append([][2]string{{"begin-stop", "revision"}, {"stopped", "confirm-stop"}, {"client", "probe"}, {"app", "runtime:ready"}}, launch...)},
+		"a resume of an unfit client": {"stopped", connector.ResumeAtLaunch, map[string]string{"verify": "fail"},
 			[][2]string{{"stopped", "revision"}, {"client", "probe"}, {"stopped", "verify"}}},
-		"a start without its key": {"stopped", StartCommand{}, map[string]string{"key": "missing"},
+		"a start without its key": {"stopped", connector.StartByOwner, map[string]string{"key": "missing"},
 			[][2]string{{"client", "probe"}, {"credential", "key"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			world := func() (*world, *Service) {
 				w, s := newWorld(t, c.document)
-				w.running = c.command.Intent.Repairs()
+				w.running = c.command.Repairs()
 				maps.Copy(w.answers, c.answers)
 				s.deps.Shipped = func() *tunnel.Executable {
 					return &tunnel.Executable{Path: "/shipped", SHA256: build}
@@ -128,22 +125,22 @@ func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
 	const done, repaired = `connection.start "" false`, `connection.repair "" false`
 	for name, one := range map[string]struct {
 		document string
-		command  StartCommand
+		command  connector.StartIntent
 		given    func(*world)
 		rows     []string
 	}{
-		"the owner's": {"stopped", StartCommand{}, nil, []string{"You connection.start pending", done}},
-		"of a launch": {"stopped", StartCommand{Intent: connector.ResumeAtLaunch}, nil, []string{"Setup connection.start pending", done}},
+		"the owner's": {"stopped", connector.StartByOwner, nil, []string{"You connection.start pending", done}},
+		"of a launch": {"stopped", connector.ResumeAtLaunch, nil, []string{"Setup connection.start pending", done}},
 		// The repair's own halt is part of it.
-		"a repair": {"ready", StartCommand{Intent: connector.RepairByOwner}, func(w *world) { w.running = true },
+		"a repair": {"ready", connector.RepairByOwner, func(w *world) { w.running = true },
 			[]string{"You connection.repair pending", repaired}},
 		// A start of a change that holds already is that change's.
-		"held": {"stopped", StartCommand{Intent: connector.StartWithKey}, func(w *world) { w.reserved, w.claimed = true, true }, nil},
-		"a taken slot": {"stopped", StartCommand{}, func(w *world) { w.claimed = true },
+		"held": {"stopped", connector.StartWithKey, func(w *world) { w.reserved, w.claimed = true, true }, nil},
+		"a taken slot": {"stopped", connector.StartByOwner, func(w *world) { w.claimed = true },
 			[]string{"You connection.start pending", `connection.start "CONNECTOR_ALREADY_RUNNING" false`}},
-		"a lost open": {"stopped", StartCommand{}, func(w *world) { w.answers["open"] = "bare" },
+		"a lost open": {"stopped", connector.StartByOwner, func(w *world) { w.answers["open"] = "bare" },
 			[]string{"You connection.start pending", `connection.start "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" true`}},
-		"a failed doctor": {"stopped", StartCommand{}, func(w *world) { w.answers["doctor"] = "lost" },
+		"a failed doctor": {"stopped", connector.StartByOwner, func(w *world) { w.answers["doctor"] = "lost" },
 			[]string{"You connection.start pending", `connection.start "CONNECTOR_DOCTOR_FAILED" false`}},
 	} {
 		w, s := newWorld(t, one.document)
@@ -158,8 +155,8 @@ func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
 
 // The log reads an end without a code as done.
 func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
-	for _, status := range []Status{connector.RecordRefused, Unknown} {
-		if end := startEnd(Outcome{Status: status}); end.code != string(connector.RefusedStart) {
+	for _, status := range []connector.RecordStatus{connector.RecordRefused, connector.RecordUnknown} {
+		if end := startEnd(capability.ConnectionAnswer{Status: status}); end.code != string(connector.RefusedStart) {
 			t.Fatal(status, end)
 		}
 	}
@@ -168,9 +165,43 @@ func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 func TestStartRequiresRecoveryEvidenceForARecoveryAndRefusesAnUnknownIntent(t *testing.T) {
 	for _, intent := range []connector.StartIntent{connector.RecoverAfterLoss, 255} {
 		w, s := newWorld(t, "stopped")
-		got := run(t, s, StartCommand{Intent: intent})
+		got := run(t, s, intent)
 		if got.Status != connector.RecordRefused || got.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
 			t.Fatalf("intent %d: %v %v %v", intent, got.Status, got.Code, w.calls())
+		}
+	}
+}
+
+func TestConnectionStartIntents(t *testing.T) {
+	for _, test := range []struct {
+		asked capability.ConnectionStart
+		want  connector.StartIntent
+	}{
+		{capability.ConnectionStart{}, connector.StartByOwner},
+		{capability.ConnectionStart{Repair: true}, connector.RepairByOwner},
+		{capability.ConnectionStart{Held: true}, connector.StartWithKey},
+		{capability.ConnectionStart{Held: true, Repair: true}, connector.RepairWithKey},
+		{capability.ConnectionStart{Change: true}, connector.StartAfterChange},
+		{capability.ConnectionStart{Change: true, Repair: true}, connector.RepairAfterChange},
+	} {
+		if got := intent(test.asked); got != test.want {
+			t.Errorf("%+v: intent %d, want %d", test.asked, got, test.want)
+		}
+	}
+}
+
+func TestResumeStartIntents(t *testing.T) {
+	for _, test := range []struct {
+		repair, resume bool
+		want           connector.StartIntent
+	}{
+		{false, false, connector.StartByOwner},
+		{true, false, connector.RepairByOwner},
+		{false, true, connector.ResumeAtLaunch},
+		{true, true, connector.RepairAtLaunch},
+	} {
+		if got := intent(capability.ConnectionStart{Repair: test.repair, Resume: test.resume}); got != test.want {
+			t.Errorf("%+v: intent %d", test, got)
 		}
 	}
 }

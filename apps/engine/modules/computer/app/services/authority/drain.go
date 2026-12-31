@@ -52,10 +52,10 @@ func (s *Service) drained(
 		s.deps.Records.Missed(ctx)
 		return s.refused(ctx, codeUnavailable)
 	}
-	if s.deps.Connector.Busy() || s.deps.Connector.Starting() {
+	if s.deps.Slot.Busy() || s.deps.Starts.State().Starting {
 		return s.refused(ctx, codeTransition)
 	}
-	free, claimed := s.deps.Connector.Claim()
+	free, claimed := s.deps.Slot.Claim()
 	if !claimed {
 		return s.refused(ctx, codeTransition)
 	}
@@ -71,8 +71,8 @@ func (s *Service) drained(
 	}
 	requested, named := command.Member("workspaceId")
 	target := folder(saved, requested)
-	binding, bound := s.deps.Connector.Binding()
-	if named && target == nil || !bound || !s.deps.Connector.Running() {
+	binding, bound := s.deps.Session.Binding()
+	if named && target == nil || !bound || !s.deps.Starts.State().Running {
 		return s.refused(ctx, codeTransition)
 	}
 	// The journal takes the settings of a stop only under the generation of the
@@ -154,7 +154,7 @@ func (d *drain) withdrawn(ctx context.Context) Outcome {
 // connector effect, and the generations it was admitted over, none unknown.
 func (d *drain) holds(ctx context.Context) bool {
 	deps := d.s.deps
-	if deps.Desktop.Facts().Closed || deps.Connector.Unresolved() {
+	if deps.Desktop.Facts().Closed || deps.Starts.State().Unresolved {
 		return false
 	}
 	shown := deps.Records.Current(ctx)
@@ -183,7 +183,7 @@ func (d *drain) stop(ctx context.Context) step {
 	// The stop is recorded under the turn of the halt: an owner's Stop that runs
 	// now ends before it, and one asked after it finds it in the journal.
 	var admitted journal.StopRequest
-	halted, err := deps.Connector.Halt(ctx, capability.OriginalHalt{Parent: d.request.OperationID,
+	halted, err := d.s.halt(ctx, capability.OriginalHalt{Parent: d.request.OperationID,
 		Admit: func(ctx context.Context) bool {
 			d.admitted = true
 			entry, first, err := deps.Stops.Begin(ctx, d.request)

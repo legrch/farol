@@ -205,13 +205,16 @@ func (d *desktop) ReserveKeyChange(context.Context) (func(), connector.Recorded)
 	return func() {}, connector.Recorded{Status: connector.RecordDone}
 }
 
-func (d *desktop) Running(context.Context) bool    { return d.setup.Running }
-func (d *desktop) Unresolved(context.Context) bool { return d.setup.Unresolved }
-func (d *desktop) Absent(context.Context) bool {
+func (d *desktop) State() connector.Process {
+	return connector.Process{Running: d.setup.Running, Unresolved: d.setup.Unresolved}
+}
+
+// left is the proof that no client of an earlier core runs.
+func (d *desktop) left(context.Context) error {
 	if d.asking != nil {
 		d.asking()
 	}
-	return !d.setup.Running && !d.setup.Unresolved
+	return nil
 }
 
 // write makes the other writer's changes of the row, past the recorded ports.
@@ -262,7 +265,7 @@ func (d *desktop) start() {
 	d.service = service.New(service.Dependencies{
 		Authority: d,
 		Records:   records{owner.Credentials{Settings: d.owner}, d}, Keys: keys{key, d},
-		Process: d,
+		Process: d, Left: d.left,
 	})
 }
 

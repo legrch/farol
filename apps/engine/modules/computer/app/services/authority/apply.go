@@ -120,7 +120,7 @@ func (s *Service) add(asked authority.Addition, result *ApplyResult) func(contex
 func (s *Service) verify(asked authority.Verification, result *ApplyResult) func(context.Context) (connector.Recorded, error) {
 	return func(ctx context.Context) (connector.Recorded, error) {
 		// This change has no slot of its own: whoever holds it works beside it.
-		verified, err := s.deps.Folders.Verify(ctx, s.folderFacts(s.deps.Connector.Busy()), asked)
+		verified, err := s.deps.Folders.Verify(ctx, s.folderFacts(s.deps.Slot.Busy()), asked)
 		if err != nil {
 			return connector.Recorded{}, err
 		}

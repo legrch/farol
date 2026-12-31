@@ -73,7 +73,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 		ran := false
 		one.run(func() {
 			ran = true
-			answer := c.Start(context.Background(), false, false)
+			answer := c.Start(context.Background(), capability.ConnectionStart{})
 			if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 				t.Fatal(one.name, answer.Status, answer.Code)
 			}
@@ -85,7 +85,7 @@ func TestAStartAndADrainAreRefusedWhileACheckIsUnderWay(t *testing.T) {
 			t.Fatal(one.name, ran, around.slot.Busy())
 		}
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }
@@ -102,7 +102,7 @@ func TestEveryCheckIsRefusedWhileAStartIsUnderWay(t *testing.T) {
 			})
 		}
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	for _, one := range all {
@@ -159,7 +159,7 @@ func TestACheckThatPanicsOrLosesItsCallerFreesTheSlot(t *testing.T) {
 	for _, one := range checks(t, around.slot) {
 		panics(one.name, func() { one.run(func() { panic("synthetic") }) })
 	}
-	if answer := c.Start(context.Background(), false, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(context.Background(), capability.ConnectionStart{}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 }

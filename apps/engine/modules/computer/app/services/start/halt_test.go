@@ -2,6 +2,7 @@ package start
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -9,13 +10,19 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func halted(t *testing.T, s *Service, command capability.OriginalHalt) *HaltResult {
+// haltedAnswer is what one halt answered.
+type haltedAnswer struct {
+	capability.Halted
+	Confirmed bool
+}
+
+func halted(t *testing.T, s *Service, command capability.OriginalHalt) haltedAnswer {
 	t.Helper()
-	result, err := s.forHalt(command.Admit).Halt(context.Background(), HaltCommand{Parent: command.Parent})
-	if err != nil {
+	result, err := s.Halt(context.Background(), command)
+	if err != nil && !errors.Is(err, errStopUnconfirmed) {
 		t.Fatal(err)
 	}
-	return result
+	return haltedAnswer{result, err == nil}
 }
 
 func TestAHaltUnderAnOriginalStop(t *testing.T) {

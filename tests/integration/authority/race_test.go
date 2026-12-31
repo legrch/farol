@@ -190,7 +190,7 @@ func composed(t *testing.T) *around {
 	world, slot, lifecycle := a.racing, new(admission.Slot), launchRoot(t, root)
 	tunnel := racingTunnel{world}
 	a.changes = service.New(service.Dependencies{Records: owner.Authorities{Settings: a.saved}, Stops: idleJournal{}, Continuity: world,
-		Lifecycle: lifecycle, Connector: start.Connector{Tunnel: tunnel, Slot: slot, Session: world, Starts: &a.stops, Ended: func(bool) {}},
+		Lifecycle: lifecycle, Starts: &a.stops, Session: world, Slot: slot, Ended: func(bool) {},
 		Desktop: world, Changes: owner.Changes{Settings: a.saved}, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: name})
 	a.records = owner.Starts{Settings: a.saved}
 	a.stops.Service = start.New(start.Dependencies{Records: a.records, Reservation: service.Reservation{Authority: a.changes}, Slot: slot,
@@ -260,7 +260,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	}
 	starts := func() string {
 		t.Helper()
-		began, err := a.stops.Start(ctx, start.StartCommand{})
+		began := a.stops.Start(ctx, capability.ConnectionStart{})
 		must(t, err)
 		if began.Status == connector.RecordDone {
 			return "done"
@@ -282,7 +282,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	if served.withdrawn != 0 || served.published != 0 {
 		t.Fatalf("under the connector %d withdrawn, %d published", served.withdrawn, served.published)
 	}
-	if stopped, err := a.stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != connector.RecordDone {
+	if stopped := a.stops.Stop(ctx, capability.ConnectionStop{Owner: true}); stopped.Status != connector.RecordDone {
 		t.Fatal(stopped, err)
 	}
 	if withdrawn := a.records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {
@@ -321,7 +321,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		must(t, err)
 
 		var change *service.ChangeResult
-		var began *start.StartResult
+		var began capability.ConnectionAnswer
 		var both sync.WaitGroup
 		gun := make(chan struct{})
 		// The head start moves from one side to the other, so that the two meet
@@ -344,7 +344,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		both.Go(func() {
 			<-gun
 			time.Sleep(-lead)
-			began, _ = stops.Start(ctx, start.StartCommand{})
+			began = stops.Start(ctx, capability.ConnectionStart{})
 		})
 		close(gun)
 		both.Wait()
@@ -352,7 +352,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 		if len(world.crossed) != 0 {
 			t.Fatal(round, world.crossed)
 		}
-		if change.Status == service.Unknown || began.Status == start.Unknown {
+		if change.Status == service.Unknown || began.Status == connector.RecordUnknown {
 			t.Fatal(round, change.Status, change.Code, began.Status, began.Code)
 		}
 		if change.Status == service.Done {
@@ -365,7 +365,7 @@ func TestAChangeAndAStartAtTheSameMomentNeverRunTogether(t *testing.T) {
 				t.Fatal(round, "serves generation", began.Evidence.ComputerGeneration, "of", now)
 			}
 		}
-		if stopped, err := stops.Stop(ctx, start.StopCommand{Owner: true}); err != nil || stopped.Status != connector.RecordDone {
+		if stopped := stops.Stop(ctx, capability.ConnectionStop{Owner: true}); stopped.Status != connector.RecordDone {
 			t.Fatal(round, stopped, err)
 		}
 		if withdrawn := records.Stopped(ctx, connector.Stop{Purpose: connector.StopRequested}, time.Now()); withdrawn.Status != connector.RecordDone {

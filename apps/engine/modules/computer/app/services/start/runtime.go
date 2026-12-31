@@ -1,13 +1,15 @@
 package start
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // unreachable records a step that failed in a known way. A step that a
 // withdrawal overtook and that did nothing says nothing about the runtime.
-func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal connector.Refusal) Outcome {
+func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal connector.Refusal) capability.ConnectionAnswer {
 	if !a.permitted() {
 		return a.withdrawn()
 	}
@@ -19,7 +21,7 @@ func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal c
 }
 
 // observeClient records what the tunnel reported.
-func (a *attempt) observeClient(runtime connector.Attempt, started *client.TunnelStarted, err error) Outcome {
+func (a *attempt) observeClient(runtime connector.Attempt, started *client.TunnelStarted, err error) capability.ConnectionAnswer {
 	deps := a.s.deps
 	computer := runtime.ComputerGeneration
 	// A withdrawn start that did not end ready records nothing, however its end
@@ -59,12 +61,12 @@ func (a *attempt) observeClient(runtime connector.Attempt, started *client.Tunne
 	if outcome.Refusal != "" {
 		return a.gone(outcome.Refusal)
 	}
-	return a.keep(Evidence{RuntimeGeneration: started.RuntimeGeneration, ComputerGeneration: computer, BuildID: deps.BuildID})
+	return a.keep(connection.Evidence{RuntimeGeneration: started.RuntimeGeneration, ComputerGeneration: computer, BuildID: deps.BuildID})
 }
 
 // keep carries the owner's ChatGPT app choice into the restarted generation and
 // answers the ready runtime.
-func (a *attempt) keep(evidence Evidence) Outcome {
+func (a *attempt) keep(evidence connection.Evidence) capability.ConnectionAnswer {
 	s := a.s
 	// The result above is kept, but a withdrawn start is not answered as ready.
 	if !a.permitted() {
@@ -80,7 +82,7 @@ func (a *attempt) keep(evidence Evidence) Outcome {
 			}
 		}
 	}
-	answer := s.answer(a.kept, connector.RecordDone, "")
-	answer.Evidence = &evidence
-	return answer
+	ready := answer(connector.RecordDone, "")
+	ready.Evidence = &evidence
+	return ready
 }

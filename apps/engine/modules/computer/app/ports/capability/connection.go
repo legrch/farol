@@ -69,8 +69,9 @@ const (
 
 // ConnectionStart is one start of the connector, or its repair. Held says that the
 // caller has the reservation and the slot, and Change that Farol asks it to give
-// back what a change of the folders ended.
-type ConnectionStart struct{ Repair, Held, Change bool }
+// back what a change of the folders ended. Resume says that the start or the
+// repair is that of the launch, which restores the saved runtime.
+type ConnectionStart struct{ Repair, Held, Change, Resume bool }
 
 // ConnectionStarts is the owner of the connector's starts, stops and
 // supervision.

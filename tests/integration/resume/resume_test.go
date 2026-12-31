@@ -431,13 +431,13 @@ func (d *desktop) Check(_ context.Context, command settings.CheckCommand) connec
 	return connector.Recorded{Status: connector.RecordDone, Document: d.Current(context.Background())}
 }
 
-func (d *desktop) State() capability.ResumeState {
-	return capability.ResumeState{Running: d.flag("running"), Unresolved: d.flag("unresolved"), Starting: d.flag("starting")}
+func (d *desktop) State() connector.Process {
+	return connector.Process{Running: d.flag("running"), Unresolved: d.flag("unresolved"), Starting: d.flag("starting")}
 }
 
-func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.ResumeAnswer {
+func (d *desktop) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
 	call, reply := d.answer("start", d.script.Start, "started")
-	d.note(fmt.Sprintf("start repair=%v resume=%v", repair, resume))
+	d.note(fmt.Sprintf("start repair=%v resume=%v", asked.Repair, asked.Resume))
 	if d.hook("start", call) != nil {
 		d.stopDuring()
 		select {
@@ -446,13 +446,13 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 		case <-time.After(limit):
 			d.t.Error("the start was not cancelled")
 		}
-		return capability.ResumeAnswer{Status: connector.RecordRefused}
+		return capability.ConnectionAnswer{Status: connector.RecordRefused}
 	}
 	switch reply {
 	case "unknown":
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	case "refused":
-		return capability.ResumeAnswer{Status: connector.RecordRefused}
+		return capability.ConnectionAnswer{Status: connector.RecordRefused}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -460,10 +460,10 @@ func (d *desktop) Start(ctx context.Context, repair, resume bool) capability.Res
 	d.held = revised(d.held).With("setup.connect.unavailable", nil).With("connectors.secureMcp.runtime",
 		object(d.t, []byte(`{"state":"ready","connectorGeneration":3,"computerGeneration":7,"runtimeGeneration":"`+runtime+
 			`","buildId":"`+build+`","observedAt":"`+at+`"}`)))
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capability.ConnectionAnswer{Status: connector.RecordDone}
 }
 
-func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
+func (d *desktop) Drain(context.Context) capability.ConnectionAnswer {
 	call, reply := d.answer("stop", d.script.Stop, "ok")
 	d.note("stop")
 	if d.hook("stop", call) != nil {
@@ -471,12 +471,12 @@ func (d *desktop) Stop(context.Context) capability.ResumeAnswer {
 	}
 	// The rows record a stop which did not confirm, never one that sent nothing.
 	if reply != "ok" {
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.flags["running"] = false
-	return capability.ResumeAnswer{Status: connector.RecordDone}
+	return capability.ConnectionAnswer{Status: connector.RecordDone}
 }
 
 func (d *desktop) Identify(context.Context, string) (authority.RootIdentity, bool, error) {

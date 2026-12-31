@@ -58,11 +58,11 @@ func TestNoRunStartsAfterAnOwnersStop(t *testing.T) {
 func TestStopCancelsTheStartAndWaitsForItsEnd(t *testing.T) {
 	w := compose(t, ready())
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.start = func(ctx context.Context) capability.ResumeAnswer {
+	w.start = func(ctx context.Context) capability.ConnectionAnswer {
 		close(entered)
 		<-ctx.Done()
 		<-leave
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	launched := make(chan outcome)
 	go func() { launched <- w.launch() }()
@@ -100,7 +100,7 @@ func TestStopWaitsForTheDrainAndDoesNotInterruptIt(t *testing.T) {
 	w := compose(t, marked(ready()))
 	w.state.Running = true
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.stop = func() capability.ResumeAnswer {
+	w.stop = func() capability.ConnectionAnswer {
 		close(entered)
 		<-leave
 		return stopped

@@ -5,16 +5,13 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func drained(t *testing.T, s *Service, ctx context.Context) Outcome {
+func drained(t *testing.T, s *Service, ctx context.Context) capability.ConnectionAnswer {
 	t.Helper()
-	result, err := s.Drain(ctx, DrainCommand{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result.Outcome
+	return s.Drain(ctx)
 }
 
 // heeding is a lifecycle which a cancelled caller does not reach.
@@ -48,12 +45,12 @@ func TestADrainIsTheConfirmedStopUnderTheCallersHolds(t *testing.T) {
 func TestAnAttemptOnItsWayToRefusalDoesNotRefuseTheDrain(t *testing.T) {
 	w, s := newWorld(t, "ready")
 	w.running, w.reserved = true, true
-	var outcome Outcome
+	var outcome capability.ConnectionAnswer
 	w.hooks["hold"] = func() {
 		w.claimed = true
 		outcome = drained(t, s, context.Background())
 	}
-	if other := run(t, s, StartCommand{}); other.Status != connector.RecordRefused {
+	if other := run(t, s, connector.StartByOwner); other.Status != connector.RecordRefused {
 		t.Fatal(other.Status, other.Code)
 	}
 	if outcome.Status != connector.RecordDone || w.running {
@@ -67,7 +64,7 @@ func TestADrainThatIsNotConfirmedIsUnknown(t *testing.T) {
 		w.running, w.reserved, w.claimed = true, true, true
 		w.answers[fails] = "fail"
 		outcome := drained(t, s, context.Background())
-		if outcome.Status != Unknown || outcome.Code != string(connector.RefusedStopUnconfirmed) {
+		if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedStopUnconfirmed) {
 			t.Fatal(fails, outcome.Status, outcome.Code)
 		}
 	}
@@ -78,7 +75,7 @@ func TestAFreshSessionThatDoesNotCloseIsUnknown(t *testing.T) {
 	w, s := newWorld(t, "ready")
 	w.fresh, w.reserved, w.claimed = true, true, true
 	w.answers["close-session"] = "fail"
-	if outcome := drained(t, s, context.Background()); outcome.Status != Unknown || !w.called("close-session") {
+	if outcome := drained(t, s, context.Background()); outcome.Status != connector.RecordUnknown || !w.called("close-session") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
@@ -116,5 +113,22 @@ func TestADrainWithoutItsHoldsStopsNothing(t *testing.T) {
 			w.called("begin-stop") || w.called("close-session") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
+	}
+}
+
+func TestTheResumeIsAnsweredByTheStartOwner(t *testing.T) {
+	ctx := context.Background()
+	w, s := newWorld(t, "stopped")
+	if state := s.State(); state.Running || state.Unresolved || state.Starting {
+		t.Fatalf("%+v", state)
+	}
+	w.claimed = true
+	if answer := s.Start(ctx, capability.ConnectionStart{}); answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" {
+		t.Fatal(answer)
+	}
+	w.claimed = false
+	// Without the holds of the resume nothing is stopped.
+	if answer := s.Drain(ctx); answer.Status != connector.RecordRefused || answer.Code != "AUTHORITY_CHANGE_IN_PROGRESS" {
+		t.Fatal(answer)
 	}
 }

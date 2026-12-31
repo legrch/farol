@@ -4,30 +4,25 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
-// RecoverCommand recovers the lost transport that was captured.
-type RecoverCommand struct{ Original Transport }
-
-// RecoverResult is its answer. Disposition is the closure's own word, empty
-// where the session was not closed.
-type RecoverResult struct {
-	Outcome
-	Disposition string
-}
-
-// Recover proves the old connector closed, records it stopped at the expected
-// revision and starts it from the old binding.
-func (r recovering) Recover(ctx context.Context, command RecoverCommand) (*RecoverResult, error) {
-	s, original, observed := r.s, command.Original, r.observed
+// recover proves the old connector closed, records it stopped at the expected
+// revision and starts it from the old binding. observed says that the capture
+// still stands. Only a sleep between the recorded stop and the next open asks
+// resumed for a fresh observation; a nil answer ends the attempt. disposition is
+// the closure's own word, empty where the session was not closed.
+func (s *Service) recover(
+	ctx context.Context, original transport, observed func() bool, resumed func(context.Context) func() bool,
+) (outcome capability.ConnectionAnswer, disposition string) {
 	if observed == nil {
 		observed = func() bool { return true }
 	}
-	busy := func() (*RecoverResult, error) {
-		return &RecoverResult{Outcome: s.refused(ctx, connector.RefusedAuthority)}, nil
+	busy := func() (capability.ConnectionAnswer, string) {
+		return refused(connector.RefusedAuthority), ""
 	}
 	// Registered before anything is asked, so that a Withdraw from here on
 	// cancels this attempt. It is also the first look at whether one is under
@@ -51,14 +46,13 @@ func (r recovering) Recover(ctx context.Context, command RecoverCommand) (*Recov
 	}
 	defer release()
 	s.recovery()
-	result := &RecoverResult{}
-	result.Outcome = run.recover(original, observed, r.resumed, &result.Disposition)
-	s.waits(run.nth, result.Code)
-	return result, nil
+	outcome = run.recover(original, observed, resumed, &disposition)
+	s.waits(run.nth, outcome.Code)
+	return outcome, disposition
 }
 
-// Transport is one admitted tunnel runtime as it was captured.
-type Transport struct {
+// transport is one admitted tunnel runtime as it was captured.
+type transport struct {
 	Binding                                 wire.Binding
 	Revision                                uint64
 	ComputerGeneration, ConnectorGeneration uint64
@@ -66,25 +60,11 @@ type Transport struct {
 }
 
 // key correlates the one action a supervision takes on a runtime.
-func (t Transport) key() string {
+func (t transport) key() string {
 	return t.Binding.ProfileID + "/" + t.Binding.BackendGeneration + "/" + t.Binding.RuntimeID + "/" + t.RuntimeGeneration
 }
 
-// ForRecovery binds one observation and its possible successor to a recovery.
-// A nil observation always stands. A nil resume function never resumes.
-func ForRecovery(s *Service, observed func() bool, resumed func(context.Context) func() bool) recovering {
-	return recovering{s: s, observed: observed, resumed: resumed}
-}
-
-type recovering struct {
-	s        *Service
-	observed func() bool
-	// Only sleep between the recorded stop and the next open asks for a
-	// fresh observation. A nil answer ends the attempt.
-	resumed func(context.Context) func() bool
-}
-
-func (a *attempt) recover(original Transport, observed func() bool, resumed func(context.Context) func() bool, disposition *string) Outcome {
+func (a *attempt) recover(original transport, observed func() bool, resumed func(context.Context) func() bool, disposition *string) capability.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	revision, stopped, current := original.Revision, false, observed
 	holds := func() bool { return current() && s.current(a.kept, original, revision, stopped, true) }
@@ -183,17 +163,17 @@ func (s *Service) ready(held connector.Settings) bool {
 }
 
 // capture is the transport to supervise, false where nothing may be.
-func (s *Service) capture(ctx context.Context) (Transport, bool) {
+func (s *Service) capture(ctx context.Context) (transport, bool) {
 	if s.deps.Slot.Busy() || s.starting() || s.deps.Reservation.Held(ctx) {
-		return Transport{}, false
+		return transport{}, false
 	}
 	held, _, steady := s.steady(ctx)
 	binding, open := s.deps.Session.Binding()
 	if !steady || !open || !s.ready(held) || binding.BuildID != s.deps.BuildID ||
 		binding.ConnectorGeneration != strconv.FormatUint(held.Connector.Generation, 10) {
-		return Transport{}, false
+		return transport{}, false
 	}
-	return Transport{Binding: binding, Revision: held.Revision, ComputerGeneration: held.Computer.Generation,
+	return transport{Binding: binding, Revision: held.Revision, ComputerGeneration: held.Computer.Generation,
 		ConnectorGeneration: held.Connector.Generation, RuntimeGeneration: held.Connector.Runtime.RuntimeGeneration}, true
 }
 
@@ -205,7 +185,7 @@ func (s *Service) free(ctx context.Context) bool {
 // current reports that the captured transport still stands. Admitted is asked
 // by the holder of the reservation and the slot, and anybody else requires both
 // free and nothing under way.
-func (s *Service) current(ctx context.Context, original Transport, revision uint64, stopped, admitted bool) bool {
+func (s *Service) current(ctx context.Context, original transport, revision uint64, stopped, admitted bool) bool {
 	if admitted {
 		if !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(ctx) {
 			return false
@@ -218,7 +198,7 @@ func (s *Service) current(ctx context.Context, original Transport, revision uint
 
 // stands reports that the captured transport is still what there is: running
 // before its stop, stopped with no session after it.
-func (s *Service) stands(ctx context.Context, original Transport, revision uint64, stopped bool) bool {
+func (s *Service) stands(ctx context.Context, original transport, revision uint64, stopped bool) bool {
 	held, _, steady := s.steady(ctx)
 	if !steady || held.Revision != revision || held.Computer.Generation != original.ComputerGeneration ||
 		held.Connector.Generation != original.ConnectorGeneration {

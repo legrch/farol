@@ -170,7 +170,7 @@ func (c tunnel) State() tunneldomain.State {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (startapp.Resumes, *outside, app.Starts) {
+func starts(t *testing.T) (*startapp.Service, *outside, app.Starts) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
 	c, around := startsOver(records, authorityapp.New(authorityapp.Dependencies{}), &admission.Slot{})
@@ -208,7 +208,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (startapp.Resumes, *outside) {
+func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (*startapp.Service, *outside) {
 	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
 	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
@@ -216,22 +216,29 @@ func startsOver(records app.Starts, holder *authorityapp.Service, slot *admissio
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },
 		NewID: func() string { return workspace },
 		Wait:  func(ctx context.Context, _ time.Duration) error { return ctx.Err() }})
-	return startapp.Resumes{Owner: service}, around
+	return service, around
+}
+
+// holds is what of the connector's state the resume decides by.
+type holds struct{ Running, Unresolved, Starting bool }
+
+func held(state connector.Process) holds {
+	return holds{state.Running, state.Unresolved, state.Starting}
 }
 
 func TestTheStartsAnswerAndStateArePassedOn(t *testing.T) {
 	c, around, records := starts(t)
-	if got := c.State(); got != (capability.ResumeState{}) {
+	if got := held(c.State()); got != (holds{}) {
 		t.Fatalf("%+v", got)
 	}
-	var during capability.ResumeState
-	around.sending = func() { during = c.State() }
-	answer := c.Start(context.Background(), false, false)
+	var during holds
+	around.sending = func() { during = held(c.State()) }
+	answer := c.Start(context.Background(), capability.ConnectionStart{})
 	if answer.Status != connector.RecordDone || answer.Code != "" {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if during != (capability.ResumeState{Running: true, Starting: true}) || c.State() != (capability.ResumeState{Running: true}) {
-		t.Fatalf("%+v %+v", during, c.State())
+	if during != (holds{Running: true, Starting: true}) || held(c.State()) != (holds{Running: true}) {
+		t.Fatalf("%+v %+v", during, held(c.State()))
 	}
 	if state := records.Current(context.Background()).Text("connectors.secureMcp.runtime.state"); state != "ready" {
 		t.Fatal(state)
@@ -247,7 +254,7 @@ func TestAStartOverATakenSlotIsRefused(t *testing.T) {
 	if _, ok := around.slot.Claim(); !ok {
 		t.Fatal("the slot was taken")
 	}
-	answer := c.Start(context.Background(), false, false)
+	answer := c.Start(context.Background(), capability.ConnectionStart{})
 	if answer.Status != connector.RecordRefused || answer.Code != "CONNECTOR_ALREADY_RUNNING" || around.running {
 		t.Fatal(answer.Status, answer.Code)
 	}
@@ -258,10 +265,10 @@ func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
 	// Only a repair starts over a running connector.
 	c, around, _ := starts(t)
 	around.running = true
-	if answer := c.Start(ctx, false, false); answer.Status != connector.RecordRefused {
+	if answer := c.Start(ctx, capability.ConnectionStart{}); answer.Status != connector.RecordRefused {
 		t.Fatal(answer.Status, answer.Code)
 	}
-	if answer := c.Start(ctx, true, false); answer.Status != connector.RecordDone {
+	if answer := c.Start(ctx, capability.ConnectionStart{Repair: true}); answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)
 	}
 	// Only an automatic start saves why a refused client left nothing running,
@@ -270,7 +277,7 @@ func TestRepairAndResumeReachTheStartAsAsked(t *testing.T) {
 		c, around, records := starts(t)
 		around.unsafe = true
 		before := records.Current(ctx).Count("revision")
-		answer := c.Start(ctx, false, resume)
+		answer := c.Start(ctx, capability.ConnectionStart{Resume: resume})
 		if answer.Status != status || (records.Current(ctx).Count("revision") != before) != resume {
 			t.Fatal(resume, answer.Status, answer.Code)
 		}
@@ -283,7 +290,7 @@ func TestACancelledStartThatWasSentIsUnknownAndRecorded(t *testing.T) {
 	c, around, records := starts(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	around.sending = cancel
-	answer := c.Start(ctx, false, false)
+	answer := c.Start(ctx, capability.ConnectionStart{})
 	if answer.Status != connector.RecordUnknown || answer.Code != "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN" {
 		t.Fatal(answer.Status, answer.Code)
 	}
@@ -298,7 +305,7 @@ func TestStopAnswersTheClassOfTheDrain(t *testing.T) {
 	around.running = true
 	stop := func(status connector.RecordStatus, code string, running bool) {
 		t.Helper()
-		answer := c.Stop(ctx)
+		answer := c.Drain(ctx)
 		if answer.Status != status || answer.Code != code || around.running != running {
 			t.Fatal(answer.Status, answer.Code, around.running)
 		}

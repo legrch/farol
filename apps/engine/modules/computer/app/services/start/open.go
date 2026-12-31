@@ -3,15 +3,15 @@ package start
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // open opens the session under a new runtime and prepares the lifecycle for its
 // launch contract.
-func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) Outcome {
+func (a *attempt) open(held connector.Settings, selected tunnel.Executable, reference string) capability.ConnectionAnswer {
 	deps := a.s.deps
 	runtimeID := deps.NewID()
 	a.effected = true
@@ -53,7 +53,7 @@ func (a *attempt) open(held connector.Settings, selected tunnel.Executable, refe
 
 // unopened classifies the end of an open. An unknown one keeps its identities as
 // the sticky runtime generation, and is never opened again.
-func (a *attempt) unopened(err error, request capability.OpenRequest) Outcome {
+func (a *attempt) unopened(err error, request capability.OpenRequest) capability.ConnectionAnswer {
 	var failed *connector.OpenError
 	if !errors.As(err, &failed) {
 		failed = &connector.OpenError{Unknown: true}
@@ -63,9 +63,9 @@ func (a *attempt) unopened(err error, request capability.OpenRequest) Outcome {
 		a.record(outcome.Runtime, connector.LostOpenGeneration(request.RequestID, request.OperationID),
 			request.ComputerGeneration)
 	}
-	answer := a.end(outcome.Refusal)
+	ended := a.end(outcome.Refusal)
 	if failed.Unknown || failed.Classified {
-		answer.Attempt = &Attempt{RequestID: request.RequestID, OperationID: request.OperationID, Unknown: failed.Unknown}
+		ended.Attempt = &connection.Attempt{RequestID: request.RequestID, OperationID: request.OperationID, Unknown: failed.Unknown}
 	}
-	return answer
+	return ended
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"reflect"
 	"slices"
 	"testing"
@@ -25,7 +26,8 @@ type owners struct {
 	capability.Admissions
 	capability.AuthorityRecords
 	capability.OriginalStops
-	capability.ExecutionConnector
+	capability.AuthorityStarts
+	capability.AuthoritySlot
 	capability.ExecutionLifecycle
 	savedRevision uint64
 	shown         settings.SnapshotResult
@@ -98,15 +100,15 @@ func (o *owners) AnnouncedRoute(route *document.Object) func(context.Context) fu
 }
 func (o *owners) ByOwner(ctx context.Context) context.Context { return settings.Changes{}.ByOwner(ctx) }
 func (o *owners) Facts() host.Facts                           { return host.Facts{} }
-func (o *owners) Running() bool                               { return false }
+func (o *owners) State() connector.Process                    { return connector.Process{} }
+func (o *owners) Binding() (wire.Binding, bool)               { return wire.Binding{}, false }
+func (o *owners) EndChecks()                                  {}
 func (o *owners) Busy() bool                                  { return false }
-func (o *owners) Starting() bool                              { return false }
 func (o *owners) Current(context.Context) *document.Object    { return nil }
 func (o *owners) Status(context.Context) (journal.StopLedger, error) {
 	return journal.StopLedger{}, nil
 }
 func (o *owners) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
-func (o *owners) Unresolved() bool                                 { return false }
 func (o *owners) Claim() (func(), bool)                            { return func() {}, true }
 func (o *owners) StopIdle(context.Context) (bool, error) {
 	return o.refuses == "", o.reached("idle")
@@ -122,7 +124,7 @@ func (a admission) Admit(_ context.Context, query authority.AdmitQuery) (*author
 }
 func (a admission) service() *authority.Service {
 	return authority.New(authority.Dependencies{
-		Records: a.owners, Changes: a.owners, Connector: a.owners, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
+		Records: a.owners, Changes: a.owners, Starts: a.owners, Slot: a.owners, Session: a.owners, Ended: func(bool) {}, Desktop: a.owners, Stops: a.owners, Lifecycle: a.owners,
 	})
 }
 

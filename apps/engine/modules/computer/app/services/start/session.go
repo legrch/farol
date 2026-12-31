@@ -1,10 +1,11 @@
 package start
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func (a *attempt) endSession(intent connector.StartIntent) Outcome {
+func (a *attempt) endSession(intent connector.StartIntent) capability.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	// A repair ends what is there; so does a start over the session which one
 	// with a client that is gone left open.
@@ -26,10 +27,10 @@ func (a *attempt) endSession(intent connector.StartIntent) Outcome {
 			return a.unknown(end.unconfirmed())
 		}
 	}
-	return Outcome{}
+	return capability.ConnectionAnswer{}
 }
 
-func (a *attempt) publishStop(intent connector.StartIntent) Outcome {
+func (a *attempt) publishStop(intent connector.StartIntent) capability.ConnectionAnswer {
 	deps := a.s.deps
 	// A drained runtime holds no live proof, and it is what a start that is
 	// refused below still owes: an automatic start leaves it saved.
@@ -47,7 +48,7 @@ func (a *attempt) publishStop(intent connector.StartIntent) Outcome {
 			return a.failed(recorded)
 		}
 	}
-	return Outcome{}
+	return capability.ConnectionAnswer{}
 }
 
 // withdrawSaved publishes the stop of a runtime that an earlier run saved as

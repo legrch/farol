@@ -3,29 +3,20 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
 
-// ObserveCommand takes one look at the transport, with what follows from it.
-type ObserveCommand struct{}
-
-// ObserveResult says what changed: the runtime was saved as unknown, or
-// recoveries ran. A call that joined one already under way answers nothing.
-type ObserveResult struct {
-	Recorded bool
-	Reports  []Report
-}
-
-// Observe checks the transport once, and nothing on a sleeping host. Beside one
-// under way it waits for it, and owes one more where that one began before a
-// sleep or an invalidation.
-func (s *Service) Observe(ctx context.Context, _ ObserveCommand) (*ObserveResult, error) {
-	result := &ObserveResult{}
+// Observe checks the transport once, with the recovery that follows, and nothing
+// on a sleeping host. It answers the recoveries it ran; a call that joined one
+// already under way answers nothing. Beside one under way it waits for it, and
+// owes one more where that one began before a sleep or an invalidation.
+func (s *Service) Observe(ctx context.Context) []connection.Report {
+	reports := []connection.Report{}
 	s.mu.lock()
 	if s.supervision.Closed() || s.supervision.Suspended() {
 		s.mu.unlock()
-		return result, nil
+		return reports
 	}
 	if running := s.checking; running != nil {
 		if !s.supervision.Current(s.checkingAt) {
@@ -36,14 +27,14 @@ func (s *Service) Observe(ctx context.Context, _ ObserveCommand) (*ObserveResult
 		case <-running:
 		case <-ctx.Done():
 		}
-		return result, nil
+		return reports
 	}
 	done := make(chan struct{})
 	s.checking = done
 	for {
 		s.checkingAt = s.supervision.Epoch()
 		s.mu.unlock()
-		s.check(ctx, result)
+		s.check(ctx, &reports)
 		s.mu.lock()
 		if !s.again || s.supervision.Closed() || s.supervision.Suspended() {
 			break
@@ -53,15 +44,7 @@ func (s *Service) Observe(ctx context.Context, _ ObserveCommand) (*ObserveResult
 	s.again, s.checking = false, nil
 	close(done)
 	s.mu.unlock()
-	return result, nil
-}
-
-// Report is the content-free account of one recovery the supervision made. Code
-// is recovered or the refusal that ended it.
-type Report struct {
-	Binding                                 wire.Binding
-	ComputerGeneration, ConnectorGeneration uint64
-	Code, Disposition                       string
+	return reports
 }
 
 const codeRecovered = "recovered_attachment_check_needed"
@@ -98,7 +81,7 @@ func (s *Service) succession() bool {
 }
 
 // check is one capture with its samples.
-func (s *Service) check(ctx context.Context, result *ObserveResult) {
+func (s *Service) check(ctx context.Context, reports *[]connection.Report) {
 	s.mu.lock()
 	epoch, asleep := s.supervision.Epoch(), s.supervision.Suspended()
 	s.mu.unlock()
@@ -141,21 +124,19 @@ func (s *Service) check(ctx context.Context, result *ObserveResult) {
 		case connector.MoveLeave:
 			return
 		case connector.MoveRecord:
-			if s.uncertain(ctx, original, epoch) {
-				result.Recorded = true
-			}
+			s.uncertain(ctx, original, epoch)
 			return
 		case connector.MoveRecover:
 			if !current() || !s.spend(original.key()) {
 				return
 			}
-			recovered, _ := ForRecovery(s, observed, s.resumed(epoch)).Recover(ctx, RecoverCommand{Original: original})
-			report := Report{Binding: original.Binding, ComputerGeneration: original.ComputerGeneration,
-				ConnectorGeneration: original.ConnectorGeneration, Code: recovered.Code, Disposition: recovered.Disposition}
+			recovered, disposition := s.recover(ctx, original, observed, s.resumed(epoch))
+			report := connection.Report{Binding: original.Binding, ComputerGeneration: original.ComputerGeneration,
+				ConnectorGeneration: original.ConnectorGeneration, Code: recovered.Code, Disposition: disposition}
 			if recovered.Status == connector.RecordDone {
 				report.Code = codeRecovered
 			}
-			result.Reports = append(result.Reports, report)
+			*reports = append(*reports, report)
 			return
 		}
 	}
@@ -181,28 +162,28 @@ func (s *Service) claim(epoch connector.Epoch, key string) bool {
 // uncertain saves a transport whose state nobody can tell as unknown. It is an
 // attempt like a start, so Withdraw finds it and waits for it, and the runtime
 // is spent only once the record is about to be written.
-func (s *Service) uncertain(ctx context.Context, original Transport, epoch connector.Epoch) bool {
+func (s *Service) uncertain(ctx context.Context, original transport, epoch connector.Epoch) {
 	run, done, begun := s.begin(ctx)
 	if !begun {
-		return false
+		return
 	}
 	defer done()
 	if !s.free(ctx) || !s.stands(ctx, original, original.Revision, false) {
-		return false
+		return
 	}
 	end, held := s.deps.Reservation.HoldStart(ctx)
 	if !held {
-		return false
+		return
 	}
 	defer end()
 	release, claimed := s.deps.Slot.Claim()
 	if !claimed {
-		return false
+		return
 	}
 	defer release()
 	if !s.current(ctx, original, original.Revision, false, true) || run.ctx.Err() != nil ||
 		!s.claim(epoch, original.key()) {
-		return false
+		return
 	}
 	recorded := run.note(s.deps.Records.Runtime(run.kept, connector.RuntimeObservation{
 		State: connector.RuntimeUnknown, RuntimeGeneration: original.RuntimeGeneration,
@@ -210,9 +191,7 @@ func (s *Service) uncertain(ctx context.Context, original Transport, epoch conne
 	}, s.deps.Now()))
 	if recorded.Status != connector.RecordDone {
 		s.lose()
-		return false
 	}
-	return true
 }
 
 // resumed waits out a sleep for the recovery admitted under epoch.

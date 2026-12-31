@@ -2,6 +2,7 @@ package custody
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -130,13 +131,19 @@ func (f *fake) ReserveKeyChange(context.Context) (func(), connector.Recorded) {
 	return func() { f.reserved-- }, connector.Recorded{Status: connector.RecordDone}
 }
 
-func (f *fake) Running(context.Context) bool    { return f.running }
-func (f *fake) Unresolved(context.Context) bool { return f.unresolved }
-func (f *fake) Absent(context.Context) bool {
+func (f *fake) State() connector.Process {
+	return connector.Process{Running: f.running, Unresolved: f.unresolved}
+}
+
+// ended is the proof that no client of an earlier core runs.
+func (f *fake) ended(context.Context) error {
 	if f.onAbsent != nil {
 		f.onAbsent()
 	}
-	return !f.running && !f.unresolved && !f.left
+	if f.left {
+		return errors.New("a client was left")
+	}
+	return nil
 }
 
 func service(t *testing.T) (*Service, *fake) {
@@ -146,7 +153,7 @@ func service(t *testing.T) (*Service, *fake) {
 
 // serve is the owner of one process over what the fake holds.
 func serve(f *fake) *Service {
-	return New(Dependencies{Authority: f, Records: f, Keys: f, Process: f})
+	return New(Dependencies{Authority: f, Records: f, Keys: f, Process: f, Left: f.ended})
 }
 
 func TestComposingTheServiceReadsAndWritesNothing(t *testing.T) {

@@ -3,7 +3,6 @@ package resume
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
@@ -29,7 +28,7 @@ const (
 )
 
 // work is what runs or is pending over this document, the holds aside.
-func work(held *document.Object, state capability.ResumeState, facts host.Facts) connector.Work {
+func work(held *document.Object, state connector.Process, facts host.Facts) connector.Work {
 	return connector.Work{
 		PendingEdit: held.Get("computer.pendingEdit") != nil,
 		Editing:     facts.Editing, Task: facts.Task,
@@ -114,12 +113,12 @@ func (s *Capability) drain(decided *document.Object, returns bool) (drain, *docu
 	// Neither Close nor the owner's Stop interrupts a stop or its record.
 	kept := context.WithoutCancel(s.ctx)
 	if state.Running {
-		answer := s.deps.Connector.Stop(kept)
+		answer := s.deps.Connector.Drain(kept)
 		switch {
 		// Nothing was sent: the connector runs as before.
 		case answer.Status == connector.RecordRefused:
 			return drainBusy, nil
-		case !succeeded(answer):
+		case !succeeded(answer.Status, answer.Code):
 			return drainUnconfirmed, nil
 		}
 		s.restoring()

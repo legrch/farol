@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -144,7 +143,7 @@ func (slot) Stop() func() { return func() {} }
 func (d *desktop) halts(by connection.Stopper) *connection.StopResult {
 	d.t.Helper()
 	around := connection.New(connection.Dependencies{
-		Records: owner.Starts{Settings: d.owner}, Starts: service.Connection{Owner: d.service},
+		Records: owner.Starts{Settings: d.owner}, Starts: d.service,
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
 	})

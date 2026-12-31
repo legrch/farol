@@ -12,16 +12,15 @@ import (
 
 // free is a connector whose slot is free and a journal with nothing pending.
 type free struct {
-	capability.ExecutionConnector
+	capability.AuthorityStarts
+	capability.AuthoritySlot
 	capability.OriginalStops
 	capability.Admissions
 }
 
 func (free) Claim() (func(), bool) { return func() {}, true }
 
-func (free) Running() bool { return false }
-
-func (free) Starting() bool { return false }
+func (free) State() connector.Process { return connector.Process{} }
 
 func (free) Facts() host.Facts { return host.Facts{} }
 
@@ -29,7 +28,7 @@ func (free) Status(context.Context) (journal.StopLedger, error) { return journal
 
 func TestTheKeyChangeAsksTheOwnerOfTheAuthority(t *testing.T) {
 	ctx := context.Background()
-	asked := Reservation{Authority: New(Dependencies{Connector: free{}, Stops: free{}, Desktop: free{}})}
+	asked := Reservation{Authority: New(Dependencies{Starts: free{}, Slot: free{}, Stops: free{}, Desktop: free{}})}
 	release, answer := asked.ReserveKeyChange(ctx)
 	if release == nil || answer.Status != connector.RecordDone {
 		t.Fatal(answer.Status, answer.Code)

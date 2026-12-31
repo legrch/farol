@@ -16,13 +16,13 @@ func launching() capability.ConnectionLaunch {
 func TestARunQueuedBehindAnotherIsDroppedByClose(t *testing.T) {
 	w := compose(t, ready())
 	entered, leave := make(chan struct{}), make(chan struct{})
-	w.start = func(ctx context.Context) capability.ResumeAnswer {
+	w.start = func(ctx context.Context) capability.ConnectionAnswer {
 		close(entered)
 		<-leave
 		if ctx.Err() == nil {
 			t.Error("Close did not cancel the start")
 		}
-		return capability.ResumeAnswer{Status: connector.RecordUnknown}
+		return capability.ConnectionAnswer{Status: connector.RecordUnknown}
 	}
 	launched := make(chan outcome)
 	go func() { launched <- w.launch() }()

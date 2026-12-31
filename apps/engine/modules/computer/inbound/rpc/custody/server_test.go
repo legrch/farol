@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/netgex/rpc"
 
@@ -17,10 +15,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	start "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -54,11 +52,11 @@ func (k *keyFile) Store(value connector.Secret) error {
 func (k *keyFile) Sweep() error               { return nil }
 func (k *keyFile) Reference() (string, error) { return "file:/private/control-plane-api-key", nil }
 
-// starts holds nothing of a start or a stop.
-type starts struct{}
+// process is the connector process as the tunnel tells it.
+type process struct{ told *tunnel.State }
 
-func (starts) State(context.Context, start.StateQuery) (*start.StateResult, error) {
-	return &start.StateResult{}, nil
+func (p process) State() connector.Process {
+	return connector.Process{Running: p.told.Running, Unresolved: p.told.Unresolved}
 }
 
 type routed struct {
@@ -103,8 +101,7 @@ func over(t *testing.T, records app.Credentials) routed {
 	told := new(tunnel.State)
 	custody := service.New(service.Dependencies{
 		Authority: owned, Records: records, Keys: keys,
-		Process: start.Process{Tunnel: func() tunnel.State { return *told }, Starts: starts{},
-			Left: func(context.Context) error { return nil }},
+		Process: process{told}, Left: func(context.Context) error { return nil },
 	})
 	server := connect.NewServer()
 	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {

@@ -66,6 +66,9 @@ type Dependencies struct {
 	Records   capability.ConnectorRecords
 	Keys      repo.CredentialFile
 	Process   capability.ConnectorProcess
+	// Left proves that no client of an earlier core runs. It may wait a bounded
+	// time for such a client's end.
+	Left func(context.Context) error
 }
 
 // Service is the one owner of the connector key.

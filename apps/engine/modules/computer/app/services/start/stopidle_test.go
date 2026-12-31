@@ -2,19 +2,23 @@ package start
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func stoppedIdle(t *testing.T, s *Service) StopIdleResult {
+// idleStop is what one Stop of an idle connector answered.
+type idleStop struct{ Asked, Confirmed bool }
+
+func stoppedIdle(t *testing.T, s *Service) idleStop {
 	t.Helper()
-	result, err := s.StopIdle(context.Background(), StopIdleCommand{})
-	if err != nil {
+	asked, err := s.StopIdle(context.Background())
+	if err != nil && !errors.Is(err, errStopUnconfirmed) {
 		t.Fatal(err)
 	}
-	return *result
+	return idleStop{asked, asked && err == nil}
 }
 
 func TestTheStopOfAnIdleConnectorAsksOnlyWhereNothingRestricts(t *testing.T) {
@@ -54,7 +58,7 @@ func TestAnUnconfirmedIdleStopIsNotForgotten(t *testing.T) {
 			t.Fatal(fails, got, w.calls())
 		}
 		w.reserved = false
-		if next := run(t, s, StartCommand{}); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
+		if next := run(t, s, connector.StartByOwner); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
 			t.Fatal(fails, next.Status, next.Code, w.calls())
 		}
 	}

@@ -6,23 +6,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func observe(t *testing.T, s *Service) *ObserveResult {
+func observe(t *testing.T, s *Service) []connection.Report {
 	t.Helper()
-	result, err := s.Observe(context.Background(), ObserveCommand{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return result
+	return s.Observe(context.Background())
 }
 
-func signal(t *testing.T, s *Service, event Signal) {
-	t.Helper()
-	if _, err := s.Signal(context.Background(), SignalCommand{Signal: event}); err != nil {
-		t.Fatal(err)
+// unknowns counts the records of an unknown transport.
+func unknowns(w *world) (count int) {
+	for _, event := range w.calls() {
+		if event == "runtime:outcome_unknown" {
+			count++
+		}
 	}
+	return count
+}
+
+func signal(t *testing.T, s *Service, event capability.ConnectionEvent) {
+	t.Helper()
+	s.Signal(context.Background(), event)
 }
 
 func samples(w *world) (count int) {
@@ -45,19 +51,19 @@ func repeated(verdict connector.Verdict, times int) []connector.Verdict {
 func TestAHealthyTransportIsLeftAlone(t *testing.T) {
 	w, s, _ := lost(t)
 	w.verdicts = repeated(connector.TransportHealthy, 1)
-	if result := observe(t, s); result.Recorded || len(result.Reports) != 0 || samples(w) != 1 {
-		t.Fatal(result, w.calls())
+	if reports := observe(t, s); unknowns(w) != 0 || len(reports) != 0 || samples(w) != 1 {
+		t.Fatal(reports, w.calls())
 	}
 }
 
 func TestATransportNobodyCanTellIsRecordedOnce(t *testing.T) {
 	w, s, _ := lost(t)
 	w.verdicts = repeated(connector.TransportUnknown, 2)
-	if result := observe(t, s); !result.Recorded || w.runtime(t).State != connector.RuntimeUnknown {
-		t.Fatal(result, w.calls())
+	if observe(t, s); unknowns(w) != 1 || w.runtime(t).State != connector.RuntimeUnknown {
+		t.Fatal(w.calls())
 	}
-	if result := observe(t, s); result.Recorded || samples(w) != 1 {
-		t.Fatal(result, w.calls())
+	if observe(t, s); unknowns(w) != 1 || samples(w) != 1 {
+		t.Fatal(w.calls())
 	}
 }
 
@@ -67,10 +73,10 @@ func TestALostTransportIsRecoveredOnce(t *testing.T) {
 	} {
 		w, s, original := lost(t)
 		w.verdicts = repeated(verdict, needed)
-		result := observe(t, s)
-		if len(result.Reports) != 1 || result.Reports[0].Code != codeRecovered ||
-			result.Reports[0].Binding != original.Binding || samples(w) != needed {
-			t.Fatal(verdict, result.Reports, w.calls())
+		reports := observe(t, s)
+		if len(reports) != 1 || reports[0].Code != codeRecovered ||
+			reports[0].Binding != original.Binding || samples(w) != needed {
+			t.Fatal(verdict, reports, w.calls())
 		}
 	}
 }
@@ -94,13 +100,13 @@ func TestARecoveryWaitsOutASleep(t *testing.T) {
 	s.mu.lock()
 	epoch := s.supervision.Epoch()
 	s.mu.unlock()
-	w.hooks["close-session"] = func() { signal(t, s, suspended) }
-	waiting, answered := make(chan struct{}), make(chan *RecoverResult)
+	w.hooks["close-session"] = func() { signal(t, s, capability.ConnectionSuspended) }
+	waiting, answered := make(chan struct{}), make(chan recovered)
 	sleeper := s.resumed(epoch)
 	go func() {
-		answered <- recoverOnce(t, ForRecovery(s, func() bool { return s.standing(epoch) }, func(ctx context.Context) func() bool {
+		answered <- recoverOnce(t, s, func() bool { return s.standing(epoch) }, func(ctx context.Context) func() bool {
 			return sleeper(waited{ctx, &sync.Once{}, waiting})
-		}), RecoverCommand{Original: original})
+		}, original)
 	}()
 	select {
 	case <-waiting:
@@ -110,7 +116,7 @@ func TestARecoveryWaitsOutASleep(t *testing.T) {
 	if w.called("open") {
 		t.Fatal("opened on a sleeping host", w.calls())
 	}
-	signal(t, s, resumed)
+	signal(t, s, capability.ConnectionResumed)
 	if result := <-answered; result.Status != connector.RecordDone {
 		t.Fatal(result.Status, result.Code, w.calls())
 	}
@@ -121,16 +127,16 @@ func TestAnObservationHandsItsRecoveryTheWayThroughASleep(t *testing.T) {
 	w.verdicts = repeated(connector.TransportExited, 1)
 	woken := make(chan struct{})
 	w.hooks["close-session"] = func() {
-		signal(t, s, suspended)
+		signal(t, s, capability.ConnectionSuspended)
 		go func() {
 			defer close(woken)
-			signal(t, s, resumed)
+			signal(t, s, capability.ConnectionResumed)
 		}()
 	}
-	result := observe(t, s)
+	reports := observe(t, s)
 	<-woken
-	if len(result.Reports) != 1 || result.Reports[0].Code != codeRecovered {
-		t.Fatal(result.Reports, w.calls())
+	if len(reports) != 1 || reports[0].Code != codeRecovered {
+		t.Fatal(reports, w.calls())
 	}
 }
 
@@ -153,7 +159,7 @@ func TestAnObservationBesideAnotherJoinsIt(t *testing.T) {
 	}()
 	<-sampling
 	// The invalidated check owes one fresh look.
-	signal(t, s, invalidated)
+	signal(t, s, capability.ConnectionChanging)
 	joined := make(chan struct{})
 	go func() {
 		defer close(joined)
@@ -179,19 +185,19 @@ func TestAnObservationBesideAnotherJoinsIt(t *testing.T) {
 // while it takes the reservation or the slot ends it, and spends nothing.
 func TestAnObservationThatExpiresBeforeItsRecordWritesNothing(t *testing.T) {
 	for _, hook := range []string{"hold", "claim"} {
-		for _, event := range []Signal{suspended, invalidated, suppressed, closed} {
+		for _, event := range []capability.ConnectionEvent{capability.ConnectionSuspended, capability.ConnectionChanging, capability.ConnectionStopping, capability.ConnectionClosed} {
 			w, s, _ := lost(t)
 			w.verdicts = repeated(connector.TransportUnknown, 2)
 			w.hooks[hook] = func() { signal(t, s, event) }
-			if result := observe(t, s); result.Recorded || w.called("runtime:outcome_unknown") {
+			if observe(t, s); w.called("runtime:outcome_unknown") {
 				t.Fatal(hook, event, w.calls())
 			}
-			if event == closed {
+			if event == capability.ConnectionClosed {
 				continue
 			}
 			delete(w.hooks, hook)
-			signal(t, s, resumed)
-			if result := observe(t, s); !result.Recorded {
+			signal(t, s, capability.ConnectionResumed)
+			if observe(t, s); unknowns(w) != 1 {
 				t.Fatal(hook, event, "spent without a record", w.calls())
 			}
 		}
@@ -199,20 +205,19 @@ func TestAnObservationThatExpiresBeforeItsRecordWritesNothing(t *testing.T) {
 		w.verdicts = repeated(connector.TransportUnknown, 2)
 		var settled <-chan struct{}
 		w.hooks[hook] = func() {
-			result, _ := s.Withdraw(context.Background(), WithdrawCommand{})
-			settled = result.Settled
+			settled = s.withdraw()
 			select {
 			case <-settled:
 				t.Error(hook, "settled while the record is under way")
 			default:
 			}
 		}
-		if result := observe(t, s); result.Recorded || w.called("runtime:outcome_unknown") {
+		if observe(t, s); w.called("runtime:outcome_unknown") {
 			t.Fatal(hook, "withdrawn", w.calls())
 		}
 		<-settled
 		delete(w.hooks, hook)
-		if result := observe(t, s); !result.Recorded {
+		if observe(t, s); unknowns(w) != 1 {
 			t.Fatal(hook, "spent without a record", w.calls())
 		}
 	}
@@ -235,15 +240,15 @@ func TestASuppressedRuntimeIsNotActedOnByALaterObservation(t *testing.T) {
 	}
 	go func() {
 		defer close(done)
-		signal(t, s, suppressed)
+		signal(t, s, capability.ConnectionStopping)
 	}()
 	<-reached
 	w.hooks["sample"] = func() {
 		close(release)
 		<-done
 	}
-	if result := observe(t, s); len(result.Reports) != 0 || w.called("begin-stop") {
-		t.Fatal(result.Reports, w.calls())
+	if reports := observe(t, s); len(reports) != 0 || w.called("begin-stop") {
+		t.Fatal(reports, w.calls())
 	}
 }
 
@@ -263,7 +268,7 @@ func TestAnObservationDuringASleepReturnsAtOnce(t *testing.T) {
 		observe(t, s)
 	}()
 	<-sampling
-	signal(t, s, suspended)
+	signal(t, s, capability.ConnectionSuspended)
 	go func() {
 		defer close(asleep)
 		observe(t, s)
@@ -308,7 +313,7 @@ func TestEachSampleOfHealthIsTold(t *testing.T) {
 
 	w, s, _ = lost(t)
 	w.verdicts = repeated(connector.TransportExited, 1)
-	w.hooks["sample"] = func() { signal(t, s, invalidated) }
+	w.hooks["sample"] = func() { signal(t, s, capability.ConnectionChanging) }
 	observe(t, s)
 	w.wrote(t)
 }

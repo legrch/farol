@@ -6,6 +6,7 @@ package folder_test
 import (
 	"context"
 	"encoding/json"
+	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -54,7 +55,7 @@ func (first) Approved(context.Context) (bool, error) { return false, nil }
 // quiet is a desktop with nothing under way, no stop to keep and a connector
 // that does not run; its slot is the real one.
 type quiet struct {
-	capability.ExecutionConnector
+	capability.AuthorityStarts
 	capability.ExecutionLifecycle
 	capability.OriginalStops
 	owner.Folders
@@ -64,11 +65,8 @@ type quiet struct {
 func (quiet) Facts() host.Facts              { return host.Facts{} }
 func (quiet) QuietForUpdate() (func(), bool) { return func() {}, true }
 func (quiet) Running() bool                  { return false }
-func (quiet) Starting() bool                 { return false }
-func (quiet) Unresolved() bool               { return false }
-func (q quiet) Busy() bool                   { return q.slot.Busy() }
-func (q quiet) Claim() (func(), bool)        { return q.slot.Claim() }
-func (q quiet) EndChecks()                   { q.slot.EndChecks() }
+func (quiet) State() connector.Process       { return connector.Process{} }
+func (quiet) Binding() (bound.Binding, bool) { return bound.Binding{}, false }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }
@@ -117,7 +115,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 		}})
 	beside := quiet{Folders: records, slot: slot}
 	route, err := invocation.Open(bind.Authority(authorityowner.New(authorityowner.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
-		Connector: beside, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
+		Starts: beside, Session: beside, Slot: slot, Ended: func(bool) {}, Desktop: beside, Changes: owner.Changes{Settings: saved}, Folders: folders,
 		Commanded: func(context.Context, bool) {}}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
 	must(t, err)
 	operations := 0

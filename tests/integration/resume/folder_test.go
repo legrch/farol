@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"os"
 	"path/filepath"
 	"strings"
@@ -90,13 +91,14 @@ func (l lifecycle) ConfirmedStop(context.Context, connector.StartRevision) (capa
 }
 
 type connectorOwner struct {
-	capability.ExecutionConnector
+	capability.AuthorityStarts
+	capability.AuthoritySlot
 	a *around
 }
 
-func (c connectorOwner) Running() bool  { return c.a.running }
-func (c connectorOwner) Busy() bool     { return false }
-func (c connectorOwner) Starting() bool { return false }
+func (c connectorOwner) State() connector.Process      { return connector.Process{Running: c.a.running} }
+func (c connectorOwner) Busy() bool                    { return false }
+func (c connectorOwner) Binding() (wire.Binding, bool) { return wire.Binding{}, false }
 
 func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 	c.a.asked = append(c.a.asked, "begin")
@@ -183,7 +185,7 @@ func foldersOver(a *around, changes ...func(*folderapp.Dependencies)) (resumed, 
 	}
 	folders := folderapp.New(deps)
 	admit := authorityapp.New(authorityapp.Dependencies{Records: a, Stops: a, Lifecycle: lifecycle{a},
-		Connector: connectorOwner{a: a}, Desktop: admissions{a: a}, Folders: folders})
+		Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a}, Folders: folders})
 	return resumed{Resumes: authorityapp.Resumes{Authority: admit, Slot: a.slot}, Folders: folders}, admit
 }
 
@@ -397,7 +399,7 @@ func (c *counted) Verify(ctx context.Context, verification capability.ResumeVeri
 // idle is a connector that is not running and a hold that is always free.
 type idle struct{ capability.ResumeConnector }
 
-func (idle) State() capability.ResumeState            { return capability.ResumeState{} }
+func (idle) State() connector.Process                 { return connector.Process{} }
 func (idle) Held(context.Context) bool                { return false }
 func (idle) Stands(context.Context) bool              { return false }
 func (idle) HoldStart(context.Context) (func(), bool) { return func() {}, true }

@@ -7,16 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
 // The read of what the client runs may take long: a withdrawal ends it.
 func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.hooks["resources"] = func() { withdraw(t, w, s) }
-	outcome := run(t, s, StartCommand{})
+	outcome := run(t, s, connector.StartByOwner)
 	if !errors.Is(w.resourcesEnded, context.Canceled) || outcome.Status == connector.RecordDone || w.called("configure") {
 		t.Fatal(w.resourcesEnded, outcome.Status, w.calls())
 	}
@@ -27,7 +26,7 @@ func TestAWithdrawalEndsTheReadOfTheResources(t *testing.T) {
 // as any withdrawn one does, never with the step's own refusal, and records
 // nothing. Before the open nothing was written, so the answer is refused.
 func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
-	for step, status := range map[string]Status{"probe": connector.RecordRefused, "resources": Unknown, "doctor": Unknown} {
+	for step, status := range map[string]connector.RecordStatus{"probe": connector.RecordRefused, "resources": connector.RecordUnknown, "doctor": connector.RecordUnknown} {
 		for _, by := range []string{"cancel", "quit"} {
 			w, s := newWorld(t, "stopped")
 			if step == "probe" {
@@ -45,7 +44,7 @@ func TestAWithdrawnReadIsToldAsAWithdrawalAndRecordsNothing(t *testing.T) {
 				}
 				withdraw(t, w, s)
 			}
-			outcome := run(t, s, StartCommand{})
+			outcome := run(t, s, connector.StartByOwner)
 			ended := map[string]error{"probe": w.probeEnded, "resources": w.resourcesEnded, "doctor": w.doctorEnded}[step]
 			if !errors.Is(ended, context.Canceled) {
 				t.Fatal(step, by, "was not ended", ended, w.calls())

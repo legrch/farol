@@ -1,12 +1,12 @@
 package start
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-func (a *attempt) startClient(intent connector.StartIntent) Outcome {
+func (a *attempt) startClient(intent connector.StartIntent) capability.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	if !a.permitted() {
 		return a.withdrawn()
@@ -43,7 +43,7 @@ func (a *attempt) startClient(intent connector.StartIntent) Outcome {
 }
 
 // rebind probes the shipped client and saves it as the choice.
-func (a *attempt) rebind(shipped tunnel.Executable) (Outcome, bool) {
+func (a *attempt) rebind(shipped tunnel.Executable) (capability.ConnectionAnswer, bool) {
 	deps := a.s.deps
 	// The probe only asks the client what it is: a withdrawal ends it.
 	probed, err := deps.Tunnel.Probe(a.ctx, tunnel.Selection{Path: shipped.Path, Expected: &shipped})
@@ -71,11 +71,11 @@ func (a *attempt) rebind(shipped tunnel.Executable) (Outcome, bool) {
 	if recorded.Status != connector.RecordDone {
 		return a.failed(recorded), false
 	}
-	return Outcome{}, true
+	return capability.ConnectionAnswer{}, true
 }
 
 // launch verifies the selection, names the key and opens the session.
-func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) Outcome {
+func (a *attempt) launch(held connector.Settings, intent connector.StartIntent) capability.ConnectionAnswer {
 	deps := a.s.deps
 	selected := tunnel.Executable{
 		Path: held.Connector.TunnelClient.ExecutablePath, SHA256: held.Connector.TunnelClient.ExecutableSHA256,

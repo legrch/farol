@@ -37,10 +37,10 @@ func (s *Service) Admit(_ context.Context, query AdmitQuery) (*AdmitResult, erro
 // facts is who holds the authority now. A connector that is starting holds it
 // as a running one does.
 func (s *Service) facts() admission.Facts {
-	busy, running := s.deps.Connector.Busy(), s.deps.Connector.Running()
-	starting := s.deps.Connector.Starting()
+	busy := s.deps.Slot.Busy()
+	state := s.deps.Starts.State()
 	return admission.Facts{
-		ConnectorRunning: busy || starting || running,
-		Drainable:        !busy && !starting,
+		ConnectorRunning: busy || state.Starting || state.Running,
+		Drainable:        !busy && !state.Starting,
 	}
 }

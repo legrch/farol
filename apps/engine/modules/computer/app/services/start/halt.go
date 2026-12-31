@@ -3,43 +3,29 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-// HaltCommand stops the running connector for a change of authority. Parent
-// identifies the original stop whose admission must run under the halt lock.
-type HaltCommand struct{ Parent string }
-
-// HaltResult is its answer. Revision is that of the Stop this halt began, which
-// the confirmation it asks for must carry.
-type HaltResult struct {
-	Confirmed bool
-	Revision  connector.StartRevision
-	Closure   connector.Closure
-}
-
-// Halt runs that halt. Once begun it runs to its end.
-func (h authorityHalt) Halt(ctx context.Context, command HaltCommand) (*HaltResult, error) {
-	s := h.s
+// Halt stops the running connector for a change of authority. Parent identifies
+// the original stop whose admission must run under the halt lock. The caller
+// holds the reservation and the slot. An ordinary halt has no admission. An
+// error is a stop that is not confirmed. Once begun it runs to its end.
+func (s *Service) Halt(ctx context.Context, asked capability.OriginalHalt) (capability.Halted, error) {
 	kept := context.WithoutCancel(ctx)
-	result := &HaltResult{}
-	if (command.Parent == "") != (h.admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
-		return result, nil
+	if (asked.Parent == "") != (asked.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
+		return capability.Halted{}, errStopUnconfirmed
 	}
 	s.turn.lock()
 	defer s.turn.unlock()
-	closure, end := s.ordered(kept, order{ended: connector.EndedByChange, parent: command.Parent, admit: h.admit}, &result.Revision)
-	result.Closure, result.Confirmed = closure, end == haltConfirmed
-	return result, nil
-}
-
-// forHalt binds the journal admission to one halt. The caller holds the
-// reservation and the slot. An ordinary halt has no admission.
-func (s *Service) forHalt(admit func(context.Context) bool) halter {
-	return authorityHalt{s: s, admit: admit}
-}
-
-type authorityHalt struct {
-	s     *Service
-	admit func(context.Context) bool
+	// Revision is that of the Stop this halt began, which the confirmation it
+	// asks for must carry.
+	var revision connector.StartRevision
+	closed, end := s.ordered(kept, order{ended: connector.EndedByChange, parent: asked.Parent, admit: asked.Admit}, &revision)
+	if end != haltConfirmed {
+		return capability.Halted{}, errStopUnconfirmed
+	}
+	return capability.Halted{Revision: revision, Closure: capability.Closure{Closed: closed.Closed,
+		OperationID: closed.OperationID, Digest: closed.Digest,
+		BackendGeneration: closed.Binding.BackendGeneration, RuntimeID: closed.Binding.RuntimeID}}, nil
 }

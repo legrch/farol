@@ -24,13 +24,8 @@ type ConnectorRecords interface {
 	SaveTunnel(ctx context.Context, tunnelID string) connector.Recorded
 }
 
-// ConnectorProcess is the connector process as a key change asks about it. The context is the command's: what the caller alone knows about
-// the process travels with its request.
+// ConnectorProcess is the connector process as a key change asks about it.
 type ConnectorProcess interface {
-	Running(context.Context) bool
-	// Unresolved reports an earlier process effect of unknown outcome.
-	Unresolved(context.Context) bool
-	// Absent proves that no client runs, not even one an earlier core left. It
-	// may wait a bounded time for such a client's end.
-	Absent(context.Context) bool
+	// State answers from memory.
+	State() connector.Process
 }

@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"slices"
 	"testing"
 
@@ -101,5 +102,30 @@ func TestAdmissionAnswers(t *testing.T) {
 		if free, _ := (Reservation{Authority: s}).hold(connectorStart); free == nil || w.claimed {
 			t.Error(name, "keeps the authority")
 		}
+	}
+}
+
+func TestTheConnectorIsAskedOfItsOwners(t *testing.T) {
+	w := &world{}
+	s := &Service{deps: Dependencies{Starts: w, Slot: worldSlot{w, new(checks.Slot)}}}
+	if s.facts().ConnectorRunning || !s.facts().Drainable {
+		t.Fatal("an idle connector")
+	}
+	w.running = true
+	if facts := s.facts(); !facts.ConnectorRunning || !facts.Drainable {
+		t.Fatal(facts)
+	}
+	w.running, w.starting = false, true
+	if facts := s.facts(); !facts.ConnectorRunning || facts.Drainable {
+		t.Fatal(facts)
+	}
+	w.starting = false
+	release, ok := s.deps.Slot.Claim()
+	if facts := s.facts(); !ok || !facts.ConnectorRunning || facts.Drainable {
+		t.Fatal("the slot was not claimed", facts)
+	}
+	release()
+	if s.deps.Slot.Busy() {
+		t.Fatal("the slot was not given back")
 	}
 }

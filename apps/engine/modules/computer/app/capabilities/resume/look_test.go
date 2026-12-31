@@ -14,9 +14,9 @@ import (
 func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 	w := compose(t, older(ready()))
 	limited := true
-	w.start = func(context.Context) capability.ResumeAnswer {
+	w.start = func(context.Context) capability.ConnectionAnswer {
 		if limited {
-			return capability.ResumeAnswer{Status: connector.RecordRefused, Code: capability.CodeStartLimit}
+			return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: capability.CodeStartLimit}
 		}
 		return stopped
 	}
@@ -39,8 +39,8 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
 	for _, code := range []connector.Refusal{connector.RefusedRunning, connector.RefusedAuthority} {
 		t.Run(string(code), func(t *testing.T) {
-			busy := func(context.Context) capability.ResumeAnswer {
-				return capability.ResumeAnswer{Status: connector.RecordRefused, Code: string(code)}
+			busy := func(context.Context) capability.ConnectionAnswer {
+				return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: string(code)}
 			}
 			w := compose(t, ready())
 			w.start = busy

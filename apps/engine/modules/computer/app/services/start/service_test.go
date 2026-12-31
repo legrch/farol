@@ -596,20 +596,20 @@ func (w *world) runtime(t *testing.T) *connector.Runtime {
 // A Stop may come before the reservation or the slot is taken. The attempt it
 // finds there is cancelled, and Settled closes only after it ended.
 func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
-	start := func(command StartCommand) func(*testing.T, *Service, Transport) Outcome {
-		return func(t *testing.T, s *Service, _ Transport) Outcome { return run(t, s, command) }
+	start := func(intent connector.StartIntent) func(*testing.T, *Service, transport) capability.ConnectionAnswer {
+		return func(t *testing.T, s *Service, _ transport) capability.ConnectionAnswer { return run(t, s, intent) }
 	}
-	recover := func(t *testing.T, s *Service, original Transport) Outcome {
-		return recovery(t, s, RecoverCommand{Original: original}).Outcome
+	recover := func(t *testing.T, s *Service, original transport) capability.ConnectionAnswer {
+		return recovery(t, s, original).ConnectionAnswer
 	}
 	for name, c := range map[string]struct {
 		during string
 		held   bool
-		run    func(*testing.T, *Service, Transport) Outcome
+		run    func(*testing.T, *Service, transport) capability.ConnectionAnswer
 	}{
-		"a start at its reservation":    {"hold", false, start(StartCommand{Intent: connector.RepairByOwner})},
-		"a start at its slot":           {"claim", false, start(StartCommand{Intent: connector.RepairByOwner})},
-		"a held start":                  {"held", true, start(StartCommand{Intent: connector.RepairWithKey})},
+		"a start at its reservation":    {"hold", false, start(connector.RepairByOwner)},
+		"a start at its slot":           {"claim", false, start(connector.RepairByOwner)},
+		"a held start":                  {"held", true, start(connector.RepairWithKey)},
 		"a recovery at its first look":  {"held", false, recover},
 		"a recovery at its reservation": {"hold", false, recover},
 		"a recovery at its slot":        {"claim", false, recover},
@@ -622,11 +622,7 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 				if settled != nil {
 					return
 				}
-				result, err := s.Withdraw(context.Background(), WithdrawCommand{})
-				if err != nil {
-					t.Fatal(err)
-				}
-				settled = result.Settled
+				settled = s.withdraw()
 				select {
 				case <-settled:
 					t.Error("settled before the attempt ended")
@@ -649,7 +645,7 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 			}
 			clear(w.hooks)
 			w.reserved, w.claimed = false, false
-			if later := run(t, s, StartCommand{Intent: connector.RepairByOwner}); later.Status != connector.RecordDone {
+			if later := run(t, s, connector.RepairByOwner); later.Status != connector.RecordDone {
 				t.Fatal("a later start is not admitted", later.Status, later.Code)
 			}
 		})
@@ -661,11 +657,9 @@ func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
 func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
 	w, s, _ := lost(t)
 	w.hooks["limit"] = func() {
-		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
-			t.Fatal(err)
-		}
+		s.withdraw()
 	}
-	outcome := run(t, s, StartCommand{Intent: connector.RepairByOwner})
+	outcome := run(t, s, connector.RepairByOwner)
 	if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStart) ||
 		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())

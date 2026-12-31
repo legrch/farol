@@ -92,12 +92,12 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 			return s.refused(ctx, codeRuntime)
 		}
 	}
-	switch {
-	case s.deps.Process.Unresolved(ctx):
+	switch state := s.deps.Process.State(); {
+	case state.Unresolved:
 		return s.refused(ctx, codeRuntime)
-	case s.deps.Process.Running(ctx):
+	case state.Running:
 		return s.refused(ctx, codeRunning)
-	case command.Key != nil && !s.deps.Process.Absent(ctx):
+	case command.Key != nil && !s.absent(ctx, state):
 		// A client an earlier core left would go on with the old key.
 		return s.refused(ctx, codeBusy)
 	}
@@ -123,6 +123,11 @@ func (s *Service) configure(ctx context.Context, command ConfigureCommand) Outco
 		return s.retunnel(ctx, command.TunnelID)
 	}
 	return s.replace(ctx, command.TunnelID, *command.Key, binding)
+}
+
+// absent proves that no client runs, not even one an earlier core left.
+func (s *Service) absent(ctx context.Context, state connector.Process) bool {
+	return !state.Running && !state.Unresolved && s.deps.Left != nil && s.deps.Left(ctx) == nil
 }
 
 // release takes the fence back. It is retained until the document proves it is

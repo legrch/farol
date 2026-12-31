@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -151,13 +152,11 @@ func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string
 
 // unconnected is the owner of the authority over a connector that neither runs
 // nor starts.
-var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Starts: idleConnector{}})}
 
-type idleConnector struct{ capability.ExecutionConnector }
+type idleConnector struct{ capability.AuthorityStarts }
 
-func (idleConnector) Running() bool { return false }
-
-func (idleConnector) Starting() bool { return false }
+func (idleConnector) State() connector.Process { return connector.Process{} }
 
 // The composed writer's withdrawal lets the admission under way finish: while
 // the effects gate is held, a publication of the settings leaves the fence

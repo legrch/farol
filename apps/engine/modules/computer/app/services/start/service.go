@@ -38,6 +38,7 @@ package start
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -49,11 +50,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-// Status is what became of one command.
-type Status = connector.RecordStatus
-
-const Unknown = connector.RecordUnknown
-
 // The codes of the answers that no connector rule spells.
 const (
 	codeUnavailable  = "SETTINGS_UNAVAILABLE"
@@ -64,42 +60,21 @@ const (
 	codeStopUnfinished = "AUTHORITY_STOP_UNFINISHED"
 )
 
+// errStopUnconfirmed answers a halt which did not end confirmed.
+var errStopUnconfirmed = errors.New(string(connector.RefusedStopUnconfirmed))
+
+var (
+	_ capability.ConnectionStarts = (*Service)(nil)
+	_ capability.ResumeConnector  = (*Service)(nil)
+	_ capability.ConnectorProcess = (*Service)(nil)
+	_ capability.AuthorityStarts  = (*Service)(nil)
+)
+
 // gate is a lock held by filling it.
 type gate chan struct{}
 
 func (g gate) lock()   { g <- struct{}{} }
 func (g gate) unlock() { <-g }
-
-// Attempt names an open the backend was asked for, where its answer was lost or
-// said that nothing was published. It is never permission to open again.
-type Attempt struct {
-	RequestID, OperationID string
-	Unknown                bool
-}
-
-// Evidence is the runtime a done start left ready.
-type Evidence struct {
-	RuntimeGeneration  string
-	ComputerGeneration uint64
-	BuildID            string
-}
-
-// Outcome is the answer to one command, with the document as it then stands.
-type Outcome struct {
-	Status Status
-	Code   string
-	// RetryAt is set on a start refused for the number made lately: when one is
-	// admitted again.
-	RetryAt  time.Time
-	Document *document.Object
-	Attempt  *Attempt
-	Evidence *Evidence
-	// Gone: the client of this start is proven gone, and that is recorded.
-	Gone bool
-	// Begun is how many starts and recoveries had been begun at this answer of a
-	// start or a Stop. StopCommand.Since takes it.
-	Begun uint64
-}
 
 // Dependencies are the owners around a start.
 type Dependencies struct {
@@ -300,12 +275,12 @@ func (s *Service) held(ctx context.Context) (connector.Settings, *document.Objec
 	return record, shown, true
 }
 
-func (s *Service) answer(ctx context.Context, status Status, code string) Outcome {
-	return Outcome{Status: status, Code: code, Document: s.deps.Records.Current(ctx)}
+func answer(status connector.RecordStatus, code string) capability.ConnectionAnswer {
+	return capability.ConnectionAnswer{Status: status, Code: code}
 }
 
-func (s *Service) refused(ctx context.Context, code connector.Refusal) Outcome {
-	return s.answer(ctx, connector.RecordRefused, string(code))
+func refused(code connector.Refusal) capability.ConnectionAnswer {
+	return answer(connector.RecordRefused, string(code))
 }
 
 // fence is what the launch recovery of the execution fence left.

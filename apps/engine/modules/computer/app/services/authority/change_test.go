@@ -2,6 +2,10 @@ package authority
 
 import (
 	"context"
+	"errors"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
+	checks "github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"slices"
 	"testing"
 	"testing/synctest"
@@ -549,6 +553,75 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 			if got := apply(t, s, w, text); got.Status != row.extends[0] || got.Code != row.extends[1] {
 				t.Error(name, "extends", text, got.Status, got.Code, w.asked)
 			}
+		}
+	}
+}
+
+func TestAnIdleStopIsNotAskedConfirmedOrAnError(t *testing.T) {
+	o := &owned{}
+	var ended []bool
+	s := &Service{deps: Dependencies{Starts: o, Session: o, Ended: func(live bool) { ended = append(ended, live) }}}
+	lost := errors.New("unconfirmed")
+	for _, row := range []struct {
+		asked bool
+		err   error
+	}{{}, {asked: true, err: lost}, {asked: true}} {
+		o.did, o.err = row.asked, row.err
+		if asked, err := s.stopIdle(context.Background()); asked != row.asked || !errors.Is(err, row.err) {
+			t.Fatal(row, asked, err)
+		}
+	}
+	// Only the confirmed one ended anything: the session of a client that died.
+	if !slices.Equal(ended, []bool{true}) {
+		t.Fatal(ended)
+	}
+	o.did, o.err, ended = true, nil, nil
+	for _, o.unbound = range []bool{false, true} {
+		if _, err := s.stopIdle(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(ended, []bool{true, false}) {
+		t.Fatal(ended)
+	}
+}
+
+// around is what else a change over an idle connector asks.
+type around struct {
+	capability.OriginalStops
+	capability.Admissions
+	capability.ExecutionLifecycle
+	capability.AuthorityRecords
+}
+
+func (around) Status(context.Context) (journal.StopLedger, error) { return journal.StopLedger{}, nil }
+func (around) HasUnconfirmedStop(context.Context) (bool, error)   { return false, nil }
+func (around) Current(context.Context) *document.Object           { return nil }
+func (around) Facts() host.Facts                                  { return host.Facts{} }
+
+// Over the real slot no check begins from the Stop of an idle connector to the
+// end of the change, but for the one that a verification of a folder is.
+func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
+	for kind, admitted := range map[string]bool{"computer.rename": false, "computer.verify-workspace": true} {
+		slot, seen := &checks.Slot{}, map[string]bool{}
+		check := func(at string) {
+			release, ok := slot.Check()
+			if ok {
+				release()
+			}
+			seen[at] = ok
+		}
+		o := &owned{did: true, idling: func() { check("stop") }}
+		changes := New(Dependencies{Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
+			Starts: o, Session: o, Slot: slot, Ended: func(bool) {}})
+		result, err := (Writer{Authority: changes,
+			Apply: func(context.Context) (connector.Recorded, error) {
+				check("change")
+				return connector.Recorded{Status: connector.RecordDone}, nil
+			}}).Change(context.Background(), ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind})})
+		if err != nil || result.Status != Done || slot.Busy() ||
+			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {
+			t.Fatal(kind, result, err, seen, slot.Busy())
 		}
 	}
 }

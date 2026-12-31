@@ -8,6 +8,7 @@ package settings_test
 import (
 	"context"
 	"encoding/json"
+	bound "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"os"
 	"path/filepath"
 	"slices"
@@ -155,7 +156,7 @@ func (u *unreadable) unarmed() (armed int) {
 // around is everything no readback concerns: no connector, no Agent, no Quit and
 // no stop.
 type around struct {
-	capability.ExecutionConnector
+	capability.AuthorityStarts
 	capability.OriginalStops
 	capability.ExecutionLifecycle
 	repo.ContinuityCustody
@@ -168,11 +169,8 @@ func (around) Facts() host.Facts                                  { return host.
 func (around) Quiet() (func(), bool)                              { return func() {}, true }
 func (around) QuietForUpdate() (func(), bool)                     { return func() {}, true }
 func (around) Running() bool                                      { return false }
-func (around) Starting() bool                                     { return false }
-func (around) Unresolved() bool                                   { return false }
-func (a around) Busy() bool                                       { return a.slot.Busy() }
-func (a around) Claim() (func(), bool)                            { return a.slot.Claim() }
-func (around) EndChecks()                                         {}
+func (around) State() connector.Process                           { return connector.Process{} }
+func (around) Binding() (bound.Binding, bool)                     { return bound.Binding{}, false }
 func (around) StopIdle(context.Context) (bool, error)             { return true, nil }
 func (a around) HasUnconfirmedStop(context.Context) (bool, error) { return *a.unconfirmed, nil }
 func (around) Status(context.Context) (journal.StopLedger, error) {
@@ -182,7 +180,7 @@ func (around) Status(context.Context) (journal.StopLedger, error) {
 // unconnected is a connector that does not run; nothing here starts one.
 type unconnected struct{ capability.ResumeConnector }
 
-func (unconnected) State() capability.ResumeState { return capability.ResumeState{} }
+func (unconnected) State() connector.Process { return connector.Process{} }
 
 type composed struct {
 	unconfirmed bool
@@ -291,7 +289,7 @@ func compose(t *testing.T) *composed {
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})
 	beside.Authorities = service.Authorities{Settings: c.owner}
 	c.authority = authoritysvc.New(authoritysvc.Dependencies{Records: beside, Stops: beside, Continuity: beside,
-		Lifecycle: beside, Connector: beside, Desktop: beside, Changes: service.Changes{Settings: c.owner},
+		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside, Changes: service.Changes{Settings: c.owner},
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	reservation = authoritysvc.Reservation{Authority: c.authority}
 	claim := settingsrpc.Claims()

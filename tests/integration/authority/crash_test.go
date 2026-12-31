@@ -209,8 +209,9 @@ func process(
 	stopping := marked{launchRoot(t, root), f}
 	continuity.service = service.New(service.Dependencies{
 		Records: owner.Authorities{Settings: configured}, Stops: stops, Continuity: continuity, Lifecycle: stopping,
-		Connector: over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
-		Desktop:   continuity, Now: clock{}.Now,
+		Starts:  over(continuity, stopping, stoppable{tunnel{d: continuity}, f}, closable{session{d: continuity}, f}),
+		Session: continuity, Slot: benchSlot{bench: continuity}, Ended: func(bool) {},
+		Desktop: continuity, Now: clock{}.Now,
 		NewID: func() string { ids++; return id([]string{"01", "02", "03", "04"}[(ids-1)%4]) },
 	})
 	return continuity.service, stops, held
@@ -390,7 +391,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 						died = true
 					}
 				}()
-				_, _ = stopping.Stop(ctx, start.StopCommand{Owner: true})
+				stopping.Stop(ctx, capability.ConnectionStop{Owner: true})
 				return false
 			}()
 			must(t, held.Close())
@@ -404,8 +405,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 			if pending, err := lifetime.HasUnconfirmedStop(ctx); err != nil || !pending {
 				t.Fatal("the next lifetime reads no unconfirmed Stop", pending, err)
 			}
-			result, err := again.Stop(ctx, start.StopCommand{Owner: true})
-			must(t, err)
+			result := again.Stop(ctx, capability.ConnectionStop{Owner: true})
 			if result.Status != connector.RecordDone || !slices.Equal(next.reached, steps) {
 				t.Fatal(result.Status, result.Code, next.reached)
 			}

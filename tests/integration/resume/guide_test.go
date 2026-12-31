@@ -55,7 +55,7 @@ func TestGuideBindsEachGrantToItsScope(t *testing.T) {
 				}
 				change(exclude([]string{a.root + "/private"}))
 				authority := authorityapp.New(authorityapp.Dependencies{
-					Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
+					Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 					Folders: folders.Folders, Changes: app.Changes{Settings: a.owner},
 					Commanded: func(context.Context, bool) {}, Now: time.Now,
 				})
@@ -122,7 +122,7 @@ func TestGuideRestoresTheCheckAfterFull(t *testing.T) {
 	folders, a, _ := checking(t)
 	ctx := t.Context()
 	authority := authorityapp.New(authorityapp.Dependencies{
-		Records: a, Stops: a, Lifecycle: lifecycle{a}, Connector: connectorOwner{a: a}, Desktop: admissions{a: a},
+		Records: a, Stops: a, Lifecycle: lifecycle{a}, Starts: connectorOwner{a: a}, Slot: connectorOwner{a: a}, Session: connectorOwner{a: a}, Ended: func(bool) {}, Desktop: admissions{a: a},
 		Folders: folders.Folders, Changes: app.Changes{Settings: a.owner},
 		Commanded: func(context.Context, bool) {}, Now: time.Now,
 	})

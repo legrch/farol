@@ -153,25 +153,12 @@ type Halted struct {
 	Revision connector.StartRevision
 }
 
-// ExecutionConnector is the connector as a change of the authority asks about
-// it and stops it.
-type ExecutionConnector interface {
-	Running() bool
-	// Busy reports a task that holds the connector's one slot.
-	Busy() bool
-	// Starting reports a start in progress. A start holds the slot, so Starting
-	// implies Busy.
-	Starting() bool
-	// Unresolved reports an earlier process effect of unknown outcome. It answers
-	// from memory, without a lock: a drain asks it inside the settings turn.
-	Unresolved() bool
-	// Claim takes the slot, so that no start, check or verification runs; false
-	// where another task holds it.
-	Claim() (release func(), ok bool)
-	// EndChecks ends the hold of every check that lasts between its calls.
-	EndChecks()
-	// Binding is the running connector's; false where none runs.
-	Binding() (wire.Binding, bool)
+// AuthorityStarts is the owner of the connector's starts and stops as a change
+// of the authority asks about the connector and stops it.
+type AuthorityStarts interface {
+	// State answers from memory, without a lock that a stop or a start holds: a
+	// drain asks it inside the settings turn.
+	State() connector.Process
 	// Halt stops the connector under the original stop, as the one owner of its
 	// stops does: the lifecycle, the tunnel, what is served and the connector. An
 	// error is a stop that is not confirmed. A close that left no receipt answers
@@ -183,6 +170,26 @@ type ExecutionConnector interface {
 	// restricts or a tunnel runs: nothing was asked. An error is a Stop that is
 	// not confirmed.
 	StopIdle(context.Context) (asked bool, err error)
+}
+
+// AuthoritySession is the open connector session as a change of the authority
+// asks about it.
+type AuthoritySession interface {
+	// Binding is the running connector's; false where none runs.
+	Binding() (wire.Binding, bool)
+}
+
+// AuthoritySlot is the connector's one slot as a change of the authority uses
+// it: its checks, and the change itself.
+type AuthoritySlot interface {
+	CheckSlot
+	// Busy reports a task that holds the slot.
+	Busy() bool
+	// Claim takes the slot, so that no start, check or verification runs; false
+	// where another task holds it.
+	Claim() (release func(), ok bool)
+	// EndChecks ends the hold of every check that lasts between its calls.
+	EndChecks()
 }
 
 // KeyReservation is the owner of a change of the authority as a connector key

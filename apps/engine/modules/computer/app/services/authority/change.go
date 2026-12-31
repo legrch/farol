@@ -75,7 +75,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	// ends or its time runs out. A revocation ends it, unless something else
 	// refuses the command anyway.
 	if admission.Revokes(kind, command.Command.Text("access")) && !s.taken() {
-		s.deps.Connector.EndChecks()
+		s.deps.Slot.EndChecks()
 	}
 	if code := rule.Refusal(s.facts()); code != "" && !(code == admission.ConnectorStop && s.changing()) {
 		return s.refused(ctx, code)
@@ -148,7 +148,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 		if failed != nil {
 			return s.stopUnproven(ctx)
 		}
-		switch admission.Select(unconfirmed, s.deps.Connector.Running()) {
+		switch admission.Select(unconfirmed, s.deps.Starts.State().Running) {
 		case admission.Unconfirmed:
 			return s.stopUnproven(ctx)
 		case admission.Drain:
@@ -183,7 +183,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 	// connector begins between its Stop and the end of the change. A
 	// verification of a folder claims the slot itself, as the check it is.
 	if kind != admission.VerifyFolder {
-		free, claimed := s.deps.Connector.Claim()
+		free, claimed := s.deps.Slot.Claim()
 		if !claimed {
 			return s.refused(ctx, admission.ConnectorStop)
 		}
@@ -194,7 +194,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 		// original stop that would have to be finished, and the change is made
 		// whether or not the stop is confirmed.
 		unstopped = failed != nil || unconfirmed || unread != nil || restricted || s.unsettled(ctx)
-		runs := s.deps.Connector.Running()
+		runs := s.deps.Starts.State().Running
 		if runs && s.unsaved(ctx, command.Command) {
 			return s.refused(ctx, codeTransition)
 		}
@@ -203,13 +203,13 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 		var running bool
 		switch {
 		case runs:
-			_, err := s.deps.Connector.Halt(ctx, capability.OriginalHalt{})
+			_, err := s.halt(ctx, capability.OriginalHalt{})
 			result.ConnectorStopped = err == nil
-			unstopped = err != nil || s.deps.Connector.Unresolved()
+			unstopped = err != nil || s.deps.Starts.State().Unresolved
 			running = unstopped
 		case !unstopped:
 			// Nothing asked, for whatever reason, is nothing confirmed.
-			asked, err := s.deps.Connector.StopIdle(ctx)
+			asked, err := s.stopIdle(ctx)
 			unstopped = err != nil || !asked
 		}
 		outcome = apply()
@@ -221,7 +221,7 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 		return outcome
 	}
 	defer announce()()
-	asked, err := s.deps.Connector.StopIdle(ctx)
+	asked, err := s.stopIdle(ctx)
 	if err != nil {
 		return s.unknown(ctx, codeUnconfirmed)
 	}
@@ -230,6 +230,17 @@ func (w Writer) change(ctx context.Context, command ChangeCommand, result *Chang
 		return s.refused(ctx, codeTransition)
 	}
 	return apply()
+}
+
+// stopIdle asks the start owner for the lifecycle's Stop of an idle connector.
+func (s *Service) stopIdle(ctx context.Context) (bool, error) {
+	// No tunnel runs, so an open session is that of a client that died.
+	_, open := s.deps.Session.Binding()
+	asked, err := s.deps.Starts.StopIdle(ctx)
+	if asked && err == nil {
+		s.deps.Ended(open)
+	}
+	return asked, err
 }
 
 // stopUnproven answers a change which gives access over a Stop that was not
@@ -255,11 +266,15 @@ func (s *Service) unsaved(ctx context.Context, command *document.Object) bool {
 // that is not known. A drain refuses over either, as over an unconfirmed Stop.
 func (s *Service) unsettled(ctx context.Context) bool {
 	saved := s.deps.Records.Current(ctx)
-	return s.deps.Connector.Unresolved() || saved != nil && settings.Uncertain(saved)
+	return s.deps.Starts.State().Unresolved || saved != nil && settings.Uncertain(saved)
 }
 
 // changing reports a change under way that has the slot of a connector which
 // neither runs nor starts: the refusal names its holder, not the connector.
 func (s *Service) changing() bool {
-	return s.taken() && !s.deps.Connector.Running() && !s.deps.Connector.Starting()
+	if !s.taken() {
+		return false
+	}
+	state := s.deps.Starts.State()
+	return !state.Running && !state.Starting
 }

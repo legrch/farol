@@ -4,31 +4,30 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
-func state(t *testing.T, s *Service) StateResult {
+func state(t *testing.T, s *Service) connector.Process {
 	t.Helper()
-	result, err := s.State(context.Background(), StateQuery{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return *result
+	return s.State()
 }
 
 func TestStateSaysWhatIsUnderWayAndWhatIsOpen(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.binding = nil
-	if got := state(t, s); got != (StateResult{}) {
+	if got := state(t, s); got != (connector.Process{}) {
 		t.Fatalf("%+v", got)
 	}
-	var during StateResult
+	var during connector.Process
 	w.hooks["open"] = func() { during = state(t, s) }
-	if outcome := run(t, s, StartCommand{}); outcome.Status != connector.RecordDone {
+	if outcome := run(t, s, connector.StartByOwner); outcome.Status != connector.RecordDone {
 		t.Fatal(outcome.Code)
 	}
 	session := connector.Session{Binding: *w.binding, Open: true}
-	if during != (StateResult{Starting: true}) || state(t, s) != (StateResult{Running: true, Session: session}) {
+	if during != (connector.Process{Starting: true}) || state(t, s) != (connector.Process{Running: true, Session: session}) {
 		t.Fatalf("%+v %+v", during, state(t, s))
 	}
 	w.unresolved = true
@@ -56,7 +55,7 @@ func TestASessionIsToldWithItsOwnTunnelAlone(t *testing.T) {
 			w.running, w.binding = true, &next
 		}
 	}
-	if got := state(t, s); got != (StateResult{Running: true, Session: connector.Session{Binding: next, Open: true}}) {
+	if got := state(t, s); got != (connector.Process{Running: true, Session: connector.Session{Binding: next, Open: true}}) {
 		t.Fatalf("%+v", got)
 	}
 }
@@ -65,12 +64,12 @@ func TestASessionIsToldWithItsOwnTunnelAlone(t *testing.T) {
 func TestASessionKeepsWhyItEnded(t *testing.T) {
 	ctx := context.Background()
 	for want, end := range map[connector.SessionEnd]func(*world, *Service){
-		connector.EndedByOwner: func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{Owner: true}) },
-		connector.EndedByQuit:  func(_ *world, s *Service) { stop(t, s, ctx, StopCommand{}) },
+		connector.EndedByOwner: func(_ *world, s *Service) { stop(t, s, ctx, capability.ConnectionStop{Owner: true}) },
+		connector.EndedByQuit:  func(_ *world, s *Service) { stop(t, s, ctx, capability.ConnectionStop{}) },
 		connector.EndedByChange: func(w *world, s *Service) {
 			w.reserved, w.claimed = true, true
-			if result, err := s.Drain(ctx, DrainCommand{}); err != nil || result.Status != connector.RecordDone {
-				t.Fatal(result, err)
+			if result := s.Drain(ctx); result.Status != connector.RecordDone {
+				t.Fatal(result)
 			}
 		},
 	} {
@@ -78,7 +77,7 @@ func TestASessionKeepsWhyItEnded(t *testing.T) {
 		w.running = true
 		binding := *w.binding
 		end(w, s)
-		if got := state(t, s); got != (StateResult{Session: connector.Session{Binding: binding, Ended: want}}) {
+		if got := state(t, s); got != (connector.Process{Session: connector.Session{Binding: binding, Ended: want}}) {
 			t.Fatalf("%s: %+v", want, got)
 		}
 	}
@@ -88,9 +87,9 @@ func TestASessionKeepsWhyItEnded(t *testing.T) {
 // the next one.
 func TestALostSessionIsToldAsLost(t *testing.T) {
 	w, s, original := lost(t)
-	var between StateResult
+	var between connector.Process
 	w.hooks["open"] = func() { between = state(t, s) }
-	if result := recovery(t, s, RecoverCommand{Original: original}); result.Status != connector.RecordDone {
+	if result := recovery(t, s, original); result.Status != connector.RecordDone {
 		t.Fatal(result.Status, result.Code)
 	}
 	if want := (connector.Session{Binding: original.Binding, Ended: connector.EndedByLoss}); between.Session != want || between.Running {
@@ -107,5 +106,42 @@ func TestARuntimeThatCouldNotBeRecordedIsUnresolved(t *testing.T) {
 	s.lose()
 	if got := state(t, s); !got.Unresolved || !got.Unrecorded || got.Running || got.Starting {
 		t.Fatalf("%+v", got)
+	}
+}
+
+type quietTunnel struct {
+	capability.StartTunnel
+	state tunnel.State
+}
+
+type lastSession struct {
+	capability.StartSession
+	last connector.Session
+}
+
+func (h lastSession) Last() connector.Session { return h.last }
+
+func (t quietTunnel) State() tunnel.State { return t.state }
+
+func TestStateTellsAnEndedClientFromItsOwnedGroup(t *testing.T) {
+	for _, exit := range []*tunnel.Exit{nil, {}, {Exited: true}} {
+		s := New(Dependencies{Slot: new(admission.Slot), Session: lastSession{}, Tunnel: quietTunnel{state: tunnel.State{Running: true, Exit: exit}}})
+		if got := s.State(); !got.Running || got.Ended != (exit != nil) {
+			t.Fatalf("%+v: %+v", exit, got)
+		}
+	}
+}
+
+// A client that ended still runs for the owner of its starts, which has to settle
+// it.
+func TestAClientThatEndedStillRuns(t *testing.T) {
+	for name, state := range map[string]tunnel.State{
+		"a known end":       {Running: true, Exit: &tunnel.Exit{Exited: true}},
+		"an end nobody saw": {Running: true, Exit: &tunnel.Exit{}},
+	} {
+		s := New(Dependencies{Session: lastSession{}, Tunnel: quietTunnel{state: state}})
+		if !s.State().Running {
+			t.Error(name)
+		}
 	}
 }

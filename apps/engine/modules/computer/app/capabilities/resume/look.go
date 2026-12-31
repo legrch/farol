@@ -81,7 +81,7 @@ func (s *Capability) look(atLaunch bool, stops uint64) outcome {
 			}
 			answer = capability.ResumeAnswer{Status: connector.RecordDone}
 		}
-		if !succeeded(answer) || !may() {
+		if !succeeded(answer.Status, answer.Code) || !may() {
 			return failed
 		}
 		// Any write beside the check's own wins over the resume.
@@ -116,9 +116,9 @@ func (s *Capability) start(stops uint64, atLaunch bool) outcome {
 	end := s.begin(cancel)
 	s.mu.unlock()
 	defer end()
-	answer := s.deps.Connector.Start(ctx, false, true)
+	answer := s.deps.Connector.Start(ctx, capability.ConnectionStart{Resume: true})
 	switch {
-	case succeeded(answer):
+	case succeeded(answer.Status, answer.Code):
 		return started
 	case answer.Status == connector.RecordUnknown:
 		return unknown
@@ -132,7 +132,7 @@ func (s *Capability) start(stops uint64, atLaunch bool) outcome {
 // held says that the start was refused only for what holds the connector or the
 // authority at this moment, a check or a change: nothing was sent, and no
 // connector runs or starts.
-func (s *Capability) held(answer capability.ResumeAnswer) bool {
+func (s *Capability) held(answer capability.ConnectionAnswer) bool {
 	state := s.deps.Connector.State()
 	return answer.Status == connector.RecordRefused &&
 		(answer.Code == string(connector.RefusedRunning) || answer.Code == string(connector.RefusedAuthority) ||

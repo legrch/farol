@@ -21,7 +21,6 @@ import (
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	startsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -154,8 +153,7 @@ func (r *container) startCustody(area *settingsArea, directory string) error {
 	}
 	r.computer().custody = custodysvc.New(custodysvc.Dependencies{
 		Authority: &r.computer().reserving, Records: settingssvc.Credentials{Settings: area.writer}, Keys: keys,
-		Process: startsvc.Process{Tunnel: r.computer().tunnel.State, Starts: &r.computer().starting,
-			Left: r.computer().tunnel.Left},
+		Process: &r.computer().starting, Left: r.computer().tunnel.Left,
 	})
 	return nil
 }

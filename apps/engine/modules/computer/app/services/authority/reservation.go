@@ -88,7 +88,7 @@ func (r Reservation) ReserveKeyChange(ctx context.Context) (func(), connector.Re
 	if s.deps.Desktop.Facts().Closed {
 		return nil, recorded(s.refused(ctx, codeTransition))
 	}
-	free, claimed := s.deps.Connector.Claim()
+	free, claimed := s.deps.Slot.Claim()
 	if !claimed {
 		return nil, recorded(s.refused(ctx, codeRunning))
 	}
@@ -147,10 +147,10 @@ func (r Reservation) HoldPublication(ctx context.Context) (func(), string) {
 			release()
 		}
 	}()
-	switch {
+	switch state := s.deps.Starts.State(); {
 	// Asked under the reservation, where no start can begin any more. A start that
 	// saves a key first runs under the reservation of that change.
-	case held.HeldBy == connectorStart || s.deps.Connector.Starting() || s.deps.Connector.Running():
+	case held.HeldBy == connectorStart || state.Starting || state.Running:
 		return nil, s.refused(ctx, admission.ConnectorStop).Code
 	case release == nil:
 		return nil, s.refused(ctx, codeTransition).Code

@@ -28,7 +28,7 @@ func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 
 func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
-	slot, ctx := s.deps.Slot.(*admission.Slot), context.Background()
+	slot, ctx := s.deps.Slot.(worldSlot).CheckSlot.(*admission.Slot), context.Background()
 	check := acquire(t, s, ctx)
 	if check.Status != Done || check.ID == "" || s.taken() || !slot.Busy() {
 		t.Fatalf("%+v", check)

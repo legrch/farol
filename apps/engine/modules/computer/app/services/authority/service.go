@@ -7,8 +7,8 @@
 // lost: the answer says both apart. Unknown is never retried and no step is
 // repeated: the stop journal says where it stood.
 //
-// Every stop is made by the one owner of the connector's stops (app/services/
-// start): the halt of a running connector, under whose turn the journal is
+// Every stop is made by the one owner of the connector's stops
+// (app/capabilities/start): the halt of a running connector, under whose turn the journal is
 // handed its stop, and the lifecycle's Stop of an idle one.
 //
 // One reservation admits one holder at a time and is only ever tried, never
@@ -79,15 +79,21 @@ type Dependencies struct {
 	Stops      capability.OriginalStops
 	Continuity repo.ContinuityCustody
 	Lifecycle  capability.ExecutionLifecycle
-	Connector  capability.ExecutionConnector
-	Desktop    capability.Admissions
+	// Starts is the owner of the connector's starts and stops. It is composed
+	// after this one.
+	Starts  capability.AuthorityStarts
+	Session capability.AuthoritySession
+	// Ended hears that a stop was confirmed, and whether it ended a live
+	// connector: one with an open session, also where its client had died.
+	Ended   func(live bool)
+	Desktop capability.Admissions
 	// Changes and Folders make what an admitted command of the owner asks for.
 	Changes capability.AuthorityChanges
 	Folders capability.AuthorityFolders
 	// Codex checks what a command names before that is admitted.
 	Codex capability.AuthorityCodex
 	// Slot is the connector's one task as a check holds it.
-	Slot capability.CheckSlot
+	Slot capability.AuthoritySlot
 	// Commanded is told as a command of the owner begins, and as it was answered.
 	Commanded func(ctx context.Context, answered bool)
 	Now       func() time.Time
@@ -115,4 +121,14 @@ type Service struct {
 // New composes the owner. Nothing is read or written.
 func New(deps Dependencies) *Service {
 	return &Service{deps: deps, mu: make(gate, 1), names: make(gate, 1), named: map[string]*named{}}
+}
+
+// halt asks the start owner for its halt under the original stop.
+func (s *Service) halt(ctx context.Context, halt capability.OriginalHalt) (capability.Halted, error) {
+	halted, err := s.deps.Starts.Halt(ctx, halt)
+	if err != nil {
+		return capability.Halted{}, err
+	}
+	s.deps.Ended(halted.Closure.Closed)
+	return halted, nil
 }

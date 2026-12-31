@@ -7,7 +7,7 @@ import (
 
 // checkStops checks the owner's holds and reports a released Stop to forget
 // only after a successful start. An empty Outcome lets preparation continue.
-func (a *attempt) checkStops(intent connector.StartIntent) (bool, Outcome) {
+func (a *attempt) checkStops(intent connector.StartIntent) (bool, capability.ConnectionAnswer) {
 	deps := a.s.deps
 	if !a.recovered() || !deps.Slot.Claimed() || !deps.Reservation.Stands(a.kept) {
 		return false, a.end(connector.RefusedAuthority)
@@ -37,10 +37,10 @@ func (a *attempt) checkStops(intent connector.StartIntent) (bool, Outcome) {
 	if !a.permitted() {
 		return false, a.withdrawn()
 	}
-	return released, Outcome{}
+	return released, capability.ConnectionAnswer{}
 }
 
-func (a *attempt) admit(intent connector.StartIntent) Outcome {
+func (a *attempt) admit(intent connector.StartIntent) capability.ConnectionAnswer {
 	s, deps := a.s, a.s.deps
 	// The Stops are ordered from admission on: one asked from here on outranks the
 	// preparation. A Stop that nobody confirmed restricts a new start; a repair
@@ -59,10 +59,10 @@ func (a *attempt) admit(intent connector.StartIntent) Outcome {
 	if refusal != nil {
 		return a.end(connector.Refusal(refusal.Error()))
 	}
-	return Outcome{}
+	return capability.ConnectionAnswer{}
 }
 
-func (a *attempt) checkLimit(intent connector.StartIntent) Outcome {
+func (a *attempt) checkLimit(intent connector.StartIntent) capability.ConnectionAnswer {
 	deps := a.s.deps
 	// Asked before anything is stopped, so that the limit is a certain refusal:
 	// also where a recovery already stopped what it lost, and recorded that.
@@ -72,9 +72,9 @@ func (a *attempt) checkLimit(intent connector.StartIntent) Outcome {
 		return a.withdrawn()
 	}
 	if reached {
-		answer := a.s.answer(a.kept, connector.RecordRefused, capability.CodeStartLimit)
-		answer.RetryAt = reopens
-		return answer
+		limited := answer(connector.RecordRefused, capability.CodeStartLimit)
+		limited.RetryAt = reopens
+		return limited
 	}
 	// The connector may be what ends the core each time. What the lost one ran
 	// does not run any more, and only the owner starts it again.
@@ -82,5 +82,5 @@ func (a *attempt) checkLimit(intent connector.StartIntent) Outcome {
 		a.withdrawSaved()
 		return a.end(connector.RefusedRecovery)
 	}
-	return Outcome{}
+	return capability.ConnectionAnswer{}
 }

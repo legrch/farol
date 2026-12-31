@@ -291,8 +291,8 @@ func await(ctx context.Context, turn *run) (outcome, error) {
 func (s *Capability) current() *document.Object { return s.deps.Records.Current(s.ctx) }
 
 // succeeded reports a command that did what it was asked.
-func succeeded(answer capability.ResumeAnswer) bool {
-	return answer.Status == connector.RecordDone && answer.Code == ""
+func succeeded(status connector.RecordStatus, code string) bool {
+	return status == connector.RecordDone && code == ""
 }
 
 // observe queues one look, unless one already waits.

@@ -1,7 +1,6 @@
 package start
 
 import (
-	"context"
 	"testing"
 
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -12,7 +11,7 @@ import (
 func TestAStartWithoutItsResourcesSpawnsNothing(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["resources"] = "fail"
-	outcome := run(t, s, StartCommand{})
+	outcome := run(t, s, connector.StartByOwner)
 	if outcome.Status == connector.RecordDone || outcome.Code != string(connector.RefusedConfigure) || w.called("configure") || w.called("start") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -27,7 +26,7 @@ func TestResourcesThatChangeWhileTheTunnelWaitsSpawnNothing(t *testing.T) {
 	} {
 		w, s := newWorld(t, "stopped")
 		w.hooks["preparing"] = func() { change(w) }
-		outcome := run(t, s, StartCommand{})
+		outcome := run(t, s, connector.StartByOwner)
 		if outcome.Status == connector.RecordDone || outcome.Code != string(connector.RefusedUnreachable) || w.called("start") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}
@@ -37,8 +36,8 @@ func TestResourcesThatChangeWhileTheTunnelWaitsSpawnNothing(t *testing.T) {
 func TestQuitAfterTheLastStepSendsNoStart(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.hooks["doctor"] = func() { w.closed = true }
-	outcome := run(t, s, StartCommand{})
-	if outcome.Status != Unknown || outcome.Code != string(connector.RefusedStart) || w.called("start") {
+	outcome := run(t, s, connector.StartByOwner)
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedStart) || w.called("start") {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 }
@@ -46,11 +45,9 @@ func TestQuitAfterTheLastStepSendsNoStart(t *testing.T) {
 func TestAWithdrawalWhileTheTunnelPreparesSpawnsNothing(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.hooks["preparing"] = func() {
-		if _, err := s.Withdraw(context.Background(), WithdrawCommand{}); err != nil {
-			t.Fatal(err)
-		}
+		s.withdraw()
 	}
-	outcome := run(t, s, StartCommand{})
+	outcome := run(t, s, connector.StartByOwner)
 	if outcome.Code != string(connector.RefusedStart) || w.called("start") || w.runtime(t) != nil {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
@@ -61,7 +58,7 @@ func TestAWithdrawalWhileTheTunnelPreparesSpawnsNothing(t *testing.T) {
 func TestALostDoctorAnswerIsNotAnUnknownRuntime(t *testing.T) {
 	w, s := newWorld(t, "stopped")
 	w.answers["doctor"] = "lost"
-	outcome := run(t, s, StartCommand{})
+	outcome := run(t, s, connector.StartByOwner)
 	if runtime := w.runtime(t); outcome.Code != string(connector.RefusedDoctor) || runtime == nil ||
 		runtime.State != connector.RuntimeUnreachable {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
