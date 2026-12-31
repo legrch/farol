@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/tests/support/commandfixture"
 )
@@ -130,10 +131,10 @@ func (h *connectorHarness) run(t *testing.T, operation string, full bool, child 
 	return h.l.Records[operation].Attempt, err
 }
 
-// inspect reads the waits of p under the ledger gate.
-func (h *connectorHarness) inspect(p *commandcap.Attempt) commandcap.Fixture {
-	var out commandcap.Fixture
-	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { out = commandcap.Inspect(p) })
+// facts is p as the ledger's rules read it, under the ledger gate.
+func (h *connectorHarness) facts(p *commandcap.Attempt) ledger.Process {
+	var out ledger.Process
+	h.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { out = p.Process() })
 	return out
 }
 
@@ -242,7 +243,11 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if len(h.l.Claims) != 0 || len(h.l.Records) != 0 {
 		t.Fatal("a refused operation was recorded", h.l.Claims)
 	}
-	h.stage("op", commandcap.Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
+	h.journal = &commandfixture.Journal{Reservation: h.owned.R}
+	if _, err := h.run(t, "op", false, holding(t, h.owned.S), commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution)); err != nil {
+		t.Fatal(err)
+	}
+	h.journal = nil
 	bounded, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
 	defer cancel()
 	if err := h.commands.DrainProcesses(bounded); err == nil {

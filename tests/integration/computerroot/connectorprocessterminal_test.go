@@ -254,23 +254,37 @@ func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorP
 	return s, store, child
 }
 
+// processAttempt is the attempt of one command of a connector of its own,
+// which bring leaves in the state a test asks for.
+func processAttempt(t *testing.T, bring func(*computerConnector, *processWireNative, *connectorProcessPublisherDouble)) *commandcap.Attempt {
+	t.Helper()
+	s, journal, n, _ := processWireFixture(t)
+	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+	s.mutations().dependencies.Repository = publisher
+	processWireStarted(t, s)
+	bring(s, n, publisher)
+	record, _ := processSnapshot(s, "wire-process")
+	return record.Process
+}
+
+// lostPublicationAttempt is the attempt of a command whose result was stored
+// without an acknowledgement.
+func lostPublicationAttempt(t *testing.T) *commandcap.Attempt {
+	t.Helper()
+	return processAttempt(t, func(s *computerConnector, n *processWireNative, publisher *connectorProcessPublisherDouble) {
+		publisher.err = errors.New("saved bytes with lost ACK")
+		n.terminal = true
+		completeProcess(t, s, n.connectorProcessNativeDouble, "wire-process")
+	})
+}
+
 // awaitProcessReleased waits for the attempt to leave its output to the store.
 func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) processState {
 	t.Helper()
 	// The release waits for the audit details to be projected from the output,
 	// which takes as long as the machine needs: seconds under -race with other
-	// packages beside it. So the test waits for that event, and only what is
-	// left after it, the chunk digests and one turn at the ledger, has a bound.
-	s.mutations().fixture().Gate().Lock()
-	var projected chan struct{}
-	if p := s.mutations().fixture().Records()[operation].Process; !p.Process().Released {
-		projected = commandcap.Inspect(p).AuditDone
-	}
-	s.mutations().fixture().Gate().Unlock()
-	if projected != nil {
-		<-projected
-	}
-	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
+	// packages beside it. So it has the bound of a held owner.
+	for deadline := time.Now().Add(ownerBound); ; time.Sleep(time.Millisecond) {
 		if _, snapshot := processSnapshot(s, operation); snapshot.Released {
 			return snapshot
 		}

@@ -304,16 +304,6 @@
     },
     {
       "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/command",
-      "detail": "No other production package uses Fixture"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/capabilities/command",
-      "detail": "No other production package uses Inspect"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/capabilities/ledger",
       "detail": "No other production package uses Fixture"
     },

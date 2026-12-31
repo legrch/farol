@@ -50,24 +50,31 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 
 func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	for name, tc := range map[string]struct {
-		stage   func(h *connectorHarness)
+		stage   func(t *testing.T, h *connectorHarness)
 		code    string
 		unknown bool
 	}{
-		"other-kind": {func(h *connectorHarness) { h.stage("operation", nil, true) }, "PROCESS_HANDLE_MISMATCH", false},
-		"pending": {func(h *connectorHarness) {
-			h.stage("operation", commandcap.Fixture{}.Attempt(), false)
-			h.l.Records["operation"].Pending = true
+		"other-kind": {func(_ *testing.T, h *connectorHarness) { h.stage("operation", nil, true) }, "PROCESS_HANDLE_MISMATCH", false},
+		"pending": {func(t *testing.T, h *connectorHarness) {
+			h.admit(t, "operation", "participant", false)
 		}, "PROCESS_OUTCOME_UNKNOWN", true},
-		"no-engine": {func(h *connectorHarness) {
-			h.stage("operation", commandcap.Fixture{CollectionDone: make(chan struct{})}.Attempt(), true)
+		"no-engine": {func(t *testing.T, h *connectorHarness) {
+			h.admit(t, "operation", "participant", false).Refuse(errors.New("refused before the start"))
 		}, "PROCESS_UNAVAILABLE", false},
-		"cancel-lost": {func(h *connectorHarness) {
-			h.stage("operation", commandcap.Fixture{CancelUnknown: true}.Attempt(), true)
+		"cancel-lost": {func(t *testing.T, h *connectorHarness) {
+			workspace := commandfixture.WorkspaceOf(h.owned.Launch.Seal(), h.owned.Lease.Execution)
+			if _, err := h.run(t, "operation", false, holding(t, h.owned.S), workspace); err != nil {
+				t.Fatal(err)
+			}
+			control, err := h.commands.Control("operation", "owned-child", h.slot)
+			if err != nil {
+				t.Fatal(err)
+			}
+			control.End(true)
 		}, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
 		h := newConnectorHarness(t)
-		tc.stage(h)
+		tc.stage(t, h)
 		_, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "h"})
 		if f := commandfixture.FailureOf(t, err); f.Code != tc.code || f.Unknown != tc.unknown {
 			t.Fatal(name, f)
@@ -114,7 +121,8 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err := read.Reader.Check(context.Background()); err != nil {
 		t.Fatal("resting broke a read", err)
 	}
-	live.stage("operation", commandcap.Fixture{}.Attempt(), true)
+	live.l.With(func(repo.LedgerHeld[*commandcap.Attempt]) { delete(live.l.Records, "operation") })
+	live.admit(t, "operation", "participant", false).Refuse(errors.New("another owner"))
 	if f := commandfixture.FailureOf(t, read.Reader.Check(context.Background())); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
 		t.Fatal("another owner passed", f)
 	}
@@ -154,7 +162,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 		t.Fatal("stored lookup crossed its identity", stored.Loads)
 	}
 	// Any original owner beats cold disk bytes.
-	h.stage("operation", commandcap.Fixture{}.Attempt(), true)
+	h.admit(t, "operation", "participant", false).Refuse(errors.New("an original owner"))
 	if f := commandfixture.FailureOf(t, func() error { _, err := New(h.d).cold(context.Background(), lease, query, found); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(stored.Loads) != 2 {
 		t.Fatal("cold read passed a retained owner")
 	}

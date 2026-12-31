@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -103,10 +102,11 @@ func TestConnectorStoredProcessReadsOriginalWithoutChildOrSettlement(t *testing.
 func TestConnectorStoredProcessCurrentAndOriginalFencesWin(t *testing.T) {
 	for _, fault := range []string{"unknown-before", "withdraw-before", "withdraw-load", "unknown-load", "original-before", "original-load", "original-physical", "wrong-operation", "wrong-profile", "changed-root", "wrong-handle", "missing", "load-error"} {
 		t.Run(fault, func(t *testing.T) {
+			original := lostPublicationAttempt(t)
 			s, store, physical, current, request := storedProcessFixture(t)
 			retainUnknown := func() {
 				s.mutations().fixture().Gate().Lock()
-				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: commandcap.Fixture{PublishAttempted: true}.Attempt(), Failure: connectorProcessUnknown()})
+				s.mutations().fixture().Put("process-operation", &settingsMutationOperation{ConnectorScope: true, Process: original, Failure: connectorProcessUnknown()})
 				s.mutations().fixture().Gate().Unlock()
 			}
 			switch fault {

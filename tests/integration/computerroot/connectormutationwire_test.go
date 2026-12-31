@@ -747,7 +747,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.mutation.read", "", read(s, "other-path", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-process-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Process: commandcap.Fixture{}.Attempt()})
+			insert(s, "process", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Process: new(commandcap.Attempt)})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "process", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},

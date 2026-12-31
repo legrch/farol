@@ -31,12 +31,27 @@ func TestControlClaimsOneCancellationUntilItEnds(t *testing.T) {
 	if p.cancelling || p.cancelUnknown || !h.l.Records["operation"].Settled {
 		t.Fatal("the claim was not released")
 	}
+	select {
+	case <-p.cancelDone:
+	default:
+		t.Fatal("a waiter of the released claim was not woken")
+	}
 	if control, err = h.capability().Control("operation", "owned-child", h.slot); err != nil {
 		t.Fatal(err)
 	}
 	control.End(true)
 	if !p.cancelUnknown || h.l.Records["operation"].Settled {
 		t.Fatal("an unknown cancel was settled")
+	}
+}
+
+// A ledger reserved for recovery admits no cancellation, and none is claimed.
+func TestControlClaimsNothingOnAReservedLedger(t *testing.T) {
+	h, p := cancelFixture(t)
+	h.l.State.Reserved = true
+	control, err := h.capability().Control("operation", "owned-child", h.slot)
+	if control != nil || commandfixture.FailureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.cancelling || p.cancelDone != nil {
+		t.Fatal("a reserved ledger claimed a cancel", err)
 	}
 }
 

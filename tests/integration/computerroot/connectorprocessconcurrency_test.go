@@ -7,7 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -59,7 +58,7 @@ func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing
 				t.Fatal("busy refusal disturbed the original owner", err)
 			}
 			s.mutations().fixture().Gate().Lock()
-			unknown := commandcap.Inspect(p).CancelUnknown
+			unknown := p.Process().Unknown
 			s.mutations().fixture().Gate().Unlock()
 			if unknown {
 				t.Fatal("busy refusal poisoned the original operation")
@@ -131,7 +130,12 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			close(child.completed)
 			awaitProcessCollectionDone(t, collectionDone)
 			record := s.mutations().fixture().Records()[start.OperationId]
-			if !commandcap.Inspect(record.Process).CancelUnknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
+			// Nothing was published, so only the lost cancel answers a control
+			// of the original slot as unknown.
+			if out, err := s.cancelProcess(context.Background(), originalSlot, "cancel-after-collection", start.OperationId, start.Handle); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.cancels != 1 {
+				t.Fatal("collection cleared the lost cancellation ACK", out, err)
+			}
+			if !record.Process.Process().Unknown || record.Settled || record.Process.CollectionErr() == nil || child.reads != 0 ||
 				child.spawns != 1 || journal.reserves != 1 || s.Commands().DrainProcesses(context.Background()) == nil {
 				t.Fatal("later root completion erased uncertainty or repeated execution")
 			}

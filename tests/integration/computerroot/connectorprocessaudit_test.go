@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -148,14 +147,8 @@ func TestSlowAuditFilterDoesNotHoldExecutionOrTerminalObservation(t *testing.T) 
 	}
 	close(gate)
 	closed = true
-	s.mutations().fixture().Gate().Lock()
-	auditDone := commandcap.Inspect(s.mutations().fixture().Records()[start.OperationID].Process).AuditDone
-	s.mutations().fixture().Gate().Unlock()
-	select {
-	case <-auditDone:
-	case <-time.After(time.Second):
-		t.Fatal("late filter did not settle")
-	}
+	// The published output is let go only after the late projection settled.
+	awaitProcessReleased(t, s, start.OperationID)
 	if end, ok := s.processEnd(context.Background(), start.OperationID, journal.scope.Host.BuildID, journal.scope.Host.RuntimeID); !ok || !detailsUnavailable(end) {
 		t.Fatal("late filter replaced finalized unavailable details")
 	}

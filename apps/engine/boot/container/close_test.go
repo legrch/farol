@@ -422,7 +422,7 @@ func TestNativeRetirementFailedStepAtEachPositionEndsTheSequence(t *testing.T) {
 			ledger := viewMutations(o.runtime.computer().mutations)
 			// An attempt without a collector cannot be joined.
 			underLedgerGate(ledger, func() {
-				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: commandcap.Fixture{}.Attempt()})
+				ledger.fixture().Put("unjoined", &settingsMutationOperation{Process: new(commandcap.Attempt)})
 			})
 		}},
 		"mutations": {failed: 6, fault: func(t *testing.T, o *owners) {

@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -152,7 +153,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
-		commandcap.Inspect(original).CancelDone != nil || original.Process().Busy || s.root.claims().State("reserved-cancel") != fence.Absent {
+		original.Process().Busy || original.Process().Unknown || s.root.claims().State("reserved-cancel") != fence.Absent {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
@@ -168,12 +169,47 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	}
 }
 
+// holdCancel leaves a cancel of the running command waiting for its
+// acknowledgement until the test ends.
+func holdCancel(t *testing.T) func(*computerConnector, *processWireNative, *connectorProcessPublisherDouble) {
+	return func(s *computerConnector, n *processWireNative, _ *connectorProcessPublisherDouble) {
+		entered, proceed := make(chan struct{}), make(chan struct{})
+		n.cancelIO = func() { close(entered); <-proceed }
+		slot := connectorSlotHandle(t, s)
+		finished := beside(func() error {
+			_, err := s.cancelProcess(context.Background(), slot, "cancel-held", "wire-process", "retained-child")
+			return err
+		})
+		t.Cleanup(func() {
+			close(proceed)
+			awaitEnded(t, finished)
+		})
+		awaitHeld(t, entered, finished)
+	}
+}
+
+// holdCapture leaves the capture of the completed command waiting for its
+// first terminal read until the test ends.
+func holdCapture(t *testing.T) func(*computerConnector, *processWireNative, *connectorProcessPublisherDouble) {
+	return func(s *computerConnector, n *processWireNative, _ *connectorProcessPublisherDouble) {
+		entered, proceed := make(chan struct{}), make(chan struct{})
+		n.afterRead = sync.OnceFunc(func() { close(entered); <-proceed })
+		n.terminal = true
+		done := processCollectionDone(s, "wire-process")
+		close(n.completed)
+		finished := beside(func() error { <-done; return nil })
+		t.Cleanup(func() {
+			close(proceed)
+			awaitEnded(t, finished)
+		})
+		awaitHeld(t, entered, finished)
+	}
+}
+
 func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 	for _, mode := range []string{"pending", "unknown", "running", "cancelling", "cancel-unknown", "collection-error", "capturing", "publication-unknown", "collector-missing", "frozen", "draining", "unqualified", "shared-authority-unknown"} {
 		t.Run(mode, func(t *testing.T) {
 			s, access, _, _, in := connectorMutationFixture(t)
-			done := make(chan struct{})
-			close(done)
 			record := &settingsMutationOperation{Settled: true}
 			want := "pending_operation"
 			switch mode {
@@ -182,22 +218,32 @@ func TestConnectorRecoveryBlockedLedgerConsumesAttempt(t *testing.T) {
 			case "unknown":
 				record.Settled, want = false, "operation_unknown"
 			case "running":
-				record.Process = commandcap.Fixture{CollectionDone: make(chan struct{})}.Attempt()
+				record.Process = processAttempt(t, func(*computerConnector, *processWireNative, *connectorProcessPublisherDouble) {})
 			case "cancelling":
-				record.Process = commandcap.Fixture{CollectionDone: done, Cancelling: true}.Attempt()
+				record.Process = processAttempt(t, holdCancel(t))
 			case "cancel-unknown":
-				record.Process = commandcap.Fixture{CollectionDone: done, CancelUnknown: true}.Attempt()
+				record.Process = processAttempt(t, func(s *computerConnector, n *processWireNative, _ *connectorProcessPublisherDouble) {
+					n.cancelErr = errors.New("lost original control ACK")
+					if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-original", "wire-process", "retained-child"); out != nil || err == nil {
+						t.Fatal("fixture did not retain cancel UNKNOWN")
+					}
+				})
 				want = "operation_unknown"
 			case "collection-error":
-				record.Process = commandcap.Fixture{CollectionDone: done, CollectionErr: errors.New("lost collection")}.Attempt()
+				record.Process = processAttempt(t, func(s *computerConnector, n *processWireNative, _ *connectorProcessPublisherDouble) {
+					n.completionErr = errors.New("lost collection")
+					done := processCollectionDone(s, "wire-process")
+					close(n.completed)
+					awaitProcessCollectionDone(t, done)
+				})
 				want = "operation_unknown"
 			case "capturing":
-				record.Process = commandcap.Fixture{CollectionDone: done, Capturing: true}.Attempt()
+				record.Process = processAttempt(t, holdCapture(t))
 			case "publication-unknown":
-				record.Process = commandcap.Fixture{CollectionDone: done, PublishAttempted: true}.Attempt()
+				record.Process = lostPublicationAttempt(t)
 				want = "operation_unknown"
 			case "collector-missing":
-				record.Process = commandcap.Fixture{}.Attempt()
+				record.Process = new(commandcap.Attempt)
 				want = "operation_unknown"
 			case "frozen":
 				editLedgerState(s.mutations(), func(v *ledgerdomain.State) { v.Frozen = true })

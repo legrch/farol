@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
@@ -260,16 +259,15 @@ func TestConnectorProcessLifecycleUncompletedQuitRemainsFenced(t *testing.T) {
 	}
 }
 
-// Isolate the test waiter's notification selection and gate behavior. The
-// completion channel is controlled here; no collector or native child runs.
+// Isolate the test waiter's notification selection and gate behavior over one
+// original command of a controlled child.
 func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *testing.T) {
-	originalDone := make(chan struct{})
-	s := &computerConnector{root: &ComputerIngress{mutations: withLedger(&SettingsMutationIngress{},
-		map[string]*settingsMutationOperation{
-			"process-operation": {Process: commandcap.Fixture{CollectionDone: originalDone}.Attempt()},
-		},
-	)}}
-	collectionDone := processCollectionDone(s, "process-operation")
+	s, _, _, child, _ := connectorProcessFixture(t)
+	start := startConnectorProcessFixture(t, s, child)
+	s.mutations().fixture().Gate().Lock()
+	originalDone := s.mutations().fixture().Records()[start.OperationID].Process.CollectionDone()
+	s.mutations().fixture().Gate().Unlock()
+	collectionDone := processCollectionDone(s, start.OperationID)
 	if collectionDone != originalDone {
 		t.Fatal("waiter did not select the original collection notification")
 	}
@@ -278,8 +276,16 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 		t.Fatal("collection notification completed before selection")
 	default:
 	}
-	// Keep the ledger gate held through the entire wait and completion. A late
+	// The collector closes the notification under the ledger gate, so the child
+	// completes first. The gate is then held through the entire wait: a late
 	// ledger acquisition by the waiter would prevent it from returning.
+	child.terminal = true
+	close(child.completed)
+	select {
+	case <-originalDone:
+	case <-time.After(ownerBound):
+		t.Fatal("original process collection did not complete")
+	}
 	s.mutations().fixture().Gate().Lock()
 	defer s.mutations().fixture().Gate().Unlock()
 	waited := make(chan struct{})
@@ -287,7 +293,6 @@ func TestConnectorProcessLifecycleCollectionWaitUsesOriginalNotification(t *test
 		defer close(waited)
 		awaitProcessCollectionDone(t, collectionDone)
 	}()
-	close(originalDone)
 	select {
 	case <-waited:
 	case <-time.After(2 * time.Second):
@@ -408,7 +413,7 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
 			record, _ := processSnapshot(s, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || commandcap.Inspect(record.Process).CancelUnknown || !record.Settled || publisher.publishes != 1 {
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || record.Process.Process().Unknown || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})
