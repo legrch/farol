@@ -34,6 +34,7 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
@@ -90,7 +91,7 @@ func (a *authorityArea) compose() {
 	lifecycle := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
 	session := bridgecap.New(bridgecap.Dependencies{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
-		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
+		LifecycleRoot: lifecyclerepo.Root(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)})
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
 	// The folder is known before the desktop names what the client runs in.
