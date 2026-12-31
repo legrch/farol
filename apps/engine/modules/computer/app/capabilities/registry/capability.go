@@ -6,20 +6,16 @@
 package registry
 
 import (
-	"time"
-
+	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
-
-// clock is the time that deadlines and waits are measured by.
-type clock interface{ Now() time.Time }
 
 // Dependencies are the registry's ports, all of them required.
 type Dependencies struct {
 	Shapes   client.Shapes
 	IDs      client.IDs
 	Timers   client.Timers
-	Clock    clock
+	Clock    clock.Clock
 	Journals client.JournalEntry
 }
 

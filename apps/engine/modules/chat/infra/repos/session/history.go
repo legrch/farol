@@ -11,10 +11,9 @@ import (
 )
 
 const (
-	attemptIDInvalid   = Code("CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
-	attemptIDMismatch  = Code("CONTEXT_SUMMARY_ATTEMPT_ID_MISMATCH")
-	attemptConflict    = Code("CONTEXT_SUMMARY_ATTEMPT_CONFLICT")
-	retirementConflict = Code("CONTEXT_RETIREMENT_CONFLICT")
+	attemptIDInvalid  = Code("CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
+	attemptIDMismatch = Code("CONTEXT_SUMMARY_ATTEMPT_ID_MISMATCH")
+	attemptConflict   = Code("CONTEXT_SUMMARY_ATTEMPT_CONFLICT")
 )
 
 var ranks = map[Progress]int{Prepared: 0, PossibleSend: 1, Unresolved: 2}
@@ -121,36 +120,6 @@ func (s *Store) DeleteAttempt(ctx context.Context, binding session.Binding, oper
 	}
 	defer s.owner(binding)()
 	return s.remove(Keyed(s.layout.Attempts(binding), operationID))
-}
-
-// PutRetirement keeps one retirement a task: the same again, or one of a later
-// epoch.
-func (s *Store) PutRetirement(ctx context.Context, retirement Retirement) error {
-	if err := begin(ctx); err != nil {
-		return err
-	}
-	data, err := EncodeRetirement(retirement)
-	if err != nil {
-		return refused(err)
-	}
-	defer s.owner(retirement.Binding)()
-	if err := s.directory(s.layout.Task(retirement.Binding)); err != nil {
-		return err
-	}
-	path := s.layout.Retirement(retirement.Binding)
-	existing, found, err := s.retirement(retirement.Binding)
-	if err != nil {
-		return err
-	}
-	if found {
-		if existing == retirement {
-			return s.settled(path)
-		}
-		if existing.Epoch >= retirement.Epoch {
-			return refused(retirementConflict)
-		}
-	}
-	return s.disk.Replace(path, s.limits.RetirementClass(), data, nil)
 }
 
 // Retirement reads the retirement of a context, or false when there is none.

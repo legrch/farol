@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -663,4 +664,115 @@ func TestNoOtherWriteTakesTheLastOnesPlace(t *testing.T) {
 			t.Error(name)
 		}
 	}
+}
+
+// unknownSendRecord is a journal of one turn whose Send has an unknown outcome:
+// six writes.
+func unknownSendRecord(t *testing.T) record {
+	t.Helper()
+	value := emptyRecord()
+	q, _ := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
+	b := binding()
+	appendWrite := func(kind string, before, after turn.Snapshot, effect, intent string) {
+		n := uint64(len(value.Writes))
+		value.Writes = append(value.Writes, repo.JournalWrite{Scope: scope, PreviousRevision: n, Revision: n + 1, Entry: repo.JournalEntry{Binding: b, Kind: kind, Before: before, After: after, Effect: effect, IntentDigest: intent, Closed: after.HasResult}})
+	}
+	after, err := q.Admit(identity(b), digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendWrite("admit", turn.Snapshot{}, after, "", digest)
+	before := after
+	after, err = q.Enqueue(identity(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendWrite("enqueue", before, after, "", "")
+	before = after
+	r, err := q.Reserve()
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, _ = q.Snapshot(identity(b))
+	appendWrite("reserve", before, after, "prepare", "")
+	before = after
+	after, err = q.Bind(r, turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: 1, DocumentGeneration: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendWrite("prepared", before, after, "", "")
+	before = after
+	after, err = q.Dispatch(after.Binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendWrite("dispatch", before, after, "send", "")
+	before = after
+	after, err = q.Finish(after.Binding, turn.Result{ID: "fixture-unknown-result", Outcome: turn.UnknownOutcome, Code: "SEND_OUTCOME_UNKNOWN"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	appendWrite("send-settled", before, after, "", "")
+	return value
+}
+
+func emptyRecord() record {
+	return record{Version: 3, Root: fixtureRoot, Scope: scope, Incarnations: []string{scope.BackendGeneration}, Writes: []repo.JournalWrite{}}
+}
+
+func TestDecodeRejectsNoncanonicalScopeAndOverflow(t *testing.T) {
+	limits := Limits{Bytes: 1024 * 1024, Records: 256}
+	encoded := func(value record) []byte {
+		t.Helper()
+		raw, err := encode(value, limits)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
+	}
+	refused := func(name string, raw []byte, limits Limits) {
+		t.Helper()
+		if _, err := decode(raw, limits); err == nil || strings.Contains(err.Error(), "fixture-private") {
+			t.Fatal(name, err)
+		}
+	}
+	raw := encoded(emptyRecord())
+	if _, err := decode(raw, Limits{Bytes: len(raw), Records: 1}); err != nil {
+		t.Fatal("exact accepted byte/incarnation budget refused", err)
+	}
+	for _, bad := range [][]byte{
+		nil, append(append([]byte(nil), raw...), ' '), append(append([]byte(nil), raw...), []byte(" {}")...),
+		[]byte(strings.Replace(string(raw), `"version":3`, `"version":3,"version":3`, 1)),
+		[]byte(strings.Replace(string(raw), `"version":3`, `"version":3,"Prompt":"fixture-private"`, 1)),
+		[]byte(strings.Replace(string(raw), `"writes":[]`, `"writes":null`, 1)),
+		[]byte(strings.Replace(string(raw), `"version":3`, `"version":3.0`, 1)),
+		[]byte(strings.Replace(string(raw), `"incarnations":["backend"]`, `"incarnations":["backend","backend"]`, 1)),
+	} {
+		refused("noncanonical", bad, limits)
+	}
+	refused("byte overflow", raw, Limits{Bytes: len(raw) - 1, Records: 256})
+	value := emptyRecord()
+	value.Incarnations = []string{"old", scope.BackendGeneration}
+	raw = encoded(value)
+	refused("incarnation overflow", raw, Limits{Bytes: len(raw), Records: 1})
+	value = unknownSendRecord(t)
+	raw = encoded(value)
+	refused("write overflow", raw, Limits{Bytes: len(raw), Records: len(value.Writes) - 1})
+	value.Writes[0].Scope.BackendGeneration = "crossed-backend"
+	raw, _ = json.Marshal(value)
+	refused("crossed write scope", raw, limits)
+	r, p, owner, _ := liveFixture(t, false)
+	if _, err := retired(owner, context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := decode(p.raw, r.owner.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused("retirement record overflow", p.raw, Limits{Bytes: len(p.raw), Records: len(stored.Writes)})
+	value = emptyRecord()
+	value.Retirement = &journal.RetirementWrite{Scope: scope, Root: fixtureRoot, Revision: 2, Turns: []journal.RetirementTurn{}}
+	// Bypass the encoder to challenge the decoder's semantic checks.
+	raw, _ = json.Marshal(value)
+	refused("invalid recorded retirement", raw, limits)
 }

@@ -9,21 +9,15 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	connectorsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connector"
-	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
-	reservationpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/reservation"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -41,18 +35,13 @@ import (
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
-	reservationct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/reservation"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
-	claude "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
@@ -61,13 +50,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
-	processpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/process"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	modelnative "github.com/legrch/farol/apps/engine/modules/task/infra/policy"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -130,60 +117,6 @@ func codexMethods(lifetime context.Context, root *publication.Service, read *sel
 	})})
 	methods, err := invocation.Open(bind.Selection(sealed), handoffGroup(handoff, parts))
 	return methods, connectorinfra.SelectedRead(selectionrpc.Selection(sealed)), err
-}
-
-// NewTaskRuntime composes one turn's runtime over the provider its binding
-// names. Existing Service/Owner behavior owns every later effect and reconnect.
-func NewTaskRuntime(in delegation.Inputs) (*delegation.Runtime, error) {
-	return delegation.Open(in, intent.Fingerprint, progress.NewProgress)
-}
-
-// NewTaskIngress builds the selected runtime and hands its contracts and values
-// to the delegation adapter.
-func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.Ingress, error) {
-	if err := delegation.CheckParent(parent); err != nil {
-		return nil, err
-	}
-	runtime, err := NewTaskRuntime(in)
-	if err != nil {
-		return nil, err
-	}
-	return delegation.NewIngress(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
-}
-
-// NewClaudeHost is Task's deferred Claude host over one Computer execution. Nil
-// reservations select the durable one of the turn's route. The issuer captures
-// the SAME Task admission facade and Computer ceiling; production must supply
-// qualified native preparation and a fresh route-specific recheck, and composes
-// no host yet.
-func NewClaudeHost(issuer *execution.Service, preparer client.InvocationPreparer, reservations processsvc.Reservation, clock computerport.Clock,
-
-	recheck func(context.Context, claude.Selection) (task.Capabilities, error), output func(context.Context, task.Reference, string) error) claude.NativeHost {
-	return claude.DeferredHost[processsvc.Reservation]{Refusals: taskchild.Refusals{Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure}, Reservations: reservations, Durable: TaskReservation, Prerequisites: []any{issuer, preparer, clock, recheck},
-		Compose: func(selected claude.Selection, operation string, reservations processsvc.Reservation) (clientport.Provider, error) {
-			return claude.NewProvider(claude.ProviderOptions{Selection: selected, OperationID: operation, Recheck: recheck, Output: output, Clock: clock.Now,
-				Admit: processpeer.Admit(processct.NewAdmission(operation, execution.Borrow(issuer), preparer, reservations, clock, &sync.Mutex{}))})
-		}}
-}
-
-// TaskReservation is the durable launch reservation of the selected route.
-func TaskReservation(route repo.SelectedReservation) (processsvc.Reservation, error) {
-	selected, err := reservationct.New(route)
-	published, err := reservationpeer.New(selected, err, profilesvc.Refuse)
-	if err != nil {
-		return nil, err
-	}
-	return published, nil
-}
-
-// NewWorkflow captures a workflow over turns this profile already selected. No
-// production code calls it, and container neither exposes nor activates it.
-func (p *TaskProfile) NewWorkflow(ctx context.Context, composer capability.WorkflowComposer, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
-	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
-		Composer: composer, Chats: parentpeer.Workflow(func() parentpeer.Registry { return p.chat }),
-		Stores:   func() (repo.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
-		Controls: workflowrt.Controls{}, Runners: workflowrt.Runners(workflow.Engines(workflowrt.JSONOutputs{})),
-	}, in)
 }
 
 // taskCodex is the one Codex of a run: the read and what its grant covers.

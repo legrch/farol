@@ -2934,7 +2934,7 @@ describe("ADR-0002 migration rules", () => {
       {
         code: "GO_BOOT_TEST",
         file: "apps/engine/boot/boot_test.go",
-        detail: "Boot has no tests; whole-graph tests live under tests/",
+        detail: "Boot has no tests here; whole-graph tests live under tests/",
       },
       {
         code: "GO_BOOT_TEST",
@@ -3051,19 +3051,44 @@ describe("ADR-0002 migration rules", () => {
     );
   });
 
-  it("GO_BOOT_TEST rejects tests and test data beside the containers", () => {
+  it("GO_BOOT_TEST admits a container test only beside its file", () => {
+    const test = "package container\n";
+    const accepted = {
+      "apps/engine/boot/container/commands.go": test,
+      "apps/engine/boot/container/commands_test.go": test,
+      "apps/engine/boot/container/serve_darwin.go": test,
+      "apps/engine/boot/container/serve_darwin_test.go": test,
+      "apps/engine/boot/container/container_test.go": test,
+    };
+    expect(reportsOf(accepted, "GO_BOOT_TEST")).toEqual([]);
+    expect(reportsOf(accepted, "GO_TEST_MISSING")).toEqual([]);
+    const beside = (stem: string) =>
+      `No ${stem}.go beside this test; what several files share belongs in container_test.go, engine behavior under tests/`;
+    const outside =
+      "Boot has no tests here; whole-graph tests live under tests/";
     expect(
       reportsOf(
         {
-          "apps/engine/boot/container/commands.go": "package container\n",
-          "apps/engine/boot/container/commands_test.go": "package container\n",
+          ...accepted,
+          "apps/engine/boot/container/close_test.go": test,
+          "apps/engine/boot/container/commands_linux_test.go": test,
           "apps/engine/boot/container/testdata/source.json": "{}\n",
+          "apps/engine/boot/app.go": "package boot\n",
+          "apps/engine/boot/app_test.go": "package boot\n",
+          "apps/engine/boot/bind/chat.go": "package bind\n",
+          "apps/engine/boot/bind/chat_test.go": "package bind\n",
         },
         "GO_BOOT_TEST",
-      ).map(({ file }) => file),
+      ).map(({ file, detail }) => [file, detail]),
     ).toEqual([
-      "apps/engine/boot/container/commands_test.go",
-      "apps/engine/boot/container/testdata",
+      ["apps/engine/boot/app_test.go", outside],
+      ["apps/engine/boot/bind/chat_test.go", outside],
+      ["apps/engine/boot/container/close_test.go", beside("close")],
+      [
+        "apps/engine/boot/container/commands_linux_test.go",
+        beside("commands_linux"),
+      ],
+      ["apps/engine/boot/container/testdata", "Boot has no test data"],
     ]);
   });
 

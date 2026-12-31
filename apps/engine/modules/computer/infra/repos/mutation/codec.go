@@ -186,10 +186,6 @@ func encode(state *domain.State) ([]byte, error) {
 	if _, err := domain.Restore(b, state.Phase(), state.Receipt(), state.Failure()); err != nil {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}
-	// Scratch uses a distinct canonical envelope; legacy bytes stay unchanged.
-	if b.Scratch != (domain.ScratchBinding{}) {
-		return encodeScratch(state)
-	}
 	r := record{Identity: toIdentity(b.Identity), WorkspaceID: b.WorkspaceID, RequestDigest: b.RequestDigest, Phase: state.Phase()}
 	if v := state.Receipt(); v != nil {
 		r.Outcome = &outcome{Receipt: &receipt{Kind: "workspace.mutation", Operation: v.Operation, RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, BeforeSHA256: v.BeforeSHA256, AfterSHA256: v.AfterSHA256}}
@@ -271,7 +267,7 @@ func decode(raw []byte) (*domain.State, error) {
 	var result *outcome
 	switch version, kind := declared(raw); {
 	case version == scratchVersion && kind == scratchKind:
-		return decodeScratch(raw)
+		return usedScratch(raw)
 	case version == 1 && kind == "workspace_mutation":
 		var e envelope
 		if decodeStrict(raw, &e) != nil {

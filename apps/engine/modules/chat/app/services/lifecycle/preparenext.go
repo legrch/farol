@@ -64,15 +64,8 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
 	}
-	if h.conversation != nil {
-		if err := h.conversation.retained.current(ctx); err != nil {
-			// Retain the original reservation/operation. No Prepare has run and
-			// no replacement admission may turn a withdrawn witness into work.
-			return nil, s.fail(m)
-		}
-	}
-	// A reservation and a retained witness can both yield before the
-	// browser receives its lease. A freeze here is a known non-dispatch.
+	// A reservation can yield before the browser receives its lease. A freeze
+	// here is a known non-dispatch.
 	s.deps.Gate.Lock()
 	err = s.current(ctx, m)
 	frozen := s.frozen

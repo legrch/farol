@@ -106,37 +106,6 @@ func TestDiagnosticPolicyUsesOnlySelectedFileOwner(t *testing.T) {
 	}
 }
 
-type scratchFileOwnerDouble struct {
-	fileOwnerDouble
-	boundCalls int
-	binding    mutation.ScratchCleanupBinding
-}
-
-func (d *scratchFileOwnerDouble) MutateScratch(_ context.Context, _ storeport.MutationRequest, binding mutation.ScratchCleanupBinding) (*storeport.MutationReceipt, error) {
-	d.boundCalls++
-	d.binding = binding
-	return &storeport.MutationReceipt{}, nil
-}
-
-func TestScratchFileOwnerRequiresSelectedBoundProducer(t *testing.T) {
-	for _, policy := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
-		legacy, root := &scratchFileOwnerDouble{}, &scratchFileOwnerDouble{}
-		owners := &Policies{LegacyMutation: legacy, RootMutation: root}
-		request := storeport.MutationRequest{Workspace: storeport.MutationDescriptor{FilePolicy: policy}}
-		binding := mutation.ScratchCleanupBinding{Directory: mutation.DirectoryIdentity{Device: "7", Inode: "12"}}
-		if _, err := owners.MutateScratch(context.Background(), request, binding); err != nil {
-			t.Fatal(err)
-		}
-		chosen, other := legacy, root
-		if policy == authority.RootScopedFiles {
-			chosen, other = root, legacy
-		}
-		if chosen.boundCalls != 1 || chosen.binding != binding || other.boundCalls != 0 || chosen.mutations != 0 {
-			t.Fatal("wrong scratch producer")
-		}
-	}
-}
-
 func (d *fileOwnerDouble) Read(_ context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
 	d.reads++
 	d.descriptor = r.Workspace
@@ -221,33 +190,10 @@ func (d *routedOwner) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDi
 	d.ran = append(d.ran, "bind")
 	return "", nil
 }
-func (d *routedOwner) ReadScratch(context.Context, storeport.ReadRequest, storeport.ScratchReadBinding) (*storeport.ReadResponse, error) {
-	d.ran = append(d.ran, "readscratch")
+
+func (d *routedOwner) Mutate(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+	d.ran = append(d.ran, "mutate")
 	return nil, nil
-}
-func (d *routedOwner) ListScratch(context.Context, storeport.ListRequest, storeport.ScratchReadBinding) (*storeport.ListResponse, error) {
-	d.ran = append(d.ran, "listscratch")
-	return nil, nil
-}
-func (d *routedOwner) SearchScratch(context.Context, storeport.SearchRequest, storeport.ScratchReadBinding) (*storeport.SearchResponse, error) {
-	d.ran = append(d.ran, "searchscratch")
-	return nil, nil
-}
-func (d *routedOwner) MutateScratch(context.Context, storeport.MutationRequest, mutation.ScratchCleanupBinding) (*storeport.MutationReceipt, error) {
-	d.ran = append(d.ran, "mutatescratch")
-	return nil, nil
-}
-func (d *routedOwner) CreateStagedScratch(context.Context, storeport.MutationRequest, int, port.Root) (*storeport.MutationReceipt, error) {
-	d.ran = append(d.ran, "createstaged")
-	return nil, nil
-}
-func (d *routedOwner) RemoveEmptyScratch(context.Context, storeport.ScratchCleanupRequest) error {
-	d.ran = append(d.ran, "removeempty")
-	return nil
-}
-func (d *routedOwner) RemoveScratchFile(context.Context, storeport.ScratchFileCleanupRequest) error {
-	d.ran = append(d.ran, "removefile")
-	return nil
 }
 
 // Every capability runs on the producer of the request's file policy. An unknown
@@ -283,31 +229,9 @@ func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 			_, err := o.BindReadDiagnostic(read(p), storeport.ReadDiagnosticSnapshot{})
 			return err
 		},
-		"readscratch": func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.ReadScratch(ctx, read(p), storeport.ScratchReadBinding{})
+		"mutate": func(o *Policies, p authority.FilePolicy) error {
+			_, err := o.Mutate(ctx, write(p))
 			return err
-		},
-		"listscratch": func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.ListScratch(ctx, list(p), storeport.ScratchReadBinding{})
-			return err
-		},
-		"searchscratch": func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.SearchScratch(ctx, search(p), storeport.ScratchReadBinding{})
-			return err
-		},
-		"mutatescratch": func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.MutateScratch(ctx, write(p), mutation.ScratchCleanupBinding{})
-			return err
-		},
-		"createstaged": func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.CreateStagedScratch(ctx, write(p), 1, port.Root{})
-			return err
-		},
-		"removeempty": func(o *Policies, p authority.FilePolicy) error {
-			return o.RemoveEmptyScratch(ctx, storeport.ScratchCleanupRequest{Workspace: write(p).Workspace})
-		},
-		"removefile": func(o *Policies, p authority.FilePolicy) error {
-			return o.RemoveScratchFile(ctx, storeport.ScratchFileCleanupRequest{Workspace: write(p).Workspace})
 		},
 	}
 	for name, call := range calls {
@@ -505,7 +429,7 @@ func repositoryConfigNativeMutation(d storeport.Descriptor, op mutation.Operatio
 
 func repositoryConfigNativeRefused(t *testing.T, home string, d storeport.Descriptor, path string) {
 	t.Helper()
-	w, m := New(home), NewMutable(home)
+	w, m := New(home), newMutable(t, home)
 	read, err := w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: path})
 	if read != nil {
 		t.Fatal("refused config disclosed response")

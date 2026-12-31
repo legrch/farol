@@ -26,18 +26,12 @@ func TestUnsupportedPlatformNeverRetainsInspectsOrReads(t *testing.T) {
 	refused("qualified", native == nil, err, Unavailable)
 	native, err = NewNative(ctx, ctx, Root{}, scope, limits, "create")
 	refused("unqualified", native == nil, err, Invalid)
-	refused("visit", true, withClosedInspection(ctx, root, scope, func(ClosedInspection) error {
-		t.Fatal("visited")
-		return nil
-	}), Unavailable)
-	closed, err := acquireClosedInspection(ctx, root, scope)
-	refused("closed", closed == nil, err, Unavailable)
 	page, err := new(RetiredArchive).ListStoredReplies(ctx, store.ArchiveListSelection{})
 	refused("retired list", page == nil, err, Unavailable)
 	reply, err := new(RetiredArchive).ReadStoredReply(ctx, store.ArchiveReadSelection{})
 	refused("retired read", reply == nil, err, Unavailable)
-	page, err = new(Archive).listArchive(ctx, store.ArchiveListSelection{})
-	refused("list", page == nil, err, Unavailable)
+	unresolved, err := new(Archive).observeArchive(ctx, "owner", nil)
+	refused("observe", !unresolved, err, Unavailable)
 	reply, err = new(Archive).readArchive(ctx, store.ArchiveReadSelection{})
 	refused("read", reply == nil, err, Unavailable)
 }

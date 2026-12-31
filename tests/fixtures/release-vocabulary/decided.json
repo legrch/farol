@@ -89,6 +89,73 @@
         "stderrDropped",
         "stdoutDropped"
       ]
+    },
+    {
+      "why": "Words of the removed self-test's records and refusals. Nothing writes them now. The records a release wrote stay on disk unchanged, so that release reads them as before; this build recognises their kinds and versions only to pass over them (infra/repos/mutation/retired.go).",
+      "gone": [
+        "0",
+        "18446744073709551615",
+        "COMPUTER_SELFTEST_HISTORY_FULL",
+        "COMPUTER_SELFTEST_MARKER_REQUIRED",
+        "COMPUTER_SELFTEST_UNRESOLVED",
+        "CancelOperation",
+        "Creation",
+        "Directory",
+        "ExpectedInventory",
+        "File",
+        "Leaf",
+        "Mutation",
+        "Name",
+        "Phase",
+        "RunID",
+        "Scratch",
+        "Steps",
+        "Version",
+        "bootstrap",
+        "cancel",
+        "cancel-op",
+        "cancelOperation",
+        "catalogue",
+        "cleanup",
+        "creationDigest",
+        "directory",
+        "directory-search",
+        "empty",
+        "expectedInventory",
+        "fail",
+        "failure",
+        "file",
+        "first",
+        "git-version",
+        "leaf",
+        "list",
+        "mutation",
+        "mutation-inventory",
+        "name",
+        "not_tested",
+        "open",
+        "partial",
+        "pass",
+        "planVersion",
+        "quick",
+        "read",
+        "result",
+        "retained-process-inventory",
+        "rootIdentity",
+        "runId",
+        "scratch",
+        "search",
+        "selected",
+        "self-test-scratch",
+        "settled",
+        "settling",
+        "shell",
+        "status",
+        "steps",
+        "trusted",
+        "wall",
+        "workspace.selftest.scratch"
+      ]
     }
   ],
   "computer-access": [
@@ -209,6 +276,19 @@
     {
       "why": "The type of the one-time check of the connection, removed with it. No record of this store held one.",
       "gone": ["VerificationChallenge"]
+    },
+    {
+      "why": "Words of the writer of a workspace transition: a digest of the root bindings and a receipt held in memory only, and refusals answered to the caller. No codec wrote them; every member of a stored transition is still read.",
+      "gone": [
+        "Bindings",
+        "CallerDelivery",
+        "LogicalOutcome",
+        "OperationID",
+        "StoreRevision",
+        "WORKSPACE_CURRENT_NATIVE_CUSTODY_UNKNOWN",
+        "WORKSPACE_TRANSITION_PENDING",
+        "WORKSPACE_TRANSITION_REFUSED"
+      ]
     }
   ],
   "config": [
@@ -996,6 +1076,33 @@
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored snapshot. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
       "added": ["Journal", "Limits"]
+    },
+    {
+      "why": "Fields and reasons of the read-only inspection of a closed journal, removed with it. It only answered its caller: no codec wrote them, and every member of a stored journal is still read.",
+      "gone": [
+        "EmptyFirstIncarnation",
+        "Incarnations",
+        "PlanCount",
+        "Retirement",
+        "SnapshotDigest",
+        "TurnCount",
+        "WriteCount",
+        "claim-lock",
+        "claim-metadata",
+        "claim-open",
+        "claim-route",
+        "cleanup-unconfirmed",
+        "input-invalid",
+        "root-identity",
+        "root-invalid",
+        "root-metadata",
+        "root-route",
+        "snapshot-changed",
+        "snapshot-invalid",
+        "snapshot-profile-mismatch",
+        "snapshot-read",
+        "snapshot-root-mismatch"
+      ]
     }
   ],
   "chat-handoff": [
@@ -1016,6 +1123,10 @@
     {
       "why": "The stored types reachable from the codec were compared with the release's: no member is new or gone; turn codes are not part of a stored record. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
       "added": ["PROVIDER_COMPLETED", "SEND_NOT_SENT"]
+    },
+    {
+      "why": "Fields of the read-only inspections of a handoff chain and the label of one of their open descriptors, removed with them. No codec wrote them, and the attempt, commit and fence files are read as before.",
+      "gone": ["Attempt", "Commit", "Index", "chat-handoff-inspection"]
     }
   ],
   "chat-sessions": [
@@ -1249,6 +1360,30 @@
         "TASK_NOT_SENT",
         "TASK_OUTCOME_NEVER_KNOWN",
         "TASK_TURN_NOT_STARTED"
+      ]
+    },
+    {
+      "why": "Answers of the deleted native reservation writer, never a stored value. The stored Reservation member and its reader stay.",
+      "gone": ["Status", "existing", "reserved"]
+    },
+    {
+      "why": "Words of the stored Workflows member, which no production code ever wrote. A journal that has it is now refused.",
+      "gone": [
+        "CancelOperationID",
+        "Capacity",
+        "DeliveryOperationID",
+        "Dependencies",
+        "MaxBytes",
+        "Output",
+        "Plan",
+        "Plans",
+        "Required",
+        "Reservations",
+        "Steps",
+        "WorkflowID",
+        "Workflows",
+        "json",
+        "text"
       ]
     }
   ],

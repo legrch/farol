@@ -40,17 +40,6 @@ func (r *ReadIntent) Current() (*admission.Current, error) {
 	return r.current, nil
 }
 
-func (f *Facade) PromoteReadIntent(ctx context.Context, r *ReadIntent, input Input) (*Handle, error) {
-	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
-		return nil, failure(lifecycle.Invalid)
-	}
-	promoted, err := f.service.Promote(ctx, r.actual, toInput(input))
-	if err != nil {
-		return nil, failure(err)
-	}
-	return &Handle{facade: f, current: promoted}, nil
-}
-
 func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
 		return failure(lifecycle.Invalid)

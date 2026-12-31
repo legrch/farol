@@ -195,7 +195,7 @@ for the owner; the publication of the saved settings restores the approval.
 
 The stopped settings record the connector as stopped and keep the folders and
 their consent, so both documents are read as any other. A released entry is no
-certificate: a transition takes only a `prerequisite_complete` one.
+certificate.
 
 The journal is bounded, to 32 entries and 128 KiB, and each change of the
 folders under a running connector adds one. A new stop that does not fit takes
@@ -207,12 +207,10 @@ stop.
 ## A pending folder transition
 
 A drain refuses while a folder continuity transition is recorded or restricts.
-A change with the connector stopped does not ask. Such a transition can stay for
-ever: after a restart its native holds cannot be made again, so no start and no
-running core finishes it, and a committed one stays restricted until it is
-qualified again, which nothing composed does. No product code writes the journal
-today. Were the stopped route to refuse as well, the owner would have no way
-left to change the folders.
+A change with the connector stopped does not ask. Only an earlier release wrote
+such a transition, and nothing advances or qualifies it now: an unresolved or
+committed one restricts for ever. Were the stopped route to refuse as well, the
+owner would have no way left to change the folders.
 
 ## What the desktop does
 

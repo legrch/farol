@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	retained "github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
 // Source-only contract journey uses the actual facade, state owner, SSE encoder
@@ -49,7 +50,7 @@ func (*runningBrowser) Observe(r domainbrowser.ObserveRequest) (*domainbrowser.O
 	}
 	return &domainbrowser.ObserveResponse{Events: []domainbrowser.Observation{event}}, nil
 }
-func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journal, *retained.Memory, conversation.Input) {
+func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journal, *memoryresults.Store, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	input.Selection.ToolsEnabled = true
@@ -57,7 +58,7 @@ func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journa
 	input.Selection.ConnectorGrantID = "fixture-grant"
 	input.Required.Connector = true
 	b, j := &runningBrowser{}, &journal{}
-	memory, err := retained.NewMemory(context.Background(), chatRoot, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
+	memory, err := memoryresults.New(context.Background(), chatRoot, domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, retained.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func runningFacade(t *testing.T) (*conversation.Facade, *runningBrowser, *journa
 	}
 	return conversation.New(lifecycle.For(s)), b, j, memory, input
 }
-func runningHandle(t *testing.T) (*conversation.Handle, *runningBrowser, *journal, *retained.Memory, conversation.Binding) {
+func runningHandle(t *testing.T) (*conversation.Handle, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
 	t.Helper()
 	f, b, j, m, i := runningFacade(t)
 	ctx := context.Background()

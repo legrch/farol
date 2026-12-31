@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // wholeStore records which of the Store's reads and writes was reached.
@@ -37,10 +36,6 @@ func (s *wholeStore) UpdateApprovalWithPublication(context.Context, uint64, auth
 	s.reached = append(s.reached, "renew")
 	return s.failure
 }
-func (s *wholeStore) TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (Status, error) {
-	s.reached = append(s.reached, "transition")
-	return Status{Revision: 9, Generation: 5}, s.failure
-}
 
 // The publication service reads the Store held when it calls and sees its status
 // as a plain value.
@@ -66,13 +61,10 @@ func TestPublicationFollowsTheHeldStore(t *testing.T) {
 	if err := held.UpdateApprovalWithPublication(ctx, 1, authority.Approval{}, nil); err != failure {
 		t.Fatal(err)
 	}
-	if got, err := held.TransitionEffectSnapshot(ctx, "original", "", journal.Receipt{}); got != (repo.ApprovalStatus{Revision: 9, Generation: 5}) || err != failure {
-		t.Fatal(got, err)
-	}
 	if got, err := held.Admit(ctx, 7, authority.Admission{AuthorityID: "authority"}, authority.ParticipantAdmission{ParticipantID: "participant"}); got == nil || got.ParticipantID != "participant" || err != failure {
 		t.Fatal(got, err)
 	}
-	if strings.Join(store.reached, ",") != "status,owner,renew,transition,admit" || len(earlier.reached) != 0 {
+	if strings.Join(store.reached, ",") != "status,owner,renew,admit" || len(earlier.reached) != 0 {
 		t.Fatal(store.reached, earlier.reached)
 	}
 	if held.OutcomeUnknown(failure) || !held.OutcomeUnknown(&CommitFailure{Unknown: true}) {

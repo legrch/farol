@@ -37,11 +37,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		// coherent snapshot before dispatch; a pre-stage read can miss promotion.
 		target, intentDigest = h.target, h.digest
 		if target.Mode != "" {
-			var retained *continuation
-			if h.conversation != nil {
-				retained = h.conversation.retained
-			}
-			digest, err := s.conversationDigest(h.fixed, target, prompt, retained)
+			digest, err := s.intentDigest(h.fixed, target, prompt)
 			if err != nil || digest != intentDigest {
 				return repo.JournalEntry{}, errMismatch
 			}

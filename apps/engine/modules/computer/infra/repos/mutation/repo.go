@@ -33,7 +33,6 @@ var errExists = errors.New("mutation target already exists")
 // adapter, retained descriptors and exclusive writer lock. Reads never repair.
 type storage interface {
 	check() error
-	keys() ([]string, error)              // every record's key, sorted
 	read(string) ([]byte, error)          // nil means a qualified ENOENT, never an IO error
 	create(string, []byte) error          // durable create-only; errExists cannot authorize execution
 	replace(string, []byte, []byte) error // exact previous bytes; durable terminal publication
@@ -210,7 +209,8 @@ func (r *Repository) Save(ctx context.Context, state *domain.State) error {
 	if existing == nil {
 		return failure("WORKSPACE_MUTATION_STATE_MISSING")
 	}
-	if existing.Binding() != state.Binding() {
+	// A retired record under this key is never rewritten.
+	if existing.Binding() != state.Binding() || bytes.HasPrefix(previous, scratchEnvelope) {
 		return failure("WORKSPACE_MUTATION_BINDING_MISMATCH")
 	}
 	if _, err = existing.Apply(*state); err != nil {

@@ -76,7 +76,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 			return prepared, workspace, processct.ServiceFailure(err)
 		}
 	}
-	return processct.ConnectorStart(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).ForStart(selected, nil).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Audit: command}))
+	return processct.ConnectorStart(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).ForStart(selected).Start(ctx, processsvc.StartCommand{OperationID: operation, CallID: call, Audit: command}))
 }
 
 func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) processsvc.AuditCommand {
@@ -781,8 +781,7 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 }
 
 // observeProcess and cancelProcess read and cancel one connector process
-// operation through the process service, as the self-test shell check
-// wires them.
+// operation through the process service.
 func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processct.ReadRequest) (*processct.ReadResponse, error) {
 	return processct.ConnectorRead(processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: processsvc.OutputCommand(request)}))
 }

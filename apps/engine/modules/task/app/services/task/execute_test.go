@@ -30,8 +30,8 @@ func TestAFullJournalIsUnavailableAndALostOneUnknown(t *testing.T) {
 		{task.ErrUnknown, task.ErrUnknown},
 		{errors.New("lost admit acknowledgement"), task.ErrUnknown},
 	} {
-		_, j, a, f, _ := setup(task.Codex)
-		s := newService(refusingJournal{j, c.met}, a, map[task.Provider]client.Provider{task.Codex: f}, nil)
+		_, j, a, f := setup(task.Codex)
+		s := newService(refusingJournal{j, c.met}, a, map[task.Provider]client.Provider{task.Codex: f})
 		if out, err := s.Create(ctx, request(task.Codex)); out != nil || err != c.want || f.calls != 0 {
 			t.Fatal(c.met, out, err, f.calls)
 		}
@@ -41,7 +41,7 @@ func TestAFullJournalIsUnavailableAndALostOneUnknown(t *testing.T) {
 func TestLostAcknowledgementsNeverDispatchAgain(t *testing.T) {
 	for _, window := range []string{"admit", "dispatch", "finish"} {
 		t.Run(window, func(t *testing.T) {
-			s, j, a, f, _ := setup(task.Codex)
+			s, j, a, f := setup(task.Codex)
 			switch window {
 			case "admit":
 				j.failAdmit = true
@@ -52,7 +52,7 @@ func TestLostAcknowledgementsNeverDispatchAgain(t *testing.T) {
 			}
 			_, _ = s.Create(ctx, request(task.Codex))
 			calls := f.calls
-			reconnect := newService(j, a, map[task.Provider]client.Provider{task.Codex: f}, nil)
+			reconnect := newService(j, a, map[task.Provider]client.Provider{task.Codex: f})
 			r, err := reconnect.Create(ctx, request(task.Codex))
 			if err != nil {
 				t.Fatal(err)
@@ -75,7 +75,7 @@ func TestLostAcknowledgementsNeverDispatchAgain(t *testing.T) {
 }
 
 func TestProgressSurvivesLostProviderAck(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	f.progress = []task.Reference{{ThreadID: "thread"}, reference(task.Codex, "turn-1")}
 	f.dispatchErr = errors.New("lost terminal acknowledgement")
 	r, err := s.Create(ctx, request(task.Codex))
@@ -93,7 +93,7 @@ func TestProgressSurvivesLostProviderAck(t *testing.T) {
 }
 
 func TestFailedProgressCannotBeIgnoredByProvider(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	f.progress = []task.Reference{{ThreadID: "foreign"}, reference(task.Codex, "turn-1")}
 	f.ignoreProgressError = true
 	r, err := s.Create(ctx, request(task.Codex))
@@ -103,7 +103,7 @@ func TestFailedProgressCannotBeIgnoredByProvider(t *testing.T) {
 }
 
 func TestClaudeNeverInventsProviderTurnIdentity(t *testing.T) {
-	s, _, _, f, _ := setup(task.Claude)
+	s, _, _, f := setup(task.Claude)
 	f.receipt.Reference = task.Reference{SessionID: "session", TurnID: "invented-turn"}
 	r, err := s.Create(ctx, request(task.Claude))
 	if err != nil || r.Receipt.State != task.Uncertain {
@@ -112,7 +112,7 @@ func TestClaudeNeverInventsProviderTurnIdentity(t *testing.T) {
 }
 
 func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	f.progress = []task.Reference{{ThreadID: "thread"}}
 	f.receipt = task.Receipt{State: task.Rejected, Code: "TASK_PROVIDER_REFUSED"}
 	r, err := s.Create(ctx, request(task.Codex))
@@ -123,7 +123,7 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 	if snapshot.Pending != "create-1" || j.lineage["create-1"].ThreadID != "thread" {
 		t.Fatal("lost uncertain lineage", snapshot)
 	}
-	query, err := s.Operation(ctx, OperationQuery{"create-1"})
+	query, err := j.Lookup(ctx, "create-1")
 	if err != nil || query.Lineage.ThreadID != "thread" || query.Receipt.State != task.Uncertain {
 		t.Fatal("lost query lineage", query, err)
 	}
@@ -137,7 +137,7 @@ func TestRejectionAfterLineageCannotReleaseFence(t *testing.T) {
 func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
 	refused := task.Receipt{State: task.Rejected, Code: task.NotSent}
 	for at, settled := range map[task.Reference]bool{{ThreadID: "thread"}: true, {ThreadID: "thread", TurnID: "turn"}: false} {
-		s, j, _, f, _ := setup(task.Codex)
+		s, j, _, f := setup(task.Codex)
 		f.progress, f.receipt = []task.Reference{at}, refused
 		r, err := s.Create(ctx, request(task.Codex))
 		if err != nil || (r.Receipt == refused) != settled || !settled && r.Receipt.State != task.Uncertain {
@@ -151,7 +151,7 @@ func TestACreateThatWasNotSentIsRefusedWithItsThread(t *testing.T) {
 }
 
 func TestConcurrentProviderCallbacksUseOwningInfraGate(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	f.dispatch = func(progress func(task.Reference) error) {
 		var jobs sync.WaitGroup
 		for range 32 {
@@ -171,7 +171,7 @@ func TestConcurrentProviderCallbacksUseOwningInfraGate(t *testing.T) {
 }
 
 func TestProgressPublicationLossCannotBeSettledByProviderReceipt(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	j.failProgress = true
 	f.progress = []task.Reference{reference(task.Codex, "turn-1")}
 	f.ignoreProgressError = true
@@ -191,7 +191,7 @@ func TestProgressPublicationLossCannotBeSettledByProviderReceipt(t *testing.T) {
 }
 
 func TestCompletedDispatchRejectsLateProgress(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	var late func(task.Reference) error
 	f.dispatch = func(progress func(task.Reference) error) { late = progress }
 	create(t, s, task.Codex)
@@ -205,9 +205,9 @@ func TestCompletedDispatchRejectsLateProgress(t *testing.T) {
 }
 
 func TestLateMetadataChecksAuthorityWithoutChangingTerminalResult(t *testing.T) {
-	s, j, a, _, _ := setup(task.Codex)
+	s, j, a, _ := setup(task.Codex)
 	create(t, s, task.Codex)
-	s.Status(ctx, StatusQuery{"task-1"})
+	_, _ = observed(s)
 	op := j.ops["create-1"]
 	e := task.ExecutionEvent{RunID: "task-1", DispatchID: "create-1", EventID: "late", StreamID: "stream", Generation: 1, SourceSequence: 1, TimestampMillis: 100, Kind: task.ToolStarted, Source: task.RuntimeEvidence, Reference: op.Receipt.Reference, ItemID: "item"}
 	if err := s.recordExecution(ctx, e); err != nil {
@@ -223,7 +223,7 @@ func TestLateMetadataChecksAuthorityWithoutChangingTerminalResult(t *testing.T) 
 }
 
 func TestRecordExecutionRefusesMalformedEventsBeforeAnyJournalRead(t *testing.T) {
-	s, _, _, _, _ := setup(task.Codex)
+	s, _, _, _ := setup(task.Codex)
 	err := s.recordExecution(ctx, task.ExecutionEvent{})
 	if !errors.Is(err, task.ErrInvalid) {
 		t.Fatalf("empty event accepted: %v", err)

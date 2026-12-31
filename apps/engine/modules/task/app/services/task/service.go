@@ -11,14 +11,13 @@ type Service struct {
 	journal     repo.TurnJournal
 	authority   peer.Authority
 	providers   map[task.Provider]client.Provider
-	delivery    peer.Delivery
 	fingerprint client.Fingerprint
 	progress    client.ProgressFactory
 	owned       repo.SelectedJournal
 	selected    task.AdmissionBinding
 }
 
-func New(j repo.TurnJournal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
+func New(j repo.TurnJournal, a peer.Authority, providers map[task.Provider]client.Provider, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
 	if j == nil || a == nil || fingerprint == nil || progress == nil {
 		return nil, task.ErrUnavailable
 	}
@@ -26,13 +25,13 @@ func New(j repo.TurnJournal, a peer.Authority, providers map[task.Provider]clien
 	for k, v := range providers {
 		copy[k] = v
 	}
-	return &Service{journal: j, authority: a, providers: copy, delivery: d, fingerprint: fingerprint, progress: progress}, nil
+	return &Service{journal: j, authority: a, providers: copy, fingerprint: fingerprint, progress: progress}, nil
 }
 
 // NewOwned is the production constructor seam. Boot supplies a selected route
 // from the same concrete owner used by inbound/peers/admission. New remains an
 // unowned policy/retained-observation constructor and cannot produce admission.
-func NewOwned(j repo.SelectedJournal, a peer.Authority, providers map[task.Provider]client.Provider, d peer.Delivery, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
+func NewOwned(j repo.SelectedJournal, a peer.Authority, providers map[task.Provider]client.Provider, fingerprint client.Fingerprint, progress client.ProgressFactory) (*Service, error) {
 	if j == nil {
 		return nil, task.ErrUnavailable
 	}
@@ -42,7 +41,7 @@ func NewOwned(j repo.SelectedJournal, a peer.Authority, providers map[task.Provi
 	if !binding.Valid() {
 		return nil, task.ErrInvalid
 	}
-	s, err := New(j, a, providers, d, fingerprint, progress)
+	s, err := New(j, a, providers, fingerprint, progress)
 	if err != nil {
 		return nil, err
 	}

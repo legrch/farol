@@ -16,10 +16,11 @@ owner-owned, and mode 0700. `Binding` supplies the exact profile, owner and
 Computer identities from trusted host state. None comes from a workspace body.
 
 `Create` is an explicit new-state operation: it writes an empty current view and
-never replaces a file. It does not fabricate approval or participants. `Open`
-restores an existing protected view; missing, unsafe or corrupt state is
-unavailable. Do not turn an `Open` failure into a `Create` fallback. A possibly
-published creation is observed through `Open`, or through another `Create`, which
+never replaces a file. It does not fabricate approval or participants. Opening
+(`OpenMode` with any mode but `create`) restores an existing protected view;
+missing, unsafe or corrupt state is unavailable. Do not turn a failed opening
+into a `Create` fallback. A possibly published creation is observed by opening,
+or through another `Create`, which
 accepts a store that is byte for byte the empty first snapshot of the same binding
 and refuses every other one. That is what a core that outlived its desktop made
 while the next desktop was choosing to create. Where there is no store, `Create`
@@ -48,9 +49,9 @@ Every other write of the store makes its file under a private name too
 (`.computer-access-<hex>.tmp` and its siblings), and a killed one leaves it. The
 next opening, alone under the lock, removes the private files of exactly those
 names. Other files stay in place.
-The exception is the first write of the transition journal, which no product code
-asks for yet: it is made at the journal's own name, and one that was cut short
-refuses the store.
+The transition journal is different: only an earlier release wrote it, and
+nothing writes it now. A whole one is read and keeps restricting what it
+restricted; a damaged or cut short one refuses the store.
 
 The original Stop ledger has a permanent witness of its first presence, and a
 witness without its journal refuses the store. The connection-check files that
@@ -95,7 +96,7 @@ before final disclosure
 wins; a later update does not retract bytes already admitted by the callback.
 
 `access.New()` remains the explicitly disposable K1 in-memory fixture. It is not
-an activation fallback for `Create`/`Open`.
+an activation fallback for `Create`/`OpenMode`.
 
 ## Trusted ingress
 
@@ -107,8 +108,10 @@ The Go methods below are privileged composition methods, not wire methods:
 | `UpdateApproval(ctx, revision, approval)`         | Commit current owner consent under the exact binding. An older generation is refused. Same-generation updates may change expiry only.                                              |
 | `Admit(ctx, revision, admission, participant)`    | Derive from the current stored approval through existing domain rules. An existing identical participant is observed without a write; rebinding its identity or policy is refused. |
 | `Delegate(ctx, revision, parentID, delegation)`   | Narrow the active parent's existing grant through the same domain rules.                                                                                                           |
-| `RevokeApproval(ctx, revision)`                   | Remove approval and retain its last generation. Cached approval at that generation cannot restore it.                                                                              |
 | `RevokeParticipant(ctx, revision, participantID)` | Revoke that lineage. Its identities stay saved until a later write needs their room.                                                                                               |
+
+A saved view may hold no approval beside a seen generation. It is read as
+revoked: cached approval at that generation cannot restore it.
 
 Revisions are optimistic concurrency checks inside native serialization. A stale
 revision cannot overwrite a newer revocation. They are not stable operation IDs
@@ -214,7 +217,7 @@ it never serves its previous cached grant after that result.
 
 Reopening after the exact owner is closed begins as an observation of visible
 current state. Reading and decoding a file alone never make authority usable.
-`Open` must additionally sync the exact protected snapshot FD and its directory,
+Opening must additionally sync the exact protected snapshot FD and its directory,
 then recheck the same physical file, binding and bytes. Only that successful
 native durability/reconciliation barrier enables the current view. A file-sync,
 directory-sync, identity or post-sync observation failure returns no owner and
@@ -240,7 +243,7 @@ The root owner can construct the existing service chain using the new repository
 ```go
 // Values come from trusted profile composition, never the read request.
 clock := access.Clock{}
-owner, err := access.Open(privateComputerStateRoot, trustedBinding, clock)
+owner, err := access.OpenMode(ctx, "open", privateComputerStateRoot, trustedBinding, clock)
 if err != nil {
     return err // Unavailable; explicit new-state creation is a separate decision.
 }

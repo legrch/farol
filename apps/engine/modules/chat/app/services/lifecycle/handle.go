@@ -112,7 +112,7 @@ func (h *Handle) WithCurrent(ctx context.Context, inspect func(*capability.Curre
 // owner's gate is held.
 func (h *Handle) replays(binding turn.TurnBinding, digest string, c *Conversation) bool {
 	return h.fixed == binding && h.digest == digest && h.conversation != nil && h.target == c.target &&
-		sameRetained(h.conversation.retained, c.retained) && (h.sendAuthorization == nil) == (c.sendAuthorization == nil)
+		(h.sendAuthorization == nil) == (c.sendAuthorization == nil)
 }
 
 // responses writes the answer of this turn into frames.

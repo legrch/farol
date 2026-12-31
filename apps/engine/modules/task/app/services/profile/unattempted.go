@@ -18,7 +18,7 @@ type UnattemptedResult struct{ Unattempted bool }
 // Unattempted reports whether a refused selection preceded any attempt of the
 // selected read's provider client. The read slot is claimed BEFORE that client's
 // factory and registration, so its absence under the same gate proves none was
-// attempted. The clients of Chat turns and of the handoff are not the read's:
+// attempted. The clients of the handoff are not the read's:
 // Close ends them and reports their failures whatever this answers.
 func (s *Service) Unattempted(_ context.Context, q UnattemptedQuery) (*UnattemptedResult, error) {
 	if s == nil {

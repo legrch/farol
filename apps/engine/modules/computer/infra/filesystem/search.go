@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
@@ -20,18 +19,6 @@ var _ store.Files = (*Workspace)(nil)
 // Result flags are independent: neither an empty nor a partial result proves
 // absence. Like List/Read, this is not an atomic snapshot of the whole tree.
 func (w *Workspace) Search(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
-	return w.search(ctx, request, nil)
-}
-
-func (w *Workspace) SearchScratch(ctx context.Context, request store.SearchRequest, binding store.ScratchReadBinding) (*store.SearchResponse, error) {
-	leaf := mutation.ScratchPath(binding.RunID)
-	if !validScratchReadBinding(binding) || (request.RelativePath != leaf+"/check.txt" && request.RelativePath != leaf) {
-		return nil, refusal("WORKSPACE_INVALID_REQUEST")
-	}
-	return w.search(ctx, request, &binding)
-}
-
-func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scratch *store.ScratchReadBinding) (*store.SearchResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -68,7 +55,7 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 	if !end.IsZero() && end.Before(deadline) {
 		deadline = end
 	}
-	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}, scratch: scratch}
+	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -84,22 +71,15 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 		if err := unix.Fstatat(parent, parts[len(parts)-1], &listed, unix.AT_SYMLINK_NOFOLLOW); err != nil {
 			return nil, openError(err)
 		}
-		if scratch != nil && listed.Mode&unix.S_IFMT != unix.S_IFREG && listed.Mode&unix.S_IFMT != unix.S_IFDIR {
-			return nil, refusal("WORKSPACE_RACE_DETECTED")
-		}
 		if listed.Mode&unix.S_IFMT == unix.S_IFDIR {
 			if p.exact != nil {
 				return nil, refusal("WORKSPACE_PATH_REFUSED")
 			}
 			// Load root-to-parent ignore rules, as the native helper does. Explicit
 			// directory selection bypasses ignore on that directory, not its children.
-			var rules []searchIgnoreRule
-			if scratch == nil {
-				var ruleErr error
-				rules, ruleErr = scan.ancestorRules(parts[:len(parts)-1])
-				if ruleErr != nil {
-					return nil, ruleErr
-				}
+			rules, ruleErr := scan.ancestorRules(parts[:len(parts)-1])
+			if ruleErr != nil {
+				return nil, ruleErr
 			}
 			child, openErr := directory(parent, parts[len(parts)-1])
 			if openErr != nil {
@@ -109,19 +89,6 @@ func (w *Workspace) search(ctx context.Context, request store.SearchRequest, scr
 			if statErr != nil || !stable(listed, opened) {
 				unix.Close(child)
 				return nil, refusal("WORKSPACE_RACE_DETECTED")
-			}
-			if scratch != nil {
-				fixture, _, openErr := regular(child, "check.txt")
-				if openErr != nil {
-					unix.Close(child)
-					return nil, refusal("WORKSPACE_RACE_DETECTED")
-				}
-				matches := scratchOpenedMatches(root, child, fixture, *scratch)
-				unix.Close(fixture)
-				if !matches {
-					unix.Close(child)
-					return nil, refusal("WORKSPACE_RACE_DETECTED")
-				}
 			}
 			err = scan.directory(child, parts, rules, 0)
 			unix.Close(child)
@@ -164,7 +131,6 @@ type searchScan struct {
 	result                              *store.SearchResponse
 	entries, directories, bytes, output int
 	stop                                bool
-	scratch                             *store.ScratchReadBinding
 	// stores are the repository directories to search last. What is passed over
 	// inside them is Git's own and goes into discarded, not into the result.
 	stores    []searchStore
@@ -204,11 +170,10 @@ func (s *searchScan) unreadable(err error) bool {
 // gap reports that something the walk met below the selected path cannot be
 // proven: it changed while it was read, or the account cannot open it. The
 // result then says that the scan has a gap and holds nothing from it. What a
-// request names itself is still refused, and the self-test's scratch search has
-// no gaps.
+// request names itself is still refused.
 func (s *searchScan) gap(err error) bool {
 	var failure *authority.Failure
-	if s.scratch != nil || !errors.As(err, &failure) {
+	if !errors.As(err, &failure) {
 		return false
 	}
 	switch failure.Code {

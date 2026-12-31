@@ -12,9 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	"golang.org/x/sys/unix"
 )
 
 func retiredFixture(t *testing.T) (Root, Root, *RetiredArchive) {

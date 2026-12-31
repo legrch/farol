@@ -13,6 +13,10 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/legrch/netgex/rpc"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -41,9 +45,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
-	"google.golang.org/protobuf/encoding/protojson"
-	"google.golang.org/protobuf/proto"
+	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
 // Controlled composition: the actual Chat lifecycle, browser adapter, result
@@ -262,7 +264,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	if err != nil {
 		t.Fatal(err)
 	}
-	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		t.Fatal(err)
 	}

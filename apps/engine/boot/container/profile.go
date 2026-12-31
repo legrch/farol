@@ -6,16 +6,12 @@ import (
 	"sync/atomic"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -28,7 +24,6 @@ import (
 // close. container must not expose it until trusted selection is connected.
 type TaskProfile struct {
 	lifetime *profilesvc.Service
-	chat     *ChatIngress
 	journal  *taskrepo.Profile
 }
 
@@ -42,17 +37,16 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 		return nil, err
 	}
 	owned := &taskrepo.Profile{Journal: journal, Retire: journal.Close}
-	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), chat, owned), nil
+	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), owned), nil
 }
 
-// TaskLifetime joins the profile to the retained turns of this Chat.
+// TaskLifetime joins the profile to the backend of this Chat.
 func TaskLifetime(peer wire.Context, owner string, chat *ChatIngress, journal repo.ProfileJournal, clients clientport.ProfileClients, gate *sync.Mutex, closed *atomic.Bool) *profilesvc.Service {
-	chats := parentpeer.Retained(chat)
 	return profilesvc.New(profilesvc.Dependencies{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return bound(peer, owner, chat) },
-		Journal: journal, Clients: clients, Chats: chats, Gate: gate, Closed: closed,
+		Journal: journal, Clients: clients, Gate: gate, Closed: closed,
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} },
-		Missing: taskchild.Missing, Refuse: profilesvc.Refuse, Classify: profilesvc.RuntimeFailure})
+		Missing: taskchild.Missing})
 }
 
 // bound reports that peer, owner and chat still name one backend.
@@ -61,29 +55,13 @@ func bound(peer wire.Context, owner string, chat *ChatIngress) bool {
 		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 
-// NewTaskProfile serves one lifetime with the Chat and the journal it was built
-// over.
-func NewTaskProfile(lifetime *profilesvc.Service, chat *ChatIngress, journal *taskrepo.Profile) *TaskProfile {
-	return &TaskProfile{lifetime: lifetime, chat: chat, journal: journal}
-}
-
-// SelectCodex composes the selected turn's facade inside Task's selection. A
-// turn is trusted Root selection, never a renderer or wire body.
-func (p *TaskProfile) SelectCodex(ctx context.Context, turn capability.ProfileTurn) (*delegation.Ingress, error) {
-	return delegation.Select(ctx, p != nil, p.service(), turn, func(route repo.SelectedJournal, client clientport.ProfileClient, authority peerport.Authority) (*delegation.Ingress, error) {
-		selected := parentpeer.ForTurn(turn, route, client)
-		return NewTaskIngress(delegation.Inputs{Route: selected.Route, Binding: selected.Binding, Authority: authority, Delivery: turn.Delivery, Codex: selected.Codex}, selected.Parent)
-	})
+// NewTaskProfile serves one lifetime with the journal it was built over.
+func NewTaskProfile(lifetime *profilesvc.Service, journal *taskrepo.Profile) *TaskProfile {
+	return &TaskProfile{lifetime: lifetime, journal: journal}
 }
 
 func (p *TaskProfile) service() *profilesvc.Service {
 	return profilesvc.Held(p, func(p *TaskProfile) *profilesvc.Service { return p.lifetime })
-}
-
-// Available lets the delegation surface refuse a closed profile.
-func (p *TaskProfile) Available(ctx context.Context) error {
-	_, err := p.service().Available(ctx, profilesvc.AvailableQuery{})
-	return err
 }
 
 // Close retires the Task lifetime; the outer profile owner stays open.

@@ -6,7 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // FilePolicy is selected from a trusted current approval/grant snapshot. It is
@@ -113,20 +112,11 @@ type Folders interface {
 	GitMetadata(ctx context.Context, measured port.Root, historyApproved bool) (*authority.GitMetadata, error)
 }
 
-// ScratchReader is what the self-test asks of a workspace: reads bound to the
-// original handles of one run's fixture.
-type ScratchReader interface {
-	ReadScratch(context.Context, ReadRequest, ScratchReadBinding) (*ReadResponse, error)
-	ListScratch(context.Context, ListRequest, ScratchReadBinding) (*ListResponse, error)
-	SearchScratch(context.Context, SearchRequest, ScratchReadBinding) (*SearchResponse, error)
-}
-
 // Files is every read of one root. Only what composes a root holds it, and gives
 // each consumer the part it asks for.
 type Files interface {
 	Workspace
 	Folders
-	ScratchReader
 }
 
 // ReadDiagnosticSnapshot is the authority a read diagnostic is bound to: the
@@ -138,13 +128,4 @@ type ReadDiagnosticSnapshot struct {
 	ComputerGeneration                                 uint64
 	Mode                                               authority.Mode
 	Descriptor                                         Descriptor
-}
-
-// ScratchReadBinding is supplied only by the private diagnostic owner holding
-// both original descriptors. It grants no workspace authority.
-type ScratchReadBinding struct {
-	RunID           string
-	Directory, File mutation.DirectoryIdentity
-	DirectoryHold   ScratchDirectoryCustody
-	FileHold        ScratchFileCustody
 }

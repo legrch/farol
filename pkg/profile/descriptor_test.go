@@ -49,7 +49,7 @@ func qualifyReal(t *testing.T, binding Binding) *Qualified {
 	return q
 }
 
-func TestProfileNativeQualifiesAndDuplicatesTheRetainedComputerDescriptor(t *testing.T) {
+func TestProfileNativeQualifiesTheRetainedRoots(t *testing.T) {
 	binding := realProfile(t)
 	q := qualifyReal(t, binding)
 	computer, chat, err := q.Roots()
@@ -61,27 +61,8 @@ func TestProfileNativeQualifiesAndDuplicatesTheRetainedComputerDescriptor(t *tes
 	if err != nil || task.Path != filepath.Join(binding.Root, "task") || task.Inode == computer.Inode || task.Inode == chat.Inode {
 		t.Fatalf("task root mismatch: %+v %v", task, err)
 	}
-	fd, root, err := q.DuplicateComputer()
-	if err != nil || root != computer {
-		t.Fatalf("duplicate mismatch: %d %+v %v", fd, root, err)
-	}
-	var stat unix.Stat_t
-	if err := unix.Fstat(fd, &stat); err != nil || stat.Ino != computer.Inode {
-		t.Fatalf("duplicate is not the retained Computer directory: %v", err)
-	}
-	if flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err != nil || flags&unix.FD_CLOEXEC == 0 {
-		t.Fatalf("duplicate must be close-on-exec: %v %v", flags, err)
-	}
-	if err := unix.Close(fd); err != nil {
-		t.Fatal(err)
-	}
 	if err := q.Close(); err != nil {
 		t.Fatal(err)
-	}
-	fd, root, err = q.DuplicateComputer()
-	requireProfileFailure(t, err, Unavailable)
-	if fd != -1 || root != (Root{}) {
-		t.Fatal("closed qualification duplicated a descriptor")
 	}
 }
 
@@ -99,11 +80,6 @@ func TestProfileNativeRefusesChangedPermissionsAndStaysFailed(t *testing.T) {
 	if _, _, next := q.Roots(); next != first {
 		t.Fatal("failure recovered after the directory was restored")
 	}
-	fd, _, err := q.DuplicateComputer()
-	if fd != -1 {
-		t.Fatal("failed qualification duplicated a descriptor")
-	}
-	requireProfileFailure(t, err, Refused)
 	if err := q.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +352,7 @@ func TestProfileNativeContinuityPinsEveryDriftBranch(t *testing.T) {
 			})
 			tc.mutate(t, binding)
 			// Every borrowing path rechecks the whole chain and reports the same
-			// classification, with no root and no descriptor on failure.
+			// classification, with no root on failure.
 			computer, chat, err := q.Roots()
 			requireProfileFailure(t, err, tc.code)
 			if computer != (Root{}) || chat != (Root{}) {
@@ -387,45 +363,11 @@ func TestProfileNativeContinuityPinsEveryDriftBranch(t *testing.T) {
 			if task != (Root{}) {
 				t.Fatal("drifted profile returned the task root")
 			}
-			fd, root, dupErr := q.DuplicateComputer()
-			requireProfileFailure(t, dupErr, tc.code)
-			if fd != -1 || root != (Root{}) {
-				if fd >= 0 {
-					unix.Close(fd)
-				}
-				t.Fatalf("drifted profile duplicated a descriptor: %d %+v", fd, root)
-			}
 			if err := q.Close(); err != nil {
 				t.Fatal(err)
 			}
 		})
 	}
-}
-
-func TestProfileNativeDuplicateComputerRefusesWithoutADescriptor(t *testing.T) {
-	for _, q := range []*Qualified{nil, {}} {
-		fd, root, err := q.DuplicateComputer()
-		requireProfileFailure(t, err, Unavailable)
-		if fd != -1 || root != (Root{}) {
-			t.Fatal("empty qualification duplicated a descriptor")
-		}
-	}
-	// A double is never the production native port, so it cannot lend out a
-	// descriptor, even when the chain itself is intact.
-	d, binding := newProfileDouble()
-	q, err := qualify(binding, d)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fd, root, err := q.DuplicateComputer()
-	requireProfileFailure(t, err, Unsupported)
-	if fd != -1 || root != (Root{}) {
-		t.Fatal("non-native port duplicated a descriptor")
-	}
-	if err := q.Close(); err != nil {
-		t.Fatal(err)
-	}
-	requireExactProfileCleanup(t, d)
 }
 
 func TestProfileNativeFailedQualificationReleasesItsDescriptors(t *testing.T) {

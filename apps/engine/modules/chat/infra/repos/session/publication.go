@@ -18,7 +18,6 @@ const (
 	sessionChanged      = Code("CONTEXT_PUBLICATION_SESSION_CHANGED")
 	sourceChanged       = Code("CONTEXT_PUBLICATION_SOURCE_CHANGED")
 	admissionChanged    = Code("CONTEXT_PUBLICATION_ADMISSION_CHANGED")
-	sourceRetained      = Code("CONTEXT_PUBLICATION_SOURCE_RETAINED")
 )
 
 // Standing is what the store can prove about one publication.

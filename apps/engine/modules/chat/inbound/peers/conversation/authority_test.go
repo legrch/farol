@@ -77,7 +77,7 @@ func TestFacadeCreateAuthorizedNilAndReplayConflicts(t *testing.T) {
 }
 
 func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
-	for _, kind := range []string{"allow", "skip", "snapshot-only", "refuse", "late-refusal", "late-nil-callback", "late-nil-context", "late-nil-snapshot-context"} {
+	for _, kind := range []string{"allow", "skip", "snapshot-only", "refuse", "late-refusal", "late-nil-callback", "late-nil-context", "late-nil-snapshot-context", "valid-snapshot"} {
 		t.Run(kind, func(t *testing.T) {
 			f, b, i := fixture(t)
 			ctx := context.Background()
@@ -112,6 +112,10 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 					}
 					return err
 				}
+				if kind == "valid-snapshot" {
+					_, err := current.AccountSnapshot(ctx)
+					return err
+				}
 				if kind == "late-refusal" {
 					_ = current.WithCurrent(ctx, func(*conversation.Binding) error { return sentinel })
 				}
@@ -141,7 +145,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 			if called {
 				t.Fatal("expired final Send capability invoked callback")
 			}
-			if kind == "allow" {
+			if kind == "allow" || kind == "valid-snapshot" {
 				if b.sends != 1 {
 					t.Fatal("authorized Send missing")
 				}

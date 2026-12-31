@@ -6,7 +6,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Policies holds one producer per file policy. Both consume the policy
@@ -14,12 +13,12 @@ import (
 // settings value or fallback selects authority.
 type Policies struct {
 	LegacyRead, RootRead         store.Files
-	LegacyMutation, RootMutation store.ScratchWorkspace
+	LegacyMutation, RootMutation store.MutableWorkspace
 }
 
 var (
 	_ store.Files            = (*Policies)(nil)
-	_ store.ScratchWorkspace = (*Policies)(nil)
+	_ store.MutableWorkspace = (*Policies)(nil)
 )
 
 // NewPolicyReaders is the read producers of both file policies, without
@@ -68,16 +67,6 @@ func NewPoliciesWithImage(home string, image port.Root, protected ...port.Root) 
 	return readers, nil
 }
 
-// MutateScratch keeps the original directory identity. File policy remains
-// selected by current owner.
-func (o *Policies) MutateScratch(ctx context.Context, request store.MutationRequest, binding mutation.ScratchCleanupBinding) (*store.MutationReceipt, error) {
-	selected, err := o.writer(request.Workspace.FilePolicy)
-	if err != nil {
-		return nil, err
-	}
-	return selected.MutateScratch(ctx, request, binding)
-}
-
 func (o *Policies) BindReadDiagnostic(request store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
@@ -101,7 +90,7 @@ func (o *Policies) reader(policy authority.FilePolicy) (store.Files, error) {
 }
 
 // writer is the mutation producer of a policy; readers without mutation have none.
-func (o *Policies) writer(policy authority.FilePolicy) (store.ScratchWorkspace, error) {
+func (o *Policies) writer(policy authority.FilePolicy) (store.MutableWorkspace, error) {
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}
@@ -129,32 +118,6 @@ func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request store.Re
 		return err
 	}
 	return selected.AuthorizeReadDiagnostic(ctx, request)
-}
-
-// Diagnostic reads use the same selected policy owner as ordinary reads
-// and bind the original file handles.
-func (o *Policies) ReadScratch(ctx context.Context, request store.ReadRequest, binding store.ScratchReadBinding) (*store.ReadResponse, error) {
-	selected, err := o.reader(request.Workspace.FilePolicy)
-	if err != nil {
-		return nil, err
-	}
-	return selected.ReadScratch(ctx, request, binding)
-}
-
-func (o *Policies) ListScratch(ctx context.Context, request store.ListRequest, binding store.ScratchReadBinding) (*store.ListResponse, error) {
-	selected, err := o.reader(request.Workspace.FilePolicy)
-	if err != nil {
-		return nil, err
-	}
-	return selected.ListScratch(ctx, request, binding)
-}
-
-func (o *Policies) SearchScratch(ctx context.Context, request store.SearchRequest, binding store.ScratchReadBinding) (*store.SearchResponse, error) {
-	selected, err := o.reader(request.Workspace.FilePolicy)
-	if err != nil {
-		return nil, err
-	}
-	return selected.SearchScratch(ctx, request, binding)
 }
 
 func (o *Policies) List(ctx context.Context, request store.ListRequest) (*store.ListResponse, error) {
@@ -187,33 +150,4 @@ func (o *Policies) Mutate(ctx context.Context, request store.MutationRequest) (*
 		return nil, err
 	}
 	return selected.Mutate(ctx, request)
-}
-
-// CreateStagedScratch selects the same qualified file-policy owner as Mutate.
-// The borrowed staging descriptor remains owned by the original stage lease.
-func (o *Policies) CreateStagedScratch(ctx context.Context, request store.MutationRequest, fd int, root port.Root) (*store.MutationReceipt, error) {
-	selected, err := o.writer(request.Workspace.FilePolicy)
-	if err != nil {
-		return nil, err
-	}
-	return selected.CreateStagedScratch(ctx, request, fd, root)
-}
-
-// RemoveEmptyScratch uses the original workspace file-policy owner. The
-// caller still owns journal admission and the whole-run exclusion fence.
-func (o *Policies) RemoveEmptyScratch(ctx context.Context, request store.ScratchCleanupRequest) error {
-	selected, err := o.writer(request.Workspace.FilePolicy)
-	if err != nil {
-		return err
-	}
-	return selected.RemoveEmptyScratch(ctx, request)
-}
-
-// File cleanup stays on the same selected policy producer as file mutation.
-func (o *Policies) RemoveScratchFile(ctx context.Context, request store.ScratchFileCleanupRequest) error {
-	selected, err := o.writer(request.Workspace.FilePolicy)
-	if err != nil {
-		return err
-	}
-	return selected.RemoveScratchFile(ctx, request)
 }

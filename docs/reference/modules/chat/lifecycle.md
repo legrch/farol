@@ -181,10 +181,6 @@ delivery reads with `CHAT_TRANSITION` (`CHAT_LIFECYCLE_UNSETTLED` once the owner
 is unknown). It blocks retirement and has no expiry. The journal holds only the
 admission and a restart restores no queue.
 
-Consumers without a final check call `Owner.Promote` on the bare handle. It
-stages the queue entry under the gate, releases the gate for the journal write
-and publishes the conversation on a known receipt.
-
 The context of `Conversation.Confirm` bounds only the wait for the writer. Once a write
 starts, neither entry receives the caller's deadline or cancellation; `live` is
 what sees a gone caller. A crash between the two entries leaves a
@@ -486,9 +482,8 @@ An attempt without its commit is `CHAT_HANDOFF_STORE_UNKNOWN` to every reader,
 including builds that predate this exchange, so a killed recorder, a failed
 reply and a failed fence marker all leave the step unconsumable and never
 retryable. Every other stage is still written as one attempt and commit pair,
-and `Publish` refuses the Terminated stage. Openers and inspection leases report UNKNOWN, not REFUSED, when the fence or a
-step with only one of its files exists and the claim is missing or unusable. A
-retained lease applies the same rule at every recheck. Under a claim that
+and `Publish` refuses the Terminated stage. The openers report UNKNOWN, not REFUSED, when the fence or a
+step with only one of its files exists and the claim is missing or unusable. Under a claim that
 another owner holds only the fence is evidence, because that owner may be
 between the two files of a publication; otherwise a held claim is REFUSED.
 

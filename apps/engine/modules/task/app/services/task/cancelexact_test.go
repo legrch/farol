@@ -9,10 +9,10 @@ import (
 )
 
 func TestExactCancelSnapshotCASRejectsCompletionAndSuccessor(t *testing.T) {
-	winner, j, a, p, d := setup(task.Codex)
+	winner, j, a, p := setup(task.Codex)
 	create(t, winner, task.Codex)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: p.caps, receipt: p.receipt}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked})
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.CancelExact(ctx, CancelExactCommand{"old-cancel", "task-1", "create-1", reference(task.Codex, "turn-1"), ""})

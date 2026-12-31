@@ -9,16 +9,6 @@ import (
 	"github.com/legrch/farol/pkg/descriptor"
 )
 
-// InspectFreshProcesses borrows this already-held writer lock and existing
-// record reader. It performs no recovery, PID lookup, write or state transition.
-// It streams the namespace, so neither the number nor the size of retained
-// records can refuse it; every record is decoded and bound to its group, and a
-// last listing requires the same unchanged files. A record is read once, and
-// once more only where it had changed just before.
-func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
-	return r.inspectProcessHistoryStream(ctx, selection, nil)
-}
-
 // borrowDisk returns a copy of the repository's already-held disk, with the
 // pins of the state root and mutations directory captured now, after the
 // writer's own allowed lock creation. The copy owns no descriptor. The caller

@@ -11,9 +11,9 @@ import (
 func TestMessageExactRefusesStaleDispatchBeforeProviderOrPublication(t *testing.T) {
 	for _, dispatch := range []string{"", "bad\x00dispatch", "foreign", "stale"} {
 		t.Run(dispatch, func(t *testing.T) {
-			_, j, a, f, d := setup(task.Codex)
+			_, j, a, f := setup(task.Codex)
 			p := &exactParentCountingProvider{fakeProvider: f}
-			s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p}, d)
+			s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p})
 			create(t, s, task.Codex)
 			before, _ := j.Read(ctx, "task-1")
 			supports := p.supports
@@ -34,7 +34,7 @@ func TestMessageExactRefusesStaleDispatchBeforeProviderOrPublication(t *testing.
 func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 	for _, mode := range []string{"known", "unknown", "refused"} {
 		t.Run(mode, func(t *testing.T) {
-			s, j, _, f, _ := setup(task.Codex)
+			s, j, _, f := setup(task.Codex)
 			create(t, s, task.Codex)
 			want := task.Known
 			if mode == "unknown" {
@@ -57,7 +57,7 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 			if _, err := s.MessageExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
 				t.Fatal("changed dispatch bypassed fingerprint", err)
 			}
-			if _, err := s.Control(ctx, ControlCommand{req.OperationID, req.TaskID, req.Message, task.Message}); !errors.Is(err, task.ErrConflict) {
+			if _, err := s.control(ctx, mutationCommand{req.OperationID, req.TaskID, req.Message, task.Message}, ""); !errors.Is(err, task.ErrConflict) {
 				t.Fatal("legacy replay bypassed exact fingerprint", err)
 			}
 			snapshot, _ := j.Read(ctx, "task-1")
@@ -73,10 +73,10 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 }
 
 func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *testing.T) {
-	winner, j, a, f, d := setup(task.Codex)
+	winner, j, a, f := setup(task.Codex)
 	create(t, winner, task.Codex)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: f.receipt}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked})
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.MessageExact(ctx, MessageExactCommand{"stale-steer", "task-1", "adjust", "create-1"})

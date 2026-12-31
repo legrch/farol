@@ -11,6 +11,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -29,7 +30,7 @@ type Dependencies struct {
 	Agents    capability.AgentGrants
 	Revisions clientport.Revisions
 	IDs       clientport.IDs
-	Clock     clientport.Clock
+	Clock     clock.Clock
 }
 
 type Service struct {

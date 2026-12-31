@@ -24,11 +24,7 @@ type Mutable struct {
 	protected  []fileVersion
 }
 
-func NewMutable(trustedHome string) *Mutable {
-	return &Mutable{home: trustedHome, fs: nativeMutationFS()}
-}
-
-// NewMutableWithFilePolicy pairs with NewWithFilePolicy at the SAME trusted
+// NewMutableWithFilePolicy pairs with NewWithFilePolicy at the same trusted
 // composition boundary. It changes filename semantics, never the publication
 // guard, expected digest, descriptor validation or native transaction protocol.
 func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy, protectedRoots ...port.Root) (*Mutable, error) {
@@ -50,7 +46,7 @@ func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy,
 	return &Mutable{home: trustedHome, filePolicy: selected, fs: nativeMutationFS(), protected: protected}, nil
 }
 
-var _ store.ScratchWorkspace = (*Mutable)(nil)
+var _ store.MutableWorkspace = (*Mutable)(nil)
 
 type fileVersion struct {
 	dev, ino           uint64
@@ -71,10 +67,6 @@ type mutationFS interface {
 	root() (int, error)
 	open(int, string, int, uint32) (int, error)
 	close(int)
-	// closeChecked closes a descriptor whose lost close is no success.
-	closeChecked(int) error
-	// holdScratchFile keeps the original published inode of a scratch file.
-	holdScratchFile(int, fileVersion) (store.ScratchFileCustody, error)
 	stat(int) (fileVersion, error)
 	lstat(int, string) (fileVersion, error)
 	read(int, int) ([]byte, error)
@@ -108,24 +100,9 @@ func checkMutation(ctx context.Context, request store.MutationRequest, walk *mut
 	if err := request.BeforePublish(ctx); err != nil {
 		return err
 	}
-	if err := checkScratchMutationCustody(request); err != nil {
-		return err
-	}
 	return walk.check()
 }
 
-func checkScratchMutationCustody(request store.MutationRequest) error {
-	if request.ScratchParent == nil {
-		return nil
-	}
-	if request.ScratchDirectoryHold == nil || request.ScratchDirectoryHold.Check(request.ScratchParent.Directory) != nil {
-		return refusal("WORKSPACE_MUTATION_CONFLICT")
-	}
-	if request.Operation.Kind() == mutation.EditKind && (request.ScratchExpectedFile == nil || request.ScratchPreviousFile == nil || request.ScratchPreviousFile.Check(*request.ScratchExpectedFile) != nil) {
-		return refusal("WORKSPACE_MUTATION_CONFLICT")
-	}
-	return nil
-}
 func mutationError(code string) error { return refusal("WORKSPACE_" + code) }
 func expectedHash(op mutation.Operation) *string {
 	switch v := op.(type) {

@@ -55,10 +55,10 @@ func TestStoreUnavailableNamesTheStoreAndNeverRetry(t *testing.T) {
 
 func TestRefusalIsTheBoundaryFailure(t *testing.T) {
 	var out *Failure
-	if err := Refusal(authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")); !errors.As(err, &out) || *out != (Failure{Code: "WORKSPACE_ROOT_CHANGED", Source: "native-workspace", Retry: "never"}) {
+	if err := failure(authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")); !errors.As(err, &out) || *out != (Failure{Code: "WORKSPACE_ROOT_CHANGED", Source: "native-workspace", Retry: "never"}) {
 		t.Fatal(err)
 	}
-	if err := Refusal(errors.New("private")); !errors.As(err, &out) || out.Code != "WORKSPACE_HELPER_FAILED" {
+	if err := failure(errors.New("private")); !errors.As(err, &out) || out.Code != "WORKSPACE_HELPER_FAILED" {
 		t.Fatal(err)
 	}
 }

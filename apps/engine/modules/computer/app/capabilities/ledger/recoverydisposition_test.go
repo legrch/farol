@@ -25,9 +25,7 @@ func TestRecoveryReservationRefusesUnsettledLedger(t *testing.T) {
 		"pending":   {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = &record{pending: true} }, ledger.PendingOperation},
 		"unsettled": {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = &record{} }, ledger.OperationUnknown},
 		"missing":   {func(h *harness) { LedgerFixtureOf(h.ledger).Records()["op"] = nil }, ledger.OperationUnknown},
-		"staging":   {func(h *harness) { h.staging.pending = true }, ledger.PendingOperation},
-		"parent":    {func(h *harness) { h.staging.parent = string(ledger.OperationUnknown) }, ledger.OperationUnknown},
-		"not ready": {func(h *harness) { h.staging.ready = false }, ledger.Unavailable},
+		"not ready": {func(h *harness) { h.probe.ready = false }, ledger.Unavailable},
 		"frozen":    {func(h *harness) { LedgerFixtureOf(h.ledger).State().Frozen = true }, ledger.Unavailable},
 		"draining":  {func(h *harness) { LedgerFixtureOf(h.ledger).State().Draining = true }, ledger.Unavailable},
 	} {

@@ -561,8 +561,8 @@ func TestNativeCodexReadScratchOpeningFailureIsStickyUnknown(t *testing.T) {
 	}
 }
 
-// Unattempted speaks of the read's own client. One that a Chat turn holds is not
-// it: the lifetime ends it and reports its failure whatever the read answers.
+// Unattempted speaks of the read's own client. One that a handed off task holds is
+// not it: the lifetime ends it and reports its failure whatever the read answers.
 func TestNativeCodexReadRefusalBesideATurnClientIsUnattempted(t *testing.T) {
 	p := newTaskPublicationFixture(t)
 	profiles := newCodexReadProfiles(PublishedCodexReadSource{Current: p.ingress, HostID: p.input.HostID, Verifier: &taskReadVerifier{pipe: p.f.task.Pipe}, Now: time.Now},
@@ -581,7 +581,13 @@ func TestNativeCodexReadRefusalBesideATurnClientIsUnattempted(t *testing.T) {
 	if !refused().Unattempted {
 		t.Fatal("refusal before any client was not unattempted")
 	}
-	p.f.selectTurn(t, 1)
+	p.f.input.Selection, p.f.input.Followup.Selection = p.f.task.Pipe.Selection, p.f.task.Pipe.Selection
+	if _, err := taskHandoffOver(t, p.f).send(t, context.Background(), task.Create, "create"); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.f.profile.ownedClients()) != 1 {
+		t.Fatal("the task holds no client of its own")
+	}
 	if !refused().Unattempted {
 		t.Fatal("a turn's client was counted as the read's")
 	}

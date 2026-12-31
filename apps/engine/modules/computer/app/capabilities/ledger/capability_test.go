@@ -9,13 +9,13 @@ import (
 func TestRecordsNeedEveryPort(t *testing.T) {
 	h := newHarness(t)
 	claim := func(string) error { return nil }
-	if _, err := New[*fileAttempt, *processAttempt, *fileAttempt](Dependencies{Claims: h.claims, Staging: h.staging.ports()}, claim); err != errDependencies {
+	if _, err := New[*fileAttempt, *processAttempt](Dependencies{Claims: h.claims, Ready: h.probe.port()}, claim); err != errDependencies {
 		t.Fatal("missing gate accepted", err)
 	}
-	if _, err := New[*fileAttempt, *processAttempt, *fileAttempt](Dependencies{Gate: h.gate, Claims: h.claims, Staging: h.staging.ports()}, nil); err != errDependencies {
+	if _, err := New[*fileAttempt, *processAttempt](Dependencies{Gate: h.gate, Claims: h.claims, Ready: h.probe.port()}, nil); err != errDependencies {
 		t.Fatal("missing claim accepted", err)
 	}
-	if (*Fields[*fileAttempt, *processAttempt, *fileAttempt])(nil).Entry() != (ledger.Entry{Missing: true}) {
+	if (*Fields[*fileAttempt, *processAttempt])(nil).Entry() != (ledger.Entry{Missing: true}) {
 		t.Fatal("absent record is not missing")
 	}
 }

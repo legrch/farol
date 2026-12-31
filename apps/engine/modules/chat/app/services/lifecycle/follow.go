@@ -35,7 +35,7 @@ func (o Owner) Follow(ctx context.Context, previous *Conversation, input convers
 	target := input.After(previous.providerID, h.output.UserID, h.output.ReplyID)
 	s.deps.Gate.Unlock()
 	// Follow keeps the original disclosure guard for each newly admitted turn.
-	return s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization, previous.retained)
+	return s.createConversationFrom(ctx, input, target, previous, previous.sendAuthorization)
 }
 
 // followable reports whether a new turn may follow c: c is the latest turn of

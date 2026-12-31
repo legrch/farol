@@ -30,6 +30,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/memoryresults"
 )
 
 const fixtureBuild = "chat-responses-cpu"
@@ -176,7 +177,7 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	retained, err := result.NewMemory(ctx, chatRoot, scope, result.TextLimits())
+	retained, err := memoryresults.New(ctx, chatRoot, scope, result.TextLimits())
 	if err != nil {
 		return nil, nil, err
 	}

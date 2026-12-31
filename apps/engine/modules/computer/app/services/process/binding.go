@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -73,18 +72,6 @@ type Slotted struct {
 // For binds the slot and the shell the operations of one request run on.
 func For(c *Connector, slot capability.Slot, selected capability.ShellSelection) Slotted {
 	return Slotted{c: c, slot: slot, selected: selected}
-}
-
-// Run is the self-test run an operation belongs to.
-// It never weakens ordinary connector admission or grants process authority.
-type Run struct {
-	// Workspace is the run's one workspace.
-	Workspace string
-	// Owns reports, with the ledger Gate held, whether the run owns
-	// admission now.
-	Owns func() bool
-	// Owner is the run the ledger record keeps.
-	Owner *ledger.RunToken
 }
 
 // ready reports the operations' own ports.

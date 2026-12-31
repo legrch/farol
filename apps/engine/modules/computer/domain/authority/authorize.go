@@ -84,24 +84,6 @@ func AuthorizeComputer(p Participant, a Approval, action Action, now time.Time) 
 	}
 	return authorizePolicy(approvalPolicy(a), action, now, "computer-policy")
 }
-func AuthorizeNativeHost(p Participant, host NativeHost, action Action, now time.Time) error {
-	if err := AuthorizeTask(p, action, now); err != nil {
-		return err
-	}
-	if host.OwnerID != action.OwnerID {
-		return Fail("AUTHORITY_OWNER_MISMATCH", "native-host")
-	}
-	if host.TaskID != action.TaskID || host.TaskEpoch != action.TaskEpoch {
-		return Fail("AUTHORITY_TASK_MISMATCH", "native-host")
-	}
-	if action.Operation.Kind == Shell && (p.Grant.Commands == FullCommands) != (host.Commands == FullCommands) {
-		return Fail("AUTHORITY_COMMAND_DENIED", "native-host")
-	}
-	if !host.FilePolicy.Valid() || host.FilePolicy != p.Grant.FilePolicy {
-		return Fail("AUTHORITY_COMPUTER_MISMATCH", "native-host")
-	}
-	return authorizePolicy(host.Policy, action, now, "native-host")
-}
 
 // FullShell reports whether this approval covers commands outside a workspace.
 // A full shell still needs a live participant with mutation ownership.

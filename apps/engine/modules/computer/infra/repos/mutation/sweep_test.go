@@ -397,8 +397,6 @@ func TestOtherReadersLeaveTheStageAndRefuse(t *testing.T) {
 	if unknown, err := r.FreshHistory(context.Background(), false, s.selection); unknown || err != nil {
 		t.Fatal(unknown, err)
 	}
-	_, err = r.InspectStagingProcesses(context.Background(), s.selection)
-	code(t, err, "COMPUTER_MUTATION_STORE_NOT_SETTLED")
 	_, err = r.InspectFreshProcesses(context.Background(), s.selection)
 	code(t, err, "COMPUTER_MUTATION_STORE_NOT_SETTLED")
 	if err := r.Close(); err != nil {
@@ -502,14 +500,6 @@ func TestFreshStartRunsOverAKilledOutputPublication(t *testing.T) {
 				}
 				if result, err := r.LoadProcessTerminal(context.Background(), id); err != nil || result != nil {
 					t.Fatalf("an unsaved result was read: %v %v", result, err)
-				}
-				// The reads of the running engine accept the same store. A write
-				// withholds staging as any reservation of one does.
-				if eligible, err := r.InspectStagingProcesses(context.Background(), s.selection); err != nil || eligible == writes {
-					t.Fatalf("staging reads %t %v", eligible, err)
-				}
-				if _, err := r.ListSelfTests(context.Background(), id.OwnerID, id.ProfileID, id.ComputerID); err != nil {
-					t.Fatalf("the self-test inventory refused: %v", err)
 				}
 			})
 		}

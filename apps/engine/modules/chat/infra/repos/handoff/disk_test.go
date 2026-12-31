@@ -412,33 +412,6 @@ func nativePrepared(t *testing.T, roots Roots) (*Repository, repoport.HandoffPre
 	return recorder, step, terminated
 }
 
-// requireNativeRefusal requires each read-only inspection lease, then the
-// writer, to refuse the store with want.
-func requireNativeRefusal(t *testing.T, roots Roots, want Code) {
-	t.Helper()
-	requireInspectionRefusal(t, roots, want)
-	requireWriterRefusal(t, roots, want)
-}
-
-func requireInspectionRefusal(t *testing.T, roots Roots, want Code) {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	b := nativeBinding(roots)
-	type closer interface{ Close() error }
-	for name, acquire := range map[string]func() (closer, error){
-		"acknowledged": func() (closer, error) { return AcquireAcknowledgedInspection(ctx, roots, b, "handoff-1") },
-	} {
-		lease, err := acquire()
-		if err == nil {
-			lease.Close()
-		}
-		if !errors.Is(err, want) {
-			t.Errorf("%s inspection was not %s: %v", name, want, err)
-		}
-	}
-}
-
 // The writer refuses at open, or, when it obtains the claim, at its first read,
 // which fences an unresolved store.
 func requireWriterRefusal(t *testing.T, roots Roots, want Code) {
@@ -508,13 +481,12 @@ func TestNativeHandoffPreparedTerminalStaysUnknown(t *testing.T) {
 	requireNames(t, roots, 2, stepName(3, "attempt"))
 	before := chatNames(t, roots)
 	// The recorder still holds the claim and may yet finish the step.
-	requireNativeRefusal(t, roots, Refused)
-	if err := recorder.Close(); err != nil {
-		t.Fatal(err)
-	}
-	requireInspectionRefusal(t, roots, Unknown)
+	requireWriterRefusal(t, roots, Refused)
 	if after := chatNames(t, roots); after != before {
 		t.Fatal("a refused opener changed the store", before, after)
+	}
+	if err := recorder.Close(); err != nil {
+		t.Fatal(err)
 	}
 	requireWriterRefusal(t, roots, Unknown)
 	requireNames(t, roots, 2, stepName(3, "attempt"), unknownName)
@@ -532,7 +504,7 @@ func TestNativeHandoffFinalizedTerminalReopens(t *testing.T) {
 		t.Fatal(err)
 	}
 	requireNames(t, roots, 3)
-	requireNativeRefusal(t, roots, Refused)
+	requireWriterRefusal(t, roots, Refused)
 	if loaded, err := recorder.Load(ctx); err != nil || loaded.Digest != head.Digest {
 		t.Fatal("the recorder lost its finalized head", err)
 	}
@@ -559,7 +531,7 @@ func TestNativeHandoffAbandonedTerminalIsFenced(t *testing.T) {
 	if err := recorder.Close(); err != nil {
 		t.Fatal(err)
 	}
-	requireNativeRefusal(t, roots, Unknown)
+	requireWriterRefusal(t, roots, Unknown)
 }
 
 // Finalize completes only the very attempt it prepared, over the prefix it
@@ -631,7 +603,7 @@ func TestNativeHandoffFinalizeRefusesAChangedStore(t *testing.T) {
 			if err := recorder.Close(); err != nil {
 				t.Fatal(err)
 			}
-			requireNativeRefusal(t, roots, Unknown)
+			requireWriterRefusal(t, roots, Unknown)
 		})
 	}
 }
@@ -683,7 +655,7 @@ func TestNativeHandoffEvidenceOutranksAnUnobtainableClaim(t *testing.T) {
 					want = Refused
 				}
 				before := chatNames(t, roots)
-				requireNativeRefusal(t, roots, want)
+				requireWriterRefusal(t, roots, want)
 				if after := chatNames(t, roots); after != before {
 					t.Fatal("an opener changed the store", before, after)
 				}
@@ -812,9 +784,6 @@ func TestNativeHandoffScanStopsWhenCancelled(t *testing.T) {
 		t.Fatal("a cancelled scan went on", calls, err)
 	}
 	calls = 0
-	if err := closedInspectionNoStaging(ctx, d); !errors.Is(err, Unavailable) || calls != 0 {
-		t.Fatal("a cancelled inspection scan went on", calls, err)
-	}
 }
 
 // expiring is a context that ends after a number of checks.
@@ -992,14 +961,6 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 		if err != nil || match == nil || *match != want {
 			t.Fatal("native find lost exact ancestor", err)
 		}
-		if got, err := repo.HistoryTail(ctx, a, "owner", "conversation"); err != nil || got == nil || *got != want {
-			t.Fatal("native tail lost exact ancestor", err)
-		}
-		for _, pair := range [][2]string{{"other-owner", "conversation"}, {"owner", "missing"}} {
-			if got, err := repo.HistoryTail(ctx, a, pair[0], pair[1]); err != nil || got != nil {
-				t.Fatal("native crossed/missing tail leaked", err)
-			}
-		}
 		if got, err := repo.HistoryFind(ctx, a, "other-owner", key); got != nil || err != nil {
 			t.Fatal("native wrong-owner leak", err)
 		}
@@ -1031,7 +992,7 @@ func TestNativeHistoryReopenEmptyCycleAndReadOnlyFiles(t *testing.T) {
 }
 
 func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
-	for _, lookup := range []string{"page", "find", "tail"} {
+	for _, lookup := range []string{"page", "find"} {
 		for _, fault := range []string{"attempt-only", "orphan-commit", "gap", "unknown-name", "malformed-suffix", "unknown-fence",
 			"record-mode", "record-hardlink", "record-symlink", "record-fifo", "claim-mode", "claim-replaced", "claim-removed", "parent-mode", "chat-replaced"} {
 			t.Run(lookup+"/"+fault, func(t *testing.T) {
@@ -1090,11 +1051,7 @@ func TestNativeHistoryPhysicalAndSuffixFencesAfterMatch(t *testing.T) {
 					must(os.Rename(roots.Chat.Path, roots.Chat.Path+"-original"))
 					must(os.Mkdir(roots.Chat.Path, 0700))
 				}
-				if lookup == "tail" {
-					if got, err := repo.HistoryTail(ctx, a, "owner", "conversation"); got != nil || !errors.Is(err, Unknown) {
-						t.Fatal("native invalid tail exposed history", err)
-					}
-				} else if lookup == "page" {
+				if lookup == "page" {
 					if got, err := repo.HistoryPage(ctx, a, "owner", 0); got != nil || !errors.Is(err, Unknown) {
 						t.Fatal("native fault exposed page", got, err)
 					}
@@ -1141,7 +1098,7 @@ func TestNativeHistoryClaimExclusiveAndUnknownReopen(t *testing.T) {
 
 // File wall times can be restored or skewed independently of journal order.
 // Disposable native files qualify this counterexample, not live continuation.
-func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
+func TestNativeHistoryPageIgnoresReversedFileWallTimes(t *testing.T) {
 	ctx := context.Background()
 	roots := nativeRoots(t)
 	repo := openRepo(t, roots)
@@ -1166,11 +1123,12 @@ func TestNativeHistoryTailIgnoresReversedFileWallTimes(t *testing.T) {
 	if before[stepName(4, "attempt")].modified.Sec <= before[stepName(8, "attempt")].modified.Sec {
 		t.Fatal("fixture did not reverse consumed publication wall times")
 	}
-	if got, err := repo.HistoryTail(ctx, a, "owner", "conversation"); err != nil || got == nil || got.Turn != second.Receipt.Write.Turns[0] {
-		t.Fatal("wall times/lexical IDs overrode consumed ancestry", got, err)
+	page, err := repo.HistoryPage(ctx, a, "owner", 0)
+	if err != nil || page == nil || len(page.Entries) != 2 || page.Entries[0].Turn != first.Receipt.Write.Turns[0] || page.Entries[1].Turn != second.Receipt.Write.Turns[0] {
+		t.Fatal("wall times/lexical IDs overrode consumed ancestry", page, err)
 	}
 	if after := historyNativeFiles(t, roots); !reflect.DeepEqual(before, after) {
-		t.Fatal("tail lookup changed native files")
+		t.Fatal("page lookup changed native files")
 	}
 }
 

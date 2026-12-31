@@ -13,16 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
 
 func selectedReadSelection(c *Client) thread.Selection {
@@ -431,7 +426,7 @@ func TestSelectedThreadReadCannotClearUnknownOrReconnect(t *testing.T) {
 
 func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T) {
 	c, f := newFixture(t)
-	s, j, a, req := eventService(t, c)
+	_, j, a, req := eventService(t, c)
 	// Seed an already ACKed Farol-owned task in the controlled journal. T0 must
 	// neither create provider work nor adopt the external selection into it.
 	i := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: task.Create, Binding: a.binding, Parent: req.Parent}
@@ -446,37 +441,20 @@ func TestSelectedProviderHistoryAndTaskRetainedResultRemainDistinct(t *testing.T
 	if err != nil || history.Retained || history.ResultEvidence != "provider_history" || j.snapshot.Revision != 1 || j.op.Receipt.Lifecycle != task.Running {
 		t.Fatal(history, err)
 	}
-	result, err := s.Result(context.Background(), tasksvc.ResultQuery{TaskID: req.TaskID})
-	if err != nil || !result.Retained || result.Text != history.Text || result.Reference != ref {
+	result, err := observed(context.Background(), j, c, req.TaskID)
+	if err != nil || !result.Lifecycle.Terminal() || result.Result != history.Text || result.Reference != ref {
 		t.Fatal(result, err)
 	}
 	before := len(f.seen("thread/read"))
 	_ = c.Close(context.Background())
-	// Reconstruct only the service/facade over the same journal; provider is
-	// already closed and cannot supply this retained result.
-	fresh, err := tasksvc.New(j, a, map[task.Provider]client.Provider{task.Codex: c}, nil, intent.Fingerprint, providerevents.NewProgress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	retained, err := observation.New(fresh)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, include := range []bool{false, true} {
-		out, err := retained.Read(context.Background(), observation.Request{TaskID: req.TaskID, DispatchID: req.OperationID, Limit: 1, IncludeResult: include})
-		if err != nil || !out.Retained || out.ResultEvidence != "task_journal" || out.Reference.ThreadID != ref.ThreadID || out.Reference.TurnID != ref.TurnID || out.Delivery != "not_observed" {
-			t.Fatal(out, err)
-		}
-		if include && out.Result != history.Text || !include && out.Result != "" {
-			t.Fatal("retained result opt-in", out)
-		}
+	// The provider is already closed and cannot supply this retained result: the
+	// journal does.
+	op, err := j.Lookup(context.Background(), req.OperationID)
+	if err != nil || !op.Settled || !op.Receipt.Lifecycle.Terminal() || op.Receipt.Result != history.Text || op.Receipt.Reference.ThreadID != ref.ThreadID || op.Receipt.Reference.TurnID != ref.TurnID {
+		t.Fatal(op, err)
 	}
 	if len(f.seen("thread/read")) != before || f.launches.Load() != 1 {
 		t.Fatal("retained read used provider or replacement")
-	}
-	a.denied = true
-	if _, err := retained.Read(context.Background(), observation.Request{TaskID: req.TaskID, DispatchID: req.OperationID, Limit: 1, IncludeResult: true}); err == nil {
-		t.Fatal("revoked retained result disclosed")
 	}
 	noReadEffects(t, f)
 }

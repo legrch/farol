@@ -18,10 +18,7 @@ const (
 	Correlation Code = "CHAT_STREAM_CORRELATION"
 	Overflow    Code = "CHAT_STREAM_OVERFLOW"
 	Gap         Code = "CHAT_STREAM_GAP"
-	Empty       Code = "CHAT_STREAM_EMPTY"
 	Closed      Code = "CHAT_STREAM_CLOSED"
-	Pending     Code = "CHAT_STREAM_WRITE_PENDING"
-	Timeout     Code = "CHAT_STREAM_DRAIN_TIMEOUT"
 )
 
 // Scope includes backend incarnation. A stale reconnect cannot acknowledge a new one.

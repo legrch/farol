@@ -52,7 +52,7 @@ func TestFirstRunKilledAfterEachStep(t *testing.T) {
 				select {}
 			}
 			return nil
-		}}.open(os.Getenv("FAROL_TEST_KILL_STATE"), "computer", false)
+		}}.open(os.Getenv("FAROL_TEST_KILL_STATE"), "computer")
 		t.Fatal("not killed", err)
 	}
 	executable, err := os.Executable()
@@ -83,7 +83,7 @@ func TestFirstRunFails(t *testing.T) {
 					return errno
 				}
 				return nil
-			}}.open(state, "computer", false)
+			}}.open(state, "computer")
 			refusedAs(t, err, code)
 			completes(t, state)
 		}
@@ -103,7 +103,7 @@ func TestTwoProvisioners(t *testing.T) {
 				var err error
 				other, err = Open(state, "computer")
 				return err
-			}}.open(state, "computer", false)
+			}}.open(state, "computer")
 			check(t, err)
 			if first.Binding != other.Binding || !first.Create || !other.Create {
 				t.Fatalf("%+v and %+v", first, other)
@@ -165,7 +165,7 @@ func TestRemoveCutLetsNoOtherIn(t *testing.T) {
 			refusedAs(t, err, Storage)
 		}
 		return nil
-	}}.open(state, "computer", false)
+	}}.open(state, "computer")
 	check(t, err)
 	if asked != 1 || completes(t, state) != first {
 		t.Fatal(asked, first)

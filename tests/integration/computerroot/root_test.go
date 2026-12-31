@@ -1,6 +1,6 @@
 // Package computerroot_test runs the Computer root of one backend: its
-// publication, read intents, connector, Settings mutations and self-test over
-// one set of locks and one claim set. The module's owners are real. The Access
+// publication, read intents, connector and Settings mutations over one set of
+// locks and one claim set. The module's owners are real. The Access
 // Store, the native writer, the journals, the clock and the endpoint are
 // doubles, so a test can fail or hold one step of theirs.
 //
@@ -28,8 +28,6 @@ import (
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -107,8 +105,8 @@ func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {
 	return err
 }
 
-// lateEdits, lateCommands, lateScratch and lateJoined ask the mutation owner the
-// root has when they are called.
+// lateEdits and lateCommands ask the mutation owner the root has when they are
+// called.
 func (s *ComputerIngress) lateEdits() mutationsvc.Writer {
 	return s.mutations.owned().EditWriter(mutationsvc.RootOf(s.root))
 }
@@ -117,21 +115,7 @@ func (s *ComputerIngress) lateCommands() processsvc.Writer {
 	return s.mutations.owned().CommandWriter()
 }
 
-func (s *ComputerIngress) lateScratch() selftestsvc.Scratch { return s.mutations.owned().Scratch() }
-
-func (s *ComputerIngress) lateJoined() bool {
-	return s.mutations.owned().Joined(mutationsvc.RootOf(s.root))
-}
-
 func (s *ComputerIngress) lateShell() computercapability.ShellSelection { return s.processes }
-
-func (s *ComputerIngress) selfTestOver(connector *container.Connector) func(*connectorSlot) selftestsvc.Connector {
-	return container.ConnectorSelfTest(s.shared(), s.root, connector, s.lateScratch, s.lateJoined, s.lateShell)
-}
-
-func (s *ComputerIngress) selfTest(connector *container.Connector) func(context.Context) (*selftestsvc.Slot, error) {
-	return selftestsvc.Selection(session.SelfTests(connector.Service), s.selfTestOver(connector))
-}
 
 func (s *ComputerIngress) Methods() map[string]envelope.Method {
 	// The listing is a typed group of its own.
@@ -155,7 +139,7 @@ func settingsMutations(computer *ComputerIngress, writes computercapability.Muta
 	if err != nil {
 		return nil, err
 	}
-	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Root, dependencies: &owner.Writes, selftest: owner.SelfTest}, nil
+	return &SettingsMutationIngress{writeOwner: owner, Capability: owner.Capability, computer: computer, held: &owner.Root, dependencies: &owner.Writes}, nil
 }
 
 func (s *ComputerIngress) settingsAuthority(ctx context.Context, requested wire.ComputerAuthorityPublication) (computercapability.CurrentOwnerApproval, error) {

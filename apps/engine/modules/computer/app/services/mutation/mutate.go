@@ -47,13 +47,6 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	if err != nil || size > 512*1024 {
 		return nil, invalidRequest()
 	}
-	native, run := c.d.Native, on.run
-	if run != nil {
-		if !run.Bound || run.Native == nil || run.Owner == nil || run.Owns == nil || !edit.ScratchFile(run.Workspace, run.OperationID) {
-			return nil, invalidRequest()
-		}
-		native = run.Native
-	}
 	generation, err := strconv.ParseUint(on.slot.Publication().Generation, 10, 64)
 	if err != nil || generation > state.MaxSafeInteger {
 		return nil, invalidRequest()
@@ -64,20 +57,12 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	}
 	operation := cmd.OperationID
 	attempt := &Attempt{workspace: edit.Workspace(), path: edit.Path(), generation: generation}
-	var owner *ledger.RunToken
-	if run != nil {
-		owner = run.Owner
-	}
-	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt, Owner: owner,
+	decision, err := c.d.Ledger.Admit(ctx, repo.LedgerAdmission[*Attempt]{OperationID: operation, Attempt: attempt,
 		Decide: func(held repo.LedgerHeld[*Attempt]) ledger.Refusal {
-			owns := run != nil && run.Owns() && run.Generation == generation
-			staging := run != nil && !owns || held.ScratchPending() && !owns
 			_, exists := held.Attempt(operation)
-			return ledger.AdmitConnectorMutation(*held.State(), staging, exists, held.Len())
+			return ledger.AdmitConnectorMutation(*held.State(), exists, held.Len())
 		}})
 	switch {
-	case decision == ledger.Staging:
-		return nil, bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 	case decision != ledger.Admitted:
 		return nil, outcomeUnknown()
 	}
@@ -102,7 +87,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	selected := ConnectorSelection{ConnectorOwner: ConnectorOwner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID},
 		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
-	service, err := NewForConnectorExecution(selected, lease, c.d.Repository, native, c.d.Digester, c.d.Gate(), c.d.Clock)
+	service, err := NewForConnectorExecution(selected, lease, c.d.Repository, c.d.Native, c.d.Digester, c.d.Gate(), c.d.Clock)
 	if err != nil {
 		finish(nil, err, true)
 		return nil, err
@@ -228,8 +213,6 @@ func outcomeUnknown() error { return bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN
 type Slotted struct {
 	c    *Connector
 	slot capability.Slot
-	// Only the self-test binds a scratch workspace to this call.
-	run *capability.SelfTestRun
 }
 
 // For binds the slot the operations of one request run on.

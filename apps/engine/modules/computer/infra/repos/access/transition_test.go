@@ -3,7 +3,6 @@ package access
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"strings"
 	"testing"
 
@@ -19,79 +18,18 @@ var transitionIntent = transition.Request{
 }
 var transitionProof = transition.Receipt{EffectID: "native-1", Digest: strings.Repeat("c", 64)}
 
-func TestContinuityFirstIntentDurableBeforeHandlesAndRestoreFences(t *testing.T) {
+func TestNoStoredTransitionRestrictsNothing(t *testing.T) {
 	f := fixtureState(t)
-	ctx := context.Background()
-	if state, e := f.store.TransitionStatus(ctx); e != nil || state.Present || state.Restricted {
-		t.Fatal("legacy changed", e)
-	}
-	accepted, first, e := f.store.BeginTransition(ctx, transitionIntent)
-	if e != nil || !first || accepted.Phase != transition.Intent {
-		t.Fatal("first WAL", e)
-	}
-	if _, e = f.store.Status(ctx); e == nil {
-		t.Fatal("current authority exposed during durable intent")
-	}
-	if e = f.store.AdvanceTransition(ctx, transitionIntent.OperationID, transition.WithdrawIntent, transitionProof); e == nil {
-		t.Fatal("withdraw without native preparation")
-	}
-	existing, again, e := f.store.BeginTransition(ctx, transitionIntent)
-	if e != nil || again || existing.Phase != transition.Intent {
-		t.Fatal("duplicate dispatched", e)
-	}
-	restored := restored(t, f)
-	observed, e := restored.TransitionStatus(ctx)
-	if e != nil || !observed.Present || !observed.Restricted || len(observed.Journal.Entries) != 1 || observed.Delivery != "not_recorded" {
-		t.Fatal("lost original after restart", e)
-	}
-	if _, e = restored.Status(ctx); e == nil {
-		t.Fatal("restart bypassed pending WAL")
-	}
-}
-func TestContinuityUnknownBeforeFirstIntentCannotDispatchLater(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	f.store.disk.syncDirectory = func(int) error { return errors.New("disposable sync fault") }
-	if _, first, e := f.store.BeginTransition(ctx, transitionIntent); e == nil || first {
-		t.Fatal("unknown first intent granted admission")
-	}
-	if _, _, e := f.store.BeginTransition(ctx, transitionIntent); e == nil {
-		t.Fatal("poisoned owner retried uncertain intent")
+	if state, err := f.store.TransitionStatus(context.Background()); err != nil || state.Present || state.Restricted {
+		t.Fatal("absent journal restricted", err)
 	}
 }
 
-// storeTransitions installs a journal as an earlier version wrote it. No
-// production code certifies or links a transition; the Store still reads both.
-func storeTransitions(t *testing.T, s *Store, next transition.Journal, err error) {
+// linkTransition lays the child that names a finished Stop as its parent, as an
+// earlier version stored it, waiting or refused, and opens the Store again.
+func linkTransition(t *testing.T, f stateFixture, child transition.Request, parentID string, phase transition.Phase) (*Store, transition.AdmissionLink) {
 	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := encodeJournal(s.binding, next)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if s.journalPresent {
-		err = s.disk.updateJournal(raw, s.journalDigest)
-	} else {
-		err = s.disk.beginJournal(raw)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	s.journal, s.journalDigest, s.journalPresent = next, digest(raw), true
-}
-
-func certifyTransition(t *testing.T, s *Store, id string, kind transition.Phase) {
-	t.Helper()
-	next, err := s.journal.Certify(id, kind, transitionProof)
-	storeTransitions(t, s, next, err)
-}
-
-// linkTransition stores the child that names a finished Stop as its parent.
-func linkTransition(t *testing.T, s *Store, child transition.Request, parentID string) transition.AdmissionLink {
-	t.Helper()
-	parent, found := s.stops.Find(parentID)
+	parent, found := f.store.stops.Find(parentID)
 	if !found {
 		t.Fatal("no such Stop", parentID)
 	}
@@ -101,104 +39,38 @@ func linkTransition(t *testing.T, s *Store, child transition.Request, parentID s
 		FullRequestDigest: child.RequestDigest, SettingsRevision: parent.SettingsAck.Revision,
 		SettingsGeneration: parent.SettingsAck.ComputerGeneration, SettingsDigest: parent.SettingsAck.DocumentDigest,
 	}
-	next, err := s.journal.BeginLinked(child, link)
-	storeTransitions(t, s, next, err)
-	return link
-}
-
-func TestContinuityKnownRefusalDoesNotRenewAnyApproval(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	if _, _, e := f.store.BeginTransition(ctx, transitionIntent); e != nil {
-		t.Fatal(e)
+	entry := transition.Entry{Request: child, Parent: &link, Phase: phase}
+	if phase == transition.Refused {
+		entry.CleanupAck = transitionProof
+		entry.Certificate = &transition.Certificate{Kind: phase, RequestDigest: child.RequestDigest, ConsentDigest: child.ConsentDigest, Cleanup: transitionProof}
 	}
-	certifyTransition(t, f.store, transitionIntent.OperationID, transition.Refused)
-	if s, e := f.store.TransitionStatus(ctx); e != nil || s.Restricted {
-		t.Fatal("known refusal held fence", e)
-	}
-	if v, e := f.store.Status(ctx); e != nil || v.ApprovalPresent {
-		t.Fatal("refusal synthesized approval", e)
-	}
-}
-
-// A completed WAL certificate alone is not a current startup qualification.
-// This source proposal intentionally has NO activation method or RPC.
-func TestContinuityCommittedCertificateStillCannotActivateStore(t *testing.T) {
-	f := fixtureState(t)
-	ctx := context.Background()
-	approve(t, f)
-	r := transitionIntent
-	if _, _, err := f.store.BeginTransition(ctx, r); err != nil {
-		t.Fatal(err)
-	}
-	for _, phase := range []transition.Phase{transition.Prepared, transition.WithdrawIntent, transition.WithdrawAcknowledged, transition.SettingsIntent, transition.SettingsAcknowledged, transition.PublishIntent, transition.PublishAcknowledged, transition.CloseIntent, transition.CloseAcknowledged} {
-		if err := f.store.AdvanceTransition(ctx, r.OperationID, phase, transitionProof); err != nil {
-			t.Fatal(phase, err)
-		}
-	}
-	certifyTransition(t, f.store, r.OperationID, transition.Committed)
-	if _, err := f.store.Status(ctx); err == nil {
-		t.Fatal("logical certificate activated old persisted approval")
-	}
-	state, err := f.store.TransitionStatus(ctx)
-	if err != nil || !state.Restricted || state.Delivery != "not_recorded" {
-		t.Fatal("lost activation fence", err)
-	}
-	if err := f.store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	reopened, err := Open(f.root, testBinding, f.clock)
+	raw, err := encodeJournal(f.store.binding, transition.Journal{Entries: []transition.Entry{entry}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reopened.Close()
-	if _, err := reopened.Status(ctx); err == nil {
-		t.Fatal("restart blessed historical certificate")
+	layJournal(t, f, raw, true)
+	s, err := Open(f.root, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.Close() })
+	return s, link
 }
 
-// This is an ACTUAL durable Go WAL/restart regression, not a synthetic TS
-// boolean or a restarted one-shot sequencer. The first operation remains
-// pending even when the protected Settings/approval snapshot has not changed.
-// It covers the post-WAL crash/lost-ACK boundary; pre-WAL stopped-Settings
-// custody belongs to its separate lifecycle owner and is not proved here.
+// The lost acknowledgement of a withdrawal: the protected approval is unchanged
+// and the recorded operation still restricts.
 func TestContinuityRestartLostAckCannotAdmitSecondWithIdenticalProtectedBytes(t *testing.T) {
 	f := fixtureState(t)
 	ctx := context.Background()
 	approve(t, f)
-	r := transitionIntent
-	r.WorkspaceID = "work"
-	r.Root = f.workspace
-	originalRevision := f.store.current.Revision
-	originalDigest := f.store.digest
-	if _, admitted, err := f.store.BeginTransition(ctx, r); err != nil || !admitted {
-		t.Fatal("original intent", err)
-	}
-	if err := f.store.AdvanceTransition(ctx, r.OperationID, transition.Prepared, transitionProof); err != nil {
-		t.Fatal(err)
-	}
-	if err := f.store.AdvanceTransition(ctx, r.OperationID, transition.WithdrawIntent, transitionProof); err != nil {
-		t.Fatal(err)
-	}
-	// The withdrawal response was lost. Caller has no matching ACK. A new
-	// process must observe only the old original transition and not attempt a
-	// second normal stop/withdraw or grant renewal despite identical Settings.
-	reopened := restored(t, f)
+	revision, protected := f.store.current.Revision, f.store.digest
+	reopened := openLaid(t, f, "withdraw-intent")
 	observed, err := reopened.TransitionStatus(ctx)
 	if err != nil || !observed.Restricted || observed.Delivery != "not_recorded" || observed.Journal.Entries[0].Phase != transition.WithdrawIntent {
 		t.Fatal("lost original receipt", err)
 	}
-	if reopened.current.Revision != originalRevision || reopened.digest != originalDigest {
+	if reopened.current.Revision != revision || reopened.digest != protected {
 		t.Fatal("visible approval changed unexpectedly")
-	}
-	second := r
-	second.OperationID = "22222222-2222-4222-8222-222222222222"
-	if _, admitted, err := reopened.BeginTransition(ctx, second); err == nil || admitted {
-		t.Fatal("second UUID admitted after original lost ACK", err)
-	}
-	repeat, admitted, err := reopened.BeginTransition(ctx, r)
-	if err != nil || admitted || repeat.Phase != transition.WithdrawIntent {
-		t.Fatal("repeat of original tried effect again", err)
 	}
 	if _, err := reopened.Status(ctx); err == nil {
 		t.Fatal("restart bypassed unresolved original")
@@ -206,11 +78,6 @@ func TestContinuityRestartLostAckCannotAdmitSecondWithIdenticalProtectedBytes(t 
 }
 
 func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
-	value, err := (transition.Journal{Entries: []transition.Entry{}}).Begin(transitionIntent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	phases := []transition.Phase{transition.Prepared, transition.WithdrawIntent, transition.WithdrawAcknowledged, transition.SettingsIntent, transition.SettingsAcknowledged, transition.PublishIntent, transition.PublishAcknowledged, transition.CloseIntent, transition.CloseAcknowledged}
 	check := func(value transition.Journal) {
 		t.Helper()
 		for _, field := range []string{"withdraw", "settings", "publication", "cleanup"} {
@@ -244,16 +111,11 @@ func TestDecodeJournalRejectsForeignAckIdentities(t *testing.T) {
 			}
 		}
 	}
-	for _, phase := range phases {
-		value, err = value.Advance(transitionIntent.OperationID, phase, transitionProof)
+	for _, name := range []string{"prepared", "withdraw-intent", "withdraw-ack", "settings-intent", "settings-ack", "publish-intent", "publish-ack", "close-intent", "close-ack", "committed"} {
+		value, err := decodeJournal(testBinding, storedJournal(t, name))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatal(name, err)
 		}
+		check(value)
 	}
-	check(value)
-	value, err = value.Certify(transitionIntent.OperationID, transition.Committed, transitionProof)
-	if err != nil {
-		t.Fatal(err)
-	}
-	check(value)
 }

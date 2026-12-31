@@ -22,30 +22,6 @@ func qualifyNative(binding Binding) (*Qualified, error) {
 	return qualify(binding, Native{})
 }
 
-// DuplicateComputer duplicates the exact retained Computer descriptor while the
-// profile lock also protects its full named-entry and physical-path recheck.
-// It never reopens by path. The caller owns closing the returned descriptor.
-func (q *Qualified) DuplicateComputer() (int, Root, error) {
-	if q == nil || q.owner == nil {
-		return -1, Root{}, Fail(Unavailable)
-	}
-	s := q.owner
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, ok := s.os.(Native); !ok {
-		return -1, Root{}, Fail(Unsupported)
-	}
-	if err := s.check(); err != nil {
-		return -1, Root{}, err
-	}
-	d := s.directories[s.computer]
-	fd, err := unix.FcntlInt(uintptr(d.FD), unix.F_DUPFD_CLOEXEC, 0)
-	if err != nil {
-		return -1, Root{}, Fail(Unavailable)
-	}
-	return fd, s.root(s.computer), nil
-}
-
 func (Native) Uid() uint32 { return uint32(os.Geteuid()) }
 
 func (Native) OpenRoot() (int, error) {

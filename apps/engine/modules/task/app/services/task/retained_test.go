@@ -11,7 +11,7 @@ import (
 func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 	for _, p := range []task.Provider{task.Codex, task.Claude} {
 		t.Run(string(p), func(t *testing.T) {
-			s, j, a, f, _ := setup(p)
+			s, j, a, f := setup(p)
 			create(t, s, p)
 			a.binding.Model = "different-current-model"
 			create(t, s, p)
@@ -29,7 +29,7 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 }
 
 func TestConcurrentCreatesDispatchOnceThroughService(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	var wg sync.WaitGroup
 	for n := 0; n < 24; n++ {
 		wg.Go(func() {

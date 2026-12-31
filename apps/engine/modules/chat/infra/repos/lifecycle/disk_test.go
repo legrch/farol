@@ -8,16 +8,22 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
+	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/native/fresh"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -589,4 +595,205 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 			release()
 		}
 	})
+}
+
+// slotBrowser gives every slot its own view, so two turns can be bound.
+type slotBrowser struct{ providerCodecBrowser }
+
+func (b *slotBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+	response, err := b.providerCodecBrowser.Prepare(r)
+	if response != nil {
+		response.Binding.ViewID += "-" + r.Lease.Identity.OperationID
+	}
+	return response, err
+}
+
+// The production Repository on a real disposable root, ungated because it only
+// writes its own temporary directory: every preparation is validated against the
+// journal, which a queue that skipped an earlier waiting turn would not pass.
+// The reopening reads the closed journal's bytes.
+func TestNativeStagedPromotionJournalReopens(t *testing.T) {
+	for name, c := range map[string]struct {
+		confirm, keep bool
+		prepared      []string
+		kinds         []string
+	}{
+		"stage without confirm": {false, false, []string{"operation-b"}, []string{"admit", "admit", "enqueue"}},
+		"confirm":               {true, true, []string{"operation", "operation-b"}, []string{"admit", "promote-conversation", "admit", "enqueue"}},
+		"confirm refused":       {true, false, []string{"operation-b"}, []string{"admit", "promote-conversation", "cancel", "admit", "enqueue"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			n := newPromotionJournal(t)
+			if c.confirm {
+				if err := n.staged.Confirm(ctx, func() bool { return c.keep }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			n.admitOther(t)
+			for _, operation := range c.prepared {
+				prepared, err := prepareOn(n.service, ctx, 100)
+				if err != nil || prepared.Lease.Identity.OperationID != operation {
+					t.Fatal("preparation", operation, prepared, err)
+				}
+			}
+			if _, err := prepareOn(n.service, ctx, 100); !errors.Is(err, turn.NotFound) {
+				t.Fatal("an unqueued turn was reserved", err)
+			}
+			kinds := []string{}
+			for _, w := range n.reopen(t) {
+				if w.Entry.Kind != "reserve" && w.Entry.Kind != "prepared" {
+					kinds = append(kinds, w.Entry.Kind)
+				}
+			}
+			if !reflect.DeepEqual(kinds, c.kinds) {
+				t.Fatal("stored journal", kinds)
+			}
+		})
+	}
+}
+
+// A crash between the two entries leaves a promotion without its cancel. The
+// journal reopens, and replay holds the turn exactly as it holds any queued,
+// undispatched one: waiting in FIFO order and cancellable as not dispatched.
+func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
+	ctx := context.Background()
+	n := newPromotionJournal(t)
+	n.admitOther(t)
+	// Closing the repository here is the process ending before the next write.
+	if err := n.staged.Confirm(ctx, func() bool {
+		if err := n.repository.Close(); err != nil {
+			t.Error(err)
+		}
+		return false
+	}); !errors.Is(err, app.Unsettled) {
+		t.Fatal(err)
+	}
+	writes := n.reopen(t)
+	if last := writes[len(writes)-1].Entry; last.Kind != "promote-conversation" {
+		t.Fatal("last stored entry", last.Kind)
+	}
+	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queued := map[string]turn.Snapshot{}
+	for _, w := range writes {
+		e := w.Entry
+		var after turn.Snapshot
+		if e.Kind == "admit" {
+			after, err = queue.Admit(identity(e.Binding), e.IntentDigest)
+		} else {
+			after, err = transition(queue, e, e.Before, repo.JournalEntry{})
+		}
+		if err != nil {
+			t.Fatal(e.Kind, err)
+		}
+		queued[e.Binding.OperationID] = after
+	}
+	promoted, ordinary := queued["operation"], queued["operation-b"]
+	if promoted.Phase != turn.Pending || promoted.Phase != ordinary.Phase || promoted.Reserved || promoted.SendIntent || promoted.HasResult {
+		t.Fatal(promoted, ordinary)
+	}
+	for _, operation := range []string{"operation-b", "operation"} {
+		if reserved, err := queue.Reserve(); err != nil || reserved.Identity.OperationID != operation {
+			t.Fatal("replayed FIFO", operation, reserved, err)
+		}
+	}
+	// As today, no later owner restores this journal's queue.
+	if r, err := New(ctx, n.root, n.limits); err == nil {
+		defer func() { _ = r.Close() }()
+		if _, err := app.New(ctx, scope, n.dependencies(r)); err == nil {
+			t.Fatal("a later owner adopted the journal")
+		}
+	}
+}
+
+// promotionJournal is the production Repository on a real disposable root under
+// the Chat owner, with one staged promotion.
+type promotionJournal struct {
+	root       Root
+	limits     Limits
+	repository *Repository
+	service    *app.Service
+	staged     *app.Conversation
+	input      domainconversation.Input
+}
+
+func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
+	return app.Dependencies{Gate: gate.New(), Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
+}
+
+func newPromotionJournal(t *testing.T) *promotionJournal {
+	t.Helper()
+	ctx := context.Background()
+	path, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	var stat unix.Stat_t
+	if err := unix.Lstat(path, &stat); err != nil {
+		t.Fatal(err)
+	}
+	n := &promotionJournal{root: Root{Path: path, ProfileID: scope.ProfileID, Device: uint64(stat.Dev), Inode: uint64(stat.Ino), OwnerUID: stat.Uid}, limits: Limits{Bytes: 1 << 20, Records: 64}}
+	n.repository, err = New(ctx, n.root, n.limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = n.repository.Close() })
+	n.service, err = app.New(ctx, scope, n.dependencies(n.repository))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.input = domainconversation.Input{Binding: binding(), Required: selection.RequiredControls{Model: true, Effort: true}, Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "fixture-account", ModelID: "fixture-model", Effort: "low"}, Prompt: codecFixturePrompt}
+	h, err := admitOn(n.service, ctx, n.input.Binding, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage, err := app.For(n.service).Stage(ctx, h, n.input, func(context.Context, capability.SendCurrent) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.staged = stage
+	return n
+}
+
+// admitOther queues an ordinary conversation beside the staged one.
+func (n *promotionJournal) admitOther(t *testing.T) {
+	t.Helper()
+	other := n.input
+	other.Binding.OperationID, other.Binding.TurnID, other.Binding.TaskID = "operation-b", "turn-b", "task-b"
+	if _, err := createOn(n.service, context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// reopen closes the repository and reads the stored writes through the canonical
+// decoder's checks.
+func (n *promotionJournal) reopen(t *testing.T) []repo.JournalWrite {
+	t.Helper()
+	if err := n.repository.Close(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(n.root.Path, snapshotName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := decode(raw, n.limits)
+	if err != nil {
+		t.Fatal("stored journal", err)
+	}
+	turns := 0
+	for _, w := range stored.Writes {
+		if w.Entry.Kind == "admit" {
+			turns++
+		}
+	}
+	if turns != 2 {
+		t.Fatal("reopen", turns)
+	}
+	return stored.Writes
 }

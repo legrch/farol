@@ -202,10 +202,6 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 					c.root.latest.handle.replaced = true
 				}
 				c.root.latest = c
-				if c.retained != nil && c.previous == nil {
-					c.providerID = c.target.ConversationID
-					s.providerOwners[c.providerID] = m.handle.fixed
-				}
 			}
 		case "prepared", "accept":
 			if c := m.handle.conversation; c != nil {

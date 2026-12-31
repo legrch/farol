@@ -8,6 +8,7 @@ import (
 	"context"
 	"time"
 
+	clockport "github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -21,9 +22,6 @@ var errUnavailable = failure.New(failure.Refused, "OPERATION_LOG_UNAVAILABLE")
 // errExpired refuses a page of a snapshot that is no longer held.
 var errExpired = failure.New(failure.Refused, "OPERATION_SNAPSHOT_EXPIRED")
 
-// Clock is the time entries are kept and pruned by.
-type Clock interface{ Now() time.Time }
-
 // Gate orders the service's work on one log.
 type Gate interface {
 	Lock()
@@ -35,7 +33,7 @@ type Gate interface {
 type Dependencies struct {
 	Repository repo.Audit
 	Ends       peer.ProcessEnds
-	Clock      Clock
+	Clock      clockport.Clock
 	Limits     audit.Limits
 	Generation string
 	Gate       Gate

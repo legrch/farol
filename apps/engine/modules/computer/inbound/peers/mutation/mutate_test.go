@@ -62,11 +62,14 @@ func TestConnectorResultsMapTheirResponses(t *testing.T) {
 	}
 }
 
+// unsettled finds the marker as the adapters of the module do.
+func unsettled(err error) bool {
+	var attempt *UnsettledError
+	return errors.As(err, &attempt)
+}
+
 func TestUnsettledFindsTheMarkerAnywhereInTheChain(t *testing.T) {
-	if Unsettled(nil) || Unsettled(errors.New("raw")) || Unsettled(&Failure{Code: "X"}) {
-		t.Fatal("an error without the marker is unsettled")
-	}
-	if !Unsettled(ConnectorFailure(&app.Unsettled{})) || !Unsettled(errors.Join(errors.New("raw"), ConnectorFailure(&app.Unsettled{Cause: &Failure{Code: "X"}}))) {
+	if !unsettled(ConnectorFailure(&app.Unsettled{})) || !unsettled(errors.Join(errors.New("raw"), ConnectorFailure(&app.Unsettled{Cause: &Failure{Code: "X"}}))) {
 		t.Fatal("the marker was missed")
 	}
 }
@@ -99,7 +102,7 @@ func TestWrappedAttemptExposesOnlyItsPeerCause(t *testing.T) {
 		var attempt *UnsettledError
 		var internal *app.Unsettled
 		var refusal *Failure
-		if !Unsettled(wrapped) || !errors.As(wrapped, &attempt) || errors.As(wrapped, &internal) || errors.Unwrap(attempt).Error() != cause.Error() || failure.Of(wrapped) != failure.Unknown {
+		if !unsettled(wrapped) || !errors.As(wrapped, &attempt) || errors.As(wrapped, &internal) || errors.Unwrap(attempt).Error() != cause.Error() || failure.Of(wrapped) != failure.Unknown {
 			t.Fatal(wrapped)
 		}
 		_, known := cause.(*Failure)
@@ -113,7 +116,7 @@ func TestUnknownCauseKeepsTheAttemptUnknown(t *testing.T) {
 	raw := failure.New(failure.Refused, "missing_mapping")
 	got := ConnectorFailure(&app.Unsettled{Cause: raw})
 	var refusal *Failure
-	if !Unsettled(got) || errors.As(got, &refusal) || failure.Of(got) != failure.Unknown || errors.Is(got, raw) || errors.Unwrap(got).Error() != raw.Error() {
+	if !unsettled(got) || errors.As(got, &refusal) || failure.Of(got) != failure.Unknown || errors.Is(got, raw) || errors.Unwrap(got).Error() != raw.Error() {
 		t.Fatal(got)
 	}
 }
@@ -122,7 +125,7 @@ func TestLateDisclosureCannotBecomeAnAdmissionRefusal(t *testing.T) {
 	denied := authority.Fail("AUTHORITY_EXPIRED", "task-admission")
 	_, err := ConnectorMutate(nil, &app.Unsettled{Cause: &app.Boundary{Err: denied}})
 	var fact *Failure
-	if !Unsettled(err) || !errors.As(err, &fact) || fact.Code != denied.Code || failure.Of(err) != failure.Unknown {
+	if !unsettled(err) || !errors.As(err, &fact) || fact.Code != denied.Code || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 }

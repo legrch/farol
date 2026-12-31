@@ -61,9 +61,6 @@ it("gives original Computer Stop and C4 transition phases their certainty", () =
 });
 
 it.each([
-  ["WORKSPACE_TRANSITION_REFUSED", "refused"],
-  ["WORKSPACE_TRANSITION_PENDING", "refused"],
-  ["WORKSPACE_TRANSITION_OUTCOME_UNKNOWN", "unknown"],
   ["COMPUTER_STOP_PREREQUISITE_REFUSED", "refused"],
   ["COMPUTER_STOP_PREREQUISITE_PENDING", "refused"],
   ["COMPUTER_STOP_PREREQUISITE_CAPACITY", "refused"],
@@ -80,8 +77,6 @@ it.each([
   ["WORKSPACE_ANCHOR_DIFFERENT_MOUNT", "refused"],
   ["WORKSPACE_ANCHOR_CLOSE_UNCONFIRMED", "unknown"],
   ["WORKSPACE_ANCHOR_UNAVAILABLE", "unknown"],
-  ["WORKSPACE_CURRENT_NATIVE_CUSTODY_UNKNOWN", "unknown"],
-  ["WORKSPACE_CURRENT_QUALIFICATION_UNAVAILABLE", "unknown"],
   ["CONTINUITY_NATIVE_OR_SETTINGS_CHANGED", "refused"],
   ["CONTINUITY_PUBLICATION_FENCED", "unknown"],
   ["ORIGINAL_STOP_SETTINGS_CHANGED", "refused"],

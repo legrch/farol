@@ -57,7 +57,7 @@ func TestReleaseKeepsTheStoreOverAClientNotKnownToHaveEnded(t *testing.T) {
 			if err := runtime.Close(); !errors.Is(err, ended) {
 				t.Fatal(err)
 			}
-			next, err := accessrepo.Open(filepath.Join(launch.Profile.Root, "computer"),
+			next, err := accessrepo.OpenMode(context.Background(), "open", filepath.Join(launch.Profile.Root, "computer"),
 				accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
 			if err == nil {
 				defer func() { _ = next.Close() }()

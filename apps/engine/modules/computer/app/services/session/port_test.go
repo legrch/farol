@@ -57,7 +57,7 @@ func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 	home := newPortHome()
 	for _, port := range []SlotPort[parts]{{}, PortOf(nil, &home.SlotHome)} {
-		if port.Present() || port.Guarded() || port.Attached() || port.Routed() || port.Ready() {
+		if port.Routed() || port.Ready() {
 			t.Fatal("no slot reported facts")
 		}
 	}
@@ -65,7 +65,7 @@ func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 		t.Fatal("asked without a slot", home.asked)
 	}
 	bare := PortOf[parts](&Slot[parts]{}, nil)
-	if !bare.Present() || bare.Guarded() || bare.Attached() || bare.Routed() || bare.Ready() {
+	if bare.Routed() || bare.Ready() {
 		t.Fatal("a slot without a root is ready")
 	}
 }
@@ -80,8 +80,6 @@ func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 		call func() bool
 		all  []string
 	}{
-		{"guarded", port.Guarded, []string{"guarded"}},
-		{"attached", port.Attached, []string{"routed"}},
 		{"routed", port.Routed, []string{"composed", "routed", "issues"}},
 		{"ready", port.Ready, []string{"composed", "writes", "guarded", "joins", "routed", "issues"}},
 	} {

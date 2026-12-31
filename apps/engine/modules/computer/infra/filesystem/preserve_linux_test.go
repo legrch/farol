@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -31,7 +32,11 @@ func mutateNote(d store.Descriptor, operation mutation.Operation) error {
 			return publish()
 		},
 	}
-	_, err := NewMutable(d.Root+"-home").Mutate(context.Background(), request)
+	m, err := NewMutableWithFilePolicy(d.Root+"-home", authority.LegacyProtectedFiles)
+	if err != nil {
+		return err
+	}
+	_, err = m.Mutate(context.Background(), request)
 	return err
 }
 

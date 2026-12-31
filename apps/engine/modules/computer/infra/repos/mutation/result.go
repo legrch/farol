@@ -10,12 +10,6 @@ import (
 )
 
 // A valid stored exit remains separate from the positive owned-group witness.
-// Only explicit descendant evidence can qualify staging custody; group-only
-// evidence remains sufficient solely for the existing process settlement path.
-func processTerminalAllCleanupConfirmed(result *processdomain.Completion) bool {
-	return result != nil && result.Observation.GroupCleanup == processdomain.CleanupConfirmed && result.Observation.DescendantCleanup == processdomain.CleanupConfirmed
-}
-
 func processTerminalGroupConfirmed(result *processdomain.Completion) bool {
 	return result != nil && result.Observation.GroupCleanup == processdomain.CleanupConfirmed
 }

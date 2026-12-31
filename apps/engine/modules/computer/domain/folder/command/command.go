@@ -24,11 +24,6 @@ func New(in process.ShellInput, full bool) (Command, bool) {
 	return Command{input: in, full: full}, true
 }
 
-// Scratch confines the check to its run's workspace and root.
-func (c Command) Scratch(workspace string) bool {
-	return c.input.WorkspaceID == workspace && c.input.RelativeCwd == "." && !c.input.Write
-}
-
 // Input classifies every Full launch as a write.
 func (c Command) Input() process.ShellInput {
 	in := c.input

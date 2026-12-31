@@ -67,24 +67,6 @@ func TestListsEveryAttemptAndRefusesPastAnUnreadableOne(t *testing.T) {
 	refusal(t, s.DeleteAttempt(ctx, binding, ""), "CONTEXT_SUMMARY_ATTEMPT_ID_INVALID")
 }
 
-func TestARetirementOnlyMovesToALaterEpoch(t *testing.T) {
-	s := opened(t, root(t))
-	first := Retirement{OperationID: "operation-1", Binding: binding, Epoch: 2, SourceCursor: "cursor-1"}
-	check(t, s.PutRetirement(ctx, first))
-	check(t, s.PutRetirement(ctx, first))
-	for _, epoch := range []int64{1, 2} {
-		refusal(t, s.PutRetirement(ctx, Retirement{OperationID: "operation-2", Binding: binding, Epoch: epoch, SourceCursor: "cursor-2"}), "CONTEXT_RETIREMENT_CONFLICT")
-	}
-	later := Retirement{OperationID: "operation-2", Binding: binding, Epoch: 3, SourceCursor: "cursor-2"}
-	check(t, s.PutRetirement(ctx, later))
-	got, found, err := s.Retirement(ctx, binding)
-	check(t, err)
-	if !found || got != later {
-		t.Errorf("%v %+v", found, got)
-	}
-	refusal(t, s.PutRetirement(ctx, Retirement{}), "CONTEXT_RETIREMENT_INVALID")
-}
-
 // raced runs second while first stands between what it read and what it is
 // about to publish, and returns both answers.
 func raced(t *testing.T, dir string, first, second func(*Store) error) (error, error) {
@@ -140,22 +122,6 @@ func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
 		check(t, one)
 		check(t, two)
 		if got, _ := stored(t, opened(t, dir)); got.Phase != Unresolved || got.TurnUserID == nil {
-			t.Errorf("%+v", got)
-		}
-	})
-	t.Run("retirement", func(t *testing.T) {
-		dir := root(t)
-		retire := func(epoch int64) func(*Store) error {
-			return func(s *Store) error {
-				return s.PutRetirement(ctx, Retirement{OperationID: "operation-1", Binding: binding, Epoch: epoch, SourceCursor: "cursor-1"})
-			}
-		}
-		one, two := raced(t, dir, retire(2), retire(3))
-		check(t, one)
-		check(t, two)
-		got, _, err := opened(t, dir).Retirement(ctx, binding)
-		check(t, err)
-		if got.Epoch != 3 {
 			t.Errorf("%+v", got)
 		}
 	})

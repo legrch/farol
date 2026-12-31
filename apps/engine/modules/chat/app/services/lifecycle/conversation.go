@@ -26,7 +26,6 @@ type Conversation struct {
 	handle                 *Handle
 	root, previous, latest *Conversation
 	sendAuthorization      capability.SendAuthorization
-	retained               *continuation
 }
 
 var _ capability.ConversationOwner = (*Conversation)(nil)

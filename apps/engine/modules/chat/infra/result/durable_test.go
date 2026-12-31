@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 // CPU storage only. It models publication/failed readback, not native filesystem
@@ -505,3 +506,17 @@ func TestDurableResultCloseFailureClassifiedAndNeverRetried(t *testing.T) {
 		t.Fatal("close failure retried", err)
 	}
 }
+
+func scopeFixture() journal.Scope {
+	return journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
+}
+
+func bindingFixture() turn.TurnBinding {
+	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
+}
+
+func requestFixture() store.RetainRequest {
+	return store.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
+}
+
+type nilContextFixture struct{ context.Context }

@@ -133,34 +133,21 @@ func (o *nativeSettledObservation) observe(key string) {
 	}
 }
 
-// stream hands every record to visit, one at a time and in the order of the
-// listing. It returns a stamp per record for confirm.
-//
-// Error precedence is the one the hold-everything inspection had. A names-only
-// listing runs first and refuses a name that is not a record key before any
-// record is opened. Then a record that cannot be observed (unavailable) outranks
-// a record that fails qualification, so visit is not called again after its
-// first error but the remaining records are still read.
-func (o *nativeSettledObservation) stream(visit func(key string, raw []byte) error) (map[string]recordStamp, error) {
-	if err := o.streamNames(); err != nil {
-		return nil, err
-	}
-	return o.streamRecords(func(key string, raw []byte) recordStep {
-		return func() error { return visit(key, raw) }
-	}, nil)
-}
-
 // streamNames is the names-only listing: it refuses a name that is not a record
 // key before any record is opened.
 func (o *nativeSettledObservation) streamNames() error {
 	return o.each(func(string) error { return nil })
 }
 
-// streamRecords is the record pass of stream. read runs for several records at
-// once and only looks at its own; the step it returns runs alone, in the order
-// of the listing. late, when set, is an error the caller could only learn after
-// the names pass (an invalid selection); it ranks with a qualification error,
-// below an unobservable record, and is returned even when there is no record.
+// streamRecords is the record pass that follows streamNames. read runs for
+// several records at once and only looks at its own; the step it returns runs
+// alone, in the order of the listing. It returns a stamp per record for confirm.
+//
+// A record that cannot be observed (unavailable) outranks a record that fails
+// qualification, so no step runs after the first error of one but the remaining
+// records are still read. late, when set, is an error the caller could only
+// learn after the names pass (an invalid selection); it ranks with a
+// qualification error, and is returned even when there is no record.
 //
 // At most one batch of records is in memory, and one descriptor per reader is
 // open.

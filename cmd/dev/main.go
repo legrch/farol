@@ -245,11 +245,6 @@ func inspectProcCommand(raw []byte, q request) response {
 	return observed
 }
 
-func matchesProcArgs(raw []byte, q request) bool {
-	_, ok := parseProcCommand(raw, q)
-	return ok
-}
-
 func parseProcCommand(raw []byte, q request) (response, bool) {
 	if !validCommandScope(q) || len(raw) < 4 || len(raw) > maxProcArgsBytes {
 		return response{}, false

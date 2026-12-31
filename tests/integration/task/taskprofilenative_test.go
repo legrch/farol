@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -246,6 +247,18 @@ func requireTaskProfileNativeRefusal(t *testing.T, err error, code string) {
 	}
 }
 
+// taskProfileOpen reports that the profile's lifetime is open: only an open one
+// with no claimed read says that a refused read attempted no client.
+func taskProfileOpen(t *testing.T, p *container.TaskProfile) bool {
+	t.Helper()
+	lifetime, _, err := container.NewTaskReads(nil, codexclient.ProfileRead{}, func() (*container.TaskProfile, error) { return p, nil }).Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := lifetime.Unattempted(context.Background(), profilesvc.UnattemptedQuery{Failure: task.ErrUnavailable})
+	return err == nil && out.Unattempted
+}
+
 func TestNativeTaskProfileStorageQualification(t *testing.T) {
 	role.Native(t)
 	t.Run("original-journal-close", func(t *testing.T) {
@@ -260,9 +273,8 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 			t.Fatal("actual OpenTaskProfile failed; retain root", err)
 		}
 		p := owned.profile
-		ctx := context.Background()
-		if err := p.Available(ctx); err != nil {
-			t.Fatal("opened profile is not available", err)
+		if !taskProfileOpen(t, p) {
+			t.Fatal("opened profile is not available")
 		}
 		f.known = taskProfileNativeObserve(t, f.root, "task")
 		if len(f.known) != 6 || f.known["task/journal.json"].data == "" || f.known["task/.task-journal.lock"].data == "" {
@@ -277,7 +289,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if t.Failed() {
 			return
 		}
-		if !errors.Is(p.Available(ctx), task.ErrUnavailable) {
+		if taskProfileOpen(t, p) {
 			t.Fatal("Close retained profile authority")
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {
@@ -356,8 +368,8 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		} else {
 			requireTaskProfileNativeRefusal(t, err, "TASK_RUNTIME_UNAVAILABLE")
 		}
-		if err := first.profile.Available(context.Background()); err != nil {
-			t.Fatal("refused writer closed the original profile", err)
+		if !taskProfileOpen(t, first.profile) {
+			t.Fatal("refused writer closed the original profile")
 		}
 		first.close(t)
 		if t.Failed() {

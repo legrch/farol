@@ -17,10 +17,10 @@ func (o Owner) Create(ctx context.Context, input conversation.Input) (*Conversat
 
 func (s *Service) createConversation(ctx context.Context, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
 	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
-	return s.createConversationFrom(ctx, input, target, nil, authorization, nil)
+	return s.createConversationFrom(ctx, input, target, nil, authorization)
 }
 
-func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization, retained *continuation) (*Conversation, error) {
+func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, Invalid
 	}
@@ -30,10 +30,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 	if s.deps.Browser == nil {
 		return nil, Unavailable
 	}
-	if err := retained.current(ctx); err != nil {
-		return nil, err
-	}
-	digest, err := s.conversationDigest(input.Binding, target, input.Prompt, retained)
+	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +41,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 	}
 	if h := s.handles[input.Binding.OperationID]; h != nil {
 		defer s.deps.Gate.Unlock()
-		if !h.replays(input.Binding, digest, &Conversation{target: target, sendAuthorization: authorization, retained: retained}) {
+		if !h.replays(input.Binding, digest, &Conversation{target: target, sendAuthorization: authorization}) {
 			return nil, turn.Conflict
 		}
 		// Exact known replay keeps the original guard and performs no new Send.
@@ -52,7 +49,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 		return h.conversation, h.unqueued
 	}
 	s.deps.Gate.Unlock()
-	c := &Conversation{owner: s, input: input, target: target, previous: previous, sendAuthorization: authorization, retained: retained}
+	c := &Conversation{owner: s, input: input, target: target, previous: previous, sendAuthorization: authorization}
 	if previous == nil {
 		c.root = c
 	} else {
@@ -67,9 +64,6 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
 		return h.conversation, h.unqueued
-	}
-	if err := retained.current(ctx); err != nil {
-		return c, s.keepUnqueued(h, err)
 	}
 	_, err = h.transition(ctx, change{Action: actionEnqueue})
 	if err != nil {

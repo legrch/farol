@@ -40,19 +40,9 @@ type SlotPort[A any] struct {
 }
 
 // PortOf is slot under the root home answers for. A nil slot is no slot, and a
-// slot under a nil home reports presence alone.
+// slot under a nil home has no facts.
 func PortOf[A any](slot *Slot[A], home *SlotHome[A]) SlotPort[A] {
 	return SlotPort[A]{slot: slot, home: home}
-}
-
-// Present, Guarded and Attached are the slot's presence facts the self-test
-// reads.
-func (p SlotPort[A]) Present() bool { return p.slot != nil }
-func (p SlotPort[A]) Guarded() bool {
-	return p.slot != nil && p.home != nil && p.home.Guarded(p.slot.Attachment())
-}
-func (p SlotPort[A]) Attached() bool {
-	return p.slot != nil && p.home != nil && p.home.Routed(p.slot.Attachment())
 }
 
 // ConnectionID comes from the trusted Settings generation of this Open.

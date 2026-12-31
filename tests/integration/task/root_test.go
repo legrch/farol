@@ -233,7 +233,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 
 // serve makes lifetime the one this profile serves.
 func (p *TaskProfile) serve(lifetime *profilesvc.Service) {
-	p.lifetime, p.TaskProfile = lifetime, container.NewTaskProfile(lifetime, p.chat, p.journal)
+	p.lifetime, p.TaskProfile = lifetime, container.NewTaskProfile(lifetime, p.journal)
 }
 
 // product is the profile as the product holds it; no profile has none.

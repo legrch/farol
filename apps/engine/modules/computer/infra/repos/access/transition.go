@@ -4,41 +4,27 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	transition "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
+// transitionRestricted reports whether a pending Stop or a stored transition
+// restricts current authority. Only an earlier version wrote a transition, and
+// nothing can lift the restriction of an unresolved or committed one any more.
 func (s *Store) transitionRestricted() bool {
 	// The separately owned ORIGINAL Stop must fence current authority even
-	// before the first C4 transition WAL has ever been published.
+	// without any stored transition.
 	if s.stopPresent && s.stops.Pending() {
 		return true
 	}
 	if !s.journalPresent {
 		return false
 	}
-	if s.journal.Unresolved() {
-		return true
-	}
-	// Earlier committed certificates are historical; only the most recent
-	// effective committed transition needs CURRENT native qualification. A
-	// later settled transition cannot revive an old admission/descriptor.
-	var latest *transition.Entry
-	for i := range s.journal.Entries {
-		e := &s.journal.Entries[i]
-		if e.Phase == transition.Committed && e.DischargedBy == "" {
-			latest = e
-		}
-	}
-	if latest == nil {
-		return false
-	}
-	a := s.currentContinuity
-	return a == nil || a.operationID != latest.Request.OperationID ||
-		a.journalDigest != s.journalDigest || s.current.Approval == nil ||
-		a.minGeneration > s.current.Generation ||
-		a.bindingDigest != currentRootBindingDigest(s.current.Approval)
+	return s.journal.Unresolved() || slices.ContainsFunc(s.journal.Entries, func(e transition.Entry) bool {
+		return e.Phase == transition.Committed && e.DischargedBy == ""
+	})
 }
 
 // checkStorage is the same exact protected-state check for the journal owner.
@@ -107,84 +93,6 @@ func (s *Store) TransitionStatus(ctx context.Context) (transition.Custody, error
 		return transition.Custody{}, err
 	}
 	return transition.Custody{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
-}
-
-// BeginTransition is a sole-owner native WAL intent, not a workspace action.
-// The caller MUST finish its independently owned MCP drain and settled-state
-// publication before calling; this method itself acquires zero workspace fds.
-func (s *Store) BeginTransition(ctx context.Context, request transition.Request) (transition.Entry, bool, error) {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if e := s.checkStorage(ctx); e != nil {
-		return transition.Entry{}, false, e
-	}
-	if request.ProfileID != s.binding.ProfileID || request.OwnerID != s.binding.OwnerID || request.ComputerID != s.binding.ComputerID {
-		return transition.Entry{}, false, unavailable()
-	}
-	if current, ok := s.journal.Find(request.OperationID); ok {
-		if current.Request != request {
-			return transition.Entry{}, false, transition.ErrRefused
-		}
-		// No effect admission on replay, including a terminal prior result.
-		return current, false, nil
-	}
-	// A new C4 child after the first C7 prerequisite needs the schema-2
-	// parent/certificate link, which nothing writes any more: NEVER consume the
-	// prerequisite by creating an unlinked legacy C4 admission. Existing C4
-	// observation is safe.
-	if s.stopPresent {
-		return transition.Entry{}, false, transition.ErrRefused
-	}
-	next, e := s.journal.Begin(request)
-	if e != nil {
-		return transition.Entry{}, false, e
-	}
-	raw, e := encodeJournal(s.binding, next)
-	if e != nil {
-		return transition.Entry{}, false, e
-	}
-	if !s.journalPresent {
-		e = s.disk.beginJournal(raw)
-	} else {
-		e = s.disk.updateJournal(raw, s.journalDigest)
-	}
-	if e != nil {
-		s.poisoned = true
-		return transition.Entry{}, false, e
-	}
-	s.journal = next
-	s.journalDigest = digest(raw)
-	s.journalPresent = true
-	current, _ := next.Find(request.OperationID)
-	return current, true, nil
-}
-
-// AdvanceTransition records an intent BEFORE the trusted caller may dispatch
-// the corresponding effect. It does not itself perform a withdrawal or publish.
-func (s *Store) AdvanceTransition(ctx context.Context, id string, phase transition.Phase, receipt transition.Receipt) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if e := s.checkStorage(ctx); e != nil {
-		return e
-	}
-	if !s.journalPresent {
-		return unavailable()
-	}
-	next, e := s.journal.Advance(id, phase, receipt)
-	if e != nil {
-		return e
-	}
-	raw, e := encodeJournal(s.binding, next)
-	if e != nil {
-		return e
-	}
-	if e = s.disk.updateJournal(raw, s.journalDigest); e != nil {
-		s.poisoned = true
-		return e
-	}
-	s.journal = next
-	s.journalDigest = digest(raw)
-	return nil
 }
 
 func (s *Store) restoreJournal() error {

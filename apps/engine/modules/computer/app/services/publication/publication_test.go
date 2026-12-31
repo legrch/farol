@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 var (
@@ -40,10 +39,6 @@ type harness struct {
 	status     repo.ApprovalStatus
 	statusErr  error
 	statuses   int
-	snapshot   repo.ApprovalStatus
-	snapErr    error
-	snapshots  []journal.Phase
-	afterSnap  func()
 	afterClaim func()
 
 	// Publish.
@@ -78,7 +73,7 @@ type harness struct {
 
 func newHarness(t *testing.T) *harness {
 	t.Helper()
-	h := &harness{status: repo.ApprovalStatus{Revision: 7}, snapshot: repo.ApprovalStatus{Revision: 5, Generation: 3, ApprovalPresent: true}}
+	h := &harness{status: repo.ApprovalStatus{Revision: 7}}
 	svc, err := New(h.dependencies())
 	if err != nil {
 		t.Fatal(err)
@@ -177,14 +172,6 @@ func (h *harness) UpdateApprovalWithPublication(_ context.Context, _ uint64, a a
 		h.afterRenew()
 	}
 	return h.renewErr
-}
-
-func (h *harness) TransitionEffectSnapshot(_ context.Context, _ string, phase journal.Phase, _ journal.Receipt) (repo.ApprovalStatus, error) {
-	h.snapshots = append(h.snapshots, phase)
-	if h.afterSnap != nil {
-		h.afterSnap()
-	}
-	return h.snapshot, h.snapErr
 }
 
 func (h *harness) OutcomeUnknown(err error) bool { return errors.Is(err, errUnknownIO) }

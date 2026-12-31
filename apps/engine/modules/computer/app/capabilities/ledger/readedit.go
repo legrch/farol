@@ -8,9 +8,9 @@ import (
 )
 
 // ReadEdit judges the operation's record for the observation of edit.
-func (r *Capability[M, P, S]) ReadEdit(_ context.Context, operation string, edit ledger.Edit) (repo.SettingsRecord, error) {
+func (r *Capability[M, P]) ReadEdit(_ context.Context, operation string, edit ledger.Edit) (repo.SettingsRecord, error) {
 	var kept repo.SettingsRecord
-	found, read, err := r.ledger.readSettingsEdit(operation, edit, func(found *row[M, P, S]) { kept.Observer, kept.Failure = found.Observer, found.Failure })
+	found, read, err := r.ledger.readSettingsEdit(operation, edit, func(found *row[M, P]) { kept.Observer, kept.Failure = found.Observer, found.Failure })
 	if err != nil {
 		return repo.SettingsRecord{}, err
 	}

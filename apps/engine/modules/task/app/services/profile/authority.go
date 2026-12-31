@@ -9,7 +9,7 @@ import (
 )
 
 // authority withdraws a turn's delegated authority with its lifetime and joins
-// the initiating parent selected for that turn to the parent check.
+// the caller of that turn's operation to the parent check.
 type authority struct {
 	profile  *Service
 	delegate peerport.Authority

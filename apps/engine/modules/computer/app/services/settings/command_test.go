@@ -6,7 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
+	"github.com/legrch/farol/tests/support/kinds"
 )
 
 // finished is a document that can be saved, of a setup that the build of verified
@@ -94,7 +94,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		"selectTunnel":   `{"tunnelId":"tunnel_fixture"}`, "recordCredential": `{"credential":"stored"}`, "beginCredential": `{}`,
 		"completeCredential": `{"tunnelId":"tunnel_fixture","generation":1,"revision":2}`, "releaseCredential": `{"generation":1,"revision":2}`,
 	}
-	for _, kind := range request.Kinds() {
+	for _, kind := range kinds.Settings {
 		input, records := recorded[kind]
 		theirs, applies := applied[kind]
 		if !records && applies {
@@ -123,7 +123,7 @@ func TestOnlyWhatTheDesktopRecordsIsReadFromIt(t *testing.T) {
 		}
 	}
 	// Whatever is added to the kinds is refused until it is named here too.
-	for _, kind := range request.Kinds() {
+	for _, kind := range kinds.Settings {
 		if _, listed := recorded[kind]; !listed && (Asked{Kind: kind}).Recordable() {
 			t.Error("the desktop records a kind no test names:", kind)
 		}

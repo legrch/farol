@@ -14,11 +14,12 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
-	"golang.org/x/sys/unix"
 )
 
 type stored struct {
@@ -81,35 +82,32 @@ func main() {
 	}
 	must(owner.Fence(ctx))
 	must(owner.Close())
-	archive := result.NewArchive(root, result.ArchiveOptions{})
-	seen := 0
-	for after := ""; ; {
-		page, err := archive.ListStoredReplies(ctx, store.ArchiveListSelection{ProfileID: profileID, OwnerID: "owner-desktop", After: after})
-		must(err)
-		if !page.Unresolved {
-			panic("original UNKNOWN was not observed")
-		}
-		for _, entry := range page.Entries {
-			found := false
-			for i := range records {
-				if records[i].Operation == entry.OperationID && records[i].Digest == hex.EncodeToString(entry.Digest[:]) && records[i].Key == "" {
-					records[i].Key = entry.Key
-					seen++
-					found = true
-					break
-				}
-			}
-			if !found {
-				panic("stored observation differs from the original Retain receipt")
-			}
-		}
-		if page.Next == "" {
-			break
-		}
-		after = page.Next
+	// The unknown fence stands beside the copies, and each commit names its
+	// record's publication digest under the record's key.
+	_, err = os.Lstat(filepath.Join(chat, "chat-results", "chat-results.unknown"))
+	must(err)
+	commits, err := filepath.Glob(filepath.Join(chat, "chat-results", "*.commit"))
+	must(err)
+	if len(commits) != len(records) {
+		panic("stored commits differ from the retained records")
 	}
-	if seen != len(records) {
-		panic("missing stored fixture record")
+	keys := make(map[string]string, len(commits))
+	for _, name := range commits {
+		digest, err := os.ReadFile(name)
+		must(err)
+		keys[string(digest)] = strings.TrimSuffix(filepath.Base(name), ".commit")
+	}
+	archive := result.NewArchive(root, result.ArchiveOptions{})
+	for i := range records {
+		var digest [32]byte
+		_, err := hex.Decode(digest[:], []byte(records[i].Digest))
+		must(err)
+		records[i].Key = keys[records[i].Digest]
+		reply, err := archive.ReadStoredReply(ctx, store.ArchiveReadSelection{ProfileID: profileID, OwnerID: "owner-desktop", Key: records[i].Key, Digest: digest})
+		must(err)
+		if reply.Summary.OperationID != records[i].Operation || reply.Text != records[i].Text {
+			panic("stored observation differs from the original Retain receipt")
+		}
 	}
 	must(json.NewEncoder(os.Stdout).Encode(struct {
 		Kind    string   `json:"kind"`

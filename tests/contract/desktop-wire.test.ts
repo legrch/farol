@@ -118,7 +118,7 @@ describe("K0 real inherited-pipe process", () => {
         selection: { model: "gpt-6-luna", effort: "medium" },
       });
       expect(resolve).toHaveBeenCalledOnce();
-      expect((await client.request("task.resolve", {})).status).toBe(
+      expect((await client.request("task.handoff.catalogue", {})).status).toBe(
         "unavailable",
       );
     } finally {
@@ -677,7 +677,7 @@ it("does not return a connected client after a coalesced invalid event", async (
 });
 
 it("generates one immutable method effect authority for both peers", () => {
-  for (const method of ["task.create", "chat.conversation.observe"]) {
+  for (const method of ["task.handoff.create", "chat.conversation.observe"]) {
     expect(knownMethod(method)).toBe(true);
     expect(requiresOperationID(method)).toBe(true);
   }
@@ -685,7 +685,7 @@ it("generates one immutable method effect authority for both peers", () => {
     "core.handshake",
     "core.status",
     "computer.workspace.read",
-    "task.status",
+    "task.handoff.status",
   ]) {
     expect(knownMethod(method)).toBe(true);
     expect(requiresOperationID(method)).toBe(false);

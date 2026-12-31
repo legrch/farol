@@ -412,38 +412,6 @@ func (s Served) Lane(name string) Served {
 	}
 }
 
-// Undelivered calls lost when an answer that the method gave as ok did not reach the
-// peer: the pipe did not take it, or it was too large to be sent. What such an answer
-// hands over is then with nobody. A refusal hands nothing over and is not told.
-func (s Served) Undelivered(lost func()) Served {
-	return func(method rpc.Method) envelope.Method {
-		served := s(method)
-		handle := served.Handle
-		// answered holds the requests answered as ok whose reply is still under way.
-		var mu sync.Mutex
-		answered := map[string]struct{}{}
-		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			outcome, err := handle(ctx, request)
-			if err == nil && outcome != nil && outcome.Status == "ok" {
-				mu.Lock()
-				defer mu.Unlock()
-				answered[request.RequestID] = struct{}{}
-			}
-			return outcome, err
-		}
-		served.AfterReply = func(request envelope.Request, delivered bool) {
-			mu.Lock()
-			_, ok := answered[request.RequestID]
-			delete(answered, request.RequestID)
-			mu.Unlock()
-			if ok && !delivered {
-				lost()
-			}
-		}
-		return served
-	}
-}
-
 func (c Call[Body, Out]) served(effect bool, failed Failed) Served {
 	c.mustFit()
 	return func(method rpc.Method) envelope.Method {

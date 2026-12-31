@@ -5,30 +5,30 @@ package ledger
 // composition cannot reach through an operation: a record in a state no
 // operation leaves it in, a record taken away, the data of a record, and the
 // Gate held across their own reads.
-type Fixture[M mutating, P supervised, S targeted] struct{ r *Capability[M, P, S] }
+type Fixture[M mutating, P supervised] struct{ r *Capability[M, P] }
 
 // FixtureOf returns the test seam of r.
-func FixtureOf[M mutating, P supervised, S targeted](r *Capability[M, P, S]) Fixture[M, P, S] {
-	return Fixture[M, P, S]{r: r}
+func FixtureOf[M mutating, P supervised](r *Capability[M, P]) Fixture[M, P] {
+	return Fixture[M, P]{r: r}
 }
 
 // Records is a new map over the live record data: reading and writing a
 // record's fields reaches the ledger, adding to the map does not.
-func (f Fixture[M, P, S]) Records() map[string]*Fields[M, P, S] {
-	out := make(map[string]*Fields[M, P, S], len(f.r.ledger.records))
+func (f Fixture[M, P]) Records() map[string]*Fields[M, P] {
+	out := make(map[string]*Fields[M, P], len(f.r.ledger.records))
 	for id, r := range f.r.ledger.records {
-		out[id] = (*Fields[M, P, S])(r)
+		out[id] = (*Fields[M, P])(r)
 	}
 	return out
 }
 
 // Put makes fields the record of id; it stays the same record.
-func (f Fixture[M, P, S]) Put(id string, fields *Fields[M, P, S]) {
-	f.r.ledger.records[id] = (*row[M, P, S])(fields)
+func (f Fixture[M, P]) Put(id string, fields *Fields[M, P]) {
+	f.r.ledger.records[id] = (*row[M, P])(fields)
 }
 
 // Delete removes the record of id.
-func (f Fixture[M, P, S]) Delete(id string) { delete(f.r.ledger.records, id) }
+func (f Fixture[M, P]) Delete(id string) { delete(f.r.ledger.records, id) }
 
 // Gate is the ledger's one lock.
-func (f Fixture[M, P, S]) Gate() Gate { return f.r.ledger.gate }
+func (f Fixture[M, P]) Gate() Gate { return f.r.ledger.gate }

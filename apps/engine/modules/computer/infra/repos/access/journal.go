@@ -28,7 +28,7 @@ type journalDocument struct {
 }
 
 // Schema-1 remains byte-for-byte canonical for historical entries. A linked
-// child upgrades the entire document to schema-2 in its SINGLE C4 WAL append;
+// child upgraded the entire document to schema-2 in its SINGLE C4 WAL append;
 // earlier entries retain their original absent link fields.
 func journalSchema(value transition.Journal) int {
 	for _, entry := range value.Entries {
@@ -185,91 +185,6 @@ func (d *disk) qualifyJournal(raw []byte) (err error) {
 	}
 	last, e := d.readJournal()
 	if e != nil || !bytes.Equal(last, raw) {
-		return &CommitFailure{Unknown: true, cause: e}
-	}
-	return nil
-}
-
-// beginJournal publishes the very FIRST intent via O_EXCL, confirms exact
-// bytes, then marks the locked owner. An uncertain first write never allows
-// acquiring any workspace or anchor handles in that runtime.
-func (d *disk) beginJournal(raw []byte) (err error) {
-	if err = d.check(); err != nil {
-		return err
-	}
-	fd, e := unix.Openat(d.dir, transitionName, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if e != nil {
-		return refuse(e)
-	}
-	f := os.NewFile(uintptr(fd), transitionName)
-	_, writeErr := f.Write(raw)
-	if writeErr == nil {
-		writeErr = f.Sync()
-	}
-	closeErr := d.closeFile(f)
-	if writeErr != nil || closeErr != nil {
-		return &CommitFailure{Unknown: true, cause: errors.Join(writeErr, closeErr)}
-	}
-	if e = d.syncDirectory(d.dir); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
-	}
-	if e = d.qualifyJournal(raw); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
-	}
-	if e = d.markJournal(); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
-	}
-	return nil
-}
-
-func (d *disk) updateJournal(raw []byte, expected [32]byte) (err error) {
-	if err = d.check(); err != nil {
-		return err
-	}
-	current, e := d.readJournal()
-	if e != nil || digest(current) != expected {
-		return refuse(e)
-	}
-	name, e := descriptor.Name(".computer-transition-", 16, ".tmp")
-	if e != nil {
-		return refuse(e)
-	}
-	fd, e := unix.Openat(d.dir, name, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
-	if e != nil {
-		return refuse(e)
-	}
-	f := os.NewFile(uintptr(fd), name)
-	renamed := false
-	defer func() {
-		if !renamed {
-			if e := unix.Unlinkat(d.dir, name, 0); e != nil && !errors.Is(e, unix.ENOENT) {
-				err = &CommitFailure{Unknown: true, cause: errors.Join(err, e)}
-			}
-		}
-	}()
-	_, e = f.Write(raw)
-	if e == nil {
-		e = f.Sync()
-	}
-	closeErr := d.closeFile(f)
-	if e != nil || closeErr != nil {
-		return refuse(e, closeErr)
-	}
-	if e = d.check(); e != nil {
-		return e
-	}
-	current, e = d.readJournal()
-	if e != nil || digest(current) != expected {
-		return refuse(e)
-	}
-	if e = unix.Renameat(d.dir, name, d.dir, transitionName); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
-	}
-	renamed = true
-	if e = d.syncDirectory(d.dir); e != nil {
-		return &CommitFailure{Unknown: true, cause: e}
-	}
-	if e = d.qualifyJournal(raw); e != nil {
 		return &CommitFailure{Unknown: true, cause: e}
 	}
 	return nil

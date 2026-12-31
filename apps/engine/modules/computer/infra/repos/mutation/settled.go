@@ -5,8 +5,3 @@ package mutation
 type SettledSelection struct {
 	OwnerID, ProfileID, ComputerID string
 }
-
-type settledBytes struct {
-	key string
-	raw []byte
-}

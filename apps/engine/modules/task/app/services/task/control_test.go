@@ -1,7 +1,7 @@
 package task
 
-// Controlled Task owner/journal witnesses. Cancel capability and parent sends
-// are scripted policy ports, not production Codex or native qualification.
+// Controlled Task owner/journal witnesses. Cancel capability is a scripted
+// policy port, not production Codex or native qualification.
 
 import (
 	"context"
@@ -10,37 +10,29 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
 
-func guardedMutation(s *Service, c context.Context, action task.Action, operation, dispatch string, reference task.Reference) (*ControlResult, error) {
-	if action == task.Cancel {
-		out, err := s.CancelExact(c, CancelExactCommand{operation, "task-1", dispatch, reference, ""})
-		if out == nil {
-			return nil, err
-		}
-		return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
-	}
-	out, err := s.DeliverExact(c, DeliverExactCommand{operation, "task-1", dispatch, reference})
+func guardedMutation(s *Service, c context.Context, operation, dispatch string, reference task.Reference) (*mutationResult, error) {
+	out, err := s.CancelExact(c, CancelExactCommand{operation, "task-1", dispatch, reference, ""})
 	if out == nil {
 		return nil, err
 	}
-	return &ControlResult{out.OperationID, out.TaskID, out.Receipt}, err
+	return &mutationResult{out.OperationID, out.TaskID, out.Receipt}, err
 }
 
 func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		for _, kind := range []task.Provider{task.Codex, task.Claude} {
 			for _, change := range []string{"dispatch", "thread", "turn", "session", "invocation", "missing-reference", "missing-dispatch"} {
 				t.Run(string(action)+"/"+string(kind)+"/"+change, func(t *testing.T) {
-					s, j, _, p, d := setup(kind)
+					s, j, _, p := setup(kind)
 					p.caps.Cancel = true // Controlled capability only.
 					create(t, s, kind)
-					if action == task.Deliver {
-						complete(t, s)
-					}
+
 					ref, dispatch := reference(kind, "turn-1"), "create-1"
 					switch change {
 					case "dispatch":
@@ -59,8 +51,8 @@ func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) 
 						dispatch = ""
 					}
 					before, _ := j.Read(ctx, "task-1")
-					calls, reads, sends := p.calls, p.reads, d.calls
-					_, err := guardedMutation(s, ctx, action, "guarded", dispatch, ref)
+					calls, reads := p.calls, p.reads
+					_, err := guardedMutation(s, ctx, "guarded", dispatch, ref)
 					want := task.ErrIdentity
 					if change == "missing-reference" || change == "missing-dispatch" ||
 						kind == task.Codex && (change == "session" || change == "invocation") ||
@@ -69,7 +61,7 @@ func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) 
 					}
 					after, _ := j.Read(ctx, "task-1")
 					op, _ := j.Lookup(ctx, "guarded")
-					if !errors.Is(err, want) || *after != *before || op != nil || p.calls != calls || p.reads != reads || d.calls != sends {
+					if !errors.Is(err, want) || *after != *before || op != nil || p.calls != calls || p.reads != reads {
 						t.Fatal("stale/malformed guard changed journal or reached effect", err, op)
 					}
 				})
@@ -81,31 +73,23 @@ func TestExactGuardRejectsStaleDispatchAndEveryReferenceComponent(t *testing.T) 
 // Original RED showed that a separate successful consumer read plus a legacy
 // call could target the successor. These exact calls retain the original guard.
 func TestExactGuardRejectsSuccessorAfterConsumerRead(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		t.Run(string(action), func(t *testing.T) {
-			s, j, _, p, d := setup(task.Codex)
+			s, j, _, p := setup(task.Codex)
 			create(t, s, task.Codex)
-			if action == task.Deliver {
-				complete(t, s)
-			}
+
 			original, _ := j.Read(ctx, "task-1")
-			if action == task.Cancel {
-				complete(t, s)
-			}
+			complete(t, s)
 			p.receipt.Reference = reference(task.Codex, "turn-2")
 			if _, err := s.ContinueExact(ctx, ContinueExactCommand{"successor", "task-1", "next", "create-1"}); err != nil {
 				t.Fatal(err)
 			}
-			if action == task.Deliver {
-				p.observation.Reference = p.receipt.Reference
-				complete(t, s)
-				d.receipt.Reference = p.receipt.Reference
-			}
+
 			before, _ := j.Read(ctx, "task-1")
-			_, err := guardedMutation(s, ctx, action, "stale-control", original.Task.DispatchID, original.Task.Reference)
+			_, err := guardedMutation(s, ctx, "stale-control", original.Task.DispatchID, original.Task.Reference)
 			after, _ := j.Read(ctx, "task-1")
 			op, _ := j.Lookup(ctx, "stale-control")
-			if !errors.Is(err, task.ErrIdentity) || *after != *before || op != nil || p.calls != 2 || d.calls != 0 {
+			if !errors.Is(err, task.ErrIdentity) || *after != *before || op != nil || p.calls != 2 {
 				t.Fatal("successor was substituted", err, op, after)
 			}
 		})
@@ -113,41 +97,29 @@ func TestExactGuardRejectsSuccessorAfterConsumerRead(t *testing.T) {
 }
 
 func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		for _, kind := range []task.Provider{task.Codex, task.Claude} {
 			for _, mode := range []string{"known", "refused", "lost-ack", "lost-finish-ack"} {
 				t.Run(string(action)+"/"+string(kind)+"/"+mode, func(t *testing.T) {
-					_, j, a, p, d := setup(kind)
+					_, j, a, p := setup(kind)
 					p.caps.Cancel = true
 					owner, route := ownerRoute(t, j)
-					s := ownedService(t, route, a, p, d)
+					s := ownedService(t, route, a, p)
 					create(t, s, kind)
-					if action == task.Deliver {
-						complete(t, s)
-					} else {
-						p.receipt.CancelRequested = true
-					}
+					p.receipt.CancelRequested = true
 					want := task.Known
 					if mode == "refused" {
 						want = task.Rejected
-						if action == task.Cancel {
-							p.receipt = task.Receipt{State: want, Code: "CONTROLLED_REFUSAL"}
-						} else {
-							d.receipt = task.Receipt{State: want, Code: "CONTROLLED_REFUSAL"}
-						}
+						p.receipt = task.Receipt{State: want, Code: "CONTROLLED_REFUSAL"}
 					} else if mode == "lost-ack" {
 						want = task.Uncertain
-						if action == task.Cancel {
-							p.dispatchErr = errors.New("controlled lost cancel ACK")
-						} else {
-							d.err = errors.New("controlled lost parent ACK")
-						}
+						p.dispatchErr = errors.New("controlled lost cancel ACK")
 					} else if mode == "lost-finish-ack" {
 						j.failFinish = true
 						want = task.Uncertain
 					}
 					ref := reference(kind, "turn-1")
-					out, err := guardedMutation(s, ctx, action, "guarded", "create-1", ref)
+					out, err := guardedMutation(s, ctx, "guarded", "create-1", ref)
 					if err != nil || out == nil || out.Receipt.State != want {
 						t.Fatal(out, err)
 					}
@@ -160,7 +132,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 						dispatch string
 						ref      task.Reference
 					}{{"", ref}, {"create-1", task.Reference{}}} {
-						if disclosure, err := guardedMutation(s, ctx, action, "guarded", target.dispatch, target.ref); !errors.Is(err, task.ErrInvalid) || disclosure != nil {
+						if disclosure, err := guardedMutation(s, ctx, "guarded", target.dispatch, target.ref); !errors.Is(err, task.ErrInvalid) || disclosure != nil {
 							t.Fatal("missing guard disclosed original operation", disclosure, err)
 						}
 					}
@@ -168,7 +140,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 					if mode == "lost-finish-ack" {
 						replayWant = task.Known
 					}
-					if replay, err := guardedMutation(s, ctx, action, "guarded", "create-1", ref); err != nil || replay.Receipt.State != replayWant {
+					if replay, err := guardedMutation(s, ctx, "guarded", "create-1", ref); err != nil || replay.Receipt.State != replayWant {
 						t.Fatal("replay changed original receipt", replay, err)
 					}
 					changed := ref
@@ -181,15 +153,11 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 						dispatch string
 						ref      task.Reference
 					}{{"foreign", ref}, {"create-1", changed}} {
-						if _, err := guardedMutation(s, ctx, action, "guarded", target.dispatch, target.ref); !errors.Is(err, task.ErrConflict) {
+						if _, err := guardedMutation(s, ctx, "guarded", target.dispatch, target.ref); !errors.Is(err, task.ErrConflict) {
 							t.Fatal("changed guard replayed", err)
 						}
 					}
-					if action == task.Cancel {
-						_, err = s.Control(ctx, ControlCommand{"guarded", "task-1", "", action})
-					} else {
-						_, err = s.Deliver(ctx, DeliverCommand{"guarded", "task-1"})
-					}
+					_, err = s.control(ctx, mutationCommand{"guarded", "task-1", "", action}, "")
 					if !errors.Is(err, task.ErrConflict) {
 						t.Fatal("legacy replay discarded exact guard", err)
 					}
@@ -199,15 +167,15 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 					}
 					// Lookup through a foreign selected epoch retains the existing
 					// service contract: classified read uncertainty, no disclosure.
-					if disclosure, err := guardedMutation(ownedService(t, fresh, a, p, d), ctx, action, "guarded", "create-1", ref); !errors.Is(err, task.ErrUnknown) || disclosure != nil {
+					if disclosure, err := guardedMutation(ownedService(t, fresh, a, p), ctx, "guarded", "create-1", ref); !errors.Is(err, task.ErrUnknown) || disclosure != nil {
 						t.Fatal("fresh epoch disclosed old mutation", disclosure, err)
 					}
 					a.parentDenied = true
-					if disclosure, err := guardedMutation(s, ctx, action, "guarded", "create-1", ref); !errors.Is(err, task.ErrState) || disclosure != nil {
+					if disclosure, err := guardedMutation(s, ctx, "guarded", "create-1", ref); !errors.Is(err, task.ErrState) || disclosure != nil {
 						t.Fatal("revoked parent received mutation receipt", disclosure, err)
 					}
 					after, _ := j.Lookup(ctx, "guarded")
-					if !reflect.DeepEqual(after, retained) || p.calls != 1+boolCount(action == task.Cancel) || d.calls != boolCount(action == task.Deliver) {
+					if !reflect.DeepEqual(after, retained) || p.calls != 2 {
 						t.Fatal("replay changed retained evidence or repeated effect")
 					}
 					if mode == "lost-ack" {
@@ -216,8 +184,7 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 							t.Fatal("UNKNOWN cleared", snapshot)
 						}
 					}
-					// Delivery keeps its existing closed/fenced route behavior. Neither
-					// form may regain a positive admission after a receipt replay.
+					// A receipt replay may not regain a positive admission.
 					if b, err := current(route); b != nil || err != nil && !errors.Is(err, task.ErrUnavailable) {
 						t.Fatal("replay restored admission", b, err)
 					}
@@ -227,51 +194,29 @@ func TestExactGuardKnownRefusedLostACKReplayAndLegacyIsolation(t *testing.T) {
 	}
 }
 
-func boolCount(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func TestExactGuardCannotReplayLegacyOperation(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		for _, mode := range []string{"known", "refused", "lost-ack"} {
 			t.Run(string(action)+"/"+mode, func(t *testing.T) {
-				s, j, _, p, d := setup(task.Codex)
+				s, j, _, p := setup(task.Codex)
 				create(t, s, task.Codex)
 				if mode == "refused" {
-					if action == task.Cancel {
-						p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
-					} else {
-						d.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
-					}
+					p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
 				} else if mode == "lost-ack" {
-					if action == task.Cancel {
-						p.dispatchErr = errors.New("controlled lost ACK")
-					} else {
-						d.err = errors.New("controlled lost ACK")
-					}
+					p.dispatchErr = errors.New("controlled lost ACK")
 				}
-				if action == task.Cancel {
-					if mode != "refused" {
-						p.receipt.CancelRequested = true
-					}
-					if _, err := s.Control(ctx, ControlCommand{"legacy", "task-1", "", action}); err != nil {
-						t.Fatal(err)
-					}
-				} else {
-					complete(t, s)
-					if _, err := s.Deliver(ctx, DeliverCommand{"legacy", "task-1"}); err != nil {
-						t.Fatal(err)
-					}
+				if mode != "refused" {
+					p.receipt.CancelRequested = true
+				}
+				if _, err := s.control(ctx, mutationCommand{"legacy", "task-1", "", action}, ""); err != nil {
+					t.Fatal(err)
 				}
 				before, _ := j.Lookup(ctx, "legacy")
-				if _, err := guardedMutation(s, ctx, action, "legacy", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrConflict) {
+				if _, err := guardedMutation(s, ctx, "legacy", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrConflict) {
 					t.Fatal("exact guard adopted legacy operation", err)
 				}
 				after, _ := j.Lookup(ctx, "legacy")
-				if !reflect.DeepEqual(after, before) || p.calls != 1+boolCount(action == task.Cancel) || d.calls != boolCount(action == task.Deliver) {
+				if !reflect.DeepEqual(after, before) || p.calls != 2 {
 					t.Fatal("legacy receipt or effects changed")
 				}
 			})
@@ -280,49 +225,39 @@ func TestExactGuardCannotReplayLegacyOperation(t *testing.T) {
 }
 
 func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		for _, refusal := range []bool{false, true} {
 			t.Run(string(action)+"/"+map[bool]string{false: "known", true: "refused"}[refusal], func(t *testing.T) {
-				_, j, a, p, d := setup(task.Codex)
+				_, j, a, p := setup(task.Codex)
 				owner, old := ownerRoute(t, j)
-				s := ownedService(t, old, a, p, d)
+				s := ownedService(t, old, a, p)
 				create(t, s, task.Codex)
-				if action == task.Deliver {
-					complete(t, s)
-				} else {
-					p.receipt.CancelRequested = true
-				}
+				p.receipt.CancelRequested = true
 				if refusal {
-					if action == task.Cancel {
-						p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
-					} else {
-						d.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
-					}
+					p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
 				}
-				out, err := guardedMutation(s, ctx, action, "original-control", "create-1", reference(task.Codex, "turn-1"))
+				out, err := guardedMutation(s, ctx, "original-control", "create-1", reference(task.Codex, "turn-1"))
 				if err != nil {
 					t.Fatal(err)
 				}
-				if action == task.Cancel {
-					complete(t, s)
-				}
+				complete(t, s)
 				fresh, err := owner.Select(selection(2, "next-turn"))
 				if err != nil {
 					t.Fatal(err)
 				}
 				p.receipt = task.Receipt{State: task.Known, Lifecycle: task.Running, Reference: reference(task.Codex, "turn-2")}
-				if _, err := ownedService(t, fresh, a, p, d).ContinueExact(ctx, ContinueExactCommand{"successor", "task-1", "next", "create-1"}); err != nil {
+				if _, err := ownedService(t, fresh, a, p).ContinueExact(ctx, ContinueExactCommand{"successor", "task-1", "next", "create-1"}); err != nil {
 					t.Fatal(err)
 				}
 				before, _ := j.Read(ctx, "task-1")
-				if replay, err := guardedMutation(s, ctx, action, "original-control", "create-1", reference(task.Codex, "turn-1")); err != nil || *replay != *out {
+				if replay, err := guardedMutation(s, ctx, "original-control", "create-1", reference(task.Codex, "turn-1")); err != nil || *replay != *out {
 					t.Fatal("old receipt replaced by new dispatch", replay, err)
 				}
-				if _, err := guardedMutation(s, ctx, action, "original-control", "successor", reference(task.Codex, "turn-2")); !errors.Is(err, task.ErrConflict) {
+				if _, err := guardedMutation(s, ctx, "original-control", "successor", reference(task.Codex, "turn-2")); !errors.Is(err, task.ErrConflict) {
 					t.Fatal("same operation retargeted successor", err)
 				}
 				after, _ := j.Read(ctx, "task-1")
-				if *before != *after || p.calls != 2+boolCount(action == task.Cancel) || d.calls != boolCount(action == task.Deliver) {
+				if *before != *after || p.calls != 3 {
 					t.Fatal("replay altered newer task")
 				}
 			})
@@ -331,54 +266,42 @@ func TestExactGuardRetainsOriginalReplayAfterKnownSuccessor(t *testing.T) {
 }
 
 func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		for _, state := range []task.ReceiptState{task.Known, task.Rejected, task.Uncertain} {
 			for _, withdrawal := range []string{"unchanged", "parent", "binding", "caller"} {
 				t.Run(string(action)+"/"+string(state)+"/"+withdrawal, func(t *testing.T) {
-					_, j, base, p, d := setup(task.Codex)
+					_, j, base, p := setup(task.Codex)
 					a := &parentWindowAuthority{fakeAuthority: base, parent: request(task.Codex).Parent}
 					_, route := ownerRoute(t, j)
-					winner, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+					winner, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 					if err != nil {
 						t.Fatal(err)
 					}
 					create(t, winner, task.Codex)
-					if action == task.Deliver {
-						complete(t, winner)
-					} else {
-						p.receipt.CancelRequested = true
-					}
+					p.receipt.CancelRequested = true
 					if state == task.Rejected {
-						if action == task.Deliver {
-							d.receipt = task.Receipt{State: state, Code: "PARENT_REFUSED"}
-						} else {
-							p.receipt = task.Receipt{State: state, Code: "CONTROLLED_REFUSAL"}
-						}
+						p.receipt = task.Receipt{State: state, Code: "CONTROLLED_REFUSAL"}
 					} else if state == task.Uncertain {
-						if action == task.Deliver {
-							d.err = errors.New("controlled lost ACK")
-						} else {
-							p.dispatchErr = errors.New("controlled lost ACK")
-						}
+						p.dispatchErr = errors.New("controlled lost ACK")
 					}
 					barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
-					loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+					loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 					if err != nil {
 						t.Fatal(err)
 					}
 					c, cancel := context.WithCancel(ctx)
 					defer cancel()
 					type result struct {
-						out *ControlResult
+						out *mutationResult
 						err error
 					}
 					done := make(chan result, 1)
 					go func() {
-						out, err := guardedMutation(loser, c, action, "delivery", "create-1", reference(task.Codex, "turn-1"))
+						out, err := guardedMutation(loser, c, "delivery", "create-1", reference(task.Codex, "turn-1"))
 						done <- result{out, err}
 					}()
 					await(t, barrier.entered)
-					if out, err := guardedMutation(winner, ctx, action, "delivery", "create-1", reference(task.Codex, "turn-1")); err != nil || out.Receipt.State != state {
+					if out, err := guardedMutation(winner, ctx, "delivery", "create-1", reference(task.Codex, "turn-1")); err != nil || out.Receipt.State != state {
 						t.Fatal(out, err)
 					}
 					original, _ := j.Lookup(ctx, "delivery")
@@ -407,7 +330,7 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 						t.Fatal("withdrawn caller received receipt", out)
 					}
 					retained, _ := j.Lookup(ctx, "delivery")
-					if !reflect.DeepEqual(original, retained) || d.calls != boolCount(action == task.Deliver) || p.calls != 1+boolCount(action == task.Cancel) {
+					if !reflect.DeepEqual(original, retained) || p.calls != 2 {
 						t.Fatal("race changed evidence or replayed effect")
 					}
 				})
@@ -417,30 +340,26 @@ func TestExactControlSameOperationRaceRetainsLateAuthorityFence(t *testing.T) {
 }
 
 func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		for _, cut := range []string{"admit", "finish"} {
 			t.Run(string(action)+"/"+cut, func(t *testing.T) {
-				_, base, authority, p, d := setup(task.Codex)
+				_, base, authority, p := setup(task.Codex)
 				a := &parentWindowAuthority{fakeAuthority: authority, parent: request(task.Codex).Parent}
 				j := &parentWindowJournal{fakeJournal: base}
 				_, route := ownerRoute(t, j)
-				s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+				s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 				if err != nil {
 					t.Fatal(err)
 				}
 				create(t, s, task.Codex)
-				if action == task.Deliver {
-					complete(t, s)
-				} else {
-					p.receipt.CancelRequested = true
-				}
+				p.receipt.CancelRequested = true
 				withdraw := func() { a.withdrawn = true }
 				if cut == "admit" {
 					j.afterAdmit = withdraw
 				} else {
 					j.afterFinish = withdraw
 				}
-				out, err := guardedMutation(s, ctx, action, "guarded", "create-1", reference(task.Codex, "turn-1"))
+				out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1"))
 				if cut == "admit" {
 					if err != nil || out == nil || out.Receipt.State != task.Uncertain {
 						t.Fatal("published intent misclassified", out, err)
@@ -454,10 +373,10 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 					t.Fatal("published evidence changed", op, snapshot)
 				}
 				if cut == "admit" {
-					if p.calls != 1 || d.calls != 0 {
+					if p.calls != 1 {
 						t.Fatal("withdrawal reached effect")
 					}
-				} else if p.calls != 1+boolCount(action == task.Cancel) || d.calls != boolCount(action == task.Deliver) {
+				} else if p.calls != 2 {
 					t.Fatal("wrong effect count")
 				}
 				a.withdrawn = false
@@ -467,7 +386,7 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 				if cut == "finish" {
 					want = task.Known
 				}
-				if replay, err := guardedMutation(s, ctx, action, "guarded", "create-1", reference(task.Codex, "turn-1")); err != nil || replay.Receipt.State != want {
+				if replay, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); err != nil || replay.Receipt.State != want {
 					t.Fatal("replay did not retain original evidence", replay, err)
 				}
 				retained, _ := j.Lookup(ctx, "guarded")
@@ -480,25 +399,20 @@ func TestExactGuardParentWithdrawalRetainsPublishedIntentAndReceipt(t *testing.T
 }
 
 func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		t.Run(string(action), func(t *testing.T) {
-			_, base, authority, p, d := setup(task.Codex)
+			_, base, authority, p := setup(task.Codex)
 			a := &parentWindowAuthority{fakeAuthority: authority, parent: request(task.Codex).Parent}
 			j := &parentWindowJournal{fakeJournal: base}
 			_, route := ownerRoute(t, j)
-			s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+			s, err := NewOwned(route, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
 			create(t, s, task.Codex)
-			if action == task.Deliver {
-				complete(t, s)
-				d.receipt = task.Receipt{State: task.Rejected, Code: "PARENT_REFUSED"}
-			} else {
-				p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
-			}
+			p.receipt = task.Receipt{State: task.Rejected, Code: "CONTROLLED_REFUSAL"}
 			j.afterFinish = func() { a.withdrawn = true }
-			if out, err := guardedMutation(s, ctx, action, "guarded", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrState) || out != nil {
+			if out, err := guardedMutation(s, ctx, "guarded", "create-1", reference(task.Codex, "turn-1")); !errors.Is(err, task.ErrState) || out != nil {
 				t.Fatal("refusal became another outcome", out, err)
 			}
 		})
@@ -506,33 +420,25 @@ func TestExactGuardRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 }
 
 func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
-	for _, action := range []task.Action{task.Cancel, task.Deliver} {
+	for _, action := range []task.Action{task.Cancel} {
 		t.Run(string(action), func(t *testing.T) {
-			_, j, a, p, d := setup(task.Codex)
+			_, j, a, p := setup(task.Codex)
 			_, route := ownerRoute(t, j)
-			winner := ownedService(t, route, a, p, d)
+			winner := ownedService(t, route, a, p)
 			create(t, winner, task.Codex)
-			if action == task.Deliver {
-				complete(t, winner)
-			} else {
-				p.receipt.CancelRequested = true
-			}
+			p.receipt.CancelRequested = true
 			barrier := &deliveryAdmissionBarrier{SelectedJournal: route, entered: make(chan struct{}), release: make(chan struct{})}
-			loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, d, intent.Fingerprint, providerclient.NewProgress)
+			loser, err := NewOwned(barrier, a, map[task.Provider]client.Provider{task.Codex: p}, intent.Fingerprint, providerclient.NewProgress)
 			if err != nil {
 				t.Fatal(err)
 			}
 			done := make(chan error, 1)
 			go func() {
-				_, err := guardedMutation(loser, ctx, action, "same-operation", "create-1", reference(task.Codex, "turn-1"))
+				_, err := guardedMutation(loser, ctx, "same-operation", "create-1", reference(task.Codex, "turn-1"))
 				done <- err
 			}()
 			await(t, barrier.entered)
-			if action == task.Deliver {
-				_, err = winner.Deliver(ctx, DeliverCommand{"same-operation", "task-1"})
-			} else {
-				_, err = winner.Control(ctx, ControlCommand{"same-operation", "task-1", "", action})
-			}
+			_, err = winner.control(ctx, mutationCommand{"same-operation", "task-1", "", action}, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -542,7 +448,7 @@ func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
 				t.Fatal("retained mismatching race intent was not an operation conflict", err)
 			}
 			retained, _ := j.Lookup(ctx, "same-operation")
-			if !reflect.DeepEqual(original, retained) || retained.Intent.ExactDispatchID != "" || p.calls != 1+boolCount(action == task.Cancel) || d.calls != boolCount(action == task.Deliver) {
+			if !reflect.DeepEqual(original, retained) || retained.Intent.ExactDispatchID != "" || p.calls != 2 {
 				t.Fatal("race altered legacy evidence")
 			}
 		})
@@ -550,15 +456,15 @@ func TestExactGuardSameOperationRaceCannotAdoptLegacyIntent(t *testing.T) {
 }
 
 func TestControlRefusesInvalidCommandsBeforeAnyEffect(t *testing.T) {
-	s, j, _, p, _ := setup(task.Codex)
+	s, j, _, p := setup(task.Codex)
 	create(t, s, task.Codex)
 	calls, ops := p.calls, len(j.ops)
-	for name, cmd := range map[string]ControlCommand{
+	for name, cmd := range map[string]mutationCommand{
 		"create is not a control action": {OperationID: "op-1", TaskID: "task-1", Message: "text", Action: task.Create},
 		"cancel carries no message":      {OperationID: "op-2", TaskID: "task-1", Message: "text", Action: task.Cancel},
 		"missing operation id":           {TaskID: "task-1", Message: "text", Action: task.Message},
 	} {
-		if out, err := s.Control(ctx, cmd); out != nil || !errors.Is(err, task.ErrInvalid) {
+		if out, err := s.control(ctx, cmd, ""); out != nil || !errors.Is(err, task.ErrInvalid) {
 			t.Fatalf("%s: %+v %v", name, out, err)
 		}
 	}
@@ -571,10 +477,10 @@ func TestControlRefusesInvalidCommandsBeforeAnyEffect(t *testing.T) {
 }
 
 func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
-	s, _, _, f, _ := setup(task.Claude)
+	s, _, _, f := setup(task.Claude)
 	create(t, s, task.Claude)
 	for _, action := range []task.Action{task.Message, task.Cancel, task.Continue} {
-		_, err := s.Control(ctx, ControlCommand{"control-" + string(action), "task-1", "follow-up", action})
+		_, err := s.control(ctx, mutationCommand{"control-" + string(action), "task-1", "follow-up", action}, "")
 		if err == nil {
 			t.Fatal(action)
 		}
@@ -582,7 +488,7 @@ func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
 	if f.calls != 1 {
 		t.Fatal(f.calls)
 	}
-	_, err := s.Control(ctx, ControlCommand{"resume", "task-1", "follow-up", task.Resume})
+	_, err := s.control(ctx, mutationCommand{"resume", "task-1", "follow-up", task.Resume}, "")
 	if !errors.Is(err, task.ErrState) {
 		t.Fatal(err)
 	}
@@ -591,7 +497,7 @@ func TestUnsupportedAndWrongProviderControlHaveNoEffect(t *testing.T) {
 func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 	for _, p := range []task.Provider{task.Codex, task.Claude} {
 		t.Run(string(p), func(t *testing.T) {
-			s, j, _, f, _ := setup(p)
+			s, j, _, f := setup(p)
 			create(t, s, p)
 			complete(t, s)
 			action := task.Continue
@@ -599,7 +505,7 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 				action = task.Resume
 			}
 			f.receipt.Reference = reference(p, "turn-2")
-			r, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next message", action})
+			r, err := s.control(ctx, mutationCommand{"follow-up", "task-1", "next message", action}, "")
 			if err != nil || r.Receipt.State != task.Known {
 				t.Fatalf("%+v %v", r, err)
 			}
@@ -615,15 +521,15 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 		})
 	}
 	for _, ref := range []task.Reference{{ThreadID: "foreign", TurnID: "turn-2"}, {ThreadID: "thread", TurnID: "turn-1"}} {
-		s, _, _, f, _ := setup(task.Codex)
+		s, _, _, f := setup(task.Codex)
 		create(t, s, task.Codex)
 		complete(t, s)
 		f.receipt.Reference = ref
-		r, err := s.Control(ctx, ControlCommand{"follow-up", "task-1", "next", task.Continue})
+		r, err := s.control(ctx, mutationCommand{"follow-up", "task-1", "next", task.Continue}, "")
 		if err != nil || r.Receipt.State != task.Uncertain {
 			t.Fatalf("%+v %v", r, err)
 		}
-		_, err = s.Control(ctx, ControlCommand{"new-key", "task-1", "next", task.Continue})
+		_, err = s.control(ctx, mutationCommand{"new-key", "task-1", "next", task.Continue}, "")
 		if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
 			t.Fatal(err, f.calls)
 		}
@@ -631,58 +537,69 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 }
 
 func TestCancelAcknowledgementIsNotTerminal(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
-	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
+	r, err := s.control(ctx, mutationCommand{"cancel", "task-1", "", task.Cancel}, "")
 	if err != nil || !r.Receipt.CancelRequested {
 		t.Fatal(r, err)
 	}
 	f.observation.Lifecycle = task.Running
 	f.observation.Result = ""
-	status, err := s.Status(ctx, StatusQuery{"task-1"})
-	if err != nil || status.Task.Lifecycle != task.Running || !status.Task.CancelRequested {
+	status, err := observed(s)
+	if err != nil || status.Lifecycle != task.Running || !status.CancelRequested {
 		t.Fatal(status, err)
 	}
 	f.observation.Lifecycle = task.Interrupted
-	result, err := s.Result(ctx, ResultQuery{"task-1"})
-	if err != nil || result.Lifecycle != task.Interrupted || !result.Retained {
+	result, err := observed(s)
+	if err != nil || result.Lifecycle != task.Interrupted || !result.Lifecycle.Terminal() {
 		t.Fatal(result, err)
 	}
 }
 
 func TestMessageMustAcknowledgeExactActiveTurn(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	f.receipt.Reference.TurnID = "foreign"
-	r, err := s.Control(ctx, ControlCommand{"steer", "task-1", "adjust task", task.Message})
+	r, err := s.control(ctx, mutationCommand{"steer", "task-1", "adjust task", task.Message}, "")
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatal(r, err)
 	}
-	_, err = s.Control(ctx, ControlCommand{"another-steer", "task-1", "adjust task", task.Message})
+	_, err = s.control(ctx, mutationCommand{"another-steer", "task-1", "adjust task", task.Message}, "")
 	if !errors.Is(err, task.ErrUnknown) || f.calls != 2 {
 		t.Fatal(err, f.calls)
 	}
 }
 
 func TestCancelReceiptCannotPretendTerminalProof(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	f.receipt.CancelRequested = true
 	f.receipt.Lifecycle = task.Interrupted
-	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
+	r, err := s.control(ctx, mutationCommand{"cancel", "task-1", "", task.Cancel}, "")
 	if err != nil || r.Receipt.State != task.Uncertain {
 		t.Fatal(r, err)
 	}
 }
 
 func TestClaudeCancelNeedsExplicitCapabilityAndSameInvocation(t *testing.T) {
-	s, _, _, f, _ := setup(task.Claude)
+	s, _, _, f := setup(task.Claude)
 	create(t, s, task.Claude)
 	f.caps.Cancel = true
 	f.receipt.CancelRequested = true
-	r, err := s.Control(ctx, ControlCommand{"cancel", "task-1", "", task.Cancel})
+	r, err := s.control(ctx, mutationCommand{"cancel", "task-1", "", task.Cancel}, "")
 	if err != nil || r.Receipt.State != task.Known || r.Receipt.Reference.InvocationID != "create-1" {
 		t.Fatal(r, err)
 	}
+}
+
+type deliveryAdmissionBarrier struct {
+	repo.SelectedJournal
+	entered, release chan struct{}
+}
+
+func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, i task.Intent, revision uint64, next task.Task) (*repo.Admission, error) {
+	close(j.entered)
+	<-j.release
+	return j.SelectedJournal.Admit(ctx, i, revision, next)
 }

@@ -10,7 +10,7 @@ import (
 func TestAuthorityRevocationBeforeEffectAndBeforeDisclosure(t *testing.T) {
 	for _, denyAt := range []int{1, 2, 3} {
 		t.Run(string(rune('0'+denyAt)), func(t *testing.T) {
-			s, _, a, f, _ := setup(task.Codex)
+			s, _, a, f := setup(task.Codex)
 			a.denyAt = denyAt
 			_, _ = s.Create(ctx, request(task.Codex))
 			if f.calls != 0 {
@@ -18,17 +18,17 @@ func TestAuthorityRevocationBeforeEffectAndBeforeDisclosure(t *testing.T) {
 			}
 		})
 	}
-	s, _, a, f, _ := setup(task.Codex)
+	s, _, a, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	a.denied = true
-	_, err := s.Result(ctx, ResultQuery{"task-1"})
-	if err == nil || f.reads != 0 {
+	_, err := s.Create(ctx, request(task.Codex))
+	if err == nil || f.reads != 0 || f.calls != 1 {
 		t.Fatal("disclosed revoked task")
 	}
 }
 
 func TestDisclosureRechecksAfterEffect(t *testing.T) {
-	s, j, a, f, _ := setup(task.Codex)
+	s, j, a, f := setup(task.Codex)
 	a.denyAt = 4
 	r, err := s.Create(ctx, request(task.Codex))
 	if err != nil || r == nil || r.Receipt != (task.Receipt{State: task.Uncertain}) || f.calls != 1 {
@@ -63,7 +63,7 @@ func TestProviderRefusalStaysRefusedAfterLateWithdrawal(t *testing.T) {
 }
 
 func TestUntrustedParentCannotReceiveTaskResult(t *testing.T) {
-	s, _, a, f, d := setup(task.Codex)
+	s, _, a, f := setup(task.Codex)
 	req := request(task.Codex)
 	req.Parent.ThreadID = "unrelated-root"
 	_, err := s.Create(ctx, req)
@@ -73,8 +73,7 @@ func TestUntrustedParentCannotReceiveTaskResult(t *testing.T) {
 	create(t, s, task.Codex)
 	complete(t, s)
 	a.parentDenied = true
-	_, err = s.Deliver(ctx, DeliverCommand{"delivery", "task-1"})
-	if err == nil || d.calls != 0 {
-		t.Fatal(err, d.calls)
+	if _, err = s.Create(ctx, request(task.Codex)); err == nil || f.calls != 1 {
+		t.Fatal(err, f.calls)
 	}
 }

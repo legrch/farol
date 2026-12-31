@@ -95,3 +95,45 @@ func TestHandoffGrantIsSealedBeforeOpeningTheClient(t *testing.T) {
 		t.Fatal("the next operation kept an old grant", err)
 	}
 }
+
+// The lifetime closes a client only while no task holds it: one that a factory
+// hands out again stays with its task, and one that comes with an error goes.
+func TestHandoffNeverClosesARegisteredClientFromAnotherOpening(t *testing.T) {
+	f := newHandoffFixture(t)
+	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
+		t.Fatal(err)
+	}
+	f.open = func(clientport.ProfileClient) (clientport.ProfileClient, error) { return f.opened[0], nil }
+	if err := f.handoff.Read(context.Background(), f.scope("other"), nil); err != task.ErrUnavailable || f.opened[0].closes != 0 {
+		t.Fatal("a registered client was taken or closed", err, f.opened[0].closes)
+	}
+	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) { return c, errors.New("refused") }
+	if err := f.handoff.Read(context.Background(), f.scope("third"), nil); err != task.ErrUnavailable || f.opened[len(f.opened)-1].closes != 1 {
+		t.Fatal("the client of a failed opening stayed open", err)
+	}
+}
+
+// A failed close is kept like any other: the lifetime's Close reports it and
+// does not try again.
+func TestHandoffKeepsTheFailedCloseForClose(t *testing.T) {
+	f := newHandoffFixture(t)
+	stuck := errors.New("client would not close")
+	f.open = func(c clientport.ProfileClient) (clientport.ProfileClient, error) {
+		c.(*fixtureClient).err = stuck
+		return c, nil
+	}
+	f.handoff.build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+		return nil, task.ErrInvalid
+	}
+	if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrInvalid {
+		t.Fatal("the close failure replaced the refusal", err)
+	}
+	for range 2 {
+		if out, err := f.service.Close(context.Background(), CloseCommand{}); out != nil || !errors.Is(err, stuck) {
+			t.Fatal("the failed close was forgotten", out, err)
+		}
+	}
+	if f.opened[0].closes != 1 {
+		t.Fatal("the close was repeated", f.opened[0].closes)
+	}
+}

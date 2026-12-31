@@ -9,7 +9,7 @@ import (
 
 func TestFixtureReadsWithoutTheGates(t *testing.T) {
 	h := newHarness(t)
-	if _, _, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true, scratch: true}); err != nil {
+	if _, _, err := h.ledger.admitSettingsEdit(context.Background(), "op", &record{pending: true}); err != nil {
 		t.Fatal(err)
 	}
 	h.root.Lock()
@@ -19,7 +19,7 @@ func TestFixtureReadsWithoutTheGates(t *testing.T) {
 		t.Fatal("fixture reads")
 	}
 	f.State().Draining = true
-	if !f.ScratchPending() || f.Disposition(false) != ledger.Unavailable || f.TryLock() {
+	if f.Disposition(false) != ledger.Unavailable || f.TryLock() {
 		t.Fatal("fixture probes")
 	}
 	h.gate.Unlock()
@@ -60,7 +60,3 @@ func (f LedgerFixture[P]) TryLock() bool {
 func (f LedgerFixture[P]) Disposition(reserved bool) ledger.Disposition {
 	return f.l.disposition(reserved)
 }
-
-// ScratchPending reports a self-test scratch admission in progress, without
-// taking the Gate.
-func (f LedgerFixture[P]) ScratchPending() bool { return f.l.scratchPending() }

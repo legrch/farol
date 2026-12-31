@@ -26,6 +26,22 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// InspectFreshProcesses runs the inspection of a fresh start alone, without the
+// stage files that the start sets aside first.
+func (r *Repository) InspectFreshProcesses(ctx context.Context, selection SettledSelection) (bool, error) {
+	return r.inspectProcessHistoryStream(ctx, selection, nil)
+}
+
+// inspectProcessHistoryStream takes the writer lock for that inspection.
+func (r *Repository) inspectProcessHistoryStream(ctx context.Context, selection SettledSelection, qualified func()) (bool, error) {
+	if r == nil || ctx == nil {
+		return false, unavailable()
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.qualifyHistoryLocked(ctx, selection, false, qualified)
+}
+
 // Disposable native storage only. Reservations model retained history, not
 // real processes or proof that an uncertain effect has settled.
 func freshHistoryBoundaryFixture(t *testing.T, count int) (SettledSelection, []settledBytes) {
@@ -75,9 +91,6 @@ func TestFreshHistoryOverOldLimitAllowsNewIndependentReservation(t *testing.T) {
 	unknown, err := r.InspectFreshProcesses(context.Background(), selection)
 	if err != nil || unknown {
 		t.Fatalf("read-only history: unknown=%v err=%v", unknown, err)
-	}
-	if eligible, err := r.InspectStagingProcesses(context.Background(), selection); err == nil || eligible {
-		t.Fatalf("staging must retain its original bounded policy: eligible=%v err=%v", eligible, err)
 	}
 	reservation, err := r.ConnectorProcessReservation(scope)
 	if err != nil {
@@ -146,40 +159,6 @@ func TestFreshHistoryPastOldBoundsPreservesRecords(t *testing.T) {
 	}
 }
 
-func TestFreshHistoryLatePageReplacementRefuses(t *testing.T) {
-	_, entries := freshHistoryBoundaryFixture(t, 257)
-	root := settledNativeFixtureForRecords(t, entries)
-	d, err := openNativeMode(context.Background(), root, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer d.close()
-	o := &nativeSettledObservation{d: d, recordCount: len(entries), ctx: context.Background(), maxBytes: freshInventoryBytes}
-	defer func() {
-		for _, file := range o.files {
-			_ = file.file.Close()
-		}
-	}()
-	observed, err := o.inventory()
-	if err != nil {
-		t.Fatal(err)
-	}
-	last := observed[len(observed)-1]
-	path := filepath.Join(root.Path, "mutations", last.key)
-	replacement := filepath.Join(root.Path, "replacement")
-	if err := os.WriteFile(replacement, last.raw, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Rename(replacement, path); err != nil {
-		t.Fatal(err)
-	}
-	afterChange := settledNativeSnapshot(t, root.Path)
-	if err := o.recheck(observed); err == nil {
-		t.Fatal("same-byte late-page replacement was accepted")
-	}
-	settledNativePreserved(t, root.Path, afterChange)
-}
-
 func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	selection, entries := freshHistoryBoundaryFixture(t, 1024)
 	result := terminalValue(bytes.Repeat([]byte("a"), processOutputChunkBytes+1), []byte("error"))
@@ -232,32 +211,8 @@ func TestFreshHistoryCrossPageParentAndOutput(t *testing.T) {
 	settledNativePreserved(t, root.Path, changed)
 }
 
-func TestFreshHistoryLateCancellationKeepsUnknown(t *testing.T) {
-	selection, entries := freshHistoryBoundaryFixture(t, 129)
-	root := settledNativeFixtureForRecords(t, entries)
-	before := settledNativeSnapshot(t, root.Path)
-	r, err := New(context.Background(), root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	unknown, inspectErr := r.inspectProcessHistory(ctx, selection, 0, freshInventoryBytes, func(entries []settledBytes, selection SettledSelection) (bool, error) {
-		unknown, err := qualifyFreshProcessHistory(entries, selection)
-		if err != nil || !unknown {
-			t.Fatalf("fixture did not qualify original unknown: unknown=%v err=%v", unknown, err)
-		}
-		cancel()
-		return unknown, nil
-	})
-	if closeErr := r.Close(); closeErr != nil {
-		t.Fatal(closeErr)
-	}
-	if inspectErr == nil || !unknown {
-		t.Fatalf("late cancellation lost UNKNOWN: unknown=%v err=%v", unknown, inspectErr)
-	}
-	settledNativePreserved(t, root.Path, before)
-}
+// freshInventoryBytes is the byte budget fresh inspection used to have.
+const freshInventoryBytes = 64 * 1024 * 1024
 
 // oldFileWall is the count at which fresh inspection used to refuse a store.
 // The wall is gone; the tests keep its value to prove they run past it.
@@ -582,9 +537,6 @@ func TestNativeProcessRootsBorrowOriginalWriterAndPreserveRecords(t *testing.T) 
 			if unknown, err := r.InspectFreshProcesses(context.Background(), selection); err != nil || unknown != write {
 				t.Fatal("historical reservation blocked startup or lost its unknown observation", err)
 			}
-			if eligible, err := r.InspectStagingProcesses(context.Background(), selection); err != nil || eligible == write {
-				t.Fatal("staging history inspection changed admission or lost original reservation", eligible, err)
-			}
 			if other, err := New(context.Background(), root); other != nil || err == nil {
 				if other != nil {
 					_ = other.Close()
@@ -601,10 +553,9 @@ func TestNativeProcessRootsBorrowOriginalWriterAndPreserveRecords(t *testing.T) 
 
 // The same durable UNKNOWN is observed after closing and reopening the original
 // writer. Neither inspection nor a repeated admission republishes the operation.
-func TestNativeScratchUnknownSurvivesWriterReopen(t *testing.T) {
-	prepared := scratchPrepared(t)
+func TestNativeUnknownWriteSurvivesWriterReopen(t *testing.T) {
+	_, _, prepared := connectorV3Fixture(t)
 	b := prepared.Binding()
-	selection := SettledSelection{OwnerID: b.Identity.OwnerID, ProfileID: b.Identity.ProfileID, ComputerID: b.Identity.ComputerID}
 	root := settledNativeFixtureForRecords(t, nil)
 	r, err := New(context.Background(), root)
 	if err != nil {
@@ -613,7 +564,7 @@ func TestNativeScratchUnknownSurvivesWriterReopen(t *testing.T) {
 	if admission, err := r.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationAdmitted {
 		t.Fatal("first admission", err)
 	}
-	unknown, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace", Directory: domain.DirectoryIdentity{Device: "7", Inode: "23"}})
+	unknown, err := prepared.Refuse(domain.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "native-workspace"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -637,11 +588,8 @@ func TestNativeScratchUnknownSurvivesWriterReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if eligible, err := reopened.InspectStagingProcesses(context.Background(), selection); err != nil || eligible {
-		t.Fatal("unknown scratch did not fence staging", err)
-	}
 	loaded, err := reopened.Load(context.Background(), b.Identity)
-	if err != nil || loaded == nil || loaded.Phase() != domain.OutcomeUnknown || loaded.Failure().Directory != unknown.Failure().Directory {
+	if err != nil || loaded == nil || loaded.Phase() != domain.OutcomeUnknown || *loaded.Failure() != *unknown.Failure() {
 		t.Fatal("unknown facts lost after reopen", err)
 	}
 	if admission, err := reopened.Admit(context.Background(), prepared); err != nil || admission.Status != repo.MutationExisting || admission.Record.Phase() != domain.OutcomeUnknown {
@@ -710,15 +658,14 @@ func TestFreshInventoryLowDescriptorLimitStreamsHistory(t *testing.T) {
 	}
 }
 
-// A retained write reservation is reported to a fresh start and withholds the
-// staging baseline; a read reservation does neither. A closed writer refuses the
-// start and withholds the baseline.
-func TestFreshHistoryAndStagingBaselineFollowRetainedWrites(t *testing.T) {
+// A retained write reservation is reported to a fresh start; a read reservation
+// is not. A closed writer refuses the start.
+func TestFreshHistoryFollowsRetainedWrites(t *testing.T) {
 	for _, write := range []bool{false, true} {
 		t.Run(fmt.Sprint("write-", write), func(t *testing.T) {
 			_, _, scope, intent := processFixture()
 			selection := SettledSelection{OwnerID: scope.OwnerID, ProfileID: scope.Host.ProfileID, ComputerID: scope.ComputerID}
-			intent.OperationID, intent.Seal.Write = "retained-baseline", write
+			intent.OperationID, intent.Seal.Write = "retained-write", write
 			raw, err := encodeProcess(scope, intent)
 			if err != nil {
 				t.Fatal(err)
@@ -736,17 +683,11 @@ func TestFreshHistoryAndStagingBaselineFollowRetainedWrites(t *testing.T) {
 			if unknown, err := r.FreshHistory(context.Background(), true, selection); err != nil || unknown != write {
 				t.Fatal("fresh history", unknown, err)
 			}
-			if baseline := r.StagingBaseline(context.Background(), selection); baseline == write {
-				t.Fatal("staging baseline", baseline)
-			}
 			if err := r.Close(); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := r.FreshHistory(context.Background(), true, selection); err == nil {
 				t.Fatal("closed writer inspected")
-			}
-			if r.StagingBaseline(context.Background(), selection) {
-				t.Fatal("failed inspection gave a baseline")
 			}
 		})
 	}
@@ -810,7 +751,6 @@ func timeFreshStart(t *testing.T, files int) {
 		if _, err := r.FreshHistory(context.Background(), true, selection); err != nil {
 			t.Fatal(err)
 		}
-		r.StagingBaseline(context.Background(), selection)
 		took[n] = time.Since(started)
 		if err := r.Close(); err != nil {
 			t.Fatal(err)

@@ -27,16 +27,13 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 	if err != nil {
 		return refusal("WORKSPACE_PATH_REFUSED")
 	}
-	rules := inherited
-	if s.scratch == nil {
-		rules, err = s.ignoreRules(fd, strings.Join(parts, "/"), inherited)
-		if err != nil {
-			return err
-		}
-		// Only the selected directory is at depth 0, and only a named one has a path.
-		if depth == 0 && len(parts) > 0 {
-			rules = namedFolderRules(rules, parts)
-		}
+	rules, err := s.ignoreRules(fd, strings.Join(parts, "/"), inherited)
+	if err != nil {
+		return err
+	}
+	// Only the selected directory is at depth 0, and only a named one has a path.
+	if depth == 0 && len(parts) > 0 {
+		rules = namedFolderRules(rules, parts)
 	}
 	// Reopen "." rather than Dup: directory offsets must not be shared with an
 	// ancestor or another operation (the repeated Markdown discovery invariant).
@@ -52,11 +49,6 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 	}
 	if overflow {
 		s.result.ScanLimited = true
-	}
-	// Diagnostic traversal may read only the retained fixture, never user
-	// files, ignore metadata, symlinks or nested directories.
-	if s.scratch != nil && (depth != 0 || overflow || len(names) != 1 || names[0] != "check.txt") {
-		return refusal("WORKSPACE_RACE_DETECTED")
 	}
 	fold := cases.Fold()
 	folder := fold.String
@@ -98,9 +90,6 @@ func (s *searchScan) directory(fd int, parts []string, inherited []searchIgnoreR
 			continue
 		}
 		kind := listed.Mode & unix.S_IFMT
-		if s.scratch != nil && (kind != unix.S_IFREG || listed.Nlink != 1) {
-			return refusal("WORKSPACE_RACE_DETECTED")
-		}
 		if searchIgnored(rules, path, kind == unix.S_IFDIR) {
 			continue
 		}

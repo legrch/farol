@@ -1,7 +1,7 @@
 package taskfixture
 
-// Source-only aggregate: shipping TaskRuntime, Service, Owner and concrete Codex
-// Client; existing atomic memory backing port and a strict net.Pipe RPC script.
+// Source-only aggregate: shipping Owner and concrete Codex Client; existing
+// atomic memory backing port and a strict net.Pipe RPC script.
 // No native socket/process, filesystem qualification, account or inference.
 import (
 	"bufio"
@@ -23,23 +23,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
-	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
-)
-
-// The whole-graph tests keep composition's names for the adapter's values.
-type (
-	TaskIngress                   = delegation.Ingress
-	TaskIngressCreateRequest      = delegation.CreateRequest
-	TaskIngressContinueRequest    = delegation.ContinueRequest
-	TaskIngressResumeRequest      = delegation.ResumeRequest
-	TaskIngressMessageRequest     = delegation.MessageRequest
-	TaskIngressDispatchRequest    = delegation.DispatchRequest
-	TaskIngressOperationRequest   = delegation.OperationRequest
-	TaskIngressObservationRequest = delegation.ObservationRequest
-	TaskIngressFailure            = delegation.Failure
 )
 
 type TaskIngressTestRPC struct {
@@ -379,11 +364,9 @@ type TaskIngressTestFixture struct {
 	Authority *TaskRuntimeTestAuthority
 	Client    *codexclient.Client
 	Pipe      *TaskIngressTestPipe
-	Ingress   *TaskIngress
-	compose   func(TaskRuntimeInputs, controlct.Parent) (*TaskIngress, error)
 }
 
-func TaskIngressTestSetupProfile(t *testing.T, compose func(TaskRuntimeInputs, controlct.Parent) (*TaskIngress, error), drop bool, profile string, options ...func(*codexclient.Selection)) *TaskIngressTestFixture {
+func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, options ...func(*codexclient.Selection)) *TaskIngressTestFixture {
 	t.Helper()
 	now := time.Date(2030, 1, 2, 3, 4, 5, 0, time.UTC)
 	b := task.Binding{Provider: task.Codex, ProfileID: profile, HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "10", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "11", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "fixture-model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
@@ -414,7 +397,7 @@ func TaskIngressTestSetupProfile(t *testing.T, compose func(TaskRuntimeInputs, c
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &TaskIngressTestFixture{Store: store, owner: owner, Authority: a, Client: client, Pipe: pipe, compose: compose}
+	f := &TaskIngressTestFixture{Store: store, owner: owner, Authority: a, Client: client, Pipe: pipe}
 	f.SelectTurn(t, 1)
 	return f
 }
@@ -425,9 +408,5 @@ func (f *TaskIngressTestFixture) SelectTurn(t *testing.T, epoch uint64) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress, err := f.compose(TaskRuntimeInputs{Route: route, Binding: f.Authority.Binding, Authority: f.Authority, Codex: f.Client}, controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.Route, f.Ingress = route, ingress
+	f.Route = route
 }

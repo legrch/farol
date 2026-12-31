@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	progresspeer "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -147,11 +146,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		calls++
 		return task.Receipt{}, errors.New("unexpected provider call")
 	}}
-	service, err := tasksvc.NewOwned(route, taskBudgetAuthorityTest{binding}, map[task.Provider]client.Provider{task.Codex: taskBudgetTest().Provider(provider)}, nil, intent.Fingerprint, progresspeer.NewProgress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	control, err := controlct.New(service)
+	service, err := tasksvc.NewOwned(route, taskBudgetAuthorityTest{binding}, map[task.Provider]client.Provider{task.Codex: taskBudgetTest().Provider(provider)}, intent.Fingerprint, progresspeer.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,13 +155,13 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		t.Fatal(err)
 	}
 	defer cancel()
-	request := controlct.CreateRequest{OperationID: "create-1", TaskID: "task", Message: "initial", Selection: controlct.Selection{Provider: controlct.Codex, ProjectID: binding.ProjectID, WorkspaceID: binding.WorkspaceID, ModelAlias: binding.ModelAlias, Effort: binding.Effort}, Parent: controlct.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
-	out, err := control.Create(ctx, request)
-	if err != nil || out == nil || out.OperationID != "create-1" || out.Receipt.State != controlct.Rejected || out.Receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || !journal.finish || calls != 0 {
+	request := tasksvc.CreateCommand{OperationID: "create-1", TaskID: "task", Message: "initial", Selection: task.Selection{Provider: task.Codex, ProjectID: binding.ProjectID, WorkspaceID: binding.WorkspaceID, ModelAlias: binding.ModelAlias, Effort: binding.Effort}, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}}
+	out, err := service.Create(ctx, request)
+	if err != nil || out == nil || out.OperationID != "create-1" || out.Receipt.State != task.Rejected || out.Receipt.Code != "TASK_REQUEST_DEADLINE_EXPIRED" || !journal.finish || calls != 0 {
 		t.Fatal("admission wait allowed effect or lost original settlement", out, err, calls)
 	}
-	retained, err := control.Operation(context.Background(), controlct.OperationRequest{OperationID: "create-1"})
-	if err != nil || retained.Receipt.State != controlct.Rejected || retained.Lineage != (controlct.Reference{}) || !journal.operation.Settled {
+	retained, err := route.Lookup(context.Background(), "create-1")
+	if err != nil || retained.Receipt.State != task.Rejected || retained.Lineage != (task.Reference{}) || !journal.operation.Settled {
 		t.Fatal("original admitted refusal was not retained", retained, err)
 	}
 }

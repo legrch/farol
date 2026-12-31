@@ -482,13 +482,3 @@ var settings = strict(nil,
 		field{"verify", step},
 	)},
 )
-
-// Evidence reads Task source evidence a host check reported, in its saved
-// shape.
-func Evidence(value any) (*Object, error) {
-	out, _, ok := taskEvidence(value, true)
-	if !ok {
-		return nil, ErrShape
-	}
-	return out.(*Object), nil
-}

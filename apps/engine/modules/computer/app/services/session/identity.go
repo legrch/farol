@@ -12,7 +12,7 @@ import (
 // share. The handle reads only what Open wrote before the slot was reachable.
 //
 // It is temporary: the handlers that carry it still call code that is bound to
-// the slot itself, and it goes when the mutation, process and self-test
+// the slot itself, and it goes when the mutation and process
 // families take their own operations (P8, P9).
 type SlotHandle interface {
 	Binding() wire.Binding

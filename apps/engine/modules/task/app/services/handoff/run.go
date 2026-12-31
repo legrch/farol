@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -59,7 +59,7 @@ type RunDependencies struct {
 	// them.
 	Ways   capability.HandoffOwners
 	Budget capability.Budget
-	Clock  clientport.Clock
+	Clock  clock.Clock
 	// WithDeadline is context.WithDeadline, injected because this layer may not
 	// reach it.
 	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
@@ -76,7 +76,7 @@ type Run struct {
 	tasks  func() (tasks, error)
 	owned  func() (ownedTasks, error)
 	budget capability.Budget
-	clock  clientport.Clock
+	clock  clock.Clock
 	within func(context.Context, time.Time) (context.Context, context.CancelFunc)
 	retire func(context.Context, func(context.Context) bool) error
 

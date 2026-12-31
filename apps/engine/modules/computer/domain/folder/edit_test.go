@@ -31,15 +31,11 @@ func TestEditOwnsTheExpectedVersionAndReplacements(t *testing.T) {
 	}
 }
 
-func TestEditKeepsItsFolderAndScratchOwner(t *testing.T) {
-	run := "00000000-0000-4000-8000-000000000001"
-	path := mutation.ScratchPath(run) + "/check.txt"
+func TestEditKeepsItsFolderAndBinding(t *testing.T) {
+	path := "folder/check.txt"
 	edit, err := NewEdit("work", mutation.Write{RelativePath: path})
 	if err != nil {
 		t.Fatal(err)
-	}
-	if !edit.ScratchFile("work", run) || edit.ScratchFile("other", run) || edit.ScratchFile("work", run+"0") {
-		t.Fatal("scratch target changed")
 	}
 	id := mutation.Identity{OperationID: "op"}
 	origin := mutation.ConnectorOrigin{Operation: mutation.WriteKind}
@@ -47,7 +43,7 @@ func TestEditKeepsItsFolderAndScratchOwner(t *testing.T) {
 	if b := edit.Binding(id, 7, origin, digest); b.Identity != id || b.WorkspaceID != "work" || b.RelativePath != path || b.ComputerGeneration != 7 || b.Connector != origin || b.RequestDigest != digest {
 		t.Fatal(b)
 	}
-	for _, op := range []mutation.Operation{nil, mutation.Edit{}, mutation.Remove{RelativePath: "file"}, mutation.Scratch{}} {
+	for _, op := range []mutation.Operation{nil, mutation.Edit{}, mutation.Remove{RelativePath: "file"}} {
 		if _, err := NewEdit("work", op); err == nil {
 			t.Fatalf("accepted %T", op)
 		}

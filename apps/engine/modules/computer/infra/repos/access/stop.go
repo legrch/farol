@@ -308,51 +308,6 @@ func (s *Store) AdvanceStop(ctx context.Context, id string, next stop.StopEntry)
 	return nil
 }
 
-// RefuseStopBeforeDispatch applies only while Go's original admission still
-// has NO admitted Stop effect intent. It cannot reclassify a dispatched/UNKNOWN
-// Stop, and does not create a migration certificate.
-func (s *Store) RefuseStopBeforeDispatch(ctx context.Context, id string) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	if err := s.checkStorage(ctx); err != nil {
-		if ctx != nil && ctx.Err() != nil && s.activeStopID == id {
-			s.activeStopID = ""
-			s.poisoned = true
-		}
-		return err
-	}
-	original, ok := s.stops.Find(id)
-	// A newly opened Store can see the original admission intent, but it has
-	// no dispatch-proof capability and cannot turn it into a known refusal.
-	if !ok || original.Phase != stop.StopAdmissionIntent || s.activeStopID != id {
-		return stop.ErrStopRefused
-	}
-	next := original.Clone()
-	next.Phase = stop.StopRefusedBeforeDispatch
-	next.Refusal = "cancelled_before_dispatch"
-	updated, err := s.stops.Update(id, next)
-	if err != nil {
-		return err
-	}
-	raw, err := encodeStopLedger(s.binding, updated)
-	if err != nil {
-		return err
-	}
-	if err = s.disk.updateStopLedger(raw, s.stopLedgerDigest); err != nil {
-		s.activeStopID = ""
-		s.poisoned = true
-		return err
-	}
-	s.stops, s.stopLedgerDigest = updated, digest(raw)
-	// A confirmed no-dispatch refusal releases only the original runtime claim.
-	s.activeStopID = ""
-	if ctx.Err() != nil {
-		s.poisoned = true
-		return stop.ErrStopUnknown
-	}
-	return nil
-}
-
 // STOP custody is entirely separate from current native Computer authority.
 // Any current authority read still uses Store.check and its existing policy.
 // A legacy marker or a successful historical certificate does not grant access.

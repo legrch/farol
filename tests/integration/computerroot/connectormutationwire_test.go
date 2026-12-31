@@ -13,7 +13,6 @@ import (
 
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -727,11 +726,6 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.write", "draining", connectorWireWrite(t, s)
 		}, want: envelope.Outcome{Status: "ok"}, claimed: true, effects: 1},
-		{name: "write-scratch-pending", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "scratch", &settingsMutationOperation{Pending: true, Stage: selftestsvc.AttemptFixture{}.Attempt()})
-		}, request: func(s *computerConnector) (string, string, any) {
-			return "computer.workspace.write", "behind-scratch", connectorWireWrite(t, s)
-		}, want: refused("COMPUTER_MUTATION_IN_PROGRESS")},
 		{name: "write-unsettled", prepare: func(_ *computerConnector, journal *chatMutationJournal) {
 			journal.admitFault = "after"
 		}, request: func(s *computerConnector) (string, string, any) {

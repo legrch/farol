@@ -4,9 +4,10 @@ package task
 // They do not qualify native durability or upgrade/rollback on a Mac profile.
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	wf "github.com/legrch/farol/apps/engine/modules/task/domain/workflow"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -232,10 +233,6 @@ func goldenImage(t *testing.T) *filesystemImage {
 	cancel := task.Intent{Admission: admission, OperationID: "cancel", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: binding, Parent: parent, Expected: ref, ExactDispatchID: "create"}
 	first := task.Intent{OperationID: "bare-create", TaskID: "bare", Digest: strings.Repeat("c", 64), Action: task.Create, Binding: bare}
 	event := task.ExecutionEvent{RunID: "task", DispatchID: "create", EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 1, Sequence: 1, TimestampMillis: 9007199254740991, Kind: task.ProviderStarted, Source: task.RuntimeEvidence, Reference: ref}
-	plan, err := workflowPlan(wf.Plan{ID: "flow", Parent: wf.Parent{ThreadID: "parent", TurnID: "parent-turn"}, Steps: []wf.Step{{ID: "step", TaskID: "child", OperationID: "child-run", CancelOperationID: "child-cancel", DeliveryOperationID: "child-deliver", Required: []wf.Capability{wf.CapabilityCreate}, Output: wf.Output{Kind: wf.OutputText, MaxBytes: 1024}}}})
-	if err != nil {
-		t.Fatal(err)
-	}
 	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
 		Tasks: map[string]repo.Snapshot{
 			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}}},
@@ -251,7 +248,6 @@ func goldenImage(t *testing.T) *filesystemImage {
 			"cancel":      {Intent: cancel, Receipt: task.Receipt{State: task.Uncertain}},
 			"bare-create": {Intent: first, Receipt: task.Receipt{State: task.Uncertain}},
 		},
-		Workflows: &workflowImage{Capacity: 4, Plans: map[string]WorkflowPlan{"flow": *plan}, Reservations: map[string]workflowLaunch{"child-run": {"flow", "child", "child-run"}}},
 	}
 }
 
@@ -262,7 +258,7 @@ func TestFilesystemImageGoldenBytes(t *testing.T) {
 		want  string
 	}{
 		{"empty", filesystemEmpty("dev"), `{"Image":{"ProfileID":"dev","Version":1,"Revision":0,"Tasks":{},"Operations":{}},"SHA256":"a7a4a0829646ffa949d7e032f42daed0eab39ef45115e34db449afc45d59c863"}`},
-		{"full", goldenImage(t), `{"Image":{"ProfileID":"dev","Version":1,"Revision":18446744073709551615,"Tasks":{"bare":{"Task":{"Admission":{"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"State":""},"ID":"bare","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"outcome_unknown","Result":"","DispatchID":"","CancelRequested":false,"DeliveryDispatchID":""},"Revision":1,"Pending":"bare-create"},"task":{"Task":{"Admission":{"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"State":"closed"},"ID":"task","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","DispatchID":"create","CancelRequested":false,"DeliveryDispatchID":""},"Revision":9007199254740993,"Pending":"cancel"}},"Operations":{"bare-create":{"Intent":{"OperationID":"bare-create","TaskID":"bare","Digest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","Action":"create","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"cancel":{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"cancel","TaskID":"task","Digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Action":"cancel","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"create"},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"create":{"Reservation":{"OperationID":"create","Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"Seal":{"Digest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","WorkspaceID":"writer","Root":"/fixture/writer","Cwd":"/fixture/writer/sub","RootIdentity":{"Device":"1","Inode":"3"},"Write":true},"DeadlineUnixNano":9223372036854775807},"Events":{"StreamID":"stream","Generation":1,"LastSource":1,"LastSequence":1,"SourceGap":false,"Events":[{"RunID":"task","DispatchID":"create","EventID":"event","StreamID":"stream","Generation":1,"SourceSequence":1,"Sequence":1,"TimestampMillis":9007199254740991,"Kind":"provider_started","ReportedLifecycle":"","Source":"provider_runtime","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ItemID":"","HasExitCode":false,"ExitCode":0,"PlanSteps":0,"CompletedSteps":0}]},"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"create","TaskID":"task","Digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Action":"create","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Receipt":{"State":"known","Code":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","CancelRequested":false},"Settled":true}},"Workflows":{"Capacity":4,"Plans":{"flow":{"Plan":{"ID":"flow","Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Steps":[{"ID":"step","TaskID":"child","OperationID":"child-run","CancelOperationID":"child-cancel","DeliveryOperationID":"child-deliver","Dependencies":null,"Required":["create"],"Output":{"Kind":"text","MaxBytes":1024}}]},"SHA256":"33a88248af121758cad9c85264b7be53a02301a5c20655f374830e3d03ae1370"}},"Reservations":{"child-run":{"WorkflowID":"flow","TaskID":"child","OperationID":"child-run"}}}},"SHA256":"6ec4d30fc00fc1f62581e89774f830513906bf1112e694d57d0f0492371de976"}`},
+		{"full", goldenImage(t), `{"Image":{"ProfileID":"dev","Version":1,"Revision":18446744073709551615,"Tasks":{"bare":{"Task":{"Admission":{"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"State":""},"ID":"bare","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"outcome_unknown","Result":"","DispatchID":"","CancelRequested":false,"DeliveryDispatchID":""},"Revision":1,"Pending":"bare-create"},"task":{"Task":{"Admission":{"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"State":"closed"},"ID":"task","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","DispatchID":"create","CancelRequested":false,"DeliveryDispatchID":""},"Revision":9007199254740993,"Pending":"cancel"}},"Operations":{"bare-create":{"Intent":{"OperationID":"bare-create","TaskID":"bare","Digest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","Action":"create","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"cancel":{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"cancel","TaskID":"task","Digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Action":"cancel","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"create"},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"create":{"Reservation":{"OperationID":"create","Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"Seal":{"Digest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","WorkspaceID":"writer","Root":"/fixture/writer","Cwd":"/fixture/writer/sub","RootIdentity":{"Device":"1","Inode":"3"},"Write":true},"DeadlineUnixNano":9223372036854775807},"Events":{"StreamID":"stream","Generation":1,"LastSource":1,"LastSequence":1,"SourceGap":false,"Events":[{"RunID":"task","DispatchID":"create","EventID":"event","StreamID":"stream","Generation":1,"SourceSequence":1,"Sequence":1,"TimestampMillis":9007199254740991,"Kind":"provider_started","ReportedLifecycle":"","Source":"provider_runtime","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ItemID":"","HasExitCode":false,"ExitCode":0,"PlanSteps":0,"CompletedSteps":0}]},"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"create","TaskID":"task","Digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Action":"create","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Receipt":{"State":"known","Code":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","CancelRequested":false},"Settled":true}}},"SHA256":"dd7e6ef255fedecc1176c11827b869ce6519ac75a2184db52820fd10316fd2c1"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := filesystemEncode(tc.image)
@@ -293,5 +289,55 @@ func TestFilesystemOperationMapsEveryField(t *testing.T) {
 	}
 	if !reflect.DeepEqual(filesystemStored(want), image.Operations["create"]) {
 		t.Fatal("stored record differs")
+	}
+}
+
+// A journal that holds a native reservation is still read, and a partial or
+// crossed one is refused.
+func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testing.T) {
+	i, next := filesystemCreate(task.Claude)
+	image := filesystemEmpty("dev")
+	image.Revision, next.Reference = 1, task.Reference{}
+	image.Tasks[i.TaskID] = repo.Snapshot{Task: next, Revision: 1, Pending: i.OperationID}
+	proof := task.NativeReservation{OperationID: i.OperationID, Admission: i.Admission,
+		Seal:             task.NativeSeal{Digest: strings.Repeat("c", 64), WorkspaceID: i.Binding.WorkspaceID, Root: i.Binding.Writer.Path, Cwd: i.Binding.Writer.Path + "/subdir", RootIdentity: task.NativeRootIdentity{Device: i.Binding.Writer.Device, Inode: i.Binding.Writer.Inode}, Write: true},
+		DeadlineUnixNano: 1800000000123456789}
+	image.Operations[i.OperationID] = filesystemOperation{Reservation: proof, Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	encoded, err := filesystemEncode(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded, err := filesystemDecode(encoded); err != nil || decoded.Operations[i.OperationID].Reservation != proof {
+		t.Fatal("stored proof was not read", err)
+	}
+	for name, mutate := range map[string]func(*task.NativeReservation){
+		"partial":      func(v *task.NativeReservation) { *v = task.NativeReservation{OperationID: v.OperationID} },
+		"crossed-turn": func(v *task.NativeReservation) { v.Admission.TurnID = "other" },
+		"crossed-root": func(v *task.NativeReservation) { v.Seal.RootIdentity.Inode = "9" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			image, err := filesystemDecode(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			op := image.Operations[i.OperationID]
+			mutate(&op.Reservation)
+			image.Operations[i.OperationID] = op
+			body, _ := json.Marshal(image)
+			data, _ := json.Marshal(filesystemEnvelope{*image, filesystemHash(body)})
+			if _, err := filesystemDecode(append(data, '\n')); !errors.Is(err, task.ErrUnknown) {
+				t.Fatal("malformed proof decoded", err)
+			}
+		})
+	}
+}
+
+// No production code ever wrote a Workflows member, and the decoder allows no
+// unknown field, so a file that has one is refused.
+func TestFilesystemRefusesAWorkflowsMember(t *testing.T) {
+	body := `{"ProfileID":"dev","Version":1,"Revision":0,"Tasks":{},"Operations":{},"Workflows":{"Capacity":1,"Plans":{},"Reservations":{}}}`
+	record := fmt.Sprintf(`{"Image":%s,"SHA256":"%x"}`, body, sha256.Sum256([]byte(body)))
+	if _, err := filesystemDecode([]byte(record + "\n")); !errors.Is(err, task.ErrUnknown) {
+		t.Fatal(err)
 	}
 }

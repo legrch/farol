@@ -23,9 +23,6 @@ func (s *successor) Succeed(ctx context.Context, opening repo.JournalOpening) er
 	return opening.Succeed(ctx, s.scope, s.retainedOrigin)
 }
 
-// Scope identifies the only generation admitted by this consumption.
-func (s *successor) Scope() journal.Scope { return s.scope }
-
 // consume durably claims the terminated publication for one successor.
 func consume(ctx context.Context, s *Service, p domainhandoff.Publication, c domainhandoff.Consumption) (*successor, error) {
 	if s == nil || s.guard == nil {

@@ -41,7 +41,7 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 	if err != nil {
 		return launchcommand.Unconfirmed(err)
 	}
-	// As NewNativeRuntime composes it, joined with the tunnel before it serves.
+	// The runtime is joined with the tunnel before it serves.
 	compose := func(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
 		runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
 		if err != nil {
@@ -61,14 +61,4 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		}
 		return server.Serve(ctx, in, out)
 	})
-}
-
-// NewNativeRuntime composes the native application of one checked launch under
-// this build. A failed composition offers no application at all.
-func NewNativeRuntime(ctx context.Context, launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config], generation string) (launchcommand.Application[map[string]envelope.Method], error) {
-	runtime, err := container.NewNativeRuntime(ctx, launch, generation, BuildID)
-	if err != nil {
-		return nil, err
-	}
-	return runtime, nil
 }

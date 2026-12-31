@@ -19,23 +19,6 @@ type MutationDescriptor struct {
 type MutationRequest struct {
 	Workspace MutationDescriptor
 	Operation mutation.Operation
-	// Private scratch producer only. The caller must retain and close any
-	// returned descriptor even when the enclosing attempt returns an error.
-	HoldScratchDirectory bool
-	// Scratch file producer only; retained descriptor ownership transfers to
-	// the caller even if a later outer operation cannot confirm its result.
-	HoldScratchFile bool
-	// Optional private self-test constraint. When present the native producer
-	// must pin this exact previously created parent, refuse missing parents and
-	// recheck its physical identity through publication. It grants no authority.
-	ScratchParent *mutation.ScratchCleanupBinding
-	// Lifetime-local custody must accompany the stored parent identity.
-	ScratchDirectoryHold ScratchDirectoryCustody
-	// Only scratch edits supply this original file identity. It is enforced by
-	// the scratch-capable native producer before the existing guarded swap.
-	ScratchExpectedFile *mutation.DirectoryIdentity
-	// Scratch edits retain the original file through the guarded swap.
-	ScratchPreviousFile ScratchFileCustody
 	// Rechecks the SAME selected execution lease, outside owner callbacks.
 	// Required before the first directory effect and publication preparation.
 	BeforePublish func(context.Context) error
@@ -54,12 +37,6 @@ type MutationReceipt struct {
 	Replacements            uint32
 	BeforeSHA256            *string
 	AfterSHA256             string
-	Directory               mutation.DirectoryIdentity
-	// Physical identity of a successful scratch file publication only. This is
-	// an in-memory cleanup witness, not a public or durable mutation receipt.
-	ScratchFile      mutation.DirectoryIdentity
-	ScratchDirectory ScratchDirectoryCustody
-	ScratchFileHold  ScratchFileCustody
 }
 
 // Native mutation is one admitted attempt. Cancellation before possible effects
@@ -71,23 +48,4 @@ type MutationReceipt struct {
 // Confinement still requires native qualification before activation.
 type MutableWorkspace interface {
 	Mutate(context.Context, MutationRequest) (*MutationReceipt, error)
-}
-
-// ScratchBoundMutableWorkspace is implemented only by producers that enforce
-// the supplied original scratch parent. The caller still owns admission and
-// the whole-run process fence; a generic MutableWorkspace is not enough.
-type ScratchBoundMutableWorkspace interface {
-	MutateScratch(context.Context, MutationRequest, mutation.ScratchCleanupBinding) (*MutationReceipt, error)
-}
-
-// ScratchWorkspace is what the self-test asks of the workspace it writes in: its
-// scratch directory, the one file in it, and the removal of both.
-type ScratchWorkspace interface {
-	MutableWorkspace
-	// CreateStagedScratch creates the scratch directory in the stage owner's
-	// borrowed descriptor of the given root.
-	CreateStagedScratch(context.Context, MutationRequest, int, port.Root) (*MutationReceipt, error)
-	ScratchBoundMutableWorkspace
-	ScratchCleanupWorkspace
-	ScratchFileCleanupWorkspace
 }

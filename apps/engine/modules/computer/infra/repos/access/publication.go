@@ -6,13 +6,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // Held is the access Store a root holds. WithOwnerApproval is its protected read
-// of the owner approval, UpdateApprovalWithPublication its renewal publication
-// and TransitionEffectSnapshot the exact-original-intent read of a continuity
-// withdrawal.
+// of the owner approval and UpdateApprovalWithPublication its renewal
+// publication.
 type Held interface {
 	repo.AccessRepository
 	Status(context.Context) (Status, error)
@@ -20,7 +18,6 @@ type Held interface {
 	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
 	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
-	TransitionEffectSnapshot(context.Context, string, journal.Phase, journal.Receipt) (Status, error)
 }
 
 var (
@@ -70,14 +67,6 @@ func (p Publication) WithOwnerApproval(ctx context.Context, inspect func(repo.Ap
 // Store gate.
 func (p Publication) UpdateApprovalWithPublication(ctx context.Context, revision uint64, a authority.Approval, publish func(func() error) error) error {
 	return p.held().UpdateApprovalWithPublication(ctx, revision, a, publish)
-}
-
-// TransitionEffectSnapshot is the exact-original-intent read of a continuity
-// withdrawal. Ordinary Deactivate is unusable with a pending WAL: its
-// Store.Status refuses.
-func (p Publication) TransitionEffectSnapshot(ctx context.Context, original string, phase journal.Phase, planned journal.Receipt) (repo.ApprovalStatus, error) {
-	status, err := p.held().TransitionEffectSnapshot(ctx, original, phase, planned)
-	return approvalStatus(status), err
 }
 
 // OutcomeUnknown reports a Store error whose effect may have happened.

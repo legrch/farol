@@ -133,6 +133,15 @@ func TestTimesAndJournalPaths(t *testing.T) {
 	}
 }
 
+// Evidence reads Task source evidence as a saved document holds it.
+func Evidence(value any) (*Object, error) {
+	out, _, ok := taskEvidence(value, true)
+	if !ok {
+		return nil, ErrShape
+	}
+	return out.(*Object), nil
+}
+
 func TestEvidenceAgreesWithItself(t *testing.T) {
 	digest := func(c string) string { return strings.Repeat(c, 64) }
 	side := func(status string, more ...Pair) *Object {

@@ -55,7 +55,7 @@ func assertTaskReadMetadataHasNoEffects(t *testing.T, p *taskPublicationFixture)
 	p.f.task.Pipe.Mu.Lock()
 	requests := len(p.f.task.Pipe.Requests)
 	p.f.task.Pipe.Mu.Unlock()
-	if requests != 0 || p.f.task.Pipe.Launches.Load() != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || p.f.profile.retained().Tasks != 0 || len(p.f.profile.ownedClients()) != 0 || len(p.selector.surface.handles) != 0 || p.store.admits != 0 {
+	if requests != 0 || p.f.task.Pipe.Launches.Load() != 0 || p.f.task.Store.Snapshot != nil || len(p.f.task.Store.Ops) != 0 || p.f.profile.retained().Tasks != 0 || len(p.f.profile.ownedClients()) != 0 || p.store.admits != 0 {
 		t.Fatal("metadata join performed provider, process or admission effects")
 	}
 	p.requireFreeIDs(t, "thread", "turn")

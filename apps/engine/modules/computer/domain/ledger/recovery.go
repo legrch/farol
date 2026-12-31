@@ -22,10 +22,6 @@ type Recovery struct {
 	State State
 	// Reserved is the reservation the caller expects to hold.
 	Reserved bool
-	// Parent is the self-test parent's own disposition.
-	Parent Disposition
-	// Staging: a self-test stage, run or preflight is held.
-	Staging bool
 }
 
 // Dispose judges every original record, Settings ones included. Settlement is
@@ -35,10 +31,7 @@ func Dispose(r Recovery, entries Entries) Disposition {
 	if !r.Ready || r.State.Frozen || r.State.Draining || r.State.Retired != nil || r.State.Reserved != r.Reserved {
 		return Unavailable
 	}
-	if r.Parent != SettledLedger {
-		return r.Parent
-	}
-	pending, unknown := r.Staging, false
+	pending, unknown := false, false
 	entries(func(e Entry) bool {
 		switch {
 		case e.Missing:

@@ -56,7 +56,7 @@ func abandonedProfile(t *testing.T) role.Launch {
 			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
 		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: time.Now().Add(time.Hour).Truncate(time.Millisecond).UTC()}
-	access, err := accessrepo.Open(computer, accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
+	access, err := accessrepo.OpenMode(context.Background(), "open", computer, accessrepo.Binding{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID}, accessrepo.Clock{})
 	if err != nil {
 		t.Fatal(err)
 	}

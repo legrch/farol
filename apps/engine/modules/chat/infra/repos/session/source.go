@@ -79,46 +79,6 @@ func (s *Store) originalFile(path string, binding session.Binding) (session.Orig
 	})
 }
 
-// DeleteSource removes an original once nothing may still need it: not while a
-// publication of its operation is unproven, nor before the operation is proven
-// completed.
-func (s *Store) DeleteSource(ctx context.Context, binding session.Binding, operationID string) error {
-	if err := begin(ctx); err != nil {
-		return err
-	}
-	defer s.owner(binding)()
-	if !session.Named(operationID) {
-		return refused(sourceIDInvalid)
-	}
-	_, published, err := s.intent(s.layout.Publication(binding, operationID), binding)
-	if err != nil {
-		return err
-	}
-	if published {
-		observed, err := s.observe(binding, operationID)
-		if err != nil {
-			return err
-		}
-		if observed.Standing != Published {
-			return refused(sourceRetained)
-		}
-	}
-	traced, err := s.operations(binding, false)
-	if err != nil {
-		return err
-	}
-	if traced[operationID] {
-		done, err := s.confirmed(binding, operationID)
-		if err != nil {
-			return err
-		}
-		if !done {
-			return refused(sourceRetained)
-		}
-	}
-	return s.remove(Keyed(s.layout.Originals(binding), operationID))
-}
-
 // PutSummary keeps the validated content of an operation until its checkpoint.
 func (s *Store) PutSummary(ctx context.Context, summary Summary) error {
 	if err := begin(ctx); err != nil {

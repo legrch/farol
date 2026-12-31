@@ -14,11 +14,3 @@ func openNative(context.Context, Root) (storage, error) {
 func (*Repository) freshHistory(context.Context, SettledSelection) (bool, error) {
 	return false, errors.Join(errProcessSafetyUnconfirmed, unavailable())
 }
-
-func (*Repository) InspectFreshProcesses(context.Context, SettledSelection) (bool, error) {
-	return false, unavailable()
-}
-
-func (*Repository) InspectStagingProcesses(context.Context, SettledSelection) (bool, error) {
-	return false, unavailable()
-}

@@ -33,7 +33,13 @@ func (t handoffTurn) Apply(ctx context.Context, effect capability.HandoffEffect)
 
 func newHandoffFixture(t *testing.T) *handoffFixture {
 	t.Helper()
-	f := &handoffFixture{fixture: newFixture(t)}
+	return newHandoffOver(t, newFixture(t))
+}
+
+// newHandoffOver serves the handoff over the lifetime of an existing fixture.
+func newHandoffOver(t *testing.T, over *fixture) *handoffFixture {
+	t.Helper()
+	f := &handoffFixture{fixture: over}
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{State: task.Known}, nil
 	}

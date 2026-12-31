@@ -1,3 +1,4 @@
+// Package parent reads the identity of the Chat owner a handoff is made under.
 package parent
 
 import (

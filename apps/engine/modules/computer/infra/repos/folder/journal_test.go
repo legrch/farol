@@ -6,6 +6,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,7 +17,6 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 const (
@@ -93,11 +94,26 @@ func TestARecordIsReadAndAnAbsentOneWasNeverAdmitted(t *testing.T) {
 	}
 }
 
+// storedRefusals are the codes a failed record may hold, as recorded for the
+// window. The test of the codes keeps the record complete.
+func storedRefusals(t *testing.T) []string {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../../../../tests/fixtures/stored-edit-refusals.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recorded map[string]string
+	if err := json.Unmarshal(raw, &recorded); err != nil {
+		t.Fatal(err)
+	}
+	return slices.Sorted(maps.Keys(recorded))
+}
+
 // After a restart a refused edit is observed from its record, whatever code it
 // holds. The three codes of the authority store are never written in this form.
 func TestEveryStoredRefusalIsReadFromTheRecord(t *testing.T) {
 	storeOnly := []string{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "COMPUTER_PARTICIPANT_NOT_FOUND", "COMPUTER_APPROVAL_NOT_FOUND"}
-	for _, code := range mutation.RefusalCodes() {
+	for _, code := range storedRefusals(t) {
 		if slices.Contains(storeOnly, code) {
 			continue
 		}

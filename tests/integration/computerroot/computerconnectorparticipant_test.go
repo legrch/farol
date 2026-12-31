@@ -244,7 +244,7 @@ func TestComputerConnectorRestartMidGenerationAdmitsOneNewParticipant(t *testing
 		t.Fatal(err)
 	}
 	var err error
-	if f.store, err = accessrepo.Open(f.root, f.binding, f.clock); err != nil {
+	if f.store, err = accessrepo.OpenMode(context.Background(), "open", f.root, f.binding, f.clock); err != nil {
 		t.Fatal("restart could not reopen the Store", err)
 	}
 	restarted, _ := f.connector(t, "backend-restarted")
@@ -426,13 +426,10 @@ func TestComputerConnectorResumedParticipantOutlivesItsFirstExpiry(t *testing.T)
 			case "expired":
 				f.clock.now = renewed.ExpiresAt.Add(time.Minute)
 			case "revoked":
-				status, err := f.store.Status(context.Background())
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err = f.store.RevokeApproval(context.Background(), status.Revision); err != nil {
-					t.Fatal(err)
-				}
+				// Consent is withdrawn by publishing the next generation.
+				withdrawn := renewed.Clone()
+				withdrawn.Generation++
+				f.approve(t, withdrawn)
 			}
 			e := out.Execution
 			catalogue := computerInvoke(t, endpoint.methods["computer.workspace.catalogue"],

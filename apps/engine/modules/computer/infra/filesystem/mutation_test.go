@@ -152,3 +152,13 @@ func TestMutationInjectedRefusalsBeforeAnyEffect(t *testing.T) {
 		})
 	}
 }
+
+// newMutable is the writer of a grant that names no file policy.
+func newMutable(t testing.TB, home string) *Mutable {
+	t.Helper()
+	m, err := NewMutableWithFilePolicy(home, authority.LegacyProtectedFiles)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}

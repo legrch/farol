@@ -111,7 +111,7 @@ The current regression map keeps lower and higher boundaries separate:
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | C06 useful output            | `TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow` in `apps/engine/modules/chat/app/services/lifecycle/promoteconversation_test.go`; `TestReadIntentSameOwnerPromotionAndFollow` in `tests/integration/task/readintent_test.go` | Real Go owners with controlled ports; useful output, retained result and same-conversation follow-up                 | Normal provider browser and selected Responses client                                   |
 | C07 independent expectations | `tests/e2e/fixtures/go-read-discard-witness.mjs` self-tests plus the pinned packaged harness above                                                                                                                                                   | Independently observed journals, preview metadata and physical Send ledger                                           | Duplicate actual Send/browser-generation sensitivity belongs to the Send journey        |
-| C08 policy ownership         | `TestAReadOnlyTaskIsSentOnceOverTheRealOwners` in `apps/engine/boot/container/readintent_test.go`; packaged read/Discard above                                                                                                                       | Framed Go composition and actual normal host/Go lifecycle                                                            | Full browser-used queue/cancel/release journey                                          |
+| C08 policy ownership         | `TestAReadOnlyTaskIsSentOnceOverTheRealOwners` in `apps/engine/boot/container/chat_test.go`; packaged read/Discard above                                                                                                                             | Framed Go composition and actual normal host/Go lifecycle                                                            | Full browser-used queue/cancel/release journey                                          |
 | C12 one active owner         | `TestReadIntentRevokedDuringVerifyNeverPhysicallySends` in `tests/integration/task/readintent_test.go`; no-fallback branch in normal preview and packaged Go journal witness                                                                         | Ingress/direct-handle revocation test; final guard removal fails owning regressions; normal read succeeds through Go | Other Computer mutations and explicit legacy-build implementation have not been retired |
 
 These rows map only the current slice. They do not mark the complete C01–C12,
@@ -233,7 +233,7 @@ Normal Chat Send still requires qualified model/control composition.
 
 | Obligation                                   | Executable evidence                                                                                       | Exact layer                                                                        | Remaining boundary                                            |
 | -------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Exact-hash edit and retained receipt         | `TestNativeSettingsMutation*` in `apps/engine/boot/container/settingsmutationnative_test.go`              | Native Go module                                                                   | Packaged conflict, revocation and uncertain publication       |
+| Exact-hash edit and retained receipt         | `TestNativeSettingsMutation*` in `apps/engine/boot/container/settings_test.go`                            | Native Go module                                                                   | Packaged conflict, revocation and uncertain publication       |
 | No repeated edit after transport uncertainty | `tests/unit/go-settings-mutation.test.ts`; `tests/unit/core-host-context.test.ts`                         | Closed transport and serialized in-memory pipes; branded-proof sensitivity failure | Broader native timeout/cancel/reconnect matrix                |
 | C12 one active owner, partial                | Normal source-selected Go Apply/Observe, host no-fallback tests and no TS record in this packaged witness | Source/transport plus normal packaged Go route                                     | Go-owned delivery policy and remaining shared Computer routes |
 
@@ -719,118 +719,23 @@ Focused generation/import fixtures, Go race/vet, real disposable reads and stric
 
 K1's Unicode regression supplies a malformed path while an explicitly named U+FFFD file exists in the disposable tree and proves refusal before native IO. Its `--race-refusal` fixture injects Computer's classified native error to qualify route code/source/retry preservation only. The actual changed-file regression belongs to Computer's filesystem tests; this synthetic route vector is not native race proof.
 
-## Selected Task common-wire source checkpoint
+## Stored coding tasks
 
-The ten methods are described in `api/proto/task/v1/delegation.proto` and served by
-`apps/engine/modules/task/inbound/rpc/delegation` over `Surface`, whose handle
-routes a request to its selected turn. That turn, the facade `Ingress`, captures one
-trusted Task Owner, current turn, provider/model binding and parent identity.
-Request bodies cannot select or renew that authority. Construction does not open a
-journal, connect to a provider or admit work. `bind.Delegation` opens the methods,
-and no launch lists it. `NativeRuntime` does not register this facade yet; the
-default unavailable result remains until trusted selection, provider qualification
-and lifetime ownership are composed and accepted. These methods are not exposed to
-React or remote pages by this checkpoint.
+The ten methods that delegated a coding task from a selected Chat turn, the
+selection of that turn and the delivery of a result to a parent were deleted on
+2026-12-31; Git keeps them. Coding work starts by handoff. A stored task that
+names a Chat parent, or a stored delivery action, is still read, is left out of
+the handoff and the owner's list, and keeps what it occupies.
 
-| Method                       | Operation | Behavior                                                                                                           |
-| ---------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| `task.resolve`               | Read      | Inspect the selected binding and supported capabilities.                                                           |
-| `task.create`                | Effect    | Create within the captured owner using the envelope operation ID.                                                  |
-| `task.continue`              | Effect    | Continue the exact completed Codex dispatch supplied in the body; the existing journal CAS binds that parent.      |
-| `task.resume`                | Effect    | Resume the exact terminal Claude dispatch in the same selected provider session, with a newly admitted invocation. |
-| `task.message`               | Effect    | Steer the exact active dispatch supplied in the body, where the selected provider can take a message.              |
-| `task.observe`               | Read      | Explicitly observe the current selected provider invocation and retain its state.                                  |
-| `task.status`, `task.result` | Read      | Read one exact retained dispatch, including historical results; never poll or dispatch a provider.                 |
-| `task.operation.status`      | Read      | Inspect an exact module-owned operation receipt, including retained uncertainty.                                   |
-| `task.observation.read`      | Read      | Read bounded progress metadata, cursor/gap state and optionally the retained result.                               |
-
-Progress, terminal provider evidence, retained result and parent delivery are
-separate facts. Model claims and plan checkpoints are advisory; a terminal
-notification alone does not settle the Task. Default progress contains bounded
-correlation and classification, never tool command bodies or private transcript
-text. Cursors use decimal uint64 strings. A page contains at most 32 events; the
-owning module reports missing history explicitly. A retained unknown receipt is
-an observation, not permission to send again.
-
-`tests/integration/task/taskwire_test.go` composes the real framed server, facade, Task
-Service, Owner and concrete Codex client against an in-memory storage boundary
-and strict RPC peer. `tests/unit/task-wire.test.ts` covers the generated
-TypeScript boundary. They qualify source composition only. Native
-process/socket/storage behavior, installed provider support, normal app
-selection and owner journeys still need separate evidence. `task.resolve` tells
-whether the selected provider can be steered. Cancellation and generic execution
-have no method here, and no launch serves any of the ten.
-
-The selected Claude Root composition defers its Computer execution lease, process
-Service, published contract, concrete peer and Host until the Task Owner has
-successfully admitted the exact operation. `Supports` requires an independently
-supplied host qualifier and does not create an execution lease. The first
-selection is one-shot; subsequent observation reuses the same Host and original
-lease. Missing qualification stays unavailable, and an unknown selection, process
-start or cleanup cannot select a replacement process. When trusted composition
-omits a reservation port, Computer's `infra/peers/reservation` maps the exact
-process intent onto Task's durable reservation contract of the same selected
-route, which publishes it. The original operation,
-full admission binding, prepared command seal and representable absolute deadline
-must match. A known fresh publication returns `Reserved`; retained state or a
-repeat returns `Existing`, which never permits another spawn. Lost publication
-acknowledgement fences the original owner; restart or a missing old field cannot
-restore permission. No argv, stdin or provider transcript enters the reservation.
-This source path still needs a qualified native preparer and normal app startup
-selection. Controlled aggregate tests do not qualify native durability or CLI
-execution.
+No launch composes a Claude process for a task. The unconnected launch path
+was deleted on 2026-12-31; Git keeps it. A stored task whose provider is
+`claude` is still read.
 
 The native profile layout includes a separate private `task` child, held by the
 same qualified profile lifetime. First provisioning creates it; opening an older
 profile without this child fails instead of repairing or migrating it. Its
 physical metadata creates no task, active admission or process permission.
 Existing profile update/recovery must be qualified separately before deployment.
-
-`tests/integration/task/taskclaude_test.go` exercises that complete Go composition with
-controlled native boundaries: useful text precedes terminal output, the result
-is retained, and later result reads neither renew an expired lease nor start
-another child. `tests/integration/task/taskprogress_test.go` checks Codex metadata
-before completion and across same-thread follow-up, including notifications
-arriving before the new turn ACK. Failed event publication stays uncertain
-without another Send. These CPU scenarios preserve the separate native/provider
-and installed-product gates.
-
-`tests/integration/task/taskclauderesume_test.go` extends the controlled chain through
-`ResumeExact` and the framed `task.resume` method. The parent dispatch is
-checked in the same Task snapshot/journal CAS; the request cannot supply a
-provider session or choose latest state. A fresh trusted Root turn composes the
-new invocation, while the previous result remains readable without touching the
-old process. Lost start ACK keeps the resumed invocation unknown and does not
-launch a replacement.
-
-`TaskProfile` composes one journal for the qualified profile and one Task Owner
-with its original Codex client per TaskID. Trusted Root supplies each independent
-Task admission binding and the explicit parent association; the Chat generation
-is not an admission epoch producer. Selection opens no provider connection and
-publishes no Task admission. A completed dispatch can continue through the same
-Owner/client while earlier results remain retained. Closing first withdraws
-facade authority and fences every route, then closes the original clients and
-journal once. Unknown cleanup cannot select a replacement lifetime. This Root
-join is source-only: its native journal open, ordinary startup selector, current
-host/provider qualification and NativeRuntime activation are not accepted.
-
-The Task integration fixtures compose `profile.NewSelector` with
-`delegation.NewSelector` for the same lifetime. The delegation selector's
-`Handle` publishes each selected turn on that profile's surface.
-`profile.Start.Begin` checks the publication origin, calls
-`ProfilePublication.Follow` for the selection and its authority constructor,
-and checks the actual Chat parent and grant before minting independent coding
-identities. This composition exercises selection without activating it at
-ordinary startup.
-
-`Selector.Continue` selects a fresh scope for an exact completed dispatch.
-A later turn of the same Chat supplies its own parent peer while retaining the
-original Task Owner, client, provider thread and selection authority. An
-unrelated active Chat cannot replace the original parent, even after cancellation.
-The authority compares the current grant, host and workspace generations, model
-policy and handoff and follow-up schema witnesses before and after physical
-verification. Controlled tests cover same-Chat follow-up and withdrawal of the
-grant or parent during provider qualification.
 
 The existing Settings publication carries raw parsed settings facts and the
 sampled clock as facts of the source. The Go Task
@@ -845,66 +750,13 @@ successful readback is published. Failed host writes retain the desktop's
 in-process withdrawal across recovery reads; durable restart reconciliation
 remains separate.
 
-The publication fixture uses `publication.Publication.Published` to pair
-the Root origin with a `codex.PublishedTurn` source for `profile.Start`.
-Its `Follow` method reads the selection once and passes the same live reader
-to `codex.ProfileCurrent`. Each authority check reads the Root publication
-again under the negative fence. A withdrawn, missing or poisoned source
-cannot fall back to old disk data. An identical known publication retains the
-original Task client across new publication/settings/store counters and Computer
-activation. Root cross-checks the same approved workspace and generation; native
-Task scopes with exclusions or without full Git approval remain unavailable
-because this adapter cannot enforce those narrower restrictions. Host identity
-and qualified private scratch remain fixed Root inputs.
-
-Controlled Go tests cover withdrawal before save while physical verification waits,
-withdrawal during provider qualification, same-thread continuation after identical
-republication, and current reads before/after Computer admission. Separate TS tests
-cover the real Settings queue and bridge mapping with memory/transport doubles.
-Together these are source composition evidence; they do not prove a delivered Go
-ACK, normal startup or native qualification. A lost transport response after a known
-Root commit is distinct from the tested unknown storage commit. No publication or
-Task effect may be replayed to reconcile that uncertainty. NativeRuntime Task
-activation and the exclusive journal/host/scratch qualification remain required.
-
-`TaskSurface` provides source-only addressing for these retained facades on one
-common desktop connection. Trusted Root selects a Task turn and returns an opaque
-`TaskHandle`; there is no wire selection or authority-grant method. `TaskRouted*`
-bodies carry only that handle and the existing typed request. The surface delegates
-to the captured facade, preserving its admission, original client and journal.
-A later trusted turn gets another handle on the same Task Owner. Old or missing
-handles cannot select another turn; profile closure withdraws all addresses.
-The bridge still uses the original operation ID, and reading an unknown operation
-after reconnect cannot turn it into a new Send. Protocol method registration does
-not establish provider capability or normal startup qualification.
-
-No desktop code calls this routed surface: the protocol methods are registered
-in Go, and the TypeScript adapter and its cross-language journey, which nothing
-in the product reached, are removed. A future caller must preserve the original
-operation ID, partial lineage on unknown outcomes, and never reconnect or resend.
-
-The Task service rechecks the original parent after capability waits, before
-admission, before dispatch and before returning a mutation result. Withdrawal
-after durable intent keeps the operation unknown without another Send. Historical
-queries keep their existing read-authority rules. The concrete Codex client also
-requires an immutable dispatch check at the physical mutation write boundary;
-service checks alone cannot cover later provider qualification/history waits.
-Root constructs that client with the guard from the outset. It checks the same
-pending journal intent, host grant and exact current Task route before the final
-actual Chat parent read. Profile withdrawal uses an atomic flag, so no profile
-mutex or independent Task-gate wait follows that parent read. The transport also
-retains the originally qualified connection and account-notification epoch; a
-change observed while waiting for the write lock or Root guard prevents a new
-write. These are pre-write checks, not atomic remote cancellation. A partial
-thread creation must retain its original lineage and cannot be retried through
-another client.
-
-The Task parent peer uses the actual retained Chat admission facade. Root binds
-it explicitly to the initiating external thread/turn; those IDs are not derived
-from the Chat TaskID. Every recheck compares the complete current binding without
-provider calls or admission changes. Completion, cancellation and a later Chat
-turn invalidate the old association. This supplies the parent check only; current
-host/account/model qualification and normal Task startup selection remain open.
+The concrete Codex client requires an immutable dispatch check at the physical
+mutation write boundary; service checks alone cannot cover later provider
+qualification waits. The transport also retains the originally qualified
+connection and account-notification epoch: a change observed while waiting for
+the write lock or the guard prevents a new write. These are pre-write checks, not
+atomic remote cancellation. A partial thread creation retains its original
+lineage and is not retried through another client.
 
 ## Chat and Computer
 

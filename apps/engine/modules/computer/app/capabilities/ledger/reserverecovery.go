@@ -7,7 +7,7 @@ import (
 )
 
 // ReserveRecovery reserves the settled ledger and reports whether it did.
-func (r *Capability[M, P, S]) ReserveRecovery(ctx context.Context) (bool, error) {
+func (r *Capability[M, P]) ReserveRecovery(ctx context.Context) (bool, error) {
 	out, err := r.ledger.reserveRecovery(ctx, reserveRecoveryCommand{})
 	if err != nil {
 		return false, err

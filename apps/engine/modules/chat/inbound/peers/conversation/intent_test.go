@@ -9,6 +9,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 )
 
+// promote stages and confirms as a consumer with no check of its own left.
+func promote(ctx context.Context, f *conversation.Facade, r *conversation.ReadIntent, i conversation.Input) (*conversation.Handle, error) {
+	h, err := f.StageReadIntent(ctx, r, i, func(ctx context.Context, current *conversation.SendCurrent) error {
+		return current.WithCurrent(ctx, func(*conversation.Binding) error { return nil })
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := h.Confirm(ctx, func() bool { return true }); err != nil {
+		return nil, err
+	}
+	return h, nil
+}
+
 func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) {
 	f, b, i := fixture(t)
 	ctx := context.Background()
@@ -34,14 +48,14 @@ func TestReadIntentFacadeCapturesCurrentThroughPromotionAndFollow(t *testing.T) 
 	if err := current.WithCurrent(ctx, inspect); err != nil {
 		t.Fatal(err)
 	}
-	h, err := f.PromoteReadIntent(ctx, r, i)
+	h, err := promote(ctx, f, r, i)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := current.WithCurrent(ctx, inspect); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.PromoteReadIntent(ctx, r, i); err != nil || b.sends != 0 {
+	if _, err := promote(ctx, f, r, i); err != nil || b.sends != 0 {
 		t.Fatal("duplicate promotion", err)
 	}
 	prepared, err := f.PrepareNext(ctx, 100)
@@ -109,7 +123,7 @@ func TestReadIntentFacadeWithdrawalClosesCapturedCurrent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if h, err := f.PromoteReadIntent(context.Background(), r, i); h != nil || err == nil || b.sends != 0 {
+	if h, err := promote(context.Background(), f, r, i); h != nil || err == nil || b.sends != 0 {
 		t.Fatal("withdrawn admission promoted", err)
 	}
 }
@@ -126,7 +140,7 @@ func TestReadIntentFacadeRejectsOpaqueZeroForeignAndCrossedInput(t *testing.T) {
 		if opaque == r {
 			owner = other
 		}
-		if h, err := owner.PromoteReadIntent(context.Background(), opaque, i); h != nil || err == nil {
+		if h, err := promote(context.Background(), owner, opaque, i); h != nil || err == nil {
 			t.Fatal("foreign/zero intent promoted", err)
 		}
 		if err := owner.WithdrawReadIntent(context.Background(), opaque); err == nil {
@@ -139,15 +153,15 @@ func TestReadIntentFacadeRejectsOpaqueZeroForeignAndCrossedInput(t *testing.T) {
 	}
 	crossed := i
 	crossed.Binding.TaskEpoch++
-	if h, err := f.PromoteReadIntent(context.Background(), r, crossed); h != nil || err == nil {
+	if h, err := promote(context.Background(), f, r, crossed); h != nil || err == nil {
 		t.Fatal("crossed binding promoted", err)
 	}
-	if _, err := f.PromoteReadIntent(context.Background(), r, i); err != nil {
+	if _, err := promote(context.Background(), f, r, i); err != nil {
 		t.Fatal(err)
 	}
 	crossed = i
 	crossed.Prompt += " changed"
-	if h, err := f.PromoteReadIntent(context.Background(), r, crossed); h != nil || err == nil {
+	if h, err := promote(context.Background(), f, r, crossed); h != nil || err == nil {
 		t.Fatal("new prompt accepted", err)
 	}
 	if err := f.WithdrawReadIntent(context.Background(), r); err == nil || b.sends != 0 {

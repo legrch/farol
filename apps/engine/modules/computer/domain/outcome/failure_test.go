@@ -81,7 +81,7 @@ var written = []string{
 	"apps/engine/modules/computer/infra/connector",
 	"apps/engine/modules/computer/app/services/{authority,browse,connector,dispatch,execution,fence,mutation,process,workspace}", "apps/engine/modules/computer/app/capabilities/registry",
 	"apps/engine/modules/computer/domain/{authority,connector,fence,folder,mutation,process}",
-	"apps/engine/modules/task/inbound/rpc/{delegation,selection}", "apps/engine/modules/task/inbound/peers/{control,thread}",
+	"apps/engine/modules/task/inbound/rpc/selection", "apps/engine/modules/task/inbound/peers/{control,thread}",
 	"apps/engine/modules/task/domain/task", "apps/engine/modules/task/app/services/{handoff,profile}",
 	"apps/engine/modules/task/app/ports/capability",
 }

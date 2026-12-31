@@ -39,12 +39,6 @@ type disk struct {
 func private(s unix.Stat_t, kind uint32, mode uint32) bool {
 	return descriptor.Private(s, kind, mode, uint32(os.Geteuid()))
 }
-func openDisk(root string) (*disk, error) {
-	return openDiskWithCleanup(root, nativeCleanup{})
-}
-func openDiskWithCleanup(root string, cleanup nativeCleanup) (*disk, error) {
-	return openDiskWithin(context.Background(), root, cleanup)
-}
 
 // Await waits, as long as ctx waits for a predecessor, while another holds the
 // lock of the store below root, and takes nothing. A start asks it before it
@@ -58,7 +52,7 @@ func Await(ctx context.Context, root string) error {
 	err = descriptor.Flock(ctx, fd, unix.LOCK_EX)
 	_ = unix.Close(fd)
 	if descriptor.Held(err) {
-		return constructorError(refuse(err), ConstructorCleanupNotAcquired)
+		return refuse(err)
 	}
 	return nil
 }
@@ -66,24 +60,19 @@ func Await(ctx context.Context, root string) error {
 // openDiskWithin waits for the lock as long as ctx waits for a predecessor.
 func openDiskWithin(ctx context.Context, root string, cleanup nativeCleanup) (*disk, error) {
 	if !absolute(root) {
-		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)
+		return nil, unavailable()
 	}
 	canonical, err := filepath.EvalSymlinks(root)
 	if err != nil || canonical != root {
-		return nil, constructorError(refuse(err), ConstructorCleanupNotAcquired)
+		return nil, refuse(err)
 	}
 	dir, err := unix.Open(root, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 	if err != nil {
-		return nil, constructorError(refuse(err), ConstructorCleanupNotAcquired)
+		return nil, refuse(err)
 	}
 	d := &disk{root: root, dir: dir, lock: -1, syncDirectory: unix.Fsync, syncSnapshot: unix.Fsync, publishMark: descriptor.RenameNew, cleanup: cleanup}
 	fail := func(primary error) (*disk, error) {
-		closed := d.close()
-		status := ConstructorCleanupConfirmed
-		if closed != nil {
-			status = ConstructorCleanupUnknown
-		}
-		return nil, constructorError(errors.Join(primary, closed), status)
+		return nil, refuse(primary, d.close())
 	}
 	if d.identity, err = descriptor.Stat(dir); err != nil || !private(d.identity, unix.S_IFDIR, 0700) {
 		return fail(refuse(err))
@@ -143,7 +132,7 @@ func (d *disk) close() error {
 		*owned = -1
 		if fd >= 0 {
 			if err := d.cleanup.fd(fd); err != nil {
-				failures = errors.Join(failures, &cleanupFailure{cause: err})
+				failures = errors.Join(failures, refuse(err))
 			}
 		}
 	}
@@ -261,9 +250,6 @@ func (d *disk) create(raw []byte) error {
 		return &CommitFailure{Unknown: true, cause: err}
 	}
 	return nil
-}
-func (d *disk) write(raw []byte, expected [32]byte) error {
-	return d.writeWithPublication(raw, expected, nil)
 }
 
 // A current-consent refusal before rename is known and leaves Store usable for

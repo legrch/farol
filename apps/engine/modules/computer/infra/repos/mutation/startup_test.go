@@ -5,7 +5,6 @@ package mutation
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"math/rand"
 	"os"
@@ -16,8 +15,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 type historyCorpus struct {
@@ -52,15 +49,8 @@ func historyCorpora(t *testing.T) []historyCorpus {
 		return found
 	}
 	corpora := []historyCorpus{{"valid", selection, clone()}}
-	// A cleanup of one scratch file asks for the write it undoes, which the
-	// qualifier does not keep.
-	for _, part := range []string{"", "file", "creation"} {
-		name := "valid-file-cleanup"
-		if part != "" {
-			name = "file-cleanup-without-" + part
-		}
-		corpora = append(corpora, historyCorpus{name, selection, append(clone(), fileCleanupHistory(t, part)...)})
-	}
+	// Records of the removed self-test are passed over.
+	corpora = append(corpora, historyCorpus{"valid-retired", selection, append(clone(), retiredRecords(t)...)})
 	entries := clone()
 	corpora = append(corpora, historyCorpus{"unsettled-write", selection, append(entries, unsettledWrite(t))})
 	foreign := selection
@@ -137,34 +127,29 @@ func TestHistoryQualifierMatchesOnePassOriginalInAnyOrder(t *testing.T) {
 	}
 }
 
-func inspectOriginal(r *Repository, selection SettledSelection) (bool, error) {
-	ctx := context.Background()
-	return r.inspectProcessHistory(ctx, selection, 4096, freshInventoryBytes, func(entries []settledBytes, selection SettledSelection) (bool, error) {
-		return legacyQualifyFreshProcessHistory(ctx, entries, selection, len(entries))
-	})
-}
-
-// On a real store under the old walls the streaming inspection and the original
-// hold-everything inspection agree on the verdict, for the qualifier corpora and
-// for the faults that only a real directory has.
-func TestFreshInspectionMatchesHoldEverythingOriginalUnderOldWalls(t *testing.T) {
+// On a real store under the old walls the streaming inspection reaches the
+// verdict of the frozen one-pass original on every qualifier corpus, and
+// refuses the faults that only a real directory has.
+func TestFreshInspectionMatchesOnePassOriginalUnderOldWalls(t *testing.T) {
 	type damage struct {
 		name  string
+		want  string
 		apply func(t *testing.T, mutations string, entries []settledBytes)
 	}
+	const unobservable = "unknown=false err=COMPUTER_MUTATION_STORE_UNAVAILABLE"
 	damages := []damage{
-		{"stage-file", func(t *testing.T, mutations string, _ []settledBytes) {
+		{"stage-file", "unknown=false err=COMPUTER_MUTATION_STORE_NOT_SETTLED", func(t *testing.T, mutations string, _ []settledBytes) {
 			write(t, filepath.Join(mutations, "."+strings.Repeat("a", 64)+".json.tmp-1"), []byte("x"), 0600)
 		}},
-		{"group-readable-record", func(t *testing.T, mutations string, entries []settledBytes) {
+		{"group-readable-record", unobservable, func(t *testing.T, mutations string, entries []settledBytes) {
 			if err := os.Chmod(filepath.Join(mutations, entries[0].key), 0640); err != nil {
 				t.Fatal(err)
 			}
 		}},
-		{"empty-record", func(t *testing.T, mutations string, entries []settledBytes) {
+		{"empty-record", unobservable, func(t *testing.T, mutations string, entries []settledBytes) {
 			write(t, filepath.Join(mutations, entries[0].key), nil, 0600)
 		}},
-		{"symlink-record", func(t *testing.T, mutations string, entries []settledBytes) {
+		{"symlink-record", unobservable, func(t *testing.T, mutations string, entries []settledBytes) {
 			path := filepath.Join(mutations, entries[0].key)
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
@@ -173,7 +158,7 @@ func TestFreshInspectionMatchesHoldEverythingOriginalUnderOldWalls(t *testing.T)
 				t.Fatal(err)
 			}
 		}},
-		{"directory-record", func(t *testing.T, mutations string, entries []settledBytes) {
+		{"directory-record", unobservable, func(t *testing.T, mutations string, entries []settledBytes) {
 			path := filepath.Join(mutations, entries[0].key)
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
@@ -182,7 +167,7 @@ func TestFreshInspectionMatchesHoldEverythingOriginalUnderOldWalls(t *testing.T)
 				t.Fatal(err)
 			}
 		}},
-		{"hard-linked-record", func(t *testing.T, mutations string, entries []settledBytes) {
+		{"hard-linked-record", unobservable, func(t *testing.T, mutations string, entries []settledBytes) {
 			if err := os.Link(filepath.Join(mutations, entries[0].key), filepath.Join(mutations, "..", "second-link")); err != nil {
 				t.Fatal(err)
 			}
@@ -190,13 +175,14 @@ func TestFreshInspectionMatchesHoldEverythingOriginalUnderOldWalls(t *testing.T)
 	}
 	for _, corpus := range historyCorpora(t) {
 		t.Run(corpus.name, func(t *testing.T) {
-			compareStores(t, corpus.selection, corpus.entries, nil)
+			want := verdict(legacyQualifyFreshProcessHistory(context.Background(), corpus.entries, corpus.selection, len(corpus.entries)))
+			compareStores(t, corpus.selection, corpus.entries, nil, want)
 		})
 	}
 	selection, base := settledHistoryFixture(t, 60)
 	for _, d := range damages {
 		t.Run(d.name, func(t *testing.T) {
-			compareStores(t, selection, base, d.apply)
+			compareStores(t, selection, base, d.apply, d.want)
 		})
 	}
 }
@@ -208,7 +194,7 @@ func write(t *testing.T, path string, raw []byte, mode os.FileMode) {
 	}
 }
 
-func compareStores(t *testing.T, selection SettledSelection, entries []settledBytes, apply func(*testing.T, string, []settledBytes)) {
+func compareStores(t *testing.T, selection SettledSelection, entries []settledBytes, apply func(*testing.T, string, []settledBytes), want string) {
 	t.Helper()
 	root := settledNativeFixtureForRecords(t, entries)
 	if apply != nil {
@@ -220,10 +206,9 @@ func compareStores(t *testing.T, selection SettledSelection, entries []settledBy
 	}
 	defer r.Close()
 	before := settledNativeSnapshot(t, root.Path)
-	want := verdict(inspectOriginal(r, selection))
 	got := verdict(r.InspectFreshProcesses(context.Background(), selection))
 	if got != want {
-		t.Fatalf("streaming gave %q, the original gave %q", got, want)
+		t.Fatalf("streaming gave %q, want %q", got, want)
 	}
 	settledNativePreserved(t, root.Path, before)
 }
@@ -261,7 +246,7 @@ func placeStage(t *testing.T, mutations, target string, stageBefore bool) {
 	t.Skipf("this volume lists no candidate stage file name on the wanted side of %s", target)
 }
 
-// With more than one fault in a store the hold-everything inspection refused in
+// With more than one fault in a store a start refuses in
 // a fixed order: a name that is not a record key first, then a record that
 // cannot be observed, then a record that fails qualification. The streaming
 // inspection gives the same code whichever fault the directory's own listing
@@ -310,9 +295,7 @@ func TestFreshInspectionRefusalCodeParityUnderMultipleFaults(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer r.Close()
-				_, oldErr := inspectOriginal(r, selection)
 				_, newErr := r.InspectFreshProcesses(context.Background(), selection)
-				code(t, oldErr, c.want)
 				code(t, newErr, c.want)
 			})
 		}
@@ -347,48 +330,16 @@ func TestFreshInspectionChecksNamesBeforeSelection(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer r.Close()
-			_, oldErr := inspectOriginal(r, invalid)
 			_, newErr := r.InspectFreshProcesses(context.Background(), invalid)
-			code(t, oldErr, c.want)
 			code(t, newErr, c.want)
 		})
 	}
 }
 
-// fileCleanupHistory is a scratch folder, the file written into it and the
-// cleanup of that file, without the one named.
-func fileCleanupHistory(t *testing.T, without string) []settledBytes {
-	t.Helper()
-	creation, file, inventory := fileCleanupFixture(t)
-	cleanup, err := domain.RestoreScratchFileCleanup(*inventory, domain.Completed, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	creationKey, creationErr := recordKey(creation.Binding().Identity)
-	fileKey, fileErr := recordKey(file.Binding().Identity)
-	cleanupKey, cleanupErr := scratchCleanupKey(creation.Binding().Identity)
-	creationRaw, a := encode(creation)
-	fileRaw, b := encode(file)
-	cleanupRaw, c := encodeScratchFileCleanup(cleanup)
-	if err := errors.Join(creationErr, fileErr, cleanupErr, a, b, c); err != nil {
-		t.Fatal(err)
-	}
-	out := []settledBytes{{key: cleanupKey, raw: cleanupRaw}}
-	if without != "file" {
-		out = append(out, settledBytes{key: fileKey, raw: fileRaw})
-	}
-	if without != "creation" {
-		out = append(out, settledBytes{key: creationKey, raw: creationRaw})
-	}
-	return out
-}
-
-// A fresh start opens every record once. Only the write a file cleanup asks for
-// is read a second time.
+// A fresh start opens every record once.
 func TestFreshHistoryReadsEachRecordOnce(t *testing.T) {
 	selection, entries := settledHistoryFixture(t, 900)
-	added := fileCleanupHistory(t, "")
-	entries = append(entries, added...)
+	entries = append(entries, retiredRecords(t)...)
 	r, _ := freshStoreOver(t, selection, entries)
 	// Records that changed just before the start are read again.
 	time.Sleep(2 * stampMargin)
@@ -402,14 +353,9 @@ func TestFreshHistoryReadsEachRecordOnce(t *testing.T) {
 	if unknown, err := r.FreshHistory(context.Background(), true, selection); err != nil || unknown {
 		t.Fatalf("unknown=%v err=%v", unknown, err)
 	}
-	asked := added[1].key
 	for _, entry := range entries {
-		want := 1
-		if entry.key == asked {
-			want = 2
-		}
-		if opened[entry.key] != want {
-			t.Fatalf("record %s was opened %d times, want %d", entry.key, opened[entry.key], want)
+		if opened[entry.key] != 1 {
+			t.Fatalf("record %s was opened %d times, want 1", entry.key, opened[entry.key])
 		}
 	}
 	if len(opened) != len(entries) {
@@ -430,7 +376,7 @@ func TestHistoryQualifierKeepsOnlyWhatALaterCheckAsksFor(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	held := len(q.claims) + len(q.chunks) + len(q.scratchParents) + len(q.cleanupChildren) + len(q.fileCleanupChildren) + len(q.selfTestParents) + len(q.selfTestMarkers)
+	held := len(q.claims) + len(q.chunks)
 	if held != 0 || len(q.reservations) != 30 || len(q.seen) != len(entries) {
 		t.Fatalf("held=%d reservations=%d seen=%d of %d", held, len(q.reservations), len(q.seen), len(entries))
 	}

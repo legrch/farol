@@ -40,10 +40,6 @@ func (*memoryStore) HistoryFind(context.Context, repo.HistoryAnchor, string, rep
 	return nil, Refused
 }
 
-func (*memoryStore) HistoryTail(context.Context, repo.HistoryAnchor, string, string) (*repo.HistoryMatch, error) {
-	return nil, Refused
-}
-
 func (m *memoryStore) Load(context.Context) (*handoff.Head, error) {
 	if m.inside != nil && *m.inside {
 		panic("IO inside origin callback")

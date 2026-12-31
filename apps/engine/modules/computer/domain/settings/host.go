@@ -22,21 +22,6 @@ type Host struct {
 	SelectedPath, MissingPath string
 }
 
-// Matches reports source evidence that describes this host and no other.
-func (h Host) Matches() bool {
-	if h.TaskSource == nil {
-		return true
-	}
-	for _, side := range []string{"handoff", "followup"} {
-		witness := h.TaskSource.At(side)
-		if witness.Text("executablePath") != h.ExecutablePath || witness.Text("executableSha256") != h.ExecutableSHA256 ||
-			witness.Text("baseSchemaSha256") != h.SchemaSHA256 {
-			return false
-		}
-	}
-	return h.TaskSource.Text("handoff.status") != "supported" || h.TaskSource.Text("handoff.contract.version") == h.Version
-}
-
 // Replaces refuses HostIncompatible for a host that may not take the place of the
 // one d has. One without a proven handoff takes no place of a proven one: only the
 // saved file itself may be found to prove less, or another file taken where the

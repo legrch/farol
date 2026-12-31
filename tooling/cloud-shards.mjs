@@ -114,9 +114,7 @@ export const goSeconds = Object.freeze({
   "apps/engine/modules/computer/infra/repos/mutation": 41,
   "apps/engine/modules/release/infra/native/desktop": 12,
   "apps/engine/modules/task/app/services/selection": 5,
-  "apps/engine/modules/task/app/services/workflow": 24,
   "apps/engine/modules/task/infra/clients/codex": 5,
-  "apps/engine/modules/task/infra/workflow": 4,
   "apps/engine/kernel/domain/fence": 3,
   // As measured on a hosted Linux machine.
   "tests/engine": 680,

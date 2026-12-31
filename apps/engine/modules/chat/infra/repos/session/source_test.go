@@ -67,28 +67,6 @@ func TestASourceWrittenMeanwhileIsComparedNotReplaced(t *testing.T) {
 	refusal(t, s.PutSource(ctx, original(asked)), "CONTEXT_SOURCE_ID_CONFLICT")
 }
 
-func TestASourceOnlyInputMayBeRemoved(t *testing.T) {
-	s := opened(t, root(t))
-	check(t, s.DeleteSource(ctx, binding, asked.OperationID))
-	check(t, s.PutSource(ctx, original(asked)))
-	check(t, s.DeleteSource(ctx, binding, asked.OperationID))
-	if _, found, err := s.Source(ctx, binding, asked.OperationID); found || err != nil {
-		t.Error(found, err)
-	}
-	refusal(t, s.DeleteSource(ctx, binding, ""), "CONTEXT_SOURCE_ID_INVALID")
-}
-
-func TestKeepsTheSourceOfAnOperationThatIsNotProvenOver(t *testing.T) {
-	s := opened(t, root(t))
-	f := admit(t, s, asked)
-	// An admission is enough to retain it, before any publication intent.
-	f.release()
-	refusal(t, s.DeleteSource(ctx, binding, asked.OperationID), "CONTEXT_PUBLICATION_SOURCE_RETAINED")
-	done := opened(t, root(t))
-	cycle(t, done, 1)
-	check(t, done.DeleteSource(ctx, binding, "operation-1"))
-}
-
 func TestKeepsOneCompletedSummaryForObservation(t *testing.T) {
 	dir := root(t)
 	s := opened(t, dir)

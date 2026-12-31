@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-func TestUnsupportedPlatformNeverOpensWritesOrInspects(t *testing.T) {
-	ctx, root, limits := context.Background(), Root{}, Limits{}
+func TestUnsupportedPlatformNeverOpensOrWrites(t *testing.T) {
+	ctx, root := context.Background(), Root{}
 	refused := func(name string, absent bool, err error) {
 		t.Helper()
 		var failed *Failure
@@ -28,6 +28,4 @@ func TestUnsupportedPlatformNeverOpensWritesOrInspects(t *testing.T) {
 	if err := new(disk).close(); err != nil {
 		t.Fatal("close", err)
 	}
-	snapshot, err := inspectClosedSnapshot(ctx, root, limits)
-	refused("snapshot", snapshot == nil, err)
 }

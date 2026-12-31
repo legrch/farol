@@ -7,9 +7,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 )
 
-// Refresh is Service.Refresh for the bound renewal, which Attached overrides. A
+// refresh is Service.Refresh for the bound renewal, which Attached overrides. A
 // nil bound renewal refreshes the owner's own publication.
-func (r renewing) Refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
+func (r renewing) refresh(ctx context.Context, cmd RefreshCommand) (*RefreshResult, error) {
 	return r.s.refreshOnce(ctx, cmd, r.renewal)
 }
 
@@ -80,6 +80,6 @@ func Attached(root *Service) func(context.Context) error {
 
 // BeforeAdmission refreshes the exact renewal bound to the connector slot.
 func (r renewing) BeforeAdmission(ctx context.Context) error {
-	_, err := r.Refresh(ctx, RefreshCommand{})
+	_, err := r.refresh(ctx, RefreshCommand{})
 	return err
 }

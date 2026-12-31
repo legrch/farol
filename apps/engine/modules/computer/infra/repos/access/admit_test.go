@@ -59,6 +59,19 @@ func (n *discoveryNative) List(context.Context, storeport.ListRequest) (*storepo
 	panic("discovery must inspect the directory without enumerating children")
 }
 
+// RevokeApproval writes the revoked state that a saved store may hold: no
+// approval, and the seen generation kept.
+func (s *Store) RevokeApproval(ctx context.Context, revision uint64) error {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	n, err := s.next(ctx, revision)
+	if err != nil {
+		return err
+	}
+	n.Approval = nil
+	n.SeenApproval = true
+	return s.commit(ctx, n)
+}
 func discoveryContract(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n storeport.Workspace) *workspacect.Contract {
 	t.Helper()
 	s, err := workspacesvc.NewForExecution(lease, n, f.clock)

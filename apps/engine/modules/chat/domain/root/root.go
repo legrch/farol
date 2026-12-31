@@ -12,8 +12,3 @@ type Identity struct {
 // both nonzero. The owner is not part of validity because a root owned by uid 0
 // is a real object.
 func (i Identity) Valid() bool { return i.Device != 0 && i.Inode != 0 }
-
-// Same reports whether a and b name the same filesystem object: equal device
-// and inode. The owner is deliberately ignored; compare structs with == for
-// full equality.
-func Same(a, b Identity) bool { return a.Device == b.Device && a.Inode == b.Inode }

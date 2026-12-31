@@ -101,17 +101,3 @@ func TestFilePolicyUnknownRefusesOwnerAndTask(t *testing.T) {
 	p.Grant.FilePolicy = "unknown"
 	failure(t, AuthorizeTask(p, action(p, Read, "/work/readme"), now), "AUTHORITY_INFLATION_DENIED", "task-grant")
 }
-
-func TestFilePolicyNativeHostSelectionMustMatchCapturedTask(t *testing.T) {
-	_, _, p := fixtures(t)
-	p.Grant.FilePolicy = RootScopedFiles
-	host := NativeHost{OwnerID: p.Grant.OwnerID, TaskID: p.Grant.TaskID, TaskEpoch: p.Grant.TaskEpoch, Policy: p.Grant.Policy}
-	op := action(p, Read, "/work/readme")
-	if err := AuthorizeNativeHost(p, host, op, now); err != nil {
-		t.Fatal(err)
-	}
-	for _, mode := range []FilePolicy{LegacyProtectedFiles, "unknown"} {
-		host.FilePolicy = mode
-		failure(t, AuthorizeNativeHost(p, host, op, now), "AUTHORITY_COMPUTER_MISMATCH", "native-host")
-	}
-}

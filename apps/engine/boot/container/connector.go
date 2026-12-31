@@ -106,12 +106,9 @@ type Connector struct {
 // renewal scope, and the renewal scope once the slot started. The ports write
 // each field once, in that order.
 type ConnectorParts struct {
-	Guard *publication.Guard
-	Owner *connectorsvc.Service
-	Route *execution.Route
-	// Scratch reads a self-test's fixture in the files Route serves; nil without
-	// a workspace.
-	Scratch computerstore.ScratchReader
+	Guard   *publication.Guard
+	Owner   *connectorsvc.Service
+	Route   *execution.Route
 	Methods map[string]envelope.Method
 	publication.Renewals
 }
@@ -269,7 +266,7 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 	if err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}
-	parts.Route, parts.Scratch = route, native
+	parts.Route = route
 	id := c.identify()
 	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), rootinfra.Peer(id.ProfileID, id.BackendGeneration))
 	renewal := &publication.Renewal{Owner: connectorsvc.Borrow(parts.Owner), Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}

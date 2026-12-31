@@ -99,7 +99,7 @@ func executionOwner(t *testing.T, store repo.AdmissionJournal, sink *executionSi
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]client.Provider{task.Codex: sinkProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, sink}}, nil, intent.Fingerprint, providerclient.NewProgress)
+	s, err := tasksvc.NewOwned(r, filesystemAuthority{filesystemBinding(task.Codex)}, map[task.Provider]client.Provider{task.Codex: sinkProvider{filesystemProvider{filesystemReference(task.Codex, "create")}, sink}}, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,8 +150,8 @@ func TestExecutionMetadataPreservesSelectedProjectionAndCannotUndoFence(t *testi
 }
 func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	j, _ := filesystemFixture(t)
-	o, old, s := executionOwner(t, j, new(executionSink))
-	_, err := s.Result(filesystemCtx, tasksvc.ResultQuery{TaskID: "task"})
+	o, old, _ := executionOwner(t, j, new(executionSink))
+	_, err := observed(filesystemCtx, old, filesystemProvider{filesystemReference(task.Codex, "create")}, "task")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,12 +162,8 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := tasksvc.NewOwned(current, filesystemAuthority{filesystemBinding(task.Codex)}, nil, nil, intent.Fingerprint, providerclient.NewProgress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := service.Execution(filesystemCtx, tasksvc.ExecutionQuery{TaskID: "task", DispatchID: "create", Limit: 2, IncludeResult: true})
-	if err != nil || !out.Retained || out.Result != "final" {
+	out, err := current.LookupRetained(filesystemCtx, "create")
+	if err != nil || !out.Settled || !out.Receipt.Lifecycle.Terminal() || out.Receipt.Result != "final" {
 		t.Fatal(out, err)
 	}
 	if _, err := current.Lookup(filesystemCtx, "create"); !errors.Is(err, task.ErrIdentity) {
@@ -186,4 +182,30 @@ func TestExecutionRetainedReadAcrossEpochNeverIssuesAdmission(t *testing.T) {
 	if _, err := foreign.LookupRetained(filesystemCtx, "create"); !errors.Is(err, task.ErrIdentity) {
 		t.Fatal("foreign retained access", err)
 	}
+}
+
+// observed stores what the provider says of a task's turn and returns the task.
+func observed(ctx context.Context, journal interface {
+	Read(context.Context, string) (*repo.Snapshot, error)
+	Observe(context.Context, repo.Snapshot, task.Task) error
+}, provider interface {
+	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
+}, id string) (task.Task, error) {
+	before, err := journal.Read(ctx, id)
+	if err != nil {
+		return task.Task{}, err
+	}
+	current := before.Task
+	if !current.CanObserve(before.Pending) {
+		return current, nil
+	}
+	seen, err := provider.Observe(ctx, current.Binding, current.Reference)
+	if err != nil {
+		return task.Task{}, err
+	}
+	next, err := current.Observe(seen.Reference, seen.Lifecycle, seen.Result)
+	if err != nil {
+		return task.Task{}, err
+	}
+	return next, journal.Observe(ctx, *before, next)
 }

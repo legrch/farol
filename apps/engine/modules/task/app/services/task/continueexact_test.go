@@ -25,9 +25,9 @@ func (p *exactParentCountingProvider) Supports(c context.Context, b task.Binding
 func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) {
 	for _, parent := range []string{"", "bad\x00parent", "foreign-dispatch", "stale-dispatch"} {
 		t.Run(parent, func(t *testing.T) {
-			_, j, a, f, d := setup(task.Codex)
+			_, j, a, f := setup(task.Codex)
 			p := &exactParentCountingProvider{fakeProvider: f}
-			s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p}, d)
+			s := newService(j, a, map[task.Provider]client.Provider{task.Codex: p})
 			create(t, s, task.Codex)
 			complete(t, s)
 			before, _ := j.Read(ctx, "task-1")
@@ -50,7 +50,7 @@ func TestContinueExactRejectsDifferentParentBeforeAnyProviderWork(t *testing.T) 
 }
 
 func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
@@ -76,7 +76,7 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 	if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
 		t.Fatal(err)
 	}
-	if _, err := s.Control(ctx, ControlCommand{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
+	if _, err := s.control(ctx, mutationCommand{req.OperationID, req.TaskID, req.Message, task.Continue}, ""); !errors.Is(err, task.ErrConflict) {
 		t.Fatal("unguarded replay bypassed guard", err)
 	}
 	if f.calls != 2 {
@@ -96,11 +96,11 @@ func (p *exactParentBarrierProvider) Supports(c context.Context, b task.Binding)
 }
 
 func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
-	winner, j, a, f, d := setup(task.Codex)
+	winner, j, a, f := setup(task.Codex)
 	create(t, winner, task.Codex)
 	complete(t, winner)
 	blocked := &exactParentBarrierProvider{fakeProvider: &fakeProvider{caps: f.caps, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-3"), Lifecycle: task.Running}}, entered: make(chan struct{}), release: make(chan struct{})}
-	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked}, d)
+	loser := newService(j, a, map[task.Provider]client.Provider{task.Codex: blocked})
 	done := make(chan error, 1)
 	go func() {
 		_, err := loser.ContinueExact(ctx, ContinueExactCommand{"loser", "task-1", "next", "create-1"})
@@ -128,7 +128,7 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 	for _, window := range []string{"admit", "provider", "progress", "finish", "rejected"} {
 		t.Run(window, func(t *testing.T) {
-			s, j, _, f, _ := setup(task.Codex)
+			s, j, _, f := setup(task.Codex)
 			create(t, s, task.Codex)
 			complete(t, s)
 			f.receipt.Reference = reference(task.Codex, "turn-2")
@@ -177,7 +177,7 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 			if _, err := s.ContinueExact(ctx, changed); !errors.Is(err, task.ErrConflict) {
 				t.Fatal(err)
 			}
-			if _, err := s.Control(ctx, ControlCommand{req.OperationID, req.TaskID, req.Message, task.Continue}); !errors.Is(err, task.ErrConflict) {
+			if _, err := s.control(ctx, mutationCommand{req.OperationID, req.TaskID, req.Message, task.Continue}, ""); !errors.Is(err, task.ErrConflict) {
 				t.Fatal(err)
 			}
 			if f.calls != calls {
@@ -188,7 +188,7 @@ func TestContinueExactLostAcknowledgementsNeverReplayEffects(t *testing.T) {
 }
 
 func TestContinueExactConcurrentSameOperationHasOneEffect(t *testing.T) {
-	s, _, _, f, _ := setup(task.Codex)
+	s, _, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
@@ -210,12 +210,12 @@ func TestContinueExactConcurrentSameOperationHasOneEffect(t *testing.T) {
 }
 
 func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) {
-	s, j, _, f, _ := setup(task.Codex)
+	s, j, _, f := setup(task.Codex)
 	create(t, s, task.Codex)
 	complete(t, s)
 	f.receipt.Reference = reference(task.Codex, "turn-2")
-	req := ControlCommand{"follow-up", "task-1", "next", task.Continue}
-	if _, err := s.Control(ctx, req); err != nil {
+	req := mutationCommand{"follow-up", "task-1", "next", task.Continue}
+	if _, err := s.control(ctx, req, ""); err != nil {
 		t.Fatal(err)
 	}
 	op, _ := j.Lookup(ctx, req.OperationID)
@@ -228,7 +228,7 @@ func TestLegacyContinueDigestAndPositionalCallersRemainCompatible(t *testing.T) 
 	if err != nil || sum(bytes) != op.Intent.Digest {
 		t.Fatal("legacy canonical digest changed", err)
 	}
-	if _, err := s.Control(ctx, req); err != nil {
+	if _, err := s.control(ctx, req, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.ContinueExact(ctx, ContinueExactCommand{req.OperationID, req.TaskID, req.Message, "create-1"}); !errors.Is(err, task.ErrConflict) {

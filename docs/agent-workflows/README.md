@@ -1,15 +1,12 @@
 # Finite workflows over Task
 
-This additive Go slice coordinates a finite plan through the existing Task
-owner. It does not register a shipping capability. Run the offline witness with:
+**Deleted on 2026-12-31.** No production code composed this slice, so its
+packages, its wiring and their tests were removed; Git keeps them. This folder
+records that unshipped proposal. Nothing below runs today, including the
+commands and [example-plan.json](example-plan.json).
 
-```sh
-go test -race ./apps/engine/modules/task/domain/workflow ./apps/engine/modules/task/app/services/workflow
-```
-
-[example-plan.json](example-plan.json) is loaded and executed by
-`TestCompositionDocumentedExample` through that same real Task composition.
-The provider inputs and outputs in that witness are synthetic.
+This additive Go slice coordinated a finite plan through the existing Task
+owner. It never registered a shipping capability.
 
 The domain validates bounded acyclic plans with stable step, task, launch,
 cancellation and delivery operation IDs. A step declares capabilities,

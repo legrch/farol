@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	claudeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
@@ -40,48 +39,37 @@ func (a *queuedModelAuthority) Recheck(_ context.Context, b task.Binding) error 
 func (a *queuedModelAuthority) RecheckParent(context.Context, task.Parent) error { return nil }
 
 type scriptedClaudeProvider struct {
-	selected  *claudeclient.Selected
-	calls     int
-	lostAck   bool
-	arguments []string
-	observed  claudeclient.ObservedModel
-	current   func() (*task.CurrentBinding, error)
-	admitted  *task.CurrentBinding
+	selected task.Binding
+	calls    int
+	lostAck  bool
+	model    string
+	reported string
+	current  func() (*task.CurrentBinding, error)
+	admitted *task.CurrentBinding
 }
 
 func (p *scriptedClaudeProvider) Supports(_ context.Context, b task.Binding) (task.Capabilities, error) {
-	if b != p.selected.Binding() {
+	if b != p.selected {
 		return task.Capabilities{}, task.ErrIdentity
 	}
 	return task.Capabilities{Create: true, Resume: true}, nil
 }
 func (p *scriptedClaudeProvider) DispatchObserved(c context.Context, d client.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
-	inv, err := p.selected.Build(d)
-	if err != nil {
-		return task.Receipt{}, err
-	}
-	// Independent fixture input oracle for the shipping serialized invocation.
-	args := inv.Arguments()
-	if len(args) != 14 || args[0] != "--print" || args[2] != "stream-json" || args[6] != "--model" || args[7] != "fixture-model-a" || args[8] != "--permission-mode" || args[9] != "default" || args[12] != "--effort" || args[13] != "high" || string(inv.Input()) != "bounded task\n" {
+	if d.Intent.Binding != p.selected || d.Message != "bounded task" {
 		return task.Receipt{}, errors.New("SCRIPTED_CLAUDE_INVOCATION_REFUSED")
 	}
+	var err error
 	p.admitted, err = p.current()
 	if err != nil || p.admitted == nil {
 		return task.Receipt{}, task.ErrState
 	}
 	p.calls++
-	p.arguments = args
+	p.model = d.Intent.Binding.Model
 	if p.lostAck {
 		return task.Receipt{State: task.Uncertain}, nil
 	}
-	parser, _ := claudeclient.NewStream(inv.Expected())
-	// The reported model comes from this provider-boundary script, not echoing DTO.
-	raw := `{"type":"system","subtype":"init","session_id":"12345678-1234-1234-1234-123456789abc","cwd":"/fixture/writer","model":"fixture-model-a","permissionMode":"default"}` + "\n"
-	if _, err := parser.Feed([]byte(raw)); err != nil {
-		return task.Receipt{}, err
-	}
-	p.observed = parser.Snapshot().Observed
-	ref := task.Reference{SessionID: p.observed.SessionID, InvocationID: d.Intent.OperationID}
+	p.reported = p.model
+	ref := task.Reference{SessionID: "12345678-1234-1234-1234-123456789abc", InvocationID: d.Intent.OperationID}
 	if err := record(ref); err != nil {
 		return task.Receipt{State: task.Uncertain}, err
 	}
@@ -97,14 +85,8 @@ func queuedClaude(t *testing.T, j repo.AdmissionJournal) (*Service, *queuedModel
 	b.Model = "fixture-model-a"
 	b.Writer.Path = "/fixture/writer"
 	a := &queuedModelAuthority{configured: b, authorized: b}
-	selection := r.Selection()
-	scope := task.AdmissionBinding{OwnerID: selection.OwnerID, SessionID: selection.SessionID, TaskID: selection.TaskID, TaskEpoch: selection.TaskEpoch, ParticipantID: selection.ParticipantID, TurnID: selection.TurnID}
-	selected, err := claudeclient.NewSelection(claudeclient.Selection{Binding: b, Scope: scope, RuntimeID: "fixture-runtime", AdmissionID: "authority-correlation", SessionID: "12345678-1234-1234-1234-123456789abc", ReportedModel: "fixture-model-a", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}, ExactResume: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p := &scriptedClaudeProvider{selected: selected, current: func() (*task.CurrentBinding, error) { return current(r) }}
-	s, err := NewOwned(r, a, map[task.Provider]client.Provider{task.Claude: p}, nil, intent.Fingerprint, providerclient.NewProgress)
+	p := &scriptedClaudeProvider{selected: b, current: func() (*task.CurrentBinding, error) { return current(r) }}
+	s, err := NewOwned(r, a, map[task.Provider]client.Provider{task.Claude: p}, intent.Fingerprint, providerclient.NewProgress)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +116,7 @@ func TestClaudeSelectionAcrossDispatchBarrierRetainsModelOrBlocksBeforeEffect(t 
 					t.Fatal("stale readiness reached provider", out, p.calls)
 				}
 			} else {
-				if p.calls != 1 || p.arguments[7] != "fixture-model-a" || p.observed.Model != "fixture-model-a" || p.observed.Evidence != "provider_reported" || p.admitted.TaskEpoch != 1 {
+				if p.calls != 1 || p.model != "fixture-model-a" || p.reported != "fixture-model-a" || p.admitted.TaskEpoch != 1 {
 					t.Fatal("queued selection silently changed", p)
 				}
 			}
@@ -163,16 +145,16 @@ func TestClaudeUnknownDoesNotReresolveOrSendInputUnderNewModel(t *testing.T) {
 	if err != nil || again.Receipt.State != task.Uncertain || p.calls != 1 || a.resolves != 1 {
 		t.Fatal("lost ACK retried/resolved", again, err)
 	}
-	if _, err := s.Control(ctx, ControlCommand{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Resume}); err == nil {
+	if _, err := s.control(ctx, mutationCommand{OperationID: "resume-after-unknown", TaskID: "task-1", Message: "bounded task", Action: task.Resume}, ""); err == nil {
 		t.Fatal("unknown resume admitted")
 	}
-	if _, err := s.Control(ctx, ControlCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}); err == nil {
+	if _, err := s.control(ctx, mutationCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}, ""); err == nil {
 		t.Fatal("active input admitted")
 	}
 	if p.calls != 1 {
 		t.Fatal("unknown repaired through another operation")
 	}
-	if p.observed.Evidence != "" {
+	if p.reported != "" {
 		t.Fatal("configured model became observed after lost reply")
 	}
 }
@@ -183,7 +165,7 @@ func TestKnownRunningClaudeRefusesActiveInputBeforeAnotherFixtureSubmission(t *t
 	if err != nil || out.Receipt.State != task.Known {
 		t.Fatal(out, err)
 	}
-	_, err = s.Control(ctx, ControlCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message})
+	_, err = s.control(ctx, mutationCommand{OperationID: "active-input", TaskID: "task-1", Message: "steer", Action: task.Message}, "")
 	if !errors.Is(err, task.ErrUnsupported) || p.calls != 1 {
 		t.Fatal("active input became another invocation", err, p.calls)
 	}
@@ -212,7 +194,7 @@ func TestCreateRefusesMalformedCommandBeforeAnyProviderWork(t *testing.T) {
 		"message":      func(c *CreateCommand) { c.Message = "" },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, j, _, p, _ := setup(task.Codex)
+			s, j, _, p := setup(task.Codex)
 			cmd := request(task.Codex)
 			mutate(&cmd)
 			if out, err := s.Create(ctx, cmd); out != nil || !errors.Is(err, task.ErrInvalid) {
@@ -222,5 +204,22 @@ func TestCreateRefusesMalformedCommandBeforeAnyProviderWork(t *testing.T) {
 				t.Fatalf("refused create had effects: calls=%d ops=%d", p.calls, len(j.ops))
 			}
 		})
+	}
+}
+
+func TestResolveRequiresValidMatchingAuthority(t *testing.T) {
+	s, _, a, _ := setup(task.Codex)
+	q := request(task.Codex).Selection
+	if out, err := s.resolve(ctx, q); err != nil || out.Binding != a.binding {
+		t.Fatal(out, err)
+	}
+	q.WorkspaceID = "other"
+	if out, err := s.resolve(ctx, q); err != task.ErrIdentity || out != nil {
+		t.Fatal(out, err)
+	}
+	q.WorkspaceID = a.binding.WorkspaceID
+	a.binding.HostID = ""
+	if out, err := s.resolve(ctx, q); err != task.ErrIdentity || out != nil {
+		t.Fatal(out, err)
 	}
 }

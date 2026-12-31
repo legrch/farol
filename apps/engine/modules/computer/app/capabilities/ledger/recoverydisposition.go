@@ -8,7 +8,7 @@ import (
 
 // RecoveryDisposition, ReserveRecovery and ReleaseRecovery are the ledger as
 // a closed connector slot's recovery reaches it: repo.ConnectorLedger.
-func (r *Capability[M, P, S]) RecoveryDisposition(ctx context.Context, reserved bool) (ledger.Disposition, error) {
+func (r *Capability[M, P]) RecoveryDisposition(ctx context.Context, reserved bool) (ledger.Disposition, error) {
 	out, err := r.ledger.recoveryDisposition(ctx, recoveryDispositionQuery{Reserved: reserved})
 	if err != nil {
 		return "", err
@@ -36,6 +36,5 @@ func (l *book[P]) recoveryDisposition(_ context.Context, q recoveryDispositionQu
 
 // disposition judges the ledger. The caller holds the Gate.
 func (l *book[P]) disposition(reserved bool) ledger.Disposition {
-	return ledger.Dispose(ledger.Recovery{Ready: l.staging.Ready(), State: l.state, Reserved: reserved,
-		Parent: ledger.Disposition(l.staging.Parent()), Staging: l.staging.Pending()}, l.entries)
+	return ledger.Dispose(ledger.Recovery{Ready: l.ready(), State: l.state, Reserved: reserved}, l.entries)
 }

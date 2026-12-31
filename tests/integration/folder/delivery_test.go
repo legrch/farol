@@ -119,7 +119,9 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	records, err := mutationrepo.New(ctx, mutationrepo.Root{Path: journal, Device: uint64(found.Dev), Inode: found.Ino, OwnerUID: uint32(os.Geteuid())})
 	must(t, err)
 	t.Cleanup(func() { _ = records.Close() })
-	native, writer := filesystem.New(house), filesystem.NewMutable(house)
+	native := filesystem.New(house)
+	writer, err := filesystem.NewMutableWithFilePolicy(house, authority.LegacyProtectedFiles)
+	must(t, err)
 	source := publicationsvc.Source{Root: root, Native: native}
 	mutations, err := container.WriteOwner(mutationsvc.Root{ID: mutationsvc.RootOf(&struct{ int }{}), Identity: identity,
 		Renew: func(ctx context.Context) error {
@@ -127,7 +129,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 			return err
 		},
 		Authority: source.Approval, Clock: func() port.Clock { return nil }, Fallback: accessrepo.Clock{},
-		Writes: capability.MutationOwners{Repository: records, Native: writer, Scratch: writer, Digester: filesystem.Digester{}}}, claim, claims)
+		Writes: capability.MutationOwners{Repository: records, Native: writer, Digester: filesystem.Digester{}}}, claim, claims)
 	must(t, err)
 
 	withdrawn, err := root.Deactivate(ctx, publicationsvc.DeactivateCommand{OperationID: "withdraw"})

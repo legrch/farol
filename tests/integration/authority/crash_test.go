@@ -190,11 +190,11 @@ func process(
 	t *testing.T, root string, create bool, f *fuse, generation string,
 ) (*service.Service, *stop.Capability, *access.Store) {
 	t.Helper()
-	open := access.Open
+	mode := "open"
 	if create {
-		open = access.Create
+		mode = "create"
 	}
-	held, err := open(filepath.Join(root, "custody"), custody, clock{})
+	held, err := access.OpenMode(context.Background(), mode, filepath.Join(root, "custody"), custody, clock{})
 	must(t, err)
 	continuity := &bench{t: t, root: root, generation: generation, plan: plan{Running: create}}
 	stops := stop.New(recorded{held, f}, boot{}, evidence{continuity}, stop.Scope{

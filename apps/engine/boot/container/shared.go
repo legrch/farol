@@ -14,7 +14,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	fencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/fence"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
@@ -27,12 +26,10 @@ import (
 	fencerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
-	stageinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/stage"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -113,29 +110,6 @@ func DialConnector(members socket.Sessions) (func(context.Context, wire.Computer
 	return connectorinfra.Transports(connectorrpc.Listen(published, members)), nil
 }
 
-// LaunchRoot is the launch root of one state directory as a composition that
-// serves a connector's member itself takes it: the root's owner, which prepares
-// a launch for the member, the sessions that admit members to it and what the
-// desktop asks of it.
-func LaunchRoot(directory string) (lifecyclesvc.Launch, socket.Sessions, map[string]envelope.Method, error) {
-	launch, err := newLaunchOwners(directory)
-	if err != nil {
-		return lifecyclesvc.Launch{}, nil, nil, err
-	}
-	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence))
-	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members(), asked, err
-}
-
-// ContextFences is the execution fence of one state directory as the context
-// owner raises it, for a composition that serves the context owner alone.
-func ContextFences(directory string) (client.ContextFences, error) {
-	fence, err := newExecutionFence(directory)
-	if err != nil {
-		return nil, err
-	}
-	return fencepeer.New(fencect.New(fence)), nil
-}
-
 // storageArea is what one start keeps on disk: the profile roots and the owners
 // over them.
 type storageArea struct {
@@ -145,7 +119,6 @@ type storageArea struct {
 	// computer and chat are the profile roots the start verified; a fresh
 	// session replaces chat.
 	computer, chat profile.Root
-	stageOwners    assembly.Lazy[*stageinfra.Owner]
 }
 
 func (a *storageArea) peer() wire.Context {
@@ -182,9 +155,6 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		bind.Authority(r.computer().reserving.Authority, state, claim),
 		bind.Connection(r.computer().connection, state, claim),
 		bind.Connector(r.computer().connector.Service),
-		bind.SelfTest(r.computer().connector.Service != nil, SelfTestSelection(func() func(context.Context) (*selftestsvc.Slot, error) {
-			return r.computer().ingress.selfTest(r.computer().connector)
-		})),
 		bind.Support(evidencerpc.Where(r.computer().settings != nil && r.computer().support != nil, r.computer().support), claim),
 	)
 }

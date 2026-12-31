@@ -28,8 +28,7 @@ func (nativeMutation) root() (int, error) {
 func (nativeMutation) open(parent int, name string, flags int, mode uint32) (int, error) {
 	return unix.Openat(parent, name, flags, mode)
 }
-func (nativeMutation) close(fd int)              { _ = unix.Close(fd) }
-func (nativeMutation) closeChecked(fd int) error { return unix.Close(fd) }
+func (nativeMutation) close(fd int) { _ = unix.Close(fd) }
 func (nativeMutation) stat(fd int) (fileVersion, error) {
 	var s unix.Stat_t
 	err := unix.Fstat(fd, &s)

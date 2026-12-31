@@ -15,9 +15,3 @@ type Authority interface {
 	// never authorize delivery to another root task.
 	RecheckParent(context.Context, task.Parent) error
 }
-
-// Delivery addresses the initiating parent's exact thread/turn. A provider final
-// result is not this acknowledgement. Unknown delivery cannot be re-sent.
-type Delivery interface {
-	Send(context.Context, task.Parent, string, task.Reference, string) (task.Receipt, error)
-}

@@ -175,16 +175,15 @@ func TestProvesAbsenceOnlyWithoutAnyTrace(t *testing.T) {
 	refusal(t, err, "CONTEXT_PUBLICATION_BINDING_INVALID")
 }
 
-func TestReleaseDeletionAndReplacementWaitForAPublication(t *testing.T) {
+func TestReleaseAndReplacementWaitForAPublication(t *testing.T) {
 	s := opened(t, root(t))
 	f, request := pending(t, s)
-	done := make(chan error, 3)
+	done := make(chan error, 2)
 	s.disk.around = func(step string, do func() error) error {
 		if step == "publish" {
 			s.disk.around = nil
 			next, err := f.current.MarkOutcomeUnknown("LATE")
 			check(t, err)
-			go func() { done <- s.DeleteSource(ctx, binding, asked.OperationID) }()
 			go func() { done <- s.Release(ctx, f.grant) }()
 			go func() { done <- s.Save(ctx, next, &f.grant) }()
 		}
@@ -195,8 +194,8 @@ func TestReleaseDeletionAndReplacementWaitForAPublication(t *testing.T) {
 	if got.Standing != Published {
 		t.Error(got.Standing)
 	}
-	for range 3 {
-		// Each ran after the publication; a deletion or a save may then be refused.
+	for range 2 {
+		// Each ran after the publication; a save may then be refused.
 		if err := <-done; err != nil && failure.Of(err) != failure.Refused {
 			t.Error(err)
 		}
@@ -222,7 +221,6 @@ func TestACorruptIntentIsInconclusiveAndRetains(t *testing.T) {
 	put(t, path, "{", 0o600)
 	_, err = s.Observe(ctx, binding, asked.OperationID)
 	refusal(t, err, "CONTEXT_PUBLICATION_CORRUPT")
-	refusal(t, s.DeleteSource(ctx, binding, asked.OperationID), "CONTEXT_PUBLICATION_CORRUPT")
 	refusal(t, s.DeleteTask(ctx, binding), "CONTEXT_PUBLICATION_CORRUPT")
 	// A second name is not another way to be read.
 	check(t, os.Link(path, path+".beside"))

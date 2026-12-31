@@ -26,7 +26,8 @@ func (f Fixture) Attempt() *Attempt {
 }
 
 // Inspect is a test seam: the attempt's waits for its cancel and its audit
-// details. The caller holds the ledger Gate.
+// details, and whether its cancellation is uncertain. The caller holds the
+// ledger Gate.
 func Inspect(p *Attempt) Fixture {
-	return Fixture{CancelDone: p.cancelDone, AuditDone: p.auditDone}
+	return Fixture{CancelUnknown: p.cancelUnknown, CancelDone: p.cancelDone, AuditDone: p.auditDone}
 }

@@ -17,9 +17,6 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 		return nil, err
 	}
 	defer unix.Close(fd)
-	if s.scratch != nil && !scratchOpenedMatches(s.root, parent, fd, *s.scratch) {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
-	}
 	allowed, err := s.allowBytes(before.Size, ceiling, explicit)
 	if err != nil || !allowed {
 		return nil, err
@@ -48,7 +45,7 @@ func (s *searchScan) readSearchBytes(parent int, name string, ceiling int, expli
 	}
 	after, err := stat(fd)
 	var current unix.Stat_t
-	if err != nil || !stable(before, after) || after.Nlink != 1 || unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !stable(before, current) || current.Nlink != 1 || s.scratch != nil && !scratchOpenedMatches(s.root, parent, fd, *s.scratch) {
+	if err != nil || !stable(before, after) || after.Nlink != 1 || unix.Fstatat(parent, name, &current, unix.AT_SYMLINK_NOFOLLOW) != nil || !stable(before, current) || current.Nlink != 1 {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
 	return raw, nil

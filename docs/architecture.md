@@ -179,7 +179,7 @@ composition is in `apps/engine/boot/container`, one module or subject per file
 wired component, kept by `pkg/assembly`, which only `boot` may import. The start
 of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
 Settings and Task areas; it records each owner in the `container`, which keeps no
-area. `boot.NewNativeRuntime` passes it the build identity. The runtime's
+area. `serve` passes it the build identity. The runtime's
 white-box tests sit beside it until they leave for their own places.
 
 ## Shared infrastructure decision
@@ -187,9 +187,11 @@ white-box tests sit beside it until they leave for their own places.
 Go shared code follows
 [ADR-0002](decisions/0002-uniform-names-tests-composition.md): kernel domain
 values under `apps/engine/kernel/domain` and flat `pkg/<word>` kits for module
-infrastructure, adapters and boot. The shared peer ports and the shared peer that
-the decision also allows have no consumer today and do not exist. Module failures and cancellation remain separately
-owned.
+infrastructure, adapters and boot. The kernel's one application port is the
+passive clock, `apps/engine/kernel/app/port/clock`, which only tells the time of
+day; account milliseconds, timers and monotonic clocks stay with their modules.
+The shared peer that the decision also allows has no consumer today and does not
+exist. Module failures and cancellation remain separately owned.
 
 ## Isolation and evidence boundary
 

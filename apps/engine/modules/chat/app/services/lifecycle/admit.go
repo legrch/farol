@@ -49,12 +49,6 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 		s.deps.Gate.Unlock()
 		return nil, turn.Conflict
 	}
-	if conversation != nil && conversation.retained != nil && conversation.previous == nil {
-		if _, exists := s.providerOwners[conversation.target.ConversationID]; exists {
-			s.deps.Gate.Unlock()
-			return nil, turn.Conflict
-		}
-	}
 	candidate := s.queue.Clone()
 	after, err := candidate.Admit(binding.Identity(), digest)
 	if err != nil {

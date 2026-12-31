@@ -45,6 +45,14 @@ func admittedStop(t *testing.T, f stateFixture, n int) stop.StopRequest {
 	return r
 }
 
+// refuseStop records that original Stop id was refused before any effect, the
+// terminal entry that a saved ledger may hold.
+func refuseStop(ctx context.Context, s *Store, id string) error {
+	entry, _ := s.stops.Find(id)
+	entry.Phase, entry.Refusal = stop.StopRefusedBeforeDispatch, "cancelled_before_dispatch"
+	return s.AdvanceStop(ctx, id, entry)
+}
+
 func TestStopStoreFreshWithoutWitnessLeavesOriginalApprovalGateUnchanged(t *testing.T) {
 	f := fixtureState(t)
 	s, err := f.store.StopStatus(context.Background())
@@ -83,9 +91,6 @@ func TestStopOriginalIntentBeforeEffectFencesCurrentAuthorityWithoutC4WAL(t *tes
 	second := stopStoreRequest(f, 2)
 	if _, admitted, err = f.store.BeginStop(ctx, second); !errors.Is(err, stop.ErrStopPending) || admitted {
 		t.Fatal("second parent crossed pending first Stop", err)
-	}
-	if _, admitted, err = f.store.BeginTransition(ctx, transitionIntent); err == nil || admitted {
-		t.Fatal("unlinked C4 child crossed prerequisite admission")
 	}
 	lock, err := os.Stat(filepath.Join(f.root, lockName))
 	if err != nil || lock.Size() != 0 {
@@ -295,7 +300,7 @@ func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
 	ctx := context.Background()
 	for n := 1; n <= stop.MaxStopEntries; n++ {
 		r := admittedStop(t, f, n)
-		if err := f.store.RefuseStopBeforeDispatch(ctx, r.OperationID); err != nil {
+		if err := refuseStop(ctx, f.store, r.OperationID); err != nil {
 			t.Fatal(n, err)
 		}
 		s, err := f.store.StopStatus(ctx)
@@ -307,7 +312,7 @@ func TestStopKnownPreDispatchRefusalAndBoundedTerminalSuccession(t *testing.T) {
 		}
 	}
 	next := admittedStop(t, f, stop.MaxStopEntries+1)
-	if err := f.store.RefuseStopBeforeDispatch(ctx, next.OperationID); err != nil {
+	if err := refuseStop(ctx, f.store, next.OperationID); err != nil {
 		t.Fatal(err)
 	}
 	reopened := restored(t, f)
@@ -342,10 +347,9 @@ func TestStopFullLedgerKeepsTheNamedParentAndGivesUpTheNext(t *testing.T) {
 	ctx := context.Background()
 	child := linkedChildRequest(f)
 	parent := completeLinkedStopFixture(t, f, child)
-	linkTransition(t, f.store, child, parent.OperationID)
-	certifyTransition(t, f.store, child.OperationID, stop.Refused)
+	f.store, _ = linkTransition(t, f, child, parent.OperationID, stop.Refused)
 	for n := 2; n <= stop.MaxStopEntries; n++ {
-		if err := f.store.RefuseStopBeforeDispatch(ctx, admittedStop(t, f, n).OperationID); err != nil {
+		if err := refuseStop(ctx, f.store, admittedStop(t, f, n).OperationID); err != nil {
 			t.Fatal(n, err)
 		}
 	}
@@ -406,9 +410,6 @@ func TestStopCompletedWithOriginalACKsCannotBeRecastAsChildAdmission(t *testing.
 	next.Phase = stop.StopComplete
 	if err := f.store.AdvanceStop(ctx, r.OperationID, next); err == nil {
 		t.Fatal("terminal certificate without effect ACKs was accepted")
-	}
-	if _, admitted, err := f.store.BeginTransition(ctx, transitionIntent); err == nil || admitted {
-		t.Fatal("legacy C4 child bypassed original prerequisite")
 	}
 }
 
@@ -571,7 +572,8 @@ func TestLinkedTransitionIsReadBackWithItsParentAndStillRestricts(t *testing.T) 
 	child := linkedChildRequest(f)
 	parent := completeLinkedStopFixture(t, f, child)
 	before := f.store.stopLedgerDigest
-	link := linkTransition(t, f.store, child, parent.OperationID)
+	linked, link := linkTransition(t, f, child, parent.OperationID, stop.Intent)
+	f.store = linked
 	raw, err := f.store.disk.readJournal()
 	if err != nil || !bytes.Contains(raw, []byte(`"schema":2`)) {
 		t.Fatal("linked C4 is not of the strict schema 2", err)
@@ -593,12 +595,6 @@ func TestLinkedTransitionIsReadBackWithItsParentAndStillRestricts(t *testing.T) 
 	if _, first, err := reopened.BeginStop(ctx, stopStoreRequest(f, 2)); err == nil || first {
 		t.Fatal("new Stop admitted while original C4 child pending")
 	}
-	other := child
-	other.OperationID = "99999999-9999-4999-8999-999999999999"
-	other.RequestDigest = strings.Repeat("1", 64)
-	if _, admitted, err := reopened.BeginTransition(ctx, other); err == nil || admitted {
-		t.Fatal("legacy unlinked C4 path bypassed the consumed parent")
-	}
 }
 
 // The Stop a recorded transition names as its parent is never given up.
@@ -609,8 +605,7 @@ func TestStopNamedByATransitionIsKept(t *testing.T) {
 	if f.store.certifies(parent.OperationID) {
 		t.Fatal("kept before any transition names it")
 	}
-	linkTransition(t, f.store, child, parent.OperationID)
-	reopened := restored(t, f)
+	reopened, _ := linkTransition(t, f, child, parent.OperationID, stop.Intent)
 	if !reopened.certifies(parent.OperationID) || reopened.certifies(child.OperationID) {
 		t.Fatal("the parent of the recorded transition is not kept")
 	}
@@ -641,7 +636,7 @@ func TestStopReopenedOriginalCannotAdvanceOrRefuseWithIdenticalApprovalBytes(t *
 	if err := reopened.AdvanceStop(ctx, r.OperationID, original); !errors.Is(err, stop.ErrStopRefused) {
 		t.Fatal("reopened owner advanced original Stop", err)
 	}
-	if err := reopened.RefuseStopBeforeDispatch(ctx, r.OperationID); !errors.Is(err, stop.ErrStopRefused) {
+	if err := refuseStop(ctx, reopened, r.OperationID); !errors.Is(err, stop.ErrStopRefused) {
 		t.Fatal("reopened owner fabricated no-dispatch proof", err)
 	}
 	if reopened.digest != originalDigest || reopened.current.Revision != originalRevision {
@@ -674,10 +669,10 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 	if err := f.store.AdvanceStop(ctx, foreign.OperationID, nextForeign); !errors.Is(err, stop.ErrStopRefused) {
 		t.Fatal("foreign UUID advanced original lifetime", err)
 	}
-	if err := f.store.RefuseStopBeforeDispatch(ctx, foreign.OperationID); !errors.Is(err, stop.ErrStopRefused) {
+	if err := refuseStop(ctx, f.store, foreign.OperationID); !errors.Is(err, stop.ErrStopRefused) {
 		t.Fatal("foreign UUID supplied no-dispatch evidence", err)
 	}
-	if err := f.store.RefuseStopBeforeDispatch(ctx, r.OperationID); err != nil {
+	if err := refuseStop(ctx, f.store, r.OperationID); err != nil {
 		t.Fatal("fresh original could not make known no-dispatch refusal", err)
 	}
 	if f.store.activeStopID != "" {
@@ -693,10 +688,10 @@ func TestStopOnlyFreshFirstBeginGrantsRuntimeRightAndTerminalReleasesIt(t *testi
 		f.store.activeStopID != foreign.OperationID {
 		t.Fatal("known terminal did not permit an independent fresh parent", err)
 	}
-	if err := f.store.RefuseStopBeforeDispatch(ctx, r.OperationID); !errors.Is(err, stop.ErrStopRefused) {
+	if err := refuseStop(ctx, f.store, r.OperationID); !errors.Is(err, stop.ErrStopRefused) {
 		t.Fatal("retired parent regained prior dispatch rights", err)
 	}
-	if err := f.store.RefuseStopBeforeDispatch(ctx, foreign.OperationID); err != nil ||
+	if err := refuseStop(ctx, f.store, foreign.OperationID); err != nil ||
 		f.store.activeStopID != "" {
 		t.Fatal("second original did not settle its runtime right", err)
 	}
@@ -784,7 +779,7 @@ func TestStopUnknownPublicationRevokesRightWithoutReplayingAfterReopen(t *testin
 		reopened.activeStopID != "" {
 		t.Fatal("reopen lost unknown original phase", err)
 	}
-	if err := reopened.RefuseStopBeforeDispatch(context.Background(), r.OperationID); !errors.Is(err, stop.ErrStopRefused) {
+	if err := refuseStop(context.Background(), reopened, r.OperationID); !errors.Is(err, stop.ErrStopRefused) {
 		t.Fatal("recovered uncertain Stop invented pre-dispatch refusal", err)
 	}
 }
@@ -793,13 +788,13 @@ func TestStopUnknownRefusalPublicationCannotRegrantOriginalRight(t *testing.T) {
 	f := fixtureState(t)
 	r := admittedStop(t, f, 1)
 	f.store.disk.syncDirectory = func(int) error { return unix.EIO }
-	if err := f.store.RefuseStopBeforeDispatch(context.Background(), r.OperationID); !OutcomeUnknown(err) {
+	if err := refuseStop(context.Background(), f.store, r.OperationID); !OutcomeUnknown(err) {
 		t.Fatal("unconfirmed refusal publication was not unknown", err)
 	}
 	if f.store.activeStopID != "" || !f.store.poisoned {
 		t.Fatal("unknown refusal retained the effect right")
 	}
-	if err := f.store.RefuseStopBeforeDispatch(context.Background(), r.OperationID); err == nil {
+	if err := refuseStop(context.Background(), f.store, r.OperationID); err == nil {
 		t.Fatal("original refused again after uncertain publication")
 	}
 	reopened := restored(t, f)
@@ -822,7 +817,7 @@ func stopAt(t *testing.T, f stateFixture, n int, phase stop.StopPhase) stop.Stop
 	ctx := context.Background()
 	r := admittedStop(t, f, n)
 	if phase == stop.StopRefusedBeforeDispatch {
-		if err := f.store.RefuseStopBeforeDispatch(ctx, r.OperationID); err != nil {
+		if err := refuseStop(ctx, f.store, r.OperationID); err != nil {
 			t.Fatal(err)
 		}
 		return r
@@ -921,7 +916,7 @@ func TestStopOfAnEarlierLifetimeBindsNoProvenFreshStart(t *testing.T) {
 			if _, err := entry.Certificate(); err == nil {
 				t.Fatal("a released Stop became a certificate")
 			}
-			if err := store.RefuseStopBeforeDispatch(ctx, r.OperationID); err == nil {
+			if err := refuseStop(ctx, store, r.OperationID); err == nil {
 				t.Fatal("a released Stop was classified afresh")
 			}
 			if _, first, err := store.BeginStop(ctx, r); err != nil || first {

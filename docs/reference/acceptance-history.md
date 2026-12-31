@@ -199,8 +199,7 @@ crash/reopen recovery, installed and live-provider qualification remain open.
   [lifecycle owner](modules/chat/lifecycle.md), and
   [conversation contract](modules/chat/inbound/peers/conversation/conformance.md).
 - Task: [coding-task lifecycle](modules/task/README.md),
-  [observation contract](modules/task/inbound/peers/observation.md), and
-  [selected Codex client](modules/task/infra/clients/codex.md).
+  and [selected Codex client](modules/task/infra/clients/codex.md).
 - Release: [module overview](modules/release/README.md).
 
 Module pages describe source contracts and remaining cutover work. They do not

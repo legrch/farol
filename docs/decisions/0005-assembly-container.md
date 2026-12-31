@@ -16,6 +16,7 @@ uses, and shutdown keeps its present guarantees?
 The owner asked for a container on 2026-12-22. Success is measured by: one place
 of construction per component, a role test that names what each command opens,
 the same start and stop order as before, and no test file in `boot`.
+(Amended 2026-12-31, section 7: `boot/container` tests its own protocols.)
 
 ## Facts
 
@@ -81,10 +82,10 @@ The composed serve is one struct, `container`. It holds what every module shares
 and one struct of owners for each module, reached by `chat`, `computer` and
 `task`. They cannot fail. A subject file may hold the wiring type of its subject.
 
-`boot.BuildID` and `boot.NewNativeRuntime` keep their names, because the build and
-other packages refer to them. The limits of ADR-0002 stay for both packages: no
+`boot.BuildID` keeps its name, because the build and other packages refer to it.
+(Amended 2026-12-31: `boot.NewNativeRuntime` was deleted, no program reached it.) The limits of ADR-0002 stay for both packages: no
 `switch`, `for`, `select` or `go`, `if` only for `err != nil`, at most 400 lines
-per file, no tests and no `testdata`. A file in `boot/container` may declare more
+per file, no `testdata` and, outside `boot/container` (section 7), no tests. A file in `boot/container` may declare more
 than one unexported struct.
 
 `pkg/assembly` is exempt from the rule of two consumers: only a composition root
@@ -183,7 +184,13 @@ cover a crossed owner, a replaced publication and a withdrawal during a read.
 
 ### 7. Tests
 
-`boot` holds no tests.
+Amended 2026-12-31: `boot/container` holds tests of its own protocols: start,
+close, freeze, the order of owners and private wiring. These tests catch faults
+of private wiring that no public operation shows, and opening the composition
+for tests would be worse. `x_test.go` stands beside `x.go`, and
+`container_test.go` holds what several of them share. `boot`, `boot/bind` and
+every `testdata` below `boot` hold none. The rules below apply to every other
+test, of the engine's public behavior in particular.
 
 - Tests that use only the exported surface, or nothing of `boot`, move to
   `tests/integration/<area>` first.
@@ -255,7 +262,8 @@ working for the areas that have not moved. The checker admits
 3. Computer behavior and Task behavior out of `boot`.
 4. Storage, Chat, Computer, settings and Task areas, one after another: they
    share the start sequence.
-5. The serve root, then removal of the old struct and the last boot tests.
+5. The serve root, then removal of the old struct and the last boot tests
+   (amended 2026-12-31: the container's protocol tests stay, section 7).
 
 Native retirement and recovery lanes run on an exact committed build before the
 last step is accepted.

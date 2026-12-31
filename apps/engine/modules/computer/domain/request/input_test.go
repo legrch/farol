@@ -1,11 +1,14 @@
 package request
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
+	"github.com/legrch/farol/tests/support/kinds"
 )
 
 // first is a document with nothing set up.
@@ -106,6 +109,15 @@ func TestEveryRuledKindHasItsRule(t *testing.T) {
 	}
 }
 
+func TestTheListedKindsAreEveryKind(t *testing.T) {
+	made := slices.Concat(slices.Collect(maps.Keys(ruled)), slices.Collect(maps.Keys(edits)))
+	slices.Sort(made)
+	listed := slices.Sorted(slices.Values(kinds.Settings))
+	if !slices.Equal(listed, slices.Compact(made)) {
+		t.Errorf("listed %v, made %v", listed, made)
+	}
+}
+
 func TestCommandAsksOfTheWrite(t *testing.T) {
 	revision := uint64(4)
 	digest := strings.Repeat("a", 64)
@@ -157,7 +169,7 @@ func TestOnlySixKindsAreRecordable(t *testing.T) {
 			t.Error(kind, "is not recordable")
 		}
 	}
-	for _, kind := range append(Kinds(), "", "forget", "access") {
+	for _, kind := range slices.Concat(kinds.Settings, []string{"", "forget", "access"}) {
 		if (Asked{Kind: kind}).Recordable() != permitted[kind] {
 			t.Errorf("%q: recordable %v", kind, !permitted[kind])
 		}

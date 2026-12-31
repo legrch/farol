@@ -26,31 +26,23 @@ type recorded[P any] interface {
 // records hold the live ones, order their admissions. rested hold what stays
 // of those that left: enough to refuse the ID again and to send a later
 // question to the journal. The rules that walk every record skip rested ones,
-// which are settled and owe nothing, except that the first one a self-test
-// may not stage beside stays in sight as withheld.
+// which are settled and owe nothing.
 type book[P recorded[P]] struct {
-	gate     Gate
-	claims   *claim.Capability
-	staging  Staging
-	records  map[string]P
-	order    []string
-	rested   map[string]P
-	withheld *withheld
-	state    ledger.State
-}
-
-// withheld is a rested record as it was, kept for the self-test rules.
-type withheld struct {
-	id    string
-	entry ledger.Entry
+	gate    Gate
+	claims  *claim.Capability
+	ready   func() bool
+	records map[string]P
+	order   []string
+	rested  map[string]P
+	state   ledger.State
 }
 
 // newBook returns an empty ledger over its ports.
 func newBook[P recorded[P]](d Dependencies) (*book[P], error) {
-	if d.Gate == nil || d.Claims == nil || d.Staging.Ready == nil || d.Staging.Pending == nil || d.Staging.Parent == nil || d.Staging.Retire == nil {
+	if d.Gate == nil || d.Claims == nil || d.Ready == nil {
 		return nil, errDependencies
 	}
-	return &book[P]{gate: d.Gate, claims: d.Claims, staging: d.Staging, records: make(map[string]P), rested: make(map[string]P)}, nil
+	return &book[P]{gate: d.Gate, claims: d.Claims, ready: d.Ready, records: make(map[string]P), rested: make(map[string]P)}, nil
 }
 
 // entries yields the entry of every record that can still matter to a rule.
@@ -60,9 +52,6 @@ func (l *book[P]) entries(yield func(ledger.Entry) bool) {
 		if !yield(entry(record)) {
 			return
 		}
-	}
-	if l.withheld != nil {
-		yield(l.withheld.entry)
 	}
 }
 
@@ -102,9 +91,6 @@ func (l *book[P]) room() {
 		delete(l.records, id)
 		l.rested[id] = kept
 		l.order = slices.Delete(l.order, n, n+1)
-		if l.withheld == nil && !ledger.StagingEligible(was) {
-			l.withheld = &withheld{id: id, entry: was}
-		}
 		return
 	}
 }
@@ -116,10 +102,4 @@ func entry[P recorded[P]](record P) ledger.Entry {
 		return ledger.Entry{Missing: true}
 	}
 	return record.Entry()
-}
-
-// scratchPending reports a self-test scratch admission in progress. The
-// caller holds the Gate.
-func (l *book[P]) scratchPending() bool {
-	return ledger.ScratchPending(l.staging.Pending(), l.entries)
 }

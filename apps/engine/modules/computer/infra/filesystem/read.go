@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"math"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -17,7 +16,7 @@ import (
 )
 
 func (w *Workspace) Read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
-	return w.read(ctx, request, nil)
+	return w.read(ctx, request)
 }
 
 // The authority snapshot as a diagnostic binding covers it, an unset path list
@@ -92,16 +91,7 @@ func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request store.R
 	return cancelled(ctx)
 }
 
-// ReadScratch verifies the actual opened descriptors against the original
-// diagnostic custody. The ordinary read policy and disclosure checks still apply.
-func (w *Workspace) ReadScratch(ctx context.Context, request store.ReadRequest, binding store.ScratchReadBinding) (*store.ReadResponse, error) {
-	if !validScratchReadBinding(binding) || request.RelativePath != mutation.ScratchPath(binding.RunID)+"/check.txt" || request.Range != nil {
-		return nil, refusal("WORKSPACE_INVALID_REQUEST")
-	}
-	return w.read(ctx, request, &binding)
-}
-
-func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding *store.ScratchReadBinding) (*store.ReadResponse, error) {
+func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -146,10 +136,6 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding
 		return nil, negative(err)
 	}
 	defer unix.Close(fd)
-	checkScratch := func() bool { return binding == nil || scratchOpenedMatches(root, parent, fd, *binding) }
-	if !checkScratch() {
-		return nil, refusal("WORKSPACE_RACE_DETECTED")
-	}
 	if before.Size < 0 {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
@@ -194,7 +180,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest, binding
 	if err != nil {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
-	if !stable(before, after) || after.Nlink != 1 || !checkScratch() {
+	if !stable(before, after) || after.Nlink != 1 {
 		return nil, refusal("WORKSPACE_RACE_DETECTED")
 	}
 	if err := recheckBinding(request.Workspace, witness); err != nil {
@@ -274,23 +260,4 @@ func readAt(ctx context.Context, fd int, offset int64, length int) ([]byte, erro
 		read += n
 	}
 	return out, nil
-}
-
-func validScratchReadBinding(b store.ScratchReadBinding) bool {
-	return mutation.ScratchLeaf(mutation.ScratchPath(b.RunID)) && b.Directory.Valid() && b.File.Valid() && b.DirectoryHold != nil && b.FileHold != nil
-}
-
-// Both descriptors are the actual objects used by the operation. The named
-// checks are not a promise of continuous isolation against a same-UID process.
-func scratchOpenedMatches(root, directoryFD, fileFD int, b store.ScratchReadBinding) bool {
-	if !validScratchReadBinding(b) || b.DirectoryHold.Check(b.Directory) != nil || b.FileHold.Check(b.File) != nil {
-		return false
-	}
-	var directory, namedDirectory, openedFile, namedFile unix.Stat_t
-	return unix.Fstat(directoryFD, &directory) == nil && unix.Fstatat(root, mutation.ScratchPath(b.RunID), &namedDirectory, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-		unix.Fstat(fileFD, &openedFile) == nil && unix.Fstatat(directoryFD, "check.txt", &namedFile, unix.AT_SYMLINK_NOFOLLOW) == nil &&
-		strconv.FormatUint(uint64(directory.Dev), 10) == b.Directory.Device && strconv.FormatUint(directory.Ino, 10) == b.Directory.Inode &&
-		stable(directory, namedDirectory) && directory.Mode&unix.S_IFMT == unix.S_IFDIR &&
-		strconv.FormatUint(uint64(openedFile.Dev), 10) == b.File.Device && strconv.FormatUint(openedFile.Ino, 10) == b.File.Inode &&
-		stable(openedFile, namedFile) && openedFile.Mode&unix.S_IFMT == unix.S_IFREG && openedFile.Nlink == 1
 }

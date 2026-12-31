@@ -11,8 +11,7 @@ import (
 )
 
 // ShellCommand starts one connector shell command. It is the owner-bound path
-// for connector commands; a foreground self-test check reuses it without
-// manufacturing a task, lease, producer or replacement.
+// for connector commands.
 type ShellCommand struct {
 	OperationID, CallID string
 	Input               process.ShellInput
@@ -34,7 +33,7 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	request, ok := command.New(cmd.Input, cmd.Full)
-	if !ok || r.run != nil && !request.Scratch(r.run.Workspace) {
+	if !ok {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	if r.confirm == nil {
@@ -59,7 +58,7 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 		}
 		return prepared, workspace, nil
 	}
-	out, err := on.ForStart(choose, r.run).Start(ctx, StartCommand{
+	out, err := on.ForStart(choose).Start(ctx, StartCommand{
 		KeepStdinOpen: in.KeepStdinOpen, OperationID: cmd.OperationID, CallID: cmd.CallID, Audit: audit,
 	})
 	if err != nil {
@@ -71,15 +70,14 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	return &ShellResult{Response: out.Response}, nil
 }
 
-// ShellRunner binds the confirmation of one execution and its optional scratch run.
+// ShellRunner binds the confirmation of one execution.
 type ShellRunner struct {
 	on      Slotted
 	confirm func(context.Context) error
-	run     *Run
 }
 
-func (on Slotted) ForShell(confirm func(context.Context) error, run *Run) ShellRunner {
-	return ShellRunner{on: on, confirm: confirm, run: run}
+func (on Slotted) ForShell(confirm func(context.Context) error) ShellRunner {
+	return ShellRunner{on: on, confirm: confirm}
 }
 
 // Dispatched is the shell start's acknowledgement; an absent result has none.

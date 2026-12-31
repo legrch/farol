@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -27,7 +28,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 		if named {
 			launch.StateDirectory = state
 		}
-		runtime, err := boot.NewNativeRuntime(context.Background(), launch, "startup-registry")
+		runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-registry", boot.BuildID)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -41,7 +41,7 @@ func ConnectorFailure(err error) error {
 	if errors.As(err, &marked) && marked != nil {
 		return boundary(marked.Err)
 	}
-	// A self-test can report failures from both contracts in one error.
+	// One error can carry failures from both contracts.
 	var refusal *Failure
 	var space *workspace.Failure
 	switch mutated, worked := errors.As(err, &refusal) && refusal != nil, errors.As(err, &space) && space != nil; {
@@ -53,12 +53,6 @@ func ConnectorFailure(err error) error {
 		return space
 	}
 	return unknownCause(err.Error())
-}
-
-// Unsettled recognizes the peer marker through wrappers.
-func Unsettled(err error) bool {
-	var attempt *UnsettledError
-	return errors.As(err, &attempt)
 }
 
 // What this contract asks of one connector mutation: the command it fills and

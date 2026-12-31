@@ -98,6 +98,17 @@ func TestNativeReasonStorage(t *testing.T) {
 	}
 }
 
+// Recorded reads one stored row as an observed event resolves it.
+func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
+	in, ok := members(raw)
+	if !ok {
+		return Entry{}, false
+	}
+	entry, ok := resolved(in, workspace, labels)
+	accept(entry)
+	return entry, ok
+}
+
 func TestARecordedEntryIsResolvedAgainstTheOwnersIndex(t *testing.T) {
 	in := valid()
 	in["target"] = map[string]any{"relativePath": "a/b"}

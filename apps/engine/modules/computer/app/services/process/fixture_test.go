@@ -90,7 +90,7 @@ func TestFixtureRoundTripsAttemptState(t *testing.T) {
 	if p.Publication() != "digest" || p.Result() != result || p.CollectionDone() != done || !p.cancelling || p.CollectionErr() == nil {
 		t.Fatal("fixture state lost", inspectAttempt(p))
 	}
-	if got := (Fixture{Capturing: true, CancelUnknown: true, PublishAttempted: true}).Attempt(); !got.capturing || !got.CancelUnknown() || !got.execution.Attempted {
+	if got := (Fixture{Capturing: true, CancelUnknown: true, PublishAttempted: true}).Attempt(); !got.capturing || !got.cancelUnknown || !got.execution.Attempted {
 		t.Fatal("fixture flags lost", inspectAttempt(got))
 	}
 	if p.auditOnce == nil || p.auditLock == nil || (Fixture{}).Attempt().collectionDone != nil {

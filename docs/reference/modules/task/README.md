@@ -4,17 +4,12 @@
 
 - [Task handoff](handoff.md)
 - [Agent projects](agent.md)
-- [Control contract](inbound/peers/control.md)
-- [Observation contract](inbound/peers/observation.md)
 - [Selected thread contract](inbound/peers/selectedthread.md)
 - [Configured model policy](inbound/peers/modelpolicy.md)
 - [Current Task settings comparison](inbound/peers/currentsettings.md)
 - [Saved current Task source](inbound/peers/currentsource.md)
-- [Claude client](infra/clients/claude.md)
 - [Codex client](infra/clients/codex.md)
 - [Parent Chat peer](infra/peers/parent.md)
-- [Process peer](infra/peers/process.md)
-- [Workflow runtime](infra/workflow.md)
 
 The desktop supplies `codexRead: { hostId: "codex", trustedTemp }` through
 `--codex-read-host` and `--codex-read-temp`. Go validates the pair together.
@@ -45,10 +40,9 @@ backend or MCP catalogue by the model-policy capability. No production filesyste
 transport, authority issuer or parent messenger is implemented by this slice.
 
 `domain` owns coding-task identity and lifecycle. `app/services/task` owns
-resolve, create, observation/result retention, supported control and parent
-delivery. Every `Service` method takes one `...Command` or `...Query` and
-returns `*...Result` (ADR-0002); the `inbound/peers/control` and
-`inbound/peers/observation` wire types keep `Request`/`Response` and map explicitly.
+create, continue, message and cancel of one turn, which the handoff composes
+through `Turns`. Every `Service` method takes one `...Command` and returns
+`*...Result` (ADR-0002).
 Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
 owners), `store` (read scratch), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
@@ -56,19 +50,17 @@ owners), `store` (read scratch), `peer` (Computer and Chat), `client`
 serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
 intention fingerprint. Trusted composition must inject both. `app` names no
 encoding (ADR-0004): `infra/repos/task` owns the journal records, `infra/intent`
-and `infra/policy` encode what they hash, `infra/settings` owns the canonical
-form that saved settings are compared by, and `infra/workflow` checks the JSON
-syntax of a child's output. These adapters
+and `infra/policy` encode what they hash, and `infra/settings` owns the canonical
+form that saved settings are compared by. These adapters
 perform no provider calls and own no cross-operation singleton state. Chat
 model turns and browser slots remain outside this module. No nested Go module or private transport is
 introduced.
 
 `app/services/profile` owns one backend's Task lifetime: the one journal, one
 owner per Task ID, the original lazy clients, the recheck before a dispatch
-writes, the slot of the one selected read, turn selection with completed
-follow-up, and close. It reaches the journal, the client and the Chat parent
-through passive `app/ports` values; composition only constructs it. It also owns
-the [workflow](infra/workflow.md) captured over turns it already selected. A
+writes, the slot of the one selected read, the turns of the handoff and close.
+It reaches the journal and the client
+through passive `app/ports` values; composition only constructs it. A
 selection that opens a client and then does not register it closes that client
 once; a failed close is reported by the lifetime's close.
 
@@ -158,8 +150,7 @@ For the same reason a cancellation whose route was fenced or revoked while its
 own intention was being written is still claimed and sent. Every other action
 whose route closed during that write ends unknown and is not sent.
 
-Claude waits again after this check (lease and preparation) and is covered there
-by its native reservation on the route. Delivery to the parent
+Delivery to the parent
 (`app/services/task/deliver.go`) asks the route the same way after its own parent
 wait: the admission of a finished turn is already closed, which does not withhold
 its result. A caller that left before the delivery started gets the same unknown
@@ -237,26 +228,22 @@ fence, even when a provider ignores its callback error.
 
 ## Provider adapter ownership
 
-The Codex App Server client and the Claude native-process host both implement
-`app/ports/client.Provider`; each dispatch records its execution events. The Claude host
-fixes exact-session Resume and supported Cancel through the accepted owning
-native-process seam. Both receive the retained provider/project/writer/model/
-effort/config binding and stable operation ID in the existing Task dispatch DTO.
-Partial lineage and exact known/refused/unknown receipts use existing types.
-All progress callbacks must join before return; callbacks are not process exit
-or cleanup evidence. Supports reports qualified selected-host capabilities,
-including false for unsupported controls; versions/help are insufficient.
+The Codex App Server client implements `app/ports/client.Provider`; each
+dispatch records its execution events. It receives the retained
+provider/project/writer/model/effort/config binding and stable operation ID in
+the existing Task dispatch DTO. Partial lineage and exact known/refused/unknown
+receipts use existing types. All progress callbacks must join before return;
+callbacks are not process exit or cleanup evidence. Supports reports qualified
+selected-host capabilities, including false for unsupported controls;
+versions/help are insufficient.
 
-Bounded adapter writers may own `infra/clients/codex/**` and
-`infra/clients/claude/**` separately after this shared port checkpoint is accepted.
-They implement `client.Provider` against their injected client/host and do not
-modify the common service, journal, intent, admission owner or shared schema.
+The Claude native-process host was never connected to a launch and was deleted
+on 2026-12-31. No provider adapter exists for a `claude` binding.
+
 The Codex seam requires the selected already-running server, saved-project/model
-catalogue, approval handling and exact thread/turn correlation. The Claude seam
-requires accepted exact-session/invocation process ownership, startup/init/final
-and terminal exit/cleanup evidence; resume remains distinct from steering.
-Providing these ports does not qualify either host or authorize a second daemon,
-live inference, background session copy, alternate auth/HOME/model or retry.
+catalogue, approval handling and exact thread/turn correlation. Providing the
+port does not qualify a host or authorize a second daemon, live inference,
+background session copy, alternate auth/HOME/model or retry.
 
 ## Existing source and catalogue inventory
 
@@ -459,8 +446,7 @@ Remaining Lead seams: production durable backing/boot for the concrete Task
 lifecycle owner and Computer peer/route composition; Computer authority/recheck
 and process ownership contracts; one durable task
 journal adapter with typed partial/corrupt state and result retention; supported
-Codex connection to the selected existing server; exact persistent Claude
-process adapter; Task-only generated/MCP DTO mapping and production registration;
+Codex connection to the selected existing server; Task-only generated/MCP DTO mapping and production registration;
 exact initiating-parent delivery route. Shared root/boot/schema/registration
 files remain with their named owners.
 

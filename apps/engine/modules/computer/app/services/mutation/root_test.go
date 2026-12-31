@@ -3,7 +3,6 @@ package mutation
 import (
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"testing"
 	"time"
@@ -30,7 +29,7 @@ func completeRoot() Root {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() Gate { return nil },
-		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ storeport.MutableWorkspace }{}, Scratch: struct{ storeport.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
+		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ storeport.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
 }
 
 func named(id string) bool { return id != "" }
@@ -57,7 +56,6 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 		"computer":   identity("profile", "owner", ""),
 		"repository": func(r *Root) { r.Writes.Repository = nil },
 		"native":     func(r *Root) { r.Writes.Native = nil },
-		"scratch":    func(r *Root) { r.Writes.Scratch = nil },
 		"digester":   func(r *Root) { r.Writes.Digester = nil },
 	} {
 		r := completeRoot()
@@ -73,7 +71,6 @@ func TestRootNeedsAnIdentityEveryFunctionAndEveryWriteOwner(t *testing.T) {
 	for name, edit := range map[string]func(*Root){
 		"repository": func(r *Root) { r.Writes.Repository = nil },
 		"native":     func(r *Root) { r.Writes.Native = nil },
-		"scratch":    func(r *Root) { r.Writes.Scratch = nil },
 		"digester":   func(r *Root) { r.Writes.Digester = nil },
 	} {
 		r := completeRoot()
@@ -118,26 +115,9 @@ func TestRootIsReadWhenCalled(t *testing.T) {
 	}
 }
 
-// The self-test and its engines work for one owner, though the root's identity
-// changes between two reads.
-func TestEnginesAreOfOneIdentity(t *testing.T) {
-	r, reads := completeRoot(), 0
-	r.Identity = func() authority.PublicationIdentity {
-		reads++
-		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: fmt.Sprint("owner-", reads), ComputerID: "computer"}
-	}
-	id, engines := r.Engines()
-	if own, ok := engines.(SelfTest); !ok || own.OwnerID != id.OwnerID || id.OwnerID != "owner-1" {
-		t.Fatal(id, engines)
-	}
-}
-
-// An owner that lost its root has no engines, identity or clock.
+// An owner that lost its root has no identity or clock.
 func TestRootlessOwnerHoldsNothing(t *testing.T) {
 	r := Root{Writes: completeRoot().Writes}
-	if id, engines := r.Engines(); engines != nil || !reflect.DeepEqual(id, authority.PublicationIdentity{}) {
-		t.Fatal(id, engines)
-	}
 	if id, clock := r.Held(); !reflect.DeepEqual(id, authority.PublicationIdentity{}) || clock != nil {
 		t.Fatal(id, clock)
 	}

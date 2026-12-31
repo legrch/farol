@@ -417,20 +417,9 @@ func Stored(line []byte, labels []Label) (Entry, bool) {
 	return parse(readable(in))
 }
 
-// Recorded reads one row that names no workspace: workspace is the identifier
-// the caller used, matched exactly against the owner's index, and nil where the
-// operation had none.
-func Recorded(raw []byte, workspace *string, labels []Label) (Entry, bool) {
-	in, ok := members(raw)
-	if !ok {
-		return Entry{}, false
-	}
-	entry, ok := resolved(in, workspace, labels)
-	accept(entry)
-	return entry, ok
-}
-
-// resolved is Recorded of a row's members, before the start binding.
+// resolved reads the members of one row that names no workspace, before the
+// start binding: workspace is the identifier the caller used, matched exactly
+// against the owner's index, and nil where the operation had none.
 func resolved(in object, workspace *string, labels []Label) (Entry, bool) {
 	target, ok := members(in["target"])
 	if !ok || target["workspace"] != nil || target["workspaceIdentity"] != nil {

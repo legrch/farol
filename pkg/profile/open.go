@@ -42,13 +42,7 @@ type opener struct {
 // an Access Store is published there, and then only to open: a store that was
 // lost is never made again. A refusal is a *Failure without a path or OS text.
 func Open(stateDirectory, computerID string) (Opened, error) {
-	return opener{}.open(stateDirectory, computerID, false)
-}
-
-// OpenExisting selects an existing profile only. It makes, repairs and removes
-// nothing, and a version 2 profile gains no mutation writer.
-func OpenExisting(stateDirectory, computerID string) (Opened, error) {
-	return opener{}.open(stateDirectory, computerID, true)
+	return opener{}.open(stateDirectory, computerID)
 }
 
 func (o opener) at(name string) error {
@@ -58,7 +52,7 @@ func (o opener) at(name string) error {
 	return o.step(name)
 }
 
-func (o opener) open(state, computerID string, existing bool) (opened Opened, err error) {
+func (o opener) open(state, computerID string) (opened Opened, err error) {
 	if (runtime.GOOS != "darwin" && runtime.GOOS != "linux") || !opaque.MatchString(computerID) || state != "/" && !ValidPath(state) {
 		return Opened{}, Fail(Storage)
 	}
@@ -73,14 +67,12 @@ func (o opener) open(state, computerID string, existing bool) (opened Opened, er
 	}
 	defer parent.close()
 	path := filepath.Join(state, directory)
-	created := false
-	if !existing {
-		if created, err = makeDirectory(parent.fd, directory); err != nil {
-			return opened, err
-		}
-		if err = o.at("root"); err != nil {
-			return opened, err
-		}
+	first, err := makeDirectory(parent.fd, directory)
+	if err != nil {
+		return opened, err
+	}
+	if err = o.at("root"); err != nil {
+		return opened, err
 	}
 	if err = parent.unchanged(); err != nil {
 		return opened, err
@@ -90,8 +82,7 @@ func (o opener) open(state, computerID string, existing bool) (opened Opened, er
 		return opened, err
 	}
 	defer root.close()
-	first := !existing && created
-	if !existing && !first {
+	if !first {
 		if first, err = neverServed(root.fd); err != nil {
 			return opened, err
 		}
@@ -113,7 +104,7 @@ func (o opener) open(state, computerID string, existing bool) (opened Opened, er
 	children := []string{"computer", "chat", "task"}
 	// Version 1 stays readable without gaining a mutation writer or migration.
 	// Version 2 never recreates a lost journal child on open.
-	if version == 2 && !existing {
+	if version == 2 {
 		children = append(children, "computer/mutations")
 	}
 	for _, name := range children {
@@ -128,7 +119,7 @@ func (o opener) open(state, computerID string, existing bool) (opened Opened, er
 	}
 	return Opened{
 		Binding: Binding{ProfileID: profileID, Root: path, Device: uint64(root.stat.Dev), Inode: root.stat.Ino},
-		Create:  first, Mutations: version == 2 && !existing,
+		Create:  first, Mutations: version == 2,
 	}, nil
 }
 

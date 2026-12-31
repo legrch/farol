@@ -80,9 +80,6 @@ func (s *Service) lookup() (*state.State, string, error) {
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	if s.cleaning {
-		return nil, "", authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
-	}
 	return s.attempt.Lookup()
 }
 
@@ -94,9 +91,6 @@ func (s *Service) inspect(loaded *state.State) (*state.State, string, error) {
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
-	if s.cleaning {
-		return nil, "", authority.Fail("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
-	}
 	return s.attempt.Inspect(loaded)
 }
 

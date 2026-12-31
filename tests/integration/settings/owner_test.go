@@ -19,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	selftestsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/selftest"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -34,7 +33,7 @@ type ownerClock struct{ at time.Time }
 func (c ownerClock) Now() time.Time { return c.at }
 
 func ownerWrites() computercapability.MutationOwners {
-	return computercapability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Scratch: struct{ store.ScratchWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	return computercapability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 }
 
 // ownerInputs is one complete root, its claim set and the write owners.
@@ -83,7 +82,6 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 		},
 		"repository": func(d *ownerInputs) { d.Writes.Repository = nil },
 		"native":     func(d *ownerInputs) { d.Writes.Native = nil },
-		"scratch":    func(d *ownerInputs) { d.Writes.Scratch = nil },
 		"digester":   func(d *ownerInputs) { d.Writes.Digester = nil },
 		"claim set":  func(d *ownerInputs) { d.Claims = nil },
 		"claim":      func(d *ownerInputs) { d.Claim = nil },
@@ -99,7 +97,7 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if owner.Capability == nil || owner.SelfTest == nil || !owner.Ready() {
+	if owner.Capability == nil || !owner.Ready() {
 		t.Fatal("a complete root composed no ledger")
 	}
 	owner.Writes.Digester = nil
@@ -114,9 +112,6 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 	absent, err := container.WriteOwner(mutationsvc.Root{}, nil, nil)
 	if absent != nil || err == nil {
 		t.Fatal("expected a nil owner", err)
-	}
-	if !reflect.DeepEqual(absent.Scratch(), selftestsvc.Scratch{}) {
-		t.Fatal("an absent owner has scratch effects")
 	}
 	if edits, commands := absent.EditWriter(mutationsvc.RootID{}), absent.CommandWriter(); edits != (mutationsvc.Writer{}) || commands != (processsvc.Writer{}) || absent.Joined(mutationsvc.RootID{}) {
 		t.Fatal("an absent owner writes", edits, commands)
@@ -172,31 +167,18 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	name, clock = "later", ownerClock{time.Unix(2, 0)}
-	m, scratch := owner.Settings(), owner.Scratch()
+	m := owner.Settings()
 	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback {
 		t.Fatal("adapter", m)
 	}
-	engines, ok := scratch.Engines.(mutationsvc.SelfTest)
-	if !ok || engines.OwnerID != "later" || engines.ProfileID != "profile" || engines.ComputerID != "computer" || engines.Repository != d.Writes.Repository || engines.Gate == nil {
-		t.Fatal("engines", engines)
-	}
-	if scratch.Service != owner.SelfTest || scratch.Identity.OwnerID != "later" || scratch.Identity.ProfileID != "profile" ||
-		scratch.Identity.ComputerID != "computer" || engines.Clock != clock || engines.Fallback != d.Fallback || engines.Renew == nil ||
-		scratch.Repository != d.Writes.Repository || scratch.Native != d.Writes.Scratch || engines.Digester != d.Writes.Digester {
-		t.Fatal("scratch", scratch)
-	}
 	want := connectorwire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
-	if _, err := engines.Authority(context.Background(), want); err != nil || requested != want {
-		t.Fatal("authority", requested, err)
-	}
-	requested = connectorwire.Publication{}
 	if _, err := m.Authority(context.Background(), want); err != nil || requested != want {
 		t.Fatal("authority of an edit", requested, err)
 	}
 }
 
-// An owner that lost its root keeps its service and write owners but has no
-// authority, so its scratch effects and its delivery refuse.
+// An owner that lost its root keeps its write owners but has no authority, so
+// its delivery refuses.
 func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 	d := ownerDependencies(t)
 	renewed, claimed := 0, 0
@@ -207,10 +189,6 @@ func TestOwnerWithoutItsRootHasNoAuthority(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner.Root = mutationsvc.Root{Writes: owner.Writes}
-	scratch := owner.Scratch()
-	if scratch.Service == nil || scratch.Repository == nil || scratch.Engines != nil || scratch.Identity.OwnerID != "" {
-		t.Fatal("rootless scratch", scratch)
-	}
 	if out, err := owner.Delivery(&exchangeStore{}); out != nil || err == nil || err.Error() != "settings_delivery_invalid" {
 		t.Fatal("rootless delivery", out, err)
 	}
@@ -247,16 +225,6 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 
 func TestOwnerStepsOfRetirementAndClose(t *testing.T) {
 	d := ownerDependencies(t)
-	owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for i, step := range []func() error{owner.StopSelfTest, owner.JoinSelfTest, owner.JoinCollectors} {
-		if err := step(); err != nil {
-			t.Fatal("close step", i, err)
-		}
-	}
-	d = ownerDependencies(t)
 	retired, err := container.WriteOwner(d.Root, d.Claim, d.Claims)
 	if err != nil {
 		t.Fatal(err)

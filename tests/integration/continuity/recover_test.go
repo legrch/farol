@@ -32,6 +32,7 @@ import (
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
+	"github.com/legrch/farol/tests/support/launchroot"
 )
 
 // The names an earlier version stored a task's context under, written out: a
@@ -114,7 +115,7 @@ func (l launched) admit(t *testing.T, tasks int) {
 // ran is a launch before the one of the case, which left the tasks in the file.
 func ran(t *testing.T, root string, tasks int) {
 	t.Helper()
-	l := boot(t, root, container.ContextFences)
+	l := boot(t, root, launchroot.Fences)
 	l.admit(t, tasks)
 	l.end(t)
 }
@@ -223,7 +224,7 @@ func sent(t *testing.T, root, task string, fenced bool) {
 
 func raise(t *testing.T, root, operation, task string) {
 	t.Helper()
-	fences, err := container.ContextFences(root)
+	fences, err := launchroot.Fences(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +276,7 @@ func TestWithoutAFenceRecordTheStoreIsLeftAndTheConnectorMayStart(t *testing.T) 
 			settled(t, root, closedTask)
 		}
 		before := tree(t, root)
-		l := boot(t, root, container.ContextFences)
+		l := boot(t, root, launchroot.Fences)
 		l.admit(t, 1)
 		if _, refused := l.gate(); refused != connector.RefusedFence {
 			t.Fatal("admitted before the recovery", refused)
@@ -292,7 +293,7 @@ func TestARecordTheStoreProvesOverIsLoweredAndTheTaskShowsItsContext(t *testing.
 	root := state(t)
 	settled(t, root, openTask)
 	raise(t, root, "operation", openTask)
-	l := boot(t, root, container.ContextFences)
+	l := boot(t, root, launchroot.Fences)
 	l.admit(t, 1)
 	shows(t, l.recover(t), openTask, active)
 	l.concluded(t, follows, true)
@@ -305,7 +306,7 @@ func TestARecordThatMayStillRunStays(t *testing.T) {
 	root := state(t)
 	sent(t, root, openTask, true)
 	before := records(t, root)
-	l := boot(t, root, container.ContextFences)
+	l := boot(t, root, launchroot.Fences)
 	l.admit(t, 1)
 	shows(t, l.recover(t), openTask, active)
 	// The connector may start; its calls meet the record.
@@ -333,7 +334,7 @@ func (f failing) Raise(ctx context.Context, operation, task string) error {
 
 func unreconcilable(deaf bool) func(string) (turnport.ContextFences, error) {
 	return func(root string) (turnport.ContextFences, error) {
-		fences, err := container.ContextFences(root)
+		fences, err := launchroot.Fences(root)
 		return failing{fences, deaf}, err
 	}
 }
@@ -367,9 +368,9 @@ func TestWhatCannotBeReadOrReconciledIsConcludedAsItWas(t *testing.T) {
 		admitted bool
 	}{
 		"store unreadable": {func(t *testing.T, root string) { broken(t, filepath.Join(root, storeName, "tasks")) },
-			container.ContextFences, connector.FenceRecovery{Status: "kept", Code: "CONTEXT_STORE_UNREADABLE"}, true},
+			launchroot.Fences, connector.FenceRecovery{Status: "kept", Code: "CONTEXT_STORE_UNREADABLE"}, true},
 		"one task unreadable": {func(t *testing.T, root string) { broken(t, sessions(t, root)[0]) },
-			container.ContextFences, connector.FenceRecovery{Status: "kept", Code: "CONTEXT_TASK_UNREADABLE"}, true},
+			launchroot.Fences, connector.FenceRecovery{Status: "kept", Code: "CONTEXT_TASK_UNREADABLE"}, true},
 		"sentinel raised": {func(*testing.T, string) {}, unreconcilable(false),
 			connector.FenceRecovery{Status: "kept", Code: "EXECUTION_FENCE_UNRECONCILED", Held: true}, true},
 		"sentinel not raised": {func(*testing.T, string) {}, unreconcilable(true),
@@ -402,7 +403,7 @@ func TestAnUnreadableRegistrySweepsNothing(t *testing.T) {
 		t.Fatal(names, err)
 	}
 	broken(t, filepath.Join(root, "live-tasks", "live-tasks.json"))
-	l := boot(t, root, container.ContextFences)
+	l := boot(t, root, launchroot.Fences)
 	if _, err := l.tasks.Open(ctx, app.OpenCommand{}); err == nil {
 		t.Fatal("the registry opened")
 	}
@@ -429,7 +430,7 @@ func TestWhatAClosedTaskLeftIsSweptOnlyByARegistryThatWasRead(t *testing.T) {
 		if c.before > 0 {
 			ran(t, root, c.before)
 		}
-		l := boot(t, root, container.ContextFences)
+		l := boot(t, root, launchroot.Fences)
 		l.admit(t, c.added)
 		l.recover(t)
 		if got := sessions(t, root); len(got) != c.left {
@@ -451,7 +452,7 @@ func TestTheLastRecordOutlivesALaunchThatRaisedNothing(t *testing.T) {
 			l.end(t)
 		},
 		"its context was removed": func(t *testing.T, root string) {
-			l := boot(t, root, container.ContextFences)
+			l := boot(t, root, launchroot.Fences)
 			l.admit(t, 0)
 			if gone, err := l.delete(t, closedTask); err != nil || !gone {
 				t.Fatal(gone, err)
@@ -470,7 +471,7 @@ func TestTheLastRecordOutlivesALaunchThatRaisedNothing(t *testing.T) {
 			if after := records(t, root); len(before) != 1 || !slices.Equal(before, after) || len(sessions(t, root)) != 1 {
 				t.Fatal("the first launch left", after, sessions(t, root))
 			}
-			l := boot(t, root, container.ContextFences)
+			l := boot(t, root, launchroot.Fences)
 			l.admit(t, 0)
 			l.recover(t)
 			l.concluded(t, follows, true)
@@ -505,7 +506,7 @@ func TestTheLastRecordOutlivesAClosedTaskWhereTheStoreWasNotRead(t *testing.T) {
 			before := records(t, root)
 
 			broken(t, found[0])
-			l := boot(t, root, container.ContextFences)
+			l := boot(t, root, launchroot.Fences)
 			l.admit(t, 0)
 			l.recover(t)
 			l.concluded(t, connector.FenceRecovery{Status: "kept", Code: c.code}, true)
@@ -520,7 +521,7 @@ func TestTheLastRecordOutlivesAClosedTaskWhereTheStoreWasNotRead(t *testing.T) {
 			if err := os.WriteFile(found[0], whole, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			l = boot(t, root, container.ContextFences)
+			l = boot(t, root, launchroot.Fences)
 			l.admit(t, 0)
 			l.recover(t)
 			l.concluded(t, follows, true)
@@ -535,7 +536,7 @@ func TestASecondRecoveryRunsNothing(t *testing.T) {
 	root := state(t)
 	settled(t, root, openTask)
 	raise(t, root, "operation", openTask)
-	l := boot(t, root, container.ContextFences)
+	l := boot(t, root, launchroot.Fences)
 	l.admit(t, 1)
 	first := l.recover(t)
 	raise(t, root, "later", openTask)
@@ -570,7 +571,7 @@ func TestACloseEndsTheWaitForAFenceThatWasLeftHeld(t *testing.T) {
 	}
 	reconciling := make(chan struct{})
 	l := boot(t, root, func(root string) (turnport.ContextFences, error) {
-		fences, err := container.ContextFences(root)
+		fences, err := launchroot.Fences(root)
 		return entered{fences, reconciling}, err
 	})
 	l.admit(t, 1)
@@ -632,7 +633,7 @@ func TestTheContextOfATaskThatIsGoneIsRemoved(t *testing.T) {
 		if recorded {
 			raise(t, root, "operation", openTask)
 		}
-		l := boot(t, root, container.ContextFences)
+		l := boot(t, root, launchroot.Fences)
 		// Nothing is admitted, so the sweep of a recovery takes neither.
 		l.admit(t, 0)
 		l.recover(t)
@@ -661,7 +662,7 @@ func TestAnOldProfileShowsTheSameContexts(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(root, storeName, "tasks", oldDirectory, "session.json")); err != nil {
 		t.Fatal(err)
 	}
-	l := boot(t, root, container.ContextFences)
+	l := boot(t, root, launchroot.Fences)
 	l.admit(t, 1)
 	shows(t, l.recover(t), openTask, active)
 	l.concluded(t, follows, true)

@@ -25,7 +25,7 @@ type Session[A comparable] struct {
 }
 
 // HoldPublication serializes connector IO with publication, admission,
-// renewal, retirement and continuity IO.
+// renewal and retirement IO.
 func (s Session[A]) HoldPublication(run func() error) error {
 	if run == nil {
 		return s.Publications.unavailable()
@@ -89,6 +89,6 @@ func (s Session[A]) Renew(ctx context.Context, attachment A) error {
 }
 
 func (s Session[A]) refresh(ctx context.Context, renewal *Renewal, cmd RefreshCommand) error {
-	_, err := For(s.Publications, renewal).Refresh(ctx, cmd)
+	_, err := For(s.Publications, renewal).refresh(ctx, cmd)
 	return err
 }

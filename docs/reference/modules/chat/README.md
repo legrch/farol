@@ -27,7 +27,7 @@ TypeScript routes outside this accepted slice retain their separate consumers.
 - [Conversation conformance](inbound/peers/conversation/conformance.md)
 - [Browser exchange attachment](infra/browser.md)
 - [Browser model runtime correlation](infra/modelruntime.md)
-- [Lifetime result retention](infra/results.md)
+- [Lifetime result retention stand-in](infra/results.md)
 - [Durable result storage adapter](infra/results/durable.md)
 
 ## Live task file and promotion lease
@@ -727,17 +727,6 @@ both sides of the final guard; the existing retirement test covers an issued
 Send settling after freeze. This is source evidence. The unlocked adapter handoff
 does not make native dispatch atomic with a later freeze.
 
-The retained-continuation API is source-only and dormant: no Desktop, Responses,
-boot or wire route activates it. Its opaque predecessor supplies read provenance,
-not Send authority. A new turn requires fresh authorization and preserves the
-original selection and exact configured resolution; absent resolution evidence
-stays unknown. Retained continuation also rechecks its original history lease
-after the consumer authorizer returns. A withdrawal observed there settles the
-known-not-sent operation. The final synchronous capability selects immutable
-request bytes; no browser IO runs under history/Chat locks. This does not promise
-atomic native dispatch against a withdrawal after final authorization. Source
-tests do not qualify packaged, installed or live-provider continuation.
-
 A request has admitted, pending, running, awaiting-owner, result-ready, delivered,
 cancelled or unknown state. Known refusal/failure remains a distinct result
 outcome. The pure `result-ready` state describes known result metadata. The
@@ -837,13 +826,8 @@ observation/snapshot path. Neither replay nor reconnect dispatches a provider.
 Terminal is the last append, while its retained frame remains available for
 redelivery. Reading, writing and client acknowledgement are different facts.
 
-Each client has its own cursor. A blocked live write cannot be overtaken. Drain
-has one supplied monotonic deadline, capped at the current task SSE's 250 ms;
-a repeated write cannot reset it. Timeout/disconnect closes only that cursor and
-retains the result for another client. A fast subscriber progresses independently.
-The tests subscribe successfully before simulating blocked live publish, then
-exercise drain, timeout, disconnect, retention, gap and stale incarnation paths.
-These are pure writer-outcome fixtures, not socket/drain or live-provider evidence.
+The tests cover retention, gap and stale incarnation paths. They are pure buffer
+fixtures, not socket or live-provider evidence.
 
 This slice does not implement SSE socket cancellation or journal restore.
 The browser port proposal also needs explicit Computer-call/semantic-block payload

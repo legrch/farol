@@ -173,7 +173,7 @@ func TestServeCarriesEveryFlagAndTheOpenedProfileIntoTheLaunch(t *testing.T) {
 	if code != 0 || diagnostics != "" || s.launch == nil {
 		t.Fatalf("%d %q %+v", code, diagnostics, s.launch)
 	}
-	opened, err := profile.OpenExisting(state, computer)
+	opened, err := profile.Open(state, computer)
 	if err != nil {
 		t.Fatal(err)
 	}

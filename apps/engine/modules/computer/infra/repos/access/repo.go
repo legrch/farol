@@ -1,5 +1,6 @@
-// Package access supplies coherent Computer authority views. New is the
-// disposable K1 in-memory fixture; Create/Open provide the native state owner.
+// Package access supplies coherent Computer authority views. OpenMode opens the
+// native state owner and Create provisions one; New is the disposable K1
+// in-memory fixture.
 package access
 
 import (
