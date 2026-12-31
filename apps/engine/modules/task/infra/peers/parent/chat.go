@@ -45,22 +45,6 @@ func chatBinding(b conversationct.Binding) peerport.ProfileChatBinding {
 		TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, OperationID: b.OperationID, TurnGeneration: b.TurnGeneration}
 }
 
-// Entries reads the registry entry a captured workflow is held to.
-func Entries(turns Registry) peerport.WorkflowChats {
-	return func(handle string) (peerport.WorkflowChat, error) {
-		entry, err := turns.Get(handle)
-		if err != nil {
-			return peerport.WorkflowChat{}, err
-		}
-		out := peerport.WorkflowChat{ID: entry.ID, Binding: chatBinding(entry.Binding)}
-		// A typed nil would read as a present conversation.
-		if entry.Conversation != nil {
-			out.Conversation = entry.Conversation
-		}
-		return out, nil
-	}
-}
-
 // Registry is the Chat entry of the retained turns.
 type Registry interface {
 	Get(string) (conversationct.Turn, error)

@@ -805,7 +805,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 			return closeJournal()
 		}
 		h.directory = &handoffScratch{path: f.input.ScratchRoot, events: h.events}
-		h.run = &container{lifetime: desktoplifetime.NewLifetime(context.Background()), chats: chatOwners{conversations: profile.chat}, computers: computerOwners{ingress: s.root, connector: &Connector{}}}
+		h.run = &container{lifetime: desktoplifetime.NewLifetime(context.Background()), chats: chatOwners{conversations: f.publication.f.chat.ingress}, computers: computerOwners{ingress: s.root, connector: &Connector{}}}
 		area := &taskArea{lifetime: context.Background(), owned: h.run}
 		area.codex.Get(func() taskCodex {
 			return taskCodex{codexclient.ProfileRead{HostID: "codex", Verifier: func() codexclient.SelectionVerifier { return f.verifier }, Now: f.input.Now},

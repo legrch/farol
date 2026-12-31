@@ -34,7 +34,6 @@ import (
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/workflow"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
@@ -56,7 +55,6 @@ import (
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/settings"
-	workflowrt "github.com/legrch/farol/apps/engine/modules/task/infra/workflow"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -138,16 +136,6 @@ func NewTaskIngress(in delegation.Inputs, parent controlct.Parent) (*delegation.
 		return nil, err
 	}
 	return delegation.NewIngress(delegation.Selected{Admission: runtime.Admission(), Control: runtime.Control(), Observation: runtime.Observation(), Scope: in.Route.Selection(), Binding: in.Binding, Parent: parent})
-}
-
-// NewWorkflow captures a workflow over turns this profile already selected. No
-// production code calls it, and container neither exposes nor activates it.
-func (p *TaskProfile) NewWorkflow(ctx context.Context, composer capability.WorkflowComposer, in profilesvc.CaptureCommand) (*profilesvc.Workflow, error) {
-	return profilesvc.CaptureWorkflow(ctx, p.service(), profilesvc.WorkflowDependencies{
-		Composer: composer, Chats: parentpeer.Workflow(func() parentpeer.Registry { return p.chat }),
-		Stores:   func() (repo.WorkflowStore, bool) { return workflowrt.Held(p.journal) },
-		Controls: workflowrt.Controls{}, Runners: workflowrt.Runners(workflow.Engines(workflowrt.JSONOutputs{})),
-	}, in)
 }
 
 // taskCodex is the one Codex of a run: the read and what its grant covers.

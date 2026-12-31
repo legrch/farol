@@ -40,8 +40,8 @@ above, without a module-level redirect or exception:
 | Task     | `infra/clients/claude/README.md`, `infra/clients/codex/README.md`, `infra/peer/parent/README.md`, `infra/peer/process/README.md`, `infra/workflowruntime/README.md` | `infra/clients/claude.md`, `infra/clients/codex.md`, `infra/peer/parent.md`, `infra/peer/process.md`, `infra/workflowruntime.md` (5). |
 | Release  | `README.md`, `adoption.md`, `journal.md`, `migration.md`, `native.md`, `relocation.md`, `infra/archive/provenance.md`                                               | Same filenames and nested structure (7).                                                                                              |
 
-Task's Claude client and process peer documents were later removed with their
-packages (2026-12-31).
+Task's Claude client, process peer and workflow runtime documents were later
+removed with their packages (2026-12-31).
 
 Release `migration.md` was later removed with its unwired alpha relocation
 source, and `infra/archive/provenance.md` with the unwired root archive copy

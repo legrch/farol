@@ -25,6 +25,11 @@ type deliveryAdmissionBarrier struct {
 	entered, release chan struct{}
 }
 
+// Deliver delivers without an exact target, which only tests ask for.
+func (s *Service) Deliver(ctx context.Context, req DeliverCommand) (*DeliverResult, error) {
+	return s.deliver(ctx, req, "", nil)
+}
+
 func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, i task.Intent, revision uint64, next task.Task) (*repo.Admission, error) {
 	close(j.entered)
 	<-j.release

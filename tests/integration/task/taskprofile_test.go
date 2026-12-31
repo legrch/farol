@@ -811,9 +811,6 @@ func TestTaskProfileAbsentAndZeroLifetimeRefusals(t *testing.T) {
 	if err := (&container.TaskProfile{}).Available(ctx); err != task.ErrUnavailable {
 		t.Fatal(err)
 	}
-	if w, err := absent.NewWorkflow(ctx, nil, profile.CaptureCommand{}); w != nil || err != task.ErrUnavailable {
-		t.Fatal(w, err)
-	}
 	var uncomposed *TaskProfile
 	if reader, err := uncomposed.SelectPublishedCodexRead(ctx, PublishedCodexReadSource{}); reader != nil || err != task.ErrUnavailable {
 		t.Fatal(reader, err)

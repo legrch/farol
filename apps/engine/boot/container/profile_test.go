@@ -48,7 +48,7 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 	f := taskfixture.TaskIngressTestSetupProfile(t, NewTaskIngress, drop, chat.ingress.Peer().ProfileId)
 	x := &taskProfileTestFixture{chat: chat, parent: parent, task: f, clients: codexclient.NewNative().Clients}
 	journal := &taskrepo.Profile{Journal: f.Store, Retire: func() error { x.closed.Add(1); return nil }}
-	x.profile = NewTaskProfile(TaskLifetime(chat.ingress.Peer(), "owner", chat.ingress, journal, x.clients, &sync.Mutex{}, &atomic.Bool{}), chat.ingress, journal)
+	x.profile = NewTaskProfile(TaskLifetime(chat.ingress.Peer(), "owner", chat.ingress, journal, x.clients, &sync.Mutex{}, &atomic.Bool{}), journal)
 	followup := codexclient.FollowupQualification{Selection: f.Pipe.Selection, Witness: codexclient.FollowupSchemaWitness{Kind: codexclient.FollowupSchemaKind, Protocol: f.Pipe.Selection.Protocol, BaseSchemaSHA256: f.Pipe.Selection.SchemaSHA256, SchemaSHA256: "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}}
 	x.clients.New = func(selected codexclient.ProfileSelection, grant func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (*codexclient.Client, error) {
 		selection := selected.Selection

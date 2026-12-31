@@ -1321,6 +1321,26 @@
     {
       "why": "Answers of the deleted native reservation writer, never a stored value. The stored Reservation member and its reader stay.",
       "gone": ["Status", "existing", "reserved"]
+    },
+    {
+      "why": "Words of the stored Workflows member, which no production code ever wrote. A journal that has it is now refused.",
+      "gone": [
+        "CancelOperationID",
+        "Capacity",
+        "DeliveryOperationID",
+        "Dependencies",
+        "MaxBytes",
+        "Output",
+        "Plan",
+        "Plans",
+        "Required",
+        "Reservations",
+        "Steps",
+        "WorkflowID",
+        "Workflows",
+        "json",
+        "text"
+      ]
     }
   ],
   "quit-receipt": [

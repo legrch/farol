@@ -703,7 +703,8 @@ func TestDeliveryDispatchMarkerDoesNotInventParentAcknowledgement(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			f := newFixture(t, task.Codex)
 			f.create()
-			if _, err := f.facade.Status(ctx, control.TaskRequest{TaskID: "task"}); err != nil {
+			done, err := f.facade.Status(ctx, control.TaskRequest{TaskID: "task"})
+			if err != nil {
 				t.Fatal(err)
 			}
 			if f.delivery.calls != 0 {
@@ -711,7 +712,7 @@ func TestDeliveryDispatchMarkerDoesNotInventParentAcknowledgement(t *testing.T) 
 			}
 			f.delivery.refused = name == "refused"
 			f.delivery.lostAck = name == "lost-ack"
-			if _, err := f.service.Deliver(ctx, tasksvc.DeliverCommand{OperationID: "deliver-1", TaskID: "task"}); err != nil {
+			if _, err := f.service.DeliverExact(ctx, tasksvc.DeliverExactCommand{OperationID: "deliver-1", TaskID: "task", ExpectedDispatchID: done.DispatchID, ExpectedReference: task.Reference(done.Reference)}); err != nil {
 				t.Fatal(err)
 			}
 			status, err := f.facade.Status(ctx, control.TaskRequest{TaskID: "task"})

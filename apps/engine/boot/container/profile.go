@@ -28,7 +28,6 @@ import (
 // close. container must not expose it until trusted selection is connected.
 type TaskProfile struct {
 	lifetime *profilesvc.Service
-	chat     *ChatIngress
 	journal  *taskrepo.Profile
 }
 
@@ -42,7 +41,7 @@ func OpenTaskProfile(qualified *profile.Qualified, peer wire.Context, owner stri
 		return nil, err
 	}
 	owned := &taskrepo.Profile{Journal: journal, Retire: journal.Close}
-	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), chat, owned), nil
+	return NewTaskProfile(TaskLifetime(peer, owner, chat, owned, clients, &sync.Mutex{}, &atomic.Bool{}), owned), nil
 }
 
 // TaskLifetime joins the profile to the retained turns of this Chat.
@@ -61,10 +60,9 @@ func bound(peer wire.Context, owner string, chat *ChatIngress) bool {
 		Peer: func(peer wire.Context) error { return envelope.ValidateValue("Context", peer) }})
 }
 
-// NewTaskProfile serves one lifetime with the Chat and the journal it was built
-// over.
-func NewTaskProfile(lifetime *profilesvc.Service, chat *ChatIngress, journal *taskrepo.Profile) *TaskProfile {
-	return &TaskProfile{lifetime: lifetime, chat: chat, journal: journal}
+// NewTaskProfile serves one lifetime with the journal it was built over.
+func NewTaskProfile(lifetime *profilesvc.Service, journal *taskrepo.Profile) *TaskProfile {
+	return &TaskProfile{lifetime: lifetime, journal: journal}
 }
 
 // SelectCodex composes the selected turn's facade inside Task's selection. A
