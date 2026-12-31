@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -24,7 +25,7 @@ func TestOnlyThePendingEditIsAsked(t *testing.T) {
 
 func TestAHistoricalEditIsAnsweredFromItsJournal(t *testing.T) {
 	ctx := context.Background()
-	written := &folder.Written{RelativePath: "notes/a.txt", Operation: "edit"}
+	written := &mutation.Receipt{RelativePath: "notes/a.txt", Operation: "edit"}
 	for name, one := range map[string]struct {
 		record *capability.FolderRecorded
 		failed error

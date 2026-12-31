@@ -30,11 +30,6 @@ type Prepared interface {
 	Spawn(context.Context, Spawn) (Child, error)
 }
 
-type Window struct {
-	StdoutOffset, StderrOffset uint64
-	Tail                       bool
-}
-
 type CancelReceipt struct {
 	Handle string
 	Status process.CancelStatus
@@ -48,7 +43,7 @@ type ChildInput interface {
 
 type Child interface {
 	Handle() string
-	Read(context.Context, Window) (*process.Observation, error)
+	Read(context.Context, process.Window) (*process.Observation, error)
 	Cancel(context.Context) (*CancelReceipt, error)
 }
 

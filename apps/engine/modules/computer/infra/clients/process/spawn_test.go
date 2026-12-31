@@ -25,7 +25,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/pkg/fence"
 )
@@ -74,7 +73,7 @@ func TestChildGroupWitnessNeverPromotesDescendantsOrUnknownWait(t *testing.T) {
 		child := &Child{handle: "group-observation", process: root, supervisor: process.SupervisorRunning, root: process.RootRunning, done: make(chan struct{}), signalUnknown: bad}
 		root.result <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true, groupGone: true}}
 		child.wait()
-		out, err := child.Read(context.Background(), client.Window{})
+		out, err := child.Read(context.Background(), process.Window{})
 		if err != nil || (out.GroupCleanup == process.CleanupConfirmed) == bad || out.DescendantCleanup != process.CleanupUnverified {
 			t.Fatal("group proof repaired unknown control or became arbitrary descendant proof", out, err)
 		}
@@ -276,7 +275,7 @@ func (f *watchdogTransport) run(prepare watchdogPrepare) {
 	must(f.T, f.child.await(f.ctx, f.child.ready))
 }
 
-func (f *watchdogTransport) read(window client.Window) *process.Observation {
+func (f *watchdogTransport) read(window process.Window) *process.Observation {
 	f.Helper()
 	out, err := f.observed.Read(f.ctx, window)
 	must(f.T, err)
@@ -286,10 +285,10 @@ func (f *watchdogTransport) read(window client.Window) *process.Observation {
 // printed waits until the running command wrote exactly text.
 func (f *watchdogTransport) printed(text string) {
 	f.Helper()
-	if !eventually(func() bool { return string(f.read(client.Window{}).Stdout) == text }) {
-		f.Fatalf("not %q", f.read(client.Window{}).Stdout)
+	if !eventually(func() bool { return string(f.read(process.Window{}).Stdout) == text }) {
+		f.Fatalf("not %q", f.read(process.Window{}).Stdout)
 	}
-	if out := f.read(client.Window{}); out.Root != process.RootRunning || out.Supervisor != process.SupervisorRunning || out.OutputDrained || out.CancelRequested {
+	if out := f.read(process.Window{}); out.Root != process.RootRunning || out.Supervisor != process.SupervisorRunning || out.OutputDrained || out.CancelRequested {
 		f.Fatalf("not running: %+v", out)
 	}
 }
@@ -307,7 +306,7 @@ func (f *watchdogTransport) cancel() {
 func (f *watchdogTransport) ended() *process.Observation {
 	f.Helper()
 	f.settle()
-	out := f.read(client.Window{})
+	out := f.read(process.Window{})
 	status := f.command.ProcessState.Sys().(syscall.WaitStatus)
 	if !status.Signaled() || status.Signal() != syscall.SIGKILL || out.Supervisor != process.SupervisorExited || out.Root != process.RootExited ||
 		!out.Waited || !out.OutputDrained || out.OutputLimitReached || out.TimedOut || out.AuthorityLost ||
@@ -333,7 +332,7 @@ cat; printf '\000\377ERR\n' >&2; exit "$2"`)
 		out := f.ended()
 		var stdout []byte
 		for len(stdout) < len(input) {
-			page := f.read(client.Window{StdoutOffset: uint64(len(stdout))})
+			page := f.read(process.Window{StdoutOffset: uint64(len(stdout))})
 			if len(page.Stdout) == 0 {
 				break
 			}
@@ -360,7 +359,7 @@ func TestStartedWatchdogClaimsNothingOfACommandThatNeverRan(t *testing.T) {
 			f.child.close()
 		}
 		f.settle()
-		out := f.read(client.Window{})
+		out := f.read(process.Window{})
 		f.child.mutex.Lock()
 		started, uncertain, answered := f.child.startSent || f.child.readySeen || f.child.rootExited, f.child.uncertain, f.child.stopSeen
 		f.child.mutex.Unlock()
@@ -444,7 +443,7 @@ func TestWatchdogClaimsNoCloseOverALateHolder(t *testing.T) {
 	if waited := time.Since(begin); waited < 500*time.Millisecond {
 		t.Errorf("no grace: %v", waited)
 	}
-	out := f.read(client.Window{})
+	out := f.read(process.Window{})
 	status := f.command.ProcessState.Sys().(syscall.WaitStatus)
 	f.child.mutex.Lock()
 	closed, uncertain, answered := f.child.rootClosed, f.child.uncertain, f.child.stopSeen
@@ -565,7 +564,7 @@ func TestWatchdogRefusalKeepsTheToldResultWhenItsReportIsLost(t *testing.T) {
 	f := watchTransport(ctx, t, &nativeWatchdogProcess{helper.command, syscall.Kill}, channel, directory)
 	f.run(f.shell("echo done; echo done >&2; exit 7"))
 	f.settle()
-	out := f.read(client.Window{})
+	out := f.read(process.Window{})
 	if !channel.lost || f.command.ProcessState.ExitCode() != watchdogSignalRefused {
 		t.Fatalf("no lost refusal: %v", f.command.ProcessState)
 	}
@@ -628,7 +627,7 @@ func TestEngineEndsWhoTheWatchdogsKillMissed(t *testing.T) {
 		f, signals := newBrokenTransport(t, killItself, syscall.Kill)
 		f.run(f.shell(lasting + "head -c 4194305 /dev/zero; sleep 600"))
 		f.settle()
-		out := f.read(client.Window{})
+		out := f.read(process.Window{})
 		if signals.Load() == 0 || !out.OutputLimitReached || out.Supervisor != process.SupervisorUnknown || out.OutputDrained ||
 			out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 			t.Errorf("%d signals, %+v", signals.Load(), out)
@@ -657,7 +656,7 @@ func TestEngineClaimsNoCleanupOfAMemberThatStays(t *testing.T) {
 			if waited < watchdogGroupBound || waited > anchorPatience/2 || (signals.Load() > 1) != (answer == nil) || signals.Load() == 0 {
 				t.Errorf("%d signals in %v", signals.Load(), waited)
 			}
-			out := f.read(client.Window{})
+			out := f.read(process.Window{})
 			if out.Root != process.RootExited || !out.Waited || !out.OutputDrained || out.ExitCode == nil || *out.ExitCode != 7 || string(out.Stdout) != "done\n" {
 				t.Errorf("the told result changed: %+v", out)
 			}
@@ -685,7 +684,7 @@ func TestEngineSignalsNothingAfterAWatchdogsRefusal(t *testing.T) {
 			if err != nil || living == 0 || signals.Load() != 0 || f.command.ProcessState.ExitCode() != watchdogSignalRefused {
 				t.Errorf("%d signals, %d left, %v, watchdog %v", signals.Load(), living, err, f.command.ProcessState)
 			}
-			if out := f.read(client.Window{}); out.Supervisor != process.SupervisorUnknown || out.GroupCleanup != process.CleanupUnverified {
+			if out := f.read(process.Window{}); out.Supervisor != process.SupervisorUnknown || out.GroupCleanup != process.CleanupUnverified {
 				t.Errorf("claimed after a refusal: %+v", out)
 			}
 		})

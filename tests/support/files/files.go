@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Unasked refuses every call. A double embeds it and declares the calls that its
@@ -46,6 +47,6 @@ func (Unasked) GitMetadata(context.Context, client.Root, bool) (*authority.GitMe
 	return nil, refused()
 }
 
-func (Unasked) Mutate(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
+func (Unasked) Mutate(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
 	return nil, refused()
 }

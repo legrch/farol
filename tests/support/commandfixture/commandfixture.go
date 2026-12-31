@@ -121,7 +121,7 @@ func (c *TerminalChild) Cancel(context.Context) (*client.CancelReceipt, error) {
 	return nil, &process.NativeFailure{Unknown: true}
 }
 
-func (c *TerminalChild) Read(_ context.Context, w client.Window) (*process.Observation, error) {
+func (c *TerminalChild) Read(_ context.Context, w process.Window) (*process.Observation, error) {
 	c.Reads++
 	limit := c.PageBytes
 	if limit == 0 {
@@ -183,7 +183,7 @@ func (c *CompletionChild) WaitForCompletion(ctx context.Context) error {
 	return nil
 }
 
-func (c *CompletionChild) Read(ctx context.Context, w client.Window) (*process.Observation, error) {
+func (c *CompletionChild) Read(ctx context.Context, w process.Window) (*process.Observation, error) {
 	c.OutsideGate()
 	if c.BeforeRead != nil {
 		c.BeforeRead()

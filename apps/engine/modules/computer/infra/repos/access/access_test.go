@@ -13,16 +13,15 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 )
@@ -89,7 +88,7 @@ type nativePublicationBoundary struct {
 	waitBeforeNext bool
 }
 
-func (n *nativePublicationBoundary) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+func (n *nativePublicationBoundary) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 	n.calls++
 	guard := r.WithPublication
 	r.WithPublication = func(ctx context.Context, publish func() error) error {

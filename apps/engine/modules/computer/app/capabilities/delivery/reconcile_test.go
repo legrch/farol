@@ -154,7 +154,7 @@ func TestMalformedOutcomeCannotOfferOrClear(t *testing.T) {
 			case "kind":
 				o.out.Receipt.Operation = "write"
 			case "shape":
-				o.out.Failure = &mutation.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+				o.out.Failure = &mutation.Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			}
 			_, err := s.execute(context.Background(), p, reserved(p))
 			requireError(t, err, errInvalid)

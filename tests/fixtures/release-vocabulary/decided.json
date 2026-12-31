@@ -140,7 +140,6 @@
         "Leaf",
         "Mutation",
         "Name",
-        "Phase",
         "RunID",
         "Scratch",
         "Steps",
@@ -190,6 +189,10 @@
         "wall",
         "workspace.selftest.scratch"
       ]
+    },
+    {
+      "why": "The answer about one edit (the phase, how it was published and its receipt) uses the receipt and the failure of the record itself, so the reader of the source follows it from the record. It is told to the caller and never stored: the codec writes the record alone, under the keys it always had.",
+      "added": ["Publication", "durable", "memory_only"]
     }
   ],
   "computer-access": [

@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -213,12 +212,12 @@ func TestConnectorProcessReadAnswersContradictoryFactsAsUnknown(t *testing.T) {
 			s, _, child, _ := processWireFixture(t)
 			processWireStarted(t, s)
 			child.terminal = true
-			sound, err := child.Read(context.Background(), client.Window{})
+			sound, err := child.Read(context.Background(), process.Window{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			change(sound)
-			child.paged = func(client.Window) (*process.Observation, error) { return sound, nil }
+			child.paged = func(process.Window) (*process.Observation, error) { return sound, nil }
 			out := connectorMutationInvoke(t, s, "computer.process.read", "", processWireRead(t, s))
 			if out.Status != "unknown" || len(out.Data) != 0 && string(out.Data) != "null" {
 				t.Fatal(out.Status, string(out.Data))

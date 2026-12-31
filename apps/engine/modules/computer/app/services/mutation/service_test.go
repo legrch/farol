@@ -125,10 +125,10 @@ func (j *testStore) Save(_ context.Context, r *mutation.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, client.MutationRequest) (*client.MutationReceipt, error)
+	run   func(context.Context, client.MutationRequest) (*mutation.Receipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}
@@ -139,7 +139,7 @@ func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*cli
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &client.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
+	return &mutation.Receipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
 }
 
 type executionFixture struct {

@@ -105,12 +105,8 @@ func unread(err error) error {
 // crossed is a reply that does not answer the asked read.
 var crossed = &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
 
-func measured(l *capability.DirectoryRead) capability.FolderRoot {
-	return capability.FolderRoot{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
-}
-
-func root(found client.Root) capability.FolderRoot {
-	return capability.FolderRoot{Path: found.Path, Device: found.Device, Inode: found.Inode}
+func measured(l *capability.DirectoryRead) client.Root {
+	return client.Root{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
 }
 
 func asked(scope capability.FolderScope, workspaceID, relativePath string) bool {

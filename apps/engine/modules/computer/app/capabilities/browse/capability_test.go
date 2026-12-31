@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -666,9 +667,9 @@ func (d disk) List(_ context.Context, r client.ListRequest) (*client.ListRespons
 	return &client.ListResponse{Binding: binding(r.Workspace, r.RelativePath), Entries: []string{"a"}}, d.err
 }
 func (d disk) Search(_ context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
-	found := make([]client.SearchMatch, d.matches)
+	found := make([]workspace.Match, d.matches)
 	for i := range found {
-		found[i] = client.SearchMatch{Path: "a", Line: 1}
+		found[i] = workspace.Match{Path: "a", Line: 1}
 	}
 	return &client.SearchResponse{Binding: binding(r.Workspace, r.RelativePath), Matches: found}, d.err
 }
@@ -752,7 +753,7 @@ func TestAReadPassesWhatTheContractAnswers(t *testing.T) {
 		}
 	}
 	found, _ := b.Inspect(ctx, scope)
-	if found.Root != (capability.FolderRoot{Path: "/root", Device: "1", Inode: "2"}) || !found.WritableByOthers || found.Git != nil {
+	if found.Root != (client.Root{Path: "/root", Device: "1", Inode: "2"}) || !found.WritableByOthers || found.Git != nil {
 		t.Fatalf("%+v", found)
 	}
 }

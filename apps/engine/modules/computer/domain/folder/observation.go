@@ -104,14 +104,6 @@ func canonical(found *authority.GitMetadata) bool {
 	return found == nil || authority.CanonicalPath(found.GitDirectory) && authority.CanonicalPath(found.CommonDirectory)
 }
 
-// Match is one matching line.
-type Match struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
-}
-
 // Unshown counts, by kind, what a listing or a search met and did not carry, so
 // that a caller does not take it for absent. What the file policy or the owner's
 // exclusions deny is never counted.
@@ -121,13 +113,4 @@ type Unshown struct {
 	// it stopped at its time or byte budget before every file.
 	TooLarge, NotText uint32
 	StoppedEarly      bool
-}
-
-// Written is what a completed edit wrote.
-type Written struct {
-	RelativePath, Operation string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
 }

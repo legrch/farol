@@ -40,7 +40,7 @@ func (c *Capability) Snapshot(ctx context.Context, scope capability.FolderScope)
 	if !asked(scope, found.workspaceID, found.relativePath) || found.bytes > snapshotBytes {
 		return nil, crossed
 	}
-	return &capability.FolderContent{Root: root(found.root), WorkspaceID: found.workspaceID, RelativePath: found.relativePath,
+	return &capability.FolderContent{Root: found.root, WorkspaceID: found.workspaceID, RelativePath: found.relativePath,
 		Bytes: found.bytes, SHA256: found.sha256}, nil
 }
 

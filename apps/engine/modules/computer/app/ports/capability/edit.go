@@ -13,16 +13,8 @@ import (
 // There is no not_admitted seam: only a future exact live transport proof could
 // add one.
 type SettingsEdits interface {
-	Execute(context.Context, EditSelection, EditInput) (*mutation.Outcome, error)
-	Observe(context.Context, EditSelection, EditObservation) (*mutation.Outcome, error)
-}
-
-// EditSelection carries the exact original preview identity from trusted root.
-// Settings operation/profile/workspace/computer IDs must be lowercase UUIDv4.
-// OwnerID is trusted composition identity and is not part of persisted pending.
-type EditSelection struct {
-	OperationID, OwnerID, ProfileID, ComputerID string
-	ComputerGeneration                          uint64
+	Execute(context.Context, mutation.SettingsSelection, EditInput) (*mutation.Outcome, error)
+	Observe(context.Context, mutation.SettingsSelection, EditObservation) (*mutation.Outcome, error)
 }
 
 // EditInput is one edit of a workspace, deliberately narrow: neither a write

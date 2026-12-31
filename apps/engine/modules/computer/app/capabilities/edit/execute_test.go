@@ -130,7 +130,7 @@ func TestExecuteJudgesItsBoundsOnTheirSideOfTheRenewal(t *testing.T) {
 		}
 	}
 	p := &editProbe{}
-	if _, err := p.service().Execute(context.Background(), capability.EditSelection{}, editInput()); editSaid(err) != invalidCode || len(p.calls) != 0 {
+	if _, err := p.service().Execute(context.Background(), mutation.SettingsSelection{}, editInput()); editSaid(err) != invalidCode || len(p.calls) != 0 {
 		t.Error("no operation", err, p.calls)
 	}
 

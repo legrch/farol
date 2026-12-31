@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -52,7 +53,7 @@ func (w *Workspace) Search(_ context.Context, in client.SearchRequest) (*client.
 	if w.After != nil {
 		w.After()
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 
 type Settings struct {
@@ -92,5 +93,5 @@ func (w *Settings) Search(_ context.Context, in client.SearchRequest) (*client.S
 	if w.After != nil {
 		w.After()
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }

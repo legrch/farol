@@ -3,7 +3,6 @@ package process
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -30,7 +29,7 @@ func (s *live) Capture(ctx context.Context) (*process.Completion, error) {
 	}
 	var captured *process.Observation
 	var stdout, stderr []byte
-	w := client.Window{}
+	w := process.Window{}
 	for page := 0; page < maximumTerminalPages; page++ {
 		if err := s.ownedCaptureCurrent(ctx, selected); err != nil {
 			return nil, err
@@ -88,7 +87,7 @@ func (s *live) Capture(ctx context.Context) (*process.Completion, error) {
 		if len(observed.Stdout) == 0 && len(observed.Stderr) == 0 {
 			return nil, s.terminalCaptureUnknown()
 		}
-		w = client.Window{StdoutOffset: observed.StdoutDropped + observed.StdoutNext, StderrOffset: observed.StderrDropped + observed.StderrNext}
+		w = process.Window{StdoutOffset: observed.StdoutDropped + observed.StdoutNext, StderrOffset: observed.StderrDropped + observed.StderrNext}
 	}
 	return nil, fail("PROCESS_RESULT_WINDOW_LIMIT", false)
 }

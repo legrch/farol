@@ -245,7 +245,7 @@ func finished(t *testing.T, child client.Child) *process.Observation {
 	if err := child.(completion).WaitForCompletion(ctx); err != nil {
 		t.Fatal(err)
 	}
-	out, err := child.Read(ctx, client.Window{})
+	out, err := child.Read(ctx, process.Window{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +283,7 @@ func TestFencedCommandIsCancelledAndBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 	for limit := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		if out, err := child.Read(context.Background(), client.Window{}); err != nil || string(out.Stdout) == "ready\n" {
+		if out, err := child.Read(context.Background(), process.Window{}); err != nil || string(out.Stdout) == "ready\n" {
 			break
 		}
 		if time.Now().After(limit) {
@@ -339,7 +339,7 @@ func TestNothingStopsAFencedCommandThatHasEnded(t *testing.T) {
 			t.Fatal(err)
 		}
 		for limit := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-			out, err := child.Read(context.Background(), client.Window{})
+			out, err := child.Read(context.Background(), process.Window{})
 			if err != nil {
 				t.Fatal(err)
 			}

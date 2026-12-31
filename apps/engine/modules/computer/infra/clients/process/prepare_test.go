@@ -20,7 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -64,7 +63,7 @@ func nativeRootScopedSupervisorBash(t *testing.T, cancelSleep bool) {
 						t.Error("retain synthetic output snapshot:", writeErr)
 					}
 				}
-				observation, readErr := f.observed.Read(context.Background(), client.Window{})
+				observation, readErr := f.observed.Read(context.Background(), process.Window{})
 				if readErr == nil {
 					raw, marshalErr := json.MarshalIndent(observation, "", "  ")
 					if marshalErr != nil {
@@ -200,7 +199,7 @@ exit 7
 	}
 	if cancelSleep {
 		for {
-			out, err := f.observed.Read(f.ctx, client.Window{})
+			out, err := f.observed.Read(f.ctx, process.Window{})
 			if err != nil || out.Root != process.RootRunning || out.OutputDrained || out.CancelRequested {
 				t.Fatal("original sleep readiness/root unavailable; no cancel", err)
 			}
@@ -228,7 +227,7 @@ exit 7
 	}
 	var actual []byte
 	for offset := uint64(0); offset < uint64(len(wantOut)); {
-		page, err := f.observed.Read(context.Background(), client.Window{StdoutOffset: offset})
+		page, err := f.observed.Read(context.Background(), process.Window{StdoutOffset: offset})
 		if err != nil || page.StdoutNext <= offset || page.StdoutNext > uint64(len(wantOut)) {
 			t.Fatal("bounded retained output page unavailable", err)
 		}
@@ -510,7 +509,7 @@ func TestNativeWorkspaceDeadline(t *testing.T) {
 	f.run(order)
 	f.printed("ready\n")
 	f.settle()
-	out := f.read(client.Window{})
+	out := f.read(process.Window{})
 	living, err := livingMembers(f.group())
 	if err != nil || living != 0 || time.Now().Before(until.Truncate(time.Millisecond)) || time.Since(until) > 5*time.Second ||
 		out.CancelRequested || out.DescendantCleanup != process.CleanupUnverified {

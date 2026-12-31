@@ -62,7 +62,7 @@ func (s *Service) historical(ctx context.Context, held folder.Pending) *ObserveR
 		return answer(connector.Outcome{Status: connector.RecordDone, Code: folder.CodeNotAdmitted})
 	case found.Phase == "completed" && found.Written != nil:
 		result := answer(connector.Succeeded())
-		result.Mutation = &folder.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Written: *found.Written,
+		result.Mutation = &folder.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Receipt: *found.Written,
 			ResultRetention: "durable", Redelivered: true}
 		return result
 	case found.Phase == "failed":

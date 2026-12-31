@@ -140,7 +140,7 @@ func (c *child) Handle() string {
 	return "owned-child"
 }
 
-func (c *child) Read(_ context.Context, w client.Window) (*process.Observation, error) {
+func (c *child) Read(_ context.Context, w process.Window) (*process.Observation, error) {
 	if c.e.inCallback {
 		panic("native read under authority gate")
 	}

@@ -15,7 +15,7 @@ type SearchQuery struct {
 }
 
 type SearchResult struct {
-	Matches                    []SearchMatch
+	Matches                    []workspace.Match
 	ResultLimited, ScanLimited bool
 	Unshown                    folder.Unshown
 }
@@ -54,23 +54,12 @@ func (s leased) Search(ctx context.Context, q SearchQuery) (*SearchResult, error
 	}
 	var response *SearchResult
 	err = s.disclose(ctx, caller, *admitted, func() {
-		matches := make([]SearchMatch, len(result.Matches))
-		for i, m := range result.Matches {
-			matches[i] = SearchMatch{Path: m.Path, Line: m.Line, Text: m.Text, Truncated: m.Truncated}
-		}
-		response = &SearchResult{Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited, Unshown: result.Unshown}
+		response = &SearchResult{Matches: result.Matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited, Unshown: result.Unshown}
 	})
 	if err != nil {
 		return nil, err
 	}
 	return response, nil
-}
-
-type SearchMatch struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
 }
 
 func validSearchResult(result *client.SearchResponse, q SearchQuery, d client.Descriptor) bool {

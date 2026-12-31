@@ -57,7 +57,7 @@ func (s *live) read(ctx context.Context, requested string, asked process.Window,
 	if err := current(ctx, nil); err != nil {
 		return nil, err
 	}
-	observed, err := child.Read(ctx, client.Window(asked))
+	observed, err := child.Read(ctx, process.Window(asked))
 	if err != nil {
 		classified := boundary(err)
 		if failure, ok := classified.(*process.Failure); ok && failure.Unknown {

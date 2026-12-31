@@ -13,7 +13,7 @@ import (
 // Observe reads the outcome of one original edit without repeating it. The
 // record's retained observer answers; without a record a read-only observer
 // rejoins the journal. A durable terminal settles the record.
-func (e *Capability) Observe(ctx context.Context, selected capability.EditSelection, in capability.EditObservation) (*mutation.Outcome, error) {
+func (e *Capability) Observe(ctx context.Context, selected mutation.SettingsSelection, in capability.EditObservation) (*mutation.Outcome, error) {
 	operation, generation := selected.OperationID, selected.ComputerGeneration
 	if !e.open(ctx) || !e.d.Valid(operation) || !e.d.Valid(in.WorkspaceID) || !bounded(in.RelativePath, 1, pathBytes) || generation > mutation.MaxSafeInteger {
 		return nil, invalid()

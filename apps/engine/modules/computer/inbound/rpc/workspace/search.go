@@ -55,7 +55,7 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 }
 
 // found reports whether match is one line of a file in the selected folder.
-func found(match workspacesvc.SearchMatch, selected string) bool {
+func found(match workspace.Match, selected string) bool {
 	return match.Line > 0 && match.Line <= 9007199254740991 &&
 		written(match.Text) && utf8.RuneCountInString(match.Text) <= 500 &&
 		!strings.ContainsFunc(match.Text, func(r rune) bool { return r != '\t' && control(r) }) &&

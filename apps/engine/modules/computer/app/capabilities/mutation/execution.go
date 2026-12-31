@@ -112,7 +112,7 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 	if admitted.Status != repo.MutationAdmitted || record.Phase() != mutation.Prepared {
 		return finish(nil, "", unknown("operation-store"))
 	}
-	var native *client.MutationReceipt
+	var native *mutation.Receipt
 	errGuard := func(ctx context.Context) error {
 		_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, nil)
 		return err
@@ -131,11 +131,10 @@ func (s *engine) executeBound(ctx context.Context, binding mutation.Binding, op 
 
 // terminalNative translates native evidence and makes one terminal save.
 // It is called only after the native lifetime has finished.
-func (s *engine) terminalNative(ctx context.Context, op mutation.Operation, record mutation.State, native *client.MutationReceipt, err error) (*mutation.State, string, error) {
+func (s *engine) terminalNative(ctx context.Context, op mutation.Operation, record mutation.State, native *mutation.Receipt, err error) (*mutation.State, string, error) {
 	var receipt *mutation.Receipt
 	if native != nil {
-		held := mutation.Receipt{Operation: mutation.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: native.BeforeSHA256, AfterSHA256: native.AfterSHA256}.Clone()
-		receipt = &held
+		receipt = new(native.Clone())
 	}
 	terminal, err := folder.Terminal(record, op, receipt, err)
 	if err != nil || terminal == nil {

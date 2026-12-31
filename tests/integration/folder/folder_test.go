@@ -25,6 +25,7 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
@@ -32,8 +33,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
@@ -305,7 +308,7 @@ func (d *desktop) answer(event, name string, into any) error {
 }
 
 type reply struct {
-	Root                                  capability.FolderRoot
+	Root                                  client.Root
 	WritableByOthers                      bool
 	GitMetadata                           *authority.GitMetadata
 	Entries                               []string
@@ -347,7 +350,7 @@ func (d *desktop) Search(_ context.Context, scope capability.FolderScope) (*capa
 	for _, match := range found.Matches {
 		line, err := strconv.ParseUint(match.Line, 10, 64)
 		must(d.t, err)
-		out.Matches = append(out.Matches, folder.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
+		out.Matches = append(out.Matches, workspace.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
 	}
 	return out, nil
 }
@@ -405,7 +408,7 @@ func (d *desktop) offer(event, name string, held folder.Pending) (*capability.Fo
 	if r := found.Result.Receipt; r != nil {
 		size, err := strconv.ParseUint(r.Bytes, 10, 64)
 		must(d.t, err)
-		out.Written = &folder.Written{RelativePath: r.RelativePath, Operation: r.Operation, Bytes: size,
+		out.Written = &mutation.Receipt{RelativePath: r.RelativePath, Operation: mutation.Kind(r.Operation), Bytes: size,
 			Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
 	}
 	return out, nil

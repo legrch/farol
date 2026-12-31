@@ -30,14 +30,6 @@ type MutationRequest struct {
 	WithPublication func(context.Context, func() error) error
 }
 
-type MutationReceipt struct {
-	Operation, RelativePath string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
-}
-
 // Native mutation is one admitted attempt. Cancellation before possible effects
 // is a refusal; lost publication acknowledgement or uncertainty after parent
 // creation/publication is unknown. One guarded internal undo may settle a swap
@@ -46,5 +38,5 @@ type MutationReceipt struct {
 // bounded parent mkdir or final native publication under owner locks.
 // Confinement still requires native qualification before activation.
 type MutableWorkspace interface {
-	Mutate(context.Context, MutationRequest) (*MutationReceipt, error)
+	Mutate(context.Context, MutationRequest) (*mutation.Receipt, error)
 }

@@ -208,7 +208,7 @@ func (c *child) WaitForCompletion(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (c *child) Read(ctx context.Context, request client.Window) (*process.Observation, error) {
+func (c *child) Read(ctx context.Context, request process.Window) (*process.Observation, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, &process.NativeFailure{}
 	}

@@ -55,7 +55,7 @@ func (s *Server) mutated(ctx context.Context, outcome connector.Outcome, mutatio
 	out := &computerv1.FolderMutationAnswer{Status: statuses[outcome.Status], Code: optional(outcome.Code), State: state}
 	if mutation != nil {
 		out.Mutation = &computerv1.FolderMutation{OperationId: mutation.OperationID, WorkspaceId: mutation.WorkspaceID,
-			RelativePath: mutation.RelativePath, Operation: mutation.Operation, Bytes: mutation.Bytes,
+			RelativePath: mutation.RelativePath, Operation: string(mutation.Operation), Bytes: mutation.Bytes,
 			Replacements: mutation.Replacements, BeforeSha256: mutation.BeforeSHA256, AfterSha256: mutation.AfterSHA256,
 			ResultRetention: mutation.ResultRetention, Redelivered: mutation.Redelivered}
 	}

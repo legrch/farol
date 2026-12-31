@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
 )
 
@@ -21,7 +22,7 @@ func pureSearch(t *testing.T, pattern string) *searchScan {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &searchScan{ctx: context.Background(), deadline: time.Now().Add(time.Minute), expression: expression, result: &client.SearchResponse{Matches: []client.SearchMatch{}}}
+	return &searchScan{ctx: context.Background(), deadline: time.Now().Add(time.Minute), expression: expression, result: &client.SearchResponse{Matches: []workspace.Match{}}}
 }
 func TestSearchPureSaysThatItStoppedEarly(t *testing.T) {
 	late := pureSearch(t, "hit")

@@ -2,6 +2,7 @@ package client
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type SearchRequest struct {
@@ -9,17 +10,10 @@ type SearchRequest struct {
 	RelativePath, Pattern string
 }
 
-type SearchMatch struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
-}
-
 type SearchResponse struct {
 	// Binding is observed by the native boundary, not copied from policy alone.
 	Binding                    *DirectoryBinding
-	Matches                    []SearchMatch
+	Matches                    []workspace.Match
 	ResultLimited, ScanLimited bool
 	Unshown                    folder.Unshown
 }

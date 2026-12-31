@@ -18,7 +18,7 @@ import (
 // generation or existing pending, and saves before issuing one live permit.
 // A failed publication never yields a permit; no subsequent Load can repair an
 // uncertain save in this owner. Operation IDs cannot be reused in a lifetime.
-func (s *owner) begin(ctx context.Context, selected capability.EditSelection, request capability.EditInput) (*permit, error) {
+func (s *owner) begin(ctx context.Context, selected mutation.SettingsSelection, request capability.EditInput) (*permit, error) {
 	if err := s.writable(ctx); err != nil {
 		return nil, err
 	}

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -119,7 +119,7 @@ func (s *searchScan) lines(path string, text []byte) error {
 			continue
 		}
 		excerpt, truncated := searchExcerpt(line, location[0], location[1])
-		match := client.SearchMatch{Path: path, Line: number, Text: excerpt, Truncated: truncated}
+		match := workspace.Match{Path: path, Line: number, Text: excerpt, Truncated: truncated}
 		// Charge using the active ASCII-escaped JSON shape, reserving the envelope.
 		charge := searchMatchBytes(match)
 		if len(s.result.Matches) == searchMatches || charge > searchOutputBytes-s.output {

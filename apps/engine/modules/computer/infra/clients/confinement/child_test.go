@@ -92,7 +92,7 @@ func TestFencedChildKeepsTheProcessContract(t *testing.T) {
 		if err != nil {
 			t.Fatal(name, err)
 		}
-		if out, err := child.Read(context.Background(), client.Window{}); err != nil || out.Supervisor != process.SupervisorRunning || out.Root != process.RootRunning || string(out.Stdout) != "out" {
+		if out, err := child.Read(context.Background(), process.Window{}); err != nil || out.Supervisor != process.SupervisorRunning || out.Root != process.RootRunning || string(out.Stdout) != "out" {
 			t.Fatal(name, out, err)
 		}
 		receipt, err := child.Cancel(context.Background())
@@ -102,7 +102,7 @@ func TestFencedChildKeepsTheProcessContract(t *testing.T) {
 		if err := child.(completion).WaitForCompletion(context.Background()); err != nil {
 			t.Fatal(name, err)
 		}
-		out, err := child.Read(context.Background(), client.Window{})
+		out, err := child.Read(context.Background(), process.Window{})
 		if err != nil || out.Supervisor != test.supervisor || out.GroupCleanup != test.group || out.DescendantCleanup != process.CleanupUnverified || out.Completed() != test.state || out.ExitSignal != test.result.Signal {
 			t.Fatalf("%s: %+v %v", name, out, err)
 		}
@@ -119,7 +119,7 @@ func ended() fence.Result {
 
 func observed(t *testing.T, c client.Child) *process.Observation {
 	t.Helper()
-	out, err := c.Read(context.Background(), client.Window{})
+	out, err := c.Read(context.Background(), process.Window{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,11 +217,11 @@ func TestOutputIsBoundedAndRead(t *testing.T) {
 	if out := observed(t, c); !out.OutputLimitReached || !out.CancelRequested || out.StderrBytes != 1 || out.StdoutNext != process.WindowBytes {
 		t.Fatalf("%v %v %v", out.OutputLimitReached, out.StderrBytes, out.StdoutNext)
 	}
-	out, err := c.Read(context.Background(), client.Window{StdoutOffset: process.MaximumOutput - 3, StderrOffset: 1})
+	out, err := c.Read(context.Background(), process.Window{StdoutOffset: process.MaximumOutput - 3, StderrOffset: 1})
 	if err != nil || len(out.Stdout) != 2 || len(out.Stderr) != 0 {
 		t.Fatal(out, err)
 	}
-	if out, err := c.Read(context.Background(), client.Window{StderrOffset: 2}); out != nil || err == nil {
+	if out, err := c.Read(context.Background(), process.Window{StderrOffset: 2}); out != nil || err == nil {
 		t.Fatal("a window after the end")
 	}
 }

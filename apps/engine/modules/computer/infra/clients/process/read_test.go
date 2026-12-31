@@ -10,7 +10,6 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -95,7 +94,7 @@ func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
 	out.Write(block)
 	out.Write([]byte("end"))
 	for _, tail := range []bool{false, true} {
-		o, err := c.Read(t.Context(), client.Window{Tail: tail})
+		o, err := c.Read(t.Context(), process.Window{Tail: tail})
 		if err != nil || o.OutputLimitReached || o.StdoutDropped != process.MaximumOutput/2+12 || string(o.Stderr) != "diagnostic" || len(o.Stdout) != process.WindowBytes {
 			t.Fatal("wrong bounds", err)
 		}
@@ -244,7 +243,7 @@ func TestDirectLeafDrainDoesNotConfirmDescendants(t *testing.T) {
 		root.result <- waited{result: result}
 		child := &Child{handle: "synthetic-leaf", process: root, done: make(chan struct{})}
 		child.wait()
-		observed, err := child.Read(context.Background(), client.Window{})
+		observed, err := child.Read(context.Background(), process.Window{})
 		if err != nil || !observed.Waited || !observed.OutputDrained || observed.GroupCleanup != process.CleanupUnverified || observed.DescendantCleanup != process.CleanupUnverified {
 			t.Fatal("direct leaf drain promoted cohort cleanup", observed, err)
 		}

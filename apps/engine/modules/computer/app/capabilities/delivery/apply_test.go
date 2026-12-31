@@ -28,7 +28,7 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 	pending := *f.store.snapshot.Pending
 	want := &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "receipt-1", Pending: pendingOf(pending)},
 		OperationID: pending.OperationID, WorkspaceID: pending.WorkspaceID, Phase: "completed", Retention: "durable",
-		Written: &folder.Written{RelativePath: "file.txt", Operation: "edit", Bytes: 12, Replacements: 1,
+		Written: &mutation.Receipt{RelativePath: "file.txt", Operation: "edit", Bytes: 12, Replacements: 1,
 			BeforeSHA256: &pending.BeforeSHA256, AfterSHA256: strings.Repeat("b", 64)}}
 	if !reflect.DeepEqual(out, want) || f.outcomes.executes != 1 || f.store.saves != 1 {
 		t.Fatalf("%+v", out)
@@ -37,7 +37,7 @@ func TestDeliveryApplyDispatchesOnceAndOffersOneReceipt(t *testing.T) {
 	if f.outcomes.request.Authority != published() || f.outcomes.request.WorkspaceID != sent.WorkspaceID || !reflect.DeepEqual(f.outcomes.request.Operation, sent.Operation) {
 		t.Fatalf("dispatched %+v", f.outcomes.request)
 	}
-	if f.outcomes.selected != (capability.EditSelection{OperationID: fixtureID("one"), ProfileID: f.identity.ProfileID, OwnerID: f.identity.OwnerID, ComputerID: f.identity.ComputerID, ComputerGeneration: 7}) {
+	if f.outcomes.selected != (mutation.SettingsSelection{OperationID: fixtureID("one"), ProfileID: f.identity.ProfileID, OwnerID: f.identity.OwnerID, ComputerID: f.identity.ComputerID, ComputerGeneration: 7}) {
 		t.Fatalf("selected %+v", f.outcomes.selected)
 	}
 	observed, err := f.observe(pendingOf(pending))

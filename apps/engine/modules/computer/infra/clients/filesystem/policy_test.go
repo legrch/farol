@@ -116,10 +116,10 @@ func (d *fileOwnerDouble) List(_ context.Context, r client.ListRequest) (*client
 	d.descriptor = r.Workspace
 	return &client.ListResponse{}, nil
 }
-func (d *fileOwnerDouble) Mutate(_ context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+func (d *fileOwnerDouble) Mutate(_ context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 	d.mutations++
 	d.mutation = r
-	return &client.MutationReceipt{}, nil
+	return &mutation.Receipt{}, nil
 }
 
 func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T) {
@@ -191,7 +191,7 @@ func (d *routedOwner) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnost
 	return "", nil
 }
 
-func (d *routedOwner) Mutate(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
+func (d *routedOwner) Mutate(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
 	d.ran = append(d.ran, "mutate")
 	return nil, nil
 }

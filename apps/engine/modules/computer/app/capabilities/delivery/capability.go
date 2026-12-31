@@ -178,9 +178,6 @@ func shown(held delivery.Pending, id string, result *mutation.Outcome, kept rete
 	if result.Failure != nil {
 		out.Failure = result.Failure.Code
 	}
-	if written := result.Receipt; written != nil {
-		out.Written = &folder.Written{RelativePath: written.RelativePath, Operation: written.Operation, Bytes: written.Bytes,
-			Replacements: written.Replacements, BeforeSHA256: written.BeforeSHA256, AfterSHA256: written.AfterSHA256}
-	}
+	out.Written = result.Receipt
 	return out
 }

@@ -134,16 +134,16 @@ func (e editRetained) Observe(_ context.Context, q repo.SettingsObservation) (*m
 func editCompleted(publication string) *mutation.Outcome {
 	before := strings.Repeat("a", 64)
 	return &mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: publication,
-		Receipt: &mutation.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
+		Receipt: &mutation.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 }
 
 func editEnded(phase, code, publication string) *mutation.Outcome {
 	out := editCompleted(publication)
-	out.Phase, out.Receipt, out.Failure = phase, nil, &mutation.OutcomeFailure{Code: code, Source: "operation-store"}
+	out.Phase, out.Receipt, out.Failure = phase, nil, &mutation.Failure{Code: code, Source: "operation-store"}
 	return out
 }
 
-var editSelected = capability.EditSelection{OperationID: "op", ComputerGeneration: 3}
+var editSelected = mutation.SettingsSelection{OperationID: "op", ComputerGeneration: 3}
 
 func editInput() capability.EditInput {
 	return capability.EditInput{WorkspaceID: "work",

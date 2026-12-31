@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // SearchQuery searches a verified folder.
@@ -14,7 +15,7 @@ type SearchQuery struct{ WorkspaceID, RelativePath, Pattern string }
 // SearchResult is the bounded matches.
 type SearchResult struct {
 	connector.Outcome
-	Matches                    []folder.Match
+	Matches                    []workspace.Match
 	ResultLimited, ScanLimited bool
 }
 

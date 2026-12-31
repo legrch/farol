@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Policies holds one producer per file policy. Both consume the policy
@@ -143,7 +144,7 @@ func (o *Policies) Search(ctx context.Context, request client.SearchRequest) (*c
 	return selected.Search(ctx, request)
 }
 
-func (o *Policies) Mutate(ctx context.Context, request client.MutationRequest) (*client.MutationReceipt, error) {
+func (o *Policies) Mutate(ctx context.Context, request client.MutationRequest) (*mutation.Receipt, error) {
 	selected, err := o.writer(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

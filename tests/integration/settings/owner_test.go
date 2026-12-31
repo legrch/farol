@@ -119,10 +119,10 @@ func TestAbsentOwnerHasNoSurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	const invalid = "COMPUTER_INVALID_REQUEST (contract)"
-	if _, err := absent.Edits().Execute(context.Background(), capability.EditSelection{}, capability.EditInput{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Execute(context.Background(), mutation.SettingsSelection{}, capability.EditInput{}); err == nil || err.Error() != invalid {
 		t.Fatal("edit", err)
 	}
-	if _, err := absent.Edits().Observe(context.Background(), capability.EditSelection{}, capability.EditObservation{}); err == nil || err.Error() != invalid {
+	if _, err := absent.Edits().Observe(context.Background(), mutation.SettingsSelection{}, capability.EditObservation{}); err == nil || err.Error() != invalid {
 		t.Fatal("observe", err)
 	}
 	// The store has nothing behind it: a load or a save would panic.
@@ -221,7 +221,7 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil
-	out, err := edits.Execute(context.Background(), capability.EditSelection{OperationID: "op"}, edit)
+	out, err := edits.Execute(context.Background(), mutation.SettingsSelection{OperationID: "op"}, edit)
 	if out != nil || err == nil || err.Error() != "COMPUTER_INVALID_REQUEST (contract)" || renewed != 0 || claimed != 0 {
 		t.Fatal(out, err, renewed, claimed)
 	}

@@ -169,7 +169,7 @@ func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (con
 	}
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:
-		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
+		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Receipt: *offer.Written,
 			ResultRetention: offer.Retention, Redelivered: redelivered}
 	case offer.Phase == "completed":
 		return connector.Uncertain(folder.CodeMutationUnknown), nil

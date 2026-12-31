@@ -146,7 +146,7 @@ func TestNativeOwningHandleSeparatesRootWaitAndCohort(t *testing.T) {
 	p, b, c, _ := fixture(t)
 	child := spawn(t, p, c, func(context.Context) error { return nil })
 	finish(t, child, b, true)
-	out, err := child.Read(context.Background(), client.Window{})
+	out, err := child.Read(context.Background(), process.Window{})
 	if err != nil || !out.Waited || out.Root != process.RootExited || out.ExitCode == nil || *out.ExitCode != 0 || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 		t.Fatal(out, err)
 	}
@@ -167,7 +167,7 @@ func TestLostWaitCannotBecomeSignalOrTerminalProof(t *testing.T) {
 	if err != nil || receipt.Status != process.CancelStatusUnknown || b.root.killCount() != 0 {
 		t.Fatal("signal after unknown Wait")
 	}
-	out, err := child.Read(context.Background(), client.Window{})
+	out, err := child.Read(context.Background(), process.Window{})
 	if err != nil || out.Waited || out.GroupCleanup != process.CleanupUnverified {
 		t.Fatal(out, err)
 	}
@@ -212,7 +212,7 @@ func TestFixedDeadlineAndOwnerRevocationRequestOnlyOneStop(t *testing.T) {
 			if b.root.killCount() != 1 {
 				t.Fatal("multiple stop effects")
 			}
-			out, err := child.Read(context.Background(), client.Window{})
+			out, err := child.Read(context.Background(), process.Window{})
 			if err != nil || !out.CancelRequested || out.TimedOut != (reason == "deadline") || out.AuthorityLost != (reason == "owner") {
 				t.Fatal(out, err)
 			}
@@ -228,17 +228,17 @@ func TestBoundedBinaryOutputAndIndependentWindows(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.stderr.Write([]byte{0, 0xff})
-	first, err := child.Read(context.Background(), client.Window{})
+	first, err := child.Read(context.Background(), process.Window{})
 	if err != nil || len(first.Stdout) != process.WindowBytes || !bytes.Equal(first.Stdout, payload[:process.WindowBytes]) || !bytes.Equal(first.Stderr, []byte{0, 0xff}) {
 		t.Fatal("binary output/window changed", err)
 	}
 	first.Stdout[0] = 1
-	next, err := child.Read(context.Background(), client.Window{StdoutOffset: first.StdoutNext, StderrOffset: 2})
+	next, err := child.Read(context.Background(), process.Window{StdoutOffset: first.StdoutNext, StderrOffset: 2})
 	if err != nil || !bytes.Equal(next.Stdout, payload[process.WindowBytes:]) || len(next.Stderr) != 0 {
 		t.Fatal("bad next window", err)
 	}
 	b.stdout.Write(bytes.Repeat([]byte{'x'}, process.MaximumOutput))
-	limited, err := child.Read(context.Background(), client.Window{})
+	limited, err := child.Read(context.Background(), process.Window{})
 	if err != nil || limited.StdoutBytes+limited.StderrBytes != process.MaximumOutput || !limited.OutputLimitReached || b.root.killCount() != 1 {
 		t.Fatal("unbounded output or missing single stop")
 	}

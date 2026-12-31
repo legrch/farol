@@ -44,6 +44,14 @@ func ValidPattern(pattern string, unit PatternLimit) bool {
 	return printable(pattern, false)
 }
 
+// Match is one matching line.
+type Match struct {
+	Path      string
+	Line      uint64
+	Text      string
+	Truncated bool
+}
+
 // ValidMatch checks a relative match within the requested subtree.
 // The caller still verifies the path against its approved root.
 func ValidMatch(scope, path string, line uint64, text string) bool {

@@ -15,6 +15,7 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -317,10 +318,10 @@ func TestDeliveryReservationRefusesCrossedSelection(t *testing.T) {
 		t.Fatal("execute generation", got, err)
 	}
 	store.snapshot.Pending = nil
-	for name, change := range map[string]func(*capability.EditSelection){
-		"profile":  func(v *capability.EditSelection) { v.ProfileID = "other" },
-		"owner":    func(v *capability.EditSelection) { v.OwnerID = "other" },
-		"computer": func(v *capability.EditSelection) { v.ComputerID = "other" },
+	for name, change := range map[string]func(*mutation.SettingsSelection){
+		"profile":  func(v *mutation.SettingsSelection) { v.ProfileID = "other" },
+		"owner":    func(v *mutation.SettingsSelection) { v.OwnerID = "other" },
+		"computer": func(v *mutation.SettingsSelection) { v.ComputerID = "other" },
 	} {
 		crossed := selected(s, "next")
 		change(&crossed)
@@ -378,7 +379,7 @@ type cutObservation struct {
 	cancel *context.CancelFunc
 }
 
-func (o cutObservation) Observe(ctx context.Context, selected capability.EditSelection, request capability.EditObservation) (*mutation.Outcome, error) {
+func (o cutObservation) Observe(ctx context.Context, selected mutation.SettingsSelection, request capability.EditObservation) (*mutation.Outcome, error) {
 	if cancel := *o.cancel; cancel != nil {
 		(*o.cancel)()
 		*o.cancel = nil
@@ -565,17 +566,17 @@ func (p *pended) CompareAndSet(ctx context.Context, c delivery.Change) (delivery
 	return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
 }
 
-func (p *pended) Execute(ctx context.Context, s capability.EditSelection, r capability.EditInput) (*mutation.Outcome, error) {
+func (p *pended) Execute(ctx context.Context, s mutation.SettingsSelection, r capability.EditInput) (*mutation.Outcome, error) {
 	p.sent = append(p.sent, r)
 	defer during(ctx, p.executing)
 	before := r.Operation.ExpectedSHA256
 	p.out = &mutation.Outcome{OperationID: s.OperationID, WorkspaceID: r.WorkspaceID, ComputerGeneration: s.ComputerGeneration,
-		Phase: "completed", Publication: "durable", Receipt: &mutation.EffectReceipt{Operation: "edit",
+		Phase: "completed", Publication: "durable", Receipt: &mutation.Receipt{Operation: "edit",
 			RelativePath: r.Operation.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}
 	return p.out, nil
 }
 
-func (p *pended) Observe(context.Context, capability.EditSelection, capability.EditObservation) (*mutation.Outcome, error) {
+func (p *pended) Observe(context.Context, mutation.SettingsSelection, capability.EditObservation) (*mutation.Outcome, error) {
 	return p.out, nil
 }
 
@@ -632,7 +633,7 @@ func (h *held) Release(ctx context.Context, operationID string) {
 type picked struct{ capability.FolderBrowser }
 
 func (picked) Snapshot(_ context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
-	return &capability.FolderContent{Root: capability.FolderRoot{Path: "/farol-folders/a", Device: "1", Inode: "2"},
+	return &capability.FolderContent{Root: client.Root{Path: "/farol-folders/a", Device: "1", Inode: "2"},
 		WorkspaceID: s.WorkspaceID, RelativePath: s.RelativePath, Bytes: 4, SHA256: strings.Repeat("a", 64)}, nil
 }
 

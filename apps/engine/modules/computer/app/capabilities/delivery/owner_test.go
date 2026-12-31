@@ -76,7 +76,7 @@ func (m *memoryStore) commit(c delivery.Change) delivery.Saved {
 
 type outcomePort struct {
 	executes, observes int
-	selected           capability.EditSelection
+	selected           mutation.SettingsSelection
 	request            capability.EditInput
 	observation        capability.EditObservation
 	out                *mutation.Outcome
@@ -84,7 +84,7 @@ type outcomePort struct {
 	executeHook        func()
 }
 
-func (o *outcomePort) Execute(_ context.Context, s capability.EditSelection, r capability.EditInput) (*mutation.Outcome, error) {
+func (o *outcomePort) Execute(_ context.Context, s mutation.SettingsSelection, r capability.EditInput) (*mutation.Outcome, error) {
 	o.executes++
 	o.selected = s
 	o.request = r
@@ -94,7 +94,7 @@ func (o *outcomePort) Execute(_ context.Context, s capability.EditSelection, r c
 	return o.out, o.err
 }
 
-func (o *outcomePort) Observe(_ context.Context, s capability.EditSelection, r capability.EditObservation) (*mutation.Outcome, error) {
+func (o *outcomePort) Observe(_ context.Context, s mutation.SettingsSelection, r capability.EditObservation) (*mutation.Outcome, error) {
 	o.observes++
 	o.selected = s
 	o.observation = r
@@ -126,8 +126,8 @@ func request() capability.EditInput {
 	return capability.EditInput{WorkspaceID: fixtureID("workspace"), Operation: mutation.Edit{RelativePath: "file.txt", ExpectedSHA256: strings.Repeat("a", 64), Edits: []mutation.TextEdit{{OldText: "before", NewText: "after"}}}}
 }
 
-func selected(s *owner, id string) capability.EditSelection {
-	return capability.EditSelection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
+func selected(s *owner, id string) mutation.SettingsSelection {
+	return mutation.SettingsSelection{OperationID: fixtureID(id), ProfileID: s.identity.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: s.identity.Generation}
 }
 
 func begin(t *testing.T, s *owner, id string) *permit {
@@ -141,7 +141,7 @@ func begin(t *testing.T, s *owner, id string) *permit {
 
 func completed(p delivery.Pending) *mutation.Outcome {
 	hash := p.BeforeSHA256
-	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &mutation.EffectReceipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
+	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "completed", Publication: "durable", Receipt: &mutation.Receipt{Operation: "edit", RelativePath: p.RelativePath, Bytes: 12, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("b", 64)}}
 }
 
 func offered(t *testing.T, s *owner, o *outcomePort, p *permit) *receipt {
@@ -186,7 +186,7 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 				o.out.Phase = "failed"
 				o.out.Publication = "memory_only"
 				o.out.Receipt = nil
-				o.out.Failure = &mutation.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
+				o.out.Failure = &mutation.Failure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			case "durable-unknown":
 				o.out = p.Binding().Unknown()
 				o.out.Publication = "durable"

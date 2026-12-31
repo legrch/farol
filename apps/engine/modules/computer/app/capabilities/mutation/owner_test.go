@@ -315,7 +315,7 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 
 func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		_, err := f.service.execute(ctx, f.request.WorkspaceID, f.request.Operation)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		_, err = observe(ctx, f.service, "work", "note.md")
@@ -323,7 +323,7 @@ func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 		if err = r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
-		return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+		return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
@@ -337,7 +337,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 			f := newOwnerFixture(t)
 			hash := strings.Repeat("b", 64)
 			f.request.Operation = mutation.Edit{RelativePath: "note.md", Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
-			f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+			f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 				if err := r.BeforePublish(ctx); err != nil {
 					return nil, err
 				}
@@ -359,7 +359,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 				if mode == "wrong path" {
 					path = "other.md"
 				}
-				return &client.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
+				return &mutation.Receipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
 			}
 			for i := 0; i < 2; i++ {
 				out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
@@ -428,7 +428,7 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	f.source.approval.FilePolicy = authority.RootScopedFiles
 	f.source.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 	f.service = f.restart(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		if r.Workspace.FilePolicy != authority.RootScopedFiles || !slices.Equal(r.Workspace.DeniedPaths, []string{"private"}) {
 			t.Fatalf("lost owner policy: %+v", r.Workspace)
 		}
@@ -525,8 +525,8 @@ func TestSettingsObserverHoldsNoEditText(t *testing.T) {
 func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	f := newOwnerFixture(t)
 	hash := strings.Repeat("b", 64)
-	receipt := &client.MutationReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("c", 64)}
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	receipt := &mutation.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("c", 64)}
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		want := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 		if !reflect.DeepEqual(r.Operation, want) {
 			t.Error("another edit", r.Operation)
@@ -569,12 +569,12 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 // What the engine says of a failure is what the edits are told.
 func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	}
 	edit := mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 	out, err := f.service.Execute(context.Background(), "work", edit)
-	if err != nil || out == nil || out.Phase != "failed" || *out.Failure != (mutation.OutcomeFailure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"}) {
+	if err != nil || out == nil || out.Phase != "failed" || *out.Failure != (mutation.Failure{Code: "WORKSPACE_MUTATION_CONFLICT", Source: "native-workspace"}) {
 		t.Fatalf("%+v %v", out, err)
 	}
 	// A record that is only prepared has an unknown outcome.
@@ -588,7 +588,7 @@ func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err = observer.Observe(context.Background(), repo.SettingsObservation{Workspace: "work", Path: "note.md"})
-	if err != nil || out == nil || out.Phase != "outcome_unknown" || *out.Failure != (mutation.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}) {
+	if err != nil || out == nil || out.Phase != "outcome_unknown" || *out.Failure != (mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }
@@ -605,7 +605,7 @@ func TestSettingsOutcomeKeepsEveryFactOfTheEngine(t *testing.T) {
 	}
 	// An answer is told to the edits as the engine gave it.
 	before := strings.Repeat("a", 64)
-	receipt := mutation.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
+	receipt := mutation.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
 	completed := &mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable", Receipt: &receipt}
 	got, err := settingsOutcome(completed, nil)
 	if err != nil || got != completed {
@@ -613,13 +613,13 @@ func TestSettingsOutcomeKeepsEveryFactOfTheEngine(t *testing.T) {
 	}
 	asked := mutation.Asked{OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
 	got, err = settingsOutcome(&mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
-		Failure: &mutation.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
-	if err != nil || !got.Answers(asked) || *got.Failure != (mutation.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
+		Failure: &mutation.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	if err != nil || !got.Answers(asked) || *got.Failure != (mutation.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
 		t.Fatalf("failed %+v %v", got, err)
 	}
 	// A receipt beside a failure is no completion.
 	got, err = settingsOutcome(&mutation.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-		Receipt: &receipt, Failure: &mutation.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+		Receipt: &receipt, Failure: &mutation.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
 	if err != nil || got.Answers(asked) {
 		t.Fatalf("a receipt beside a failure: %+v %v", got, err)
 	}

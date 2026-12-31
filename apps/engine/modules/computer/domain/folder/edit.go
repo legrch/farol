@@ -65,7 +65,7 @@ type Preview struct {
 // Mutation is the outcome of an edit as the owner is shown it.
 type Mutation struct {
 	OperationID, WorkspaceID string
-	Written
+	mutation.Receipt
 	ResultRetention string
 	Redelivered     bool
 }

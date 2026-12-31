@@ -8,16 +8,17 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestApplyMakesTheEditUnderItsDeadline(t *testing.T) {
-	mutation := &folder.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
-		Written: folder.Written{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, mutation: mutation}
+	written := &folder.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
+		Receipt: mutation.Receipt{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, mutation: written}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.apply", "one", bodies()["computer.folder.apply"]), `{"status":"done",`+shownState+
 		`,"mutation":{"operationId":"operation","workspaceId":"workspace","relativePath":"a.txt","operation":"edit","bytes":"7","replacements":1,`+
-		`"afterSHA256":"`+mutation.AfterSHA256+`","resultRetention":"durable","redelivered":true}}`)
+		`"afterSHA256":"`+written.AfterSHA256+`","resultRetention":"durable","redelivered":true}}`)
 	owner.mutation = nil
 	answers(t, call(t, methods, "computer.folder.apply", "two", bodies()["computer.folder.apply"]), `{"status":"done",`+shownState+`}`)
 	want := foldersvc.ApplyCommand{OperationID: "operation", OldText: "a", NewText: "b"}
