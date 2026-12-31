@@ -295,3 +295,43 @@ func TestFilesystemOperationMapsEveryField(t *testing.T) {
 		t.Fatal("stored record differs")
 	}
 }
+
+// A journal that holds a native reservation is still read, and a partial or
+// crossed one is refused.
+func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testing.T) {
+	i, next := filesystemCreate(task.Claude)
+	image := filesystemEmpty("dev")
+	image.Revision, next.Reference = 1, task.Reference{}
+	image.Tasks[i.TaskID] = repo.Snapshot{Task: next, Revision: 1, Pending: i.OperationID}
+	proof := task.NativeReservation{OperationID: i.OperationID, Admission: i.Admission,
+		Seal:             task.NativeSeal{Digest: strings.Repeat("c", 64), WorkspaceID: i.Binding.WorkspaceID, Root: i.Binding.Writer.Path, Cwd: i.Binding.Writer.Path + "/subdir", RootIdentity: task.NativeRootIdentity{Device: i.Binding.Writer.Device, Inode: i.Binding.Writer.Inode}, Write: true},
+		DeadlineUnixNano: 1800000000123456789}
+	image.Operations[i.OperationID] = filesystemOperation{Reservation: proof, Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+	encoded, err := filesystemEncode(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded, err := filesystemDecode(encoded); err != nil || decoded.Operations[i.OperationID].Reservation != proof {
+		t.Fatal("stored proof was not read", err)
+	}
+	for name, mutate := range map[string]func(*task.NativeReservation){
+		"partial":      func(v *task.NativeReservation) { *v = task.NativeReservation{OperationID: v.OperationID} },
+		"crossed-turn": func(v *task.NativeReservation) { v.Admission.TurnID = "other" },
+		"crossed-root": func(v *task.NativeReservation) { v.Seal.RootIdentity.Inode = "9" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			image, err := filesystemDecode(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			op := image.Operations[i.OperationID]
+			mutate(&op.Reservation)
+			image.Operations[i.OperationID] = op
+			body, _ := json.Marshal(image)
+			data, _ := json.Marshal(filesystemEnvelope{*image, filesystemHash(body)})
+			if _, err := filesystemDecode(append(data, '\n')); !errors.Is(err, task.ErrUnknown) {
+				t.Fatal("malformed proof decoded", err)
+			}
+		})
+	}
+}

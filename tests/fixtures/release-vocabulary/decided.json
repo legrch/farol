@@ -1317,6 +1317,10 @@
         "TASK_OUTCOME_NEVER_KNOWN",
         "TASK_TURN_NOT_STARTED"
       ]
+    },
+    {
+      "why": "Answers of the deleted native reservation writer, never a stored value. The stored Reservation member and its reader stay.",
+      "gone": ["Status", "existing", "reserved"]
     }
   ],
   "quit-receipt": [

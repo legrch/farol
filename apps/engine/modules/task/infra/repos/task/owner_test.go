@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
@@ -15,6 +16,33 @@ import (
 
 func ownerSelection() task.CurrentBinding {
 	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}
+}
+
+func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Owner, *Route, task.Intent, task.Task) {
+	t.Helper()
+	i, next := filesystemCreate(task.Claude)
+	o, err := New(store, i.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := i.Admission
+	r, err := o.Select(task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Admit(filesystemCtx, i, 0, next)
+	if err != nil || out == nil || !out.Claimed {
+		t.Fatalf("admit: %+v %v", out, err)
+	}
+	return o, r, i, next
+}
+func reservationCurrent(t *testing.T, route *Route, want bool) {
+	t.Helper()
+	current := false
+	err := route.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { current = b != nil; return nil })
+	if current != want || want && err != nil {
+		t.Fatalf("current=%v want=%v err=%v", current, want, err)
+	}
 }
 
 func TestNewOwnerRefusesMissingStoreAndInvalidTaskID(t *testing.T) {

@@ -10,10 +10,8 @@
 - [Configured model policy](inbound/peers/modelpolicy.md)
 - [Current Task settings comparison](inbound/peers/currentsettings.md)
 - [Saved current Task source](inbound/peers/currentsource.md)
-- [Claude client](infra/clients/claude.md)
 - [Codex client](infra/clients/codex.md)
 - [Parent Chat peer](infra/peers/parent.md)
-- [Process peer](infra/peers/process.md)
 - [Workflow runtime](infra/workflow.md)
 
 The desktop supplies `codexRead: { hostId: "codex", trustedTemp }` through
@@ -158,8 +156,7 @@ For the same reason a cancellation whose route was fenced or revoked while its
 own intention was being written is still claimed and sent. Every other action
 whose route closed during that write ends unknown and is not sent.
 
-Claude waits again after this check (lease and preparation) and is covered there
-by its native reservation on the route. Delivery to the parent
+Delivery to the parent
 (`app/services/task/deliver.go`) asks the route the same way after its own parent
 wait: the admission of a finished turn is already closed, which does not withhold
 its result. A caller that left before the delivery started gets the same unknown
@@ -237,26 +234,22 @@ fence, even when a provider ignores its callback error.
 
 ## Provider adapter ownership
 
-The Codex App Server client and the Claude native-process host both implement
-`app/ports/client.Provider`; each dispatch records its execution events. The Claude host
-fixes exact-session Resume and supported Cancel through the accepted owning
-native-process seam. Both receive the retained provider/project/writer/model/
-effort/config binding and stable operation ID in the existing Task dispatch DTO.
-Partial lineage and exact known/refused/unknown receipts use existing types.
-All progress callbacks must join before return; callbacks are not process exit
-or cleanup evidence. Supports reports qualified selected-host capabilities,
-including false for unsupported controls; versions/help are insufficient.
+The Codex App Server client implements `app/ports/client.Provider`; each
+dispatch records its execution events. It receives the retained
+provider/project/writer/model/effort/config binding and stable operation ID in
+the existing Task dispatch DTO. Partial lineage and exact known/refused/unknown
+receipts use existing types. All progress callbacks must join before return;
+callbacks are not process exit or cleanup evidence. Supports reports qualified
+selected-host capabilities, including false for unsupported controls;
+versions/help are insufficient.
 
-Bounded adapter writers may own `infra/clients/codex/**` and
-`infra/clients/claude/**` separately after this shared port checkpoint is accepted.
-They implement `client.Provider` against their injected client/host and do not
-modify the common service, journal, intent, admission owner or shared schema.
+The Claude native-process host was never connected to a launch and was deleted
+on 2026-12-31. No provider adapter exists for a `claude` binding.
+
 The Codex seam requires the selected already-running server, saved-project/model
-catalogue, approval handling and exact thread/turn correlation. The Claude seam
-requires accepted exact-session/invocation process ownership, startup/init/final
-and terminal exit/cleanup evidence; resume remains distinct from steering.
-Providing these ports does not qualify either host or authorize a second daemon,
-live inference, background session copy, alternate auth/HOME/model or retry.
+catalogue, approval handling and exact thread/turn correlation. Providing the
+port does not qualify a host or authorize a second daemon, live inference,
+background session copy, alternate auth/HOME/model or retry.
 
 ## Existing source and catalogue inventory
 
@@ -459,8 +452,7 @@ Remaining Lead seams: production durable backing/boot for the concrete Task
 lifecycle owner and Computer peer/route composition; Computer authority/recheck
 and process ownership contracts; one durable task
 journal adapter with typed partial/corrupt state and result retention; supported
-Codex connection to the selected existing server; exact persistent Claude
-process adapter; Task-only generated/MCP DTO mapping and production registration;
+Codex connection to the selected existing server; Task-only generated/MCP DTO mapping and production registration;
 exact initiating-parent delivery route. Shared root/boot/schema/registration
 files remain with their named owners.
 

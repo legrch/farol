@@ -761,24 +761,9 @@ selection and owner journeys still need separate evidence. `task.resolve` tells
 whether the selected provider can be steered. Cancellation and generic execution
 have no method here, and no launch serves any of the ten.
 
-The selected Claude Root composition defers its Computer execution lease, process
-Service, published contract, concrete peer and Host until the Task Owner has
-successfully admitted the exact operation. `Supports` requires an independently
-supplied host qualifier and does not create an execution lease. The first
-selection is one-shot; subsequent observation reuses the same Host and original
-lease. Missing qualification stays unavailable, and an unknown selection, process
-start or cleanup cannot select a replacement process. When trusted composition
-omits a reservation port, Computer's `infra/peers/reservation` maps the exact
-process intent onto Task's durable reservation contract of the same selected
-route, which publishes it. The original operation,
-full admission binding, prepared command seal and representable absolute deadline
-must match. A known fresh publication returns `Reserved`; retained state or a
-repeat returns `Existing`, which never permits another spawn. Lost publication
-acknowledgement fences the original owner; restart or a missing old field cannot
-restore permission. No argv, stdin or provider transcript enters the reservation.
-This source path still needs a qualified native preparer and normal app startup
-selection. Controlled aggregate tests do not qualify native durability or CLI
-execution.
+No launch composes a Claude process for a task. The unconnected launch path
+was deleted on 2026-12-31; Git keeps it. A stored task whose provider is
+`claude` is still read.
 
 The native profile layout includes a separate private `task` child, held by the
 same qualified profile lifetime. First provisioning creates it; opening an older
@@ -786,22 +771,11 @@ profile without this child fails instead of repairing or migrating it. Its
 physical metadata creates no task, active admission or process permission.
 Existing profile update/recovery must be qualified separately before deployment.
 
-`tests/integration/task/taskclaude_test.go` exercises that complete Go composition with
-controlled native boundaries: useful text precedes terminal output, the result
-is retained, and later result reads neither renew an expired lease nor start
-another child. `tests/integration/task/taskprogress_test.go` checks Codex metadata
+`tests/integration/task/taskprogress_test.go` checks Codex metadata
 before completion and across same-thread follow-up, including notifications
 arriving before the new turn ACK. Failed event publication stays uncertain
 without another Send. These CPU scenarios preserve the separate native/provider
 and installed-product gates.
-
-`tests/integration/task/taskclauderesume_test.go` extends the controlled chain through
-`ResumeExact` and the framed `task.resume` method. The parent dispatch is
-checked in the same Task snapshot/journal CAS; the request cannot supply a
-provider session or choose latest state. A fresh trusted Root turn composes the
-new invocation, while the previous result remains readable without touching the
-old process. Lost start ACK keeps the resumed invocation unknown and does not
-launch a replacement.
 
 `TaskProfile` composes one journal for the qualified profile and one Task Owner
 with its original Codex client per TaskID. Trusted Root supplies each independent

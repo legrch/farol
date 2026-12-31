@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
-	computerprocess "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -19,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	observationct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/observation"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
-	claudeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
@@ -28,10 +26,6 @@ import (
 )
 
 var taskRuntimeTestCtx = context.Background()
-
-func claudeOf(in taskfixture.TaskRuntimeInputs) *taskfixture.ClaudeTaskInputs {
-	return in.Claude.(*taskfixture.ClaudeTaskInputs)
-}
 
 // taskRuntime composes over a labelled CPU provider double, where NewTaskRuntime
 // would select the concrete one.
@@ -465,19 +459,6 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 	runtimeFailure(t, err, "TASK_RUNTIME_AUTHORITY_UNAVAILABLE")
 	_, err = container.NewTaskRuntime(in)
 	runtimeFailure(t, err, "TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE")
-	b := f.route.Selection()
-	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	in.Claude = &taskfixture.ClaudeTaskInputs{OperationID: "create-1", Selection: claudeclient.Selection{Binding: in.Binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "selected-reported-model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}
-	_, err = container.NewTaskRuntime(in)
-	runtimeFailure(t, err, "TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE")
-	// A present but unqualified public contract cannot replace a real native
-	// ClaudeHost. No process method is invoked on this deliberately empty value.
-	claudeOf(in).Computer = new(computerprocess.Contract)
-	_, err = container.NewTaskRuntime(in)
-	runtimeFailure(t, err, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE")
-	claudeOf(in).Selection.Scope.TaskEpoch++
-	_, err = container.NewTaskRuntime(in)
-	runtimeFailure(t, err, "TASK_RUNTIME_IDENTITY_MISMATCH")
 	if f.provider.effects != 0 || f.provider.reads != 0 || f.taskRuntimeTestAuthority.Resolves != 0 {
 		t.Fatal("unavailable native prerequisites produced work")
 	}
@@ -494,30 +475,7 @@ func TestTaskRuntimeProductionMissingPrerequisitesNeverEnableClaude(t *testing.T
 
 func TestTaskRuntimeSelectedBindingAndTypedNilPorts(t *testing.T) {
 	f := taskRuntimeTestNewFixture(t, task.Claude)
-	b := f.route.Selection()
-	scope := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	in := taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority,
-		Claude: &taskfixture.ClaudeTaskInputs{OperationID: "create-1", Computer: new(computerprocess.Contract), Selection: claudeclient.Selection{Binding: f.taskRuntimeTestAuthority.Binding, Scope: scope, RuntimeID: "claude-runtime", AdmissionID: "selected-admission", SessionID: "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", ReportedModel: "model", Efforts: []claudeclient.EffortMapping{{Requested: "high", Argument: "high"}}}}}
-	for _, c := range []struct {
-		edit func(*taskfixture.ClaudeTaskInputs)
-		code string
-	}{
-		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.Binding.Model = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.Scope.ParticipantID = "other" }, "TASK_RUNTIME_IDENTITY_MISMATCH"},
-		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.SessionID = "not-a-session" }, "TASK_RUNTIME_INPUT_INVALID"},
-		{func(q *taskfixture.ClaudeTaskInputs) { q.Selection.Efforts = nil }, "TASK_RUNTIME_CAPABILITY_UNAVAILABLE"},
-		{func(q *taskfixture.ClaudeTaskInputs) { q.OperationID = "" }, "TASK_RUNTIME_INPUT_INVALID"},
-		{func(q *taskfixture.ClaudeTaskInputs) {}, "TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE"},
-	} {
-		edited, selected := in, *claudeOf(in)
-		c.edit(&selected)
-		edited.Claude = &selected
-		r, err := container.NewTaskRuntime(edited)
-		if r != nil {
-			t.Fatal("refused selection composed a runtime")
-		}
-		runtimeFailure(t, err, c.code)
-	}
+	in := taskfixture.TaskRuntimeInputs{Route: f.route, Binding: f.taskRuntimeTestAuthority.Binding, Authority: f.taskRuntimeTestAuthority}
 	var absent *taskRuntimeTestBoundary
 	r, err := taskRuntime(in, absent)
 	if r != nil {
@@ -544,7 +502,7 @@ func TestTaskRuntimeUnknownProviderNeverSelectsAnExecutor(t *testing.T) {
 	f := taskRuntimeTestNewFixture(t, task.Codex)
 	binding := f.taskRuntimeTestAuthority.Binding
 	binding.Provider = "other"
-	r, err := container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: binding, Authority: f.taskRuntimeTestAuthority, Claude: &taskfixture.ClaudeTaskInputs{}})
+	r, err := container.NewTaskRuntime(taskfixture.TaskRuntimeInputs{Route: f.route, Binding: binding, Authority: f.taskRuntimeTestAuthority})
 	if r != nil {
 		t.Fatal("unknown provider composed a runtime")
 	}

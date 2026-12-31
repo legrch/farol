@@ -35,7 +35,6 @@ type CurrentTaskAdmission interface {
 // retry or positive admission. No method may acquire Computer or call providers.
 type AdmissionJournal interface {
 	Journal
-	ReservationJournal
 	Invalidate(context.Context, Snapshot) error
 	// Fenced and Unreadable answer from memory, without waiting for a writer or
 	// doing IO, and never turn false again. Fenced means nothing more can be
@@ -57,7 +56,9 @@ type AdmissionJournal interface {
 type SelectedJournal interface {
 	TurnJournal
 	CurrentTaskAdmission
-	SelectedReservation
+	// Selection is the route's trusted selection; request IDs cannot select
+	// another admission or turn.
+	Selection() task.CurrentBinding
 	// Fence closes this route in memory synchronously, without IO, after an
 	// unknown effect or persistence result. It cannot reopen through reads.
 	Fence()

@@ -15,13 +15,11 @@ import (
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/delegation"
-	claudeclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/claude"
 )
 
 // The names the composition tests read the Task-owned inputs and results by.
 type (
 	TaskRuntimeInputs  = delegation.Inputs
-	ClaudeTaskInputs   = claudeclient.Deferred
 	TaskRuntime        = delegation.Runtime
 	TaskRuntimeFailure = profilesvc.Failure
 )
