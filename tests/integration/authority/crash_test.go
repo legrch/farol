@@ -166,8 +166,8 @@ func (e evidence) CurrentStopBinding(context.Context) (capability.StopConnectorB
 		RuntimeID: binding.RuntimeID, ConnectorGeneration: binding.ConnectorGeneration}, nil
 }
 
-func (evidence) VerifyOriginalClose(_ context.Context, _, operation, _, backend, runtime string) error {
-	if operation != id("c1") || backend != "backend" || runtime != "runtime" {
+func (evidence) VerifyOriginalClose(_ context.Context, p capability.OriginalClose) error {
+	if p.OperationID != id("c1") || p.BackendGeneration != "backend" || p.RuntimeID != "runtime" {
 		return errSynthetic
 	}
 	return nil

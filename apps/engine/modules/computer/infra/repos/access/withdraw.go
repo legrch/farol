@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
@@ -12,19 +13,19 @@ import (
 // ValidateOriginalStopConnector is a read-only pre-effect check. It requires
 // the still-owned first C7 Stop intent and the ORIGINAL connector binding;
 // an inherited marker, arbitrary parent UUID or same-looking root is not enough.
-func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, parentID, buildID, backendGeneration, runtimeID, connectorGeneration string) error {
+func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, p repo.OriginalStopConnector) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
 		return err
 	}
-	entry, found := s.stops.Find(parentID)
-	if !found || s.activeStopID != parentID || s.stopWithdrawn ||
+	entry, found := s.stops.Find(p.ParentID)
+	if !found || s.activeStopID != p.ParentID || s.stopWithdrawn ||
 		entry.Phase != journal.StopEffectIntent ||
-		entry.Request.BuildID != buildID ||
-		entry.Request.BackendGeneration != backendGeneration ||
-		entry.Request.RuntimeID != runtimeID ||
-		entry.Request.ConnectorGeneration != connectorGeneration {
+		entry.Request.BuildID != p.BuildID ||
+		entry.Request.BackendGeneration != p.BackendGeneration ||
+		entry.Request.RuntimeID != p.RuntimeID ||
+		entry.Request.ConnectorGeneration != p.ConnectorGeneration {
 		return domain.ErrStopRefused
 	}
 	return nil

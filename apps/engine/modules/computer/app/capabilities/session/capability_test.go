@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
@@ -121,8 +123,8 @@ type stopDouble struct {
 	statusErr   error
 }
 
-func (s *stopDouble) ValidateOriginalStopConnector(_ context.Context, parent, build, backend, runtime, generation string) error {
-	s.calls.add("validate stop %s %s %s %s %s", parent, build, backend, runtime, generation)
+func (s *stopDouble) ValidateOriginalStopConnector(_ context.Context, p repo.OriginalStopConnector) error {
+	s.calls.add("validate stop %s %s %s %s %s", p.ParentID, p.BuildID, p.BackendGeneration, p.RuntimeID, p.ConnectorGeneration)
 	return s.validateErr
 }
 
@@ -355,7 +357,7 @@ func TestEveryOperationWaitsForTheOneAdmission(t *testing.T) {
 			return err
 		},
 		"verify close": func() error {
-			return h.service.VerifyOriginalClose(context.Background(), "", "", "", "", "")
+			return h.service.VerifyOriginalClose(context.Background(), capability.OriginalClose{})
 		},
 		"hold": func() error {
 			err := h.service.enter(context.Background())

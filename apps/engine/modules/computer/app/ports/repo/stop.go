@@ -6,10 +6,14 @@ import (
 
 // OriginalStopValidator is the read-only pre-effect check that a connector
 // Close under an original C7 Stop parent names the exact connector that parent
-// recorded: parent, build, backend generation, runtime and connector
-// generation, in that order.
+// recorded.
 type OriginalStopValidator interface {
-	ValidateOriginalStopConnector(context.Context, string, string, string, string, string) error
+	ValidateOriginalStopConnector(context.Context, OriginalStopConnector) error
+}
+
+type OriginalStopConnector struct {
+	// ParentID is the ID of the original Stop; the rest names the connector.
+	ParentID, BuildID, BackendGeneration, RuntimeID, ConnectorGeneration string
 }
 
 // StopRestriction reports whether a durable original Stop is pending, which

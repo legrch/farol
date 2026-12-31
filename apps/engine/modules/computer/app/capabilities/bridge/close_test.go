@@ -244,8 +244,8 @@ func TestACloseUnderAnOriginalStopIsProvenByTheSession(t *testing.T) {
 	if closure.Digest != hex.EncodeToString(sum[:]) {
 		t.Fatal("another digest than the desktop's", closure.Digest)
 	}
-	if err := proofs.VerifyOriginalClose(ctx, "parent", closure.OperationID, closure.Digest,
-		closure.Binding.BackendGeneration, closure.Binding.RuntimeID); err != nil {
+	if err := proofs.VerifyOriginalClose(ctx, capability.OriginalClose{ParentID: "parent", OperationID: closure.OperationID, ReceiptDigest: closure.Digest,
+		BackendGeneration: closure.Binding.BackendGeneration, RuntimeID: closure.Binding.RuntimeID}); err != nil {
 		t.Fatal("the session does not prove its own close", err)
 	}
 	if p.count("session closed") != 1 {
