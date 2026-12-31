@@ -3,7 +3,6 @@ package conversation
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
@@ -35,22 +34,4 @@ func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainRes
 	result := &RetainResult{Known: s.known()}
 	result.Continuity = step.Answer
 	return result, nil
-}
-
-// keep saves the record of one operation, unresolved for a nil address. The gate
-// is held. After a save that did not succeed the profile knows nothing.
-func (s *Service) keep(ctx context.Context, operationID string, address *string) error {
-	record, ok := conversation.NewProfileRecord(operationID, address, s.parts.Clock.Now(), s.fixtureOrigin)
-	s.saved = conversation.Saved{}
-	if !ok {
-		return ErrUnavailable
-	}
-	switch s.parts.Records.Save(ctx, record) {
-	case repo.SavedConversationWritten:
-		s.saved = conversation.Saved{Available: true, Record: &record}
-		return nil
-	case repo.SavedConversationRefused:
-		return ErrUnavailable
-	}
-	return errUnconfirmed
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -38,6 +39,16 @@ type Dependencies struct {
 	Files repo.Staging
 	Clock client.Clock
 	Log   client.Log
+}
+
+// reservation is the one copy under way, from before its first read until its
+// files are taken or removed.
+type reservation struct {
+	id string
+	// abandoned: nothing of it is to be held or recorded.
+	abandoned bool
+	// overdue: its preparation was answered and the read has not returned.
+	overdue bool
 }
 
 // Service holds the prepared task of one running core.
@@ -86,4 +97,107 @@ func (s *Service) stayed() {
 	s.broken = true
 	// The log names no file and no operation.
 	s.parts.Log.Println("ChatGPT attachment copies were not removed")
+}
+
+// preparing reports a preparation that is still waiting for its files. The gate
+// is held.
+func (s *Service) preparing() bool { return s.pending != nil && !s.pending.overdue }
+
+// cancel gives up the task of one valid operation ID. The gate is held.
+func (s *Service) cancel(ctx context.Context, cmd CancelCommand) *CancelResult {
+	// A copy under way cannot be deleted from under its own writing: nothing of
+	// it is held or recorded, and its files go when it ends.
+	if s.pending != nil && s.pending.id == cmd.ID {
+		s.pending.abandoned = true
+		return &CancelResult{Removed: true}
+	}
+	if s.held == nil || s.held.ID() != cmd.ID {
+		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}
+	}
+	removed, err := s.forget(ctx, cmd.KeepRecord)
+	return &CancelResult{Removed: removed, Discard: err}
+}
+
+// forget ends the held task, if there is one. It is gone also where its record
+// could not be discarded: the next start does that. The gate is held.
+func (s *Service) forget(ctx context.Context, keepRecord bool) (removed bool, err error) {
+	held := s.held
+	if held == nil {
+		return true, nil
+	}
+	s.held = nil
+	if held.Kind != operation.Attachment {
+		return true, nil
+	}
+	removed = s.removed(ctx, held.ID())
+	if keepRecord || held.Sent() {
+		return removed, nil
+	}
+	return removed, s.parts.Ledger.Discard(ctx, held.ID())
+}
+
+// standing is the held task that a new preview may not take the place of: one
+// that the desktop still shows within its time, or one whose Send was granted.
+// The time is that of a preview: a page may run longer, and how it ended is kept
+// only while its task is held. The gate is held.
+func (s *Service) standing(shown string) *task.Task {
+	held := s.held
+	if held == nil || held.Sent() {
+		return held
+	}
+	if held.ID() != shown || held.Expired(s.parts.Clock.Now()) {
+		return nil
+	}
+	return held
+}
+
+// admit is why no preview of this kind may be made now. The gate is held.
+func (s *Service) admit(kind operation.Kind, workspace, shown string, facts task.Facts) error {
+	attachment := kind == operation.Attachment
+	// While files are being copied no other preview is made.
+	if s.preparing() {
+		if attachment {
+			return task.ErrAttachmentPending
+		}
+		return task.ErrReadPending
+	}
+	// A copy that is still out after its preparation was answered takes in no
+	// other one.
+	if attachment && (s.broken || s.pending != nil) {
+		return task.ErrStaging
+	}
+	if held := s.standing(shown); held != nil && held.Kind != kind {
+		if attachment {
+			return task.ErrAttachmentPending
+		}
+		return task.ErrReadPending
+	}
+	return task.Admit(kind, workspace, facts)
+}
+
+// verdict judges the named task and, of one that may be sent, its copies. The
+// gate is held.
+func (s *Service) verdict(ctx context.Context, kind operation.Kind, id string, facts task.Facts) task.Verdict {
+	if kind == operation.Attachment && s.preparing() && s.pending.id == id {
+		return task.Refused(task.ErrAttachmentPending, false)
+	}
+	if s.held == nil || s.held.ID() != id || s.held.Kind != kind {
+		if kind == operation.Attachment {
+			return task.Refused(task.ErrAttachmentAbsent, true)
+		}
+		return task.Refused(task.ErrReadAbsent, true)
+	}
+	verdict := s.held.Current(facts, s.parts.Clock.Now())
+	if verdict.Code != "" || kind != operation.Attachment {
+		return verdict
+	}
+	if err := s.parts.Files.Verify(ctx, s.held.Files()); err != nil {
+		why := task.ErrStaging
+		var own *failure.Error
+		if errors.As(err, &own) {
+			why = own
+		}
+		verdict.Code, verdict.Drop = why.Code(), true
+	}
+	return verdict
 }

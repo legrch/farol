@@ -16,11 +16,30 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
+)
+
+// The failures this service decides; a step the rules refuse fails with the
+// domain's errors. The codes are the desktop app's own words.
+var (
+	// ErrUnavailable: nothing was written, and no more is known.
+	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
+	// errUnsafe and errCorrupt: the stored ledger is refused as it is.
+	errUnsafe  = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_UNSAFE")
+	errCorrupt = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_CORRUPT")
+	// errExcluded reports lost or unavailable admission.
+	errExcluded = failure.New(failure.Refused, "CHATGPT_TASK_PROMOTION_PENDING")
+	// errUnconfirmed: the record may be stored, or what is stored may not
+	// survive a crash. It is never answered as done or as refused.
+	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
+
+	// errDependencies refuses a service without one of its ports.
+	errDependencies = errors.New("the operation service needs all its ports")
 )
 
 // Dependencies are a Service's ports; all are required.
@@ -168,4 +187,73 @@ func (s *Service) release(hold client.Hold) {
 	if err := hold.Release(); err != nil {
 		s.parts.Log.Println("ChatGPT operation lease release failed")
 	}
+}
+
+// unread is why a record was not read; nothing was written.
+func unread(err error) error {
+	switch {
+	case errors.Is(err, repo.ErrOperationUnsafe):
+		return errUnsafe
+	case errors.Is(err, repo.ErrOperationCorrupt):
+		return errCorrupt
+	}
+	return ErrUnavailable
+}
+
+// unsaved is why a record was certainly not replaced.
+func unsaved(err error) error {
+	if errors.Is(err, client.ErrLeaseLost) {
+		return errExcluded
+	}
+	return ErrUnavailable
+}
+
+// durable matches the journal's UTC millisecond precision, including after
+// recovery has just retained an intent using the process clock.
+func durable(record operation.Record) operation.Record {
+	record.Created = record.Created.UTC().Truncate(time.Millisecond)
+	record.Updated = record.Updated.UTC().Truncate(time.Millisecond)
+	return record
+}
+
+// The journal describes Setup. Never hold the journal gate or
+// admission lease across Computer's writer turn. A lost answer blocks the
+// same write until a new process can recover from the durable document.
+func (s *Service) observe(ctx context.Context, record operation.Record) error {
+	record = durable(record)
+	s.parts.Gate.Lock()
+	if s.uncertain == record {
+		err := s.unknownSave
+		s.parts.Gate.Unlock()
+		return err
+	}
+	if s.observing {
+		s.parts.Gate.Unlock()
+		return errUnconfirmed
+	}
+	s.observing = true
+	partition := s.partition
+	s.parts.Gate.Unlock()
+
+	err := s.parts.SaveObservation(ctx, peer.Observation{
+		State: string(record.Result.State), Code: record.Result.Code,
+		Updated: record.Updated, Partition: partition,
+	})
+
+	s.parts.Gate.Lock()
+	defer s.parts.Gate.Unlock()
+	s.observing = false
+	if err == nil {
+		return nil
+	}
+	switch failure.Of(err) {
+	case failure.Refused, failure.Unavailable:
+		return err
+	}
+	s.uncertain = record
+	if own, classified := err.(*failure.Error); !classified || own.Kind() != failure.Unknown {
+		err = failure.New(failure.Unknown, "SETTINGS_WRITE_FAILED")
+	}
+	s.unknownSave = err
+	return err
 }
