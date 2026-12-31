@@ -12,11 +12,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -89,34 +91,34 @@ func (r recorded) AdvanceStop(ctx context.Context, id string, next journal.StopE
 
 // marked is the real owner of the launch root over its files.
 type marked struct {
-	lifecycle.Launch
+	*lifecycle.Capability
 	f *fuse
 }
 
 func (m marked) BeginStop(ctx context.Context) (connector.StartRevision, error) {
-	revision, err := m.Launch.BeginStop(ctx)
+	revision, err := m.Capability.BeginStop(ctx)
 	m.f.after("lifecycle:begin")
 	return revision, err
 }
 func (m marked) WaitForStop(ctx context.Context) error {
-	err := m.Launch.WaitForStop(ctx)
+	err := m.Capability.WaitForStop(ctx)
 	m.f.after("lifecycle:wait")
 	return err
 }
 func (m marked) ConfirmStop(ctx context.Context, seen connector.StartRevision) error {
-	err := m.Launch.ConfirmStop(ctx, seen)
+	err := m.Capability.ConfirmStop(ctx, seen)
 	m.f.after("lifecycle:confirm")
 	return err
 }
 
 // launchRoot is one lifetime's owner of the launch root of the profile.
-func launchRoot(t *testing.T, root string) lifecycle.Launch {
+func launchRoot(t *testing.T, root string) *lifecycle.Capability {
 	t.Helper()
 	files, err := markers.New(filepath.Join(root, "launch"))
 	must(t, err)
 	owned, err := lifecycle.New(files, history{})
 	must(t, err)
-	return lifecycle.Launch{Owner: owned}
+	return owned
 }
 
 type history struct{}

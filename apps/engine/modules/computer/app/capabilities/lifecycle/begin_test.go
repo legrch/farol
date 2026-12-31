@@ -11,9 +11,48 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	fences "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
+
+// A fresh start of the core is past the Stop an earlier owner left; any other
+// start leaves it standing.
+func TestAFreshStartPassesAnInheritedStop(t *testing.T) {
+	earlier, _, root := fixture(t)
+	if err := prepare(earlier, a); err != nil {
+		t.Fatal(err)
+	}
+	stop(t, earlier)
+	lifetime, _, _ := at(t, root)
+	unconfirmed := func() bool { t.Helper(); return observe(t, lifetime).Unconfirmed }
+	started := 0
+	start := func(context.Context) error { started++; return nil }
+	if err := beginOf(lifetime, ctx, false, false, start); err != nil || !unconfirmed() {
+		t.Fatal("an ordinary start passed the Stop", err)
+	}
+	held := func(context.Context) error {
+		if _, err := lifetime.Join(ctx, a); !errors.Is(err, domain.ErrMember) {
+			t.Fatal("a member was not kept out of the start", err)
+		}
+		return errDisk
+	}
+	if err := beginOf(lifetime, ctx, true, false, held); !errors.Is(err, errDisk) || !unconfirmed() {
+		t.Fatal("a failed start passed the Stop", err)
+	}
+	if err := beginOf(lifetime, ctx, true, false, start); err != nil || unconfirmed() {
+		t.Fatal("a fresh start left the Stop unconfirmed", err)
+	}
+	// A launch without a state directory has no root to pass anything in.
+	if err := beginOf(nil, ctx, true, true, start); err != nil || started != 3 {
+		t.Fatal(started, err)
+	}
+	if err := beginOf(nil, ctx, false, false, func(context.Context) error { return errDisk }); !errors.Is(err, errDisk) {
+		t.Fatal(err)
+	}
+}
+
+// A closed-lifetime claim excludes a fresh core before its admission callback.
 
 // Once the new owner is admitted something has started: history that cannot be
 // preserved then leaves the start unknown, never refused.
@@ -23,7 +62,7 @@ func TestAFreshStartWhoseHistoryFailsAfterTheAdmissionIsUnknown(t *testing.T) {
 	admit := func(context.Context) error {
 		return errors.Join(os.Mkdir(directory, 0o700), os.WriteFile(filepath.Join(directory, "shell-old"), nil, 0o600))
 	}
-	_, err := Starting(s, admit, nil).Fresh(ctx, FreshCommand{})
+	err := s.Begin(ctx, true, false, admit, nil)
 	if !errors.Is(err, fences.ErrShell) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
@@ -33,29 +72,29 @@ func TestFreshHoldsTheLifetimeThroughTheAdmission(t *testing.T) {
 	s, repo, root := fixture(t)
 	stop(t, s)
 	other, _, _ := at(t, root)
-	admit := func(inner error) Startup {
-		return Starting(other, func(ctx2 context.Context) error {
+	admit := func(inner error) error {
+		return other.Begin(ctx, true, false, func(ctx2 context.Context) error {
 			if _, err := repo.Repo.Lock(ctx2, false, 0); !errors.Is(err, domain.ErrMember) {
 				t.Fatal("a member could join during the admission", err)
 			}
 			return inner
 		}, nil)
 	}
-	if _, err := admit(errDisk).Fresh(ctx, FreshCommand{}); !errors.Is(err, errDisk) {
+	if err := admit(errDisk); !errors.Is(err, errDisk) {
 		t.Fatal(err)
 	}
 	if got := observe(t, other); !got.Unconfirmed {
 		t.Fatal("a failed start passed the stop", got)
 	}
-	result, err := admit(nil).Fresh(ctx, FreshCommand{})
-	if err != nil || result.Interrupted {
-		t.Fatal(result, err)
+	err := admit(nil)
+	if err != nil || observe(t, other).Interrupted {
+		t.Fatal(observe(t, other), err)
 	}
 	if got := observe(t, other); !got.Stopping || got.Unconfirmed {
 		t.Fatal(got)
 	}
-	if proof, err := other.Proof(ctx, ProofQuery{}); err != nil || proof.Proof != nil {
-		t.Fatal("a fresh start acknowledged a stop", proof, err)
+	if proof := observe(t, other).Proof; proof != nil {
+		t.Fatal("a fresh start acknowledged a stop", proof)
 	}
 }
 
@@ -70,17 +109,17 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 	}
 	var asked []bool
 	pending := true
-	start := func(t *testing.T) *FreshResult {
+	start := func(t *testing.T) capability.LaunchState {
 		t.Helper()
 		s, _, _ := at(t, root)
-		result, err := Starting(s, func(context.Context) error { return nil }, func(_ context.Context, proven bool) (bool, error) {
+		err := s.Begin(ctx, true, false, func(context.Context) error { return nil }, func(_ context.Context, proven bool) (bool, error) {
 			asked = append(asked, proven)
 			return pending && !proven, nil
-		}).Fresh(ctx, FreshCommand{})
+		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return result
+		return observe(t, s)
 	}
 	marked := func(t *testing.T) bool {
 		t.Helper()
@@ -112,7 +151,7 @@ func TestAFreshStartAsksForTheInheritedStopBeforeItArchives(t *testing.T) {
 // has started by then.
 func TestAFreshStartWhoseInheritedStopCannotBeAskedIsUnknown(t *testing.T) {
 	s, _, _ := fixture(t)
-	_, err := Starting(s, func(context.Context) error { return nil }, func(context.Context, bool) (bool, error) { return false, errDisk }).Fresh(ctx, FreshCommand{})
+	err := s.Begin(ctx, true, false, func(context.Context) error { return nil }, func(context.Context, bool) (bool, error) { return false, errDisk })
 	if !errors.Is(err, errDisk) || failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}

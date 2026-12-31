@@ -21,27 +21,27 @@ func TestAMemberLeavesOnceAndKeepsTheLifetimeWhenItsDepartureIsNotRecorded(t *te
 		}
 		member := join(t, s, a)
 		fail(repo)
-		_, first := forMember(s, member).Leave(ctx, LeaveCommand{})
+		first := s.Leave(ctx, member, false)
 		repo.unmark, repo.sync = nil, nil
-		_, second := forMember(s, member).Leave(ctx, LeaveCommand{})
+		second := s.Leave(ctx, member, false)
 		if !errors.Is(first, errDisk) || second != first {
 			t.Fatal(name, first, second)
 		}
 		stop(t, s)
-		if _, err := s.Wait(ctx, WaitCommand{Patience: time.Millisecond}); !errors.Is(err, domain.ErrMember) {
+		if err := s.WaitForStop(within(t, time.Millisecond)); !errors.Is(err, domain.ErrMember) {
 			t.Fatal(name, "the lifetime was given up", err)
 		}
 		// Its connection ending gives it up, and the departure still answers as
 		// it did.
 		for range 2 {
-			if _, err := forMember(s, member).Drop(ctx, DropCommand{}); err != nil {
+			if err := s.Drop(ctx, member); err != nil {
 				t.Fatal(name, err)
 			}
 		}
-		if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
+		if err := s.WaitForStop(ctx); err != nil {
 			t.Fatal(name, "an ended member kept the lifetime", err)
 		}
-		if _, third := forMember(s, member).Leave(ctx, LeaveCommand{}); third != first {
+		if third := s.Leave(ctx, member, false); third != first {
 			t.Fatal(name, third)
 		}
 	}

@@ -20,7 +20,7 @@ import (
 func TestJoinRefusesBeforeItMarks(t *testing.T) {
 	s, repo, _ := fixture(t)
 	for digest, want := range map[string]error{"x": domain.ErrDigest, a: domain.ErrPrepared} {
-		if _, err := s.Join(ctx, JoinCommand{Digest: digest}); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
+		if _, err := s.Join(ctx, digest); !errors.Is(err, want) || failure.Of(err) != failure.Refused {
 			t.Fatal(digest, err)
 		}
 	}
@@ -28,7 +28,7 @@ func TestJoinRefusesBeforeItMarks(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo.release = errDisk
-	if _, err := s.Join(ctx, JoinCommand{Digest: b}); failure.Of(err) != failure.Unknown {
+	if _, err := s.Join(ctx, b); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
 	entries, err := repo.Entries()
@@ -104,7 +104,7 @@ func TestAPreparationAndAJoinOnAFullDiskPublishNothing(t *testing.T) {
 	if err := prepare(s, a); err != nil {
 		t.Fatal(err)
 	}
-	full(t, func() { _, err = s.Join(ctx, JoinCommand{Digest: a}) })
+	full(t, func() { _, err = s.Join(ctx, a) })
 	if !errors.Is(err, syscall.EFBIG) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestAPreparationAndAJoinOnAFullDiskPublishNothing(t *testing.T) {
 	if left := markersOf(t, repo); !slices.Equal(left, []string{domain.Prepared(a), domain.Revoked(a)}) {
 		t.Fatal("left of a preparation that failed", left)
 	}
-	if _, err := s.Join(ctx, JoinCommand{Digest: a}); !errors.Is(err, domain.ErrRevoked) {
+	if _, err := s.Join(ctx, a); !errors.Is(err, domain.ErrRevoked) {
 		t.Fatal("a cut revocation admitted", err)
 	}
 	next, _, _ = at(t, root)
@@ -154,7 +154,7 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if _, err := s.Join(ctx, JoinCommand{Digest: a}); !errors.Is(err, domain.ErrMarker) {
+		if _, err := s.Join(ctx, a); !errors.Is(err, domain.ErrMarker) {
 			t.Fatalf("%q admitted: %v", content, err)
 		}
 		next, _, _ := at(t, root)
@@ -164,7 +164,7 @@ func TestACutPreparationAnEarlierVersionLeftIsRevoked(t *testing.T) {
 		if !slices.Contains(markersOf(t, repo), domain.Revoked(a)) {
 			t.Fatal(content, "is not revoked", markersOf(t, repo))
 		}
-		if _, err := next.Join(ctx, JoinCommand{Digest: a}); !errors.Is(err, domain.ErrMarker) {
+		if _, err := next.Join(ctx, a); !errors.Is(err, domain.ErrMarker) {
 			t.Fatalf("%q admitted: %v", content, err)
 		}
 		if err := prepare(next, strings.Repeat("c", 64)); err != nil {

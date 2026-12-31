@@ -488,8 +488,8 @@ effects gate, whose wait no context ends.
 `app/capabilities/tunnel` holds the one tunnel owner and answers the tunnel and
 sample ports itself: they reach the owner that the desktop calls of
 `app/services/tunnel` reach, and its `Sample` judges one probe as the health check
-does, taking none for a caller that stopped waiting. `app/services/lifecycle` answers
-the lifecycle port with `Launch`. The original Stop owner of
+does, taking none for a caller that stopped waiting. `app/capabilities/lifecycle`
+answers the lifecycle port. The original Stop owner of
 `app/capabilities/stop` records stops, and
 `Slot` of `infra/admission` is the [task
 slot](#the-task-slot-in-checks-and-verifications).
@@ -1123,7 +1123,7 @@ a member to leave.
 
 The MCP process runs no effect of its own: each one goes over its connector
 connection to the core. That connection is the member.
-[`app/services/lifecycle`](../../../../apps/engine/modules/computer/app/services/lifecycle/connection.go)
+[`app/services/lifecycle`](../../../../apps/engine/modules/computer/app/services/lifecycle/service.go)
 decides what it may call, and
 [`inbound/rpc/lifecycle`](../../../../apps/engine/modules/computer/inbound/rpc/lifecycle/guard.go)
 says which rule each method falls under:

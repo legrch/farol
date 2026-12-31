@@ -8,8 +8,63 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
+
+func TestAProofThatCannotGiveTheLockUpConfirmsNothing(t *testing.T) {
+	s, repo, _ := fixture(t)
+	stop(t, s)
+	repo.release = errDisk
+	if err := confirm(s, 0); failure.Of(err) != failure.Unknown {
+		t.Fatal(err)
+	}
+	if got := observe(t, s); !got.Unconfirmed {
+		t.Fatal(got)
+	}
+}
+
+// What was asked before a Stop, or of another owner, neither reopens admission
+// nor confirms it, and writes nothing.
+func TestAnOlderRevisionIsRefusedAndWritesNothing(t *testing.T) {
+	s, repo, _ := fixture(t)
+	if err := prepare(s, a); err != nil {
+		t.Fatal(err)
+	}
+	before := current(s)
+	stop(t, s)
+	if err := confirm(s, 0); err != nil {
+		t.Fatal(err)
+	}
+	for _, seen := range []connector.StartRevision{before, {Lifetime: "other", Stop: current(s).Stop}, {}} {
+		err := s.Prepare(ctx, b, seen)
+		if !errors.Is(err, domain.ErrStopped) || failure.Of(err) != failure.Refused {
+			t.Fatal(seen, err)
+		}
+		if err := s.ConfirmStop(ctx, seen); !errors.Is(err, domain.ErrStop) {
+			t.Fatal(seen, err)
+		}
+	}
+	if there, err := repo.Marker(domain.Prepared(b)); there || err != nil {
+		t.Fatal("something was written", err)
+	}
+	if now := observe(t, s); now.Proof == nil || now.Revision == before {
+		t.Fatal("an overtaken call forgot the confirmation", now)
+	}
+}
+
+func TestANewerStopDuringAProofLeavesItUnconfirmed(t *testing.T) {
+	s, repo, _ := fixture(t)
+	stop(t, s)
+	repo.releasing = func(string) { stop(t, s) }
+	if err := confirm(s, 0); !errors.Is(err, domain.ErrStop) {
+		t.Fatal(err)
+	}
+	if got := observe(t, s); !got.Unconfirmed {
+		t.Fatal(got)
+	}
+}
 
 func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	s, repo, root := fixture(t)
@@ -19,26 +74,26 @@ func TestAStopIsProvenOnlyOnceTheOtherProcessIsGone(t *testing.T) {
 	kill := process(t, root)
 	stop(t, s)
 	short := time.Millisecond
-	if _, err := s.Wait(ctx, WaitCommand{Patience: short}); !errors.Is(err, domain.ErrMember) {
+	if err := s.WaitForStop(within(t, short)); !errors.Is(err, domain.ErrMember) {
 		t.Fatal(err)
 	}
 	if err := confirm(s, short); !errors.Is(err, domain.ErrMember) {
 		t.Fatal("confirmed beside a living member", err)
 	}
-	if proof, err := s.Proof(ctx, ProofQuery{}); err != nil || proof.Proof != nil {
-		t.Fatal(proof, err)
+	if proof := observe(t, s).Proof; proof != nil {
+		t.Fatal(proof)
 	}
 	if got := observe(t, s); !got.Unconfirmed {
 		t.Fatal(got)
 	}
 	kill()
-	if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
+	if err := s.WaitForStop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := confirm(s, 0); err != nil {
 		t.Fatal(err)
 	}
-	proof, err := s.Proof(ctx, ProofQuery{})
+	proof, err := s.Observe(ctx)
 	if err != nil || proof.Proof == nil || proof.Proof.Lifetime == "" || proof.Proof.Stop != 1 || proof.Proof.Preparation != 1 {
 		t.Fatal(proof, err)
 	}
@@ -83,8 +138,8 @@ func TestAPreparationThatPublishesAfterAConfirmationLeavesNoProof(t *testing.T) 
 			if !between {
 				finish()
 			}
-			if proof, err := s.Proof(ctx, ProofQuery{}); err != nil || proof.Proof != nil {
-				t.Fatal("a proof beside a reopened admission", proof, err)
+			if proof := observe(t, s).Proof; proof != nil {
+				t.Fatal("a proof beside a reopened admission", proof)
 			}
 		})
 	}

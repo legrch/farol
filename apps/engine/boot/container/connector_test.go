@@ -24,7 +24,6 @@ import (
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -688,11 +687,11 @@ func nativeContract(connectorGeneration string) string {
 
 func prepareNativeLaunch(t *testing.T, runtime *container, connectorGeneration string) {
 	t.Helper()
-	now, err := runtime.launch.lifetime.Proof(context.Background(), app.ProofQuery{})
+	now, err := runtime.launch.lifetime.Revision(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := runtime.launch.lifetime.Prepare(context.Background(), app.PrepareCommand{Digest: nativeContract(connectorGeneration), Seen: now.Revision}); err != nil {
+	if err := runtime.launch.lifetime.Prepare(context.Background(), nativeContract(connectorGeneration), now); err != nil {
 		t.Fatal(err)
 	}
 }

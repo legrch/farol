@@ -60,7 +60,7 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 	}
 	// verify: a fresh session goes past an inherited Stop of the launch root
 	// before anything below creates a thing, and holds it until all of it ran.
-	return r.begin(ctx, lifecyclesvc.BeginCommand{Fresh: launch.Fresh(), Drained: launch.PreviousHostDrainConfirmed}, func(ctx context.Context) error {
+	return r.begin(ctx, launch.Fresh(), launch.PreviousHostDrainConfirmed, func(ctx context.Context) error {
 		lifetime := r.lifetime.Context()
 		stores := &storageArea{buildID: r.buildID, generation: generation, launch: launch, owned: r}
 		chats := newChat(lifetime, r, stores)
@@ -196,7 +196,7 @@ const another = "another Farol is running with this profile"
 // start holds the launch root alone while it runs, and the predecessor needs
 // that root to confirm its halt: waiting for the store while holding it would
 // have each wait for the other.
-func (r *container) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand, start func(context.Context) error) error {
+func (r *container) begin(ctx context.Context, fresh, drained bool, start func(context.Context) error) error {
 	computer, _, err := r.profile.Roots()
 	if err != nil {
 		return err
@@ -206,6 +206,6 @@ func (r *container) begin(ctx context.Context, earlier lifecyclesvc.BeginCommand
 	if err != nil {
 		return descriptor.HeldBy(err, another)
 	}
-	_, err = lifecyclesvc.Starting(r.launch.lifetime, start, r.settleStop).Begin(ctx, earlier)
+	err = r.launch.lifetime.Begin(ctx, fresh, drained, start, r.settleStop)
 	return descriptor.HeldBy(err, another)
 }

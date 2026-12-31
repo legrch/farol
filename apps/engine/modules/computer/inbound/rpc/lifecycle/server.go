@@ -26,7 +26,7 @@ type Membership interface {
 	Watch(context.Context, app.WatchQuery) (*app.WatchResult, error)
 }
 
-var _ Membership = (*app.Connection)(nil)
+var _ Membership = (*app.Service)(nil)
 
 // Server holds the membership of one connection.
 type Server struct{ membership Membership }

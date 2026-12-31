@@ -20,7 +20,7 @@ func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
 	lifetime, _, _ := at(t, root)
 	expected := func(name string, started error, unconfirmed bool) {
 		t.Helper()
-		if err := beginOf(lifetime, ctx, BeginCommand{Drained: true}, func(context.Context) error { return started }); !errors.Is(err, started) {
+		if err := beginOf(lifetime, ctx, false, true, func(context.Context) error { return started }); !errors.Is(err, started) {
 			t.Fatal(name, err)
 		}
 		if now := observe(t, lifetime); now.Unconfirmed != unconfirmed {
@@ -28,7 +28,7 @@ func TestTheSuccessorOfADrainedRunPassesItsStop(t *testing.T) {
 		}
 	}
 	expected("a member lives", nil, true)
-	if _, err := forMember(earlier, member).Leave(ctx, LeaveCommand{}); err != nil {
+	if err := earlier.Leave(ctx, member, false); err != nil {
 		t.Fatal(err)
 	}
 	expected("the drain was not proven", errDisk, true)

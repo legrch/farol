@@ -31,13 +31,13 @@ func classOf(name string, method envelope.Method) app.Class {
 // Sessions makes the method set of one connection over the shared one, and what
 // runs once every call of that connection has returned. connect makes the
 // connection's membership, and open opens the methods of its server.
-func Sessions(connect func() *app.Connection, open func(Membership) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
+func Sessions(connect func() *app.Service, open func(Membership) (map[string]envelope.Method, error)) func(map[string]envelope.Method) (map[string]envelope.Method, func()) {
 	return func(shared map[string]envelope.Method) (map[string]envelope.Method, func()) {
 		member := connect()
 		own, err := open(member)
 		if err != nil {
 			// Nobody could join, so nothing is served.
-			return nil, member.End
+			return nil, closing(member)
 		}
 		methods := maps.Clone(shared)
 		for name, method := range methods {
@@ -45,17 +45,22 @@ func Sessions(connect func() *app.Connection, open func(Membership) (map[string]
 			methods[name] = method
 		}
 		maps.Copy(methods, own)
-		return methods, member.End
+		return methods, closing(member)
 	}
+}
+
+// closing is what runs once every call of the member's connection has returned.
+func closing(member *app.Service) func() {
+	return func() { _, _ = member.End(context.Background(), app.EndCommand{}) }
 }
 
 type handler = func(context.Context, envelope.Request) (*envelope.Outcome, error)
 
 // guarded runs a call as the membership serves its class, and answers what the
 // membership refused.
-func guarded(member *app.Connection, class app.Class, next handler) handler {
+func guarded(member *app.Service, class app.Class, next handler) handler {
 	return func(ctx context.Context, r envelope.Request) (out *envelope.Outcome, failed error) {
-		err := member.Serve(ctx, class, r.OperationID != "", func(ctx context.Context, under app.Under) {
+		serving := app.For(member, func(ctx context.Context, under app.Under) {
 			if under.Stands != nil {
 				ctx = envelope.WithStop(ctx, under.Stands)
 			}
@@ -64,7 +69,7 @@ func guarded(member *app.Connection, class app.Class, next handler) handler {
 			}
 			out, failed = next(ctx, r)
 		})
-		if err != nil {
+		if _, err := serving.Serve(ctx, app.ServeCommand{Class: class, SaysOutcome: r.OperationID != ""}); err != nil {
 			return refusal(err)
 		}
 		return out, failed

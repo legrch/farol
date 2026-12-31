@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -115,20 +116,20 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner, err := lifecycle.New(store, s)
+	owner, err := lifetimes.New(store, s)
 	if err != nil {
 		t.Fatal(err)
 	}
-	proof, err := owner.Proof(ctx, lifecycle.ProofQuery{})
+	seen, err := owner.Revision(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	digest := strings.Repeat("a", 64)
-	if _, err := owner.Prepare(ctx, lifecycle.PrepareCommand{Digest: digest, Seen: proof.Revision}); err != nil {
+	if err := owner.Prepare(ctx, digest, seen); err != nil {
 		t.Fatal(err)
 	}
-	member := lifecycle.Connect(owner, lifecycle.ConnectionDependencies{Gate: &sync.Mutex{}, Fence: s, Timers: &fake.Timers{}})
-	t.Cleanup(member.End)
+	member := lifecycle.New(lifecycle.Dependencies{Gate: &sync.Mutex{}, Root: owner, Fence: s, Timers: &fake.Timers{}})
+	t.Cleanup(func() { _, _ = member.End(ctx, lifecycle.EndCommand{}) })
 	if _, err := member.Admit(ctx, lifecycle.AdmitCommand{Digest: digest}); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +158,7 @@ func TestBorrowedReaderLeavesOnEveryExit(t *testing.T) {
 						}
 					}()
 				}
-				err := member.Serve(call, lifecycle.Searching, false, run)
+				_, err := lifecycle.For(member, run).Serve(call, lifecycle.ServeCommand{Class: lifecycle.Searching})
 				if path == "release-error" && !errors.Is(err, domain.ErrRelease) {
 					t.Fatal("release failure lost", err)
 				}

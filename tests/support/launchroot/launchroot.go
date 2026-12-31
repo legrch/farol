@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	fencect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/fence"
 	memberrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
@@ -50,9 +51,9 @@ func Fences(directory string) (client.ContextFences, error) {
 // Open is the launch root of one state directory: the root's owner, which
 // prepares a launch for a member, the sessions that admit members to it and what
 // the desktop asks of it.
-func Open(directory string) (lifecyclesvc.Launch, socket.Sessions, map[string]envelope.Method, error) {
-	refused := func(err error) (lifecyclesvc.Launch, socket.Sessions, map[string]envelope.Method, error) {
-		return lifecyclesvc.Launch{}, nil, nil, err
+func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[string]envelope.Method, error) {
+	refused := func(err error) (*lifecyclecap.Capability, socket.Sessions, map[string]envelope.Method, error) {
+		return nil, nil, nil, err
 	}
 	held, err := fence(directory)
 	if err != nil {
@@ -62,14 +63,14 @@ func Open(directory string) (lifecyclesvc.Launch, socket.Sessions, map[string]en
 	if err != nil {
 		return refused(err)
 	}
-	lifetime, err := lifecyclesvc.New(markers, held)
+	lifetime, err := lifecyclecap.New(markers, held)
 	if err != nil {
 		return refused(err)
 	}
-	members := memberrpc.Sessions(func() *lifecyclesvc.Connection {
-		return lifecyclesvc.Connect(lifetime, lifecyclesvc.ConnectionDependencies{
-			Gate: &sync.Mutex{}, Fence: held, Timers: systemclock.System{}})
+	members := memberrpc.Sessions(func() *lifecyclesvc.Service {
+		return lifecyclesvc.New(lifecyclesvc.Dependencies{
+			Gate: &sync.Mutex{}, Root: lifetime, Fence: held, Timers: systemclock.System{}})
 	}, bind.Member)
 	asked, err := invocation.Open(bind.Launch(lifetime, held))
-	return lifecyclesvc.Launch{Owner: lifetime}, members, asked, err
+	return lifetime, members, asked, err
 }

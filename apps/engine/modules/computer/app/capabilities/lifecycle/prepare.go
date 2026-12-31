@@ -3,52 +3,46 @@ package lifecycle
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 )
-
-type PrepareCommand struct {
-	Digest string
-	Seen   Revision
-}
-
-type PrepareResult struct{}
 
 // Prepare admits the members of one new launch contract and revokes every other
 // one. One asked under an older revision is refused. A Stop that arrives while
 // it runs wins: admission stays closed and this contract is never admitted.
-func (s *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
-	if !domain.Digest(cmd.Digest) {
-		return nil, domain.ErrDigest
+func (s *Capability) Prepare(ctx context.Context, digest string, seen connector.StartRevision) error {
+	if !domain.Digest(digest) {
+		return domain.ErrDigest
 	}
 	err := error(domain.ErrStopped)
-	if cmd.Seen.Lifetime == s.id {
-		s.with(func(state *domain.State) { err = state.Prepare(cmd.Seen.Stop) })
+	if seen.Lifetime == s.id {
+		s.with(func(state *domain.State) { err = state.Prepare(seen.Stop) })
 	}
 	if err != nil {
-		return nil, err
+		return err
 	}
 	superseded := func() (stopped bool) {
-		s.with(func(state *domain.State) { stopped = state.Superseded(cmd.Seen.Stop) })
+		s.with(func(state *domain.State) { stopped = state.Superseded(seen.Stop) })
 		return stopped
 	}
 	lock, err := s.files.Lock(ctx, true, patience)
 	if err != nil {
-		return nil, domain.Refused(err)
+		return domain.Refused(err)
 	}
 	wrote := false
-	if err = s.prepare(cmd.Digest, superseded, &wrote); err != nil {
+	if err = s.prepare(digest, superseded, &wrote); err != nil {
 		err = outcome(err, wrote)
 	}
 	if err = released(err, lock); err != nil {
-		return nil, err
+		return err
 	}
-	return &PrepareResult{}, nil
+	return nil
 }
 
 // prepare runs with the lifetime held alone. A preparation that a Stop overtook
 // before it wrote anything writes nothing: a newer one may be waiting its turn.
 // One overtaken while it wrote takes back what it published.
-func (s *Service) prepare(digest string, superseded func() bool, wrote *bool) error {
+func (s *Capability) prepare(digest string, superseded func() bool, wrote *bool) error {
 	if superseded() {
 		return domain.ErrStopped
 	}
@@ -77,7 +71,7 @@ func (s *Service) prepare(digest string, superseded func() bool, wrote *bool) er
 	return domain.ErrStopped
 }
 
-func (s *Service) publish(digest string, wrote *bool) error {
+func (s *Capability) publish(digest string, wrote *bool) error {
 	s.with((*domain.State).Publish)
 	if err := s.revoke(wrote); err != nil {
 		return err

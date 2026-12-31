@@ -23,11 +23,11 @@ func TestADroppedMemberKeepsTheLifetimeUntilItsProcessEnds(t *testing.T) {
 			}
 			kill := process(t, root, environment...)
 			stop(t, s)
-			if _, err := s.Wait(ctx, WaitCommand{Patience: time.Millisecond}); !errors.Is(err, domain.ErrMember) {
+			if err := s.WaitForStop(within(t, time.Millisecond)); !errors.Is(err, domain.ErrMember) {
 				t.Fatal("a living process lost its lifetime", err)
 			}
 			kill()
-			if _, err := s.Wait(ctx, WaitCommand{}); err != nil {
+			if err := s.WaitForStop(ctx); err != nil {
 				t.Fatal(err)
 			}
 		})

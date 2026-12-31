@@ -15,7 +15,7 @@ type DepartResult struct{}
 
 // Depart ends the membership. It is refused under the member's own calls: the
 // lifetime is held until they have returned.
-func (c *Connection) Depart(ctx context.Context, cmd DepartCommand) (*DepartResult, error) {
+func (c *Service) Depart(ctx context.Context, cmd DepartCommand) (*DepartResult, error) {
 	c.Gate.Lock()
 	defer c.Gate.Unlock()
 	switch {
@@ -25,7 +25,7 @@ func (c *Connection) Depart(ctx context.Context, cmd DepartCommand) (*DepartResu
 		return nil, domain.ErrBusy
 	}
 	c.left = true
-	if _, err := forMember(c.owner, c.member).Leave(ctx, LeaveCommand{EffectsUnresolved: cmd.EffectsUnresolved}); err != nil {
+	if err := c.Root.Leave(ctx, c.member, cmd.EffectsUnresolved); err != nil {
 		return nil, err
 	}
 	return &DepartResult{}, nil

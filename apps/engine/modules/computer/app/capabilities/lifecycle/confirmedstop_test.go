@@ -1,3 +1,5 @@
+//go:build darwin || linux
+
 package lifecycle
 
 import (
@@ -6,9 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/lifecycle"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 )
@@ -18,13 +19,13 @@ type noHistory struct{}
 func (noHistory) Preserve(context.Context) (bool, error) { return false, nil }
 
 // lifetimes are two owners of one launch root, as two lifetimes of the core.
-func lifetimes(t *testing.T) (first, second Launch) {
+func lifetimes(t *testing.T) (first, second *Capability) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	owner := func() Launch {
+	owner := func() *Capability {
 		files, err := markers.New(filepath.Join(root, "launch"))
 		if err != nil {
 			t.Fatal(err)
@@ -33,12 +34,12 @@ func lifetimes(t *testing.T) (first, second Launch) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return Launch{Owner: service}
+		return service
 	}
 	return owner(), owner()
 }
 
-func begin(t *testing.T, o Launch) connector.StartRevision {
+func begin(t *testing.T, o *Capability) connector.StartRevision {
 	t.Helper()
 	revision, err := o.BeginStop(context.Background())
 	if err != nil {

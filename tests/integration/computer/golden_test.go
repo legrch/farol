@@ -28,8 +28,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	members "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
@@ -269,7 +271,7 @@ var errAdmission = errors.New("FRESH_ADMISSION_FAILED")
 
 func lifecycle(t *testing.T, root string) owner {
 	ctx := context.Background()
-	open := func() *lifetimes.Service {
+	open := func() *lifetimes.Capability {
 		history, err := files.New(root)
 		if err != nil {
 			t.Fatal(err)
@@ -286,25 +288,27 @@ func lifecycle(t *testing.T, root string) owner {
 	}
 	current := open()
 	// The revision a desktop that is up to date carries. It reads no marker.
-	seen := func() lifetimes.Revision {
-		now, err := current.Proof(ctx, lifetimes.ProofQuery{})
+	seen := func() connector.StartRevision {
+		now, err := current.Revision(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return now.Revision
+		return now
 	}
-	var member *lifetimes.Connection
-	// The waits the TypeScript side bounds with a millisecond.
-	const short = time.Millisecond
+	var member *members.Service
+	// A refused wait ends here. It is wide enough that a slow machine does not
+	// end a call that succeeds.
+	const short = 100 * time.Millisecond
 	return func(method string, args []string) string {
 		first := argument(args, 0)
+		bounded, cancel := context.WithTimeout(ctx, short)
+		defer cancel()
 		switch method {
 		case "prepare":
-			_, err := current.Prepare(ctx, lifetimes.PrepareCommand{Digest: first, Seen: seen()})
-			return said(err, "done")
+			return said(current.Prepare(ctx, first, seen()), "done")
 		case "join":
-			joining := lifetimes.Connect(current, lifetimes.ConnectionDependencies{Gate: &sync.Mutex{}})
-			_, err := joining.Admit(ctx, lifetimes.AdmitCommand{Digest: first})
+			joining := members.New(members.Dependencies{Gate: &sync.Mutex{}, Root: current})
+			_, err := joining.Admit(ctx, members.AdmitCommand{Digest: first})
 			if err == nil {
 				member = joining
 			}
@@ -313,43 +317,44 @@ func lifecycle(t *testing.T, root string) owner {
 			if member == nil {
 				return "done"
 			}
-			_, err := member.Depart(ctx, lifetimes.DepartCommand{EffectsUnresolved: first == "unresolved"})
+			_, err := member.Depart(ctx, members.DepartCommand{EffectsUnresolved: first == "unresolved"})
 			return said(err, "done")
 		case "stop":
-			_, err := current.Stop(ctx, lifetimes.StopCommand{})
+			_, err := current.BeginStop(ctx)
 			return said(err, "done")
 		case "wait":
-			_, err := current.Wait(ctx, lifetimes.WaitCommand{Patience: short})
-			return said(err, "done")
+			return said(current.WaitForStop(bounded), "done")
 		case "confirm":
-			_, err := current.Confirm(ctx, lifetimes.ConfirmCommand{Seen: seen(), Patience: short})
-			return said(err, "done")
+			return said(current.ConfirmStop(bounded, seen()), "done")
 		case "observe":
-			result, err := current.Observe(ctx, lifetimes.ObserveQuery{})
+			result, err := current.Observe(ctx)
 			if err != nil {
 				return code(err)
 			}
 			return "stopping=" + strconv.FormatBool(result.Stopping) + " unconfirmed=" + strconv.FormatBool(result.Unconfirmed)
 		case "proof":
-			result, err := current.Proof(ctx, lifetimes.ProofQuery{})
-			if err != nil || result.Proof == nil {
-				return said(err, "none")
+			proof, ok := current.ConfirmedStop(ctx, seen())
+			if !ok {
+				return "none"
 			}
-			return "stop=" + strconv.Itoa(result.Proof.Stop) + " preparation=" + strconv.Itoa(result.Proof.Preparation)
+			return "stop=" + proof.StopRevision + " preparation=" + proof.PreparationRevision
 		case "fresh":
-			_, err := lifetimes.Starting(current, func(context.Context) error {
+			// The fresh start also takes the fence, so it is bounded more widely.
+			waiting, over := context.WithTimeout(ctx, 200*time.Millisecond)
+			defer over()
+			err := current.Begin(waiting, true, false, func(context.Context) error {
 				if first == "fail" {
 					return errAdmission
 				}
 				return nil
-			}, nil).Fresh(ctx, lifetimes.FreshCommand{Patience: short})
+			}, nil)
 			// A failure after a revocation is classified, never renamed.
 			if errors.Is(err, errAdmission) {
 				return errAdmission.Error()
 			}
 			return said(err, "done")
 		case "notice":
-			result, err := current.Observe(ctx, lifetimes.ObserveQuery{})
+			result, err := current.Observe(ctx)
 			return said(err, strconv.FormatBool(err == nil && result.Interrupted))
 		case "restart":
 			current = open()

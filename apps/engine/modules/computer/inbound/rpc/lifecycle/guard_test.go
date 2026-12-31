@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	launch "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	execution "github.com/legrch/farol/apps/engine/modules/computer/domain/fence"
@@ -66,7 +67,7 @@ func TestTheRestOfAMethodStays(t *testing.T) {
 }
 
 func TestAConnectionWithoutAServerServesNothing(t *testing.T) {
-	methods, end := Sessions(func() *app.Connection { return app.Connect(nil, app.ConnectionDependencies{Gate: &sync.Mutex{}}) },
+	methods, end := Sessions(func() *app.Service { return app.New(app.Dependencies{Gate: &sync.Mutex{}}) },
 		func(Membership) (map[string]envelope.Method, error) { return nil, errDisk })(map[string]envelope.Method{"computer.workspace.read": {}})
 	end()
 	if len(methods) != 0 {
@@ -268,11 +269,11 @@ func TestAStopOfAnotherOwnerEndsASearchUnderWay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := app.New(repo, p.fence)
+	other, err := launch.New(repo, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := other.Stop(ctx, app.StopCommand{}); err != nil {
+	if _, err := other.BeginStop(ctx); err != nil {
 		t.Fatal(err)
 	}
 	finished(t, answered, "refused COMPUTER_MCP_STOPPING")
@@ -309,7 +310,7 @@ func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	lost := false
-	lifetime, err := app.New(unread{repo, &lost}, p.fence)
+	lifetime, err := launch.New(unread{repo, &lost}, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}

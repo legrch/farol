@@ -91,7 +91,7 @@ func TestAStopBeforeTheFirstWriteLeavesNothingWritten(t *testing.T) {
 	stop(t, s)
 	asked := current(s)
 	repo.locking = func() { stop(t, s) }
-	if _, err := s.Confirm(ctx, ConfirmCommand{Seen: asked}); !errors.Is(err, domain.ErrStop) || failure.Of(err) != failure.Refused {
+	if err := s.ConfirmStop(ctx, asked); !errors.Is(err, domain.ErrStop) || failure.Of(err) != failure.Refused {
 		t.Fatal(err)
 	}
 	if there, err := repo.Marker(domain.Revoked(a)); there || err != nil {
@@ -111,7 +111,7 @@ func TestAStopWinsOverAWaitingPreparation(t *testing.T) {
 	go func() { done <- prepare(s, b) }()
 	time.Sleep(60 * time.Millisecond)
 	stop(t, s)
-	if _, err := forMember(s, member).Leave(ctx, LeaveCommand{}); err != nil {
+	if err := s.Leave(ctx, member, false); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; !errors.Is(err, domain.ErrStopped) {
@@ -121,7 +121,7 @@ func TestAStopWinsOverAWaitingPreparation(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, digest := range []string{a, b} {
-		if _, err := s.Join(ctx, JoinCommand{Digest: digest}); err == nil {
+		if _, err := s.Join(ctx, digest); err == nil {
 			t.Fatal("joined", digest)
 		}
 	}

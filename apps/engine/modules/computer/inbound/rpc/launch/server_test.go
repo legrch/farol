@@ -16,7 +16,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
+	lifetimes "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	files "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/fence"
 	markers "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -42,7 +43,7 @@ func methodsOf(t *testing.T, lifetime Lifetime, raised Fence) map[string]envelop
 
 // product is the owners of one launch root as the core composes them.
 type product struct {
-	lifetime *app.Service
+	lifetime *lifetimes.Capability
 	fence    *fence.Capability
 }
 
@@ -64,7 +65,7 @@ func compose(t *testing.T) *product {
 		t.Fatal(err)
 	}
 	raised := fence.New(store, time.Now)
-	lifetime, err := app.New(repo, raised)
+	lifetime, err := lifetimes.New(repo, raised)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,12 +101,12 @@ type owners struct {
 	calls             int
 	observe, standing error
 	recorded          bool
-	now               app.ObserveResult
+	now               capability.LaunchState
 }
 
-func (o *owners) Observe(context.Context, app.ObserveQuery) (*app.ObserveResult, error) {
+func (o *owners) Observe(context.Context) (capability.LaunchState, error) {
 	o.calls++
-	return &o.now, o.observe
+	return o.now, o.observe
 }
 
 func (o *owners) Standing(context.Context) (bool, error) {

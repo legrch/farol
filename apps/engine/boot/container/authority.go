@@ -17,6 +17,7 @@ import (
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
+	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/resume"
@@ -77,7 +78,7 @@ func newAuthority(r *container, directory, home string, settings *settingssvc.Se
 // compose wires both. Nothing is read, written or started.
 func (a *authorityArea) compose() {
 	r := a.runtime
-	lifecycle := lifecyclesvc.Launch{Owner: r.launch.lifetime}
+	lifecycle := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
 	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: publication.Borrow(r.computer().ingress.root).Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},

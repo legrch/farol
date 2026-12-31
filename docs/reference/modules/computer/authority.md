@@ -250,8 +250,8 @@ No step of a drain may call back into the desktop, so the facts are pushed.
 - `Closed` and the connector's `Unresolved` answer from memory,
   without a lock: a drain asks them inside the settings turn.
 
-Two adapters of the composition are there. `Launch` of `app/services/lifecycle`
-answers `ExecutionLifecycle` over the Go lifecycle owner: a proof counts only where it is
+Two owners of the composition are there. `app/capabilities/lifecycle`
+answers `ExecutionLifecycle`: a proof counts only where it is
 of the revision the asker's own Stop answered. `Connector` of `app/services/start`
 answers `ExecutionConnector` over the tunnel owner, the slot, the session's
 `Starts` and the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the

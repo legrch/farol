@@ -12,6 +12,8 @@ import (
 	sessionrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	lifecyclesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -49,7 +51,10 @@ func computerAuthority(directory string) string {
 // lifetime.
 type launchOwners struct {
 	fence    *fencecap.Capability
-	lifetime *lifecyclesvc.Service
+	lifetime *lifecyclecap.Capability
+	// root is the lifetime as the members ask it; a launch without a state
+	// directory has none.
+	root capability.LaunchRoot
 }
 
 func newExecutionFence(directory string) (*fencecap.Capability, error) {
@@ -69,11 +74,11 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	lifetime, err := lifecyclesvc.New(markers, fence)
+	lifetime, err := lifecyclecap.New(markers, fence)
 	if err != nil {
 		return launchOwners{}, err
 	}
-	return launchOwners{fence, lifetime}, nil
+	return launchOwners{fence, lifetime, lifetime}, nil
 }
 
 func (r *container) openLaunchRoot(directory string) (err error) {
@@ -90,9 +95,9 @@ func (l launchOwners) fences(string) (client.ContextFences, error) {
 // members admits the connections of the connector to the launch root. A launch
 // without a state directory has the owners of no root, which admit none.
 func (l launchOwners) members() socket.Sessions {
-	return memberrpc.Sessions(func() *lifecyclesvc.Connection {
-		return lifecyclesvc.Connect(l.lifetime, lifecyclesvc.ConnectionDependencies{
-			Gate: &sync.Mutex{}, Fence: l.fence, Timers: systemclock.System{}})
+	return memberrpc.Sessions(func() *lifecyclesvc.Service {
+		return lifecyclesvc.New(lifecyclesvc.Dependencies{
+			Gate: &sync.Mutex{}, Root: l.root, Fence: l.fence, Timers: systemclock.System{}})
 	}, bind.Member)
 }
 

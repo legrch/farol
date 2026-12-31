@@ -3,7 +3,6 @@ package launch
 import (
 	"context"
 
-	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -15,7 +14,7 @@ var observing = invocation.Call[wire.Empty, *computerv1.LaunchState]{
 
 // Observe says where the launch stands.
 func (s *Server) Observe(ctx context.Context, _ *computerv1.LaunchObserveRequest) (*computerv1.LaunchState, error) {
-	now, err := s.lifetime.Observe(ctx, app.ObserveQuery{})
+	now, err := s.lifetime.Observe(ctx)
 	if err != nil {
 		return nil, err
 	}

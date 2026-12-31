@@ -77,7 +77,7 @@ func TestAWaitingReadThatFindsNothingOutFails(t *testing.T) {
 	if got := <-m.watching(gone); got.WatchResult != nil || failure.Of(got.err) != failure.Refused || !errors.Is(got.err, context.Canceled) {
 		t.Fatal(got)
 	}
-	m.lifetime = unread{m.owner}
+	m.Root = unread{m.owner}
 	if got := <-m.watching(ctx); got.WatchResult != nil || !errors.Is(got.err, errDisk) {
 		t.Fatal(got)
 	}
