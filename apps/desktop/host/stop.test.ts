@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chatGptRouteDisposal, retainedRoutes, runtimeStop } from "./stop";
+import { chatGptRouteDisposal, runtimeStop } from "./stop";
 
 describe("runtime stop", () => {
   it("marks stopping first and then forgets the surface failures", () => {
@@ -29,12 +29,5 @@ describe("ChatGPT route disposal", () => {
     chatGptRouteDisposal(managed, { clear: () => calls.push("live") })();
     expect(calls).toEqual(["first", "second", "live"]);
     expect(managed.size).toBe(0);
-  });
-});
-
-describe("retained routes", () => {
-  it("lists the route only once it exists", () => {
-    expect(retainedRoutes(null)).toEqual([]);
-    expect(retainedRoutes("route")).toEqual(["route"]);
   });
 });

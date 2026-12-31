@@ -7,10 +7,7 @@ import {
   stopSettingsCores,
 } from "../support/rules";
 import { writeSettings, profileParent } from "../support/settings";
-import {
-  allFoldersChecked,
-  folderAccessChecked,
-} from "../../apps/desktop/ipc/computer/access";
+import { folderAccessChecked } from "../../apps/desktop/ipc/computer/access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
@@ -163,9 +160,12 @@ describe("durable setup evidence, without changing workspace authority", () => {
         folder.access,
       ]),
     );
-    expect(allFoldersChecked(result.snapshot.settings, fixtureBuildId)).toBe(
-      true,
-    );
+    const checked = result.snapshot.settings;
+    expect(
+      checked.computer.workspaces.map((folder) =>
+        folderAccessChecked(checked, folder, fixtureBuildId),
+      ),
+    ).not.toContain(false);
     const reloaded = new ProductConfigurationService(store);
     await reloaded.initialize();
     expect(reloaded.snapshot()).toEqual(result.snapshot);

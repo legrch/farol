@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   classifyConfigurationResponse,
-  configurationEffectOutcome,
   type ConfigurationTransport,
 } from "./outcome";
+import { configurationEffect } from "../../ipc/configuration/result";
 
 // A minimal, schema-valid snapshot. Its own contents are not under test here
 // — only whether it is carried through applied/refused and withheld on an
@@ -97,19 +97,17 @@ it("distinguishes a settings write with failed readback from a refusal without e
       },
     });
     expect(result.kind).toBe("refused");
-    expect(configurationEffectOutcome(result)).toBe("unknown");
+    expect(result.effect).toBe("unknown");
   }
   expect(
-    configurationEffectOutcome(
-      classifyConfigurationResponse({
-        settled: "fulfilled",
-        value: {
-          ok: false,
-          error: "SETTINGS_INPUT_INVALID",
-          snapshot: { status: "error", error: "SETTINGS_READ_FAILED" },
-        },
-      }),
-    ),
+    classifyConfigurationResponse({
+      settled: "fulfilled",
+      value: {
+        ok: false,
+        error: "SETTINGS_INPUT_INVALID",
+        snapshot: { status: "error", error: "SETTINGS_READ_FAILED" },
+      },
+    }).effect,
   ).toBe("refused");
 });
 
@@ -130,7 +128,7 @@ it("honors nested setup unknown without an outer connector attempt or unknown er
     value: { ok: false, error: connectorSetup.code, snapshot, connectorSetup },
   });
   expect(outcome.kind).toBe("refused");
-  expect(configurationEffectOutcome(outcome)).toBe("unknown");
+  expect(outcome.effect).toBe("unknown");
 });
 
 it("treats a success that downgrades nested unknown as malformed and unconfirmed", () => {
@@ -157,27 +155,24 @@ it("treats a success that downgrades nested unknown as malformed and unconfirmed
     effect: "unknown",
     reason: "malformed-response",
   });
-  expect(configurationEffectOutcome(outcome)).toBe("unknown");
+  expect(outcome.effect).toBe("unknown");
 });
 
 it("keeps nested uncertainty dominant even for a typed caller that bypasses the wire parser", () => {
   expect(
-    configurationEffectOutcome({
-      kind: "applied",
-      result: {
-        ok: true,
-        snapshot,
-        connectorSetup: {
-          kind: "connector.save-and-connect",
-          operationId: "11111111-1111-4111-8111-111111111111",
-          buildId: "a".repeat(64),
-          state: "unknown",
-          stoppedAt: "credentials",
-          credentials: "unknown",
-          connection: "not-started",
-          code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
-          externalVerification: "not-proven",
-        },
+    configurationEffect({
+      ok: true,
+      snapshot,
+      connectorSetup: {
+        kind: "connector.save-and-connect",
+        operationId: "11111111-1111-4111-8111-111111111111",
+        buildId: "a".repeat(64),
+        state: "unknown",
+        stoppedAt: "credentials",
+        credentials: "unknown",
+        connection: "not-started",
+        code: "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN",
+        externalVerification: "not-proven",
       },
     }),
   ).toBe("unknown");
@@ -199,7 +194,7 @@ it("keeps the original Go open unknown even when recording its fence is refused"
     },
   });
   expect(result.kind).toBe("refused");
-  expect(configurationEffectOutcome(result)).toBe("unknown");
+  expect(result.effect).toBe("unknown");
 });
 
 it.each([
@@ -208,11 +203,9 @@ it.each([
   "CHATGPT_ACCOUNT_CONFIRMATION_INVALID",
 ])("keeps known account refusal %s distinct from unknown", (error) => {
   expect(
-    configurationEffectOutcome(
-      classifyConfigurationResponse({
-        settled: "fulfilled",
-        value: { ok: false, error, snapshot },
-      }),
-    ),
+    classifyConfigurationResponse({
+      settled: "fulfilled",
+      value: { ok: false, error, snapshot },
+    }).effect,
   ).toBe("refused");
 });

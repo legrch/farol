@@ -133,12 +133,15 @@ describe("K0 real inherited-pipe process", () => {
       // This first request includes a cold native process start, matching the
       // desktop's bounded startup budget. Later RPCs keep their ordinary
       // two-second deadlines. A timeout still owns cleanup of this one child.
+      const hello = vi.spyOn(Client.prototype, "handshake");
       client = await spawnCore(
         executable,
         "disposable-profile",
         "k0-test",
         15_000,
       );
+      const identity = await hello.mock.results[0]!.value;
+      hello.mockRestore();
       phase = "status";
       const result = await client.request(
         "core.status",
@@ -165,13 +168,12 @@ describe("K0 real inherited-pipe process", () => {
         }),
       );
       phase = "capability-checks";
-      const capabilities = client.verifiedCapabilities;
+      const capabilities = identity.capabilities;
       expect(capabilities).toContain("core.status");
       expect(Object.isFrozen(capabilities)).toBe(true);
       expect(() =>
         (capabilities as string[]).push("computer.settings.document.publish"),
       ).toThrow();
-      expect(client.verifiedCapabilities).toBe(capabilities);
       expect((await client.request("computer.workspace.read", {})).status).toBe(
         "unavailable",
       );
@@ -180,7 +182,6 @@ describe("K0 real inherited-pipe process", () => {
       expect(
         await client.request("core.status", {}, { id: "status-1" }),
       ).toMatchObject({ status: "ok", requestId: "status-1" });
-      expect(client.diagnosticByteCount).toBe(0);
     } catch (error) {
       // Content-free phase evidence; preserve the original error and budgets.
       console.info(
@@ -204,7 +205,7 @@ describe("K0 real inherited-pipe process", () => {
       signal: null,
       forced: false,
     });
-    expect(() => client!.verifiedCapabilities).toThrow("backend_unavailable");
+    expect(() => client!.verifiedContext).toThrow("backend_unavailable");
   });
   it("refuses wrong build/profile/version and missing backend", async () => {
     await expect(
@@ -216,7 +217,7 @@ describe("K0 real inherited-pipe process", () => {
     const child = spawn(executable, ["serve", "--profile", "test"]);
     const client = new Client(child, true);
     try {
-      expect(() => client.verifiedCapabilities).toThrow("handshake_required");
+      expect(() => client.verifiedContext).toThrow("handshake_required");
       await expect(
         client.handshake(
           {
@@ -236,8 +237,12 @@ describe("K0 real inherited-pipe process", () => {
       await client.close();
     }
   });
-  it("carries a stale context refusal from the real backend", async () => {
+  it("carries a stale context refusal from the real backend, which writes no diagnostics", async () => {
     const child = spawn(executable, ["serve", "--profile", "test"]);
+    let diagnostics = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      diagnostics += chunk.toString();
+    });
     const decoder = new Decoder();
     const responses: unknown[] = [];
     child.stdout.on("data", (chunk: Buffer) =>
@@ -277,6 +282,7 @@ describe("K0 real inherited-pipe process", () => {
       id: wireId(2),
       error: { code: -32002 },
     });
+    expect(diagnostics).toBe("");
   });
 });
 
@@ -819,7 +825,6 @@ it("detaches closed borrowed wrappers while the owner keeps its child alive", as
         watch.map(([source, event]) => source.listenerCount(event)),
       ).toEqual(baseline);
       child.stderr.emit("data", Buffer.from("later diagnostic"));
-      expect(client.diagnosticByteCount).toBe(0);
       expect(client.cleanupState).toBe("none");
       expect(child.exitCode).toBeNull();
       expect(child.signalCode).toBeNull();

@@ -5,7 +5,7 @@ import {
   ReadConversationCursorSchema,
 } from "../../apps/desktop/ipc/configuration/conversation.ts";
 import { ProductConfigurationCommandSchema } from "../../apps/desktop/ipc/configuration/contract.ts";
-import { configurationEffectOutcome } from "../../apps/desktop/renderer/command/outcome.ts";
+import { configurationEffect } from "../../apps/desktop/ipc/configuration/result.ts";
 import type { ReadConversationProjection } from "../../apps/desktop/bridge/chat/conversation.ts";
 
 const handle = {
@@ -111,13 +111,10 @@ describe("renderer-safe Go Chat projection", () => {
   });
   it("classifies a known wire reply describing uncertainty as unknown", () => {
     expect(
-      configurationEffectOutcome({
-        kind: "refused",
-        result: {
-          ok: false,
-          error: "CHATGPT_CONVERSATION_UNCONFIRMED",
-          snapshot: { status: "error", error: "SETTINGS_READ_FAILED" },
-        },
+      configurationEffect({
+        ok: false,
+        error: "CHATGPT_CONVERSATION_UNCONFIRMED",
+        snapshot: { status: "error", error: "SETTINGS_READ_FAILED" },
       }),
     ).toBe("unknown");
   });

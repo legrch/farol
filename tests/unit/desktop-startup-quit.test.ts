@@ -16,10 +16,8 @@ import {
 import { startDesktop } from "../../apps/desktop/boot/startup";
 import { runPrimaryStartup } from "../../apps/desktop/host/startup/primary";
 import { hostCells } from "../../apps/desktop/host/state";
-import {
-  runMarkerPath,
-  writeRunMarker,
-} from "../../apps/desktop/recovery/marker";
+import { runMarkerPath } from "../../apps/desktop/recovery/marker";
+import { leaveRunMarker } from "../support/marker";
 import {
   createOperationLedger,
   type LedgerBridge,
@@ -1016,7 +1014,7 @@ describe("Quit during startup", () => {
     "gives the core start up at once and judges the marker after %s previous run",
     async (_, unclean) => {
       if (unclean)
-        await writeRunMarker(root, {
+        await leaveRunMarker(root, {
           pid: 2_147_000_000,
           now: 0,
           bootTime: null,
@@ -1255,7 +1253,7 @@ describe("Quit during startup", () => {
       // A dead process left its marker: its owners are not proven excluded
       // until this run's core starts.
       if (unclean)
-        await writeRunMarker(root, {
+        await leaveRunMarker(root, {
           pid: 2_147_000_000,
           now: 0,
           bootTime: null,
@@ -1350,7 +1348,7 @@ describe("a ChatGPT page that loads slowly or not at all", () => {
     "quits cleanly over a page that never answers, after %s",
     async (_, unclean) => {
       if (unclean)
-        await writeRunMarker(root, {
+        await leaveRunMarker(root, {
           pid: 2_147_000_000,
           now: 0,
           bootTime: 1_000,
@@ -1495,7 +1493,7 @@ describe("a refused admission", () => {
 // end cleanly. The settings outlive the clean run after it, so that run ends it.
 describe("a start after an unclean run", () => {
   const unclean = () =>
-    writeRunMarker(root, {
+    leaveRunMarker(root, {
       pid: 2_147_000_000,
       now: 0,
       bootTime: null,
@@ -1641,7 +1639,7 @@ describe("a core that is lost", () => {
   ])(
     "gives back after an unclean run a connector %s",
     async (_, stopped, gives) => {
-      await writeRunMarker(root, {
+      await leaveRunMarker(root, {
         pid: 2_147_000_000,
         now: 0,
         bootTime: null,

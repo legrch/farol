@@ -371,13 +371,6 @@ export function runMarkerPath(stateRoot: string): string {
  * symlinked target could redirect. Replaces a marker a previous run left
  * behind; refuses to replace anything that is not a private regular file.
  */
-export async function writeRunMarker(
-  stateRoot: string,
-  input: Parameters<typeof writeOwnedRunMarker>[1],
-): Promise<RunMarker> {
-  return (await writeOwnedRunMarker(stateRoot, input)).marker;
-}
-
 export async function writeOwnedRunMarker(
   stateRoot: string,
   input: Readonly<{

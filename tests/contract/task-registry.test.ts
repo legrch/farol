@@ -20,7 +20,7 @@ import {
   createRemoteTaskOwner,
   type TaskRegistryClient,
 } from "../../apps/desktop/task/remote.ts";
-import { liveTaskRecordSchemas } from "../../apps/desktop/task/record.ts";
+import { liveTaskRecordSchema } from "../support/live-tasks";
 import { ProductTaskSchema } from "../../apps/desktop/ipc/task/task.ts";
 import { fakeRegistry, TestRegistry } from "../support/tasks.ts";
 
@@ -158,7 +158,7 @@ describe("desktop task registry client over the Go service", () => {
     const left = bridge.state!;
 
     // The schema the old readers hold reads the file Go wrote.
-    const file = liveTaskRecordSchemas(ProductTaskSchema).record.parse(
+    const file = liveTaskRecordSchema.parse(
       JSON.parse(
         readFileSync(join(state, "live-tasks", "live-tasks.json"), "utf8"),
       ),

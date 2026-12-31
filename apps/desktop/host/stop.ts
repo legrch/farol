@@ -22,8 +22,3 @@ export function chatGptRouteDisposal(
     live.clear();
   };
 }
-
-/** The one retained route as a list, empty before startup opens it. */
-export function retainedRoutes<Route>(route: Route | null): Route[] {
-  return route ? [route] : [];
-}

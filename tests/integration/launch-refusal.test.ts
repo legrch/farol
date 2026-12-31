@@ -5,7 +5,7 @@ import { afterEach, expect, it } from "vitest";
 import { spawnCore } from "../../apps/desktop/bridge/spawn";
 import { unstatedProfile } from "../../apps/desktop/bridge/handshake";
 import { createStartup } from "../../apps/desktop/host/startup/startup";
-import { writeRunMarker } from "../../apps/desktop/recovery/marker";
+import { leaveRunMarker } from "../support/marker";
 import { createRestartPolicy } from "../../apps/desktop/core/restart";
 import { goCoreExecutable } from "../support/rules";
 import { profileParent, writeSettings } from "../support/settings";
@@ -153,7 +153,7 @@ it.each([
         JSON.stringify({ schema: "farol-native-profile/3" }),
       );
     }
-    await writeRunMarker(state, {
+    await leaveRunMarker(state, {
       pid: 2 ** 31 - 1, // No process can hold this PID on macOS or Linux.
       now: Date.now(),
       bootTime: null,

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { liveTaskRecordSchemas } from "../../apps/desktop/task/record";
+import { liveTaskRecordSchema } from "./live-tasks";
 import type {
   RegistryAnswer,
   TaskFact,
@@ -678,7 +678,7 @@ export async function writeLiveTasks(
   root: string,
   state: Readonly<{ revision: number; tasks: readonly unknown[] }>,
 ): Promise<void> {
-  const record = liveTaskRecordSchemas(ProductTaskSchema).record.parse({
+  const record = liveTaskRecordSchema.parse({
     schema: 1,
     ...state,
     updatedAt: new Date().toISOString(),

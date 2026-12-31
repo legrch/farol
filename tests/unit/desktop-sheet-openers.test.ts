@@ -1,10 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  closedSheets,
-  sheets,
-} from "../../apps/desktop/renderer/navigation/destinations";
+import { sheets } from "../../apps/desktop/renderer/navigation/destinations";
 
 // Every name an overlay() call of the renderer's own source passes: what a
 // control or an action can open.
@@ -21,6 +18,9 @@ function opened(): Set<string> {
     .map((name) => name[1]!);
   return new Set(names);
 }
+
+// The sheets no control opens: only tests reach them (docs/reference/reachable.md).
+const closedSheets = ["chat-conversations", "activity"];
 
 describe("renderer sheets", () => {
   it("has an opener for every sheet that is not listed as closed", () => {

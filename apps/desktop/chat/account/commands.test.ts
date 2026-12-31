@@ -7,10 +7,7 @@ import {
 import { ReadAccountConfirmation } from "./verification.ts";
 import { BridgeError } from "../../bridge/errors.ts";
 import type { ProductConfigurationResult } from "../../ipc/configuration/contract.ts";
-import {
-  classifyConfigurationResponse,
-  configurationEffectOutcome,
-} from "../../renderer/command/outcome.ts";
+import { classifyConfigurationResponse } from "../../renderer/command/outcome.ts";
 
 const snapshot = { status: "error", error: "SETTINGS_CORRUPT" } as const;
 const failure = (
@@ -77,12 +74,10 @@ describe("retained account IPC replies", () => {
     expect(read).toHaveBeenCalledTimes(2);
     expect(rpc).toHaveBeenCalledTimes(1);
     expect(
-      configurationEffectOutcome(
-        classifyConfigurationResponse({
-          settled: "fulfilled",
-          value: repeated,
-        }),
-      ),
+      classifyConfigurationResponse({
+        settled: "fulfilled",
+        value: repeated,
+      }).effect,
     ).toBe("unknown");
   });
   it.each(["unavailable", "refused", "unknown"] as const)(
@@ -97,9 +92,10 @@ describe("retained account IPC replies", () => {
         );
       });
       const result = await replies.run(approve, dispatch, failure);
-      const effect = configurationEffectOutcome(
-        classifyConfigurationResponse({ settled: "fulfilled", value: result }),
-      );
+      const effect = classifyConfigurationResponse({
+        settled: "fulfilled",
+        value: result,
+      }).effect;
       expect(effect).toBe(state === "unknown" ? "unknown" : "refused");
       expect(writes).toBe(state === "unknown" ? 1 : 0);
       expect(await replies.run(approve, dispatch, failure)).toEqual(result);

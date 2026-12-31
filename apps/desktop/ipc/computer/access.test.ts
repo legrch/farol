@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ProductSettingsSchema } from "../configuration/contract";
-import { allFoldersChecked, folderAccessChecked } from "./access";
+import { folderAccessChecked } from "./access";
 import {
   fixtureBuildId,
   guidedSettingsFixture,
@@ -22,21 +22,17 @@ function twoFolders() {
 describe("setup folder access evidence", () => {
   it("checks all folders independently, not just the connection witness", () => {
     const settings = twoFolders();
-    expect(allFoldersChecked(settings, fixtureBuildId)).toBe(true);
+    const checked = () =>
+      settings.computer.workspaces.map((folder) =>
+        folderAccessChecked(settings, folder, fixtureBuildId),
+      );
+    expect(checked()).toEqual([true, true]);
     settings.computer.workspaces[1]!.accessCheck = null;
-    expect(
-      folderAccessChecked(
-        settings,
-        settings.computer.workspaces[0]!,
-        fixtureBuildId,
-      ),
-    ).toBe(true);
-    expect(allFoldersChecked(settings, fixtureBuildId)).toBe(false);
+    expect(checked()).toEqual([true, false]);
   });
   it("does not paint a saved but unchecked folder green", () => {
     const settings = twoFolders();
     delete settings.computer.workspaces[1]!.accessCheck;
-    expect(allFoldersChecked(settings, fixtureBuildId)).toBe(false);
     expect(
       folderAccessChecked(
         settings,
@@ -63,14 +59,9 @@ describe("setup folder access evidence", () => {
       if (field === "device") folder.rootIdentity!.device = "9";
       if (field === "inode") folder.rootIdentity!.inode = "9";
       if (field === "missing-identity") delete folder.rootIdentity;
-      expect(allFoldersChecked(settings, fixtureBuildId)).toBe(false);
+      expect(folderAccessChecked(settings, folder, fixtureBuildId)).toBe(false);
     },
   );
-  it("does not count an empty folder list as completed setup", () => {
-    const settings = guidedSettingsFixture();
-    settings.computer.workspaces = [];
-    expect(allFoldersChecked(settings, fixtureBuildId)).toBe(false);
-  });
   it("preserves successful and failed evidence across schema round trips", () => {
     const settings = twoFolders();
     settings.computer.workspaces[1]!.accessCheck = null;

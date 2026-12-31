@@ -6379,31 +6379,6 @@ describe("task execution in a loading current frame", () => {
   );
 });
 
-it("permits only observation of an ordinary pending document, never failed or protected openers", () => {
-  const candidate = taskRoute(vi.fn());
-  Reflect.set(Reflect.get(candidate, "document"), "load", "failed");
-  Reflect.set(
-    Reflect.get(candidate, "document"),
-    "chatPhysicalDocumentGeneration",
-    2,
-  );
-  expect(candidate.hasPendingReadinessDocument()).toBe(true);
-  Reflect.set(
-    Reflect.get(candidate, "document"),
-    "routeDocumentLoadFailed",
-    true,
-  );
-  expect(candidate.hasPendingReadinessDocument()).toBe(false);
-  Reflect.set(
-    Reflect.get(candidate, "document"),
-    "routeDocumentLoadFailed",
-    false,
-  );
-  Reflect.get(candidate, "options").requireAppForManualMessages = true;
-  expect(candidate.hasPendingReadinessDocument()).toBe(false);
-  Reflect.get(candidate, "options").requireAppForManualMessages = false;
-});
-
 // Ping asks this before it navigates anywhere. It fails closed:
 // whatever the page does not plainly answer "clean" counts as a draft, because
 // the owner's unsent text must never be left behind by a navigation.

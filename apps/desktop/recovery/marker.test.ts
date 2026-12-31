@@ -16,7 +16,7 @@ import {
   removeRunMarker,
   runMarkerPath,
   sameBoot,
-  writeRunMarker,
+  writeOwnedRunMarker,
 } from "./marker";
 
 const roots: string[] = [];
@@ -68,7 +68,7 @@ describe("run marker", () => {
       else await fs.symlink(path.join(root, "absent-target"), pending);
       const before = await fs.lstat(pending);
       await expect(
-        writeRunMarker(root, {
+        writeOwnedRunMarker(root, {
           pid: 4242,
           now,
           bootTime: BOOT,
@@ -93,7 +93,7 @@ describe("run marker", () => {
 
   it("does not replace the retained failed run when recovery is pending", async () => {
     const root = await stateRoot();
-    await writeRunMarker(root, {
+    await writeOwnedRunMarker(root, {
       pid: 4242,
       now,
       bootTime: BOOT,
@@ -107,7 +107,7 @@ describe("run marker", () => {
       { mode: 0o600 },
     );
     await expect(
-      writeRunMarker(root, {
+      writeOwnedRunMarker(root, {
         pid: 4343,
         now: now + 1000,
         bootTime: BOOT,
@@ -122,7 +122,7 @@ describe("run marker", () => {
     const root = await stateRoot();
     await fs.writeFile(root, "invalid state directory", { mode: 0o600 });
     await expect(
-      writeRunMarker(root, {
+      writeOwnedRunMarker(root, {
         pid: 4242,
         now,
         bootTime: BOOT,
@@ -134,7 +134,7 @@ describe("run marker", () => {
 
   it("writes a private regular marker with the documented shape and replaces the one a previous run left", async () => {
     const root = await stateRoot();
-    const first = await writeRunMarker(root, {
+    const { marker: first } = await writeOwnedRunMarker(root, {
       pid: 4242,
       now,
       bootTime: BOOT,
@@ -163,7 +163,7 @@ describe("run marker", () => {
 
     // A crash leaves the marker; the next start replaces it with its own,
     // and a writer that could not read the boot time records that.
-    const second = await writeRunMarker(root, {
+    const { marker: second } = await writeOwnedRunMarker(root, {
       pid: 4343,
       now,
       bootTime: null,
@@ -178,7 +178,7 @@ describe("run marker", () => {
 
   it("refuses a relative root, an invalid pid, and replacing anything that is not a private regular file", async () => {
     await expect(
-      writeRunMarker("relative", {
+      writeOwnedRunMarker("relative", {
         pid: 1,
         now,
         bootTime: BOOT,
@@ -187,7 +187,7 @@ describe("run marker", () => {
     ).rejects.toThrow("RUN_MARKER_ROOT_NOT_ABSOLUTE");
     const root = await stateRoot();
     await expect(
-      writeRunMarker(root, {
+      writeOwnedRunMarker(root, {
         pid: 0,
         now,
         bootTime: BOOT,
@@ -197,7 +197,7 @@ describe("run marker", () => {
     await fs.mkdir(root, { recursive: true, mode: 0o700 });
     await fs.mkdir(runMarkerPath(root));
     await expect(
-      writeRunMarker(root, {
+      writeOwnedRunMarker(root, {
         pid: 1,
         now,
         bootTime: BOOT,
@@ -208,7 +208,7 @@ describe("run marker", () => {
 
   it("removes only the marker this pid wrote", async () => {
     const root = await stateRoot();
-    await writeRunMarker(root, {
+    await writeOwnedRunMarker(root, {
       pid: 4242,
       now,
       bootTime: BOOT,
