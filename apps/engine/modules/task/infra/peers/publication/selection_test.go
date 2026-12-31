@@ -10,7 +10,6 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
@@ -26,19 +25,6 @@ func TestSelectedReadsOnlyItsOwnSelection(t *testing.T) {
 	for name, carried := range map[string]any{"no publication": nil, "nil selection": none, "another value": codex, "value": *held} {
 		if got := Selected(carried); got != (Selection{}) {
 			t.Fatal(name, got)
-		}
-	}
-}
-
-func TestNamedNeedsAnExactRead(t *testing.T) {
-	codex := &codexclient.AuthoritySnapshot{}
-	got, ref, err := Named(&Selection{Codex: codex, Read: &publication.Read{ThreadID: "thread", TurnID: "turn"}})
-	if err != nil || got != codex || ref != (controlct.Reference{ThreadID: "thread", TurnID: "turn"}) {
-		t.Fatal(got, ref, err)
-	}
-	for name, carried := range map[string]any{"no publication": nil, "without a read": &Selection{Codex: codex}} {
-		if _, ref, err := Named(carried); err != task.ErrUnavailable || ref != (controlct.Reference{}) {
-			t.Fatal(name, ref, err)
 		}
 	}
 }

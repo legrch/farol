@@ -53,7 +53,7 @@ func TestCodexReadLaunchAtomicPairAndOccurrenceCounts(t *testing.T) {
 			}
 			if selected == nil || *selected != (tasklaunch.Read{
 				HostID: "codex", TrustedTemp: "/app/tmp",
-				Handoff: tasklaunch.HandoffRights{See: true, Create: true}, JournalOnly: true,
+				Handoff: tasklaunch.HandoffRights{See: true, Create: true},
 			}) {
 				t.Fatal("exact trusted pair changed", selected)
 			}

@@ -53,7 +53,7 @@ The operations log asks it how a command ended. `Connector` in
 `boot/container` joins them for one slot, whose parts are `ConnectorParts`
 ([ADR-0005](../../../decisions/0005-assembly-container.md)). The root's late
 parts are read when used: the journal, the clock, the writers of the edits and
-of the commands, the shell, the selected Codex read and the handoff.
+of the commands, the shell and the handoff.
 A route, `execution.Capability` of `app/capabilities/execution`, takes the one lease of each operation, and
 `inbound/rpc/workspace` serves the workspace over it. The writes and commands a
 slot serves on its socket are `inbound/rpc/mutation` and `inbound/rpc/process`,
@@ -1145,7 +1145,7 @@ and nothing sent after it but the member's waiting read starts before. Each stil
 takes its own authority check, lease and record, and answers come in the order
 the reads end, told apart by the request ID.
 
-Verification, the selected Codex read, join and leave run alone. They and each
+Verification, join and leave run alone. They and each
 effect start once the five shared reads sent before them have ended. An effect
 waits for no other read: the retained mutation read
 (`computer.workspace.mutation.read`) and the process read

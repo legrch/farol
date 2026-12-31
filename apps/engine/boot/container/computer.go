@@ -50,7 +50,6 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -142,7 +141,6 @@ type ComputerIngress struct {
 	// built, and the connector reads them when it calls.
 	mutations *writeOwner
 	processes computercapability.ShellSelection
-	codexRead *selection.HostRead
 	handoff   *handoffsvc.Run
 }
 

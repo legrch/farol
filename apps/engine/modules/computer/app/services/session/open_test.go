@@ -51,7 +51,6 @@ type openPorts struct {
 	ownerErr, routeErr, startErr   error
 	closeErr                       error // the endpoint's Close
 	startNil                       bool
-	codexRead                      *connector.CodexRead
 	participant                    *participantDouble
 	launch                         repo.ConnectorLaunch
 	routeSlot                      *Slot[parts]
@@ -171,10 +170,10 @@ func (p *openPorts) Owner(_ parts, launch repo.ConnectorLaunch) (capability.Conn
 	return p.participant, nil
 }
 
-func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.ExecutionCeiling) (*connector.CodexRead, error) {
+func (p *openPorts) Route(a parts, slot *Slot[parts], ceiling connector.ExecutionCeiling) error {
 	p.step("route %s %s", a.name, ceiling.Participant.ParticipantID)
 	p.routeSlot = slot
-	return p.codexRead, p.routeErr
+	return p.routeErr
 }
 
 func (p *openPorts) Start(lifetime context.Context, a parts, binding wire.Binding) (client.ConnectorTransport, error) {
@@ -363,7 +362,6 @@ func countOf(log []string, entry string) int {
 func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	h := newHarness(t)
 	h.ports.composition = client.ConnectorComposition{Write: true}
-	h.ports.codexRead = &connector.CodexRead{ThreadID: "thread", TurnID: "turn"}
 	cmd := h.openCommand("open")
 	root := "/profile/lifecycle"
 	cmd.LifecycleRoot = &root
@@ -377,10 +375,10 @@ func TestOpenRunsItsStepsInOrder(t *testing.T) {
 	binding := h.binding
 	launchFile, launchDigest := "launch.json", "launch-digest"
 	want := connector.Opened{Endpoint: connector.Endpoint{Binding: binding, SocketPath: "/open.sock", Token: "token"}, AdmissionOperationID: "open",
-		CodexRead: h.ports.codexRead, LaunchFile: &launchFile, LaunchSHA256: &launchDigest,
+		LaunchFile: &launchFile, LaunchSHA256: &launchDigest,
 		Execution: wire.Execution{OwnerID: "owner", SessionID: "id-1", TaskID: "id-2", TaskEpoch: "1", ParticipantID: "id-4", TurnID: "id-5", Generation: "1"}}
 	if out.Opened.Endpoint != want.Endpoint || out.Opened.Execution != want.Execution || out.Opened.AdmissionOperationID != "open" ||
-		out.Opened.CodexRead != h.ports.codexRead || *out.Opened.LaunchFile != launchFile || *out.Opened.LaunchSHA256 != launchDigest {
+		*out.Opened.LaunchFile != launchFile || *out.Opened.LaunchSHA256 != launchDigest {
 		t.Fatalf("opened %+v", out.Opened)
 	}
 	launch := h.ports.launch
@@ -835,7 +833,7 @@ func TestOpenManualForgetsTheClosedOriginBeforePublication(t *testing.T) {
 func TestOpenWithoutALifecycleRootPublishesNoLaunch(t *testing.T) {
 	h := newHarness(t)
 	out, err := h.openWith(h.openCommand("open"))
-	if err != nil || out.Opened.LaunchFile != nil || out.Opened.LaunchSHA256 != nil || out.Opened.CodexRead != nil {
+	if err != nil || out.Opened.LaunchFile != nil || out.Opened.LaunchSHA256 != nil {
 		t.Fatal(out, err)
 	}
 	requireCalls(t, h.calls.take(), "claim open", "settings 9", "refresh", "gate", "approval 9*", "guard runtime 9 9*", "owner id-4*", "publish*",

@@ -20,37 +20,6 @@ type Endpoint struct {
 	Token      string
 }
 
-// CodexRoot is a Computer-owned copy of the path identity of a selected root.
-type CodexRoot struct {
-	Path               string
-	Device             string
-	Inode              string
-	GitCommonDirectory string
-}
-
-// CodexBinding is a Computer-owned copy of the selected provider binding.
-type CodexBinding struct {
-	Provider     string
-	ProfileID    string
-	HostID       string
-	ProjectID    string
-	WorkspaceID  string
-	Project      CodexRoot
-	Writer       CodexRoot
-	ModelAlias   string
-	Model        string
-	Effort       string
-	ConfigDigest string
-}
-
-// CodexRead is a Computer-owned copy of the selected provider thread read
-// an Open reports. Computer never holds a Task value for it.
-type CodexRead struct {
-	Binding  CodexBinding
-	ThreadID string
-	TurnID   string
-}
-
 // Opened is everything one successful Open reports about its slot. The
 // optional pointers are absent until the owner that sets them has run.
 type Opened struct {
@@ -58,7 +27,6 @@ type Opened struct {
 	Execution            wire.Execution
 	AdmissionOperationID string
 	Commands             authority.Commands
-	CodexRead            *CodexRead
 	ShellRefusal         *string
 	LaunchFile           *string
 	LaunchSHA256         *string

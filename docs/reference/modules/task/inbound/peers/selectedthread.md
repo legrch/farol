@@ -43,14 +43,6 @@ reader only through the passive `app/ports` selection ports.
 public failure code. Boot constructs the service and adapts the retained
 `TaskProfile`; it holds no lifecycle policy.
 
-An admitted connector serves the same reader through `selection.Slot`, which
-`inbound/rpc/selection` publishes as `task.codex.selected.read`. The seal takes the
-current publication's grant, binding and exact pair once, when the slot opens,
-for the `codex` host slot only, and `selection.Fence` compares that grant and
-pair again, under the socket's own read lease, before and after asking the
-reader. An answer that does not match the seal or the wire stays unknown. Boot
-only supplies the publication read and the lease.
-
 ## Result evidence and existing retention
 
 `Source=stored`, `Snapshot=non_atomic`, `Retained=false` describe a provider
@@ -78,9 +70,7 @@ Instantiate the read adapter only with those already selected values, then map
 `Reader.Read` through the canonical wire/MCP registry. Preserve independent
 provider-history and Task-journal evidence in the response. If Root has only a
 thread ID, an exact-turn selection or a separately bounded turn-list contract
-is required before using this slice. The portable boot/schema/socket/MCP adapter
-now carries this exact selection through an explicitly selected, admitted
-connector; normal startup omits the route. Real launcher activation and native
+is required before using this slice. Real launcher activation and native
 qualification remain open. Never construct a replacement Client to recover
 unknown work.
 

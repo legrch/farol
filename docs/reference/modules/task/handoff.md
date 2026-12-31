@@ -6,10 +6,9 @@ the Task journal. An authorized participant can find them across chats.
 
 ## Where it is composed
 
-The ordinary native desktop launch selects `see`, `create` and `JournalOnly`.
+The ordinary native desktop launch selects `see` and `create`.
 It offers saved work and qualified starts through the connector. It collects
-unfinished work in the background. `JournalOnly` leaves out the separate
-`codex_selected_thread_read` history tool. Message, continue and stop are
+unfinished work in the background. Message, continue and stop are
 available to a connector only under explicit `control`. Without `see` the
 connector offers no handoff methods. Packaged, installed and live provider
 qualification belong to the host.

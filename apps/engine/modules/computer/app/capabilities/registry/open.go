@@ -7,7 +7,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/response"
 )
 
 // Open opens the log of a connection that has joined, then its tools. It refuses
@@ -33,7 +32,6 @@ func newRegistry(deps Dependencies, session capability.ToolSession, journal clie
 			pair("runtimeId", b.RuntimeID), pair("connectorGeneration", b.ConnectorGeneration)),
 		execution: document.New(pair("ownerId", e.OwnerID), pair("sessionId", e.SessionID), pair("taskId", e.TaskID), pair("taskEpoch", e.TaskEpoch),
 			pair("participantId", e.ParticipantID), pair("turnId", e.TurnID), pair("generation", e.Generation)),
-		selection: response.Selection(session.Launch.Opened.CodexRead),
 	}
 	r.state <- &ledger[start]{}
 	served := catalogue.Served(offer)

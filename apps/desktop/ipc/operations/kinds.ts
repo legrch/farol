@@ -27,7 +27,6 @@ export const operationKinds = [
   "chatgpt.toggle-sidebar",
   "chatgpt.verification-return",
   "chatgpt.verify",
-  "codex_selected_thread_read",
   "coding_project_list",
   "coding_task_continue",
   "coding_task_create",

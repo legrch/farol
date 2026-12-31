@@ -35,13 +35,11 @@ import (
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/scratch"
@@ -283,7 +281,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Error("a launch without a selection composed one", read)
 		tasks.compose(r, read)
 	})
-	if r.task().codexRead != nil || r.task().handoff != nil || r.computer().ingress.codexRead != nil || r.computer().ingress.handoff != nil {
+	if r.task().codexRead != nil || r.task().handoff != nil || r.computer().ingress.handoff != nil {
 		t.Fatal("composed without a selection")
 	}
 	if r.task().handoff.Owner() != nil {
@@ -293,15 +291,9 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 		t.Error("a lease was asked for")
 		return time.Time{}, nil, task.ErrUnavailable
 	}
-	sealed := r.computer().ingress.codexRead.Open(context.Background(), selection.SlotDependencies{Lease: used, WithDeadline: context.WithDeadline})
-	methods, err := invocation.Open(bind.Selection(sealed))
-	if err != nil {
-		t.Fatal(err)
-	}
-	selected := selectionrpc.Selection(sealed)
 	served := r.computer().ingress.handoff.Over(capability.HandoffSlot{Project: func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable }, Read: used, Write: used, Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
-	if len(methods) != 0 || selected != nil || served.Sees() || served.Controls() {
-		t.Fatal("connector", methods, selected)
+	if served.Sees() || served.Controls() {
+		t.Fatal("connector")
 	}
 	if (settingssvc.Measurements{Settings: r.computer().settings}).Last() != nil {
 		t.Fatal("a measurement was invented")
@@ -502,9 +494,6 @@ func TestNativeCodexReadWithdrawnRuntimeRefusesBeforeItsRead(t *testing.T) {
 	}
 }
 
-// selectedCodexReadMethod is the wire name of the one selected read.
-const selectedCodexReadMethod = "task.codex.selected.read"
-
 type readConnectorJournal struct{ *taskPublicationStore }
 
 func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
@@ -533,9 +522,9 @@ func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) er
 	return nil
 }
 
-// selectedReadConnectorWith opens one admitted connector after configure has set
-// its optional read source.
-func selectedReadConnectorWith(t *testing.T, configure func(*computerConnector, *taskReadSourceFixture)) (*computerConnector, *taskReadSourceFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
+// handoffConnectorWith opens one admitted connector after configure has set what
+// it serves.
+func handoffConnectorWith(t *testing.T, configure func(*computerConnector, *taskReadSourceFixture)) (*computerConnector, *taskReadSourceFixture, *connectorEndpointFixture, *wire.ComputerConnectorOpened) {
 	t.Helper()
 	f := newTaskReadSourceFixture(t)
 	p := f.publication
@@ -566,7 +555,7 @@ func selectedReadConnectorWith(t *testing.T, configure func(*computerConnector, 
 	return s, f, endpoint, opened
 }
 
-func selectedReadTransport(t *testing.T, endpoint *connectorEndpointFixture) func(string, json.RawMessage) wire.Outcome {
+func handoffTransport(t *testing.T, endpoint *connectorEndpointFixture) func(string, json.RawMessage) wire.Outcome {
 	t.Helper()
 	server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: endpoint.value.Binding.ProfileId, Generation: endpoint.value.Binding.BackendGeneration, Methods: endpoint.methods})
 	if err != nil {
@@ -599,8 +588,8 @@ func selectedReadTransport(t *testing.T, endpoint *connectorEndpointFixture) fun
 	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: BuildID, ProfileId: endpoint.value.Binding.ProfileId})
 	identity := call("core.handshake", hello)
 	var value wire.Identity
-	if identity.Status != "ok" || json.Unmarshal(identity.Data, &value) != nil || slices.Contains(value.Capabilities, selectedCodexReadMethod) != (endpoint.methods[selectedCodexReadMethod].Handle != nil) {
-		t.Fatal("crossed read capability")
+	if identity.Status != "ok" || json.Unmarshal(identity.Data, &value) != nil || slices.Contains(value.Capabilities, "task.handoff.list") != (endpoint.methods["task.handoff.list"].Handle != nil) {
+		t.Fatal("crossed capability")
 	}
 	return call
 }
@@ -622,7 +611,7 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 		"control":       {tasklaunch.HandoffRights{See: true, Control: true}, slices.Sorted(slices.Values(append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)))},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, _, endpoint, opened := selectedReadConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
+			s, _, endpoint, _ := handoffConnectorWith(t, func(s *computerConnector, _ *taskReadSourceFixture) {
 				tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: s.root}},
 					read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir(), Handoff: c.rights}}
 				s.root.handoff = tasks.handoff(nil)
@@ -635,14 +624,14 @@ func TestTaskHandoffIsRegisteredOnlyWhereTheLaunchTurnedItOn(t *testing.T) {
 				}
 				return named
 			}
-			if got := handoff(endpoint.methods); !slices.Equal(got, c.want) || opened.CodexRead != nil {
+			if got := handoff(endpoint.methods); !slices.Equal(got, c.want) {
 				t.Fatal("connector", got)
 			}
 			if got := append(handoff(s.Methods()), handoff(s.root.Methods())...); len(got) != 0 {
 				t.Fatal("host pipe", got)
 			}
 			if len(c.want) == 0 {
-				out := selectedReadTransport(t, endpoint)("task.handoff.list", json.RawMessage(`{}`))
+				out := handoffTransport(t, endpoint)("task.handoff.list", json.RawMessage(`{}`))
 				if out.Status != "unavailable" || out.Code == nil || *out.Code != "capability_unavailable" {
 					t.Fatal("a call without the switch", out)
 				}
@@ -786,7 +775,7 @@ type handoffRun struct {
 func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	t.Helper()
 	h := &handoffRun{events: &runEvents{}}
-	_, f, endpoint, _ := selectedReadConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
+	_, f, endpoint, _ := handoffConnectorWith(t, func(s *computerConnector, f *taskReadSourceFixture) {
 		p := f.publication
 		s.root.processes = func(context.Context, computercapability.Execution, processdomain.ShellInput) (computerclient.Prepared, computerclient.ObservationWorkspace, error) {
 			t.Fatal("a read ran a command")
@@ -857,13 +846,14 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 		area.compose(h.run, read)
 	})
 	h.source, h.endpoint = f, endpoint
-	h.call = selectedReadTransport(t, endpoint)
+	h.call = handoffTransport(t, endpoint)
 	t.Cleanup(func() { _ = h.run.closeCodexRead() })
 	return h
 }
 
-func (h *handoffRun) read() wire.Outcome {
-	return h.call(selectedCodexReadMethod, json.RawMessage(`{}`))
+func (h *handoffRun) read() error {
+	_, err := h.run.ReadSelectedCodex(context.Background(), thread.Request{})
+	return err
 }
 
 func (h *handoffRun) list() wire.Outcome {
@@ -926,9 +916,6 @@ func TestOrdinaryHandoffOffersReadsAndCreate(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := composeHandoff(t, func(h *handoffRun) { h.launch = read })
-	if _, ok := h.endpoint.methods[selectedCodexReadMethod]; ok {
-		t.Fatal("exposed unrelated provider history")
-	}
 	for _, action := range []string{"catalogue", "list", "status", "operation", "result", "create"} {
 		if _, ok := h.endpoint.methods["task.handoff."+action]; !ok {
 			t.Fatal(action)
@@ -982,7 +969,7 @@ func TestTaskHandoffAndSelectedReadEndTogether(t *testing.T) {
 						Now: func() time.Time { return x.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 				}
 			})
-			if read, listed := h.read(), h.list(); read.Status != "ok" || listed.Status != "ok" {
+			if read, listed := h.read(), h.list(); read != nil || listed.Status != "ok" {
 				t.Fatal("the read and the handoff did not both open", read, listed)
 			}
 			if h.openings.Load() != 1 || h.directory.opens.Load() != 1 {
@@ -1017,7 +1004,7 @@ func TestTaskHandoffAndSelectedReadEndTogether(t *testing.T) {
 			if got := h.directory.releases(); !slices.Equal(got, []storeport.SelectedJoins{joins}) {
 				t.Fatal("scratch", got)
 			}
-			if listed, read := h.list(), h.read(); listed.Status == "ok" || read.Status == "ok" || h.openings.Load() != 1 {
+			if listed, read := h.list(), h.read(); listed.Status == "ok" || read == nil || h.openings.Load() != 1 {
 				t.Fatal("answered after the end", listed, read)
 			}
 		})
@@ -1040,7 +1027,7 @@ func TestTaskSelectedReadDuringTheEndOfTheHandoffLeavesNothing(t *testing.T) {
 	if err := ended(t, done); err != nil {
 		t.Fatal("a late first read spoiled the end of the run", err)
 	}
-	if read.Status == "ok" || h.source.factories.Load() != 0 {
+	if read == nil || h.source.factories.Load() != 0 {
 		t.Fatal("a read opened over an ending lifetime", read)
 	}
 }
@@ -1048,7 +1035,7 @@ func TestTaskSelectedReadDuringTheEndOfTheHandoffLeavesNothing(t *testing.T) {
 // A run that closes serves nothing any more by the time it waits for the read.
 func TestAClosingRunWithdrawsBeforeItEndsTheRead(t *testing.T) {
 	h := composeHandoff(t, nil)
-	if read, listed := h.read(), h.list(); read.Status != "ok" || listed.Status != "ok" {
+	if read, listed := h.read(), h.list(); read != nil || listed.Status != "ok" {
 		t.Fatal(read, listed)
 	}
 	// What every read and every task call is granted from. The fence's active bit is

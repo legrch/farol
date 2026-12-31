@@ -39,7 +39,7 @@ func TestTheMappingGoesBothWays(t *testing.T) {
 	fill(reflect.ValueOf(&full).Elem(), &next)
 	without := full
 	without.ShellRefusal = nil
-	without.CodexRead, without.LaunchFile, without.LaunchSha256 = nil, nil, nil
+	without.LaunchFile, without.LaunchSha256 = nil, nil
 	for _, value := range []wire.ComputerConnectorOpened{full, without} {
 		if !reflect.DeepEqual(openedFromWire(value), mapping.OpenedFromWire(value)) {
 			t.Fatal("opened differs")
@@ -176,7 +176,6 @@ func TestIdentityMappersRoundTripEveryField(t *testing.T) {
 	roundTrip(t, "endpoint", mapping.EndpointFromWire, endpointToWire)
 	roundTrip(t, "execution", mapping.ExecutionFromWire, ExecutionToWire)
 	roundTrip(t, "publication", mapping.PublicationFromWire, mapping.PublicationToWire)
-	roundTrip(t, "codex read", codexReadFromWire, codexReadToWire)
 	roundTrip(t, "opened", mapping.OpenedFromWire, OpenedToWire)
 }
 
@@ -186,16 +185,15 @@ func TestIdentityMappersKeepOptionalFieldsAbsent(t *testing.T) {
 		mask func(*wire.ComputerConnectorOpened)
 	}{
 		{"none", func(*wire.ComputerConnectorOpened) {}},
-		{"codex read", func(o *wire.ComputerConnectorOpened) { o.CodexRead = nil }},
 		{"launch file", func(o *wire.ComputerConnectorOpened) { o.LaunchFile = nil }},
 		{"launch digest", func(o *wire.ComputerConnectorOpened) { o.LaunchSha256 = nil }},
-		{"all", func(o *wire.ComputerConnectorOpened) { o.CodexRead, o.LaunchFile, o.LaunchSha256 = nil, nil, nil }},
+		{"all", func(o *wire.ComputerConnectorOpened) { o.LaunchFile, o.LaunchSha256 = nil, nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			original := filled[wire.ComputerConnectorOpened]()
 			tc.mask(&original)
 			domain := mapping.OpenedFromWire(original)
-			if (domain.CodexRead == nil) != (original.CodexRead == nil) || (domain.LaunchFile == nil) != (original.LaunchFile == nil) || (domain.LaunchSHA256 == nil) != (original.LaunchSha256 == nil) {
+			if (domain.LaunchFile == nil) != (original.LaunchFile == nil) || (domain.LaunchSHA256 == nil) != (original.LaunchSha256 == nil) {
 				t.Fatal("wire to domain changed which optional fields are present")
 			}
 			back := OpenedToWire(domain)
@@ -205,9 +203,6 @@ func TestIdentityMappersKeepOptionalFieldsAbsent(t *testing.T) {
 			// Mapped values own their storage: a later change to one side never reaches the other.
 			if back.LaunchFile != nil && (back.LaunchFile == original.LaunchFile || domain.LaunchFile == original.LaunchFile) {
 				t.Fatal("mapped launch file shares storage with its source")
-			}
-			if back.CodexRead != nil && (back.CodexRead == original.CodexRead || domain.CodexRead == nil) {
-				t.Fatal("mapped codex read shares storage with its source")
 			}
 		})
 	}
@@ -268,14 +263,4 @@ func differing(a, b any) []string {
 	}
 	walk("", reflect.ValueOf(a), reflect.ValueOf(b))
 	return names
-}
-
-func TestSelectedReadIsReportedOnlyForASelection(t *testing.T) {
-	if SelectedRead(nil) != nil {
-		t.Fatal("a read without a selection")
-	}
-	selected := wire.TaskSelectedCodexReadSelection{Binding: wire.TaskBinding{Provider: "codex", HostId: "codex"}, Reference: wire.TaskCodexReadSelection{ThreadId: "thread", TurnId: "turn"}}
-	if got := SelectedRead(&selected); got == nil || *got != codexReadFromWire(selected) {
-		t.Fatal("selection", got)
-	}
 }

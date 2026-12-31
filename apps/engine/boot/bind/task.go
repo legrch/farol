@@ -6,13 +6,11 @@ import (
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
-	selectionapp "github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
 	modelrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/model"
 	policyrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/policy"
 	routerpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/route"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	"github.com/legrch/farol/gen/task/v1/taskv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -60,18 +58,6 @@ func Route(routes *routeapp.Service, claim func(string) error) invocation.Group 
 		Procedures: []string{taskv1connect.RouteServiceApproveProcedure, taskv1connect.RouteServiceRevokeProcedure},
 		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
 			return []map[string]envelope.Method{envelope.When(routes != nil, func() map[string]envelope.Method { return routerpc.Methods(opened, claim) })}
-		},
-	}
-}
-
-// Selection is the selected Codex read of one connector slot, where the launch
-// has one that could be sealed and named.
-func Selection(slot *selectionapp.Slot) invocation.Group {
-	return invocation.Group{
-		Register:   func(server *connect.Server) { selectionrpc.New(slot).Register(server) },
-		Procedures: []string{taskv1connect.SelectionServiceReadProcedure},
-		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
-			return []map[string]envelope.Method{envelope.When(selectionrpc.Selection(slot) != nil, func() map[string]envelope.Method { return selectionrpc.Methods(opened) })}
 		},
 	}
 }

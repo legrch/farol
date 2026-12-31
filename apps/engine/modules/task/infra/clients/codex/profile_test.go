@@ -9,7 +9,6 @@ import (
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -229,35 +228,6 @@ func TestProfileReadSealsOneQualifiedPublication(t *testing.T) {
 	}
 }
 
-func TestPublishedReadNeedsACurrentOwnerAndACopiedGrant(t *testing.T) {
-	s := testSelection()
-	granted := &AuthoritySnapshot{Selection: s, HostGeneration: 3}
-	ref := control.Reference{ThreadID: "thread", TurnID: "turn"}
-	for _, c := range []struct {
-		current bool
-		granted *AuthoritySnapshot
-	}{{false, granted}, {true, nil}} {
-		if out, err := publishedRead(c.current, c.granted, ref); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
-			t.Fatal(out, err)
-		}
-	}
-	out, err := publishedRead(true, granted, ref)
-	if err != nil || out.Binding != s.Binding || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
-		t.Fatal(out, err)
-	}
-	// The fence of a selected read compares this value: proofs that join the
-	// publication leave it as it was.
-	granted.Message, granted.Interrupt, granted.Measured = messageQualification(s), authorityInterrupt(s), true
-	proven, err := publishedRead(true, granted, ref)
-	if err != nil || proven.Authority != out.Authority {
-		t.Fatal("proofs changed what the read is sealed to", proven, err)
-	}
-	granted.HostGeneration++
-	if moved, err := publishedRead(true, granted, ref); err != nil || moved.Authority == out.Authority {
-		t.Fatal("a later grant compares equal to the published one", moved, err)
-	}
-}
-
 // A selected read is sealed to everything but the proofs: its claim and its
 // authority hold when they join, before and after the seal.
 func TestASealedReadHoldsWhenProofsJoin(t *testing.T) {
@@ -367,45 +337,6 @@ func TestProfileReadOverCarriesTheScratchIdentity(t *testing.T) {
 	}
 	if read.ScratchRoot != "" || read.ScratchInode != 0 {
 		t.Fatal("selection rewrote the composed read")
-	}
-}
-
-// The owner reads what is carried only inside its gate, and a refusal of the
-// gate, of the carried pair or of the read publishes nothing.
-func TestPublishedOwnerReadsUnderItsGate(t *testing.T) {
-	granted := &AuthoritySnapshot{Selection: testSelection()}
-	held, current, reads := false, true, 0
-	var gated, refused error
-	gate := func(_ context.Context, inspect func(bool) error) error {
-		if gated != nil {
-			return gated
-		}
-		held = true
-		defer func() { held = false }()
-		return inspect(current)
-	}
-	owner := PublishedOwner(gate, func() (*AuthoritySnapshot, control.Reference, error) {
-		if !held {
-			t.Fatal("read outside the gate")
-		}
-		reads++
-		return granted, control.Reference{ThreadID: "thread", TurnID: "turn"}, refused
-	})
-	out, err := owner(context.Background())
-	if err != nil || reads != 1 || out.Reference != (task.Reference{ThreadID: "thread", TurnID: "turn"}) || out.Authority != any(*granted) {
-		t.Fatal(out, err, reads)
-	}
-	current = false
-	if out, err = owner(context.Background()); err != task.ErrUnavailable || out != (peer.SelectedPublication{}) {
-		t.Fatal("a slot without a binding published", out, err)
-	}
-	current, refused = true, task.ErrState
-	if out, err = owner(context.Background()); err != task.ErrState || out != (peer.SelectedPublication{}) {
-		t.Fatal("carried refusal", out, err)
-	}
-	gated = task.ErrUnknown
-	if out, err = owner(context.Background()); err != task.ErrUnknown || out != (peer.SelectedPublication{}) || reads != 3 {
-		t.Fatal("gate refusal", out, err, reads)
 	}
 }
 

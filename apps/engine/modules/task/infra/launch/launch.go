@@ -31,8 +31,6 @@ type Read struct {
 	TrustedTemp string
 	// Handoff selects methods. Each call needs the live participant grant.
 	Handoff HandoffRights
-	// A journal launch does not offer a separate provider history route.
-	JournalOnly bool
 }
 
 // HandoffRights select connector methods. Create alone adds no other controls.
@@ -55,16 +53,7 @@ func Decode(host, temp Flag, native bool) (*Read, error) {
 		return nil, errLaunchInvalid
 	}
 	selected.Handoff = HandoffRights{See: true, Create: true}
-	selected.JournalOnly = true
 	return &selected, nil
-}
-
-// OfferTurn composes the separate selected-turn tool only for a host that
-// explicitly included provider history in its composition.
-func (r Read) OfferTurn(offer func(string)) {
-	if !r.JournalOnly {
-		offer(r.HostID)
-	}
 }
 
 // Compose composes the launcher's selected read. A launch that selected none

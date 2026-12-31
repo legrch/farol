@@ -36,9 +36,7 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -57,7 +55,7 @@ type computerConnector struct {
 
 func composeConnector(ctx context.Context, root *ComputerIngress, journal computerrepo.ConnectorJournal, clock port.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error), originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*computerConnector, error) {
 	connector, err := container.ComputerConnector(ctx, root.shared(), root.root, root.typed, root.lateEdits, root.lateCommands, root.lateShell,
-		func() *selection.HostRead { return nil }, func() *handoffsvc.Run { return nil }, BuildID, journal, clock, start, originalStop, restriction)
+		func() *handoffsvc.Run { return nil }, BuildID, journal, clock, start, originalStop, restriction)
 	if err != nil {
 		return nil, err
 	}
@@ -154,7 +152,6 @@ func publishedMethods() socket.Published {
 		"operation.log.labels":             nil,
 		"operation.log.lookup":             nil,
 		"operation.log.flush":              nil,
-		"task.codex.selected.read":         nil,
 		"task.handoff.catalogue":           nil,
 		"task.handoff.list":                nil,
 		"task.handoff.status":              nil,
@@ -172,7 +169,7 @@ func publishedMethods() socket.Published {
 // computer.member.join, leave and observe stand on no list.
 func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 	want := publishedMethods()
-	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), selectionrpc.Published(), handoffrpc.Published())
+	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), handoffrpc.Published())
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("published methods = %v, %v", got, err)
 	}

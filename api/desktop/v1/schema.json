@@ -21,7 +21,6 @@
     "chat.conversation.frame.ack": "effect",
     "chat.conversation.result": "read",
     "chat.conversation.events": "read",
-    "task.codex.selected.read": "read",
     "task.codex.discover": "read",
     "task.model.rollback": "effect",
     "task.codex.route.approve": "effect",
@@ -1337,26 +1336,6 @@
         }
       }
     },
-    "TaskSelectedCodexReadSelection": {
-      "type": "object",
-      "fields": {
-        "binding": {
-          "type": "TaskBinding"
-        },
-        "reference": {
-          "type": "TaskCodexReadSelection"
-        }
-      }
-    },
-    "TaskSelectedCodexReadRequest": {
-      "type": "object",
-      "fields": {
-        "includeResult": {
-          "type": "boolean",
-          "optional": true
-        }
-      }
-    },
     "TaskCodexCandidate": {
       "type": "object",
       "fields": {
@@ -1475,58 +1454,6 @@
           "type": "text",
           "description": "When the approval ends, as Unix milliseconds in decimal.",
           "optional": true
-        }
-      }
-    },
-    "TaskSelectedCodexReadResponse": {
-      "type": "object",
-      "fields": {
-        "selection": {
-          "type": "TaskSelectedCodexReadSelection"
-        },
-        "lifecycle": {
-          "type": "text",
-          "values": [
-            "running",
-            "completed",
-            "failed",
-            "interrupted",
-            "needs_input"
-          ]
-        },
-        "text": {
-          "type": "string",
-          "maxBytes": 65536
-        },
-        "source": {
-          "type": "text",
-          "values": ["stored"]
-        },
-        "snapshot": {
-          "type": "text",
-          "values": ["non_atomic"]
-        },
-        "retained": {
-          "type": "boolean"
-        },
-        "resultEvidence": {
-          "type": "string",
-          "values": ["", "provider_history"]
-        }
-      }
-    },
-    "TaskCodexReadSelection": {
-      "type": "object",
-      "fields": {
-        "threadId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 120
-        },
-        "turnId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 120
         }
       }
     },
@@ -2437,97 +2364,6 @@
           "maxBytes": 128,
           "pattern": "^[^\\x00\\r\\n\\t]+$",
           "optional": true
-        }
-      }
-    },
-    "TaskRoot": {
-      "type": "object",
-      "fields": {
-        "path": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096,
-          "pattern": "^[^\\x00]+$"
-        },
-        "device": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 64,
-          "pattern": "^[^\\x00]+$"
-        },
-        "inode": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 64,
-          "pattern": "^[^\\x00]+$"
-        },
-        "gitCommonDirectory": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 4096,
-          "pattern": "^[^\\x00]+$"
-        }
-      }
-    },
-    "TaskBinding": {
-      "type": "object",
-      "fields": {
-        "provider": {
-          "type": "text",
-          "values": ["codex", "claude"]
-        },
-        "profileId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
-        },
-        "hostId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
-        },
-        "projectId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
-        },
-        "workspaceId": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
-        },
-        "project": {
-          "type": "TaskRoot"
-        },
-        "writer": {
-          "type": "TaskRoot"
-        },
-        "modelAlias": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
-        },
-        "model": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
-        },
-        "effort": {
-          "type": "string",
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]*$"
-        },
-        "configDigest": {
-          "type": "string",
-          "minBytes": 1,
-          "maxBytes": 128,
-          "pattern": "^[^\\x00\\r\\n\\t]+$"
         }
       }
     },
@@ -4208,10 +4044,6 @@
             "helper_preflight",
             "unclassified"
           ]
-        },
-        "codexRead": {
-          "type": "TaskSelectedCodexReadSelection",
-          "optional": true
         },
         "launchFile": {
           "type": "text",

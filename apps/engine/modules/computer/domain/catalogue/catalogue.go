@@ -39,7 +39,6 @@ const (
 	Diagnostic Family = "diagnostic"
 	Mutation   Family = "mutation"
 	Process    Family = "process"
-	Codex      Family = "codex"
 	Tasks      Family = "tasks"
 )
 
@@ -98,13 +97,10 @@ func withScope(tool Tool, offer Offer) Tool {
 	} else {
 		tool.Description += " Shell tools are unavailable."
 	}
-	if offer.Serves(selectedRead) {
-		tool.Description += " The selected Codex turn has a read-only history tool."
-	}
 	if offer.tasks() {
 		tool.Description += " Coding tasks have their own coding_ tools."
 	}
-	if !offer.Serves(selectedRead) && !offer.tasks() {
+	if !offer.tasks() {
 		tool.Description += " Task tools are unavailable."
 	}
 	return tool
@@ -185,13 +181,6 @@ var table = []Tool{
 		Method:      "computer.process.input", Family: Process, Kind: Input, OpenWorld: true, needs: Offer.full,
 		Asks: "ComputerConnectorProcessInput", Answers: "ComputerConnectorProcessWritten",
 		Input: object(field("operationId", id), field("handle", id), field("inputOperationId", id), field("sequence", bounded(input.Count, 0, 1<<32-2)), field("text", ruled(0, "Expected at most 64 KiB of UTF-8", func(text string) bool { return utf8.ValidString(text) && len(text) <= 64<<10 })), field("close", flag)),
-	},
-	{
-		Name: "codex_selected_thread_read", Title: "Read the selected Codex turn",
-		Description: "Read stored provider history for the exact owner-selected Codex thread and turn. No target IDs are accepted. Result text is opt-in and bounded to 64 KiB; provider history is non-atomic and is not a retained Farol Task result. This read grants no create, continue, adoption or active control.",
-		Method:      "task.codex.selected.read", Family: Codex, Kind: Read,
-		Asks: "TaskSelectedCodexReadRequest", Answers: "TaskSelectedCodexReadResponse",
-		Input: object(optional("includeResult", flag)),
 	},
 	{
 		Name: "coding_project_list", Title: "Find the project for coding tasks",

@@ -10,15 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
-	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
-	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
@@ -37,12 +31,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/thread"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/child"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/filesystem"
@@ -103,24 +95,6 @@ func taskReaders() (documentpeer.Tasks, documentpeer.Models) {
 	return documentpeer.Tasks{Settings: current}, documentpeer.Models{Policy: modelct.New(policy)}
 }
 
-// selectedRead is the launcher's read of one host over a published reader.
-func selectedRead(hostID string, reader thread.Reader) *selection.HostRead {
-	return &selection.HostRead{HostID: hostID, Reader: codexclient.SelectedPort(reader)}
-}
-
-// codexMethods is the selected Codex read of one connector slot, sealed to the
-// current publication under the slot owner's gate; each socket operation takes
-// its own read lease of the slot. The handoff is served beside it; handoff is nil
-// where no launch composed one.
-func codexMethods(lifetime context.Context, root *publication.Capability, read *selection.HostRead, handoff *handoffsvc.Run, slot *sessionsvc.Slot[*ConnectorParts]) (map[string]envelope.Method, *connectordomain.CodexRead, error) {
-	parts := slot.Attachment()
-	sealed := read.Open(lifetime, selection.SlotDependencies{WithDeadline: context.WithDeadline, Lease: parts.LendRead, Owner: codexclient.PublishedOwner(connectorcap.Lent{Owner: parts.Owner}.WithPublication, func() (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
-		return publicationpeer.Named(publicationct.Carried(root))
-	})})
-	methods, err := invocation.Open(bind.Selection(sealed), handoffGroup(handoff, parts))
-	return methods, connectorinfra.SelectedRead(selectionrpc.Selection(sealed)), err
-}
-
 // taskCodex is the one Codex of a run: the read and what its grant covers.
 type taskCodex struct {
 	read   codexclient.ProfileRead
@@ -158,9 +132,6 @@ func SelectedCodex(hostID string) (codexclient.ProfileRead, *codexclient.Native)
 func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	a.read = read
 	r.task().codexRead = a.codexRead()
-	read.OfferTurn(func(host string) {
-		r.computer().ingress.codexRead = selectedRead(host, thread.ReaderFunc(r.ReadSelectedCodex))
-	})
 	r.task().handoff = a.handoff(documentpeer.Measured(settingssvc.Measurements{Settings: r.computer().settings}.Last))
 	r.computer().ingress.handoff = r.task().handoff
 	// Only a launch that may start tasks publishes the proofs that offer it.

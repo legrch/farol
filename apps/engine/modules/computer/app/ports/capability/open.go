@@ -50,15 +50,14 @@ type ConnectorParticipant interface {
 //
 // Guard builds the slot's host guard for the exact host and publication.
 // Owner constructs the participant owner; it performs no persistence. Route
-// builds the execution route and socket methods over the published ceiling
-// and returns the selected provider read the Open reports, if any. Start
+// builds the execution route and socket methods over the published ceiling. Start
 // starts the slot's endpoint under the backend lifetime; the endpoint of a
 // failed start is still returned. AttachRenewal makes the slot's renewal the
 // root's current one, and Renew makes one bounded renewal attempt.
 type ConnectorParts[A, S any] interface {
 	Guard(host connector.Host, publication wire.Publication, fence uint64) (A, ConnectorRevocation)
 	Owner(A, repo.ConnectorLaunch) (ConnectorParticipant, error)
-	Route(A, S, connector.ExecutionCeiling) (*connector.CodexRead, error)
+	Route(A, S, connector.ExecutionCeiling) error
 	Start(context.Context, A, wire.Binding) (client.ConnectorTransport, error)
 	AttachRenewal(A)
 	Renew(context.Context, A) error

@@ -208,33 +208,6 @@ func (r ProfileRead) Seal(ctx context.Context) (clientport.ProfileSeal, error) {
 	}, nil
 }
 
-// publishedRead is the read a current publication names. Without a current owner
-// and a grant there is none.
-func publishedRead(current bool, granted *AuthoritySnapshot, ref controlct.Reference) (peer.SelectedPublication, error) {
-	if !current || granted == nil {
-		return peer.SelectedPublication{}, task.ErrUnavailable
-	}
-	grant := granted.sealed()
-	return peer.SelectedPublication{Authority: grant, Binding: grant.Selection.Binding, Reference: selectedReference(ref)}, nil
-}
-
-// PublishedOwner reads the publication of one selected read inside gate, whose
-// current reports a host slot with a task binding. carried copies what the
-// publication names; neither does IO or reenters Task or Computer.
-func PublishedOwner(gate func(context.Context, func(current bool) error) error, carried func() (*AuthoritySnapshot, controlct.Reference, error)) peer.SelectedOwner {
-	return func(ctx context.Context) (out peer.SelectedPublication, err error) {
-		err = gate(ctx, func(current bool) error {
-			granted, ref, err := carried()
-			if err != nil {
-				return err
-			}
-			out, err = publishedRead(current, granted, ref)
-			return err
-		})
-		return out, err
-	}
-}
-
 // readSelection is the published form of one bound thread reference.
 func readSelection(b task.Binding, ref controlct.Reference) thread.Selection {
 	root := func(r task.Root) controlct.Root {

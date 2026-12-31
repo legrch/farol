@@ -25,7 +25,7 @@ func TestFailureWords(t *testing.T) {
 		}
 	}
 	rows := read(t, golden+"failure-words.json").([]any)
-	if len(rows) != 255 {
+	if len(rows) != 252 {
 		t.Fatal(len(rows), "rows")
 	}
 	s := open(t, success.capabilities, nil)
@@ -117,7 +117,7 @@ func TestCorpus(t *testing.T) {
 		}
 		_ = opened.Close()
 	}
-	if calls < 1000 {
+	if calls < 961 {
 		t.Errorf("%d calls", calls)
 	}
 }

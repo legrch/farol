@@ -40,7 +40,6 @@ func openedFromWire(o wire.ComputerConnectorOpened) domain.Opened {
 		LaunchFile:           o.LaunchFile,
 		LaunchSHA256:         o.LaunchSha256,
 	}
-	opened.CodexRead = SelectedRead(o.CodexRead)
 	return opened
 }
 
@@ -56,31 +55,7 @@ func ExecutionToWire(e connectorwire.Execution) wire.ComputerConnectorExecution 
 // OpenedToWire is the wire's form of an opened connector.
 func OpenedToWire(o domain.Opened) wire.ComputerConnectorOpened {
 	return wire.ComputerConnectorOpened{Endpoint: endpointToWire(o.Endpoint), Execution: ExecutionToWire(o.Execution), AdmissionOperationId: o.AdmissionOperationID, Commands: string(o.Commands),
-		ShellRefusal: pointer(o.ShellRefusal, same), CodexRead: pointer(o.CodexRead, codexReadToWire), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
-}
-
-// SelectedRead is what an Open reports of a slot's selected read, none without
-// one.
-func SelectedRead(selected *wire.TaskSelectedCodexReadSelection) *domain.CodexRead {
-	return pointer(selected, codexReadFromWire)
-}
-
-func codexReadFromWire(s wire.TaskSelectedCodexReadSelection) domain.CodexRead {
-	b := s.Binding
-	return domain.CodexRead{
-		Binding: domain.CodexBinding{Provider: b.Provider, ProfileID: b.ProfileId, HostID: b.HostId, ProjectID: b.ProjectId, WorkspaceID: b.WorkspaceId,
-			Project: rootFromWire(b.Project), Writer: rootFromWire(b.Writer), ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest},
-		ThreadID: s.Reference.ThreadId, TurnID: s.Reference.TurnId,
-	}
-}
-
-func codexReadToWire(r domain.CodexRead) wire.TaskSelectedCodexReadSelection {
-	b := r.Binding
-	return wire.TaskSelectedCodexReadSelection{
-		Binding: wire.TaskBinding{Provider: b.Provider, ProfileId: b.ProfileID, HostId: b.HostID, ProjectId: b.ProjectID, WorkspaceId: b.WorkspaceID,
-			Project: rootToWire(b.Project), Writer: rootToWire(b.Writer), ModelAlias: b.ModelAlias, Model: b.Model, Effort: b.Effort, ConfigDigest: b.ConfigDigest},
-		Reference: wire.TaskCodexReadSelection{ThreadId: r.ThreadID, TurnId: r.TurnID},
-	}
+		ShellRefusal: pointer(o.ShellRefusal, same), LaunchFile: pointer(o.LaunchFile, same), LaunchSha256: pointer(o.LaunchSHA256, same)}
 }
 
 // pointer maps an optional value, giving the result its own storage so
@@ -94,14 +69,6 @@ func pointer[From, To any](p *From, convert func(From) To) *To {
 }
 
 func same(v string) string { return v }
-
-func rootToWire(r domain.CodexRoot) wire.TaskRoot {
-	return wire.TaskRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
-}
-
-func rootFromWire(r wire.TaskRoot) domain.CodexRoot {
-	return domain.CodexRoot{Path: r.Path, Device: r.Device, Inode: r.Inode, GitCommonDirectory: r.GitCommonDirectory}
-}
 
 // Codec is the host-edge shapes of an Open. LifecycleRoot reports whether a
 // lifecycle root is a valid profile path, a rule composition owns.

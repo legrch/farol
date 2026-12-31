@@ -221,7 +221,7 @@
         "jsonrpc": "2.0",
         "id": 17,
         "method": "tools/call",
-        "params": { "name": "codex_selected_thread_read", "arguments": {} }
+        "params": { "name": "coding_project_list", "arguments": {} }
       }
     },
     {
@@ -229,32 +229,13 @@
         "jsonrpc": "2.0",
         "id": 18,
         "method": "tools/call",
-        "params": {
-          "name": "codex_selected_thread_read",
-          "arguments": { "includeResult": true }
-        }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 19,
-        "method": "tools/call",
-        "params": { "name": "coding_project_list", "arguments": {} }
-      }
-    },
-    {
-      "line": {
-        "jsonrpc": "2.0",
-        "id": 20,
-        "method": "tools/call",
         "params": { "name": "coding_task_list", "arguments": { "limit": 10 } }
       }
     },
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 21,
+        "id": 19,
         "method": "tools/call",
         "params": {
           "name": "coding_task_status",
@@ -269,7 +250,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 22,
+        "id": 20,
         "method": "tools/call",
         "params": {
           "name": "coding_task_operation_read",
@@ -280,7 +261,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 23,
+        "id": 21,
         "method": "tools/call",
         "params": {
           "name": "coding_task_create",
@@ -296,7 +277,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 24,
+        "id": 22,
         "method": "tools/call",
         "params": {
           "name": "coding_task_message",
@@ -312,7 +293,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 25,
+        "id": 23,
         "method": "tools/call",
         "params": {
           "name": "coding_task_continue",
@@ -328,7 +309,7 @@
     {
       "line": {
         "jsonrpc": "2.0",
-        "id": 26,
+        "id": 24,
         "method": "tools/call",
         "params": {
           "name": "coding_task_stop",
@@ -411,7 +392,6 @@
               "computer.process.cancel",
               "computer.connector.verification",
               "operation.log.lookup",
-              "task.codex.selected.read",
               "task.handoff.catalogue",
               "task.handoff.list",
               "task.handoff.status",
@@ -1466,7 +1446,7 @@
       "frame": {
         "jsonrpc": "2.0",
         "id": "<WIRE_21>",
-        "method": "task.codex.selected.read",
+        "method": "task.handoff.catalogue",
         "params": {
           "body": {},
           "context": { "profileId": "profile", "backendGeneration": "backend" }
@@ -1480,122 +1460,6 @@
         "id": "<WIRE_21>",
         "result": {
           "requestId": "<WIRE_21>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "ok",
-          "data": {
-            "selection": {
-              "binding": {
-                "provider": "codex",
-                "profileId": "profile",
-                "hostId": "codex",
-                "projectId": "project",
-                "workspaceId": "workspace",
-                "project": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "writer": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "modelAlias": "scripted",
-                "model": "scripted",
-                "effort": "",
-                "configDigest": "synthetic"
-              },
-              "reference": { "threadId": "thread-1", "turnId": "turn-1" }
-            },
-            "lifecycle": "completed",
-            "text": "",
-            "source": "stored",
-            "snapshot": "non_atomic",
-            "retained": false,
-            "resultEvidence": "provider_history"
-          }
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_22>",
-        "method": "task.codex.selected.read",
-        "params": {
-          "body": { "includeResult": true },
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_22>",
-        "result": {
-          "requestId": "<WIRE_22>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "status": "ok",
-          "data": {
-            "selection": {
-              "binding": {
-                "provider": "codex",
-                "profileId": "profile",
-                "hostId": "codex",
-                "projectId": "project",
-                "workspaceId": "workspace",
-                "project": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "writer": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "modelAlias": "scripted",
-                "model": "scripted",
-                "effort": "",
-                "configDigest": "synthetic"
-              },
-              "reference": { "threadId": "thread-1", "turnId": "turn-1" }
-            },
-            "lifecycle": "completed",
-            "text": "Synthetic result.",
-            "source": "stored",
-            "snapshot": "non_atomic",
-            "retained": false,
-            "resultEvidence": "provider_history"
-          }
-        }
-      }
-    },
-    {
-      "from": "server",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_23>",
-        "method": "task.handoff.catalogue",
-        "params": {
-          "body": {},
-          "context": { "profileId": "profile", "backendGeneration": "backend" }
-        }
-      }
-    },
-    {
-      "from": "engine",
-      "frame": {
-        "jsonrpc": "2.0",
-        "id": "<WIRE_23>",
-        "result": {
-          "requestId": "<WIRE_23>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {
@@ -1629,7 +1493,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_24>",
+        "id": "<WIRE_22>",
         "method": "task.handoff.list",
         "params": {
           "body": { "limit": 10 },
@@ -1641,9 +1505,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_24>",
+        "id": "<WIRE_22>",
         "result": {
-          "requestId": "<WIRE_24>",
+          "requestId": "<WIRE_22>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {
@@ -1664,7 +1528,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_25>",
+        "id": "<WIRE_23>",
         "method": "task.handoff.status",
         "params": {
           "body": {
@@ -1679,9 +1543,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_25>",
+        "id": "<WIRE_23>",
         "result": {
-          "requestId": "<WIRE_25>",
+          "requestId": "<WIRE_23>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {
@@ -1710,7 +1574,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_26>",
+        "id": "<WIRE_24>",
         "method": "task.handoff.result",
         "params": {
           "body": {
@@ -1725,9 +1589,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_26>",
+        "id": "<WIRE_24>",
         "result": {
-          "requestId": "<WIRE_26>",
+          "requestId": "<WIRE_24>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {
@@ -1745,7 +1609,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_27>",
+        "id": "<WIRE_25>",
         "method": "task.handoff.operation",
         "params": {
           "body": { "operationId": "00000000-0000-4000-8000-000000000003" },
@@ -1757,9 +1621,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_27>",
+        "id": "<WIRE_25>",
         "result": {
-          "requestId": "<WIRE_27>",
+          "requestId": "<WIRE_25>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {
@@ -1783,7 +1647,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_28>",
+        "id": "<WIRE_26>",
         "method": "task.handoff.create",
         "params": {
           "body": {
@@ -1801,9 +1665,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_28>",
+        "id": "<WIRE_26>",
         "result": {
-          "requestId": "<WIRE_28>",
+          "requestId": "<WIRE_26>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000003",
           "status": "ok",
@@ -1827,7 +1691,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_29>",
+        "id": "<WIRE_27>",
         "method": "task.handoff.message",
         "params": {
           "body": {
@@ -1845,9 +1709,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_29>",
+        "id": "<WIRE_27>",
         "result": {
-          "requestId": "<WIRE_29>",
+          "requestId": "<WIRE_27>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000004",
           "status": "ok",
@@ -1870,7 +1734,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_30>",
+        "id": "<WIRE_28>",
         "method": "task.handoff.continue",
         "params": {
           "body": {
@@ -1888,9 +1752,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_30>",
+        "id": "<WIRE_28>",
         "result": {
-          "requestId": "<WIRE_30>",
+          "requestId": "<WIRE_28>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000005",
           "status": "ok",
@@ -1914,7 +1778,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_31>",
+        "id": "<WIRE_29>",
         "method": "task.handoff.stop",
         "params": {
           "body": {
@@ -1931,9 +1795,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_31>",
+        "id": "<WIRE_29>",
         "result": {
-          "requestId": "<WIRE_31>",
+          "requestId": "<WIRE_29>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000006",
           "status": "ok",
@@ -1957,7 +1821,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_32>",
+        "id": "<WIRE_30>",
         "method": "operation.log.flush",
         "params": {
           "body": { "writer": "<TIME>-<UUID_7>", "closing": true },
@@ -1969,9 +1833,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_32>",
+        "id": "<WIRE_30>",
         "result": {
-          "requestId": "<WIRE_32>",
+          "requestId": "<WIRE_30>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": { "saved": true, "drained": true }
@@ -1982,7 +1846,7 @@
       "from": "server",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_33>",
+        "id": "<WIRE_31>",
         "method": "computer.member.leave",
         "params": {
           "body": { "effectsUnresolved": false },
@@ -1994,9 +1858,9 @@
       "from": "engine",
       "frame": {
         "jsonrpc": "2.0",
-        "id": "<WIRE_33>",
+        "id": "<WIRE_31>",
         "result": {
-          "requestId": "<WIRE_33>",
+          "requestId": "<WIRE_31>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {}
@@ -2477,31 +2341,10 @@
     },
     {
       "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
+        "source": "ChatGPT",
+        "kind": "coding_project_list",
         "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_31>", "phase": "started" }
-      }
-    },
-    {
-      "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
-        "target": {},
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": { "value": { "data": {}, "status": "ok" } },
-        "lifecycle": { "id": "<UUID_31>", "phase": "observed" }
-      }
-    },
-    {
-      "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
-        "target": {},
+        "requestId": "<UUID_31>",
         "at": "<TIME>",
         "durationMs": "<DURATION>",
         "stated": { "outcome": "pending", "code": null },
@@ -2510,9 +2353,10 @@
     },
     {
       "event": {
-        "source": "Codex",
-        "kind": "codex_selected_thread_read",
+        "source": "ChatGPT",
+        "kind": "coding_project_list",
         "target": {},
+        "requestId": "<UUID_31>",
         "at": "<TIME>",
         "durationMs": "<DURATION>",
         "answered": { "value": { "data": {}, "status": "ok" } },
@@ -2522,7 +2366,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_project_list",
+        "kind": "coding_task_list",
         "target": {},
         "requestId": "<UUID_33>",
         "at": "<TIME>",
@@ -2534,7 +2378,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_project_list",
+        "kind": "coding_task_list",
         "target": {},
         "requestId": "<UUID_33>",
         "at": "<TIME>",
@@ -2546,7 +2390,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_list",
+        "kind": "coding_task_status",
         "target": {},
         "requestId": "<UUID_35>",
         "at": "<TIME>",
@@ -2558,7 +2402,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_list",
+        "kind": "coding_task_status",
         "target": {},
         "requestId": "<UUID_35>",
         "at": "<TIME>",
@@ -2570,7 +2414,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_status",
+        "kind": "coding_task_operation_read",
         "target": {},
         "requestId": "<UUID_37>",
         "at": "<TIME>",
@@ -2582,7 +2426,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_status",
+        "kind": "coding_task_operation_read",
         "target": {},
         "requestId": "<UUID_37>",
         "at": "<TIME>",
@@ -2594,7 +2438,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_operation_read",
+        "kind": "coding_task_create",
         "target": {},
         "requestId": "<UUID_39>",
         "at": "<TIME>",
@@ -2606,7 +2450,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_operation_read",
+        "kind": "coding_task_create",
         "target": {},
         "requestId": "<UUID_39>",
         "at": "<TIME>",
@@ -2618,7 +2462,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_create",
+        "kind": "coding_task_message",
         "target": {},
         "requestId": "<UUID_41>",
         "at": "<TIME>",
@@ -2630,7 +2474,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_create",
+        "kind": "coding_task_message",
         "target": {},
         "requestId": "<UUID_41>",
         "at": "<TIME>",
@@ -2642,7 +2486,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_message",
+        "kind": "coding_task_continue",
         "target": {},
         "requestId": "<UUID_43>",
         "at": "<TIME>",
@@ -2654,7 +2498,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_message",
+        "kind": "coding_task_continue",
         "target": {},
         "requestId": "<UUID_43>",
         "at": "<TIME>",
@@ -2666,7 +2510,7 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_continue",
+        "kind": "coding_task_stop",
         "target": {},
         "requestId": "<UUID_45>",
         "at": "<TIME>",
@@ -2678,37 +2522,13 @@
     {
       "event": {
         "source": "ChatGPT",
-        "kind": "coding_task_continue",
+        "kind": "coding_task_stop",
         "target": {},
         "requestId": "<UUID_45>",
         "at": "<TIME>",
         "durationMs": "<DURATION>",
         "answered": { "value": { "data": {}, "status": "ok" } },
         "lifecycle": { "id": "<UUID_46>", "phase": "observed" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
-        "kind": "coding_task_stop",
-        "target": {},
-        "requestId": "<UUID_47>",
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "stated": { "outcome": "pending", "code": null },
-        "lifecycle": { "id": "<UUID_48>", "phase": "started" }
-      }
-    },
-    {
-      "event": {
-        "source": "ChatGPT",
-        "kind": "coding_task_stop",
-        "target": {},
-        "requestId": "<UUID_47>",
-        "at": "<TIME>",
-        "durationMs": "<DURATION>",
-        "answered": { "value": { "data": {}, "status": "ok" } },
-        "lifecycle": { "id": "<UUID_48>", "phase": "observed" }
       }
     }
   ],
@@ -2727,12 +2547,12 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_49>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"}},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"tasks\":\"not_registered\"},\"newFileOrCommandTests\":false}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_47>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"connection\":\"responding\",\"verification\":{\"binding\":{\"buildId\":\"build\",\"profileId\":\"profile\",\"backendGeneration\":\"backend\",\"runtimeId\":\"runtime\",\"connectorGeneration\":\"1\"}},\"capabilities\":{\"fileReads\":\"registered_not_tested\",\"fileMutations\":\"registered_not_tested\",\"shell\":\"registered_not_tested\",\"tasks\":\"not_registered\"},\"newFileOrCommandTests\":false}}"
           }
         ],
         "structuredContent": {
           "status": "ok",
-          "requestId": "<UUID_49>",
+          "requestId": "<UUID_47>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "data": {
             "connection": "responding",
@@ -2943,11 +2763,11 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"requestId\":\"<UUID_50>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"ok\",\"data\":{\"lookup\":\"found\",\"subjectRequestId\":\"00000000-0000-4000-8000-000000000002\",\"diagnostic\":{\"stage\":\"target\",\"reason\":\"link_not_supported\"}}}"
+            "text": "{\"requestId\":\"<UUID_48>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"status\":\"ok\",\"data\":{\"lookup\":\"found\",\"subjectRequestId\":\"00000000-0000-4000-8000-000000000002\",\"diagnostic\":{\"stage\":\"target\",\"reason\":\"link_not_supported\"}}}"
           }
         ],
         "structuredContent": {
-          "requestId": "<UUID_50>",
+          "requestId": "<UUID_48>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "status": "ok",
           "data": {
@@ -3180,110 +3000,12 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"data\":{\"selection\":{\"binding\":{\"provider\":\"codex\",\"profileId\":\"profile\",\"hostId\":\"codex\",\"projectId\":\"project\",\"workspaceId\":\"workspace\",\"project\":{\"path\":\"/work/project\",\"device\":\"1\",\"inode\":\"2\",\"gitCommonDirectory\":\"/work/project/.git\"},\"writer\":{\"path\":\"/work/project\",\"device\":\"1\",\"inode\":\"2\",\"gitCommonDirectory\":\"/work/project/.git\"},\"modelAlias\":\"scripted\",\"model\":\"scripted\",\"effort\":\"\",\"configDigest\":\"synthetic\"},\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"}},\"lifecycle\":\"completed\",\"text\":\"\",\"source\":\"stored\",\"snapshot\":\"non_atomic\",\"retained\":false,\"resultEvidence\":\"provider_history\"}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_31>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"projects\":[{\"projectId\":\"project\",\"workspaceId\":\"workspace\",\"folder\":\"/work/project\",\"revision\":\"0123456789abcdef0123456789abcdef01234567\",\"provider\":\"codex\",\"model\":\"scripted\",\"sandbox\":\"workspace-write\",\"approvalPolicy\":\"on-request\",\"expiresAt\":\"2099-01-01T00:00:00Z\",\"see\":true,\"control\":true,\"capabilities\":{\"create\":true,\"continue\":true,\"resume\":false,\"message\":true,\"cancel\":true}}]}}"
           }
         ],
         "structuredContent": {
           "status": "ok",
-          "data": {
-            "selection": {
-              "binding": {
-                "provider": "codex",
-                "profileId": "profile",
-                "hostId": "codex",
-                "projectId": "project",
-                "workspaceId": "workspace",
-                "project": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "writer": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "modelAlias": "scripted",
-                "model": "scripted",
-                "effort": "",
-                "configDigest": "synthetic"
-              },
-              "reference": { "threadId": "thread-1", "turnId": "turn-1" }
-            },
-            "lifecycle": "completed",
-            "text": "",
-            "source": "stored",
-            "snapshot": "non_atomic",
-            "retained": false,
-            "resultEvidence": "provider_history"
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 17
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"data\":{\"selection\":{\"binding\":{\"provider\":\"codex\",\"profileId\":\"profile\",\"hostId\":\"codex\",\"projectId\":\"project\",\"workspaceId\":\"workspace\",\"project\":{\"path\":\"/work/project\",\"device\":\"1\",\"inode\":\"2\",\"gitCommonDirectory\":\"/work/project/.git\"},\"writer\":{\"path\":\"/work/project\",\"device\":\"1\",\"inode\":\"2\",\"gitCommonDirectory\":\"/work/project/.git\"},\"modelAlias\":\"scripted\",\"model\":\"scripted\",\"effort\":\"\",\"configDigest\":\"synthetic\"},\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"}},\"lifecycle\":\"completed\",\"text\":\"Synthetic result.\",\"source\":\"stored\",\"snapshot\":\"non_atomic\",\"retained\":false,\"resultEvidence\":\"provider_history\"}}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "data": {
-            "selection": {
-              "binding": {
-                "provider": "codex",
-                "profileId": "profile",
-                "hostId": "codex",
-                "projectId": "project",
-                "workspaceId": "workspace",
-                "project": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "writer": {
-                  "path": "/work/project",
-                  "device": "1",
-                  "inode": "2",
-                  "gitCommonDirectory": "/work/project/.git"
-                },
-                "modelAlias": "scripted",
-                "model": "scripted",
-                "effort": "",
-                "configDigest": "synthetic"
-              },
-              "reference": { "threadId": "thread-1", "turnId": "turn-1" }
-            },
-            "lifecycle": "completed",
-            "text": "Synthetic result.",
-            "source": "stored",
-            "snapshot": "non_atomic",
-            "retained": false,
-            "resultEvidence": "provider_history"
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 18
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_33>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"projects\":[{\"projectId\":\"project\",\"workspaceId\":\"workspace\",\"folder\":\"/work/project\",\"revision\":\"0123456789abcdef0123456789abcdef01234567\",\"provider\":\"codex\",\"model\":\"scripted\",\"sandbox\":\"workspace-write\",\"approvalPolicy\":\"on-request\",\"expiresAt\":\"2099-01-01T00:00:00Z\",\"see\":true,\"control\":true,\"capabilities\":{\"create\":true,\"continue\":true,\"resume\":false,\"message\":true,\"cancel\":true}}]}}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "requestId": "<UUID_33>",
+          "requestId": "<UUID_31>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "data": {
             "projects": [
@@ -3312,19 +3034,19 @@
         }
       },
       "jsonrpc": "2.0",
-      "id": 19
+      "id": 17
     },
     {
       "result": {
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_35>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"rows\":[{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"dispatch-1\",\"lifecycle\":\"running\",\"cancelRequested\":false,\"revision\":\"1\"}]}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_33>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"rows\":[{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"dispatch-1\",\"lifecycle\":\"running\",\"cancelRequested\":false,\"revision\":\"1\"}]}}"
           }
         ],
         "structuredContent": {
           "status": "ok",
-          "requestId": "<UUID_35>",
+          "requestId": "<UUID_33>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "data": {
             "rows": [
@@ -3340,19 +3062,19 @@
         }
       },
       "jsonrpc": "2.0",
-      "id": 20
+      "id": 18
     },
     {
       "result": {
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_37>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"row\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"dispatch-1\",\"lifecycle\":\"running\",\"cancelRequested\":false,\"revision\":\"1\"},\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"capabilities\":{\"create\":true,\"continue\":true,\"resume\":false,\"message\":true,\"cancel\":true},\"mayNeedApproval\":true,\"observed\":true,\"result\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"dispatch-1\",\"lifecycle\":\"running\",\"retained\":true,\"observed\":true,\"text\":\"Synthetic result.\"}}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_35>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"row\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"dispatch-1\",\"lifecycle\":\"running\",\"cancelRequested\":false,\"revision\":\"1\"},\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"capabilities\":{\"create\":true,\"continue\":true,\"resume\":false,\"message\":true,\"cancel\":true},\"mayNeedApproval\":true,\"observed\":true,\"result\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"dispatch-1\",\"lifecycle\":\"running\",\"retained\":true,\"observed\":true,\"text\":\"Synthetic result.\"}}}"
           }
         ],
         "structuredContent": {
           "status": "ok",
-          "requestId": "<UUID_37>",
+          "requestId": "<UUID_35>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "data": {
             "row": {
@@ -3384,6 +3106,66 @@
         }
       },
       "jsonrpc": "2.0",
+      "id": 19
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_37>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"action\":\"create\",\"taskId\":\"t-000000000000000000000001\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
+          }
+        ],
+        "structuredContent": {
+          "status": "ok",
+          "requestId": "<UUID_37>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "data": {
+            "operationId": "00000000-0000-4000-8000-000000000003",
+            "action": "create",
+            "taskId": "t-000000000000000000000001",
+            "accepted": true,
+            "receipt": {
+              "state": "known",
+              "code": "",
+              "reference": { "threadId": "thread-1", "turnId": "turn-1" },
+              "lifecycle": "running",
+              "cancelRequested": false
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0",
+      "id": 20
+    },
+    {
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_39>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"00000000-0000-4000-8000-000000000003\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
+          }
+        ],
+        "structuredContent": {
+          "status": "ok",
+          "requestId": "<UUID_39>",
+          "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000003",
+          "data": {
+            "taskId": "t-000000000000000000000001",
+            "dispatchId": "00000000-0000-4000-8000-000000000003",
+            "accepted": true,
+            "receipt": {
+              "state": "known",
+              "code": "",
+              "reference": { "threadId": "thread-1", "turnId": "turn-1" },
+              "lifecycle": "running",
+              "cancelRequested": false
+            }
+          }
+        }
+      },
+      "jsonrpc": "2.0",
       "id": 21
     },
     {
@@ -3391,16 +3173,15 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_39>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"data\":{\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"action\":\"create\",\"taskId\":\"t-000000000000000000000001\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_41>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000004\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
           }
         ],
         "structuredContent": {
           "status": "ok",
-          "requestId": "<UUID_39>",
+          "requestId": "<UUID_41>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
+          "operationId": "00000000-0000-4000-8000-000000000004",
           "data": {
-            "operationId": "00000000-0000-4000-8000-000000000003",
-            "action": "create",
             "taskId": "t-000000000000000000000001",
             "accepted": true,
             "receipt": {
@@ -3421,17 +3202,17 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_41>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000003\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"00000000-0000-4000-8000-000000000003\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_43>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000005\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"00000000-0000-4000-8000-000000000005\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
           }
         ],
         "structuredContent": {
           "status": "ok",
-          "requestId": "<UUID_41>",
+          "requestId": "<UUID_43>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "operationId": "00000000-0000-4000-8000-000000000003",
+          "operationId": "00000000-0000-4000-8000-000000000005",
           "data": {
             "taskId": "t-000000000000000000000001",
-            "dispatchId": "00000000-0000-4000-8000-000000000003",
+            "dispatchId": "00000000-0000-4000-8000-000000000005",
             "accepted": true,
             "receipt": {
               "state": "known",
@@ -3451,71 +3232,12 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_43>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000004\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "requestId": "<UUID_43>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "operationId": "00000000-0000-4000-8000-000000000004",
-          "data": {
-            "taskId": "t-000000000000000000000001",
-            "accepted": true,
-            "receipt": {
-              "state": "known",
-              "code": "",
-              "reference": { "threadId": "thread-1", "turnId": "turn-1" },
-              "lifecycle": "running",
-              "cancelRequested": false
-            }
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 24
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_45>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000005\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"dispatchId\":\"00000000-0000-4000-8000-000000000005\",\"accepted\":true,\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":false}}}"
+            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_45>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000006\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":true},\"requested\":true,\"ended\":false},\"message\":\"The stop was requested, not confirmed: read coding_task_status until the lifecycle ends.\"}"
           }
         ],
         "structuredContent": {
           "status": "ok",
           "requestId": "<UUID_45>",
-          "context": { "profileId": "profile", "backendGeneration": "backend" },
-          "operationId": "00000000-0000-4000-8000-000000000005",
-          "data": {
-            "taskId": "t-000000000000000000000001",
-            "dispatchId": "00000000-0000-4000-8000-000000000005",
-            "accepted": true,
-            "receipt": {
-              "state": "known",
-              "code": "",
-              "reference": { "threadId": "thread-1", "turnId": "turn-1" },
-              "lifecycle": "running",
-              "cancelRequested": false
-            }
-          }
-        }
-      },
-      "jsonrpc": "2.0",
-      "id": 25
-    },
-    {
-      "result": {
-        "content": [
-          {
-            "type": "text",
-            "text": "{\"status\":\"ok\",\"requestId\":\"<UUID_47>\",\"context\":{\"profileId\":\"profile\",\"backendGeneration\":\"backend\"},\"operationId\":\"00000000-0000-4000-8000-000000000006\",\"data\":{\"taskId\":\"t-000000000000000000000001\",\"receipt\":{\"state\":\"known\",\"code\":\"\",\"reference\":{\"threadId\":\"thread-1\",\"turnId\":\"turn-1\"},\"lifecycle\":\"running\",\"cancelRequested\":true},\"requested\":true,\"ended\":false},\"message\":\"The stop was requested, not confirmed: read coding_task_status until the lifecycle ends.\"}"
-          }
-        ],
-        "structuredContent": {
-          "status": "ok",
-          "requestId": "<UUID_47>",
           "context": { "profileId": "profile", "backendGeneration": "backend" },
           "operationId": "00000000-0000-4000-8000-000000000006",
           "data": {
@@ -3534,7 +3256,7 @@
         }
       },
       "jsonrpc": "2.0",
-      "id": 26
+      "id": 24
     }
   ],
   "stderr": "FAROL_MCP_GO_DRAIN:{\"schema\":1,\"drained\":true,\"effectsUnresolved\":false}\n",

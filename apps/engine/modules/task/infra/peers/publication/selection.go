@@ -8,7 +8,6 @@ import (
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
-	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
@@ -82,13 +81,4 @@ func control(in *sourcect.Control) *publication.Control {
 	}
 	out := publication.Control(*in)
 	return &out
-}
-
-// Named is what a publication names for the selected read of a connector slot,
-// for a caller that already holds the publication's gates. A publication
-// without an exact read names none.
-func Named(carried any) (*codexclient.AuthoritySnapshot, controlct.Reference, error) {
-	selection := Selected(carried)
-	ref, err := reference(selection.Read)
-	return selection.Codex, ref, err
 }

@@ -117,7 +117,6 @@
               "computer.process.cancel",
               "computer.connector.verification",
               "operation.log.lookup",
-              "task.codex.selected.read",
               "task.handoff.catalogue",
               "task.handoff.list",
               "task.handoff.status",

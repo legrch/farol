@@ -37,7 +37,7 @@ var causes = words([][2]string{
 	{"computer_mcp_aborted_before_dispatch computer_mcp_aborted_after_dispatch WORKSPACE_REQUEST_CANCELLED WORKSPACE_MUTATION_CANCELLED TASK_REQUEST_CANCELLED PROCESS_CANCELLED", "The call was cancelled before it finished."},
 	{"computer_mcp_handler_failed owner_outcome_unknown", "Farol failed while handling this call."},
 	{"backpressure handler_backpressure request_deadline_expired", "Farol is busy: wait a few seconds before the next call."},
-	{"invalid_computer_result crossed_computer_response invalid_connector_mutation_response invalid_connector_process_response selected_codex_read_response_crossed selected_codex_read_response_invalid crossed_connector_verification invalid_connector_verification crossed_connector_status_check connector_mutation_result_crossed owner_output_invalid", "Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again."},
+	{"invalid_computer_result crossed_computer_response invalid_connector_mutation_response invalid_connector_process_response crossed_connector_verification invalid_connector_verification crossed_connector_status_check connector_mutation_result_crossed owner_output_invalid", "Farol's answer did not pass its check, so it is not shown. Tell the owner if it happens again."},
 	{"owner_output_bound", "The answer is too large to send: ask for a smaller part."},
 	{"capability_unavailable connector_method_unsupported", "This connection does not offer this: tell the owner."},
 	{"invalid_computer_request invalid_computer_call invalid_connector_mutation_request invalid_connector_process_request invalid_bootstrap_request invalid_catalogue_request invalid_list_request invalid_read_request invalid_search_request invalid_ingress_request invalid_request invalid_request_frame oversized_request invalid_deadline duplicate_request_id reserved_request_id selected_codex_read_input_invalid invalid_connector_status_check_id COMPUTER_INVALID_REQUEST COMPUTER_PATH_INVALID COMPUTER_CONTRACT_INVALID WORKSPACE_INVALID_REQUEST PROCESS_INPUT_INVALID TASK_INPUT_INVALID TASK_RUNTIME_INPUT_INVALID TASK_INVALID", "Farol does not take these arguments: correct them. A path is relative to the workspace and has no '..'."},
@@ -101,7 +101,6 @@ var causes = words([][2]string{
 	{"TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH", "The task is not in a state for this, or the dispatchId is not the current one: read coding_task_status."},
 	{"TASK_CAPABILITY_UNAVAILABLE TASK_RUNTIME_CAPABILITY_UNAVAILABLE", "This action is not offered now: do only what capabilities names in coding_project_list or coding_task_status."},
 	{"TASK_UNAVAILABLE TASK_RUNTIME_UNAVAILABLE TASK_RUNTIME_OWNER_UNAVAILABLE TASK_RUNTIME_AUTHORITY_UNAVAILABLE TASK_RUNTIME_PROVIDER_UNAVAILABLE TASK_RUNTIME_RESERVATION_UNAVAILABLE TASK_RUNTIME_COMPUTER_PROCESS_UNAVAILABLE TASK_RUNTIME_CODEX_ADAPTER_UNAVAILABLE TASK_RUNTIME_CLAUDE_HOST_UNAVAILABLE TASK_RUNTIME_CLAUDE_SELECTION_UNAVAILABLE", "Coding tasks are not available now. If it stays so, ask the owner."},
-	{"selected_codex_read_unavailable selected_codex_read_selection_invalid", "The selected Codex turn cannot be read now: ask the owner."},
 	{"COMPUTER_CONNECTION_CHECK_BUSY", "Farol is starting or changing the connection: wait a moment before the next call."},
 	{"COMPUTER_CONNECTION_CHECK_REFUSED COMPUTER_CONNECTION_CHECK_SEND_UNRECORDED", "Farol did not count this call for a connection check: the owner can run it again in Setup → Add to ChatGPT."},
 })
@@ -114,7 +113,6 @@ var ofTool = map[string]string{
 	"computer_workspace_search WORKSPACE_INVALID_REQUEST":         "The pattern is outside the RE2 subset: write [0-9], [A-Za-z_] or [ \\t] for \\d, \\w, \\s, drop \\b, keep ?, * and + off a group that holds | or a repetition, and put no repetition inside an alternative or beside another.",
 	"computer_mutation_read COMPUTER_MUTATION_OPERATION_CONFLICT": "This operationId belongs to another change: use the workspaceId and relativePath it was sent with.",
 	"coding_task_operation_read TASK_NOT_FOUND":                   "This connection is shown no such request, which does not prove that nothing ran: do not send it again; look at coding_task_list.",
-	"codex_selected_thread_read TASK_UNAVAILABLE":                 "The selected Codex turn cannot be read now: ask the owner.",
 }
 
 // ofReason is where the engine says why the system refused, and it is the

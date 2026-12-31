@@ -129,8 +129,8 @@ func (p *starting) Owner(struct{}, repo.ConnectorLaunch) (capability.ConnectorPa
 	return p, p.ownerErr
 }
 
-func (p *starting) Route(struct{}, *Slot[struct{}], connector.ExecutionCeiling) (*connector.CodexRead, error) {
-	return nil, nil
+func (p *starting) Route(struct{}, *Slot[struct{}], connector.ExecutionCeiling) error {
+	return nil
 }
 
 func (p *starting) Start(_ context.Context, _ struct{}, binding connectorwire.Binding) (client.ConnectorTransport, error) {

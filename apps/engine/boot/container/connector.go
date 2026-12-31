@@ -36,10 +36,10 @@ import (
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -91,7 +91,6 @@ type Connector struct {
 	commands     func() commandcap.Writer
 	shell        func() computercapability.ShellSelection
 	shellRefusal processdomain.NativeRefusalReason
-	codex        func() *selection.HostRead
 	handoff      func() *handoffsvc.Run
 	typed        workspacerpc.Typed
 	auditSlots   chan struct{}
@@ -124,20 +123,20 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 		func() mutationsvc.Writer { return s.mutations.EditWriter(mutationsvc.RootOf(s.root)) },
 		func() commandcap.Writer { return s.mutations.CommandWriter() },
 		func() computercapability.ShellSelection { return s.processes },
-		func() *selection.HostRead { return s.codexRead }, func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
+		func() *handoffsvc.Run { return s.handoff }, buildID, journal, clock, start, originalStop, restriction)
 }
 
 // ComputerConnector composes the one connector of a root and its one session.
 // Its admission is constructed here, once per backend lifetime. edits, commands,
-// shell, codex and handoff answer with what the root has when the connector is
+// shell and handoff answer with what the root has when the connector is
 // called. A nil originalStop or restriction refuses the Close that needs it.
 func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Capability, typed workspacerpc.Typed,
 
 	edits func() mutationsvc.Writer, commands func() commandcap.Writer, shell func() computercapability.ShellSelection,
-	codex func() *selection.HostRead, handoff func() *handoffsvc.Run,
+	handoff func() *handoffsvc.Run,
 	buildID string, journal computerrepo.ConnectorJournal, clock computerport.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error),
 	originalStop computerrepo.OriginalStopValidator, restriction computerrepo.StopRestriction) (*Connector, error) {
-	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, codex != nil, handoff != nil, journal != nil, clock != nil, start != nil)
+	err := connectorrpc.Owned(ctx != nil && ctx.Err() == nil, held.Claim != nil, held.Native != nil, root != nil, edits != nil, commands != nil, shell != nil, handoff != nil, journal != nil, clock != nil, start != nil)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +145,7 @@ func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publicati
 		AuditFilter: processinfra.NewScalarFilter(), Observe: processsvc.ObserveOver(processinfra.NewObservationWorkspace),
 		root: root, claims: held.Claim, identify: sessionsvc.IdentityOf(func() string { return buildID }, held.Identity),
 		status: held.SessionStatus,
-		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, codex: codex, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
+		edits:  edits, commands: commands, shell: shell, shellRefusal: processdomain.RefusalAdmissionPolicy, handoff: handoff, typed: typed, auditSlots: make(chan struct{}, 2),
 		connectorPublications: connectorPublications{publication.Session[*ConnectorParts]{Publications: root, Authority: root.Approval,
 			Slot: func(p *ConnectorParts) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*ConnectorParts]{Owner: func(p *ConnectorParts) *connectorcap.Capability { return p.Owner }, Unavailable: workspacedomain.Unavailable}}}
@@ -275,26 +274,22 @@ func (c *Connector) Owner(parts *ConnectorParts, launch computerrepo.ConnectorLa
 
 // Route builds the slot's execution route and socket methods. The handlers are
 // bound to the slot.
-func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*ConnectorParts], ceiling connectordomain.ExecutionCeiling) (*connectordomain.CodexRead, error) {
+func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*ConnectorParts], ceiling connectordomain.ExecutionCeiling) error {
 	native := c.Native()
 	route, err := execution.NewRoute(c.Journal, parts.Owner, ceiling, native, c.Clock)
 	if err != nil {
-		return nil, connectorrpc.CompositionFailure(err)
+		return connectorrpc.CompositionFailure(err)
 	}
 	parts.Route = route
 	id := c.identify()
 	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), rootinfra.Peer(id.ProfileID, id.BackendGeneration))
 	renewal := &publication.Renewal{Owner: parts.Owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = publication.For(c.root, renewal).BeforeAdmission
-	var read *connectordomain.CodexRead
 	methods, err := connectorrpc.SocketMethods{
 		Workspace:    func() (map[string]envelope.Method, error) { return served, nil },
 		Verification: func() (map[string]envelope.Method, error) { return bind.SlotConnector(c.Service, slot) },
-		Reads: func() (added map[string]envelope.Method, err error) {
-			added, read, err = codexMethods(c.Lifetime, c.root, c.codex(), c.handoff(), slot)
-			return added, err
-		},
-		Editing: func() bool { return c.edits().Editing() },
+		Reads:        func() (map[string]envelope.Method, error) { return invocation.Open(handoffGroup(c.handoff(), parts)) },
+		Editing:      func() bool { return c.edits().Editing() },
 		Edits: func() (map[string]envelope.Method, error) {
 			return bind.SlotMutation(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
@@ -307,10 +302,10 @@ func (c *Connector) Route(parts *ConnectorParts, slot *sessionsvc.Slot[*Connecto
 		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },
 	}.Merge()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	parts.Methods, parts.Built = methods, renewal
-	return read, nil
+	return nil
 }
 
 // Confirm confirms that a request's execution still names slot.

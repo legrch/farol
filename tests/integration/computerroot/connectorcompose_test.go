@@ -26,7 +26,6 @@ import (
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
-	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -40,7 +39,6 @@ type connectorInputs struct {
 	edits    func() mutationsvc.Writer
 	commands func() commandcap.Writer
 	shell    func() computercapability.ShellSelection
-	codex    func() *selection.HostRead
 	handoff  func() *handoffsvc.Run
 	journal  computerrepo.ConnectorJournal
 	clock    port.Clock
@@ -63,7 +61,7 @@ func connectorComposition(t *testing.T) *connectorInputs {
 	t.Cleanup(cancel)
 	endpoint := &connectorEndpointFixture{t: t}
 	return &connectorInputs{ctx: ctx, root: held.root, edits: held.lateEdits, commands: held.lateCommands, shell: held.lateShell,
-		codex: func() *selection.HostRead { return nil }, handoff: func() *handoffsvc.Run { return nil },
+		handoff: func() *handoffsvc.Run { return nil },
 		journal: &connectorJournalFixture{settingsStoreFixture: store}, clock: store.clock,
 		start: func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (computerclient.ConnectorTransport, error) {
 			endpoint.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: connectorFixtureToken}
@@ -74,7 +72,7 @@ func connectorComposition(t *testing.T) *connectorInputs {
 }
 
 func (in *connectorInputs) compose() (*container.Connector, error) {
-	return container.ComputerConnector(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.codex, in.handoff,
+	return container.ComputerConnector(in.ctx, in.shared, in.root, in.held.typed, in.edits, in.commands, in.shell, in.handoff,
 		BuildID, in.journal, in.clock, in.start, nil, nil)
 }
 
@@ -99,7 +97,6 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		"edits":         func(in *connectorInputs) { in.edits = nil },
 		"commands":      func(in *connectorInputs) { in.commands = nil },
 		"shell":         func(in *connectorInputs) { in.shell = nil },
-		"codex":         func(in *connectorInputs) { in.codex = nil },
 		"handoff":       func(in *connectorInputs) { in.handoff = nil },
 		"journal":       func(in *connectorInputs) { in.journal = nil },
 		"clock":         func(in *connectorInputs) { in.clock = nil },
@@ -112,7 +109,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		}
 	}
 	// A composition with no owner at all gets the same refusal.
-	c, err := container.ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
+	c, err := container.ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
 	if c != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 		t.Fatal("no owner accepted", err)
 	}

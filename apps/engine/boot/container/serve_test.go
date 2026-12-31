@@ -275,7 +275,7 @@ func TestNativeRuntimeLateStartStepsRunInOrder(t *testing.T) {
 				t.Errorf("failure %v", err)
 			}
 			got := recorded{delivery: state.computer().settingsDelivery != nil, connected: state.computer().ingress.mutations != nil, history: state.chat().history != nil, read: state.task().codexRead != nil}
-			if got != row.recorded || (state.computer().ingress.codexRead != nil) != got.read || (state.chat().historyAuthority != nil) != got.history || (state.chat().retiredArchive != nil) != got.history {
+			if got != row.recorded || (state.chat().historyAuthority != nil) != got.history || (state.chat().retiredArchive != nil) != got.history {
 				t.Errorf("recorded %+v", got)
 			}
 			// The lost claim or the damaged root may also fail Close.

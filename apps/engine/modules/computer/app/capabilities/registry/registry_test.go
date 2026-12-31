@@ -289,15 +289,6 @@ func (j journal) Flush(context.Context, time.Duration) (string, []byte, bool) {
 	return writer, document.Compact(diagnostics), true
 }
 
-// selected is the Codex turn of the recordings.
-func selected() *connector.CodexRead {
-	root := connector.CodexRoot{Path: "/work/project", Device: "1", Inode: "2", GitCommonDirectory: "/work/project/.git"}
-	return &connector.CodexRead{ThreadID: "thread-1", TurnID: "turn-1", Binding: connector.CodexBinding{
-		Provider: "codex", ProfileID: "profile", HostID: "codex", ProjectID: "project", WorkspaceID: "workspace",
-		Project: root, Writer: root, ModelAlias: "scripted", Model: "scripted", ConfigDigest: "synthetic",
-	}}
-}
-
 // gate passes work as the owner of a connection does. It remembers the effects
 // it passed, and says of a read whose connection ended that nothing was read. An
 // answer set in fail takes the place of the engine's.
@@ -369,9 +360,6 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 		Endpoint:  connector.Endpoint{Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
 		Execution: wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
 	}}
-	if slices.Contains(capabilities, "task.codex.selected.read") {
-		launch.Opened.CodexRead = selected()
-	}
 	s := session{engine: e, clock: &paced{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
 		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
 	registry, settle, err := New(Dependencies{Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
@@ -479,7 +467,7 @@ func (r recording) open(t testing.TB) session {
 // and so has every tool it listed or was called by.
 func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
-	offer, err := catalogue.Judge(r.capabilities, true)
+	offer, err := catalogue.Judge(r.capabilities)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -525,7 +513,7 @@ func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 			t.Errorf("no row for %s", object(tool).Text("name"))
 		}
 	}
-	if len(names) != 23 {
+	if len(names) != 22 {
 		t.Errorf("%d rows", len(names))
 	}
 }

@@ -5,6 +5,7 @@ export const historicalKinds = [
   "chatgpt.deep-test-status",
   "chatgpt.run-deep-test",
   "chatgpt.run-connection-test",
+  "codex_selected_thread_read",
   "connector.check-attachment",
   "connector.verify-app",
   "connector.verify-separate-app",
@@ -355,6 +356,10 @@ export const historicalCodesByOutcome = {
     "WORKFLOW_UNAVAILABLE",
     "WORKSPACE_TRANSITION_REFUSED",
     "WORKSPACE_TRANSITION_PENDING",
+    "selected_codex_read_response_crossed",
+    "selected_codex_read_response_invalid",
+    "selected_codex_read_selection_invalid",
+    "selected_codex_read_unavailable",
   ],
   failed: [
     "CONNECTOR_APP_VERIFICATION_BEFORE_SUBMIT_FAILED",

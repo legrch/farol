@@ -29,7 +29,6 @@ import (
 	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
-	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -103,7 +102,7 @@ func (l launchOwners) members() socket.Sessions {
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
 func publishedMethods() (socket.Published, error) {
-	return socket.Publish(connectorrpc.Published(), auditrpc.Published(), selectionrpc.Published(), handoffrpc.Published())
+	return socket.Publish(connectorrpc.Published(), auditrpc.Published(), handoffrpc.Published())
 }
 
 // DialConnector starts connector endpoints whose every connection is a member.
