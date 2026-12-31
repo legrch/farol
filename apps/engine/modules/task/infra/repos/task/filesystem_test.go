@@ -12,6 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -82,16 +83,16 @@ func filesystemReference(p task.Provider, id string) task.Reference {
 func filesystemLaunch(t *testing.T, j *Filesystem, p task.Provider) task.Task {
 	t.Helper()
 	i, next := filesystemCreate(p)
-	a, err := j.Admit(filesystemCtx, i, 0, next)
+	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 	if err != nil || !a.Claimed {
 		t.Fatalf("admit: %+v %v", a, err)
 	}
 	ref := filesystemReference(p, i.OperationID)
-	if err := j.Progress(filesystemCtx, i.OperationID, ref); err != nil {
+	if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
 		t.Fatal(err)
 	}
 	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Running, i.OperationID
-	if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, next); err != nil {
+	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Task: next}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -107,7 +108,7 @@ func filesystemComplete(t *testing.T, j *Filesystem) task.Task {
 	if next.Admission.State != task.AdmissionRevoked {
 		next.Admission.State = task.AdmissionClosed
 	}
-	if err := j.Observe(filesystemCtx, *before, next); err != nil {
+	if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: next}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -123,7 +124,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			j, m := filesystemFixture(t)
 			i, next := filesystemCreate(task.Codex)
 			m.failBefore, m.failAfter = !after, after
-			if _, err := j.Admit(filesystemCtx, i, 0, next); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			op, err := j.Lookup(filesystemCtx, i.OperationID)
@@ -140,7 +141,7 @@ func TestFilesystemLogicUnknownPublicationFencesWrites(t *testing.T) {
 			m.failBefore, m.failAfter, m.uncertain = false, false, false
 			other := i
 			other.OperationID = "new-key"
-			if _, err := j.Admit(filesystemCtx, other, 0, next); !errors.Is(err, domain.ErrUnknown) {
+			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal(err)
 			}
 			if m.writes != 1 {

@@ -21,10 +21,10 @@ func (f *fixture) Read() (repo.ConfigFile, error) {
 	f.events += "read "
 	return repo.ConfigFile{Text: f.text}, f.read
 }
-func (f *fixture) Save(before repo.ConfigFile, text string) error {
+func (f *fixture) Save(p repo.SaveParams) error {
 	f.events += "save "
-	f.saved = text
-	if before.Text != f.text {
+	f.saved = p.Text
+	if p.Before.Text != f.text {
 		return errors.New("wrong version")
 	}
 	return f.save

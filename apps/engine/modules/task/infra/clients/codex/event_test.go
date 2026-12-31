@@ -51,52 +51,52 @@ func (j *eventJournal) Read(_ context.Context, id string) (*repo.Snapshot, error
 	out := *j.snapshot
 	return &out, nil
 }
-func (j *eventJournal) Admit(_ context.Context, i task.Intent, revision uint64, next task.Task) (*repo.Admission, error) {
+func (j *eventJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op != nil {
 		return nil, domain.ErrConflict
 	}
-	if revision != 0 {
+	if p.Revision != 0 {
 		return nil, domain.ErrConflict
 	}
-	j.op = &repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
-	j.snapshot = &repo.Snapshot{Task: next, Pending: i.OperationID, Revision: 1}
+	j.op = &repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	j.snapshot = &repo.Snapshot{Task: p.Prepared, Pending: p.Intent.OperationID, Revision: 1}
 	return &repo.Admission{Operation: *j.op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
-func (j *eventJournal) Progress(_ context.Context, id string, ref task.Reference) error {
+func (j *eventJournal) Progress(_ context.Context, p repo.ProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.op == nil || id != j.snapshot.Pending || !j.op.Lineage.Extend(ref, task.Codex) {
+	if j.op == nil || p.OperationID != j.snapshot.Pending || !j.op.Lineage.Extend(p.Lineage, task.Codex) {
 		return domain.ErrIdentity
 	}
-	j.op.Lineage = ref
+	j.op.Lineage = p.Lineage
 	return nil
 }
-func (j *eventJournal) Finish(_ context.Context, id string, receipt task.Receipt, next task.Task) error {
+func (j *eventJournal) Finish(_ context.Context, p repo.FinishParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.op == nil || id != j.snapshot.Pending || j.op.Settled {
+	if j.op == nil || p.OperationID != j.snapshot.Pending || j.op.Settled {
 		return domain.ErrState
 	}
 	j.op.Settled = true
-	j.op.Receipt = receipt
-	j.snapshot.Task = next
+	j.op.Receipt = p.Receipt
+	j.snapshot.Task = p.Task
 	j.snapshot.Pending = ""
 	j.snapshot.Revision++
 	return nil
 }
-func (j *eventJournal) Observe(_ context.Context, before repo.Snapshot, next task.Task) error {
+func (j *eventJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if before.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || next.Reference != j.snapshot.Task.Reference {
+	if p.Snapshot.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || p.Task.Reference != j.snapshot.Task.Reference {
 		return domain.ErrState
 	}
-	j.snapshot.Task = next
+	j.snapshot.Task = p.Task
 	j.snapshot.Revision++
-	if next.Lifecycle.Terminal() {
-		j.op.Receipt.Lifecycle = next.Lifecycle
-		j.op.Receipt.Result = next.Result
+	if p.Task.Lifecycle.Terminal() {
+		j.op.Receipt.Lifecycle = p.Task.Lifecycle
+		j.op.Receipt.Result = p.Task.Result
 	}
 	return nil
 }

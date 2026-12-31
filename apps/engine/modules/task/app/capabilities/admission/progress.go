@@ -3,15 +3,15 @@ package admission
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Progress(ctx context.Context, id string, ref task.Reference) error {
+func (r *Route) Progress(ctx context.Context, p repo.ProgressParams) error {
 	o := r.owner
 	o.write.lock()
 	defer o.write.unlock()
-	op, err := r.operation(ctx, id)
+	op, err := r.operation(ctx, p.OperationID)
 	if err != nil {
 		return err
 	}
@@ -30,7 +30,7 @@ func (r *Route) Progress(ctx context.Context, id string, ref task.Reference) err
 	if err != nil {
 		return err
 	}
-	if err := o.store.Progress(ctx, id, ref); err != nil {
+	if err := o.store.Progress(ctx, p); err != nil {
 		r.Fence()
 		return err
 	}

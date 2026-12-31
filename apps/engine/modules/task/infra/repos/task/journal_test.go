@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/pkg/profile"
@@ -230,17 +231,17 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 		j, m := filesystemFixture(t)
 		i, prepared := filesystemCreate(task.Codex)
 		i.Parent, prepared.Parent = parent, parent
-		if _, err := j.Admit(filesystemCtx, i, 0, prepared); err != nil {
+		if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: prepared}); err != nil {
 			t.Fatal(err)
 		}
 		if change != nil {
 			ref := filesystemReference(task.Codex, i.OperationID)
-			if err := j.Progress(filesystemCtx, i.OperationID, ref); err != nil {
+			if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
 				t.Fatal(err)
 			}
 			prepared.Reference, prepared.Lifecycle, prepared.DispatchID = ref, task.Running, i.OperationID
 			change(&prepared)
-			if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: prepared.Lifecycle}, prepared); err != nil {
+			if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: prepared.Lifecycle}, Task: prepared}); err != nil {
 				t.Fatal(err)
 			}
 		}

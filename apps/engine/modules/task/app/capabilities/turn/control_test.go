@@ -701,10 +701,10 @@ type deliveryAdmissionBarrier struct {
 	entered, release chan struct{}
 }
 
-func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, i task.Intent, revision uint64, next task.Task) (*repo.Admission, error) {
+func (j *deliveryAdmissionBarrier) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
 	close(j.entered)
 	<-j.release
-	return j.SelectedJournal.Admit(ctx, i, revision, next)
+	return j.SelectedJournal.Admit(ctx, p)
 }
 
 // Exact-parent tests exercise the existing atomic journal CAS, not a provider

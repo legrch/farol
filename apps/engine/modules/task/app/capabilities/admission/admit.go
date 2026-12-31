@@ -9,17 +9,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (r *Route) Admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
-	return r.admit(ctx, intent, revision, prepared, r.owner.store.Admit)
+func (r *Route) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+	return r.admit(ctx, p, r.owner.store.Admit)
 }
 
-func (r *Route) AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
-	return r.admit(ctx, stop, revision, prepared, func(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
-		return r.owner.store.AdmitStop(ctx, stop, revision, prepared, replaced)
+func (r *Route) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (*repo.Admission, error) {
+	stop := repo.AdmitParams{Intent: p.Intent, Revision: p.Revision, Prepared: p.Prepared}
+	return r.admit(ctx, stop, func(ctx context.Context, stop repo.AdmitParams) (*repo.Admission, error) {
+		return r.owner.store.AdmitStop(ctx, repo.AdmitStopParams{Intent: stop.Intent, Revision: stop.Revision, Prepared: stop.Prepared, Replaced: p.Replaced})
 	})
 }
 
-func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, prepared task.Task, store func(context.Context, task.Intent, uint64, task.Task) (*repo.Admission, error)) (*repo.Admission, error) {
+func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(context.Context, repo.AdmitParams) (*repo.Admission, error)) (*repo.Admission, error) {
+	intent, revision, prepared := p.Intent, p.Revision, p.Prepared
 	o := r.owner
 	o.write.lock()
 	defer o.write.unlock()
@@ -66,7 +68,7 @@ func (r *Route) admit(ctx context.Context, intent task.Intent, revision uint64, 
 	if err != nil {
 		return nil, err
 	}
-	admitted, err := store(ctx, intent, revision, prepared)
+	admitted, err := store(ctx, p)
 	if intent.Action == task.Message && errors.Is(err, domain.ErrFull) {
 		// Refused before the write, so the turn is as it was. The gate opens again
 		// only where begin found it open, and not once anything else closed it.

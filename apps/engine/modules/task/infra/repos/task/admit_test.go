@@ -23,7 +23,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			a, err := j.Admit(filesystemCtx, i, 0, next)
+			a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 			if err != nil {
 				t.Error(err)
 				return
@@ -39,18 +39,18 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 	if claims != 1 || m.writes != 1 {
 		t.Fatalf("claims=%d writes=%d", claims, m.writes)
 	}
-	a, err := j.Admit(filesystemCtx, i, 0, next)
+	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 	if err != nil || a.Claimed || a.Operation.Settled || a.Snapshot.Pending != i.OperationID {
 		t.Fatalf("replay: %+v %v", a, err)
 	}
 	other := i
 	other.Digest = strings.Repeat("b", 64)
-	if _, err := j.Admit(filesystemCtx, other, 0, next); !errors.Is(err, domain.ErrConflict) {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: next}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	other = i
 	other.OperationID = "different-key"
-	if _, err := j.Admit(filesystemCtx, other, 1, next); !errors.Is(err, domain.ErrUnknown) {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 1, Prepared: next}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -58,7 +58,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	j, m := filesystemFixture(t)
 	i, next := filesystemCreate(task.Codex)
-	if _, err := j.Admit(filesystemCtx, i, 0, next); err != nil {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil {
 		t.Fatal(err)
 	}
 	other := i
@@ -66,13 +66,13 @@ func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	other.Admission.TaskID = "other-task"
 	otherNext := next
 	otherNext.ID, otherNext.Admission.Binding = other.TaskID, other.Admission
-	if _, err := j.Admit(filesystemCtx, other, 0, otherNext); !errors.Is(err, domain.ErrConflict) {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: otherNext}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	other.OperationID = "other-create"
 	other.Binding.ProfileID = "other-profile"
 	otherNext.Binding = other.Binding
-	if _, err := j.Admit(filesystemCtx, other, 0, otherNext); err == nil {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: otherNext}); err == nil {
 		t.Fatal("journal profile changed")
 	}
 	if m.writes != 1 {
@@ -93,7 +93,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 			running.Admission.State = task.AdmissionRevoked
 		}
 		before, _ := j.Read(filesystemCtx, "task")
-		admitted, err := j.Admit(filesystemCtx, first, before.Revision, running)
+		admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: first, Revision: before.Revision, Prepared: running})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,33 +104,33 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	for _, action := range []task.Action{task.Message, task.Cancel} {
 		j, m, before, stop, prepared := pending(t, action)
-		if _, err := j.Admit(filesystemCtx, stop, before.Snapshot.Revision, prepared); !errors.Is(err, domain.ErrUnknown) {
+		if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: prepared}); !errors.Is(err, domain.ErrUnknown) {
 			t.Fatal("a plain admission passed the unknown one", err)
 		}
 		writes, data := m.writes, bytes.Clone(m.data)
 		for name, refused := range map[string]func() error{
 			"another operation": func() error {
-				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "create")
+				_, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: prepared, Replaced: "create"})
 				return err
 			},
 			"no operation": func() error {
-				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "")
+				_, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: prepared, Replaced: ""})
 				return err
 			},
 			"another revision": func() error {
-				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision-1, prepared, "first")
+				_, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision - 1, Prepared: prepared, Replaced: "first"})
 				return err
 			},
 			"no stop": func() error {
 				message := stop
 				message.Action = task.Message
-				_, err := j.AdmitStop(filesystemCtx, message, before.Snapshot.Revision, prepared, "first")
+				_, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: message, Revision: before.Snapshot.Revision, Prepared: prepared, Replaced: "first"})
 				return err
 			},
 			"an unprepared task": func() error {
 				active := prepared
 				active.Admission.State = task.AdmissionActive
-				_, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, active, "first")
+				_, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: active, Replaced: "first"})
 				return err
 			},
 		} {
@@ -138,7 +138,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 				t.Fatal(action, name, err)
 			}
 		}
-		admitted, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "first")
+		admitted, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: prepared, Replaced: "first"})
 		if err != nil || !admitted.Claimed || admitted.Snapshot.Pending != "stop" || m.writes != writes+1 {
 			t.Fatal(action, admitted, err, m.writes-writes)
 		}
@@ -153,21 +153,21 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	// Codex acknowledged it: that is known, and not to be given up.
 	j, m, before, stop, prepared := pending(t, task.Message)
-	if err := j.Progress(filesystemCtx, "first", stop.Expected); err != nil {
+	if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: "first", Lineage: stop.Expected}); err != nil {
 		t.Fatal(err)
 	}
 	data := bytes.Clone(m.data)
-	if _, err := j.AdmitStop(filesystemCtx, stop, before.Snapshot.Revision, prepared, "first"); !errors.Is(err, domain.ErrUnknown) || !bytes.Equal(m.data, data) {
+	if _, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: prepared, Replaced: "first"}); !errors.Is(err, domain.ErrUnknown) || !bytes.Equal(m.data, data) {
 		t.Fatal(err)
 	}
 	// No turn is known yet, so there is nothing to stop.
 	j, _ = filesystemFixture(t)
 	create, unknown := filesystemCreate(task.Codex)
-	admitted, err := j.Admit(filesystemCtx, create, 0, unknown)
+	admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: create, Revision: 0, Prepared: unknown})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.AdmitStop(filesystemCtx, stop, admitted.Snapshot.Revision, prepared, "create"); !errors.Is(err, domain.ErrUnknown) {
+	if _, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: admitted.Snapshot.Revision, Prepared: prepared, Replaced: "create"}); !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -198,11 +198,11 @@ func TestFilesystemLogicACreateBeyondTheLastTaskIsRefusedAsFull(t *testing.T) {
 		t.Fatal(err)
 	}
 	last, prepared := add("last")
-	if _, err := j.Admit(filesystemCtx, last, 0, prepared); err != nil || m.writes != 1 {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: last, Revision: 0, Prepared: prepared}); err != nil || m.writes != 1 {
 		t.Fatal(err, m.writes)
 	}
 	more, prepared := add("one-more")
-	if _, err := j.Admit(filesystemCtx, more, 0, prepared); !errors.Is(err, domain.ErrFull) || m.writes != 1 || j.Fenced() {
+	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: more, Revision: 0, Prepared: prepared}); !errors.Is(err, domain.ErrFull) || m.writes != 1 || j.Fenced() {
 		t.Fatal(err, m.writes)
 	}
 }
@@ -241,19 +241,19 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			message.OperationID = "one-more"
-			if _, err := j.Admit(filesystemCtx, message, 1, running); !errors.Is(err, domain.ErrFull) || m.writes != 0 || j.Fenced() {
+			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: message, Revision: 1, Prepared: running}); !errors.Is(err, domain.ErrFull) || m.writes != 0 || j.Fenced() {
 				t.Fatal("a message took the room of a stop", err)
 			}
 			stop := message
 			stop.OperationID, stop.Action = "stop", task.Cancel
 			running.Admission.State = task.AdmissionRevoked
-			admitted, err := j.Admit(filesystemCtx, stop, 1, running)
+			admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: stop, Revision: 1, Prepared: running})
 			if err != nil || !admitted.Claimed {
 				t.Fatal("the running turn could not be stopped", err)
 			}
 			stopped := running
 			stopped.CancelRequested = true
-			if err := j.Finish(filesystemCtx, "stop", task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running, CancelRequested: true}, stopped); err != nil {
+			if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: "stop", Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running, CancelRequested: true}, Task: stopped}); err != nil {
 				t.Fatal(err)
 			}
 			before, err := j.Read(filesystemCtx, "task")
@@ -262,7 +262,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 			}
 			ended := before.Task
 			ended.Lifecycle, ended.Result = task.Interrupted, strings.Repeat("r", 65536)
-			if err := j.Observe(filesystemCtx, *before, ended); err != nil {
+			if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: ended}); err != nil {
 				t.Fatal("the end could not be stored", err)
 			}
 		})

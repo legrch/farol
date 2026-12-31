@@ -471,7 +471,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		again, err := e.Store.Admit(context.Background(), stored.Intent, now.Revision, now.Task)
+		again, err := e.Store.Admit(context.Background(), repo.AdmitParams{Intent: stored.Intent, Revision: now.Revision, Prepared: now.Task})
 		if err != nil || again.Claimed {
 			t.Fatal(again, err)
 		}

@@ -8,22 +8,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-func (j *Filesystem) Progress(ctx context.Context, id string, ref task.Reference) error {
+func (j *Filesystem) Progress(ctx context.Context, p repo.ProgressParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		op, _, err := filesystemPending(image, id)
+		op, _, err := filesystemPending(image, p.OperationID)
 		if err != nil {
 			return false, err
 		}
-		if !filesystemProgress(op.Intent, ref) || !op.Lineage.Extend(ref, op.Intent.Binding.Provider) || image.reusesLaunch(op.Intent, ref) {
+		if !filesystemProgress(op.Intent, p.Lineage) || !op.Lineage.Extend(p.Lineage, op.Intent.Binding.Provider) || image.reusesLaunch(op.Intent, p.Lineage) {
 			return false, domain.ErrIdentity
 		}
-		if op.Lineage == ref {
+		if op.Lineage == p.Lineage {
 			return false, nil
 		}
-		op.Lineage = ref
-		image.Operations[id] = op
+		op.Lineage = p.Lineage
+		image.Operations[p.OperationID] = op
 		return true, nil
 	})
 }
@@ -53,11 +53,11 @@ func (j *Filesystem) RejectUnstarted(ctx context.Context, before repo.Snapshot) 
 	})
 }
 
-func (j *Filesystem) Finish(ctx context.Context, id string, receipt task.Receipt, next task.Task) error {
+func (j *Filesystem) Finish(ctx context.Context, p repo.FinishParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		return image.finish(id, receipt, next)
+		return image.finish(p.OperationID, p.Receipt, p.Task)
 	})
 }
 
@@ -74,12 +74,12 @@ func (image *filesystemImage) finish(id string, receipt task.Receipt, next task.
 	return true, nil
 }
 
-func (j *Filesystem) Observe(ctx context.Context, before repo.Snapshot, next task.Task) error {
+func (j *Filesystem) Observe(ctx context.Context, p repo.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		current, found := image.Tasks[before.Task.ID]
-		if !found || current != before {
+		current, found := image.Tasks[p.Snapshot.Task.ID]
+		if !found || current != p.Snapshot {
 			return false, domain.ErrConflict
 		}
 		if current.Pending != "" {
@@ -88,25 +88,25 @@ func (j *Filesystem) Observe(ctx context.Context, before repo.Snapshot, next tas
 		if current.Task.Lifecycle != task.Running {
 			return false, domain.ErrState
 		}
-		if !next.Lifecycle.Valid() || next.Lifecycle == task.Unknown || next.Lifecycle == task.Refused || !filesystemText(next.Result) {
+		if !p.Task.Lifecycle.Valid() || p.Task.Lifecycle == task.Unknown || p.Task.Lifecycle == task.Refused || !filesystemText(p.Task.Result) {
 			return false, domain.ErrInvalid
 		}
-		expected, err := current.Task.Observe(next.Reference, next.Lifecycle, next.Result)
+		expected, err := current.Task.Observe(p.Task.Reference, p.Task.Lifecycle, p.Task.Result)
 		if err != nil {
 			return false, err
 		}
-		if next != expected {
+		if p.Task != expected {
 			return false, domain.ErrIdentity
 		}
 		if current.Revision == ^uint64(0) {
 			return false, domain.ErrUnavailable
 		}
-		current.Task, current.Revision = next, current.Revision+1
-		image.Tasks[next.ID] = current
-		if next.Lifecycle.Terminal() {
-			op := image.Operations[next.DispatchID]
-			op.Receipt.Lifecycle, op.Receipt.Result = next.Lifecycle, next.Result
-			image.Operations[next.DispatchID] = op
+		current.Task, current.Revision = p.Task, current.Revision+1
+		image.Tasks[p.Task.ID] = current
+		if p.Task.Lifecycle.Terminal() {
+			op := image.Operations[p.Task.DispatchID]
+			op.Receipt.Lifecycle, op.Receipt.Result = p.Task.Lifecycle, p.Task.Result
+			image.Operations[p.Task.DispatchID] = op
 		}
 		return true, nil
 	})

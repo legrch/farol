@@ -56,29 +56,29 @@ func (m *disk) publish(write func() error) error {
 	return err
 }
 
-func (m *disk) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (out *repo.Admission, err error) {
-	err = m.publish(func() error { out, err = m.Filesystem.Admit(ctx, i, revision, prepared); return err })
+func (m *disk) Admit(ctx context.Context, p repo.AdmitParams) (out *repo.Admission, err error) {
+	err = m.publish(func() error { out, err = m.Filesystem.Admit(ctx, p); return err })
 	return out, err
 }
 
-func (m *disk) AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (out *repo.Admission, err error) {
+func (m *disk) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (out *repo.Admission, err error) {
 	err = m.publish(func() error {
-		out, err = m.Filesystem.AdmitStop(ctx, stop, revision, prepared, replaced)
+		out, err = m.Filesystem.AdmitStop(ctx, p)
 		return err
 	})
 	return out, err
 }
 
-func (m *disk) Progress(ctx context.Context, id string, ref task.Reference) error {
-	return m.publish(func() error { return m.Filesystem.Progress(ctx, id, ref) })
+func (m *disk) Progress(ctx context.Context, p repo.ProgressParams) error {
+	return m.publish(func() error { return m.Filesystem.Progress(ctx, p) })
 }
 
-func (m *disk) Finish(ctx context.Context, id string, receipt task.Receipt, next task.Task) error {
-	return m.publish(func() error { return m.Filesystem.Finish(ctx, id, receipt, next) })
+func (m *disk) Finish(ctx context.Context, p repo.FinishParams) error {
+	return m.publish(func() error { return m.Filesystem.Finish(ctx, p) })
 }
 
-func (m *disk) Observe(ctx context.Context, before repo.Snapshot, next task.Task) error {
-	return m.publish(func() error { return m.Filesystem.Observe(ctx, before, next) })
+func (m *disk) Observe(ctx context.Context, p repo.ObserveParams) error {
+	return m.publish(func() error { return m.Filesystem.Observe(ctx, p) })
 }
 
 func (m *disk) Invalidate(ctx context.Context, before repo.Snapshot) error {
@@ -208,16 +208,16 @@ func filesystemReference(p task.Provider, id string) task.Reference {
 func filesystemLaunch(t *testing.T, j *taskrepo.Filesystem, p task.Provider) task.Task {
 	t.Helper()
 	i, next := filesystemCreate(p)
-	a, err := j.Admit(filesystemCtx, i, 0, next)
+	a, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 	if err != nil || !a.Claimed {
 		t.Fatalf("admit: %+v %v", a, err)
 	}
 	ref := filesystemReference(p, i.OperationID)
-	if err := j.Progress(filesystemCtx, i.OperationID, ref); err != nil {
+	if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
 		t.Fatal(err)
 	}
 	next.Reference, next.Lifecycle, next.DispatchID = ref, task.Running, i.OperationID
-	if err := j.Finish(filesystemCtx, i.OperationID, task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, next); err != nil {
+	if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Task: next}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -234,7 +234,7 @@ func filesystemComplete(t *testing.T, j *taskrepo.Filesystem) task.Task {
 	if next.Admission.State != task.AdmissionRevoked {
 		next.Admission.State = task.AdmissionClosed
 	}
-	if err := j.Observe(filesystemCtx, *before, next); err != nil {
+	if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: next}); err != nil {
 		t.Fatal(err)
 	}
 	return next
@@ -256,7 +256,7 @@ func reservationOwner(t *testing.T, store repo.AdmissionJournal) (*Capability, *
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := r.Admit(filesystemCtx, i, 0, next)
+	out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next})
 	if err != nil || out == nil || !out.Claimed {
 		t.Fatalf("admit: %+v %v", out, err)
 	}
@@ -313,7 +313,7 @@ func createEffect(message string) capability.HandoffEffect {
 // observed stores what the provider says of a task's turn and returns the task.
 func observed(ctx context.Context, journal interface {
 	Read(context.Context, string) (*repo.Snapshot, error)
-	Observe(context.Context, repo.Snapshot, task.Task) error
+	Observe(context.Context, repo.ObserveParams) error
 }, p interface {
 	Observe(context.Context, task.Binding, task.Reference) (client.Observation, error)
 }, id string) (task.Task, error) {
@@ -333,7 +333,7 @@ func observed(ctx context.Context, journal interface {
 	if err != nil {
 		return task.Task{}, err
 	}
-	return next, journal.Observe(ctx, *before, next)
+	return next, journal.Observe(ctx, repo.ObserveParams{Snapshot: *before, Task: next})
 }
 
 type countingProvider struct {

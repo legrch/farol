@@ -55,12 +55,44 @@ type Admission struct {
 type Journal interface {
 	Lookup(context.Context, string) (*Operation, error)
 	Read(context.Context, string) (*Snapshot, error)
-	Admit(context.Context, task.Intent, uint64, task.Task) (*Admission, error)
-	Progress(context.Context, string, task.Reference) error
-	Finish(context.Context, string, task.Receipt, task.Task) error
-	Observe(context.Context, Snapshot, task.Task) error
-	AdmitStop(ctx context.Context, stop task.Intent, revision uint64, prepared task.Task, replaced string) (*Admission, error)
+	Admit(context.Context, AdmitParams) (*Admission, error)
+	Progress(context.Context, ProgressParams) error
+	Finish(context.Context, FinishParams) error
+	Observe(context.Context, ObserveParams) error
+	AdmitStop(context.Context, AdmitStopParams) (*Admission, error)
 	RecordEvent(context.Context, task.ExecutionEvent) error
+}
+
+type AdmitParams struct {
+	Intent task.Intent
+	// Revision is the one the caller read; Prepared is the task stored with Intent.
+	Revision uint64
+	Prepared task.Task
+}
+
+type ProgressParams struct {
+	OperationID string
+	Lineage     task.Reference
+}
+
+type FinishParams struct {
+	OperationID string
+	Receipt     task.Receipt
+	Task        task.Task
+}
+
+type ObserveParams struct {
+	// Snapshot is what the caller read; Task is the one to store over it.
+	Snapshot Snapshot
+	Task     task.Task
+}
+
+type AdmitStopParams struct {
+	Intent   task.Intent
+	Revision uint64
+	Prepared task.Task
+	// Replaced is the ID of the pending operation whose place the stop takes.
+	Replaced string
 }
 
 // TurnJournal is the journal as one turn's service works over it.

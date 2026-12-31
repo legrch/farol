@@ -27,14 +27,14 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 	}
 	return false
 }
-func (j *Filesystem) Admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task) (*repo.Admission, error) {
-	return j.admit(ctx, i, revision, prepared, "")
+func (j *Filesystem) Admit(ctx context.Context, p repo.AdmitParams) (*repo.Admission, error) {
+	return j.admit(ctx, p.Intent, p.Revision, p.Prepared, "")
 }
-func (j *Filesystem) AdmitStop(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
-	if i.Action != task.Cancel || !task.ID(replaced) {
+func (j *Filesystem) AdmitStop(ctx context.Context, p repo.AdmitStopParams) (*repo.Admission, error) {
+	if p.Intent.Action != task.Cancel || !task.ID(p.Replaced) {
 		return nil, domain.ErrInvalid
 	}
-	return j.admit(ctx, i, revision, prepared, replaced)
+	return j.admit(ctx, p.Intent, p.Revision, p.Prepared, p.Replaced)
 }
 func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, prepared task.Task, replaced string) (*repo.Admission, error) {
 	j.mu.Lock()

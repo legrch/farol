@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
@@ -124,7 +125,7 @@ func TestUnchanged(t *testing.T) {
 		if err = os.Rename(f.path+".other", f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err = f.Save(before, text); err == nil || contents(t, f.path) != text {
+		if err = f.Save(repo.SaveParams{Before: before, Text: text}); err == nil || contents(t, f.path) != text {
 			t.Fatal("overwrote a replacement", err)
 		}
 		if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(f.path), "*.tmp")); len(leftovers) > 0 {
@@ -135,7 +136,7 @@ func TestUnchanged(t *testing.T) {
 	put(t, f.path, provider)
 	before, _ := f.Read()
 	put(t, f.path, "edited")
-	if f.Save(before, "new") == nil || contents(t, f.path) != "edited" {
+	if f.Save(repo.SaveParams{Before: before, Text: "new"}) == nil || contents(t, f.path) != "edited" {
 		t.Fatal("lost edit")
 	}
 }
@@ -168,7 +169,7 @@ func TestLinks(t *testing.T) {
 	if err := os.Symlink(victim, f.path); err != nil {
 		t.Fatal(err)
 	}
-	if !errors.Is(f.Save(before, "after"), domain.ErrConfigLink) {
+	if !errors.Is(f.Save(repo.SaveParams{Before: before, Text: "after"}), domain.ErrConfigLink) {
 		t.Fatal("link swap accepted")
 	}
 }
@@ -453,7 +454,7 @@ func TestChangedBeforeSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	put(t, f.path, "replacement")
-	if err := f.Save(before, ""); !errors.Is(err, domain.ErrConfigChanged) {
+	if err := f.Save(repo.SaveParams{Before: before, Text: ""}); !errors.Is(err, domain.ErrConfigChanged) {
 		t.Fatal(err)
 	}
 	if contents(t, filepath.Join(home+".old", "config.toml")) != provider || contents(t, f.path) != "replacement" {

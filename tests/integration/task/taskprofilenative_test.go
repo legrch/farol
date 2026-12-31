@@ -328,7 +328,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original journal remained available after Close", err)
 		}
-		if admitted, err := held.Admit(ctx, task.Intent{}, 0, task.Task{}); admitted != nil || !errors.Is(err, domain.ErrUnavailable) {
+		if admitted, err := held.Admit(ctx, repo.AdmitParams{Intent: task.Intent{}, Revision: 0, Prepared: task.Task{}}); admitted != nil || !errors.Is(err, domain.ErrUnavailable) {
 			t.Fatal("original closed journal accepted admission", err)
 		}
 		if err := held.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, domain.ErrUnavailable) {

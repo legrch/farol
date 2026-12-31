@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -24,7 +25,7 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 			if action == task.Cancel {
 				prepared.Admission.State = task.AdmissionRevoked
 			}
-			if admitted, err := route.Admit(filesystemCtx, pending, before.Revision, prepared); err != nil || !admitted.Claimed {
+			if admitted, err := route.Admit(filesystemCtx, repo.AdmitParams{Intent: pending, Revision: before.Revision, Prepared: prepared}); err != nil || !admitted.Claimed {
 				t.Fatal(admitted, err)
 			}
 			if action == task.Message {
@@ -32,7 +33,7 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := route.Progress(filesystemCtx, "pending", before.Task.Reference); err != nil {
+			if err := route.Progress(filesystemCtx, repo.ProgressParams{OperationID: "pending", Lineage: before.Task.Reference}); err != nil {
 				t.Fatal(err)
 			}
 			if err := route.WithCurrent(filesystemCtx, func(current *task.CurrentBinding) error {

@@ -48,7 +48,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		if err != nil {
 			return unknown, nil
 		}
-		if t.route.Finish(ctx, intent.OperationID, receipt, next) != nil {
+		if t.route.Finish(ctx, repo.FinishParams{OperationID: intent.OperationID, Receipt: receipt, Task: next}) != nil {
 			return unknown, nil
 		}
 		return receipt, nil
@@ -59,7 +59,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 			t.fence()
 			return domain.ErrIdentity
 		}
-		if err := t.route.Progress(ctx, intent.OperationID, ref); err != nil {
+		if err := t.route.Progress(ctx, repo.ProgressParams{OperationID: intent.OperationID, Lineage: ref}); err != nil {
 			t.fence()
 			return err
 		}
@@ -94,7 +94,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		return unknown, nil
 	}
 
-	if t.route.Finish(ctx, intent.OperationID, receipt, next) != nil {
+	if t.route.Finish(ctx, repo.FinishParams{OperationID: intent.OperationID, Receipt: receipt, Task: next}) != nil {
 		return unknown, nil
 	}
 	// Retain the actual durable provider receipt even when authority was
@@ -110,9 +110,9 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 // place.
 func (t *turn) admit(ctx context.Context, intent task.Intent, before repo.Snapshot, prepared task.Task) (*repo.Admission, error) {
 	if before.Pending == "" {
-		return t.route.Admit(ctx, intent, before.Revision, prepared)
+		return t.route.Admit(ctx, repo.AdmitParams{Intent: intent, Revision: before.Revision, Prepared: prepared})
 	}
-	return t.route.AdmitStop(ctx, intent, before.Revision, prepared, before.Pending)
+	return t.route.AdmitStop(ctx, repo.AdmitStopParams{Intent: intent, Revision: before.Revision, Prepared: prepared, Replaced: before.Pending})
 }
 
 // A CAS conflict alone is uncertainty. For an exact mutation, only a retained
@@ -142,7 +142,7 @@ func (t *turn) unsent(ctx context.Context, intent task.Intent, turn task.Operati
 	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
 	next, err := turn.Apply(receipt)
 	if err == nil {
-		err = t.route.Finish(context.WithoutCancel(ctx), intent.OperationID, receipt, next)
+		err = t.route.Finish(context.WithoutCancel(ctx), repo.FinishParams{OperationID: intent.OperationID, Receipt: receipt, Task: next})
 	}
 	if err != nil {
 		t.fence()

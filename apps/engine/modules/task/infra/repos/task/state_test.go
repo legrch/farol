@@ -88,7 +88,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if action == task.Cancel {
 					next.Admission.State = task.AdmissionRevoked
 				}
-				if out, err := j.Admit(filesystemCtx, i, before.Revision, next); err != nil || !out.Claimed {
+				if out, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); err != nil || !out.Claimed {
 					t.Fatal(out, err)
 				}
 				if state != task.Uncertain {
@@ -101,7 +101,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 							r.Lifecycle = task.Running
 							r.CancelRequested = true
 							next.CancelRequested = true
-							if err := j.Progress(filesystemCtx, i.OperationID, i.Expected); err != nil {
+							if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: i.Expected}); err != nil {
 								t.Fatal(err)
 							}
 						}
@@ -109,7 +109,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 					if action == task.Deliver {
 						next.DeliveryDispatchID = next.DispatchID
 					}
-					if err := j.Finish(filesystemCtx, i.OperationID, r, next); err != nil {
+					if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: r, Task: next}); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -164,7 +164,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 			next := before.Task
 			next.Admission.State = task.AdmissionRevoked
 			i := task.Intent{Admission: next.Admission.Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding, Parent: next.Parent, Expected: next.Reference, ExactDispatchID: next.DispatchID}
-			if out, err := j.Admit(filesystemCtx, i, before.Revision, next); err != nil || !out.Claimed {
+			if out, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); err != nil || !out.Claimed {
 				t.Fatal(out, err)
 			}
 			image, err := filesystemDecode(m.data)
@@ -206,7 +206,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 				i.Expected.TurnID = "foreign"
 			}
 			writes := m.writes
-			if _, err := j.Admit(filesystemCtx, i, before.Revision, next); !errors.Is(err, domain.ErrIdentity) {
+			if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); !errors.Is(err, domain.ErrIdentity) {
 				t.Fatal("prepared target was not checked", err)
 			}
 			after, _ := j.Read(filesystemCtx, "task")

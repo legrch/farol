@@ -47,7 +47,7 @@ func (p *Profile) RejectUnstarted(ctx context.Context, before repo.Snapshot) err
 }
 
 func (p *Profile) Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error) {
-	return p.Journal.Release(ctx, owner, target, at)
+	return p.Journal.Release(ctx, repo.ReleaseParams{Owner: owner, Target: target, At: at})
 }
 
 func (p *Profile) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
