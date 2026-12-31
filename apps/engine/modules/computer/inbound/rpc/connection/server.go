@@ -11,7 +11,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -22,18 +22,18 @@ import (
 
 // Owner is the owner of the connection as the desktop reaches it.
 type Owner interface {
-	Start(context.Context, service.StartCommand) (*service.StartResult, error)
-	Stop(context.Context, service.StopCommand) (*service.StopResult, error)
-	Connect(context.Context, service.ConnectCommand) (*connectiondomain.Connected, error)
-	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
-	Signal(context.Context, service.SignalCommand) (*service.SignalResult, error)
-	Launch(context.Context, service.LaunchCommand) (*service.LaunchResult, error)
-	Supersede(context.Context, service.SupersedeCommand) (*service.SupersedeResult, error)
-	Close(context.Context, service.CloseCommand) (*service.CloseResult, error)
-	Commanded(context.Context, service.CommandedCommand) (*service.CommandedResult, error)
+	Start(context.Context, connectioncap.StartCommand) connectiondomain.Outcome
+	Stop(context.Context, connectioncap.StopCommand) *connectioncap.StopResult
+	Connect(context.Context, connectioncap.ConnectCommand) connectiondomain.Connected
+	Watch(context.Context, uint64) *connectioncap.WatchResult
+	Signal(context.Context, connectioncap.Event)
+	Launch(context.Context, connectioncap.LaunchCommand) (*connectioncap.LaunchResult, error)
+	Supersede()
+	Close(context.Context) error
+	Commanded(context.Context, bool)
 }
 
-var _ Owner = (*service.Service)(nil)
+var _ Owner = (*connectioncap.Capability)(nil)
 
 // Server holds the one owner of the connection.
 type Server struct {

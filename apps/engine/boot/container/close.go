@@ -12,8 +12,8 @@ import (
 	handoffrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/handoff"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
-	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
@@ -210,9 +210,8 @@ func closeGuide(s *guidesvc.Service) error {
 
 // closeConnection ends what Farol does by itself with the connection. It stops
 // no connector: the tunnel ends with its own owner.
-func closeConnection(s *connectionsvc.Service) error {
-	_, err := s.Close(context.Background(), connectionsvc.CloseCommand{})
-	return err
+func closeConnection(s *connectioncap.Capability) error {
+	return s.Close(context.Background())
 }
 
 // closeTunnel ends the tunnel client and joins its calls.

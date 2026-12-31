@@ -9,6 +9,7 @@ import (
 	"time"
 
 	contextct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/continuity"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
@@ -16,7 +17,6 @@ import (
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
@@ -97,7 +97,7 @@ func (a *authorityArea) compose() {
 		Desktop: a.facts, Changes: settingssvc.Changes{Settings: a.settings}, Folders: a.folders,
 		Codex:     settingssvc.Codexes{Settings: a.settings},
 		Slot:      a.slot,
-		Commanded: r.window().NotifyCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
+		Commanded: r.connectionCommanded, Now: time.Now, NewID: profile.NewID, AfterFunc: context.AfterFunc,
 	})
 	a.starts.Capability = startcap.New(startcap.Dependencies{
 		Records: settingssvc.Starts{Settings: a.settings}, Reservation: authoritysvc.Reservation{Authority: a.authority},
@@ -193,11 +193,11 @@ func (r *container) startConnection(area *authorityArea) error {
 		Records: settingssvc.Resumes{Settings: area.settings, Now: time.Now}, Checks: settingssvc.Folders{Settings: area.settings},
 		Connector: owner,
 		Folders:   authoritysvc.Resumes{Authority: area.authority, Slot: area.slot, Runtime: func() string { return area.facts.Facts().Runtime() }},
-		Desktop:   area.facts, Changed: r.window().NotifyMoved, Authority: reservation, Slot: area.slot,
+		Desktop:   area.facts, Changed: r.connectionMoved, Authority: reservation, Slot: area.slot,
 		Timers: systemclock.System{}, BuildID: r.buildID,
 	})
 	area.resume = resume
-	r.computer().connection = connectionsvc.New(connectionsvc.Dependencies{
+	r.computer().connection = connectioncap.New(connectioncap.Dependencies{
 		Discovery: area.tunnel, Build: area.facts, Clients: settingssvc.Starts{Settings: area.settings},
 		Health: area.tunnel, Counters: sessionsvc.Counters{Sessions: r.computer().connector.Service},
 		Records: settingssvc.Starts{Settings: area.settings}, Starts: owner,
@@ -209,11 +209,11 @@ func (r *container) startConnection(area *authorityArea) error {
 	})
 	r.computer().folderAdmissions.Guide = guidesvc.New(guidesvc.Dependencies{
 		Settings: settingssvc.NewGuide(area.settings), Authority: authoritysvc.NewGuide(area.authority, func(line string) { _, _ = fmt.Fprintln(os.Stderr, line) }),
-		Folder: area.folders, Connection: connectionsvc.NewGuide(r.computer().connection),
+		Folder: area.folders, Connection: r.computer().connection,
 		Resume: resume, BuildID: r.buildID, NewID: profile.NewID,
 	})
 	// connect: the tunnel's owner asks the connection's.
-	r.computer().tunnel.Judge(connectionsvc.TunnelJudge{Owner: r.computer().connection})
-	r.task().codexRoute = area.codexRoutes(r.window().NotifyCommanded)
+	r.computer().tunnel.Judge(r.computer().connection)
+	r.task().codexRoute = area.codexRoutes(r.computer().connection.Commanded)
 	return nil
 }

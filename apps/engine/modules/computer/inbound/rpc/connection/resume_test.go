@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -15,7 +15,7 @@ const resume = "computer.resume.signal"
 const launched = `"environment":"e","buildEnvironment":"b","previousRunClean":true,"mayStart":true`
 
 func TestAKindTellsItsOwner(t *testing.T) {
-	bare := service.LaunchCommand{Environment: "e", BuildEnvironment: "b", PreviousRunClean: true, MayStart: true}
+	bare := connectioncap.LaunchCommand{Environment: "e", BuildEnvironment: "b", PreviousRunClean: true, MayStart: true}
 	successor := bare
 	successor.Successor, successor.Restarts = true, connector.Restarts{1, math.MaxInt64}
 	for name, row := range map[string]struct {
@@ -26,9 +26,9 @@ func TestAKindTellsItsOwner(t *testing.T) {
 		"no-restarts": {`{"kind":"launch","launch":{` + launched + `,"restarts":[]}}`, bare},
 		"successor": {`{"kind":"launch","launch":{` + launched + `,"successor":true,"restarts":[{"atMillis":"1"},{"atMillis":"18446744073709551615"}]}}`,
 			successor},
-		"supersede": {`{"kind":"supersede"}`, service.SupersedeCommand{}},
-		"close":     {`{"kind":"close"}`, service.CloseCommand{}},
-		"answered":  {`{"kind":"answered"}`, service.CommandedCommand{Answered: true}},
+		"supersede": {`{"kind":"supersede"}`, superseded{}},
+		"close":     {`{"kind":"close"}`, closed{}},
+		"answered":  {`{"kind":"answered"}`, commanded{answered: true}},
 	} {
 		owner := &recorder{}
 		answers(t, call(t, served(t, owner), resume, "operation", row.body), `{"status":"done"}`)
@@ -40,7 +40,7 @@ func TestAKindTellsItsOwner(t *testing.T) {
 
 func TestARunAnswersItsCodeAndOutcome(t *testing.T) {
 	body := `{"kind":"launch","launch":{` + launched + `}}`
-	owner := &recorder{outcome: connectiondomain.Outcome{Status: service.Unknown, Code: "CODE"}, run: "unknown"}
+	owner := &recorder{outcome: connectiondomain.Outcome{Status: connectioncap.Unknown, Code: "CODE"}, run: "unknown"}
 	answers(t, call(t, served(t, owner), resume, "operation", body), `{"status":"unknown","code":"CODE","outcome":"unknown"}`)
 }
 
@@ -50,8 +50,8 @@ func TestALaunchAnswersWhatItFoundOfTheFolders(t *testing.T) {
 		found connector.LaunchWithdrawal
 		want  string
 	}{
-		{connector.LaunchWithdrawal{Status: service.Done, Settled: true, Withdrawn: true}, `{"drifts":[],"vanished":0,"withdrawn":true}`},
-		{connector.LaunchWithdrawal{Status: service.Refused, Code: "CODE", Drifts: []folder.Drift{folder.Different, folder.Unmeasured}, Vanished: 2},
+		{connector.LaunchWithdrawal{Status: connectioncap.Done, Settled: true, Withdrawn: true}, `{"drifts":[],"vanished":0,"withdrawn":true}`},
+		{connector.LaunchWithdrawal{Status: connectioncap.Refused, Code: "CODE", Drifts: []folder.Drift{folder.Different, folder.Unmeasured}, Vanished: 2},
 			`{"drifts":["different-object","unmeasured"],"vanished":2,"withdrawn":false,"code":"CODE"}`},
 	} {
 		owner := &recorder{run: "skipped", folders: &row.found}

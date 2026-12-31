@@ -3,7 +3,6 @@ package connection
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/exchange"
@@ -23,10 +22,7 @@ func (s *Server) Observe(ctx context.Context, in *computerv1.ConnectorObserve) (
 	}
 	waiting, done := context.WithDeadline(ctx, until)
 	defer done()
-	seen, err := s.owner.Watch(waiting, service.WatchQuery{After: in.GetAfter()})
-	if err != nil {
-		return nil, err
-	}
+	seen := s.owner.Watch(waiting, in.GetAfter())
 	reports := make([]*computerv1.ConnectorReport, 0, len(seen.Reports))
 	for _, report := range seen.Reports {
 		reports = append(reports, &computerv1.ConnectorReport{Sequence: report.Sequence, Binding: binding(report.Binding),

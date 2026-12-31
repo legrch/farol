@@ -4,7 +4,7 @@ import (
 	"context"
 	"math"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -24,14 +24,14 @@ const codeInput = "SETTINGS_INPUT_INVALID"
 func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*computerv1.ResumeSignalled, error) {
 	// Each kind carries its own members and no other's.
 	if (in.GetKind() == "launch") != (in.Launch != nil) {
-		return signalled(connectiondomain.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
+		return signalled(connectiondomain.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
 	}
-	done := signalled(connectiondomain.Outcome{Status: service.Done}, "")
+	done := signalled(connectiondomain.Outcome{Status: connectioncap.Done}, "")
 	var err error
 	switch in.GetKind() {
 	case "launch":
 		launch := in.GetLaunch()
-		result, err := s.owner.Launch(ctx, service.LaunchCommand{Environment: launch.GetEnvironment(),
+		result, err := s.owner.Launch(ctx, connectioncap.LaunchCommand{Environment: launch.GetEnvironment(),
 			BuildEnvironment: launch.GetBuildEnvironment(), PreviousRunClean: launch.GetPreviousRunClean(),
 			MayStart: launch.GetMayStart(), Successor: launch.GetSuccessor(), Restarts: restarted(launch.GetRestarts())})
 		if err != nil {
@@ -41,13 +41,13 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 		out.Folders = looked(result.Folders)
 		return out, nil
 	case "supersede":
-		_, err = s.owner.Supersede(ctx, service.SupersedeCommand{})
+		s.owner.Supersede()
 	case "close":
-		_, err = s.owner.Close(ctx, service.CloseCommand{})
+		err = s.owner.Close(ctx)
 	case "answered":
-		_, err = s.owner.Commanded(ctx, service.CommandedCommand{Answered: true})
+		s.owner.Commanded(ctx, true)
 	default:
-		return signalled(connectiondomain.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
+		return signalled(connectiondomain.Outcome{Status: connectioncap.Refused, Code: codeInput}, ""), nil
 	}
 	if err != nil {
 		return nil, err

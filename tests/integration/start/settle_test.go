@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -148,13 +148,8 @@ func (d *desktop) halts(by connectiondomain.Stopper) *connection.StopResult {
 		Resume: quiet{}, Taken: func() bool { return false }, Busy: func() bool { return false },
 		Desktop: d, Slot: slot{}, Timers: quiet{}, Now: time.Now,
 	})
-	defer func() {
-		_, err := around.Close(context.Background(), connection.CloseCommand{})
-		must(d.t, err)
-	}()
-	result, err := around.Stop(context.Background(), connection.StopCommand{By: by})
-	must(d.t, err)
-	return result
+	defer func() { must(d.t, around.Close(context.Background())) }()
+	return around.Stop(context.Background(), connection.StopCommand{By: by})
 }
 
 func TestAConfirmedStopSettlesAnUnknownStart(t *testing.T) {

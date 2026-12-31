@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -16,7 +16,7 @@ var connecting = invocation.Call[wire.ComputerConnectorConnect, *computerv1.Conn
 
 // Connect saves the tunnel and its key and starts the connector.
 func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (*computerv1.ConnectorConnected, error) {
-	command := service.ConnectCommand{TunnelID: in.GetTunnelId(), Revision: in.GetRevision(), ComputerID: in.GetComputerId(), AfterStops: in.AfterStops, Fixture: in.GetFixture()}
+	command := connectioncap.ConnectCommand{TunnelID: in.GetTunnelId(), Revision: in.GetRevision(), ComputerID: in.GetComputerId(), AfterStops: in.AfterStops, Fixture: in.GetFixture()}
 	if in.Key != nil {
 		// The message would print the key, so it gives it up.
 		key := connector.NewSecret(*in.Key)
@@ -25,10 +25,7 @@ func (s *Server) Connect(ctx context.Context, in *computerv1.ConnectorConnect) (
 	if named := in.GetRecovery(); named != nil {
 		command.Recovery = &connector.KeyRecovery{Generation: named.GetGeneration(), Revision: named.GetRevision(), TunnelID: named.TunnelId}
 	}
-	result, err := s.owner.Connect(ctx, command)
-	if err != nil {
-		return nil, err
-	}
+	result := s.owner.Connect(ctx, command)
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err

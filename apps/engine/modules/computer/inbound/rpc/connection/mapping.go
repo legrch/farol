@@ -4,20 +4,20 @@ import (
 	"strings"
 	"time"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
-var statuses = map[service.Status]string{service.Done: "done", service.Refused: "refused", service.Unknown: "unknown"}
+var statuses = map[connectioncap.Status]string{connectioncap.Done: "done", connectioncap.Refused: "refused", connectioncap.Unknown: "unknown"}
 
 // text is a string of a file or a process as a message holds it.
 func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
 
 func stopSettles(out connectiondomain.Outcome) *bool {
-	if !out.StopSettles || out.Status != service.Unknown {
+	if !out.StopSettles || out.Status != connectioncap.Unknown {
 		return nil
 	}
 	return &out.StopSettles

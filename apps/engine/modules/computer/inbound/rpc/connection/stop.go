@@ -5,7 +5,7 @@ import (
 	"math"
 	"time"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -38,10 +38,7 @@ func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*compu
 		defer done()
 		bounded = own
 	}
-	result, err := s.owner.Stop(bounded, service.StopCommand{By: by})
-	if err != nil {
-		return nil, err
-	}
+	result := s.owner.Stop(bounded, connectioncap.StopCommand{By: by})
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err

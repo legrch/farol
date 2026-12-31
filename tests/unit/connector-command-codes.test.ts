@@ -11,7 +11,7 @@ import { ProductConfigurationResultSchema } from "../../apps/desktop/ipc/configu
 const computer = "apps/engine/modules/computer";
 const owners = [
   "app/capabilities/start",
-  "app/services/connection",
+  "app/capabilities/connection",
   "app/services/custody",
   "app/services/authority",
   "domain/connection",
@@ -20,18 +20,19 @@ const owners = [
 // The files of those packages that answer none of these commands, each with what
 // it answers instead. Every other file of theirs is read, a new one included.
 const elsewhere = new Map([
+  ["app/capabilities/start/log.go", "what the operations log is told"],
   ["app/services/authority/acquire.go", "the desktop's hold for an update"],
   ["app/services/authority/codex.go", "the owner's choice of a Codex"],
-  ["app/services/connection/admit.go", "whether a health check may begin"],
-  ["app/services/connection/client.go", "the choice of a tunnel client"],
-  ["app/services/connection/judge.go", "what a health check found"],
+  ["app/capabilities/connection/admit.go", "whether a health check may begin"],
+  ["app/capabilities/connection/client.go", "the choice of a tunnel client"],
+  ["app/capabilities/connection/judge.go", "what a health check found"],
   ["domain/connector/close.go", "why a recovery starts nothing"],
   ["domain/connector/health.go", "the health check of the window"],
   ["domain/connector/publication.go", "the publication of a session"],
   ["domain/connector/selection.go", "the choice of the ChatGPT app"],
   ["domain/connector/stop.go", "the saved mark of a drained runtime"],
 ]);
-const stop = ["app/services/connection/stop.go"];
+const stop = ["app/capabilities/connection/stop.go"];
 const start = owners
   .flatMap((directory) =>
     fs

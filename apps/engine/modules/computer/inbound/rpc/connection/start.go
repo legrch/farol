@@ -3,7 +3,7 @@ package connection
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -20,14 +20,11 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorStart) (*com
 	if resume && in.GetKind() != "start" {
 		return nil, errRequest
 	}
-	result, err := s.owner.Start(ctx, service.StartCommand{Repair: in.GetKind() == "repair", Launch: in.GetKind() == "launch", Resume: resume})
-	if err != nil {
-		return nil, err
-	}
+	result := s.owner.Start(ctx, connectioncap.StartCommand{Repair: in.GetKind() == "repair", Launch: in.GetKind() == "launch", Resume: resume})
 	state, err := s.shown(ctx)
 	if err != nil {
 		return nil, err
 	}
 	return &computerv1.ConnectorStarted{Status: statuses[result.Status], Code: optional(result.Code),
-		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), StopSettles: stopSettles(result.Outcome)}, nil
+		RetryAtMillis: millis(result.RetryAt), State: state, Attempt: attempt(result.Attempt), Evidence: evidence(result.Evidence), StopSettles: stopSettles(result)}, nil
 }

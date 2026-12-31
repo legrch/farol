@@ -721,7 +721,7 @@ while that run of the app lasts.
 
 ### What the desktop asks
 
-`app/services/connection` is what the desktop calls of this owner and of the
+`app/capabilities/connection` is what the desktop calls of this owner and of the
 [resume owner](#the-go-owner-of-the-automatic-resume):
 `computer.connector.start`, `stop`, `connect`, `observe` and `signal`, and
 `computer.resume.signal`. `inbound/rpc/connection` serves them over
@@ -1300,7 +1300,7 @@ waited for the same five seconds, and then the Stop is unknown: nothing is
 signalled for a client the core does not own, and the next `Stop` asks again.
 
 Where only that held lock keeps an answer from being known, the answer is
-`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/services/connection` owes one
+`CONNECTOR_EARLIER_CLIENT_ENDING`, and `app/capabilities/connection` owes one
 ordinary Stop, also for a start or a recovery of Farol's own. Every supervision
 period (30 seconds) it asks only whether the lock is held, at most 20 times.
 Once it is free it runs that Stop, with Farol's resume held back until the
@@ -1374,7 +1374,7 @@ and what a sample says of the transport; a sample of another generation than the
 running one is unknown.
 
 `observe` with `ready` and `polling` together is the owner's health check of the
-runtime the window shows. The connection's owner (`app/services/connection`) admits
+runtime the window shows. The connection's owner (`app/capabilities/connection`) admits
 it by the saved settings before anything is sampled: only the ready runtime of this
 build and of the present folders and connector. The tunnel is then asked once, its
 poll counters only where it is ready, and `JudgeHealth` of `domain/connector` reads

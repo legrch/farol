@@ -9,6 +9,7 @@ import (
 	conversation "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
@@ -23,7 +24,6 @@ import (
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
-	connectionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -95,7 +95,7 @@ type connectionOwners struct {
 	// key changes.
 	reserving  authoritysvc.Reservation
 	starting   lateStarts
-	connection *connectionsvc.Service
+	connection *connectioncap.Capability
 	// log is the operations log of this backend.
 	log *operations.Capability
 }
@@ -151,8 +151,12 @@ func (a *computerArea) settings() *settingsArea {
 	return &settingsArea{lifetime: a.lifetime, launch: a.launch, peer: a.peer, stores: a.stores, computers: a, owned: a.owned}
 }
 
-func (r *container) window() connectionsvc.Window {
-	return func() *connectionsvc.Service { return r.computer().connection }
+// The owners below the connection are composed before it and tell it what moved,
+// so each word finds it when it is spoken.
+func (r *container) connectionMoved() { r.computer().connection.Moved() }
+
+func (r *container) connectionCommanded(ctx context.Context, answered bool) {
+	r.computer().connection.Commanded(ctx, answered)
 }
 
 // computerArea wires one backend's Computer: its file policies, ingress,

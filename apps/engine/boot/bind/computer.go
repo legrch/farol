@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
@@ -13,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	connectionapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
 	custodyapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -138,9 +138,9 @@ func Folders(approved *foldercap.Capability, folders *foldersvc.Service, state f
 // Connection is the connector's life, where this launch has its owner. An answer
 // with the settings carries what state reads. The claim spends a command's
 // operation ID. A desktop that is gone abandons what a start waits for.
-func Connection(connection *connectionapp.Service, state func(context.Context) (*computerv1.SettingsState, error),
+func Connection(connection *connectioncap.Capability, state func(context.Context) (*computerv1.SettingsState, error),
 	claim func(string) error) invocation.Group {
-	abandon := func() { _, _ = connection.Abandon(context.Background(), connectionapp.AbandonCommand{}) }
+	abandon := func() { connection.Abandon(context.Background()) }
 	return invocation.Group{
 		Register: func(server *connect.Server) { connectionrpc.New(connection, state).Register(server) },
 		Procedures: []string{
