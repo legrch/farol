@@ -204,8 +204,7 @@ func newRegistry(t *testing.T) *registry {
 
 // retain keeps a conversation under handle, as a peer does.
 func (r *registry) retain(handle string, binding turn.TurnBinding, live capability.LiveConversation, beforeSend func(context.Context) error) error {
-	_, err := For(r.Service, live, beforeSend).Retain(context.Background(), RetainCommand{Handle: handle, Binding: binding})
-	return err
+	return For(r.Service).Retain(handle, binding, live, beforeSend)
 }
 
 func (r *registry) create(t *testing.T, operation string) *CreateResult {

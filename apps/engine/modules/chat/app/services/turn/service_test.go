@@ -170,8 +170,7 @@ func sender(t *testing.T, turns *page) *Service {
 	service := newRegistry(t).Service
 	service.parts.Conversations, service.parts.Clock = turns, &ticking{}
 	for _, handle := range []string{"turn", "older", "other", "one", "two", "first", "second"} {
-		live, command := paged{page: turns, handle: handle}, RetainCommand{Handle: handle, Binding: turn.TurnBinding{TurnID: handle}}
-		if _, err := For(service, live, nil).Retain(context.Background(), command); err != nil {
+		if err := For(service).Retain(handle, turn.TurnBinding{TurnID: handle}, paged{page: turns, handle: handle}, nil); err != nil {
 			t.Fatal(err)
 		}
 	}

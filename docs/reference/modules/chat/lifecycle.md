@@ -124,7 +124,7 @@ model policy, mints the private account approval and calls `Conversations.Create
 `apps/engine/modules/chat/inbound/rpc/turn` serves it;
 `apps/engine/modules/chat/app/services/turn` owns the handle registry, the one Send
 of each turn and its order. `inbound/peers/conversation.Turns` retains a turn that
-was admitted there through `turn.For(service, live, beforeSend).Retain`.
+was admitted there through `turn.For(service).Retain`.
 It returns the original handle and immutable selection before Prepare or Send.
 The normal host's explicit inspect/confirm flow supplies the observed principal;
 it grants no Computer access. Nothing in Farol withdraws that approval: it ends

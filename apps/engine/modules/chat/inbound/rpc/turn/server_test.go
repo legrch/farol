@@ -362,7 +362,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 	}
 	facade := conversation.New(service)
 	opened, methods := served(t, turns)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, minted: minted, facade: facade, shared: conversation.NewTurns(turns), journal: journal, physical: physical}
+	return &chatFixture{opened: opened, methods: methods, turns: turns, minted: minted, facade: facade, shared: conversation.NewTurns(turnsvc.For(turns)), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
