@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
 
@@ -478,7 +478,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil || len(rows) != 1 || rows[0].Pending != "" || rows[0].Snapshot.Pending != "" {
 			t.Fatal("the list still waits for it", rows, err)
 		}
-		owner, err := taskrepo.New(e.Store, id)
+		owner, err := admission.New(e.Store, id)
 		if err != nil {
 			t.Fatal(err)
 		}

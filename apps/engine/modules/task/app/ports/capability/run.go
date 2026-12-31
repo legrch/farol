@@ -1,7 +1,6 @@
 package capability
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -19,7 +18,7 @@ type HandoffRun interface {
 // HandoffParts are the ports of one profile lifetime. Origin is that lifetime's.
 type HandoffParts struct {
 	Origin   codex.ProfileOrigin
-	Journal  repo.ProfileJournal
+	Journal  ProfileJournal
 	Lifetime Profile
 	// Access says what a party may be told and change now.
 	Access HandoffAccess

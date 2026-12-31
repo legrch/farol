@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
@@ -17,7 +18,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 // These providers and atomic in-memory journals prove application policy only.
@@ -296,7 +296,7 @@ func TestConcurrentClaimHasOneWinner(t *testing.T) {
 // route was selected from.
 type driven struct {
 	*turn
-	owner *taskrepo.Repo
+	owner *admission.Capability
 }
 
 // The commands name what each action takes of the effect.
@@ -410,7 +410,7 @@ func shared() *Capability {
 	return c
 }
 
-func build(r repo.SelectedJournal, a peer.Authority, p client.Provider, effects bool) (driven, error) {
+func build(r capability.SelectedJournal, a peer.Authority, p client.Provider, effects bool) (driven, error) {
 	built, err := shared().Build(r, asClient{vendor: p}, a, effects)
 	if err != nil {
 		return driven{}, err
@@ -425,7 +425,7 @@ func newService(j repo.AdmissionJournal, a peer.Authority, p client.Provider) dr
 
 // newServiceAt is the effect turn of a route that an owner of its own selected.
 func newServiceAt(j repo.AdmissionJournal, a peer.Authority, p client.Provider, epoch uint64) driven {
-	owner, err := taskrepo.New(j, "task-1")
+	owner, err := admission.New(j, "task-1")
 	if err != nil {
 		panic(err)
 	}
@@ -534,7 +534,7 @@ type windowFixture struct {
 	journal   *windowJournal
 	authority *fakeAuthority
 	vendor    *fakeProvider
-	route     *taskrepo.Route
+	route     *admission.Route
 	kind      task.Provider
 	action    task.Action
 }
@@ -622,7 +622,7 @@ func selection(epoch uint64, turn string) task.CurrentBinding {
 	return task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: epoch, ParticipantID: "coding-participant", TurnID: turn}
 }
 
-func ownedService(t *testing.T, r *taskrepo.Route, a *fakeAuthority, f *fakeProvider) driven {
+func ownedService(t *testing.T, r *admission.Route, a *fakeAuthority, f *fakeProvider) driven {
 	t.Helper()
 	s, err := build(r, a, f, true)
 	if err != nil {
@@ -631,9 +631,9 @@ func ownedService(t *testing.T, r *taskrepo.Route, a *fakeAuthority, f *fakeProv
 	return s
 }
 
-func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*taskrepo.Repo, *taskrepo.Route) {
+func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*admission.Capability, *admission.Route) {
 	t.Helper()
-	o, err := taskrepo.New(j, "task-1")
+	o, err := admission.New(j, "task-1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -644,7 +644,7 @@ func ownerRoute(t *testing.T, j repo.AdmissionJournal) (*taskrepo.Repo, *taskrep
 	return o, r
 }
 
-func current(r repo.CurrentTaskAdmission) (*task.CurrentBinding, error) {
+func current(r capability.CurrentTaskAdmission) (*task.CurrentBinding, error) {
 	var out *task.CurrentBinding
 	err := r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 		if b != nil {
@@ -656,7 +656,7 @@ func current(r repo.CurrentTaskAdmission) (*task.CurrentBinding, error) {
 	return out, err
 }
 
-func requireAbsent(t *testing.T, r repo.CurrentTaskAdmission, unavailable bool) {
+func requireAbsent(t *testing.T, r capability.CurrentTaskAdmission, unavailable bool) {
 	t.Helper()
 	b, err := current(r)
 	if b != nil || (unavailable && !errors.Is(err, task.ErrUnavailable)) || (!unavailable && err != nil) {
@@ -664,7 +664,7 @@ func requireAbsent(t *testing.T, r repo.CurrentTaskAdmission, unavailable bool) 
 	}
 }
 
-func requireActive(t *testing.T, r *taskrepo.Route) {
+func requireActive(t *testing.T, r *admission.Route) {
 	t.Helper()
 	b, err := current(r)
 	if err != nil || b == nil || *b != r.Selection() {

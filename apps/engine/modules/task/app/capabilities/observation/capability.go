@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -16,7 +15,7 @@ import (
 // Deps are the ports of one profile lifetime. Origin is that lifetime's.
 type Deps struct {
 	Origin   codex.ProfileOrigin
-	Journal  repo.ProfileJournal
+	Journal  capability.ProfileJournal
 	Lifetime capability.Profile
 	Access   capability.HandoffAccess
 	// Grants is the saved route, which a Sweep asks before an agent's grant.

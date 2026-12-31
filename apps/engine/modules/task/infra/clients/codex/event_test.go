@@ -13,10 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 type eventJournal struct {
@@ -138,7 +138,7 @@ func eventService(t *testing.T, c *Client) (capability.HandoffTurn, *eventJourna
 	c.recheck = a.Recheck
 	// The turn owns its admission, as every handed off one does.
 	c.message = messageQualification(c.selection)
-	owner, err := taskrepo.New(j, "task-exact")
+	owner, err := admission.New(j, "task-exact")
 	if err != nil {
 		t.Fatal(err)
 	}

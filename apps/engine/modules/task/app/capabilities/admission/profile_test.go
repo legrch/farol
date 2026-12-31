@@ -1,10 +1,10 @@
-package task
+package admission
 
 import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -55,7 +55,7 @@ func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 	if p.Unreadable() {
 		t.Fatal("fresh journal unreadable")
 	}
-	m.unreadable = true
+	m.damage([]byte("{"))
 	_, _ = j.Read(filesystemCtx, "task")
 	if !p.Unreadable() {
 		t.Fatal("read failure not reported")
@@ -65,7 +65,7 @@ func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
-	var profile repo.ProfileJournal = &Profile{Journal: j}
+	var profile capability.ProfileJournal = &Profile{Journal: j}
 	if rows, err := profile.List(filesystemCtx); err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}

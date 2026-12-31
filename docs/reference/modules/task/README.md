@@ -43,8 +43,9 @@ turn of an agent's task: how one change (create, continue, message or cancel) is
 stored, sent once and settled, and how Codex is asked about it. The handoff
 composes it for each client through `Build`, and runs a change with `Apply`.
 Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
-owners), `store` (the scratch of a lifetime), `peer` (Computer and Chat), `client`
-(providers, codecs, digesters) and `capability` (mechanisms of Task itself).
+tasks' records), `store` (the scratch of a lifetime), `peer` (Computer and Chat),
+`client` (providers, codecs, digesters) and `capability` (mechanisms of Task
+itself, the journal's owners among them).
 `infra/clients/provider` owns one
 serialization gate per dispatch, which trusted composition must inject;
 `domain/task` supplies the unchanged SHA-256 intention fingerprint. `app` names no
@@ -101,8 +102,9 @@ A terminal result is retained by dispatch before the latest task view advances.
 
 ## Selected current-task admission
 
-`infra/repos/task.Owner` is the concrete lifecycle/persistence publisher for one
-selected coding task. It wraps the existing Task journal port and adds atomic
+`app/capabilities/admission.Capability` is the concrete lifecycle/persistence
+publisher for one selected coding task; `infra/repos/task` only stores and reads
+the journal. It wraps the existing Task journal port and adds atomic
 admission revoke through `repo.AdmissionJournal.Invalidate`. The same selected
 `Route` is injected into `app/capabilities/turn` `Build` and answers every
 inspection of the current admission. There is one owner per TaskID and backend/profile
@@ -131,7 +133,7 @@ acknowledgement closes the owner before returning uncertainty.
 
 The recheck of authority before a provider effect may wait, so the owned route is
 asked once more after that wait (`SelectedJournal.Sendable`), from memory and
-without waiting for a lock, immediately before the provider call and again at the
+without waiting for a writer, immediately before the provider call and again at the
 Codex write boundary. The check refuses once the journal can no longer publish or
 another turn took the binding and, for every action but a delivery or an admitted
 cancellation, once the route was fenced or admission was withdrawn. A

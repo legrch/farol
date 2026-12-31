@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -42,7 +43,7 @@ func TestSourceOnlyUnsupportedControlsDoNotLaunch(t *testing.T) {
 
 // journaledTask opens one task journal for the client and returns each new turn
 // over it.
-func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string) (capability.HandoffTurn, *taskrepo.Route) {
+func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string) (capability.HandoffTurn, *admission.Route) {
 	t.Helper()
 	// Its tasks have no Chat parent: they are handed off ones.
 	c.message = messageQualification(c.selection)
@@ -63,13 +64,13 @@ func journaledTask(t *testing.T, c *Client) func(epoch uint64, codexTurn string)
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = journal.Close() })
-	owner, err := taskrepo.New(journal, "task-exact")
+	owner, err := admission.New(journal, "task-exact")
 	if err != nil {
 		t.Fatal(err)
 	}
 	authority := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = authority.Recheck
-	return func(epoch uint64, codexTurn string) (capability.HandoffTurn, *taskrepo.Route) {
+	return func(epoch uint64, codexTurn string) (capability.HandoffTurn, *admission.Route) {
 		t.Helper()
 		route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: epoch, ParticipantID: "participant", TurnID: codexTurn})
 		if err != nil {

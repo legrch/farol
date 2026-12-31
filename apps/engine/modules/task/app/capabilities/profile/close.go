@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -33,7 +33,7 @@ func (c *Capability) Close(ctx context.Context) error {
 		}
 	}
 	c.d.Closed.Store(true)
-	routes := append([]repo.SelectedJournal(nil), c.routes...)
+	routes := append([]capability.SelectedJournal(nil), c.routes...)
 	clients := make([]client.ProfileClient, 0, len(c.clients))
 	var retiring []*retirement
 	for c, entry := range c.clients {

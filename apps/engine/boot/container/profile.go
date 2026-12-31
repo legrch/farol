@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/launch"
 	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
@@ -48,7 +49,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 	}
 	opened, err := profilecap.New(profilecap.Deps{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
-		Journal: &task.Profile{Journal: journal, Retire: journal.Close}, Clients: clients, Turns: turns,
+		Journal: &admission.Profile{Journal: journal, Retire: journal.Close}, Clients: clients, Turns: turns,
 		Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
 		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} },
 		Missing: child.Missing})

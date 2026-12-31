@@ -38,9 +38,9 @@ type taskHandoffFixture struct {
 
 // handoffBuild stands for the turns of composition, so that a test can wrap the
 // client of each.
-type handoffBuild func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
+type handoffBuild func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
 
-func (b handoffBuild) Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b handoffBuild) Build(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
@@ -201,7 +201,7 @@ func TestTaskHandoffParticipantWithdrawalBetweenCreateWritesRetainsOriginalThrea
 func (f *taskHandoffFixture) observe(t *testing.T, at task.Reference) {
 	t.Helper()
 	grant := f.grant
-	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turnID capability.HandoffTurn, route repo.SelectedJournal) error {
+	err := f.profile.Read(context.Background(), capability.HandoffScope{Turn: f.scope(1), Grant: &grant}, func(ctx context.Context, turnID capability.HandoffTurn, route capability.SelectedJournal) error {
 		before, err := route.Read(ctx, "task")
 		if err != nil {
 			return err
@@ -560,7 +560,7 @@ func (p taskHandoffProvider) DispatchObserved(ctx context.Context, d client.Disp
 
 func (f *taskHandoffFixture) provider(wrapped taskHandoffProvider) {
 	build := f.profile.build
-	f.profile.build = func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.profile.build = func(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 		wrapped.ProfileClient = over
 		return build(route, wrapped, authority, effects)
 	}

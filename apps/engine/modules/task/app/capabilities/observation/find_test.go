@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -11,7 +12,7 @@ import (
 
 // one is a journal with one row that no create of these tests could store.
 type one struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	row repo.Snapshot
 }
 

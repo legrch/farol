@@ -27,6 +27,7 @@ import (
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
@@ -40,7 +41,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -198,10 +198,10 @@ type TaskProfile struct {
 	peer     wire.Context
 	owner    string
 	chat     *container.ChatIngress
-	journal  *taskrepo.Profile
+	journal  *admission.Profile
 	clients  *codex.ProfileClients
-	owners   map[string]repo.ProfileOwner
-	routes   map[task.CurrentBinding]*taskrepo.Route
+	owners   map[string]capability.ProfileOwner
+	routes   map[task.CurrentBinding]*admission.Route
 	original taskclientport.ProfileClient
 	// opened counts the clients that the lifetime asked for.
 	opened int
@@ -211,11 +211,11 @@ type TaskProfile struct {
 
 // Observe the fixture's own factories without exposing handles through inspection.
 type observedJournal struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	profile *TaskProfile
 }
 
-func (j observedJournal) Owner(id string) (repo.ProfileOwner, error) {
+func (j observedJournal) Owner(id string) (capability.ProfileOwner, error) {
 	owner, err := j.ProfileJournal.Owner(id)
 	if err != nil {
 		return nil, err
@@ -225,14 +225,14 @@ func (j observedJournal) Owner(id string) (repo.ProfileOwner, error) {
 }
 
 type observedOwner struct {
-	repo.ProfileOwner
+	capability.ProfileOwner
 	profile *TaskProfile
 }
 
-func (o observedOwner) Select(scope task.CurrentBinding) (repo.SelectedJournal, error) {
+func (o observedOwner) Select(scope task.CurrentBinding) (capability.SelectedJournal, error) {
 	route, err := o.ProfileOwner.Select(scope)
 	if err == nil {
-		o.profile.routes[scope], _ = route.(*taskrepo.Route)
+		o.profile.routes[scope], _ = route.(*admission.Route)
 	}
 	return route, err
 }
@@ -247,9 +247,9 @@ func (o observedClients) Open(selection taskclientport.ProfileSelection, grant f
 }
 
 func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress, journal repo.AdmissionJournal, closeJournal func() error, clients *codex.ProfileClients) *TaskProfile {
-	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
-	p.owners = make(map[string]repo.ProfileOwner)
-	p.routes = make(map[task.CurrentBinding]*taskrepo.Route)
+	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &admission.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
+	p.owners = make(map[string]capability.ProfileOwner)
+	p.routes = make(map[task.CurrentBinding]*admission.Route)
 	turns, err := turn.New(provider.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		panic(err)
@@ -258,7 +258,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 	p.Profile, err = profile.New(profile.Deps{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		Bound:   func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
 		Journal: observedJournal{p.journal, p}, Clients: observedClients{p}, Gate: &p.gate, Closed: &p.closed,
-		Turns: handoffBuild(func(route repo.SelectedJournal, over taskclientport.ProfileClient, auth taskpeerport.Authority, effects bool) (capability.HandoffTurn, error) {
+		Turns: handoffBuild(func(route capability.SelectedJournal, over taskclientport.ProfileClient, auth taskpeerport.Authority, effects bool) (capability.HandoffTurn, error) {
 			return p.build(route, over, auth, effects)
 		}),
 		NewFlag: func() taskclientport.ProfileFlag { return &atomic.Bool{} },

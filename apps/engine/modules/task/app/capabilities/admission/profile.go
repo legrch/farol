@@ -1,8 +1,9 @@
-package task
+package admission
 
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -14,7 +15,7 @@ type Profile struct {
 	Retire  func() error
 }
 
-func (p *Profile) Owner(taskID string) (repo.ProfileOwner, error) {
+func (p *Profile) Owner(taskID string) (capability.ProfileOwner, error) {
 	owner, err := New(p.Journal, taskID)
 	if err != nil {
 		return nil, err
@@ -58,9 +59,9 @@ func (p *Profile) Close() error {
 }
 
 // profileOwner is comparable, so its identity is that of the original Owner.
-type profileOwner struct{ owner *Repo }
+type profileOwner struct{ owner *Capability }
 
-func (o profileOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, error) {
+func (o profileOwner) Select(b task.CurrentBinding) (capability.SelectedJournal, error) {
 	route, err := o.owner.Select(b)
 	if err != nil {
 		return nil, err

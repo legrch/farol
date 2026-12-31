@@ -31,6 +31,7 @@ import (
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
@@ -235,7 +236,7 @@ func (unjoined) Joined(context.Context, *publication.Facts, publication.Grant) (
 }
 
 type wrapped struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	on *atomic.Bool
 }
 
@@ -304,7 +305,7 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &taskrepo.Profile{Journal: stored, Retire: stored.Close}
+	journal := &admission.Profile{Journal: stored, Retire: stored.Close}
 	limits := budget.New(time.Now, context.WithDeadline)
 	turns, err := turn.New(provider.NewProgress, limits)
 	if err != nil {

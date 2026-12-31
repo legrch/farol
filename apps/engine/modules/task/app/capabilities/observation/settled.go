@@ -25,7 +25,7 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 	}
 	var storeErr error
 	var running bool
-	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: op.Intent.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: op.Intent.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route capability.SelectedJournal) error {
 		record := func(at task.Reference) error {
 			storeErr = route.Progress(context.WithoutCancel(ctx), op.Intent.OperationID, at)
 			if storeErr == nil {

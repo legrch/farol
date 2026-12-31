@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -16,7 +15,7 @@ func TestReadBindsOneRunAndReplacesALostClientOnce(t *testing.T) {
 	read := func(answer error, times int) {
 		t.Helper()
 		calls := 0
-		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 			calls++
 			return answer
 		})

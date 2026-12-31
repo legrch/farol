@@ -16,7 +16,7 @@ import (
 // Deps are the ports of one profile lifetime. Origin is that lifetime's.
 type Deps struct {
 	Origin   codex.ProfileOrigin
-	Journal  repo.ProfileJournal
+	Journal  capability.ProfileJournal
 	Lifetime capability.Profile
 	// Access says what a party may be told and change now.
 	Access capability.HandoffAccess

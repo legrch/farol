@@ -9,14 +9,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestHandoffBuildFailureNeverRegistersClient(t *testing.T) {
 	for _, effects := range []bool{false, true} {
 		f := newHandoffFixture(t)
-		f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+		f.profile.d.Turns = buildFunc(func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 			if len(f.profile.clients) != 0 {
 				t.Fatal("provisional client visible")
 			}
@@ -39,7 +38,7 @@ func TestHandoffBuilderPanicClosesTheProvisionalClientAndUnlocks(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			f := newHandoffFixture(t)
 			fault := errors.New("builder panic")
-			f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+			f.profile.d.Turns = buildFunc(func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 				f.held()
 				panic(fault)
 			})
@@ -122,7 +121,7 @@ func TestHandoffKeepsTheFailedCloseForClose(t *testing.T) {
 		c.(*fixtureClient).err = stuck
 		return c, nil
 	}
-	f.profile.d.Turns = buildFunc(func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+	f.profile.d.Turns = buildFunc(func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 		return nil, task.ErrInvalid
 	})
 	if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrInvalid {

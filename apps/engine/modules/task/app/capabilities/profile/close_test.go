@@ -18,7 +18,7 @@ func TestCloseFencesRoutesThenClientsThenJournalAndKeepsOneOutcome(t *testing.T)
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.profile.Read(context.Background(), f.scope("other"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil {
+	if err := f.profile.Read(context.Background(), f.scope("other"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	clientErr, journalErr := errors.New("client unknown"), errors.New("journal unknown")
@@ -127,7 +127,7 @@ func TestCloseRetiresTheClientsOfAHandoff(t *testing.T) {
 	if _, err := f.run(t, f.scope("task"), task.Create); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.profile.Read(context.Background(), f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error { return nil }); err != nil {
+	if err := f.profile.Read(context.Background(), f.scope("task"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.profile.Close(context.Background()); err != nil {

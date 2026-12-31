@@ -1,89 +1,25 @@
-// Package task owns one coding task's lifecycle publication through its existing
-// durable Journal. It issues no grants and owns no provider/process engine.
-package task
+package admission
 
 import (
 	"context"
-	"sync"
-	"sync/atomic"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-type gateState uint8
-
-const (
-	absent gateState = iota
-	unavailable
-	active
-	closed
-)
-
-// Repo has one backend/profile lifetime and one TaskID. All writers of this
-// Task's journal must go through this object. No active state is restored merely
-// by construction, Read, Lookup or a provider observation after restart.
-type Repo struct {
-	store       repo.AdmissionJournal
-	taskID      string
-	write       sync.Mutex
-	gate        sync.Mutex
-	binding     task.AdmissionBinding
-	state       gateState
-	issued      bool
-	version     uint64
-	closedEpoch uint64
-	// seen is the published copy of binding and closedEpoch, for the one reader
-	// that must not wait for the gate.
-	seen atomic.Pointer[standing]
-}
-
-type standing struct {
-	binding     task.AdmissionBinding
-	closedEpoch uint64
-}
-
-// change takes the gate for a writer of binding or closedEpoch. Its release
-// republishes both before the gate is free again.
-func (o *Repo) change() (release func()) {
-	o.gate.Lock()
-	return func() {
-		o.seen.Store(&standing{o.binding, o.closedEpoch})
-		o.gate.Unlock()
-	}
-}
-
 type Route struct {
-	owner   *Repo
+	owner   *Capability
 	binding task.AdmissionBinding
 }
 
-var _ repo.SelectedJournal = (*Route)(nil)
+var _ capability.SelectedJournal = (*Route)(nil)
 
-func New(store repo.AdmissionJournal, taskID string) (*Repo, error) {
-	if store == nil {
-		return nil, task.ErrUnavailable
-	}
-	if !task.ID(taskID) {
-		return nil, task.ErrInvalid
-	}
-	return &Repo{store: store, taskID: taskID}, nil
-}
-
-// Select is trusted composition. It changes no lifecycle/admission state. A new
-// turn must carry a strictly newer existing task-admission epoch, never a caller
-// fabricated generation. Reusing any closed/revoked epoch is prohibited.
-func (o *Repo) Select(b task.CurrentBinding) (*Route, error) {
-	binding := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
-	if o == nil || !binding.Valid() || binding.TaskID != o.taskID {
-		return nil, task.ErrIdentity
-	}
-	return &Route{o, binding}, nil
-}
 func (r *Route) Selection() task.CurrentBinding {
 	b := r.binding
 	return task.CurrentBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 }
+
 func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBinding) error) error {
 	if r == nil || r.owner == nil || inspect == nil {
 		return task.ErrUnavailable
@@ -92,8 +28,8 @@ func (r *Route) WithCurrent(ctx context.Context, inspect func(*task.CurrentBindi
 		return err
 	}
 	o := r.owner
-	o.gate.Lock()
-	defer o.gate.Unlock()
+	o.gate.lock()
+	defer o.gate.unlock()
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -133,12 +69,15 @@ func (r *Route) Fence() {
 	}
 }
 
-// Sendable takes no lock and does no IO: a wait here would let the parent be
-// withdrawn or the journal fenced after both were last asked. It reads what the
-// last writer published, which only irreversible changes move, so a write in
-// flight does not refuse. The journal's flag is read last.
+// Sendable waits for no writer and does no IO: a wait here would let the parent
+// be withdrawn or the journal fenced after both were last asked. It holds view
+// only to copy what the last writer published, which only irreversible changes
+// move, so a write in flight does not refuse. The journal's flag is read last.
 func (r *Route) Sendable(action task.Action) error {
-	seen := r.owner.seen.Load()
+	o := r.owner
+	o.view.lock()
+	seen := o.seen
+	o.view.unlock()
 	if seen == nil || seen.binding != r.binding {
 		return task.ErrUnavailable
 	}
@@ -153,6 +92,7 @@ func (r *Route) Sendable(action task.Action) error {
 	}
 	return nil
 }
+
 func (r *Route) begin(launch, revoke, requireActive bool) (uint64, error) {
 	o := r.owner
 	defer o.change()()
@@ -199,6 +139,7 @@ func (r *Route) unbegun(version uint64, before task.AdmissionBinding) {
 		o.state = absent
 	}
 }
+
 func (r *Route) published(version uint64, state task.AdmissionState, launch bool) bool {
 	o := r.owner
 	defer o.change()()
@@ -221,6 +162,7 @@ func (r *Route) published(version uint64, state task.AdmissionState, launch bool
 	}
 	return true
 }
+
 func (r *Route) operation(ctx context.Context, id string) (*repo.Operation, error) {
 	op, err := r.owner.store.Lookup(ctx, id)
 	if err != nil {
@@ -232,9 +174,11 @@ func (r *Route) operation(ctx context.Context, id string) (*repo.Operation, erro
 	}
 	return op, nil
 }
+
 func (r *Route) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
 	return r.operation(ctx, id)
 }
+
 func (r *Route) Read(ctx context.Context, id string) (*repo.Snapshot, error) {
 	if id != r.owner.taskID {
 		return nil, task.ErrIdentity
