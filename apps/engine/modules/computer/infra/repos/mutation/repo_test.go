@@ -475,7 +475,7 @@ func appFixture(t *testing.T) (*mutationsvc.ConnectorService, func() *mutationsv
 		}
 		return service
 	}
-	request := mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: "note.md", Content: "new"}}
+	request := mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}
 	return restart(), restart, r, m, native, request
 }
 func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {

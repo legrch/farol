@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -31,13 +30,13 @@ func executionMessage(held connectorwire.Execution) *computerv1.ConnectorExecuti
 func text(held string) string { return strings.ToValidUTF8(held, "\uFFFD") }
 
 // target is the operation's relative path and kind.
-func target(op mutationct.Operation) (string, state.Kind) {
+func target(op state.Operation) (string, state.Kind) {
 	switch v := op.(type) {
-	case mutationct.Write:
+	case state.Write:
 		return v.RelativePath, state.WriteKind
-	case mutationct.Edit:
+	case state.Edit:
 		return v.RelativePath, state.EditKind
-	case mutationct.Remove:
+	case state.Remove:
 		return v.RelativePath, state.RemoveKind
 	default:
 		return "", ""
@@ -49,7 +48,7 @@ func target(op mutationct.Operation) (string, state.Kind) {
 // particular, reconnect may read an older result but cannot rewrite its
 // host/call provenance. A result crossed with its request is an error. A nil
 // input is a read.
-func MutationResult(slot capability.Slot, call, operation, workspace, path string, input mutationct.Operation, out *mutationct.ConnectorResponse) (*computerv1.ConnectorMutationResponse, error) {
+func MutationResult(slot capability.Slot, call, operation, workspace, path string, input state.Operation, out *state.ConnectorOutcome) (*computerv1.ConnectorMutationResponse, error) {
 	invalid := func() (*computerv1.ConnectorMutationResponse, error) {
 		return nil, errResultCrossed
 	}
@@ -66,15 +65,15 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 	var before *string
 	if input != nil {
 		_, kind := target(input)
-		if binding != slot.Binding() || original != current || o.CallID != call || o.Operation != string(kind) || envelope.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
+		if binding != slot.Binding() || original != current || o.CallID != call || o.Operation != kind || envelope.Decimal(out.ComputerGeneration) != slot.Publication().Generation {
 			return invalid()
 		}
 		switch v := input.(type) {
-		case mutationct.Write:
+		case state.Write:
 			before = v.ExpectedSHA256
-		case mutationct.Edit:
+		case state.Edit:
 			before = &v.ExpectedSHA256
-		case mutationct.Remove:
+		case state.Remove:
 			before = &v.ExpectedSHA256
 		default:
 			return invalid()
@@ -85,14 +84,14 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 			RuntimeId: text(binding.RuntimeID), ConnectorGeneration: binding.ConnectorGeneration},
 		Execution: executionMessage(connectorwire.Execution{OwnerID: text(original.OwnerID), SessionID: text(original.SessionID), TaskID: text(original.TaskID), TaskEpoch: original.TaskEpoch,
 			ParticipantID: text(original.ParticipantID), TurnID: text(original.TurnID), Generation: original.Generation}),
-		CallId: text(o.CallID), Operation: text(o.Operation),
+		CallId: text(o.CallID), Operation: text(string(o.Operation)),
 	}
 	result := &computerv1.ConnectorMutationResponse{Execution: executionMessage(current), CallId: call, OperationId: operation, WorkspaceId: workspace, RelativePath: path,
 		ComputerGeneration: out.ComputerGeneration, Origin: origin, Phase: text(out.Phase), Publication: text(out.Publication)}
 	switch out.Phase {
 	case "completed":
 		v := out.Receipt
-		if v == nil || out.Failure != nil || v.Operation != o.Operation || v.RelativePath != path || v.Bytes > 8*1024*1024 || v.Replacements > 256 ||
+		if v == nil || out.Failure != nil || v.Operation != string(o.Operation) || v.RelativePath != path || v.Bytes > 8*1024*1024 || v.Replacements > 256 ||
 			(v.Operation == "write" && v.Replacements != 0) || (v.Operation == "edit" && (v.Replacements == 0 || v.BeforeSHA256 == nil)) {
 			return invalid()
 		}
@@ -113,7 +112,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 		}
 	case "failed", "outcome_unknown":
 		v := out.Failure
-		if v == nil || out.Receipt != nil || v.Retry != "never" || (out.Phase == "outcome_unknown") != (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
+		if v == nil || out.Receipt != nil || (out.Phase == "outcome_unknown") != (v.Code == "WORKSPACE_MUTATION_OUTCOME_UNKNOWN") {
 			return invalid()
 		}
 		result.Failure = &computerv1.MutationFailure{Code: text(v.Code), Source: text(v.Source), Retry: "never"}

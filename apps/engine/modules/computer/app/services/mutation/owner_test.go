@@ -76,7 +76,7 @@ func newOwnerFixture(t *testing.T) ownerFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ownerFixture{svc, selected, source, clock, store, native, OwnerCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+	return ownerFixture{svc, selected, source, clock, store, native, OwnerCommand{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}}
 }
 func (f ownerFixture) restart(t *testing.T) *OwnerService {
 	t.Helper()
@@ -116,7 +116,7 @@ func TestOwnerMutationConstructorAndRequestsCannotMintAuthority(t *testing.T) {
 			t.Fatal("unbound constructor admitted")
 		}
 	}
-	for _, r := range []OwnerCommand{{}, {WorkspaceID: "work", Operation: Write{RelativePath: "../escape", Content: "new"}}, {WorkspaceID: "other", Operation: Write{RelativePath: "note.md", Content: "new"}}} {
+	for _, r := range []OwnerCommand{{}, {WorkspaceID: "work", Operation: state.Write{RelativePath: "../escape", Content: "new"}}, {WorkspaceID: "other", Operation: state.Write{RelativePath: "note.md", Content: "new"}}} {
 		f := newOwnerFixture(t)
 		out, err := f.service.Execute(context.Background(), r)
 		if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
@@ -173,7 +173,7 @@ func TestOwnerMutationChangedGenerationOrPayloadConflictsWithoutNewEffect(t *tes
 				f.selected.ComputerGeneration++
 				f.source.approval.Generation++
 			case "payload":
-				f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
+				f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
 			case "workspace":
 				f.request.WorkspaceID = "other"
 				f.source.approval.Workspaces[0].WorkspaceID = "other"
@@ -323,7 +323,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			f := newOwnerFixture(t)
 			hash := strings.Repeat("b", 64)
-			f.request.Operation = Edit{RelativePath: "note.md", Edits: []TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
+			f.request.Operation = state.Edit{RelativePath: "note.md", Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
 			f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 				if err := r.BeforePublish(ctx); err != nil {
 					return nil, err

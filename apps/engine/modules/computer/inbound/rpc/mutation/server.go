@@ -13,7 +13,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -60,20 +60,24 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // mutate runs one effect once, after the check that the slot still is the live
 // one. A refused write is told why.
-func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecution, call, workspace string, op mutationct.Operation) (*computerv1.ConnectorMutationResponse, error) {
+func (s *Server) mutate(ctx context.Context, current *computerv1.ConnectorExecution, call, workspace string, op state.Operation) (*computerv1.ConnectorMutationResponse, error) {
 	if err := s.check(ctx, execution(current)); err != nil {
 		return nil, err
 	}
-	var command service.ConnectorCommand
-	mutationct.FillConnectorCommand(&command, mutationct.ConnectorRequest{WorkspaceID: workspace, Operation: op})
+	command := service.ConnectorCommand{WorkspaceID: workspace, Operation: op}
 	operation := invocation.Operation(ctx)
 	path, _ := target(op)
-	out, err := mutationct.ConnectorMutate(s.writes().Mutate(ctx, service.MutateCommand{OperationID: operation, CallID: call,
-		Request: command}))
+	out, err := s.writes().Mutate(ctx, service.MutateCommand{OperationID: operation, CallID: call,
+		Request: command})
+	var held *state.ConnectorOutcome
+	if out != nil {
+		held = out.Response
+	}
+	held, err = connectorAnswered(held, out != nil, err)
 	if err != nil {
 		return nil, &explained{err, func(code string) string {
 			return authority.WriteRefusalReason(code, s.slot.Sealed(), workspace, path)
 		}}
 	}
-	return MutationResult(s.slot, call, operation, workspace, path, op, out)
+	return MutationResult(s.slot, call, operation, workspace, path, op, held)
 }

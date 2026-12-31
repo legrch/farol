@@ -15,7 +15,7 @@ type ObserveQuery struct {
 }
 
 // ObserveResult is the attempt's retained or stored result.
-type ObserveResult struct{ Response *ConnectorResult }
+type ObserveResult struct{ Response *state.ConnectorOutcome }
 
 // Observe discloses the original attempt's retained result, or the stored
 // result when this root holds no record of it, only under current read
@@ -112,12 +112,4 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 		return &ObserveResult{Response: out}, nil
 	}
 	return nil, outcomeUnknown()
-}
-
-// Answer is the retained result; present is false for an absent result.
-func (r *ObserveResult) Answer() (result *ConnectorResult, present bool) {
-	if r == nil {
-		return nil, false
-	}
-	return r.Response, true
 }

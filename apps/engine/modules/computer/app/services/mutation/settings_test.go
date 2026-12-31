@@ -147,25 +147,26 @@ func TestSettingsOutcomeKeepsEveryFactOfTheEngine(t *testing.T) {
 			t.Fatal(name, out, err)
 		}
 	}
-	if out, err := settingsOutcome(&OwnerResult{}, authority.Fail("AUTHORITY_EXPIRED", "computer-approval")); out != nil || !errors.As(err, &failure) || *failure != (authority.Failure{Code: "AUTHORITY_EXPIRED", Source: "computer-approval", Retry: "never"}) {
+	if out, err := settingsOutcome(&state.Outcome{}, authority.Fail("AUTHORITY_EXPIRED", "computer-approval")); out != nil || !errors.As(err, &failure) || *failure != (authority.Failure{Code: "AUTHORITY_EXPIRED", Source: "computer-approval", Retry: "never"}) {
 		t.Fatal("classified", out, err)
 	}
+	// An answer is told to the edits as the engine gave it.
 	before := strings.Repeat("a", 64)
-	receipt := Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
-	got, err := settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable", Receipt: &receipt}, nil)
-	if want := (&state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-		Receipt: &state.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}}); err != nil || !reflect.DeepEqual(got, want) {
+	receipt := state.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 2, BeforeSHA256: &before, AfterSHA256: strings.Repeat("b", 64)}
+	completed := &state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable", Receipt: &receipt}
+	got, err := settingsOutcome(completed, nil)
+	if err != nil || got != completed {
 		t.Fatalf("completed %+v %v", got, err)
 	}
 	asked := state.Asked{OperationID: "op", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
-	got, err = settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
-		Failure: &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	got, err = settingsOutcome(&state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "failed", Publication: "memory_only",
+		Failure: &state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
 	if err != nil || !got.Answers(asked) || *got.Failure != (state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}) {
 		t.Fatalf("failed %+v %v", got, err)
 	}
 	// A receipt beside a failure is no completion.
-	got, err = settingsOutcome(&OwnerResult{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-		Receipt: &receipt, Failure: &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
+	got, err = settingsOutcome(&state.Outcome{OperationID: "op", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
+		Receipt: &receipt, Failure: &state.OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}}, nil)
 	if err != nil || got.Answers(asked) {
 		t.Fatalf("a receipt beside a failure: %+v %v", got, err)
 	}

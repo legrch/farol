@@ -10,23 +10,9 @@ import (
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-type Receipt struct {
-	Operation, RelativePath string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
-}
-
-// Failure is a recorded failure. It says nothing of another try: none is ever
-// allowed.
-type Failure struct {
-	Code, Source string
-}
-
 // executeBound is the single admission/native/publication engine. Task and
 // owner Settings select different authority owners, never different retries.
-func (s *Service) executeBound(ctx context.Context, binding state.Binding, op state.Operation) (*attemptResult, error) {
+func (s *Service) executeBound(ctx context.Context, binding state.Binding, op state.Operation) (*state.Outcome, error) {
 	s.gate.Lock()
 	prior, published, err := s.attempt.Begin(binding)
 	s.gate.Unlock()
@@ -36,7 +22,7 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 	if prior != nil {
 		return s.discloseResult(ctx, binding.WorkspaceID, op.Path(), prior, published)
 	}
-	finish := func(record *state.State, publication string, err error) (*attemptResult, error) {
+	finish := func(record *state.State, publication string, err error) (*state.Outcome, error) {
 		s.gate.Lock()
 		record, publication, err = s.attempt.Finish(record, publication, err)
 		s.gate.Unlock()
@@ -102,7 +88,8 @@ func (s *Service) executeBound(ctx context.Context, binding state.Binding, op st
 func (s *Service) terminalNative(ctx context.Context, op state.Operation, record state.State, native *store.MutationReceipt, err error) (*state.State, string, error) {
 	var receipt *state.Receipt
 	if native != nil {
-		receipt = &state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: cloneHash(native.BeforeSHA256), AfterSHA256: native.AfterSHA256}
+		held := state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: native.BeforeSHA256, AfterSHA256: native.AfterSHA256}.Clone()
+		receipt = &held
 	}
 	terminal, err := folder.Terminal(record, op, receipt, err)
 	if err != nil || terminal == nil {
@@ -118,31 +105,10 @@ func (s *Service) terminalNative(ctx context.Context, op state.Operation, record
 	return terminal, publication, nil
 }
 
-type attemptResult struct {
-	Phase, Publication string
-	Receipt            *Receipt
-	Failure            *Failure
-}
-
-func resultOf(record *state.State, publication string) *attemptResult {
-	out := &attemptResult{Phase: string(record.Phase()), Publication: publication}
-	if receipt := record.Receipt(); receipt != nil {
-		out.Receipt = &Receipt{Operation: string(receipt.Operation), RelativePath: receipt.RelativePath, Bytes: receipt.Bytes, Replacements: receipt.Replacements, BeforeSHA256: cloneHash(receipt.BeforeSHA256), AfterSHA256: receipt.AfterSHA256}
-	}
-	if failure := record.Failure(); failure != nil {
-		out.Failure = &Failure{Code: failure.Code, Source: failure.Source}
-	}
-	if record.Phase() == state.Prepared {
-		out.Phase = string(state.OutcomeUnknown)
-		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
-	}
-	return out
-}
-
-func (s *Service) discloseResult(ctx context.Context, workspaceID, path string, record *state.State, publication string) (*attemptResult, error) {
-	var response *attemptResult
+func (s *Service) discloseResult(ctx context.Context, workspaceID, path string, record *state.State, publication string) (*state.Outcome, error) {
+	var response *state.Outcome
 	_, err := s.current(ctx, workspaceID, path, nil, func() error {
-		response = resultOf(record, publication)
+		response = state.OutcomeOf(record, publication)
 		return nil
 	})
 	if err != nil {

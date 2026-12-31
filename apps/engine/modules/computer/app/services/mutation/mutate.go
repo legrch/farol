@@ -23,7 +23,7 @@ type MutateCommand struct {
 }
 
 // MutateResult is the attempt's retained result.
-type MutateResult struct{ Response *ConnectorResult }
+type MutateResult struct{ Response *state.ConnectorOutcome }
 
 // Mutate joins the current connector, its execution route, the shared
 // operation ledger and the mutation engine for ONE attempt. The ledger
@@ -35,7 +35,7 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, invalidRequest()
 	}
 	request := cmd.Request
-	edit, err := folder.NewEdit(request.WorkspaceID, convert(request.Operation))
+	edit, err := folder.NewEdit(request.WorkspaceID, request.Operation)
 	if err != nil {
 		return nil, &Boundary{Err: err}
 	}
@@ -218,19 +218,11 @@ type Slotted struct {
 // For binds the slot the operations of one request run on.
 func For(c *Connector, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
 
-// Answer is the mutation's result; present is false for an absent result.
-func (r *MutateResult) Answer() (result *ConnectorResult, present bool) {
-	if r == nil {
-		return nil, false
-	}
-	return r.Response, true
-}
-
 func (c *Connector) ready() bool {
 	return c != nil && c.d.Ledger != nil && c.d.Clock != nil && c.d.Gate != nil && c.d.Valid != nil
 }
 
 // settled is a durable terminal result.
-func settled(out *ConnectorResult, err error) bool {
+func settled(out *state.ConnectorOutcome, err error) bool {
 	return err == nil && out != nil && out.Publication == "durable" && (out.Phase == "completed" || out.Phase == "failed")
 }

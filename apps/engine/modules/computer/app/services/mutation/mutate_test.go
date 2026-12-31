@@ -132,7 +132,7 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 }
 
 func (h *mutationHarness) command(id string) MutateCommand {
-	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+	return MutateCommand{OperationID: id, CallID: "call", Request: ConnectorCommand{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}}
 }
 
 func boundaryCode(t *testing.T, err error, code string) {
@@ -201,7 +201,7 @@ func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
 	if !errors.Is(&Unsettled{Cause: &Boundary{Err: cause}}, cause) || (&Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
 		t.Fatal("markers")
 	}
-	if settled(&ConnectorResult{Publication: "durable", Phase: "completed"}, nil) != true || settled(&ConnectorResult{Publication: "memory", Phase: "completed"}, nil) {
+	if settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
 		t.Fatal("settlement")
 	}
 }
@@ -281,7 +281,7 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	h.d.Digester = digest
 	h.c = NewConnector(h.d)
 	cmd := h.command("op")
-	cmd.Request.Operation = Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+	cmd.Request.Operation = domain.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
 	h.f.native.run = func(_ context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
 		if err := domain.CheckPrecondition(r.Operation, &before); err != nil {

@@ -15,22 +15,14 @@ import (
 
 type OwnerCommand struct {
 	WorkspaceID string
-	Operation   Operation
+	Operation   state.Operation
 }
 
-type OwnerResult struct {
-	OperationID, WorkspaceID string
-	ComputerGeneration       uint64
-	Phase, Publication       string
-	Receipt                  *Receipt
-	Failure                  *Failure
-}
-
-func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResult, error) {
+func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*state.Outcome, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
+	edit, err := folder.NewEdit(r.WorkspaceID, r.Operation)
 	if err != nil {
 		return nil, err
 	}
@@ -42,7 +34,7 @@ func (s *OwnerService) Execute(ctx context.Context, r OwnerCommand) (*OwnerResul
 	if err != nil {
 		return nil, err
 	}
-	return ownerResponse(s.selected, edit.Workspace(), out), nil
+	return out, nil
 }
 
 // OwnerSelection is supplied by the trusted composition, not selected by a
@@ -103,11 +95,6 @@ func NewForOwnerExecution(ctx context.Context, selected OwnerSelection, current 
 		repository: repository, native: native, digester: digester, gate: gate, clock: clock, deadline: owner.deadline}}, nil
 }
 
-func ownerResponse(selected OwnerSelection, workspaceID string, out *attemptResult) *OwnerResult {
-	return &OwnerResult{OperationID: selected.OperationID, WorkspaceID: workspaceID, ComputerGeneration: selected.ComputerGeneration,
-		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
-}
-
 // A retained result is metadata. Observation neither renews write authority nor
 // dispatches a mutation. The root must select the same trusted owner/profile and
 // the original persisted operation/generation, even after approval changes.
@@ -130,7 +117,7 @@ func NewOwnerObserver(selected OwnerSelection, records ownerRecords) (*ownerObse
 	return &ownerObserver{selected: selected, records: records}, nil
 }
 
-func (s *ownerObserver) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
+func (s *ownerObserver) Observe(ctx context.Context, r OwnerObservation) (*state.Outcome, error) {
 	if s == nil || s.records == nil || ctx == nil || ctx.Err() != nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
@@ -165,7 +152,7 @@ func (s *ownerObserver) Observe(ctx context.Context, r OwnerObservation) (*Owner
 
 // Observe retains a known memory-only terminal result in the current lifetime.
 // A prepared peer is re-read without admitting, saving, tombstoning or executing.
-func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerResult, error) {
+func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*state.Outcome, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
@@ -173,7 +160,7 @@ func (s *OwnerService) Observe(ctx context.Context, r OwnerObservation) (*OwnerR
 	return observer.Observe(ctx, r)
 }
 
-func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *state.State, publication string) (*OwnerResult, error) {
+func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *state.State, publication string) (*state.Outcome, error) {
 	binding := record.Binding()
 	if _, err := state.Restore(binding, record.Phase(), record.Receipt(), record.Failure()); err != nil {
 		return nil, storeUnavailable()
@@ -181,5 +168,5 @@ func observeOwnerRecord(selected OwnerSelection, r OwnerObservation, record *sta
 	if binding.Identity != selected.identity() || binding.ComputerGeneration != selected.ComputerGeneration || binding.WorkspaceID != r.WorkspaceID || binding.RelativePath != r.RelativePath {
 		return nil, authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 	}
-	return ownerResponse(selected, r.WorkspaceID, resultOf(record, publication)), nil
+	return state.OutcomeOf(record, publication), nil
 }

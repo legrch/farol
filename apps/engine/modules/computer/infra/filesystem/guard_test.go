@@ -136,14 +136,14 @@ func publicationFixture(t *testing.T, route, kind string, paths ...string) (*Mut
 			Policy: authority.Policy{ExpiresAt: now.Add(time.Minute), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: a.Capabilities, Network: a.Network, Commands: a.Commands}}}
 	o := &publicationOwners{approval: a, participant: p, binding: b, now: now, connector: route == "connector"}
 	j := &publicationJournal{owners: o}
-	var op mutationsvc.Operation = mutationsvc.Write{RelativePath: path, Content: "new"}
+	var op mutation.Operation = mutation.Write{RelativePath: path, Content: "new"}
 	operation := mutation.WriteKind
 	if kind != "create" {
 		f.work.children["note.md"] = f.file("old")
 		hash := payloadHash([]byte("old"))
-		op = mutationsvc.Write{RelativePath: path, Content: "new", ExpectedSHA256: &hash}
+		op = mutation.Write{RelativePath: path, Content: "new", ExpectedSHA256: &hash}
 		if kind == "edit" {
-			op = mutationsvc.Edit{RelativePath: path, ExpectedSHA256: hash, Edits: []mutationsvc.TextEdit{{OldText: "old", NewText: "new"}}}
+			op = mutation.Edit{RelativePath: path, ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 			operation = mutation.EditKind
 		}
 	}

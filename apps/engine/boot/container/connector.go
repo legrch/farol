@@ -22,11 +22,11 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
+	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -218,7 +218,7 @@ func (c *Connector) Edits() mutationsvc.Session {
 // none.
 func (c *Connector) Commands() processsvc.Root {
 	return processsvc.Root{Writer: c.commands, Timers: systemclock.System{},
-		Gate: func() processsvc.Gate { return &sync.Mutex{} }, Valid: envelope.ValidID, Retirement: mutationct.ProcessRetirement,
+		Gate: func() processsvc.Gate { return &sync.Mutex{} }, Valid: envelope.ValidID, Retirement: mutationrpc.ProcessRetirement,
 		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Clock: func() computerport.Clock { return c.Clock },
 		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: connectorinfra.AuditCodec{}, Slots: c.auditSlots}
 }

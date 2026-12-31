@@ -169,7 +169,7 @@ func newExecutionFixture(t *testing.T) executionFixture {
 			TurnID: binding.TurnID, CallID: "call", Generation: 90, Operation: state.WriteKind},
 	}
 	f := executionFixture{selection: selection, lease: lease, store: store, native: native, clock: clock,
-		request: ConnectorCommand{WorkspaceID: "work", Operation: Write{RelativePath: "note.md", Content: "new"}}}
+		request: ConnectorCommand{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}}
 	f.service = f.restart(t)
 	return f
 }
@@ -191,7 +191,7 @@ func TestMutationExecutionExactlyOnceAndOwnedValues(t *testing.T) {
 	if err != nil || second.Receipt.AfterSHA256 != writtenHash || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatalf("%#v %v", second, err)
 	}
-	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
+	f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
 	_, err = f.service.Execute(context.Background(), f.request)
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 }
@@ -394,7 +394,7 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := f.restart(t)
-	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
+	f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
 	_, err = other.Execute(context.Background(), f.request)
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 	if f.native.calls != 1 || f.store.saves != 1 {

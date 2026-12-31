@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -240,15 +239,18 @@ func TestConnectorMutationWireRejectsCrossedResult(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []func(*mutationct.ConnectorResponse){
-		func(v *mutationct.ConnectorResponse) { v.OperationID = "crossed" },
-		func(v *mutationct.ConnectorResponse) { v.Origin.CallID = "crossed" },
-		func(v *mutationct.ConnectorResponse) { v.Origin.ConnectorGeneration++ },
-		func(v *mutationct.ConnectorResponse) { v.ComputerGeneration++ },
-		func(v *mutationct.ConnectorResponse) { v.Phase = "failed" },
-		func(v *mutationct.ConnectorResponse) { v.Receipt.Bytes = 8*1024*1024 + 1 },
-		func(v *mutationct.ConnectorResponse) { v.Receipt.Replacements = 1 },
-		func(v *mutationct.ConnectorResponse) { hash := strings.Repeat("b", 64); v.Receipt.BeforeSHA256 = &hash },
+	for _, change := range []func(*mutationstate.ConnectorOutcome){
+		func(v *mutationstate.ConnectorOutcome) { v.OperationID = "crossed" },
+		func(v *mutationstate.ConnectorOutcome) { v.Origin.CallID = "crossed" },
+		func(v *mutationstate.ConnectorOutcome) { v.Origin.ConnectorGeneration++ },
+		func(v *mutationstate.ConnectorOutcome) { v.ComputerGeneration++ },
+		func(v *mutationstate.ConnectorOutcome) { v.Phase = "failed" },
+		func(v *mutationstate.ConnectorOutcome) { v.Receipt.Bytes = 8*1024*1024 + 1 },
+		func(v *mutationstate.ConnectorOutcome) { v.Receipt.Replacements = 1 },
+		func(v *mutationstate.ConnectorOutcome) {
+			hash := strings.Repeat("b", 64)
+			v.Receipt.BeforeSHA256 = &hash
+		},
 	} {
 		copy := *original
 		receipt := *original.Receipt
@@ -752,7 +754,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			return "computer.workspace.mutation.read", "", read(s, "settings", "note.md")
 		}, want: refused("COMPUTER_MUTATION_OPERATION_CONFLICT")},
 		{name: "read-refused-record", prepare: func(s *computerConnector, _ *chatMutationJournal) {
-			insert(s, "refused", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md"), Failure: &mutationct.Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}})
+			insert(s, "refused", &settingsMutationOperation{ConnectorScope: true, Settled: true, Workspace: "work", Path: "note.md", Mutation: unranMutation(t, s, "note.md"), Failure: authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")})
 		}, request: func(s *computerConnector) (string, string, any) {
 			return "computer.workspace.mutation.read", "", read(s, "refused", "note.md")
 		}, want: refused("AUTHORITY_PATH_DENIED")},
@@ -863,7 +865,7 @@ func unranMutation(t *testing.T, s *computerConnector, path string) *mutationsvc
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
 	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{
-		OperationID: "capture", CallID: "call", Request: mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutationsvc.Write{RelativePath: path, Content: "new"}},
+		OperationID: "capture", CallID: "call", Request: mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: mutationstate.Write{RelativePath: path, Content: "new"}},
 	})
 	if err == nil || l.attempt == nil || !l.attempt.Unran() || l.attempt.Workspace() != "work" || l.attempt.Path() != path {
 		t.Fatal("missing refused mutation", err)

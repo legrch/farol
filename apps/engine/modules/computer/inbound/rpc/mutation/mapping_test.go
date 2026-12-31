@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
@@ -28,11 +28,11 @@ var (
 	after  = strings.Repeat("b", 64)
 )
 
-func stored(kind string) *mutationct.ConnectorResponse {
-	return &mutationct.ConnectorResponse{OperationID: "operation", WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3,
-		Origin: mutationct.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 4,
-			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 1, Generation: 2, Operation: kind},
-		Phase: "completed", Publication: "durable"}
+func stored(kind string) *state.ConnectorOutcome {
+	return &state.ConnectorOutcome{Outcome: state.Outcome{OperationID: "operation", WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable"},
+		RelativePath: "note.md",
+		Origin: state.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 4,
+			SessionID: "session", TaskID: "task", ParticipantID: "participant", TurnID: "turn", CallID: "call", TaskEpoch: 1, Generation: 2, Operation: state.Kind(kind)}}
 }
 
 const head = `{"execution":{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"1","participantId":"participant","turnId":"turn","generation":"2"},` +
@@ -42,26 +42,26 @@ const head = `{"execution":{"ownerId":"owner","sessionId":"session","taskId":"ta
 
 func TestEveryAnswerKeepsItsSpelling(t *testing.T) {
 	write := stored("write")
-	write.Receipt = &mutationct.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 0, AfterSHA256: after}
+	write.Receipt = &state.EffectReceipt{Operation: "write", RelativePath: "note.md", Bytes: 0, AfterSHA256: after}
 	edit := stored("edit")
-	edit.Receipt = &mutationct.Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 5, Replacements: 1, BeforeSHA256: &before, AfterSHA256: after}
+	edit.Receipt = &state.EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 5, Replacements: 1, BeforeSHA256: &before, AfterSHA256: after}
 	remove := stored("remove")
-	remove.Receipt = &mutationct.Receipt{Operation: "remove", RelativePath: "note.md", BeforeSHA256: &before}
+	remove.Receipt = &state.EffectReceipt{Operation: "remove", RelativePath: "note.md", BeforeSHA256: &before}
 	failed := stored("write")
-	failed.Phase, failed.Failure = "failed", &mutationct.OutcomeFailure{Code: "WORKSPACE_CONFLICT", Source: "workspace", Retry: "never"}
+	failed.Phase, failed.Failure = "failed", &state.OutcomeFailure{Code: "WORKSPACE_CONFLICT", Source: "workspace"}
 	unknown := stored("write")
 	unknown.Phase, unknown.Publication = "outcome_unknown", "memory_only"
-	unknown.Failure = &mutationct.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}
+	unknown.Failure = &state.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
 	for name, tc := range map[string]struct {
-		input mutationct.Operation
-		out   *mutationct.ConnectorResponse
+		input state.Operation
+		out   *state.ConnectorOutcome
 		tail  string
 	}{
-		"write": {mutationct.Write{RelativePath: "note.md"}, write,
+		"write": {state.Write{RelativePath: "note.md"}, write,
 			`"operation":"write"},"phase":"completed","publication":"durable","receipt":{"operation":"write","relativePath":"note.md","bytes":"0","replacements":0,"afterSHA256":"` + after + `"}}`},
-		"edit": {mutationct.Edit{RelativePath: "note.md", ExpectedSHA256: before}, edit,
+		"edit": {state.Edit{RelativePath: "note.md", ExpectedSHA256: before}, edit,
 			`"operation":"edit"},"phase":"completed","publication":"durable","receipt":{"operation":"edit","relativePath":"note.md","bytes":"5","replacements":1,"beforeSHA256":"` + before + `","afterSHA256":"` + after + `"}}`},
-		"remove": {mutationct.Remove{RelativePath: "note.md", ExpectedSHA256: before}, remove,
+		"remove": {state.Remove{RelativePath: "note.md", ExpectedSHA256: before}, remove,
 			`"operation":"remove"},"phase":"completed","publication":"durable","removeReceipt":{"operation":"remove","relativePath":"note.md","beforeSHA256":"` + before + `"}}`},
 		"failed": {nil, failed,
 			`"operation":"write"},"phase":"failed","publication":"durable","failure":{"code":"WORKSPACE_CONFLICT","source":"workspace","retry":"never"}}`},
@@ -83,10 +83,10 @@ func TestACrossedResultIsNoAnswer(t *testing.T) {
 		t.Fatal("empty result accepted")
 	}
 	out := stored("write")
-	out.Receipt = &mutationct.Receipt{Operation: "write", RelativePath: "note.md", AfterSHA256: after}
-	for name, input := range map[string]mutationct.Operation{
-		"kind":   mutationct.Remove{RelativePath: "note.md", ExpectedSHA256: before},
-		"before": mutationct.Write{RelativePath: "note.md", ExpectedSHA256: &before},
+	out.Receipt = &state.EffectReceipt{Operation: "write", RelativePath: "note.md", AfterSHA256: after}
+	for name, input := range map[string]state.Operation{
+		"kind":   state.Remove{RelativePath: "note.md", ExpectedSHA256: before},
+		"before": state.Write{RelativePath: "note.md", ExpectedSHA256: &before},
 	} {
 		if got, err := MutationResult(slotStub{}, "call", "operation", "work", "note.md", input, out); got != nil || err != errResultCrossed {
 			t.Fatal(name, got, err)
@@ -96,5 +96,22 @@ func TestACrossedResultIsNoAnswer(t *testing.T) {
 	out.Origin.BuildID = strings.Repeat("x", 64*1024)
 	if got, err := MutationResult(slotStub{}, "call", "operation", "work", "note.md", nil, out); got != nil || err != errResultCrossed {
 		t.Fatal("an oversized answer", err)
+	}
+}
+
+// A connector generation past the safe integers of the desktop is told whole.
+func TestConnectorContractFullUint64ConnectorGenerationMapping(t *testing.T) {
+	for generation, spelledAs := range map[uint64]string{9007199254740993: "9007199254740993", ^uint64(0): "18446744073709551615"} {
+		source := stored("write")
+		source.Receipt = &state.EffectReceipt{Operation: "write", RelativePath: "note.md", AfterSHA256: after}
+		source.Origin.ConnectorGeneration = generation
+		out, err := MutationResult(slotStub{}, "call", "operation", "work", "note.md", nil, source)
+		if err != nil || out.GetOrigin().GetBinding().GetConnectorGeneration() != spelledAs {
+			t.Fatalf("connector generation %d lost precision: %v %v", generation, out, err)
+		}
+		source.Origin.ConnectorGeneration = 1
+		if out.GetOrigin().GetBinding().GetConnectorGeneration() != spelledAs {
+			t.Fatal("connector generation aliases the engine's origin")
+		}
 	}
 }

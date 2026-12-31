@@ -24,6 +24,33 @@ type EffectReceipt struct {
 // OutcomeFailure is why an edit failed or its outcome is unknown.
 type OutcomeFailure struct{ Code, Source string }
 
+// ConnectorOutcome is what one connector mutation answers: the outcome, the
+// file it names and the original execution it came from.
+type ConnectorOutcome struct {
+	Outcome
+	RelativePath string
+	Origin       ConnectorOrigin
+}
+
+// OutcomeOf is what record tells under publication. A record that is only
+// prepared has an unknown outcome.
+func OutcomeOf(record *State, publication string) *Outcome {
+	binding := record.Binding()
+	out := &Outcome{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID, ComputerGeneration: binding.ComputerGeneration,
+		Phase: string(record.Phase()), Publication: publication}
+	if receipt := record.Receipt(); receipt != nil {
+		out.Receipt = &EffectReceipt{Operation: string(receipt.Operation), RelativePath: receipt.RelativePath, Bytes: receipt.Bytes, Replacements: receipt.Replacements, BeforeSHA256: cloneHash(receipt.BeforeSHA256), AfterSHA256: receipt.AfterSHA256}
+	}
+	if failure := record.Failure(); failure != nil {
+		out.Failure = &OutcomeFailure{Code: failure.Code, Source: failure.Source}
+	}
+	if record.Phase() == Prepared {
+		out.Phase = string(OutcomeUnknown)
+		out.Failure = &OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
+	}
+	return out
+}
+
 // Asked is the exact original edit an outcome is asked for.
 type Asked struct {
 	OperationID, WorkspaceID, RelativePath string

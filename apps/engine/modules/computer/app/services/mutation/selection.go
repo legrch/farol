@@ -32,22 +32,6 @@ func classify(err error) error {
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
-func convert(op Operation) state.Operation {
-	switch v := op.(type) {
-	case Write:
-		return state.Write{RelativePath: v.RelativePath, Content: v.Content, ExpectedSHA256: cloneHash(v.ExpectedSHA256)}
-	case Edit:
-		edits := make([]state.TextEdit, len(v.Edits))
-		for i, e := range v.Edits {
-			edits[i] = state.TextEdit{OldText: e.OldText, NewText: e.NewText}
-		}
-		return state.Edit{RelativePath: v.RelativePath, Edits: edits, ExpectedSHA256: v.ExpectedSHA256}
-	case Remove:
-		return state.Remove{RelativePath: v.RelativePath, ExpectedSHA256: v.ExpectedSHA256}
-	}
-	return nil
-}
-
 func (s *Service) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {
 	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
 	if err != nil || !state.SHA256(digest) {

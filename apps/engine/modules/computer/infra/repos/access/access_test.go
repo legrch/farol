@@ -120,20 +120,20 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 				f.admission.Policy.Capabilities = []authority.Capability{authority.Write}
 				f.participant.MutationOwnership = authority.TaskOwnership
 				approve(t, f)
-				var op mutationsvc.Operation = mutationsvc.Write{RelativePath: "note.md", Content: "new"}
+				var op mutation.Operation = mutation.Write{RelativePath: "note.md", Content: "new"}
 				operation := mutation.WriteKind
 				if kind == "parents" {
-					op = mutationsvc.Write{RelativePath: "nested/deeper/note.md", Content: "new"}
+					op = mutation.Write{RelativePath: "nested/deeper/note.md", Content: "new"}
 				}
 				if kind != "create" && kind != "parents" {
 					if err := os.WriteFile(filepath.Join(f.workspace, "note.md"), []byte("old"), 0600); err != nil {
 						t.Fatal(err)
 					}
 					hash := fmt.Sprintf("%x", sha256.Sum256([]byte("old")))
-					op = mutationsvc.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
+					op = mutation.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 					if kind == "edit" {
 						operation = mutation.EditKind
-						op = mutationsvc.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutationsvc.TextEdit{{OldText: "old", NewText: "new"}}}
+						op = mutation.Edit{RelativePath: "note.md", ExpectedSHA256: hash, Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}}
 					}
 				}
 				journal := &nativePublicationRecords{}

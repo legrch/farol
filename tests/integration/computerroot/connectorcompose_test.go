@@ -22,7 +22,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
@@ -241,8 +240,7 @@ func TestConnectorDrainRefusesAnUnreadableLedger(t *testing.T) {
 		t.Fatal("nothing to drain", err)
 	}
 	commands.Records = connectorRecords{}
-	var failure *mutationct.Failure
-	if err := c.Commands().DrainProcesses(context.Background()); !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" || failure.Retry != "never" {
+	if err := c.Commands().DrainProcesses(context.Background()); err == nil || err.Error() != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN (operation-store)" {
 		t.Fatal("an unreadable ledger was reported drained", err)
 	}
 }

@@ -269,7 +269,7 @@ func TestConnectorMutationAtMostOnceAndOriginalOrigin(t *testing.T) {
 	if err != nil || retained == nil || b.Identity != f.selection.identity() || b.Connector != f.selection.Origin || retained.Binding() != b || f.store.admissions != 1 || f.store.saves != 1 || f.native.calls != 1 {
 		t.Fatal("replayed effect or changed stored origin")
 	}
-	f.request.Operation = Write{RelativePath: "note.md", Content: "different"}
+	f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
 	out, err := f.connector.Execute(context.Background(), f.request)
 	if out != nil {
 		t.Fatal("changed payload disclosed")
@@ -297,7 +297,7 @@ func TestConnectorRemoveOriginalOperationIsNotReplayed(t *testing.T) {
 		}
 		return &store.MutationReceipt{Operation: "remove", RelativePath: r.Operation.Path(), BeforeSHA256: &hash}, nil
 	}
-	request := ConnectorCommand{WorkspaceID: "work", Operation: Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
+	request := ConnectorCommand{WorkspaceID: "work", Operation: state.Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
 	for i := 0; i < 2; i++ {
 		out, err := service.Execute(context.Background(), request)
 		if err != nil || out == nil || out.Phase != "completed" || out.Publication != "durable" || out.Receipt == nil || out.Receipt.Operation != "remove" || out.Receipt.BeforeSHA256 == nil || *out.Receipt.BeforeSHA256 != hash || out.Receipt.AfterSHA256 != "" {
@@ -320,7 +320,7 @@ func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
 	f.native.run = func(context.Context, store.MutationRequest) (*store.MutationReceipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
 	}
-	request := ConnectorCommand{WorkspaceID: "work", Operation: Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
+	request := ConnectorCommand{WorkspaceID: "work", Operation: state.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
 	for i := 0; i < 2; i++ {
 		out, err := service.Execute(context.Background(), request)
 		if err != nil || out == nil || out.Phase != "outcome_unknown" || out.Failure == nil || out.Failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" {

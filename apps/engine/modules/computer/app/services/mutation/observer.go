@@ -94,7 +94,7 @@ func (s *Service) inspect(loaded *state.State) (*state.State, string, error) {
 	return s.attempt.Inspect(loaded)
 }
 
-func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation) (*ConnectorResult, error) {
+func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation) (*state.ConnectorOutcome, error) {
 	if s == nil || s.records == nil || s.current == nil || !state.Identifier(r.WorkspaceID, 120) || !state.RelativePath(r.RelativePath) {
 		return nil, invalid()
 	}
@@ -111,7 +111,7 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 			return nil, storeUnavailable()
 		}
 	}
-	var response *ConnectorResult
+	var response *state.ConnectorOutcome
 	err = s.authorized(ctx, r, func() error {
 		record, publication, err := s.retained.inspect(record)
 		if err != nil {
@@ -127,7 +127,7 @@ func (s *ConnectorObserver) Observe(ctx context.Context, r ConnectorObservation)
 		if b.Identity != s.owner.identity() || b.WorkspaceID != r.WorkspaceID || b.RelativePath != r.RelativePath {
 			return authority.Fail("COMPUTER_MUTATION_OPERATION_CONFLICT", "operation-store")
 		}
-		response = connectorResponse(b, resultOf(record, publication))
+		response = connectorResponse(b, state.OutcomeOf(record, publication))
 		return nil
 	})
 	if err != nil {

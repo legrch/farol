@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestObserveReadsTheOriginalAttempt(t *testing.T) {
@@ -94,7 +95,7 @@ func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
 			// The later session has its own ledger over the same journal.
 			h.l.records = map[string]*mutationRecord{}
 			repeat := h.command("op")
-			repeat.CallID, repeat.Request.Operation = "later", Write{RelativePath: other, Content: "new"}
+			repeat.CallID, repeat.Request.Operation = "later", domain.Write{RelativePath: other, Content: "new"}
 			var unsettled *Unsettled
 			if _, err := For(h.c, h.slot).Mutate(ctx, repeat); !errors.As(err, &unsettled) {
 				t.Fatal("the repeat was not answered as an unsettled outcome", err)

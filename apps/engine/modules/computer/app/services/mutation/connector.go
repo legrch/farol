@@ -14,32 +14,18 @@ import (
 
 type ConnectorCommand struct {
 	WorkspaceID string
-	Operation   Operation
+	Operation   state.Operation
 }
 
-type ConnectorResult struct {
-	OperationID, WorkspaceID, RelativePath string
-	ComputerGeneration                     uint64
-	Origin                                 state.ConnectorOrigin
-	Phase, Publication                     string
-	Receipt                                *Receipt
-	Failure                                *Failure
-}
-
-func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*ConnectorResult, error) {
+func (s *ConnectorService) Execute(ctx context.Context, r ConnectorCommand) (*state.ConnectorOutcome, error) {
 	if s == nil || s.engine == nil {
 		return nil, invalid()
 	}
-	edit, err := folder.NewEdit(r.WorkspaceID, convert(r.Operation))
+	edit, err := folder.NewEdit(r.WorkspaceID, r.Operation)
 	if err != nil {
 		return nil, err
 	}
 	return s.execute(ctx, edit)
-}
-
-// Select names the workspace and operation of this command.
-func (c *ConnectorCommand) Select(workspaceID string, operation Operation) {
-	c.WorkspaceID, c.Operation = workspaceID, operation
 }
 
 // ConnectorOwner is selected by the authenticated profile composition. Stable
@@ -121,7 +107,7 @@ func (l *connectorMutationLease) WithSnapshot(ctx context.Context, participant s
 	return inspected
 }
 
-func (s *ConnectorService) execute(ctx context.Context, edit folder.Edit) (*ConnectorResult, error) {
+func (s *ConnectorService) execute(ctx context.Context, edit folder.Edit) (*state.ConnectorOutcome, error) {
 	if edit.Kind() != s.selected.Origin.Operation {
 		return nil, invalid()
 	}
@@ -147,8 +133,6 @@ func (s *ConnectorService) refusedAsHeld() bool {
 	return s.engine.refusedAsHeld
 }
 
-func connectorResponse(binding state.Binding, out *attemptResult) *ConnectorResult {
-	return &ConnectorResult{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID,
-		RelativePath: binding.RelativePath, ComputerGeneration: binding.ComputerGeneration, Origin: binding.Connector,
-		Phase: out.Phase, Publication: out.Publication, Receipt: out.Receipt, Failure: out.Failure}
+func connectorResponse(binding state.Binding, out *state.Outcome) *state.ConnectorOutcome {
+	return &state.ConnectorOutcome{Outcome: *out, RelativePath: binding.RelativePath, Origin: binding.Connector}
 }

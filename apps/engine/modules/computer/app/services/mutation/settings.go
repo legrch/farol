@@ -66,19 +66,14 @@ func (e settingsExecution) Observer() repo.SettingsObserver { return settingsObs
 
 // Execute implements capability.SettingsExecution.
 func (e settingsExecution) Execute(ctx context.Context, workspace string, edit state.Edit) (*state.Outcome, error) {
-	edits := make([]TextEdit, len(edit.Edits))
-	for i, v := range edit.Edits {
-		edits[i] = TextEdit{OldText: v.OldText, NewText: v.NewText}
-	}
-	return settingsOutcome(e.service.Execute(ctx, OwnerCommand{WorkspaceID: workspace,
-		Operation: Edit{RelativePath: edit.RelativePath, ExpectedSHA256: edit.ExpectedSHA256, Edits: edits}}))
+	return settingsOutcome(e.service.Execute(ctx, OwnerCommand{WorkspaceID: workspace, Operation: edit}))
 }
 
 // settingsObserver reads one original edit's outcome through its owner engine,
 // the executed one or a read-only one. The record keeps it.
 type settingsObserver struct {
 	owner interface {
-		Observe(context.Context, OwnerObservation) (*OwnerResult, error)
+		Observe(context.Context, OwnerObservation) (*state.Outcome, error)
 	}
 }
 
@@ -89,16 +84,9 @@ func (r settingsObserver) Observe(ctx context.Context, q repo.SettingsObservatio
 
 // settingsOutcome is the engine's result as the edits judge it. No result
 // without an error is an unknown outcome.
-func settingsOutcome(v *OwnerResult, err error) (*state.Outcome, error) {
+func settingsOutcome(v *state.Outcome, err error) (*state.Outcome, error) {
 	if err != nil || v == nil {
 		return nil, authority.Fail(state.Disclosed(err))
 	}
-	out := &state.Outcome{OperationID: v.OperationID, WorkspaceID: v.WorkspaceID, ComputerGeneration: v.ComputerGeneration, Phase: v.Phase, Publication: v.Publication}
-	if r := v.Receipt; r != nil {
-		out.Receipt = &state.EffectReceipt{Operation: r.Operation, RelativePath: r.RelativePath, Bytes: r.Bytes, Replacements: r.Replacements, BeforeSHA256: cloneHash(r.BeforeSHA256), AfterSHA256: r.AfterSHA256}
-	}
-	if f := v.Failure; f != nil {
-		out.Failure = &state.OutcomeFailure{Code: f.Code, Source: f.Source}
-	}
-	return out, nil
+	return v, nil
 }

@@ -77,7 +77,8 @@ const repository = "../../../../../../"
 // Where a code that a tool answers with can be written.
 var written = []string{
 	"pkg/envelope", "pkg/server", "pkg/socket",
-	"apps/engine/modules/computer/inbound/rpc/connector", "apps/engine/modules/computer/inbound/peers/{workspace,mutation,process}",
+	"apps/engine/modules/computer/inbound/rpc/connector", "apps/engine/modules/computer/inbound/peers/{workspace,process}",
+	"apps/engine/modules/computer/inbound/rpc/mutation",
 	"apps/engine/modules/computer/infra/connector",
 	"apps/engine/modules/computer/app/services/{authority,mutation,process,workspace}", "apps/engine/modules/computer/app/capabilities/{browse,connector,dispatch,execution,registry}",
 	"apps/engine/modules/computer/domain/{authority,browse,connector,fence,folder,mutation,process}",
