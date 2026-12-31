@@ -2,8 +2,6 @@ package container
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,7 +35,6 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
-	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/memoryresults"
 	"github.com/legrch/farol/tests/support/readintent"
 	"github.com/legrch/farol/tests/support/taskfixture"
@@ -826,73 +823,6 @@ func TestReadIntentPromotionLetsTheBrowserReplyThatFreesChatBeRead(t *testing.T)
 	if computer.rootState().Unknown() || f.count("prepared") != 2 || f.count("promote-conversation") != 1 || f.count("dispatch") != 2 {
 		t.Fatal("poisoned or unqueued", f.count("prepared"), f.count("promote-conversation"))
 	}
-}
-
-// The requests these tests make of the read intents' owner. Production reaches
-// the same owner in process, through chat.readonly.*.
-type (
-	readIntentAdmission struct {
-		Publication               wire.ComputerAuthorityPublication
-		SessionId, TaskId, TurnId string
-		WorkspaceIds              []string
-	}
-	readApproved struct {
-		Admission                intentdomain.Receipt
-		ApprovalId, PrincipalKey string
-	}
-	readResolved struct {
-		Admission  intentdomain.Receipt
-		Selection  wire.BrowserSelection
-		Resolution wire.BrowserResolution
-		Required   wire.BrowserRequiredControls
-	}
-	readPromotion struct {
-		Admission  intentdomain.Receipt
-		Selection  wire.BrowserSelection
-		Resolution wire.BrowserResolution
-		Required   wire.BrowserRequiredControls
-		Prompt     string
-	}
-	readWithdrawal struct{ Admission intentdomain.Receipt }
-	readWithdrawn  struct{ Admission intentdomain.Receipt }
-)
-
-func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIntentAdmission) (*intentdomain.Receipt, error) {
-	raw, err := json.Marshal(in)
-	if err != nil {
-		return nil, err
-	}
-	digest := sha256.Sum256(raw)
-	out, err := s.intents.Admit(ctx, intentsvc.AdmitCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication),
-		SessionID: in.SessionId, TaskID: in.TaskId, TurnID: in.TurnId, WorkspaceIDs: in.WorkspaceIds, Digest: hex.EncodeToString(digest[:])})
-	if err != nil {
-		return nil, err
-	}
-	return &out.Receipt, nil
-}
-
-func portReadSelection(s wire.BrowserSelection) intentdomain.Selection {
-	return intentdomain.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountId, ModelID: s.ModelId, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorId, ConnectorGrantID: s.ConnectorGrantId}
-}
-
-func (s *ComputerIngress) promoteRead(ctx context.Context, operation string, in readPromotion) (*wire.ChatHandle, error) {
-	r := in.Resolution
-	out, err := s.intents.Promote(ctx, intentsvc.PromoteCommand{OperationID: operation, Receipt: in.Admission,
-		Promotion: intentdomain.Promotion{Prompt: in.Prompt, Selection: portReadSelection(in.Selection),
-			Resolution: intentdomain.Resolution{RequestedAlias: r.RequestedAlias, RequestedExecutor: r.RequestedExecutor, RequestedEffort: r.RequestedEffort, RequestedMode: r.RequestedMode, Resolved: portReadSelection(r.Resolved), ConfigSHA256: r.ConfigSHA256, TranslationID: r.TranslationId},
-			Required:   intentdomain.Controls{Model: in.Required.Model, Effort: in.Required.Effort, Mode: in.Required.Mode, Connector: in.Required.Connector}}})
-	if err != nil {
-		return nil, err
-	}
-	b := out.Handle.Binding
-	return &wire.ChatHandle{HandleId: out.Handle.ID, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
-}
-
-func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in readWithdrawal) (*readWithdrawn, error) {
-	if _, err := s.intents.Withdraw(ctx, intentsvc.WithdrawCommand{OperationID: operation, Receipt: in.Admission}); err != nil {
-		return nil, err
-	}
-	return &readWithdrawn{Admission: in.Admission}, nil
 }
 
 func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
