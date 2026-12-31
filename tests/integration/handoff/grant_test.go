@@ -274,10 +274,10 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	m.decide("computer.update-commands", "commands", map[string]any{"commands": "none"})
 	m.connect()
 
-	// The publication only reads the journal: no project is listed from it.
-	listed := m.chat.call("task.handoff.catalogue", wire.Empty{}, "")
-	if listed.Status != "unavailable" || text(listed.Code) != "TASK_UNAVAILABLE" || listed.Data != nil {
-		t.Fatal("catalogue ", listed.Status, " ", text(listed.Code), " ", string(listed.Data))
+	// With commands off no project is offered, and the empty list says why.
+	listed := ok[wire.TaskHandoffCatalogue](m.chat, "task.handoff.catalogue", "TaskHandoffCatalogue", wire.Empty{}, "")
+	if len(listed.Projects) != 0 || text(listed.Reason) != "TASK_FULL_ACCESS_REQUIRED" {
+		t.Fatalf("catalogue %+v", listed)
 	}
 	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
 	if len(rows) != 2 {
@@ -287,7 +287,7 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	if seen := m.status(running); seen.Observed || seen.Row.Lifecycle != "running" {
 		t.Fatal(seen)
 	}
-	if out := m.chat.call("task.handoff.create", m.creating("another"), "create-2"); out.Status != "unavailable" || text(out.Code) != "TASK_UNAVAILABLE" {
+	if out := m.chat.call("task.handoff.create", m.creating("another"), "create-2"); out.Status != "refused" || text(out.Code) != "TASK_FULL_ACCESS_REQUIRED" {
 		t.Fatal("create ", out.Status, " ", text(out.Code))
 	}
 	if stopped := m.ownerStops(running, "running", "owner-stop"); !stopped.Requested || stopped.Receipt.State != "known" {

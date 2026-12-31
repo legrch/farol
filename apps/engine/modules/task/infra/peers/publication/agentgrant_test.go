@@ -172,7 +172,7 @@ func TestAgentGrantRefusesWhatTheCandidateDoesNotName(t *testing.T) {
 		"full access off": {func(c *agentCase) { c.approval.FullShell = false; c.publish() }, task.ErrFullAccess},
 		"read only":       {func(c *agentCase) { c.approval.Workspaces[0].Access = "read"; c.publish() }, task.ErrAgentWorkspace},
 		"excluded":        {func(c *agentCase) { c.approval.Excluded = []string{"other"}; c.publish() }, task.ErrAgentWorkspace},
-		"journal only":    {func(c *agentCase) { c.approval.FullShell, c.approval.JournalOnly = false, true; c.publish() }, task.ErrUnavailable},
+		"journal only":    {func(c *agentCase) { c.approval.FullShell, c.approval.JournalOnly = false, true; c.publish() }, task.ErrFullAccess},
 		"no publication":  {func(c *agentCase) { c.source.absent = true }, task.ErrUnavailable},
 		"no scratch":      {func(c *agentCase) { c.scratch.inode = 0 }, task.ErrUnavailable},
 		"no verifier":     {func(c *agentCase) { c.grants.Verifier = nil }, task.ErrUnavailable},

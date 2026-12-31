@@ -252,7 +252,7 @@ func TestFactsThatRefuseTouchNoHost(t *testing.T) {
 		change func(*world)
 		want   error
 	}{
-		"journal only": {func(w *world) { w.facts.Grant.JournalOnly = true }, task.ErrUnavailable},
+		"journal only": {func(w *world) { w.facts.Grant.JournalOnly = true }, task.ErrFullAccess},
 		"commands":     {func(w *world) { w.facts.Grant.FullShell = false }, task.ErrFullAccess},
 		"exclusion":    {func(w *world) { w.facts.Grant.Excluded = []string{"work"} }, task.ErrAgentWorkspace},
 		"no folder": {func(w *world) {

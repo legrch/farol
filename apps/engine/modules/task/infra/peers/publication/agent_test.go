@@ -127,7 +127,7 @@ func TestFactsOfAJournalOnlyPublicationRefuse(t *testing.T) {
 	approval := agentApproval()
 	approval.FullShell, approval.JournalOnly = false, true
 	got, err := agents(carriedFor(t, agentSettings("null", "null"), approval)).Facts(context.Background())
-	if err != nil || got.Refusal() != "TASK_UNAVAILABLE" {
+	if err != nil || got.Refusal() != "TASK_FULL_ACCESS_REQUIRED" {
 		t.Fatal(got, err)
 	}
 }

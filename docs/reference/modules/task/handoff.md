@@ -102,8 +102,9 @@ empty list carries why: `TASK_FULL_ACCESS_REQUIRED`,
 project is left, or `TASK_CAPABILITY_UNAVAILABLE` in a launch that may not
 create, which starts no server. A Codex that cannot be found or prepared fails
 the call under its own code, so `CODEX_AGENT_PREPARING` never reads as no
-project. Under a publication that only reads the journal, as with commands off,
-the catalogue fails with `TASK_UNAVAILABLE`.
+project. Any other failure of the look is `TASK_UNAVAILABLE`, in a create too,
+for nothing was sent. Commands that are off, or on without Full access, are
+`TASK_FULL_ACCESS_REQUIRED`.
 
 A create of a new operation lists the projects again, before it waits for its
 turn and within the execution part of the call. An ID that is not listed is

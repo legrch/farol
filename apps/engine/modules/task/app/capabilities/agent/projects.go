@@ -3,6 +3,7 @@ package agent
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -15,8 +16,17 @@ import (
 
 // Projects are the projects of the running Codex that an agent may work in now.
 // A root that is not fit is left out without a word; none at all is an empty
-// answer.
+// answer. Nothing of a task is sent for the list, so each failure of it is
+// task.ErrUnavailable beside its own cause.
 func (c *Capability) Projects(ctx context.Context) (capability.Projects, error) {
+	result, err := c.listed(ctx)
+	if err != nil {
+		return capability.Projects{}, fmt.Errorf("%w: %w", task.ErrUnavailable, err)
+	}
+	return result, nil
+}
+
+func (c *Capability) listed(ctx context.Context) (capability.Projects, error) {
 	var none capability.Projects
 	start, err := c.current(ctx)
 	if err != nil {

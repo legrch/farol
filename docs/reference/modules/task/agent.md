@@ -32,7 +32,8 @@ approved folder that holds it gives write access, and it is a repository of its
 own with a commit. Any other root is left out without a word. The answer holds
 at most 100 rows by root path and then project, and says when more were left
 out for that reason. It is refused as `TASK_UNAVAILABLE` when the approval,
-host, policy or permission moved during the call. `Close` ends the preparation
+host, policy or permission moved during the call. Every other failure is that
+too, beside its own cause, for a list sends nothing of a task. `Close` ends the preparation
 and the reach under way and refuses every later call.
 
 A row also carries the identity of the proven server, its socket's device, inode

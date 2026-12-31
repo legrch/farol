@@ -113,7 +113,7 @@ func TestProjectsAnswerNothingWhenTheGroundMoved(t *testing.T) {
 		w := newWorld()
 		c.change(w)
 		got, err := w.list(t)
-		if got.Candidates != nil || got.Partial || !errors.Is(err, c.want) || w.count("close") != 1 {
+		if got.Candidates != nil || got.Partial || !errors.Is(err, c.want) || !errors.Is(err, task.ErrUnavailable) || w.count("close") != 1 {
 			t.Error(name, got, err, w.calls)
 		}
 	}
