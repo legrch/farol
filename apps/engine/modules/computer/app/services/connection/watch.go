@@ -20,13 +20,13 @@ type WatchResult struct {
 	Sequence uint64
 	connector.Process
 	OwnerStops     uint64
-	Step           Step
+	Step           connectiondomain.Step
 	Outcome        Status
 	Busy, Reserved bool
 	Folder         connector.FolderCheck
 	Restoring      bool
 	Earlier        connector.EarlierClient
-	Reports        []Report
+	Reports        []connectiondomain.Reported
 }
 
 // Watch answers the shown state as soon as it is later than the one asked about,
@@ -51,12 +51,6 @@ func (s *Service) Watch(ctx context.Context, query WatchQuery) (*WatchResult, er
 	}
 }
 
-// Report is one recovery, numbered in the order they ended.
-type Report struct {
-	Sequence uint64
-	connectiondomain.Report
-}
-
 // look is what one look at the owners saw.
 type look struct {
 	connector.Process
@@ -65,7 +59,7 @@ type look struct {
 	Restoring      bool
 	Earlier        connector.EarlierClient
 	stops          uint64
-	step           Step
+	step           connectiondomain.Step
 	outcome        Status
 	reported       uint64
 }

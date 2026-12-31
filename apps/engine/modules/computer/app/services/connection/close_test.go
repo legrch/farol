@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 func (s starts) Signal(_ context.Context, event capability.ConnectionEvent) {
@@ -38,7 +39,7 @@ func TestACloseJoinsTheChecksAndEndsTheWaits(t *testing.T) {
 	// Nothing is checked any more, and nothing is saved and connected.
 	s.check()
 	refused, err := s.Connect(context.Background(), windowCommand())
-	if err != nil || refused.Status != Refused || refused.Step != keyAdmission {
+	if err != nil || refused.Status != Refused || refused.Step != connectiondomain.StepKeyAdmission {
 		t.Fatal(refused, err)
 	}
 }

@@ -5,18 +5,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // StopCommand stops the connector. The end of its context bounds the waiting for
 // a start under way and for the members, never the halt.
-type StopCommand struct{ By Stopper }
+type StopCommand struct{ By connectiondomain.Stopper }
 
 // StopResult is its answer: done only where the stop is confirmed and what By
 // asks to be saved is saved.
 type StopResult struct {
-	Outcome
+	connectiondomain.Outcome
 	StopNumber uint64
 	revision   uint64
 }
@@ -43,14 +43,14 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 	s.stopping++
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under Quit.
-	owners := command.By == Owner || command.By == renewed || s.owed != nil && s.owed.owner
+	owners := command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || s.owed != nil && s.owed.owner
 	if owners {
 		s.ownerStops++
 	}
 	stopNumber := s.ownerStops
 	s.owed = nil
 	var pending *verdict
-	if command.By == Owner || command.By == renewed || command.By == Change {
+	if command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || command.By == connectiondomain.Change {
 		pending = &verdict{done: make(chan struct{}), until: ctx.Done(), started: started}
 		for start := range s.starts {
 			if start != keep {
@@ -77,7 +77,7 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 	}
 	// What its waiting came to does not hold the Stop back: the start under way
 	// is cancelled, and the halt waits for it again within its own bound.
-	if command.By == Quit {
+	if command.By == connectiondomain.Quit {
 		_ = s.deps.Resume.Close(ctx)
 		s.deps.Starts.Signal(kept, capability.ConnectionClosed)
 	} else {
@@ -85,13 +85,13 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 		defer func() { s.deps.Resume.Stopped(saved) }()
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == Owner || command.By == renewed || command.By == Change,
-		Renewed: command.By == renewed, Change: command.By == Change})
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || command.By == connectiondomain.Change,
+		Renewed: command.By == connectiondomain.Renewed, Change: command.By == connectiondomain.Change})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer), StopNumber: stopNumber}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
 	}
-	if command.By == Change && halted.Status == Done {
+	if command.By == connectiondomain.Change && halted.Status == Done {
 		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {
@@ -102,7 +102,7 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 			saved = connector.StopSaved
 		}
 	}
-	if command.By == Owner || command.By == renewed || command.By == Change {
+	if command.By == connectiondomain.Owner || command.By == connectiondomain.Renewed || command.By == connectiondomain.Change {
 		s.mu.lock()
 		switch {
 		case halted.Code == client.TunnelEarlierClient:
@@ -115,7 +115,7 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 	}
 	// Quit records only the owner's Stop that was still owed: its own halt has
 	// now found the client gone.
-	if halted.Status != Done || command.By == Quit && !owners {
+	if halted.Status != Done || command.By == connectiondomain.Quit && !owners {
 		return result
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.
@@ -133,7 +133,7 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 		if recorded.Code == string(connector.RefusedUnknown) {
 			code = connector.RefusedUnknown
 		}
-		result.Outcome = Outcome{Status: Unknown, Code: string(code)}
+		result.Outcome = connectiondomain.Outcome{Status: Unknown, Code: string(code)}
 		return result
 	}
 	if recorded.Document != nil {
@@ -153,38 +153,20 @@ func (s *Service) stop(ctx context.Context, command StopCommand, keep *begun, re
 	return result
 }
 
-// Stopper is who asks for a Stop.
-type Stopper string
-
-const (
-	// Owner: the owner's own Stop. The connection is not owed back.
-	Owner Stopper = "owner"
-	// Quit: the saved connection stays as it is, for the next launch.
-	Quit Stopper = "quit"
-	// Renewed: an owner's Stop whose answer was lost, asked anew by the desktop.
-	// It is the owner's in all but who the operations log says asked.
-	renewed Stopper = "renewed"
-	// Change: the window's folder flow, before it checks the folders. It is no
-	// Disconnect: what it ended may be given back.
-	Change Stopper = "change"
-)
-
 // live reports a connector of this engine that nobody stopped: one that runs, one
 // whose client died and whose session is still open, and one that a recovery or
 // the resume is giving back.
 func (s *Service) live(ctx context.Context) bool {
-	state := s.deps.Starts.State()
-	if state.Running || state.Session.Open || state.Recovering {
+	if connectiondomain.Live(s.deps.Starts.State()) {
 		return true
 	}
 	_, restoring := s.deps.Resume.View(ctx)
 	return restoring
 }
 
-// clientEnded reports a saved runtime of unknown outcome whose tunnel client the
-// confirmed halt has ended: no client runs, and the start owner holds no effect
-// without a known end. A confirmed halt alone does not say the second.
+// clientEnded reports whether the confirmed halt has ended the client of the
+// saved runtime of unknown outcome.
 func (s *Service) clientEnded(ctx context.Context) bool {
 	current := s.deps.Records.Current(ctx)
-	return current != nil && settings.Unsettled(current) && !s.deps.Starts.State().Unresolved
+	return connectiondomain.ClientEnded(current, s.deps.Starts.State())
 }

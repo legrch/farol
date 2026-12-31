@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -20,7 +20,7 @@ const connectMethod = "computer.connector.connect"
 const marker = "fixture-runtime-key-marker-0000000000"
 
 func TestConnectCarriesStopSettlement(t *testing.T) {
-	owner := &recorder{outcome: service.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "saved-connection"}
+	owner := &recorder{outcome: connectiondomain.Outcome{Status: service.Unknown, Code: "CONNECTOR_START_FAILED", StopSettles: true}, step: "saved-connection"}
 	answers(t, call(t, served(t, owner), "computer.connector.connect", "pending", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
 		`{"status":"unknown","code":"CONNECTOR_START_FAILED","step":"saved-connection",`+shownState+`,"stopSettles":true,"credentials":"not-started","connection":"unknown","recoveryDisposition":"kept"}`)
 }
@@ -48,7 +48,7 @@ func TestAConnectAnswersTheStepItReached(t *testing.T) {
 	answers(t, call(t, methods, connectMethod, "full", `{"tunnelId":"t","revision":"1","computerId":"desktop","key":"`+marker+`"}`),
 		`{"status":"unknown","code":"CODE","step":"credentials","retryAtMillis":"1900000600000",`+shownState+
 			`,"recovery":{"generation":"1","revision":"18446744073709551615","tunnelId":"tunnel"},`+madeAttempt+`,`+madeEvidence+`,"credentials":"unknown","connection":"not-started","recoveryDisposition":"held"}`)
-	owner.outcome, owner.step = service.Outcome{Status: service.Refused}, "credential-admission"
+	owner.outcome, owner.step = connectiondomain.Outcome{Status: service.Refused}, "credential-admission"
 	owner.connect.Recovery = nil
 	answers(t, call(t, methods, connectMethod, "unnamed", `{"tunnelId":"t","revision":"1","computerId":"desktop"}`),
 		`{"status":"refused","step":"credential-admission",`+shownState+`,"credentials":"not-started","connection":"not-started","recoveryDisposition":"kept"}`)
@@ -129,7 +129,7 @@ func TestNoOutcomeCarriesTheKey(t *testing.T) {
 func TestConnectAndObserveCarryEveryPublishedStep(t *testing.T) {
 	owner := &recorder{}
 	methods := served(t, owner)
-	for _, step := range []service.Step{
+	for _, step := range []connectiondomain.Step{
 		"discovery", "stop", "credential-admission", "credentials", "connection-admission", "connection",
 		"saved-connection", "repair", "saved-health", "health", "complete",
 	} {

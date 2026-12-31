@@ -1,5 +1,7 @@
 package connection
 
+import connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+
 const (
 	sleep   Event = "sleep"
 	wake    Event = "wake"
@@ -73,7 +75,7 @@ func (s *Service) check() {
 		s.checks--
 		for _, report := range reports {
 			s.reported++
-			s.reports = append(s.reports, Report{Sequence: s.reported, Report: report})
+			s.reports = append(s.reports, connectiondomain.Reported{Sequence: s.reported, Report: report})
 		}
 		s.reports = s.reports[max(len(s.reports)-maxReports, 0):]
 		s.mu.unlock()

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -55,7 +56,7 @@ func checkVerdict(t *testing.T, code string, status Status, gone bool, order str
 	}
 	s := serve(t, w)
 	stop := func() {
-		got, err := s.Stop(t.Context(), StopCommand{By: Owner})
+		got, err := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner})
 		if err != nil || (got.Status == Done) != (order != "unconfirmed") {
 			t.Fatal(order, got, err)
 		}
@@ -99,9 +100,9 @@ func TestNewestRegisteredStopDecides(t *testing.T) {
 		go func() { got, _ := s.Start(t.Context(), StartCommand{}); ended <- got }()
 		<-w.starting
 		first := make(chan *StopResult, 1)
-		go func() { got, _ := s.Stop(t.Context(), StopCommand{By: Change}); first <- got }()
+		go func() { got, _ := s.Stop(t.Context(), StopCommand{By: connectiondomain.Change}); first <- got }()
 		<-w.halting
-		second, err := s.Stop(t.Context(), StopCommand{By: Owner})
+		second, err := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner})
 		if err != nil || second.Status != newest {
 			t.Fatal(second, err)
 		}
@@ -132,7 +133,7 @@ func TestStopDeadlineReleasesStartWithoutConfirmingHalt(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	stopped := make(chan *StopResult, 1)
-	go func() { got, _ := s.Stop(ctx, StopCommand{By: Owner}); stopped <- got }()
+	go func() { got, _ := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); stopped <- got }()
 	<-w.halting
 	cancel()
 	got := <-ended
@@ -153,7 +154,7 @@ func TestUnpublishedRuntimeSurvivesRecordedStop(t *testing.T) {
 	ended := make(chan *StartResult, 1)
 	go func() { got, _ := s.Start(t.Context(), StartCommand{}); ended <- got }()
 	<-w.starting
-	stop, err := s.Stop(t.Context(), StopCommand{By: Owner})
+	stop, err := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner})
 	if err != nil || stop.Status != Done {
 		t.Fatal(stop, err)
 	}

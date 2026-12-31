@@ -42,7 +42,6 @@ const (
 
 // The codes of the answers that no connector rule spells.
 const (
-	codeStep = "CONNECTOR_SETUP_STEP_UNCONFIRMED"
 	// codeUnavailable: the settings cannot be read, so nothing is judged.
 	codeUnavailable = "SETTINGS_UNAVAILABLE"
 )
@@ -144,7 +143,7 @@ type Service struct {
 	confirmedStops uint64
 	starts         map[*begun]struct{}
 	connecting     bool
-	phase          Step
+	phase          connectiondomain.Step
 	outcome        Status
 	// spent says that the one launch is under way or was made; looks, that it still
 	// looks at the folders; launching, that a start of it is still to come.
@@ -158,7 +157,7 @@ type Service struct {
 	shown    look
 	sequence uint64
 	changed  chan struct{}
-	reports  []Report
+	reports  []connectiondomain.Reported
 	reported uint64
 }
 
@@ -168,20 +167,6 @@ func New(deps Dependencies) *Service {
 	s := &Service{deps: deps, ctx: ctx, cancel: cancel, looking: make(gate, 1), mu: make(gate, 1), starts: map[*begun]struct{}{}, changed: make(chan struct{}), ended: make(chan struct{}), jobs: 1}
 	go s.supervise()
 	return s
-}
-
-// Outcome is the answer to one command.
-type Outcome struct {
-	Status Status
-	Code   string
-	// RetryAt is when a start refused for the number made lately is admitted again.
-	RetryAt  time.Time
-	Attempt  *connectiondomain.Attempt
-	Evidence *connectiondomain.Evidence
-	// Gone: the client of a start is proven gone, and that is recorded.
-	Gone bool
-	// StopSettles permits a later confirmed owner Stop to settle this start or replacement halt.
-	StopSettles bool
 }
 
 // saved is the connector record as the settings now show it.

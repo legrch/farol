@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -23,7 +24,7 @@ import (
 type Owner interface {
 	Start(context.Context, service.StartCommand) (*service.StartResult, error)
 	Stop(context.Context, service.StopCommand) (*service.StopResult, error)
-	Connect(context.Context, service.ConnectCommand) (*service.ConnectResult, error)
+	Connect(context.Context, service.ConnectCommand) (*connectiondomain.Connected, error)
 	Watch(context.Context, service.WatchQuery) (*service.WatchResult, error)
 	Signal(context.Context, service.SignalCommand) (*service.SignalResult, error)
 	Launch(context.Context, service.LaunchCommand) (*service.LaunchResult, error)

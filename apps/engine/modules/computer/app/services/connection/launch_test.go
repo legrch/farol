@@ -91,7 +91,7 @@ func TestOnlySettledFoldersLetTheLaunchStart(t *testing.T) {
 	}
 }
 
-// A Quit that begins while the folders are looked at starts nothing, and what was
+// A connectiondomain.Quit that begins while the folders are looked at starts nothing, and what was
 // refused so is not counted as the one launch.
 func TestAQuitDuringTheWithdrawalStartsNothing(t *testing.T) {
 	ctx := context.Background()

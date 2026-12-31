@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 // Guide gives back only a connection that the folder change took away.
@@ -26,7 +27,7 @@ func (g Guide) ConfirmedStops() uint64 {
 }
 
 func (g Guide) StopGuide(ctx context.Context) capability.GuideOutcome {
-	result, err := g.owner.Stop(ctx, StopCommand{By: Change})
+	result, err := g.owner.Stop(ctx, StopCommand{By: connectiondomain.Change})
 	if err != nil || result == nil {
 		return capability.GuideOutcome{Status: "unknown"}
 	}
@@ -43,7 +44,7 @@ func (g Guide) StartGuide(ctx context.Context, ownerStops uint64) capability.Gui
 	return guideAnswer(result.Outcome)
 }
 
-func guideAnswer(out Outcome) capability.GuideOutcome {
+func guideAnswer(out connectiondomain.Outcome) capability.GuideOutcome {
 	answer := capability.GuideOutcome{Status: "unknown", Code: out.Code}
 	switch out.Status {
 	case Done:

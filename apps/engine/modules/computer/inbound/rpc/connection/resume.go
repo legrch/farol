@@ -5,6 +5,7 @@ import (
 	"math"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -23,9 +24,9 @@ const codeInput = "SETTINGS_INPUT_INVALID"
 func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*computerv1.ResumeSignalled, error) {
 	// Each kind carries its own members and no other's.
 	if (in.GetKind() == "launch") != (in.Launch != nil) {
-		return signalled(service.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
+		return signalled(connectiondomain.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
 	}
-	done := signalled(service.Outcome{Status: service.Done}, "")
+	done := signalled(connectiondomain.Outcome{Status: service.Done}, "")
 	var err error
 	switch in.GetKind() {
 	case "launch":
@@ -46,7 +47,7 @@ func (s *Server) Resume(ctx context.Context, in *computerv1.ResumeSignal) (*comp
 	case "answered":
 		_, err = s.owner.Commanded(ctx, service.CommandedCommand{Answered: true})
 	default:
-		return signalled(service.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
+		return signalled(connectiondomain.Outcome{Status: service.Refused, Code: codeInput}, ""), nil
 	}
 	if err != nil {
 		return nil, err
@@ -62,7 +63,7 @@ func restarted(told []*computerv1.ConnectorRestart) (taken connector.Restarts) {
 	return taken
 }
 
-func signalled(outcome service.Outcome, run string) *computerv1.ResumeSignalled {
+func signalled(outcome connectiondomain.Outcome, run string) *computerv1.ResumeSignalled {
 	return &computerv1.ResumeSignalled{Status: statuses[outcome.Status], Code: optional(outcome.Code), Outcome: optional(run)}
 }
 

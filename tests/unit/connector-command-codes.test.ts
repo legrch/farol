@@ -14,6 +14,7 @@ const owners = [
   "app/services/connection",
   "app/services/custody",
   "app/services/authority",
+  "domain/connection",
   "domain/connector",
 ];
 // The files of those packages that answer none of these commands, each with what

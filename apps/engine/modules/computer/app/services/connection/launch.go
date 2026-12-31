@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -21,7 +22,7 @@ type LaunchCommand struct {
 // LaunchResult is what the launch's own resume came to. Run is empty where it
 // was refused, and Folders is nil where the folders were not looked at.
 type LaunchResult struct {
-	Outcome
+	connectiondomain.Outcome
 	Run     string
 	Folders *connector.LaunchWithdrawal
 }
@@ -33,7 +34,7 @@ type LaunchResult struct {
 // admission, also where that began during the withdrawal.
 func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchResult, error) {
 	if s.deps.Desktop.Facts().Closed {
-		return &LaunchResult{Outcome: refused(connector.RefusedAuthority)}, nil
+		return &LaunchResult{Outcome: connectiondomain.Refused(connector.RefusedAuthority)}, nil
 	}
 	s.mu.lock()
 	repeated := s.spent
@@ -48,7 +49,7 @@ func (s *Service) Launch(ctx context.Context, command LaunchCommand) (*LaunchRes
 	s.spent, s.looks = !closed, false
 	s.mu.unlock()
 	if closed {
-		return &LaunchResult{Outcome: refused(connector.RefusedAuthority), Folders: &folders}, nil
+		return &LaunchResult{Outcome: connectiondomain.Refused(connector.RefusedAuthority), Folders: &folders}, nil
 	}
 	s.deps.Starts.Inherit(command.Restarts, command.Successor)
 	// Nothing is started for a caller that left meanwhile.
@@ -93,9 +94,9 @@ func (s *Service) launched() {
 	s.deps.Starts.Launched()
 }
 
-func ran(run string) Outcome {
+func ran(run string) connectiondomain.Outcome {
 	if run == runUnknown {
-		return Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
+		return connectiondomain.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
 	}
-	return Outcome{Status: Done}
+	return connectiondomain.Outcome{Status: Done}
 }

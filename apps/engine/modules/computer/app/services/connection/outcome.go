@@ -4,14 +4,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func refused(code connector.Refusal) Outcome { return Outcome{Status: Refused, Code: string(code)} }
-
-func answered(answer capability.ConnectionAnswer) Outcome {
-	return Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
+func answered(answer capability.ConnectionAnswer) connectiondomain.Outcome {
+	return connectiondomain.Outcome{Status: answer.Status, Code: answer.Code, RetryAt: answer.RetryAt, Attempt: answer.Attempt, Evidence: answer.Evidence,
 		Gone: answer.Gone}
 }
 
@@ -36,26 +34,18 @@ type verdict struct {
 
 // final runs after deregistration and release of the key reservation. The
 // lower start owner has already returned, so the halt can finish.
-func (s *Service) final(mine *begun, out Outcome) Outcome {
+func (s *Service) final(mine *begun, out connectiondomain.Outcome) connectiondomain.Outcome {
 	if mine.stop != nil {
 		out.Evidence = nil
-		if out.Status == Unknown && withdrawn(out.Code) && s.confirmed(mine.stop) {
-			return refused(connector.RefusedStart)
+		if out.Status == Unknown && connectiondomain.Withdrawn(out.Code) && s.confirmed(mine.stop) {
+			return connectiondomain.Refused(connector.RefusedStart)
 		}
 	}
 	if out.Gone && out.Status == Unknown {
 		out.Status = Refused
 	}
-	out.StopSettles = out.Status == Unknown && withdrawn(out.Code) && !s.deps.Starts.State().Unrecorded
+	out.StopSettles = out.Status == Unknown && connectiondomain.Withdrawn(out.Code) && !s.deps.Starts.State().Unrecorded
 	return out
-}
-
-func withdrawn(code string) bool {
-	switch code {
-	case client.TunnelEarlierClient, string(connector.RefusedUnknown), string(connector.RefusedStart):
-		return true
-	}
-	return false
 }
 
 func (s *Service) confirmed(stop *verdict) bool {

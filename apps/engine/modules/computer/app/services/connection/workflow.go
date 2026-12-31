@@ -9,18 +9,9 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-const (
-	discovery       Step = "discovery"
-	stopping        Step = "stop"
-	savedConnection Step = "saved-connection"
-	repair          Step = "repair"
-	savedHealth     Step = "saved-health"
-	savedComplete   Step = "saved-complete"
-	health          Step = "health"
-	changed              = domain.BindingChanged
-)
+const changed = domain.BindingChanged
 
-func (s *Service) progress(step Step, outcome Status) {
+func (s *Service) progress(step domain.Step, outcome Status) {
 	s.mu.lock()
 	s.phase, s.outcome = step, outcome
 	s.mu.unlock()
@@ -34,7 +25,7 @@ type workflow struct {
 	command  ConnectCommand
 	held     connector.Settings
 	revision uint64
-	result   ConnectResult
+	result   domain.Connected
 }
 
 func (w *workflow) run() {
@@ -63,42 +54,42 @@ func (w *workflow) run() {
 	w.checkHealth()
 }
 
-func (w *workflow) enter(step Step) bool {
+func (w *workflow) enter(step domain.Step) bool {
 	w.service.progress(step, 0)
 	w.result.Step = step
 	switch {
 	case w.ctx.Err() != nil:
-		w.result.Outcome = refused(connector.RefusedDisconnected)
+		w.result.Outcome = domain.Refused(connector.RefusedDisconnected)
 	case w.service.deps.Desktop.Facts().Closed:
-		w.result.Outcome = refused(connector.RefusedAuthority)
+		w.result.Outcome = domain.Refused(connector.RefusedAuthority)
 	default:
 		return true
 	}
 	switch step {
-	case connecting:
-		w.result.Step = connectAdmission
-	case keySaved:
-		w.result.Step = keyAdmission
+	case domain.StepConnecting:
+		w.result.Step = domain.StepConnectAdmission
+	case domain.StepKeySaved:
+		w.result.Step = domain.StepKeyAdmission
 	}
 	return false
 }
 
 func (w *workflow) admit() func() {
-	admission := keyAdmission
+	admission := domain.StepKeyAdmission
 	if w.command.Key == nil {
-		admission = savedConnection
+		admission = domain.StepSavedConnection
 	}
 	if !w.enter(admission) {
 		return nil
 	}
 	if w.command.AfterStops != nil && *w.command.AfterStops != w.owner.ownerStops {
-		w.result.Outcome = refused(connector.RefusedDisconnected)
+		w.result.Outcome = domain.Refused(connector.RefusedDisconnected)
 		return nil
 	}
 	w.service.overtake()
 	release, denied := w.service.deps.Reservation.ReserveKeyChange(w.ctx)
 	if release == nil {
-		w.result.Outcome = Outcome{Status: denied.Status, Code: denied.Code}
+		w.result.Outcome = domain.Outcome{Status: denied.Status, Code: denied.Code}
 		return nil
 	}
 	return release
@@ -112,7 +103,7 @@ func (w *workflow) loadSettings() bool {
 	origin := w.service.deps.Records.Current(w.ctx)
 	held, denial := domain.Admit(origin, w.binding(), w.command.TunnelID, w.command.Key, w.command.Recovery)
 	if denial != "" {
-		w.result.Outcome = refused(denial)
+		w.result.Outcome = domain.Refused(denial)
 		if denial == connector.RefusedUnknown {
 			w.result.Status = Unknown
 		}
@@ -126,7 +117,7 @@ func (w *workflow) current() bool {
 	origin := w.service.deps.Records.Current(w.ctx)
 	next, ok := domain.Follow(origin, w.binding(), w.held.Computer.Generation)
 	if !ok {
-		w.result.Outcome = Outcome{Status: Refused, Code: changed}
+		w.result.Outcome = domain.Outcome{Status: Refused, Code: changed}
 		return false
 	}
 	w.held = next
@@ -137,16 +128,16 @@ func (w *workflow) discover() bool {
 	if w.held.Connector.TunnelClient != nil || w.command.Recovery != nil {
 		return true
 	}
-	if !w.enter(discovery) {
+	if !w.enter(domain.StepDiscovery) {
 		return false
 	}
 	published := w.service.discover(w.ctx, w.held, w.command.Fixture)
-	w.result.Outcome = Outcome{Status: published.Status, Code: published.Code}
+	w.result.Outcome = domain.Outcome{Status: published.Status, Code: published.Code}
 	if w.result.Status != Done || w.result.Code != "" {
 		return false
 	}
 	if published.Document == nil {
-		w.result.Outcome = Outcome{Status: Unknown, Code: codeStep}
+		w.result.Outcome = domain.Outcome{Status: Unknown, Code: domain.CodeStep}
 		return false
 	}
 	w.revision = published.Document.Count("revision")
@@ -154,7 +145,7 @@ func (w *workflow) discover() bool {
 		return false
 	}
 	if w.held.Connector.TunnelClient == nil {
-		w.result.Outcome = Outcome{Status: Unknown, Code: codeStep}
+		w.result.Outcome = domain.Outcome{Status: Unknown, Code: domain.CodeStep}
 		return false
 	}
 	return true
@@ -164,10 +155,10 @@ func (w *workflow) stopForReplacement() bool {
 	if w.command.Key == nil || w.held.Connector.Runtime == nil {
 		return true
 	}
-	if !w.current() || !w.enter(stopping) {
+	if !w.current() || !w.enter(domain.StepStopping) {
 		return false
 	}
-	halted := w.service.stop(w.ctx, StopCommand{By: Owner}, w.owner, &w.revision)
+	halted := w.service.stop(w.ctx, StopCommand{By: domain.Owner}, w.owner, &w.revision)
 	if halted.Status != Done || halted.Code != "" {
 		w.result.Outcome = halted.Outcome
 		w.result.StopSettles = halted.Status == Unknown &&
@@ -175,7 +166,7 @@ func (w *workflow) stopForReplacement() bool {
 		return false
 	}
 	if halted.revision == 0 {
-		w.result.Outcome = Outcome{Status: Unknown, Code: codeStep}
+		w.result.Outcome = domain.Outcome{Status: Unknown, Code: domain.CodeStep}
 		return false
 	}
 	w.revision = halted.revision
@@ -183,7 +174,7 @@ func (w *workflow) stopForReplacement() bool {
 		return false
 	}
 	if w.held.Connector.Runtime != nil {
-		w.result.Outcome = Outcome{Status: Unknown, Code: codeStep}
+		w.result.Outcome = domain.Outcome{Status: Unknown, Code: domain.CodeStep}
 		return false
 	}
 	return true
@@ -193,7 +184,7 @@ func (w *workflow) saveKey() bool {
 	if w.command.Key == nil {
 		return true
 	}
-	if !w.current() || !w.enter(keySaved) {
+	if !w.current() || !w.enter(domain.StepKeySaved) {
 		return false
 	}
 	change := capability.KeyChange{
@@ -203,17 +194,17 @@ func (w *workflow) saveKey() bool {
 		Recovery: w.command.Recovery,
 	}
 	saved := w.service.deps.Keys.Configure(context.WithoutCancel(w.ctx), change)
-	w.result.Outcome, w.result.Recovery = Outcome{Status: saved.Status, Code: saved.Code}, saved.Recovery
+	w.result.Outcome, w.result.Recovery = domain.Outcome{Status: saved.Status, Code: saved.Code}, saved.Recovery
 	if saved.Status != Done || saved.Code != "" {
 		return false
 	}
 	w.revision = saved.Revision
-	w.result.Step = connectAdmission
+	w.result.Step = domain.StepConnectAdmission
 	if !w.current() {
 		return false
 	}
 	if !domain.KeySaved(w.held, w.command.TunnelID) {
-		w.result.Outcome, w.result.Step = Outcome{Status: Unknown, Code: codeStep}, keySaved
+		w.result.Outcome, w.result.Step = domain.Outcome{Status: Unknown, Code: domain.CodeStep}, domain.StepKeySaved
 		return false
 	}
 	return true
@@ -224,16 +215,16 @@ func (w *workflow) start() bool {
 	plan := c.PlanStart(w.service.deps.BuildID, w.command.Key != nil)
 	switch plan {
 	case domain.Unresolved:
-		w.result.Outcome = Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
+		w.result.Outcome = domain.Outcome{Status: Unknown, Code: string(connector.RefusedUnknown)}
 		return false
 	case domain.CheckRunning:
 		return true
 	}
-	step := connecting
+	step := domain.StepConnecting
 	if w.command.Key == nil {
-		step = savedConnection
+		step = domain.StepSavedConnection
 		if plan == domain.Repair {
-			step = repair
+			step = domain.StepRepair
 		}
 	}
 	if !w.current() || !w.enter(step) {
@@ -245,9 +236,9 @@ func (w *workflow) start() bool {
 }
 
 func (w *workflow) checkHealth() {
-	check := health
+	check := domain.StepHealth
 	if w.command.Key == nil {
-		check = savedHealth
+		check = domain.StepSavedHealth
 	}
 	if !w.enter(check) {
 		return
@@ -258,20 +249,20 @@ func (w *workflow) checkHealth() {
 	shown, read := w.service.saved(w.ctx)
 	c := domain.Connection{Saved: shown, Process: w.service.deps.Starts.State()}
 	if !read || !c.CanSample(w.service.deps.BuildID, evidence) {
-		w.result.Outcome = refused(connector.RefusedAppChanged)
+		w.result.Outcome = domain.Refused(connector.RefusedAppChanged)
 		return
 	}
 	polling, code := w.service.health(w.ctx, c.Process)
 	if code != "" {
-		w.result.Outcome = Outcome{Status: Refused, Code: code}
+		w.result.Outcome = domain.Outcome{Status: Refused, Code: code}
 		return
 	}
 	latest, read := w.service.saved(w.ctx)
 	if w.ctx.Err() != nil || !read || latest.Revision != shown.Revision ||
 		!c.Accepts(w.service.deps.Starts.State(), polling) {
-		w.result.Outcome = refused(connector.RefusedAppChanged)
+		w.result.Outcome = domain.Refused(connector.RefusedAppChanged)
 		return
 	}
 	polling.ComputerGeneration = shown.Computer.Generation
-	w.result.Step, w.result.Polling, w.result.Outcome = connected, polling, Outcome{Status: Done}
+	w.result.Step, w.result.Polling, w.result.Outcome = domain.StepConnected, polling, domain.Outcome{Status: Done}
 }

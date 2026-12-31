@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -24,21 +23,12 @@ type ConnectCommand struct {
 	Fixture    string
 }
 
-// ConnectResult names the last step reached. Recovery is what can still be
-// settled of the key. Polling is local evidence only.
-type ConnectResult struct {
-	Outcome
-	Step     Step
-	Recovery *connector.KeyRecovery
-	Polling  *domain.Polling
-}
-
 // Connect holds a single intention through its final check. A Stop withdraws the
 // remaining steps, never a key change already sent.
-func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*ConnectResult, error) {
+func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*domain.Connected, error) {
 	mine, done, begins := s.begin(ctx, true)
 	if !begins {
-		return &ConnectResult{Outcome: refused(connector.RefusedRunning), Step: keyAdmission}, nil
+		return &domain.Connected{Outcome: domain.Refused(connector.RefusedRunning), Step: domain.StepKeyAdmission}, nil
 	}
 
 	defer done()
@@ -48,85 +38,16 @@ func (s *Service) Connect(ctx context.Context, command ConnectCommand) (*Connect
 	}
 	steps.run()
 	result := &steps.result
-	if result.Step == connecting || result.Step == savedConnection || result.Step == repair {
+	if result.Step == domain.StepConnecting || result.Step == domain.StepSavedConnection || result.Step == domain.StepRepair {
 		result.Evidence = nil
 	}
-	result.finish()
+	result.Finish()
 	s.progress(result.Step, result.Status)
-	if result.Step == connected && command.Key == nil {
-		result.Step = savedComplete
+	if result.Step == domain.StepConnected && command.Key == nil {
+		result.Step = domain.StepSavedComplete
 	}
 	return result, nil
 }
-
-// Effects records what this command did, even when a later health check failed.
-// A saved key used without a write leaves the credential effect unstarted.
-type Effects struct {
-	Credentials         string
-	Connection          string
-	RecoveryDisposition string
-}
-
-func (r ConnectResult) Effects() Effects {
-	credentials, connection := r.effects()
-	disposition := "cleared"
-	if credentials == "not-started" {
-		disposition = "kept"
-	} else if r.Recovery != nil {
-		disposition = "held"
-	}
-	return Effects{Credentials: credentials, Connection: connection, RecoveryDisposition: disposition}
-}
-
-func (r ConnectResult) effects() (credentials, connection string) {
-	const idle = "not-started"
-	failure := "unknown"
-	if r.Status == Refused {
-		failure = "refused"
-	}
-	switch r.Step {
-	case keySaved:
-		return failure, idle
-	case connectAdmission:
-		return "saved", idle
-	case connecting:
-		return "saved", failure
-	case savedConnection, repair:
-		return idle, failure
-	case health, connected:
-		return "saved", "connected"
-	case savedHealth, savedComplete:
-		return idle, "connected"
-	default:
-		return idle, idle
-	}
-}
-
-// finish classifies the answer before observers and effects read it. A refused
-// write proves nothing was saved by that write. Other uncertain codes cannot
-// establish a refusal, even when start admission refused the request.
-func (r *ConnectResult) finish() {
-	if r.Status == Done && r.Step != connected {
-		r.Outcome = Outcome{Status: Unknown, Code: codeStep}
-	}
-	if r.Status != Refused {
-		return
-	}
-	switch r.Code {
-	case "SETTINGS_WRITE_FAILED", "SETTINGS_NOT_SAVED":
-		if r.Step == connecting {
-			r.Code = "SETTINGS_NOT_SAVED_KEY_SAVED"
-		} else {
-			r.Code = "SETTINGS_NOT_SAVED"
-		}
-	case string(connector.RefusedStopUnconfirmed), client.TunnelEarlierClient, string(connector.RefusedUnknown),
-		string(connector.RefusedAppUnknown), "CONNECTOR_CREDENTIAL_OUTCOME_UNKNOWN", codeStep:
-		r.Status = Unknown
-	}
-}
-
-// Step is where saving and connecting ended.
-type Step string
 
 func (s *Service) discover(ctx context.Context, held connector.Settings, fixture string) connector.Recorded {
 	if err := connector.AdmitClient(held, false); err != nil {
@@ -150,10 +71,10 @@ func (s *Service) discover(ctx context.Context, held connector.Settings, fixture
 			}
 			return connector.Recorded{Status: Refused, Code: classified.Code()}
 		}
-		return connector.Recorded{Status: Unknown, Code: codeStep}
+		return connector.Recorded{Status: Unknown, Code: domain.CodeStep}
 	}
 	if found == nil {
-		return connector.Recorded{Status: Unknown, Code: codeStep}
+		return connector.Recorded{Status: Unknown, Code: domain.CodeStep}
 	}
 	if ctx.Err() != nil {
 		return connector.Recorded{Status: Refused, Code: string(connector.RefusedDisconnected)}

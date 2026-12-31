@@ -2,14 +2,6 @@ package connection
 
 import "context"
 
-const (
-	keyAdmission     Step = "credential-admission"
-	keySaved         Step = "credentials"
-	connectAdmission Step = "connection-admission"
-	connecting       Step = "connection"
-	connected        Step = "complete"
-)
-
 // begun is one start of the owner. ctx ends with every Stop, and word, that it is
 // his last one, with a Stop of his own alone.
 type begun struct {

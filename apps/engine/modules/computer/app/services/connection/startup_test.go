@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -18,7 +19,7 @@ func TestAnOwnersStopDuringConnectKeepsItsHold(t *testing.T) {
 	go func() { _, err := s.Start(ctx, StartCommand{}); ended <- err }()
 	<-w.starting
 
-	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+	if _, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil {
 		t.Fatal(err)
 	}
 	// The resume holds since a Disconnect before all of it.

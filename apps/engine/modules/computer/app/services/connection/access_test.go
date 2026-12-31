@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -20,7 +21,7 @@ func TestGuideCannotReturnAConnectionAfterDisconnect(t *testing.T) {
 	if got := g.StopGuide(ctx); got.Status != "done" || got.StopNumber != before || g.OwnerStops() != before || !slices.Contains(w.noted(), "stop change") {
 		t.Fatal(got, w.noted())
 	}
-	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil || g.OwnerStops() == before || g.ConfirmedStops() != g.OwnerStops() {
+	if _, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil || g.OwnerStops() == before || g.ConfirmedStops() != g.OwnerStops() {
 		t.Fatal(err, g.OwnerStops(), g.ConfirmedStops())
 	}
 	// Even if an intervening Connect and another change reopened GivesBack,
@@ -42,7 +43,7 @@ func TestGuideDisconnectDuringStartWithdrawsIt(t *testing.T) {
 	result := make(chan capability.GuideOutcome, 1)
 	go func() { result <- g.StartGuide(ctx, before) }()
 	<-w.starting
-	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+	if _, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-result; got.Status != "refused" || g.OwnerStops() == before || g.ConfirmedStops() != before {
@@ -51,7 +52,7 @@ func TestGuideDisconnectDuringStartWithdrawsIt(t *testing.T) {
 }
 
 func TestGuideKeepsUnclassifiedConnectionAnswersUnknown(t *testing.T) {
-	if got := guideAnswer(Outcome{}); got.Status != "unknown" {
+	if got := guideAnswer(connectiondomain.Outcome{}); got.Status != "unknown" {
 		t.Fatal(got)
 	}
 }
@@ -124,7 +125,7 @@ func TestLostStopReportsTheOwnerCountAtRegistration(t *testing.T) {
 	w := &world{stop: capability.ConnectionAnswer{Status: Done}, stopped: Done}
 	s := serve(t, w)
 	g := NewGuide(s)
-	if _, err := s.Stop(t.Context(), StopCommand{By: Owner}); err != nil {
+	if _, err := s.Stop(t.Context(), StopCommand{By: connectiondomain.Owner}); err != nil {
 		t.Fatal(err)
 	}
 	w.stop.Status = Unknown

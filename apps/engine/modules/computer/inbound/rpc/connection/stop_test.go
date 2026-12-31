@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 )
 
 const stop = "computer.connector.stop"
@@ -16,12 +17,12 @@ func TestAStopAnswersWhatCameOfIt(t *testing.T) {
 	answers(t, call(t, methods, stop, "bare", `{"kind":"owner"}`), `{"status":"done",`+shownState+`}`)
 	for i, kind := range []string{"quit", "renewed"} {
 		call(t, methods, stop, kind, `{"kind":"`+kind+`"}`)
-		if owner.calls[i+1] != (service.StopCommand{By: service.Stopper(kind)}) {
+		if owner.calls[i+1] != (service.StopCommand{By: connectiondomain.Stopper(kind)}) {
 			t.Fatal(owner.calls)
 		}
 	}
 	call(t, methods, stop, "flow", `{"kind":"owner","resume":true}`)
-	if owner.calls[len(owner.calls)-1] != (service.StopCommand{By: service.Change}) {
+	if owner.calls[len(owner.calls)-1] != (service.StopCommand{By: connectiondomain.Change}) {
 		t.Fatal(owner.calls)
 	}
 }

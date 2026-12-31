@@ -10,17 +10,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
-	"github.com/legrch/netgex/rpc"
-
 	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/connection"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // recorder answers every command and remembers what it was asked.
@@ -30,11 +29,11 @@ type recorder struct {
 	until time.Time
 	over  error
 	// outcome is what a command answers; Done where none is set.
-	outcome service.Outcome
+	outcome connectiondomain.Outcome
 	run     string
 	folders *connector.LaunchWithdrawal
-	step    service.Step
-	connect service.ConnectResult
+	step    connectiondomain.Step
+	connect connectiondomain.Connected
 	watched service.WatchResult
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
@@ -53,7 +52,7 @@ func (r *recorder) note(ctx context.Context, command any) error {
 	return r.fails
 }
 
-func (r *recorder) answer() service.Outcome {
+func (r *recorder) answer() connectiondomain.Outcome {
 	out := r.outcome
 	var none service.Status
 	if out.Status == none {
@@ -68,7 +67,7 @@ func (r *recorder) Start(ctx context.Context, c service.StartCommand) (*service.
 func (r *recorder) Stop(ctx context.Context, c service.StopCommand) (*service.StopResult, error) {
 	return &service.StopResult{Outcome: r.answer()}, r.note(ctx, c)
 }
-func (r *recorder) Connect(ctx context.Context, c service.ConnectCommand) (*service.ConnectResult, error) {
+func (r *recorder) Connect(ctx context.Context, c service.ConnectCommand) (*connectiondomain.Connected, error) {
 	out := r.connect
 	out.Outcome, out.Step = r.answer(), r.step
 	if out.Step == "" {

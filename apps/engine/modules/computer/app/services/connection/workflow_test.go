@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -55,7 +56,7 @@ func withClient(d *document.Object) *document.Object {
 	return d.With("connectors.secureMcp.tunnelClient", document.New(document.Pair{Key: "version", Value: "0.0.16"}))
 }
 
-func askWindow(s *Service, w *world, typed bool) *ConnectResult {
+func askWindow(s *Service, w *world, typed bool) *connectiondomain.Connected {
 	revision := w.document.Count("revision")
 	request := ConnectCommand{ComputerID: first().Text("computer.computerId"), Revision: revision, TunnelID: "tunnel"}
 	if typed {
@@ -70,7 +71,7 @@ func TestAnOwnerStopDeliveredAheadOfAnOlderClickWins(t *testing.T) {
 	w := &world{document: withClient(saved("tunnel")), stop: capability.ConnectionAnswer{Status: Refused}}
 	s := serve(t, w)
 	revision, stops := w.document.Count("revision"), uint64(0)
-	_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
+	_, _ = s.Stop(context.Background(), StopCommand{By: connectiondomain.Owner})
 	result, _ := s.Connect(context.Background(), ConnectCommand{ComputerID: first().Text("computer.computerId"), TunnelID: "tunnel", Revision: revision, AfterStops: &stops})
 	if result.Status != Refused || result.Code != string(connector.RefusedDisconnected) || slices.Contains(w.noted(), "start held") {
 		t.Fatal(result, w.noted())
@@ -117,7 +118,7 @@ func TestTheEngineChoosesTheSavedStartAndStopsOnUnknown(t *testing.T) {
 			w := &world{document: withClient(row.doc), start: capability.ConnectionAnswer{Status: Unknown, Code: "CONNECTOR_START_FAILED"}}
 			s := serve(t, w)
 			got := askWindow(s, w, false)
-			if got.Status != Unknown || (name == "stopped" && got.Step != savedConnection) || (name == "stale" && got.Step != repair) {
+			if got.Status != Unknown || (name == "stopped" && got.Step != connectiondomain.StepSavedConnection) || (name == "stale" && got.Step != connectiondomain.StepRepair) {
 				t.Fatal(got)
 			}
 			expect(t, w, "reserve", "supersede", "changing", row.step, "started", "release", "answered")
@@ -139,7 +140,7 @@ func TestAnUnknownHelperIsNeverAskedAgain(t *testing.T) {
 		return connector.Recorded{Status: Unknown, Code: "SETTINGS_WRITE_FAILED"}
 	})
 	got := askWindow(s, w, true)
-	if got.Status != Unknown || got.Step != discovery || got.Code != "SETTINGS_WRITE_FAILED" {
+	if got.Status != Unknown || got.Step != connectiondomain.StepDiscovery || got.Code != "SETTINGS_WRITE_FAILED" {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "discover", "save helper", "release", "answered")
@@ -155,7 +156,7 @@ func TestDiscoveryNeedsThePublishedHelper(t *testing.T) {
 		return connector.Recorded{Status: Done, Document: w.document}
 	})
 	got := askWindow(s, w, true)
-	if got.Status != Unknown || got.Step != discovery || got.Code != codeStep {
+	if got.Status != Unknown || got.Step != connectiondomain.StepDiscovery || got.Code != connectiondomain.CodeStep {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "discover", "release", "answered")
@@ -179,14 +180,14 @@ func TestAnOwnerStopDuringStartEndsBeforeHealthEvenOnALateAnswer(t *testing.T) {
 		w.saves = w.document.With("revision", float64(w.document.Count("revision")+2))
 		s := serve(t, w)
 		s.deps.Health = helper{world: w}
-		end := make(chan *ConnectResult, 1)
+		end := make(chan *connectiondomain.Connected, 1)
 		go func() { end <- askWindow(s, w, typed) }()
 		select {
 		case <-w.starting:
 		case early := <-end:
 			t.Fatal("ended before start", early, w.noted())
 		}
-		_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
+		_, _ = s.Stop(context.Background(), StopCommand{By: connectiondomain.Owner})
 		answer := <-end
 		if answer.Status == Done || slices.Contains(w.noted(), "health") || slices.Contains(w.noted(), "poll") {
 			t.Fatal(answer, w.noted())
@@ -201,13 +202,13 @@ func TestAStopDuringTheKeyWriteAllowsOnlyItsSettlement(t *testing.T) {
 	s := serve(t, w)
 	s.deps.Keys = interrupted{w: w, stop: func() {
 		seen, _ := s.Watch(context.Background(), WatchQuery{})
-		if seen.Step != keySaved || seen.Outcome != 0 {
+		if seen.Step != connectiondomain.StepKeySaved || seen.Outcome != 0 {
 			t.Fatal(seen.Step, seen.Outcome)
 		}
-		_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
+		_, _ = s.Stop(context.Background(), StopCommand{By: connectiondomain.Owner})
 	}}
 	result := askWindow(s, w, true)
-	if result.Status == Done || result.Step != connectAdmission || slices.Contains(w.noted(), "start held") {
+	if result.Status == Done || result.Step != connectiondomain.StepConnectAdmission || slices.Contains(w.noted(), "start held") {
 		t.Fatal(result, w.noted())
 	}
 }
@@ -227,7 +228,7 @@ func TestARevisionChangeDuringSavingPreventsTheStart(t *testing.T) {
 	w.saves = w.document.With("revision", float64(w.document.Count("revision")+3))
 	s := serve(t, w)
 	result := askWindow(s, w, true)
-	if result.Step != connectAdmission || result.Status != Refused || result.Code != changed || slices.Contains(w.noted(), "start held") {
+	if result.Step != connectiondomain.StepConnectAdmission || result.Status != Refused || result.Code != changed || slices.Contains(w.noted(), "start held") {
 		t.Fatal(result, w.noted())
 	}
 }
@@ -240,13 +241,13 @@ func TestAnExplicitRecoverySkipsDiscoveryAndOnlyNamesItsOwnFence(t *testing.T) {
 	recovery := connector.KeyRecovery{Revision: doc.Revision, Generation: doc.Connector.Generation}
 	request := ConnectCommand{ComputerID: first().Text("computer.computerId"), TunnelID: "tunnel", Revision: doc.Revision, Key: &secret, Recovery: &recovery}
 	got, _ := s.Connect(context.Background(), request)
-	if got.Status != Refused || got.Step != keySaved || got.Code != "CONNECTOR_RECOVERY_STALE" {
+	if got.Status != Refused || got.Step != connectiondomain.StepKeySaved || got.Code != "CONNECTOR_RECOVERY_STALE" {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "key tunnel", "release", "answered")
 	recovery.Revision++
 	got, _ = s.Connect(context.Background(), request)
-	if got.Status != Refused || got.Step != keyAdmission {
+	if got.Status != Refused || got.Step != connectiondomain.StepKeyAdmission {
 		t.Fatal(got)
 	}
 }
@@ -258,11 +259,11 @@ func TestStopDuringDiscoveryAndStaleDiscoveryEndBeforeSaving(t *testing.T) {
 		s.deps.Build = helper{}
 		s.deps.Discovery = helper{world: w, probe: func() {
 			shown, _ := s.Watch(context.Background(), WatchQuery{})
-			if shown.Step != discovery || shown.Outcome != 0 {
+			if shown.Step != connectiondomain.StepDiscovery || shown.Outcome != 0 {
 				t.Fatal(shown)
 			}
 			if stop {
-				_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
+				_, _ = s.Stop(context.Background(), StopCommand{By: connectiondomain.Owner})
 			} else {
 				w.document = w.document.With("revision", 9.0)
 			}
@@ -274,7 +275,7 @@ func TestStopDuringDiscoveryAndStaleDiscoveryEndBeforeSaving(t *testing.T) {
 			return connector.Recorded{Status: Refused, Code: changed}
 		})
 		got := askWindow(s, w, true)
-		if got.Step != discovery || got.Status != Refused {
+		if got.Step != connectiondomain.StepDiscovery || got.Status != Refused {
 			t.Fatal(got)
 		}
 		if slices.Contains(w.noted(), "key tunnel") || slices.Contains(w.noted(), "start held") {
@@ -305,10 +306,10 @@ func TestAReplacementWaitsForItsOwnConfirmedStop(t *testing.T) {
 		if got.StopSettles != row.settles {
 			t.Fatal(got)
 		}
-		if halt != Done && (got.Step != stopping || got.Status != halt) {
+		if halt != Done && (got.Step != connectiondomain.StepStopping || got.Status != halt) {
 			t.Fatal(got)
 		}
-		if halt == Done && (got.Step != keySaved || got.Status != Unknown) {
+		if halt == Done && (got.Step != connectiondomain.StepKeySaved || got.Status != Unknown) {
 			t.Fatal(got, w.noted())
 		}
 		calls := w.noted()
@@ -325,7 +326,7 @@ func TestCurrentRuntimeOnlyChecksItsOwnSession(t *testing.T) {
 		s := serve(t, w)
 		fake := helper{world: w, judge: func() {
 			if disconnect {
-				_, _ = s.Stop(context.Background(), StopCommand{By: Owner})
+				_, _ = s.Stop(context.Background(), StopCommand{By: connectiondomain.Owner})
 			}
 		}}
 		s.deps.Health, s.deps.Counters = fake, fake
@@ -351,7 +352,7 @@ func TestConnectRefusesAnUnfencedRecoveryBeforeStopping(t *testing.T) {
 	command.Revision = held.Revision
 	command.Recovery = &connector.KeyRecovery{Generation: held.Connector.Generation, Revision: held.Revision}
 	got, _ := s.Connect(t.Context(), command)
-	if got.Status != Refused || got.Code != "CONNECTOR_RECOVERY_STALE" || got.Step != keyAdmission {
+	if got.Status != Refused || got.Code != "CONNECTOR_RECOVERY_STALE" || got.Step != connectiondomain.StepKeyAdmission {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "release", "answered")
@@ -419,7 +420,7 @@ func TestStartUsesTheLastReadForRepair(t *testing.T) {
 	records := &refreshedRecords{world: w}
 	s.deps.Records = records
 	got := askWindow(s, w, false)
-	if got.Status != Unknown || got.Step != savedConnection || records.reads != 2 {
+	if got.Status != Unknown || got.Step != connectiondomain.StepSavedConnection || records.reads != 2 {
 		t.Fatal(got, records.reads)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "repair held", "started", "release", "answered")

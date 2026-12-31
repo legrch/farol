@@ -61,7 +61,7 @@ func TestAStopOrAQuitDuringTheFoldersWithdrawsTheFirstStart(t *testing.T) {
 	ctx := context.Background()
 	for name, ends := range map[string]func(*world, *Service){
 		"stop": func(_ *world, s *Service) {
-			if got, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil || got.Status != Done {
+			if got, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil || got.Status != Done {
 				t.Error(got, err)
 			}
 		},
@@ -90,7 +90,7 @@ func TestNothingBeginsWhileAStopIsUnderWay(t *testing.T) {
 	s := serve(t, w)
 	ended := make(chan *StopResult, 1)
 	go func() {
-		got, _ := s.Stop(ctx, StopCommand{By: Owner})
+		got, _ := s.Stop(ctx, StopCommand{By: connectiondomain.Owner})
 		ended <- got
 	}()
 	<-w.halting
@@ -130,7 +130,7 @@ func TestAStopWithdrawsAStart(t *testing.T) {
 		ended <- got
 	}()
 	<-w.starting
-	if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+	if _, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil {
 		t.Fatal(err)
 	}
 	if got := <-ended; got.Status != Refused || got.Code != "WITHDRAWN" {
@@ -163,7 +163,7 @@ func TestOnlyAStartOfTheOwnerEndsTheHoldOfAnUnsavedStop(t *testing.T) {
 				stop: capability.ConnectionAnswer{Status: Done}, stopped: Refused}
 			row.change(w)
 			s := serve(t, w)
-			if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+			if _, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil {
 				t.Fatal(err)
 			}
 			w.told(t, connector.StopUnsaved)
@@ -214,7 +214,7 @@ func TestAStartThatAStopWithdrewLeavesItsHold(t *testing.T) {
 			ended := make(chan error, 1)
 			go func() { ended <- asks(s) }()
 			<-w.starting
-			if _, err := s.Stop(ctx, StopCommand{By: Owner}); err != nil {
+			if _, err := s.Stop(ctx, StopCommand{By: connectiondomain.Owner}); err != nil {
 				t.Fatal(err)
 			}
 			close(w.lateAfter)

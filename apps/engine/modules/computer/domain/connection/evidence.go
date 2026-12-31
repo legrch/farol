@@ -131,3 +131,9 @@ func add(value, delta uint64) (uint64, bool) {
 	}
 	return value + delta, true
 }
+
+// Reported is one recovery, numbered in the order they ended.
+type Reported struct {
+	Sequence uint64
+	Report
+}

@@ -28,7 +28,7 @@ func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
 		Folder: "waiting", Earlier: "closing",
 		Process: connector.Process{Running: true, Unresolved: true, Starting: true, KeepsStopping: true,
 			Runtime: "runtime", Session: connector.Session{Binding: bound, Ended: connector.EndedByOwner}, Restarts: connector.Restarts{5}},
-		Reports: []service.Report{
+		Reports: []connectiondomain.Reported{
 			{Sequence: 1, Report: connectiondomain.Report{Binding: bound, ComputerGeneration: 2,
 				ConnectorGeneration: 18446744073709551615, Code: "CODE", Disposition: "disposition"}},
 			{Sequence: 2, Report: connectiondomain.Report{Binding: bound, Code: "CODE"}},
@@ -60,7 +60,7 @@ func TestAnObservationWaitsUntilItsDeadline(t *testing.T) {
 }
 
 func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
-	owner := &recorder{step: "repair", outcome: service.Outcome{Status: service.Refused}}
+	owner := &recorder{step: "repair", outcome: connectiondomain.Outcome{Status: service.Refused}}
 	methods := served(t, owner)
 	observe := func(outcome string) {
 		t.Helper()
@@ -83,7 +83,7 @@ func TestObserveDuringAndAfterARefusedRepair(t *testing.T) {
 	owner.watched.Outcome = owner.outcome.Status
 	owner.watched.Sequence++
 	observe("refused")
-	owner.outcome = service.Outcome{Status: service.Done}
+	owner.outcome = connectiondomain.Outcome{Status: service.Done}
 	if halted := call(t, methods, stop, "disconnect", `{"kind":"owner"}`); halted.Status != "ok" {
 		t.Fatal(halted.Status)
 	}

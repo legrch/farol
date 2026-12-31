@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	connectiondomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -19,35 +20,35 @@ type StartCommand struct {
 }
 
 // StartResult is its answer.
-type StartResult struct{ Outcome }
+type StartResult struct{ connectiondomain.Outcome }
 
 // Start takes the connector over from the launch's own resume and runs one start
 // to its recorded end. A Stop withdraws it, and refuses it while under way.
 func (s *Service) Start(ctx context.Context, command StartCommand) (*StartResult, error) {
 	mine, done, begins := s.begin(ctx, false)
 	if !begins {
-		return &StartResult{refused(connector.RefusedRunning)}, nil
+		return &StartResult{connectiondomain.Refused(connector.RefusedRunning)}, nil
 	}
 	out := s.start(mine, command, done)
 	return &StartResult{s.final(mine, out)}, nil
 }
 
-func (s *Service) start(mine *begun, command StartCommand, done func()) Outcome {
+func (s *Service) start(mine *begun, command StartCommand, done func()) connectiondomain.Outcome {
 	defer done()
 	if command.ownerStops != nil && *command.ownerStops != mine.ownerStops {
-		return refused(connector.RefusedDisconnected)
+		return connectiondomain.Refused(connector.RefusedDisconnected)
 	}
 	s.overtake()
 	ctx := mine.ctx
 	if s.deps.Desktop.Facts().Closed {
-		return refused(connector.RefusedAuthority)
+		return connectiondomain.Refused(connector.RefusedAuthority)
 	}
 	if command.Resume {
 		if refusal := s.deps.Resume.GivesBack(); refusal != "" {
-			return refused(refusal)
+			return connectiondomain.Refused(refusal)
 		}
 		if ctx.Err() != nil {
-			return refused(connector.RefusedDisconnected)
+			return connectiondomain.Refused(connector.RefusedDisconnected)
 		}
 		defer s.commanded(ctx)()
 		answer := s.deps.Starts.Start(ctx, capability.ConnectionStart{Change: true})
@@ -66,16 +67,16 @@ func (s *Service) start(mine *begun, command StartCommand, done func()) Outcome 
 // withheld withdraws the checks of the approved folders that are gone and answers
 // what keeps the start back: the withdrawal that is not settled, with its own
 // code, or a Stop or a Quit that began meanwhile.
-func (s *Service) withheld(ctx context.Context) *Outcome {
+func (s *Service) withheld(ctx context.Context) *connectiondomain.Outcome {
 	folders := s.deps.Folders.Withdraw(ctx)
-	var held Outcome
+	var held connectiondomain.Outcome
 	switch {
 	case folders.Status != Done:
-		held = Outcome{Status: folders.Status, Code: folders.Code}
+		held = connectiondomain.Outcome{Status: folders.Status, Code: folders.Code}
 	case !folders.Settled:
-		held = Outcome{Status: Unknown}
+		held = connectiondomain.Outcome{Status: Unknown}
 	case ctx.Err() != nil || s.deps.Desktop.Facts().Closed:
-		held = refused(connector.RefusedAuthority)
+		held = connectiondomain.Refused(connector.RefusedAuthority)
 	default:
 		return nil
 	}
