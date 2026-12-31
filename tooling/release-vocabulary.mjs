@@ -52,9 +52,16 @@ export const stores = {
       "src/pkg/product-settings",
       "src/apps/desktop/workspace-continuity-writer.ts",
     ],
-    current: ["document", "validator", "json", "output", "parser"].map(
-      (name) => `${now.computer}/domain/document/${name}.go`,
-    ),
+    current: [
+      "document",
+      "validator",
+      "json",
+      "output",
+      "parser",
+      "workspace",
+      "codex",
+      "connector",
+    ].map((name) => `${now.computer}/domain/document/${name}.go`),
   },
   "operations-log": {
     rewritten: true,
