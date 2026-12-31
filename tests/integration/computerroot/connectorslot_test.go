@@ -40,11 +40,11 @@ func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
 	if composed.SlotPort(first) != composed.SlotPort(first) || composed.SlotPort(first) == composed.SlotPort(second) || composed.SlotPort(first) == other.SlotPort(first) {
 		t.Fatal("slot identity changed")
 	}
-	bare := session.PortOf[*container.ConnectorParts](first, nil)
+	bare := session.PortOf[*connectorParts](first, nil)
 	if (&container.Connector{}).SlotPort(first) != bare || bare == composed.SlotPort(first) {
 		t.Fatal("slot identity changed without a composition")
 	}
-	empty := session.PortOf[*container.ConnectorParts](nil, nil)
+	empty := session.PortOf[*connectorParts](nil, nil)
 	if empty.Routed() || empty.Ready() {
 		t.Fatal("no slot reported facts")
 	}

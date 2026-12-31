@@ -1,14 +1,10 @@
 package connector
 
 import (
-	"context"
 	"slices"
-	"time"
 
-	sessioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
 
 // Owned refuses a composition that lacks one of its concrete owners.
@@ -35,22 +31,6 @@ func (h ChatHost) Serves(peer wire.Context, owner string) error {
 		return workspacedomain.Unavailable()
 	}
 	return nil
-}
-
-// Shutdown gives the desktop connector five seconds to finish.
-func Shutdown(settle func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	return settle(ctx)
-}
-
-// Settle joins the log before asking the current session to shut down.
-// A partially composed connector can own a log before it has a session.
-func Settle[A any](ctx context.Context, closeLog func(), current func() *sessioncap.Capability[A]) error {
-	closeLog()
-	return desktoplifetime.Owned(current(), func(s *sessioncap.Capability[A]) error {
-		return s.Shutdown(ctx)
-	})()
 }
 
 // CompositionFailure keeps internal owner and journal failures inside Computer.

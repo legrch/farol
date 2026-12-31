@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -47,6 +48,9 @@ import (
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
+
+// connectorParts are the parts of one slot as composition makes them.
+type connectorParts = rootcap.Parts[map[string]envelope.Method]
 
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
@@ -194,7 +198,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 		}
 	}
 	// The socket serves what a slot has of the connector's session, and no more.
-	slot, err := bind.SlotConnector[*container.ConnectorParts](nil, nil)
+	slot, err := bind.SlotConnector[*connectorParts](nil, nil)
 	if err != nil || len(slot) != 1 {
 		t.Fatal(slot, err)
 	}
@@ -705,7 +709,7 @@ func connectorShutdownKeepsUncertainty(s *computerConnector) bool {
 }
 
 // connectorSlot is one connector incarnation of a composed root.
-type connectorSlot = session.Slot[*container.ConnectorParts]
+type connectorSlot = session.Slot[*connectorParts]
 
 // connectorSlotHandle is the usable current slot, read under the session's
 // admission. Never read slot state through it. Use it only to pass a slot into

@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -663,13 +662,13 @@ func (s *renewalDeadlineStore) UpdateApprovalWithPublication(ctx context.Context
 // readback has five seconds of its own.
 func TestComputerRenewalKeepsBothFiveSecondBounds(t *testing.T) {
 	for name, tc := range map[string]struct {
-		renew func(*computerConnector, *container.ConnectorParts) error
+		renew func(*computerConnector, *connectorParts) error
 		poll  time.Duration
 	}{
-		"proactive poll": {func(s *computerConnector, parts *container.ConnectorParts) error {
+		"proactive poll": {func(s *computerConnector, parts *connectorParts) error {
 			return s.Renew(context.Background(), parts)
 		}, 5 * time.Second},
-		"before an operation": {func(s *computerConnector, _ *container.ConnectorParts) error {
+		"before an operation": {func(s *computerConnector, _ *connectorParts) error {
 			return s.root.refreshCurrentApproval(context.Background())
 		}, 0},
 	} {

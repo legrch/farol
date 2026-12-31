@@ -11,6 +11,7 @@ import (
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -35,7 +36,7 @@ func WriteOwner(root mutationcap.Dependencies, claim func(string) error, claims 
 
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
-func handoffGroup(handoff func(capability.HandoffSlot) *handoffsvc.Service, parts *ConnectorParts) invocation.Group {
+func handoffGroup(handoff func(capability.HandoffSlot) *handoffsvc.Service, parts *rootcap.Parts[map[string]envelope.Method]) invocation.Group {
 	return bind.Handoff(handoff(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacedomain.Unavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)

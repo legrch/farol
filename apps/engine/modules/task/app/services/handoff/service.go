@@ -38,6 +38,12 @@ type Dependencies struct {
 	Slot capability.HandoffSlot
 }
 
+// For is d serving slot.
+func (d Dependencies) For(slot capability.HandoffSlot) Dependencies {
+	d.Slot = slot
+	return d
+}
+
 // Service are the operations as the participant of one connector slot asks for
 // them. The lease and the publication of the slot are asked before each operation,
 // by it, and again before anything is told. Whoever asks names no caller: the call

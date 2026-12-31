@@ -780,3 +780,13 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 		t.Fatal("something was read, stored or sent", e.Reads)
 	}
 }
+
+func TestForServesTheSlotAndKeepsTheRest(t *testing.T) {
+	composed := Dependencies{Rights: task.HandoffRights{See: true}}
+	served := composed.For(capability.HandoffSlot{Read: func(context.Context) (time.Time, func(context.Context) error, error) {
+		return time.Time{}, nil, nil
+	}})
+	if served.Slot.Read == nil || served.Rights != composed.Rights || composed.Slot.Read != nil {
+		t.Fatal("slot of the handoff", served.Rights)
+	}
+}

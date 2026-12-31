@@ -21,6 +21,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -46,6 +47,9 @@ import (
 	"github.com/legrch/farol/tests/support/temporary"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
+
+// connectorParts are the parts of one slot as composition makes them.
+type connectorParts = rootcap.Parts[map[string]envelope.Method]
 
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
@@ -361,7 +365,7 @@ func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFix
 // connectorSlotHandle is the usable current slot, read under the session's
 // admission. Never read slot state through it. Use it only to pass a slot into
 // boot wiring or to reach the boot parts it needs (owner, guard, route).
-func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*ConnectorParts] {
+func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*connectorParts] {
 	t.Helper()
 	release, err := holding.Hold(context.Background(), s.Service)
 	if err != nil {
@@ -372,7 +376,7 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*Conn
 	if current.IsNil() || current.Elem().FieldByName("closing").Bool() || current.Elem().FieldByName("startupUncertain").Bool() {
 		t.Fatal("no usable current slot")
 	}
-	return (*session.Slot[*ConnectorParts])(current.UnsafePointer())
+	return (*session.Slot[*connectorParts])(current.UnsafePointer())
 }
 
 func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
