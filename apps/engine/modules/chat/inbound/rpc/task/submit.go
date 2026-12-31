@@ -10,7 +10,7 @@ import (
 )
 
 var submitting = invocation.Call[wire.ChatTaskSubmit, *chatv1.TaskSubmitted]{
-	Request: "ChatTaskSubmit", Response: "ChatTaskSubmitted", Ended: left[wire.ChatTaskSubmit],
+	Response: "ChatTaskSubmitted", Ended: left[wire.ChatTaskSubmit],
 }
 
 // Submit is the call a Send of attachments waits for.

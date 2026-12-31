@@ -11,7 +11,7 @@ import (
 )
 
 var preparing = invocation.Call[wire.CoreRetirementPrepare, *chatv1.RetirementPrepared]{
-	Request: "CoreRetirementPrepare", Response: "CoreRetirementPrepared", Ended: ended[wire.CoreRetirementPrepare],
+	Response: "CoreRetirementPrepared", Ended: ended[wire.CoreRetirementPrepare],
 }
 
 // Prepare retires this backend and answers with the publication of it.

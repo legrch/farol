@@ -10,7 +10,7 @@ import (
 )
 
 var draining = invocation.Call[wire.Empty, *chatv1.RegistryDrained]{
-	Request: "Empty", Response: "TaskRegistryDrained",
+	Response: "TaskRegistryDrained",
 }
 
 // Drain ends new work and answers the last revision.

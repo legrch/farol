@@ -10,7 +10,7 @@ import (
 )
 
 var observing = invocation.Call[wire.FolderResultRequest, *computerv1.FolderMutationAnswer]{
-	Request: "FolderResultRequest", Response: "FolderMutationAnswer",
+	Response: "FolderMutationAnswer",
 }
 
 // Observe asks what became of the undelivered edit.

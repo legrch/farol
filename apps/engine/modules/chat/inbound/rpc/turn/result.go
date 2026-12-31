@@ -10,7 +10,7 @@ import (
 )
 
 var reading = invocation.Call[wire.ChatHandleRequest, *chatv1.TurnResult]{
-	Request: "ChatHandleRequest", Response: "ChatResult",
+	Response: "ChatResult",
 }
 
 // Result reads the result of a turn that has ended.

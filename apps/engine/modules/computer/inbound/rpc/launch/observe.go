@@ -9,7 +9,7 @@ import (
 )
 
 var observing = invocation.Call[wire.Empty, *computerv1.LaunchState]{
-	Request: "Empty", Response: "ComputerLaunchState",
+	Response: "ComputerLaunchState",
 }
 
 // Observe says where the launch stands.

@@ -11,7 +11,7 @@ import (
 )
 
 var listing = invocation.Call[wire.ComputerSettingsListRequest, *computerv1.SettingsListResponse]{
-	Request: "ComputerSettingsListRequest", Response: "ComputerSettingsListResponse",
+	Response: "ComputerSettingsListResponse",
 }
 
 // ListSettings names what one folder holds. The answer names the publication it

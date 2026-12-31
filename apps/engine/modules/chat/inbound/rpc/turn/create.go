@@ -11,7 +11,7 @@ import (
 )
 
 var creating = invocation.Call[wire.ChatCreate, *chatv1.TurnHandle]{
-	Request: "ChatCreate", Response: "ChatHandle",
+	Response: "ChatHandle",
 }
 
 // Create admits one turn.

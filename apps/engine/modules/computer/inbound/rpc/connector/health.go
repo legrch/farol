@@ -9,7 +9,7 @@ import (
 )
 
 var judging = invocation.Call[wire.ComputerConnectorHealthRequest, *computerv1.ConnectorHealthState]{
-	Request: "ComputerConnectorHealthRequest", Response: "ComputerConnectorHealthState", Ended: ended[wire.ComputerConnectorHealthRequest],
+	Response: "ComputerConnectorHealthState", Ended: ended[wire.ComputerConnectorHealthRequest],
 }
 
 // Health judges the health the desktop read. The desktop's pipe alone has it: no

@@ -10,7 +10,7 @@ import (
 )
 
 var releasing = invocation.Call[wire.ComputerAuthorityRelease, *computerv1.AuthorityReleased]{
-	Request: "ComputerAuthorityRelease", Response: "ComputerAuthorityReleased",
+	Response: "ComputerAuthorityReleased",
 }
 
 // ReleaseAuthority gives a hold of this connection back.

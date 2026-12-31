@@ -10,7 +10,7 @@ import (
 )
 
 var writing = invocation.Call[wire.ComputerConnectorWrite, *computerv1.ConnectorMutationResponse]{
-	Request: "ComputerConnectorWrite", Response: "ComputerConnectorMutationResponse",
+	Response: "ComputerConnectorMutationResponse",
 }
 
 // Write writes a whole file.

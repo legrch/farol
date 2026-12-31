@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 
 	"connectrpc.com/connect/v2"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -37,10 +38,11 @@ func Name(method protoreflect.MethodDescriptor) string {
 
 // Call is one method as the wire of the desktop knows it. Body is its request
 // there and Out its answer in the contract. Serving a method whose messages do
-// not have the members of Request and Response, or that answers another message,
+// not have the members of the two shapes, or that answers another message,
 // panics: its calls would fail, or be lost after it ran.
 type Call[Body any, Out proto.Message] struct {
-	// Request and Response are the shapes of the wire.
+	// Request and Response are the shapes of the wire. Request is left out where
+	// Body is the generated type of the wire, which has the name of its shape.
 	Request, Response string
 	// Ended is the refusal of a call that ended before its method began, whoever
 	// ended it: nothing was done. It is left out, and the refusal is then
@@ -57,10 +59,18 @@ type Call[Body any, Out proto.Message] struct {
 	Status func(Out) (status, code string)
 }
 
+// request is the shape of the request of a call.
+func (c Call[Body, Out]) request() string {
+	if c.Request != "" {
+		return c.Request
+	}
+	return reflect.TypeFor[Body]().Name()
+}
+
 // Admit is the body of request, which is ErrBody unless it is strict JSON of the
 // closed shape. It does not look at the operation ID.
 func (c Call[Body, Out]) Admit(request envelope.Request) (*Body, error) {
-	if ipc.ValidateJSON(request.Body) != nil || wire.Validate(c.Request, request.Body) != nil {
+	if ipc.ValidateJSON(request.Body) != nil || wire.Validate(c.request(), request.Body) != nil {
 		return nil, ErrBody
 	}
 	body := new(Body)
@@ -87,7 +97,7 @@ func (c Call[Body, Out]) ask(ctx context.Context, method rpc.Method, operation s
 	if err != nil {
 		return none, nil, err
 	}
-	if admitted, err = carried(c.Request, admitted); err != nil {
+	if admitted, err = carried(c.request(), admitted); err != nil {
 		return none, nil, err
 	}
 	// The method starts when it has its request. A call that ended before that
@@ -188,8 +198,8 @@ func (c Call[Body, Out]) mustFit() {
 // answers another message than Out: that would be known only after it ran.
 func (c Call[Body, Out]) mustServe(method rpc.Method) {
 	name, asked := string(method.Descriptor().FullName()), method.Descriptor().Input()
-	if !takes(asked, c.Request) {
-		panic("invocation: " + name + " has no field for a member of " + c.Request)
+	if !takes(asked, c.request()) {
+		panic("invocation: " + name + " has no field for a member of " + c.request())
 	}
 	if own, message := method.Descriptor().Output().FullName(), c.answers().FullName(); own != message {
 		panic("invocation: " + name + " answers " + string(own) + ", not " + string(message))

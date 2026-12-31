@@ -45,15 +45,15 @@ func (s *Server) Register(server *connect.Server) {
 // settings writer's, so all run beside the other calls.
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.custody.configure": call[wire.ComputerCustodyConfigure]("ComputerCustodyConfigure").Once(claim, codeRepeated, refusal).Beside(),
-		"computer.custody.settle":    call[wire.Empty]("Empty").Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.configure": call[wire.ComputerCustodyConfigure]().Once(claim, codeRepeated, refusal).Beside(),
+		"computer.custody.settle":    call[wire.Empty]().Once(claim, codeRepeated, refusal).Beside(),
 	})
 }
 
 // call is one method of the wire: every one answers ComputerCustodyAnswer.
-func call[Body any](request string) invocation.Call[Body, *computerv1.CustodyAnswer] {
+func call[Body any]() invocation.Call[Body, *computerv1.CustodyAnswer] {
 	return invocation.Call[Body, *computerv1.CustodyAnswer]{
-		Request: request, Response: "ComputerCustodyAnswer",
+		Response: "ComputerCustodyAnswer",
 	}
 }
 

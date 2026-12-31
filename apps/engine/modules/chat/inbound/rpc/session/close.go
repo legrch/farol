@@ -11,7 +11,7 @@ import (
 )
 
 var closing = invocation.Call[wire.CoreFreshClose, *chatv1.SessionClosed]{
-	Request: "CoreFreshClose", Response: "CoreFreshClosed",
+	Response: "CoreFreshClosed",
 }
 
 // Close drains the session of an admitted request.

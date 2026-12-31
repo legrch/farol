@@ -12,7 +12,7 @@ import (
 )
 
 var cataloguing = invocation.Call[wire.Empty, *taskv1.HandoffCatalogue]{
-	Request: "Empty", Response: "TaskHandoffCatalogue", Ended: ended[wire.Empty],
+	Response: "TaskHandoffCatalogue", Ended: ended[wire.Empty],
 }
 
 // Catalogue answers the projects an agent may be started in.

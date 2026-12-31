@@ -10,7 +10,7 @@ import (
 )
 
 var removing = invocation.Call[wire.ComputerConnectorRemove, *computerv1.ConnectorMutationResponse]{
-	Request: "ComputerConnectorRemove", Response: "ComputerConnectorMutationResponse",
+	Response: "ComputerConnectorMutationResponse",
 }
 
 // Remove removes one file.

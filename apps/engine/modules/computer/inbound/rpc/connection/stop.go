@@ -13,7 +13,7 @@ import (
 )
 
 var stopping = invocation.Call[wire.ComputerConnectorStop, *computerv1.ConnectorStopped]{
-	Request: "ComputerConnectorStop", Response: "ComputerConnectorStopped",
+	Response: "ComputerConnectorStopped",
 }
 
 // Stop stops the connector. An owner's Stop of the folder flow stops it as a

@@ -10,7 +10,7 @@ import (
 )
 
 var leaving = invocation.Call[wire.ComputerMemberLeave, *computerv1.MemberLeaveResponse]{
-	Request: "ComputerMemberLeave", Response: "Empty", Ended: ended[wire.ComputerMemberLeave],
+	Response: "Empty", Ended: ended[wire.ComputerMemberLeave],
 }
 
 // Leave is the last call of a member.

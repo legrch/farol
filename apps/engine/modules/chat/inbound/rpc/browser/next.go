@@ -10,8 +10,8 @@ import (
 
 // A poll that ended before it began was handed nothing.
 var polling = invocation.Call[wire.BrowserNext, *chatv1.BrowserNextResult]{
-	Request: "BrowserNext", Response: "BrowserNextResult",
-	Ended: func(*wire.BrowserNext) error { return errUnavailable },
+	Response: "BrowserNextResult",
+	Ended:    func(*wire.BrowserNext) error { return errUnavailable },
 }
 
 // Next hands out one command, or none when the deadline passed first.

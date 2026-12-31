@@ -11,7 +11,7 @@ import (
 )
 
 var acknowledging = invocation.Call[wire.CoreRetirementACK, *chatv1.RetirementAcknowledged]{
-	Request: "CoreRetirementACK", Response: "CoreRetirementAcknowledged", Ended: ended[wire.CoreRetirementACK],
+	Response: "CoreRetirementAcknowledged", Ended: ended[wire.CoreRetirementACK],
 }
 
 // Acknowledge acknowledges the publication the request names.

@@ -11,7 +11,7 @@ import (
 )
 
 var inventorying = invocation.Call[wire.Empty, *taskv1.HandoffOwnedList]{
-	Request: "Empty", Response: "TaskHandoffOwnedList", Ended: ended[wire.Empty],
+	Response: "TaskHandoffOwnedList", Ended: ended[wire.Empty],
 }
 
 // List answers the tasks to their owner.

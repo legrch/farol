@@ -10,7 +10,7 @@ import (
 )
 
 var cancelling = invocation.Call[wire.ChatTaskCancel, *chatv1.TaskCancelled]{
-	Request: "ChatTaskCancel", Response: "ChatTaskCancelled", Ended: left[wire.ChatTaskCancel],
+	Response: "ChatTaskCancelled", Ended: left[wire.ChatTaskCancel],
 }
 
 // Cancel gives a preview up.

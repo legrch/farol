@@ -14,7 +14,7 @@ import (
 )
 
 var preparing = invocation.Call[wire.ChatReadonlyPrepare, *chatv1.ReadPrepared]{
-	Request: "ChatReadonlyPrepare", Response: "ChatReadonlyPrepared",
+	Response: "ChatReadonlyPrepared",
 }
 
 // Prepare is the one call that names the picked file.

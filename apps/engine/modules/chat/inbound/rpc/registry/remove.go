@@ -10,7 +10,7 @@ import (
 )
 
 var deleting = invocation.Call[wire.TaskContextDelete, *chatv1.ContextDeletion]{
-	Request: "TaskContextDelete", Response: "TaskContextDeletion",
+	Response: "TaskContextDeletion",
 }
 
 // DeleteContext removes the context of a task that is gone. It may wait as

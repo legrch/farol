@@ -10,7 +10,7 @@ import (
 )
 
 var acknowledging = invocation.Call[wire.FolderResultRequest, *computerv1.FolderAnswer]{
-	Request: "FolderResultRequest", Response: "FolderAnswer",
+	Response: "FolderAnswer",
 }
 
 // Acknowledge clears the edit whose outcome the owner saw.

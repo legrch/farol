@@ -10,7 +10,7 @@ import (
 )
 
 var checking = invocation.Call[wire.FolderCheckRequest, *computerv1.FolderAnswer]{
-	Request: "FolderCheckRequest", Response: "FolderAnswer",
+	Response: "FolderAnswer",
 }
 
 // Check inspects one saved folder.

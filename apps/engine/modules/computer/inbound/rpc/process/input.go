@@ -10,7 +10,7 @@ import (
 )
 
 var writing = invocation.Call[wire.ComputerConnectorProcessInput, *computerv1.ConnectorProcessWritten]{
-	Request: "ComputerConnectorProcessInput", Response: "ComputerConnectorProcessWritten", Ended: ended[wire.ComputerConnectorProcessInput],
+	Response: "ComputerConnectorProcessWritten", Ended: ended[wire.ComputerConnectorProcessInput],
 }
 
 func (s *Server) Input(ctx context.Context, in *computerv1.ConnectorProcessInput) (*computerv1.ConnectorProcessWritten, error) {

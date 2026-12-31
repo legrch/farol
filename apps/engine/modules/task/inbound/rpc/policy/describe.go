@@ -11,7 +11,7 @@ import (
 )
 
 var describing = invocation.Call[wire.TaskModelCatalogueRequest, *taskv1.ModelCatalogueResponse]{
-	Request: "TaskModelCatalogueRequest", Response: "TaskModelCatalogueResponse",
+	Response: "TaskModelCatalogueResponse",
 }
 
 // Describe holds the configured models of one harness against the observed

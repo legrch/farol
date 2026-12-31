@@ -10,7 +10,7 @@ import (
 )
 
 var resolving = invocation.Call[wire.TaskModelPolicyRequest, *taskv1.ModelPolicyResponse]{
-	Request: "TaskModelPolicyRequest", Response: "TaskModelPolicyResponse",
+	Response: "TaskModelPolicyResponse",
 }
 
 // Resolve resolves one selection over the saved policy. The compiled harness list

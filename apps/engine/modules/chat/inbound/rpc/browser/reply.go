@@ -10,7 +10,7 @@ import (
 )
 
 var replying = invocation.Call[wire.BrowserReply, *chatv1.BrowserReplied]{
-	Request: "BrowserReply", Response: "Empty",
+	Response: "Empty",
 }
 
 // Reply brings the reply to the command that the call names. A refused one has

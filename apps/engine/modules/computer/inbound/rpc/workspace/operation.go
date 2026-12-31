@@ -84,9 +84,9 @@ func serve[Body any, Out proto.Message](opened map[string]rpc.Method, outer stri
 // typed is the operation as a call of the shared kit.
 func (o operation[Body, Out]) typed() invocation.Call[Body, Out] {
 	return invocation.Call[Body, Out]{
-		Request: "Computer" + o.name + "Request", Response: "Computer" + o.name + "Response",
-		Ended:  func(body *Body) error { return o.left(body) },
-		Result: o.result,
+		Response: "Computer" + o.name + "Response",
+		Ended:    func(body *Body) error { return o.left(body) },
+		Result:   o.result,
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 )
 
 var cancelling = invocation.Call[wire.FolderCancelRequest, *computerv1.FolderAnswer]{
-	Request: "FolderCancelRequest", Response: "FolderAnswer",
+	Response: "FolderAnswer",
 }
 
 // Cancel drops the waiting preview.

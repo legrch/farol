@@ -11,7 +11,7 @@ import (
 )
 
 var pushing = invocation.Call[wire.ComputerDesktopFactsRequest, *computerv1.DesktopFactsResponse]{
-	Request: "ComputerDesktopFactsRequest", Response: "ComputerDesktopFactsResponse",
+	Response: "ComputerDesktopFactsResponse",
 }
 
 // Push replaces the facts with the ones the desktop now measures.

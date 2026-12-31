@@ -11,7 +11,7 @@ import (
 )
 
 var releasing = invocation.Call[wire.TaskHandoffRelease, *taskv1.HandoffReleased]{
-	Request: "TaskHandoffRelease", Response: "TaskHandoffReleased", Ended: ended[wire.TaskHandoffRelease],
+	Response: "TaskHandoffReleased", Ended: ended[wire.TaskHandoffRelease],
 }
 
 func (o *Owner) Release(ctx context.Context, in *taskv1.HandoffRelease) (*taskv1.HandoffReleased, error) {

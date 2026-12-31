@@ -11,7 +11,7 @@ import (
 )
 
 var recalling = invocation.Call[wire.TaskHandoffOperationRequest, *taskv1.HandoffOperation]{
-	Request: "TaskHandoffOperationRequest", Response: "TaskHandoffOperation", Ended: ended[wire.TaskHandoffOperationRequest],
+	Response: "TaskHandoffOperation", Ended: ended[wire.TaskHandoffOperationRequest],
 }
 
 // Operation answers what became of an operation. It is a read, which ran whatever

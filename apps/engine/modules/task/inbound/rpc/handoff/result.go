@@ -11,7 +11,7 @@ import (
 )
 
 var resulting = invocation.Call[wire.TaskHandoffResultRequest, *taskv1.HandoffResult]{
-	Request: "TaskHandoffResultRequest", Response: "TaskHandoffResult", Ended: ended[wire.TaskHandoffResultRequest],
+	Response: "TaskHandoffResult", Ended: ended[wire.TaskHandoffResultRequest],
 }
 
 // Result answers the text that a turn ended with.

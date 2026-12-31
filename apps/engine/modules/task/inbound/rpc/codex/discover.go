@@ -14,7 +14,7 @@ import (
 var errText = errors.New("a path that no answer can carry")
 
 var discovering = invocation.Call[wire.Empty, *taskv1.CodexDiscovered]{
-	Request: "Empty", Response: "TaskCodexDiscoverResponse",
+	Response: "TaskCodexDiscoverResponse",
 }
 
 // Discover looks once. It refuses as a whole what cannot be carried unchanged.

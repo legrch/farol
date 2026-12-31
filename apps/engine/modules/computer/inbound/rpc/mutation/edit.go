@@ -10,7 +10,7 @@ import (
 )
 
 var editing = invocation.Call[wire.ComputerConnectorEdit, *computerv1.ConnectorMutationResponse]{
-	Request: "ComputerConnectorEdit", Response: "ComputerConnectorMutationResponse",
+	Response: "ComputerConnectorMutationResponse",
 }
 
 // maximumEdits is how many texts one edit may replace.

@@ -12,7 +12,7 @@ import (
 
 // stopping is the call of both stops: that of a connector and that of the owner.
 var stopping = invocation.Call[wire.TaskHandoffStop, *taskv1.HandoffStopped]{
-	Request: "TaskHandoffStop", Response: "TaskHandoffStopped", Ended: ended[wire.TaskHandoffStop], Status: certain[*taskv1.HandoffStopped],
+	Response: "TaskHandoffStopped", Ended: ended[wire.TaskHandoffStop], Status: certain[*taskv1.HandoffStopped],
 }
 
 // Stop stops the turn at work.

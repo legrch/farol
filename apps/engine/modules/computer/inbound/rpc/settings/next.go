@@ -10,7 +10,7 @@ import (
 )
 
 var observing = invocation.Call[wire.SettingsDocumentNext, *computerv1.SettingsState]{
-	Request: "SettingsDocumentNext", Response: "SettingsDocumentState",
+	Response: "SettingsDocumentState",
 }
 
 // Next answers the state after the one the caller has, or the present one at the

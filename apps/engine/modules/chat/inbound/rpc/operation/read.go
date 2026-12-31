@@ -10,7 +10,7 @@ import (
 )
 
 var reading = invocation.Call[wire.ChatOperationRead, *chatv1.OperationFound]{
-	Request: "ChatOperationRead", Response: "ChatOperationFound", Ended: ended[wire.ChatOperationRead],
+	Response: "ChatOperationFound", Ended: ended[wire.ChatOperationRead],
 }
 
 // Read answers what the journal holds. It permits nothing.

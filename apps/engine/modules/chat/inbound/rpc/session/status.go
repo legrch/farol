@@ -10,7 +10,7 @@ import (
 )
 
 var reading = invocation.Call[wire.Empty, *chatv1.SessionStatus]{
-	Request: "Empty", Response: "CoreFreshStatus",
+	Response: "CoreFreshStatus",
 }
 
 // Status reports what an earlier session left behind.

@@ -12,7 +12,7 @@ import (
 )
 
 var looking = invocation.Call[wire.OperationLogLookupRequest, *computerv1.OperationLogLookupResponse]{
-	Request: "OperationLogLookupRequest", Response: "OperationLogLookupResponse",
+	Response: "OperationLogLookupResponse",
 }
 
 type authorityKey struct{}

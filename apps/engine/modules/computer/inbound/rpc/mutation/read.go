@@ -11,7 +11,7 @@ import (
 )
 
 var reading = invocation.Call[wire.ComputerConnectorMutationRead, *computerv1.ConnectorMutationResponse]{
-	Request: "ComputerConnectorMutationRead", Response: "ComputerConnectorMutationResponse",
+	Response: "ComputerConnectorMutationResponse",
 }
 
 // Read reads what became of one effect.

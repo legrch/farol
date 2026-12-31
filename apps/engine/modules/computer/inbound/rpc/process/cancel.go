@@ -10,7 +10,7 @@ import (
 )
 
 var cancelling = invocation.Call[wire.ComputerConnectorProcessCancel, *computerv1.ConnectorProcessCancelled]{
-	Request: "ComputerConnectorProcessCancel", Response: "ComputerConnectorProcessCancelled", Ended: ended[wire.ComputerConnectorProcessCancel],
+	Response: "ComputerConnectorProcessCancelled", Ended: ended[wire.ComputerConnectorProcessCancel],
 }
 
 // Cancel asks one command to end. The cancel is an operation of its own, which

@@ -9,7 +9,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-var opening = stated[wire.TaskRegistryOpen]("TaskRegistryOpen")
+var opening = stated[wire.TaskRegistryOpen]()
 
 // Open takes the stored tasks into this run and answers the whole state.
 func (s *Server) Open(ctx context.Context, in *chatv1.RegistryOpen) (*chatv1.RegistryState, error) {

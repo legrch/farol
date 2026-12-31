@@ -9,7 +9,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-var observing = altered[wire.TaskRegistryObserve]("TaskRegistryObserve")
+var observing = altered[wire.TaskRegistryObserve]()
 
 // Observe takes exactly one fact about a task.
 func (s *Server) Observe(ctx context.Context, in *chatv1.RegistryObserve) (*chatv1.RegistryChange, error) {

@@ -12,7 +12,7 @@ import (
 )
 
 var picking = invocation.Call[wire.FolderPickRequest, *computerv1.FolderPickAnswer]{
-	Request: "FolderPickRequest", Response: "FolderPickAnswer",
+	Response: "FolderPickAnswer",
 }
 
 // Pick keeps what the owner picked.

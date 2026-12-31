@@ -11,7 +11,7 @@ import (
 )
 
 var judging = invocation.Call[wire.TaskRegistryCommand, *chatv1.RegistrySteps]{
-	Request: "TaskRegistryCommand", Response: "TaskRegistrySteps",
+	Response: "TaskRegistrySteps",
 }
 
 // Steps says what the desktop does for a command, or why it does nothing. It

@@ -11,7 +11,7 @@ import (
 )
 
 var creating = invocation.Call[wire.TaskHandoffCreate, *taskv1.HandoffMutation]{
-	Request: "TaskHandoffCreate", Response: "TaskHandoffMutation", Ended: ended[wire.TaskHandoffCreate], Status: certain[*taskv1.HandoffMutation],
+	Response: "TaskHandoffMutation", Ended: ended[wire.TaskHandoffCreate], Status: certain[*taskv1.HandoffMutation],
 }
 
 // Create starts a task.

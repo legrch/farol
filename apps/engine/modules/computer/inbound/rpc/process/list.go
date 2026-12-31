@@ -11,7 +11,7 @@ import (
 )
 
 var listing = invocation.Call[wire.ComputerConnectorProcessList, *computerv1.ConnectorProcessJobs]{
-	Request: "ComputerConnectorProcessList", Response: "ComputerConnectorProcessJobs", Ended: ended[wire.ComputerConnectorProcessList],
+	Response: "ComputerConnectorProcessJobs", Ended: ended[wire.ComputerConnectorProcessList],
 }
 
 func (s *Server) List(ctx context.Context, in *computerv1.ConnectorProcessList) (*computerv1.ConnectorProcessJobs, error) {

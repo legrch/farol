@@ -46,8 +46,8 @@ func (s *Server) Register(server *connect.Server) {
 // for the next state is numbered on its own.
 func Methods(opened map[string]rpc.Method, claim func(string) error) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.settings.document.change":  once(claim, answering[wire.SettingsDocumentChange]("SettingsDocumentChange").Effect(refusal)).Beside(),
-		"computer.settings.document.publish": once(claim, answering[wire.SettingsDocumentPublish]("SettingsDocumentPublish").Effect(refusal)).Beside(),
+		"computer.settings.document.change":  once(claim, answering[wire.SettingsDocumentChange]().Effect(refusal)).Beside(),
+		"computer.settings.document.publish": once(claim, answering[wire.SettingsDocumentPublish]().Effect(refusal)).Beside(),
 		"computer.settings.document.next":    observing.Read(refusal).Beside().Lane("settings"),
 	})
 }

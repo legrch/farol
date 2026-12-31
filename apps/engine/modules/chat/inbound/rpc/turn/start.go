@@ -13,7 +13,7 @@ import (
 )
 
 var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
-	Request: "ChatStart", Response: "ChatStarted", Ended: unstarted,
+	Response: "ChatStarted", Ended: unstarted,
 }
 
 // refused is a start that admitted nothing.
