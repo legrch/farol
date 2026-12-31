@@ -6,18 +6,24 @@ package drain
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
 
-// Step ends, seals or releases something of one owner. An owner that this run
-// never made has no step: a nil step is skipped.
+// errUnnamed is a step that was not given. Whether an owner exists is decided
+// inside its step, so a missing one is a mistake of composition, and passing over
+// it would report an owner ended that was not.
+var errUnnamed = errors.New("drain: an owner has no step")
+
+// Step ends, seals or releases something of one owner. Every step is given, also
+// for an owner that this run never made: a nil step fails.
 type Step func(context.Context) error
 
 func (s Step) run(ctx context.Context) error {
 	if s == nil {
-		return nil
+		return errUnnamed
 	}
 	return s(ctx)
 }
@@ -118,7 +124,7 @@ type Dependencies struct {
 	Once func(release func() error) error
 	// WithTimeout makes the context of a bound that a step's rule sets.
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
-	// Stopped is told last how the close ended. It may be nil.
+	// Stopped is told last how the close ended.
 	Stopped func(closed error)
 
 	History     History

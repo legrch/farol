@@ -100,20 +100,21 @@ func (o *owners) requireRan(t *testing.T, want ...string) {
 	}
 }
 
-// A run that made no owner has no step for it: every ending passes over it.
-func TestAnAbsentStepIsSkipped(t *testing.T) {
-	c := New(Dependencies{Once: func(release func() error) error { return release() }, WithTimeout: context.WithTimeout})
-	retired, err := c.Retire(context.Background())
-	if retired != nil || err != nil {
-		t.Fatal("retirement of nothing", retired, err)
+// A step that was not given fails every ending: nothing is told as ended.
+func TestAStepThatWasNotGivenFails(t *testing.T) {
+	var told error
+	c := New(Dependencies{Once: func(release func() error) error { return release() }, WithTimeout: context.WithTimeout,
+		Stopped: func(closed error) { told = closed }})
+	if retired, err := c.Retire(context.Background()); retired != nil || err != errUnnamed {
+		t.Fatal("retirement", retired, err)
 	}
-	if err := c.Session(context.Background()); err != nil {
-		t.Fatal("session of nothing", err)
+	if err := c.Session(context.Background()); err != errUnnamed {
+		t.Fatal("session", err)
 	}
-	if err := c.Handoff(); err != nil {
-		t.Fatal("the end of nothing", err)
+	if err := c.Handoff(); err != errUnnamed {
+		t.Fatal("handoff", err)
 	}
-	if err := c.Close(); err != nil {
-		t.Fatal("close of nothing", err)
+	if err := c.Close(); !errors.Is(err, errUnnamed) || told != err {
+		t.Fatal("close", err, told)
 	}
 }

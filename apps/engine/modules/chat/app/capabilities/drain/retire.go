@@ -28,11 +28,12 @@ func (c *Capability) Retire(ctx context.Context) (repo.CleanRetirement, error) {
 	if err != nil {
 		return nil, err
 	}
-	var retired repo.CleanRetirement
-	if d.Chat.Retire != nil {
-		if retired, err = d.Chat.Retire(ctx); err != nil {
-			return nil, err
-		}
+	if d.Chat.Retire == nil {
+		return nil, errUnnamed
+	}
+	retired, err := d.Chat.Retire(ctx)
+	if err != nil {
+		return nil, err
 	}
 	if err := inOrder(ctx, d.Browser.Quiesce, d.Settings.Retire); err != nil {
 		return nil, err

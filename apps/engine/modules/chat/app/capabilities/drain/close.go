@@ -16,9 +16,7 @@ import (
 func (c *Capability) Close() error {
 	closed := c.deps.Once(c.release)
 	// Last: how the stop the closing flush began ended.
-	if c.deps.Stopped != nil {
-		c.deps.Stopped(closed)
-	}
+	c.deps.Stopped(closed)
 	return closed
 }
 

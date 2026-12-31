@@ -71,13 +71,13 @@ func TestCloseBoundsTheSealOfTheContexts(t *testing.T) {
 	}
 }
 
-// Nobody need be told how the close ended.
-func TestCloseWithoutStopped(t *testing.T) {
+// A forgotten step is told among the failures and every other step still runs.
+func TestCloseRunsTheOtherStepsWhereOneWasNotGiven(t *testing.T) {
 	o := failing()
 	deps := o.dependencies()
-	deps.Stopped = nil
-	if err := New(deps).Close(); err != nil {
+	deps.Tabs.Close = nil
+	if err := New(deps).Close(); err == nil || err.Error() != errUnnamed.Error() {
 		t.Fatal(err)
 	}
-	o.requireRan(t, closeOrder[:len(closeOrder)-1]...)
+	o.requireRan(t, slices.DeleteFunc(slices.Clone(closeOrder), func(name string) bool { return name == "tabs.close" })...)
 }

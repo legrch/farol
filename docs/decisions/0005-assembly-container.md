@@ -68,7 +68,7 @@ boot/container/task.go       Task's owners and constructors
 boot/container/<subject>.go  authority, connector, operations, profile, settings, workspace
 boot/container/shared.go     shared components and bindings
 boot/container/serve.go      the serve root: start order
-boot/container/close.go      the ordinary close and the retirement freeze
+boot/container/close.go      names the owners; Chat's drain capability owns the order
 boot/container/commands.go   the one-shot roots
 boot/bind/<module>.go        the typed calls of one module that are opened
 pkg/assembly/                Once and Lazy
