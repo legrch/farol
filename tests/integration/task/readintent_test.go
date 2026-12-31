@@ -1297,7 +1297,7 @@ func readAccountOutcome(err error) (*envelope.Outcome, error) {
 }
 
 func (s *ComputerIngress) setAccountClock(clock computerpeer.IntentClock) {
-	intentsvc.FixtureOf(s.intents).SetApprovals(clock)
+	s.approvals = clock
 }
 
 func (s *ComputerIngress) attachChat(t *testing.T, chat *chatlifecycle.Service) {

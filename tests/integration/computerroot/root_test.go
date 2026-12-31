@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -34,6 +35,7 @@ import (
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -53,6 +55,7 @@ type ComputerIngress struct {
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
 	clock               computerport.Clock
+	approvals           computerpeer.IntentClock
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *claimcap.Capability // claim set of this lifetime over mu
@@ -68,7 +71,7 @@ type ComputerIngress struct {
 func (s *ComputerIngress) shared() rootinfra.Root {
 	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
-		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
 func (s *ComputerIngress) claim(operation string) error {
@@ -85,6 +88,12 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 // selected.
 func (s *ComputerIngress) publicationClock() computerport.Clock {
 	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
+}
+
+// approvalClock is the clock of the account approvals, the system's when none
+// was selected.
+func (s *ComputerIngress) approvalClock() computerpeer.IntentClock {
+	return cmp.Or(s.approvals, computerpeer.IntentClock(systemclock.System{}))
 }
 
 // refreshCurrentApproval refreshes the attached renewal, or the owner's own

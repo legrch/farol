@@ -36,6 +36,7 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/mapping"
 )
@@ -58,6 +59,7 @@ type ComputerIngress struct {
 	store               accessrepo.Held
 	native              computerstore.Files
 	clock               computerport.Clock
+	approvals           documentpeer.IntentClock
 	peer                wire.Context
 	ownerID, computerID string
 	taskCurrentSource   publicationpeer.Resolver
@@ -84,7 +86,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 func (s *ComputerIngress) shared() rootinfra.Root {
 	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
-		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 
 // publishOver gives the root its publication service over held.
@@ -105,6 +107,12 @@ func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 
 func (s *ComputerIngress) publicationClock() computerport.Clock {
 	return cmp.Or(s.clock, computerport.Clock(accessrepo.Clock{}))
+}
+
+// approvalClock is the clock of the account approvals, the system's when none
+// was selected.
+func (s *ComputerIngress) approvalClock() documentpeer.IntentClock {
+	return cmp.Or(s.approvals, documentpeer.IntentClock(systemclock.System{}))
 }
 
 func (s *ComputerIngress) freezeForRetirement(ctx context.Context) error {

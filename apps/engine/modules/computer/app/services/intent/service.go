@@ -36,9 +36,10 @@ type gate interface {
 
 // Dependencies are the Service's ports. Effects and State are the root's own
 // gates, Root its publication state and Claim its one claim set. Identity is
-// read when used. Clock times the derived grant and Approvals the account
-// approvals. Issue builds the authority of one Send. Route selects the route of
-// one admission; it is called once, before the admission commits.
+// read when used. Clock times the derived grant; Approvals gives the clock of an
+// account approval, read when one is made. Issue builds the authority of one
+// Send. Route selects the route of one admission; it is called once, before the
+// admission commits.
 type Dependencies struct {
 	Effects, State gate
 	Root           capability.IntentRoot
@@ -47,7 +48,7 @@ type Dependencies struct {
 	Store          repo.IntentStore
 	Identity       func() authority.PublicationIdentity
 	Clock          port.Clock
-	Approvals      peer.IntentClock
+	Approvals      func() peer.IntentClock
 	NewID          func() (string, error)
 	ValidID        func(string) bool
 	Unavailable    func() error
@@ -61,9 +62,8 @@ type Service struct {
 	// Guarded by Effects. chat admits previews of a Chat composition; shared is
 	// the Chat owner that also promotes them and serves their follow-ups, and
 	// admits once installed.
-	chat      peer.IntentChat
-	shared    peer.IntentChat
-	approvals peer.IntentClock
+	chat   peer.IntentChat
+	shared peer.IntentChat
 	// captured is written under Effects and read under Effects and State.
 	captured map[string]*preview
 	// Guarded by State.
@@ -112,7 +112,22 @@ func New(d Dependencies) (*Service, error) {
 		d.Clock == nil || d.Approvals == nil || d.NewID == nil || d.ValidID == nil || d.Unavailable == nil || d.Issue == nil || d.Route == nil {
 		return nil, errDependencies
 	}
-	return &Service{deps: d, approvals: d.Approvals, captured: make(map[string]*preview), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+	return &Service{deps: d, captured: make(map[string]*preview), tasks: make(map[string]bool), turns: make(map[string]bool)}, nil
+}
+
+// lookup selects the preview of one exact receipt. The caller holds Effects, or
+// is a test.
+func (s *Service) lookup(receipt intent.Receipt) (*preview, error) {
+	s.deps.State.Lock()
+	defer s.deps.State.Unlock()
+	if s.deps.Root.Unknown() || s.shared == nil {
+		return nil, errUnavailable
+	}
+	c := s.captured[receipt.OperationID]
+	if c == nil || c.owner == nil || c.admission == nil || *c.admission != receipt {
+		return nil, errNotOwned
+	}
+	return c, nil
 }
 
 // Attach gives the Service its Chat owner at composition, before it serves.

@@ -18,6 +18,7 @@ import (
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -126,6 +127,7 @@ type ComputerIngress struct {
 	stopOwner           *stop.Capability
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
+	approvals           computerpeer.IntentClock // of the account approvals
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *claimcap.Capability // claim set of this lifetime over the state lock
@@ -241,7 +243,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 	if err != nil {
 		return nil, err
 	}
-	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, peer: peer, ownerID: ownerID, computerID: computerID}
+	s := &ComputerIngress{typed: typed, store: store, continuity: store, native: native, approvals: systemclock.System{}, peer: peer, ownerID: ownerID, computerID: computerID}
 	if err := s.compose(); err != nil {
 		return nil, connectorrpc.CompositionFailure(err)
 	}
@@ -257,7 +259,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 func (s *ComputerIngress) compose() (err error) {
 	s.held = rootinfra.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
-		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Approvals: func() computerpeer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.operations, err = ComputerPublication(s.held)
 	if err != nil {
 		return err
@@ -325,7 +327,7 @@ func ComputerIntents(held rootinfra.Root, root *publication.Service, claims func
 	holder := execution.NewHolder(held.State, publication.Borrow(root).Unknown)
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
 		ClaimAdmission: claimcap.AdmissionClaim(claims, publication.Borrow(root).AdmissionBarred),
-		Store:          heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: systemclock.System{},
+		Store:          heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: held.Approvals,
 		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
 		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspacerpc.RouteFailure)})
 	return intents, holder, err
