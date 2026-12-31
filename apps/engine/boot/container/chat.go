@@ -100,7 +100,7 @@ func newChat(lifetime context.Context, r *container, stores *storageArea) *chatA
 		lifetime: lifetime, launch: stores.launch, peer: stores.peer(),
 		scope:  journal.Scope{ProfileID: stores.launch.Profile.ProfileID, BackendGeneration: stores.generation},
 		stores: stores, owned: stores.owned,
-		drain: r.drainSession, freeze: r.freezeForRetirement, release: r.closeHandoff,
+		drain: r.ending().Session, freeze: r.ending().Retire, release: r.ending().Handoff,
 	}
 }
 
@@ -136,13 +136,6 @@ func (a *chatArea) session() *chatsession.Service {
 			// The mutation journal is read later in the start, before anything is served.
 			Interrupted: func() bool { return a.owned.computer().historicalProcessUnknown }})
 	})
-}
-
-// drainSession is the retirement sequence for a fresh session, which publishes
-// no receipt of its retirement.
-func (r *container) drainSession(ctx context.Context) error {
-	_, err := r.freezeForRetirement(ctx)
-	return err
 }
 
 // retirement is the one retirement of this backend generation. Composition

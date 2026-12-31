@@ -189,7 +189,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *handoffRun) (*nativeReadRetireme
 		t.Fatal(err)
 	}
 	f.run.computer().ingress = f.source.publication.ingress
-	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeHandoff, handoffs: service, binding: nativeReadBinding(f)}).retirement()
+	f.run.chat().retirement = (&chatArea{freeze: f.run.ending().Retire, release: f.run.ending().Handoff, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	return journal, store
 }
 
@@ -686,7 +686,7 @@ func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &container{chats: chatOwners{lifecycle: chat}, computers: computerOwners{ingress: connector.root, connector: connector.Connector}}
-	if _, err := rt.freezeForRetirement(ctx); err != domainlifecycle.Unavailable {
+	if _, err := rt.ending().Retire(ctx); err != domainlifecycle.Unavailable {
 		t.Fatal("retirement of a journal without a root", err)
 	}
 	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
@@ -830,7 +830,7 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.run.chat().retirement = (&chatArea{freeze: f.run.freezeForRetirement, release: f.run.closeHandoff, handoffs: service, binding: nativeReadBinding(f)}).retirement()
+	f.run.chat().retirement = (&chatArea{freeze: f.run.ending().Retire, release: f.run.ending().Handoff, handoffs: service, binding: nativeReadBinding(f)}).retirement()
 	out := retirementCall(t, f.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "lost-handoff"})
 	if out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 		t.Fatal("lost publication", out)

@@ -78,7 +78,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if r.computer().settings.Measured() != nil {
 		t.Fatal("a measurement was invented")
 	}
-	if err := r.closeHandoff(); err != nil {
+	if err := r.ending().Handoff(); err != nil {
 		t.Fatal("the end of nothing", err)
 	}
 }
@@ -87,7 +87,7 @@ func TestTaskHandoffUnknownOpeningBlocksPrepareAndACK(t *testing.T) {
 	h := unendedHandoff(t)
 	// Real retirement handlers with CPU retained state. All later Chat/repository
 	// dependencies are nil: reaching one would fail, proving the cleanup gate wins.
-	h.run.chat().retirement = (&chatArea{freeze: h.run.freezeForRetirement, release: h.run.closeHandoff}).retirement()
+	h.run.chat().retirement = (&chatArea{freeze: h.run.ending().Retire, release: h.run.ending().Handoff}).retirement()
 	prepared := retirementCall(t, h.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
 	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
 		t.Fatal("unknown end of the handoff reached Chat prepare", prepared)
@@ -496,7 +496,7 @@ func composeHandoff(t *testing.T, prepare func(*handoffRun)) *handoffRun {
 	})
 	h.source, h.endpoint = f, endpoint
 	h.call = handoffTransport(t, endpoint)
-	t.Cleanup(func() { _ = h.run.closeHandoff() })
+	t.Cleanup(func() { _ = h.run.ending().Handoff() })
 	return h
 }
 
@@ -519,7 +519,7 @@ func (h *handoffRun) list() wire.Outcome {
 // closing ends the handoff as a retirement does.
 func (h *handoffRun) closing() <-chan error {
 	done := make(chan error, 1)
-	go func() { done <- h.run.closeHandoff() }()
+	go func() { done <- h.run.ending().Handoff() }()
 	return done
 }
 
@@ -678,7 +678,7 @@ func TestAClosingRunSettlesTheHandoffBeforeItWithdraws(t *testing.T) {
 	release := sync.OnceFunc(root.held.Fence.Unlock)
 	defer release()
 	done := make(chan error, 1)
-	go func() { done <- h.run.withdrawAndCloseHandoff() }()
+	go func() { done <- h.run.Close() }()
 	time.Sleep(200 * time.Millisecond)
 	late := make(chan wire.Outcome, 1)
 	go func() { late <- h.list() }()
@@ -719,7 +719,7 @@ func TestAClosingRunWithdrawsBeforeItEndsTheHandoff(t *testing.T) {
 	served := true
 	h.ending = func() { served = serving() }
 	done := make(chan error, 1)
-	go func() { done <- h.run.withdrawAndCloseHandoff() }()
+	go func() { done <- h.run.Close() }()
 	if err := ended(t, done); err != nil || served {
 		t.Fatal("the lifetime ended under a live publication", err, served)
 	}
