@@ -380,6 +380,22 @@ an agent may be started with. `discover.Selector` answers the
 - Where none qualifies the answer is the refusal of the first one that was run,
   and `CODEX_HOST_NOT_CONFIGURED` where none was.
 
+## Current permissions for agents
+
+`app/ports/capability.AgentPublication` answers what Computer publishes for
+agents at the moment of a call, also while no route is saved: the grant of the
+publication, the saved Codex host (path and digest), its generation and the saved
+model policy. A missing host or policy is a zero value. `infra/peers/publication`
+copies it in one visit of the current publication, judged like every other read
+of it, and decodes it after the gates are released. Every answer is the caller's
+copy. `domain/publication.AgentFacts.Refusal` names why agents get no work:
+`TASK_UNAVAILABLE` for a journal-only publication or generation 0,
+`TASK_FULL_ACCESS_REQUIRED` without full commands and
+`TASK_AGENT_WORKSPACE_UNAVAILABLE` with an exclusion anywhere or without a folder
+with write access. The grant's expiry is that of the publication as it was made:
+a renewal does not move it, and Computer's approval peer stays the live check of
+a folder. Nothing in production reads this yet.
+
 ## Codex route approval
 
 `app/services/route` approves the one saved route by which coding tasks reach the

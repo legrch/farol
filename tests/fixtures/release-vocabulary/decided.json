@@ -244,6 +244,10 @@
       ]
     },
     {
+      "why": "Refusals of agent work under the current permissions, which nothing reaches yet. An earlier release skips and counts a row with a code it does not know, and cannot start or repeat anything from it.",
+      "added": ["TASK_AGENT_WORKSPACE_UNAVAILABLE", "TASK_FULL_ACCESS_REQUIRED"]
+    },
+    {
       "why": "Terminal execution facts name the command mode. The previous release skips and counts a row with an unknown facts member. This log cannot start or replay a command.",
       "added": ["full"]
     },

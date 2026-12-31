@@ -21,6 +21,8 @@ type scripted struct {
 	// incomplete is the contract's refusal after the visit it made.
 	incomplete error
 	visits     int
+	// visited changes the root during a visit.
+	visited func()
 }
 
 func (s *scripted) Identity(context.Context) (publicationct.Identity, bool) {
@@ -31,6 +33,9 @@ func (s *scripted) WithCurrent(_ context.Context, inspect func(publicationct.Cur
 	s.visits++
 	if err := inspect(s.current); err != nil {
 		return err
+	}
+	if s.visited != nil {
+		s.visited()
 	}
 	return s.incomplete
 }

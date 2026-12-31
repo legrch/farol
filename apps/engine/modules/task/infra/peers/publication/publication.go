@@ -1,6 +1,6 @@
 // Package publication adapts Computer's published publication to Task: the
 // current selection of one host and scratch, the exact read of the same visit,
-// and the origin of the publication. Only Retained remembers a read, for the owner's
+// what it says to agents and the origin of the publication. Only Retained remembers a read, for the owner's
 // stop.
 package publication
 
@@ -58,7 +58,7 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 	named := false
 	err := p.published.WithCurrent(ctx, func(held publicationct.Current) error {
 		current := Selected(held.Carried).Codex
-		if err := readable(held, current); err != nil {
+		if err := readable(held, current != nil); err != nil {
 			return err
 		}
 		selected := current.Selection.Binding
@@ -69,9 +69,9 @@ func (p Publication) Names(ctx context.Context, hostID string, binding task.Bind
 	return err == nil && named
 }
 
-func readable(held publicationct.Current, selected *codexclient.AuthoritySnapshot) error {
+func readable(held publicationct.Current, selected bool) error {
 	return task.Readable(task.Visit{Unknown: held.Unknown, Exhausted: held.Exhausted, Withdrawing: held.Withdrawing, Published: held.Published,
-		Selected: selected != nil, Fence: held.Fence, Revision: held.Revision})
+		Selected: selected, Fence: held.Fence, Revision: held.Revision})
 }
 
 // Current copies the selection and the exact read in ONE visit of the
@@ -97,7 +97,7 @@ func (p Publication) current(ctx context.Context, hostID, scratch string, includ
 		if includeJournal && carried.Journal != nil && carried.Journal.State == codexclient.AuthorityJournal {
 			selected = carried.Journal
 		}
-		if err := readable(held, selected); err != nil {
+		if err := readable(held, selected != nil); err != nil {
 			return err
 		}
 		snapshot, read = *selected, copied(carried.Read)
