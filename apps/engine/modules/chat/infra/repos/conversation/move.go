@@ -40,7 +40,7 @@ func (r *Repository) SetAside(ctx context.Context) repo.SavedConversationWrite {
 	}
 	records, err := r.directory()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	for number := 1; number <= asideNames; number++ {
@@ -90,7 +90,7 @@ func (r *Repository) Told(ctx context.Context) repo.SavedConversationWrite {
 	}
 	records, err := r.directory()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	numbers, err := untold(records)

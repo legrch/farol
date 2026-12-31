@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -177,6 +178,81 @@ func TestDirectoryBelowALinkedState(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	if answer := r.Clear(ctx); answer != "written" {
+		t.Fatal(answer)
+	}
+}
+
+// A new record folder is a name in the state directory: that directory is synced
+// before the save answers, once.
+func TestANewRecordFolderIsSyncedBeforeSaveAnswers(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	var synced []string
+	real := r.system.sync
+	r.system.sync = func(file *os.File) error {
+		if info, err := file.Stat(); err == nil && info.IsDir() {
+			synced = append(synced, file.Name())
+		}
+		return real(file)
+	}
+	record := made(t, "https://chatgpt.com/c/first000")
+	if answer := r.Save(ctx, record); answer != "written" || !slices.Equal(synced, []string{r.state, folder}) {
+		t.Fatal(answer, synced)
+	}
+	synced = nil
+	if answer := r.Save(ctx, record); answer != "written" || !slices.Equal(synced, []string{folder}) {
+		t.Fatal(answer, synced)
+	}
+}
+
+// Every change that makes the folder says that nothing is proven when the state
+// directory cannot be synced.
+func TestAStateDirectoryThatCannotBeSynced(t *testing.T) {
+	ctx := context.Background()
+	record := made(t, "https://chatgpt.com/c/first000")
+	for name, change := range map[string]func(*Repository) repo.SavedConversationWrite{
+		"save":      func(r *Repository) repo.SavedConversationWrite { return r.Save(ctx, record) },
+		"clear":     func(r *Repository) repo.SavedConversationWrite { return r.Clear(ctx) },
+		"set aside": func(r *Repository) repo.SavedConversationWrite { return r.SetAside(ctx) },
+		"told":      func(r *Repository) repo.SavedConversationWrite { return r.Told(ctx) },
+	} {
+		r := opened(t)
+		r.system.sync = func(*os.File) error { return errInjected }
+		if answer := change(r); answer != repo.SavedConversationUnproven {
+			t.Error(name, answer)
+		}
+	}
+	r := opened(t)
+	r.system.sync = func(*os.File) error { return errInjected }
+	if _, err := r.Load(ctx); !errors.Is(err, errInjected) {
+		t.Fatal(err)
+	}
+}
+
+// A folder whose name could not be synced is taken away, so that the next save
+// makes and syncs it again instead of answering for a folder nobody proved.
+func TestAnUnsyncedRecordFolderIsMadeAgain(t *testing.T) {
+	ctx := context.Background()
+	r := opened(t)
+	record := made(t, "https://chatgpt.com/c/first000")
+	real, failed := r.system.sync, 0
+	r.system.sync = func(file *os.File) error {
+		if file.Name() == r.state {
+			failed++
+			return errInjected
+		}
+		return real(file)
+	}
+	for attempt := 1; attempt <= 2; attempt++ {
+		if answer := r.Save(ctx, record); answer != repo.SavedConversationUnproven || failed != attempt {
+			t.Fatal(attempt, answer, failed)
+		}
+		if _, err := os.Lstat(filepath.Join(r.state, folder)); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(attempt, err)
+		}
+	}
+	r.system.sync = real
+	if answer := r.Save(ctx, record); answer != "written" {
 		t.Fatal(answer)
 	}
 }

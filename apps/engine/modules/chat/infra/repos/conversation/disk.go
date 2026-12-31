@@ -68,27 +68,49 @@ func walk(state string) (int, error) {
 	return unix.Openat(trusted, folder, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
 }
 
-// create makes the state directory and the record directory below it.
-func create(state string) error {
-	if err := os.MkdirAll(state, 0o700); err != nil {
+// errUnsynced is a new record directory whose name in the state directory is
+// not proven durable.
+var errUnsynced = errors.New("CHATGPT_CONVERSATION_STATE_UNSYNCED")
+
+// create makes the state directory and the record directory below it. A record
+// directory that it made is synced into the state directory, or taken away again.
+func (r *Repository) create() error {
+	if err := os.MkdirAll(r.state, 0o700); err != nil {
 		return err
 	}
-	trusted, err := unix.Open(state, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+	fd, err := unix.Open(r.state, unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {
 		return err
 	}
-	defer unix.Close(trusted)
-	if err := unix.Mkdirat(trusted, folder, 0o700); err != nil && !errors.Is(err, unix.EEXIST) {
+	trusted := os.NewFile(uintptr(fd), r.state)
+	defer trusted.Close()
+	err = unix.Mkdirat(fd, folder, 0o700)
+	if errors.Is(err, unix.EEXIST) {
+		return nil
+	}
+	if err != nil {
 		return err
 	}
+	if err := r.system.sync(trusted); err != nil {
+		// The next change must make and sync it again, not find it there.
+		return errors.Join(errUnsynced, err, r.system.unlinkat(fd, folder, unix.AT_REMOVEDIR))
+	}
 	return nil
+}
+
+// unopened is the answer of a change whose record directory was not opened.
+func unopened(err error) repo.SavedConversationWrite {
+	if errors.Is(err, errUnsynced) {
+		return repo.SavedConversationUnproven
+	}
+	return repo.SavedConversationRefused
 }
 
 // directory creates and opens the record directory. It must be a directory of
 // this user and no link; access by others is taken away. Both are decided on the
 // opened descriptor, which is also the only thing changed.
 func (r *Repository) directory() (directory, error) {
-	if err := create(r.state); err != nil {
+	if err := r.create(); err != nil {
 		return directory{}, err
 	}
 	fd, err := walk(r.state)

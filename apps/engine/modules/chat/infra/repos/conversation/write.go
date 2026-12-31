@@ -22,7 +22,7 @@ func (r *Repository) Save(ctx context.Context, record conversation.Record) repo.
 	}
 	records, err := r.directory()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	// Anything else at the name is not replaced.

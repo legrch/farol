@@ -20,7 +20,7 @@ func (r *Repository) Clear(ctx context.Context) repo.SavedConversationWrite {
 	}
 	records, err := r.directory()
 	if err != nil {
-		return repo.SavedConversationRefused
+		return unopened(err)
 	}
 	defer records.file.Close()
 	// The record stays open over the removal, so that it can be told apart.
