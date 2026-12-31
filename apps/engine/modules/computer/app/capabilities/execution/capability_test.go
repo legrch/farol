@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	repoport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -135,7 +135,7 @@ func emptyFixture(t *testing.T) fixture {
 	return f
 }
 
-type routeWorkspace struct{ store.Workspace }
+type routeWorkspace struct{ client.Workspace }
 
 func TestExpiryReissueNewTurnAndReconnectKeepOneCeiling(t *testing.T) {
 	f := newFixture(t)
@@ -379,16 +379,16 @@ type native struct {
 	reads int
 }
 
-func (n *native) Read(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
 	n.reads++
 	if n.hook != nil {
 		n.hook()
 	}
-	return &store.ReadResponse{Text: "fixture", Bytes: 7}, nil
+	return &client.ReadResponse{Text: "fixture", Bytes: 7}, nil
 }
 
-func (n *native) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
-	return &store.ListResponse{Entries: []string{"README.md"}}, nil
+func (n *native) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
+	return &client.ListResponse{Entries: []string{"README.md"}}, nil
 }
 
 func request() workspacesvc.ReadQuery {

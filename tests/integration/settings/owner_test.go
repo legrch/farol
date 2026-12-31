@@ -18,7 +18,6 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -33,7 +32,7 @@ type ownerClock struct{ at time.Time }
 func (c ownerClock) Now() time.Time { return c.at }
 
 func ownerWrites() computercapability.MutationOwners {
-	return computercapability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
+	return computercapability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ client.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
 }
 
 // ownerInputs is one complete root, its claim set and the write owners.

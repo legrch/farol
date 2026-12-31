@@ -17,8 +17,8 @@ import (
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -38,7 +38,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 // on disk.
 type publishing struct {
 	*publicationsvc.Capability
-	native    store.Folders
+	native    client.Folders
 	access    *accessrepo.Store
 	home      string
 	operation int
@@ -91,7 +91,7 @@ var ticking = func() port.Clock { return accessrepo.Clock{} }
 func (p *publishing) browser() *browsecap.Capability { return reads(p.Capability, p) }
 
 func reads(publication capability.FolderPublication, p *publishing) *browsecap.Capability {
-	return browsecap.New(browsecap.Dependencies{Publication: publication, Native: func() store.Folders { return p.native }, Clock: ticking})
+	return browsecap.New(browsecap.Dependencies{Publication: publication, Native: func() client.Folders { return p.native }, Clock: ticking})
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.

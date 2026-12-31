@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -37,8 +37,8 @@ func TestMutationUnsupportedNativeRefusesWithoutPublication(t *testing.T) {
 			}
 
 			beforePublishCalls, publicationCalls := 0, 0
-			req := store.MutationRequest{
-				Workspace: store.MutationDescriptor{
+			req := client.MutationRequest{
+				Workspace: client.MutationDescriptor{
 					WorkspaceID:  d.WorkspaceID,
 					Root:         d.Root,
 					ApprovedRoot: d.ApprovedRoot,

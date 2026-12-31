@@ -3,7 +3,7 @@ package workspace
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -26,7 +26,7 @@ func (s leased) AuthorizeReadDiagnostic(ctx context.Context, request AuthorizeRe
 	if err != nil {
 		return nil, err
 	}
-	if err := s.workspace.AuthorizeReadDiagnostic(ctx, store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
+	if err := s.workspace.AuthorizeReadDiagnostic(ctx, client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
 		return nil, nativeFailure(err)
 	}
 	var binding string

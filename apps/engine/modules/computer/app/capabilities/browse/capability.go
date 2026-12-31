@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -24,7 +24,7 @@ type Dependencies struct {
 	// Native is the workspace on the disk, nil where the root has none. It and
 	// Clock are asked at each call: the routes are composed once, and each of
 	// their calls reads what the root holds then.
-	Native func() store.Folders
+	Native func() client.Folders
 	Clock  func() port.Clock
 }
 
@@ -48,11 +48,11 @@ func New(d Dependencies) *Capability {
 // synchronous and cannot escape to another goroutine.
 type reading struct {
 	current capability.CurrentOwnerApproval
-	native  store.Folders
+	native  client.Folders
 	clock   port.Clock
 }
 
-func (c *Capability) under(lease capability.CurrentOwnerApproval, native store.Folders) *reading {
+func (c *Capability) under(lease capability.CurrentOwnerApproval, native client.Folders) *reading {
 	return &reading{current: lease, native: native, clock: c.d.Clock()}
 }
 
@@ -134,7 +134,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor store.Descriptor
+	var descriptor client.Descriptor
 	var target string
 	var deadline time.Time
 	var historyApproved bool
@@ -160,7 +160,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
+		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
 			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
@@ -175,13 +175,13 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := store.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
+	nativeRequest := client.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
-	var checked *store.ListResponse
+	var checked *client.ListResponse
 	if inspectOnly {
 		binding, failure := s.native.Inspect(ctx, nativeRequest)
 		err = failure
-		checked = &store.ListResponse{Binding: binding}
+		checked = &client.ListResponse{Binding: binding}
 	} else {
 		checked, err = s.native.List(ctx, nativeRequest)
 	}
@@ -274,7 +274,7 @@ func (s *reading) discover(ctx context.Context, root port.Root, historyApproved 
 // witnessedRoot reports the approved root's path with the identity this
 // operation measured natively (path-bound approval: the saved pair is only
 // the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding store.DirectoryBinding) port.Root {
+func witnessedRoot(binding client.DirectoryBinding) port.Root {
 	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
 		return binding.ApprovedRoot
 	}

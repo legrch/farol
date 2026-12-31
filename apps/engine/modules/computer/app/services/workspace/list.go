@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
@@ -25,7 +25,7 @@ func (s leased) List(ctx context.Context, request ListQuery) (*ListResult, error
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.List(ctx, store.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath})
+	result, err := s.workspace.List(ctx, client.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}

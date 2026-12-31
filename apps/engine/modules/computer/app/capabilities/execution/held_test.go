@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -67,7 +67,7 @@ func TestHolderServesOnlyAKnownInstalledRoute(t *testing.T) {
 func TestAdmissionReadsTheRootOnlyWhenAsked(t *testing.T) {
 	called := false
 	refused := errors.New("route refused")
-	admit := Admission(nil, func() repo.AccessRepository { called = true; return nil }, func() store.Files { return nil }, nil, func(error) error { return refused })
+	admit := Admission(nil, func() repo.AccessRepository { called = true; return nil }, func() client.Files { return nil }, nil, func(error) error { return refused })
 	if called {
 		t.Fatal("read during construction")
 	}

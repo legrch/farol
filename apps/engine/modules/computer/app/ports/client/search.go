@@ -1,4 +1,4 @@
-package store
+package client
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"

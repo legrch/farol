@@ -20,7 +20,7 @@ import (
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -32,12 +32,12 @@ import (
 // and time are controlled fixtures; no provider, production settings or route is
 // exercised. Every composite uses ONE already admitted fixed operation lease.
 type discoveryNative struct {
-	storeport.Workspace
+	clientport.Workspace
 	reads, inspections []string
 	hook               func(kind, path string)
 }
 
-func (n *discoveryNative) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
+func (n *discoveryNative) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads = append(n.reads, r.RelativePath)
 	if r.Range != nil {
 		panic("instruction read is ranged")
@@ -48,15 +48,15 @@ func (n *discoveryNative) Read(ctx context.Context, r storeport.ReadRequest) (*s
 	}
 	return out, err
 }
-func (n *discoveryNative) Inspect(ctx context.Context, r storeport.ListRequest) (*storeport.DirectoryBinding, error) {
+func (n *discoveryNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	n.inspections = append(n.inspections, r.Workspace.WorkspaceID+":"+r.RelativePath)
-	out, err := n.Workspace.(storeport.Workspace).Inspect(ctx, r)
+	out, err := n.Workspace.(clientport.Workspace).Inspect(ctx, r)
 	if n.hook != nil {
 		n.hook("inspect", r.RelativePath)
 	}
 	return out, err
 }
-func (n *discoveryNative) List(context.Context, storeport.ListRequest) (*storeport.ListResponse, error) {
+func (n *discoveryNative) List(context.Context, clientport.ListRequest) (*clientport.ListResponse, error) {
 	panic("discovery must inspect the directory without enumerating children")
 }
 
@@ -82,7 +82,7 @@ type leasedReads interface {
 	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
 }
 
-func leasedWorkspace(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n storeport.Workspace) leasedReads {
+func leasedWorkspace(t *testing.T, f stateFixture, lease capability.ExecutionAccessRepository, n clientport.Workspace) leasedReads {
 	t.Helper()
 	s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: f.clock}), lease)
 	if err != nil {
@@ -544,12 +544,12 @@ func TestNativeColdRestartNeedsCurrentTaskProofAndDoesNotReviveOldLease(t *testi
 }
 
 type leaseNative struct {
-	storeport.Workspace
+	clientport.Workspace
 	hook  func()
 	reads int
 }
 
-func (n *leaseNative) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
+func (n *leaseNative) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads++
 	out, err := n.Workspace.Read(ctx, r)
 	if n.hook != nil {
@@ -775,13 +775,13 @@ func TestEmptyApprovalAndAdmissionRefuseResidualPermissions(t *testing.T) {
 // Disposable native state + filesystem + published in-process contract. The
 // trusted Task projection and clock are symbolic; no live route is exercised.
 type contextNative struct {
-	storeport.Workspace
+	clientport.Workspace
 	hook        func()
 	inspections int
-	request     storeport.ListRequest
+	request     clientport.ListRequest
 }
 
-func (n *contextNative) Inspect(ctx context.Context, r storeport.ListRequest) (*storeport.DirectoryBinding, error) {
+func (n *contextNative) Inspect(ctx context.Context, r clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	n.inspections++
 	n.request = r
 	out, err := n.Workspace.Inspect(ctx, r)

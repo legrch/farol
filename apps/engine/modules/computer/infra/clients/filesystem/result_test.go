@@ -4,11 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestResultPureMatchBytesAreASCIIEscaped(t *testing.T) {
-	match := store.SearchMatch{Path: "🌊.md", Line: 1, Text: "🌊"}
+	match := client.SearchMatch{Path: "🌊.md", Line: 1, Text: "🌊"}
 	ascii := searchMatchBytes(match)
 	match.Path = "a.md"
 	match.Text = "a"

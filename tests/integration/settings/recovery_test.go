@@ -30,9 +30,9 @@ import (
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/approval"
@@ -288,7 +288,7 @@ func compose(t *testing.T) *composed {
 	must(t, err)
 	beside := around{slot: c.slot, unconfirmed: &c.unconfirmed}
 	c.browser = browsecap.New(browsecap.Dependencies{Publication: c.root,
-		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
+		Native: func() computerclient.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }})
 	c.folders = foldercap.New(foldercap.Dependencies{Records: records, Roots: folderrepo.Roots{},
 		Browser: c.browser, Connector: beside, Slot: c.slot, Authority: &reservation, BuildID: composedBuild, Home: house,
 		Now: time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout})

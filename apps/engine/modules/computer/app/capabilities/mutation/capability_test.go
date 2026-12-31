@@ -14,8 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -127,10 +125,10 @@ func (j *testStore) Save(_ context.Context, r *state.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error)
+	run   func(context.Context, client.MutationRequest) (*client.MutationReceipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}
@@ -141,7 +139,7 @@ func (n *testNative) Mutate(ctx context.Context, r storeport.MutationRequest) (*
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &storeport.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
+	return &client.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
 }
 
 // records are the journal of a fixture's writes, which runs no process.
@@ -151,12 +149,12 @@ type records struct {
 }
 
 // over is the capability over one fixture's owners.
-func over(journal repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) *Capability {
+func over(journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) *Capability {
 	return New(Dependencies{Writes: capability.MutationOwners{Repository: records{MutationRepository: journal}, Native: native, Digester: digester},
 		Gate: func() gate.Gate { return lock }, Clock: func() port.Clock { return clock }})
 }
 
-func newForConnectorExecution(selected state.Selection, lease capability.Execution, journal repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*connectorService, error) {
+func newForConnectorExecution(selected state.Selection, lease capability.Execution, journal repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*connectorService, error) {
 	out, err := over(journal, native, digester, lock, clock).Attempt(selected, lease)
 	service, _ := out.(*connectorService)
 	return service, err
@@ -240,7 +238,7 @@ func completeRoot() Dependencies {
 			return nil, errors.New("authority")
 		},
 		Clock: func() port.Clock { return nil }, Fallback: &testClock{time.Unix(1, 0)}, Gate: func() gate.Gate { return nil },
-		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ storeport.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
+		Writes: capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ client.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}}
 }
 
 func named(id string) bool { return id != "" }

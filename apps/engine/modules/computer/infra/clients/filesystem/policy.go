@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -12,13 +12,13 @@ import (
 // captured by the existing application owner. No startup flag, MCP body, cached
 // settings value or fallback selects authority.
 type Policies struct {
-	LegacyRead, RootRead         store.Files
-	LegacyMutation, RootMutation store.MutableWorkspace
+	LegacyRead, RootRead         client.Files
+	LegacyMutation, RootMutation client.MutableWorkspace
 }
 
 var (
-	_ store.Files            = (*Policies)(nil)
-	_ store.MutableWorkspace = (*Policies)(nil)
+	_ client.Files            = (*Policies)(nil)
+	_ client.MutableWorkspace = (*Policies)(nil)
 )
 
 // NewPolicyReaders is the read producers of both file policies, without
@@ -67,7 +67,7 @@ func NewPoliciesWithImage(home string, image port.Root, protected ...port.Root) 
 	return readers, nil
 }
 
-func (o *Policies) BindReadDiagnostic(request store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
+func (o *Policies) BindReadDiagnostic(request client.ReadRequest, value client.ReadDiagnosticSnapshot) (string, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return "", err
@@ -75,7 +75,7 @@ func (o *Policies) BindReadDiagnostic(request store.ReadRequest, value store.Rea
 	return selected.BindReadDiagnostic(request, value)
 }
 
-func (o *Policies) reader(policy authority.FilePolicy) (store.Files, error) {
+func (o *Policies) reader(policy authority.FilePolicy) (client.Files, error) {
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}
@@ -90,7 +90,7 @@ func (o *Policies) reader(policy authority.FilePolicy) (store.Files, error) {
 }
 
 // writer is the mutation producer of a policy; readers without mutation have none.
-func (o *Policies) writer(policy authority.FilePolicy) (store.MutableWorkspace, error) {
+func (o *Policies) writer(policy authority.FilePolicy) (client.MutableWorkspace, error) {
 	if o == nil || !policy.Valid() {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "file-policy")
 	}
@@ -104,7 +104,7 @@ func (o *Policies) writer(policy authority.FilePolicy) (store.MutableWorkspace, 
 	return selected, nil
 }
 
-func (o *Policies) Read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
+func (o *Policies) Read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
@@ -112,7 +112,7 @@ func (o *Policies) Read(ctx context.Context, request store.ReadRequest) (*store.
 	return selected.Read(ctx, request)
 }
 
-func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request store.ReadRequest) error {
+func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request client.ReadRequest) error {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return err
@@ -120,7 +120,7 @@ func (o *Policies) AuthorizeReadDiagnostic(ctx context.Context, request store.Re
 	return selected.AuthorizeReadDiagnostic(ctx, request)
 }
 
-func (o *Policies) List(ctx context.Context, request store.ListRequest) (*store.ListResponse, error) {
+func (o *Policies) List(ctx context.Context, request client.ListRequest) (*client.ListResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
@@ -128,7 +128,7 @@ func (o *Policies) List(ctx context.Context, request store.ListRequest) (*store.
 	return selected.List(ctx, request)
 }
 
-func (o *Policies) Inspect(ctx context.Context, request store.ListRequest) (*store.DirectoryBinding, error) {
+func (o *Policies) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
@@ -136,7 +136,7 @@ func (o *Policies) Inspect(ctx context.Context, request store.ListRequest) (*sto
 	return selected.Inspect(ctx, request)
 }
 
-func (o *Policies) Search(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
+func (o *Policies) Search(ctx context.Context, request client.SearchRequest) (*client.SearchResponse, error) {
 	selected, err := o.reader(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err
@@ -144,7 +144,7 @@ func (o *Policies) Search(ctx context.Context, request store.SearchRequest) (*st
 	return selected.Search(ctx, request)
 }
 
-func (o *Policies) Mutate(ctx context.Context, request store.MutationRequest) (*store.MutationReceipt, error) {
+func (o *Policies) Mutate(ctx context.Context, request client.MutationRequest) (*client.MutationReceipt, error) {
 	selected, err := o.writer(request.Workspace.FilePolicy)
 	if err != nil {
 		return nil, err

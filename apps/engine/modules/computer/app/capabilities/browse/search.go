@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -73,7 +73,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor store.Descriptor
+	var descriptor client.Descriptor
 	var target string
 	var deadline time.Time
 	err := s.withCurrent(ctx, func(a authority.Approval) error {
@@ -97,7 +97,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
+		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
 			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
@@ -112,7 +112,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := store.SearchRequest{Workspace: descriptor, RelativePath: relativePath, Pattern: pattern}
+	nativeRequest := client.SearchRequest{Workspace: descriptor, RelativePath: relativePath, Pattern: pattern}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	checked, err := s.native.Search(ctx, nativeRequest)
 	if err != nil {
@@ -124,7 +124,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 	// Capture every native value before another current-authority callback.
 	// Neither the producer nor a callback can replace validated output afterward.
 	binding := *checked.Binding
-	matches := append([]store.SearchMatch{}, checked.Matches...)
+	matches := append([]client.SearchMatch{}, checked.Matches...)
 	resultLimited, scanLimited := checked.ResultLimited, checked.ScanLimited
 	if binding.RelativePath != relativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")

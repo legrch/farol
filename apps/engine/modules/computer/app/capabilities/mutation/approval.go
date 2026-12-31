@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -41,8 +41,8 @@ func (s *ownerAuthority) live(ctx context.Context) error {
 	return nil
 }
 
-func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, expected *store.MutationDescriptor, disclose func() error) (store.MutationDescriptor, error) {
-	var descriptor store.MutationDescriptor
+func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, expected *client.MutationDescriptor, disclose func() error) (client.MutationDescriptor, error) {
+	var descriptor client.MutationDescriptor
 	if err := s.live(ctx); err != nil {
 		return descriptor, err
 	}
@@ -63,7 +63,7 @@ func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, 
 		if err := authority.AuthorizeOwnerWrite(a, workspaceID, w.Root+"/"+path, s.clock.Now()); err != nil {
 			return err
 		}
-		descriptor = store.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: w.Root, ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: w.Root, ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, ex := range a.ExcludedPaths {
 			if ex.WorkspaceID == workspaceID && authority.Within(w.Root, ex.Path) && ex.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(ex.Path, w.Root+"/"))

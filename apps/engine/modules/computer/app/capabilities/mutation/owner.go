@@ -8,7 +8,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -24,7 +23,7 @@ var _ capability.SettingsExecution = (*ownerService)(nil)
 
 // newOwnerExecution captures one current owner approval and a fixed ordinary
 // lease. No Task/participant, durable admission or native effect is synthesized.
-func newOwnerExecution(ctx context.Context, selected state.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*ownerService, error) {
+func newOwnerExecution(ctx context.Context, selected state.SettingsSelection, current capability.CurrentOwnerApproval, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*ownerService, error) {
 	if !selected.Valid() || current == nil || repository == nil || native == nil || digester == nil || lock == nil || clock == nil {
 		return nil, invalid()
 	}

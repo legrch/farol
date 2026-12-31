@@ -18,8 +18,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -88,7 +88,7 @@ type nativePublicationBoundary struct {
 	waitBeforeNext bool
 }
 
-func (n *nativePublicationBoundary) Mutate(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+func (n *nativePublicationBoundary) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 	n.calls++
 	guard := r.WithPublication
 	r.WithPublication = func(ctx context.Context, publish func() error) error {

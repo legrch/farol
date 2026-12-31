@@ -8,14 +8,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
-func (w *Workspace) Read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
+func (w *Workspace) Read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
 	return w.read(ctx, request)
 }
 
@@ -54,7 +54,7 @@ type approvedRootRecord struct {
 
 // BindReadDiagnostic hashes only the application-owned authority snapshot; it
 // does not access the workspace or establish any authority.
-func (w *Workspace) BindReadDiagnostic(_ store.ReadRequest, v store.ReadDiagnosticSnapshot) (string, error) {
+func (w *Workspace) BindReadDiagnostic(_ client.ReadRequest, v client.ReadDiagnosticSnapshot) (string, error) {
 	i, d := v.Identity, v.Descriptor
 	raw, err := json.Marshal(diagnosticRecord{
 		WorkspaceID: v.WorkspaceID, RelativePath: v.RelativePath, AuthorityID: v.AuthorityID, ComputerID: v.ComputerID,
@@ -70,7 +70,7 @@ func (w *Workspace) BindReadDiagnostic(_ store.ReadRequest, v store.ReadDiagnost
 	return digest.Of(raw), nil
 }
 
-func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request store.ReadRequest) error {
+func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request client.ReadRequest) error {
 	if err := cancelled(ctx); err != nil {
 		return err
 	}
@@ -91,7 +91,7 @@ func (w *Workspace) AuthorizeReadDiagnostic(ctx context.Context, request store.R
 	return cancelled(ctx)
 }
 
-func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store.ReadResponse, error) {
+func (w *Workspace) read(ctx context.Context, request client.ReadRequest) (*client.ReadResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -226,7 +226,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store
 	if offset+uint64(start) == 0 {
 		text = bytes.TrimPrefix(text, []byte{0xef, 0xbb, 0xbf})
 	}
-	response := &store.ReadResponse{Text: string(text), Bytes: uint64(len(payload)), Physical: witness.Physical, ApprovedPhysical: witness.ApprovedPhysical}
+	response := &client.ReadResponse{Text: string(text), Bytes: uint64(len(payload)), Physical: witness.Physical, ApprovedPhysical: witness.ApprovedPhysical}
 	if request.Range == nil {
 		response.SHA256 = digest.Of(raw)
 	} else {
@@ -236,7 +236,7 @@ func (w *Workspace) read(ctx context.Context, request store.ReadRequest) (*store
 		if boundary < uint64(before.Size) {
 			next = &boundary
 		}
-		response.Page = &store.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
+		response.Page = &client.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
 	}
 	return response, nil
 }

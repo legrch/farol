@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -31,12 +31,12 @@ type revokeAfterRead struct {
 	revoke func()
 }
 
-func (w revokeAfterRead) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
+func (w revokeAfterRead) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	out, err := w.native.Read(ctx, r)
 	w.revoke()
 	return out, err
 }
-func (w revokeAfterRead) List(ctx context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
+func (w revokeAfterRead) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	return w.native.List(ctx, r)
 }
 
@@ -52,7 +52,7 @@ type leasedReads interface {
 	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
 }
 
-func leased(t *testing.T, access *accessrepo.Repository, native storeport.Workspace, at clock) leasedReads {
+func leased(t *testing.T, access *accessrepo.Repository, native clientport.Workspace, at clock) leasedReads {
 	t.Helper()
 	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: at}), admittedLease{access})
 	if err != nil {

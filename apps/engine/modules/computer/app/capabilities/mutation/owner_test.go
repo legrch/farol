@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -315,7 +314,7 @@ func TestOwnerObservationMissingPreparedCorruptAndLaterPeerCompletion(t *testing
 
 func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 		_, err := f.service.execute(ctx, f.request.WorkspaceID, f.request.Operation)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		_, err = observe(ctx, f.service, "work", "note.md")
@@ -323,7 +322,7 @@ func TestOwnerMutationPendingCannotDuplicateOrObservePrematurely(t *testing.T) {
 		if err = r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
-		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+		return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 || f.store.admissions != 1 || f.store.saves != 1 {
@@ -337,7 +336,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 			f := newOwnerFixture(t)
 			hash := strings.Repeat("b", 64)
 			f.request.Operation = state.Edit{RelativePath: "note.md", Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}, ExpectedSHA256: hash}
-			f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+			f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 				if err := r.BeforePublish(ctx); err != nil {
 					return nil, err
 				}
@@ -359,7 +358,7 @@ func TestOwnerMutationEditPreimageAndUncertaintyStayBound(t *testing.T) {
 				if mode == "wrong path" {
 					path = "other.md"
 				}
-				return &storeport.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
+				return &client.MutationReceipt{Operation: "edit", RelativePath: path, Bytes: 3, Replacements: 1, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
 			}
 			for i := 0; i < 2; i++ {
 				out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
@@ -428,7 +427,7 @@ func TestFilePolicyOwnerMutationDescriptorAndSeal(t *testing.T) {
 	f.source.approval.FilePolicy = authority.RootScopedFiles
 	f.source.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
 	f.service = f.restart(t)
-	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 		if r.Workspace.FilePolicy != authority.RootScopedFiles || !slices.Equal(r.Workspace.DeniedPaths, []string{"private"}) {
 			t.Fatalf("lost owner policy: %+v", r.Workspace)
 		}
@@ -525,8 +524,8 @@ func TestSettingsObserverHoldsNoEditText(t *testing.T) {
 func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 	f := newOwnerFixture(t)
 	hash := strings.Repeat("b", 64)
-	receipt := &storeport.MutationReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("c", 64)}
-	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+	receipt := &client.MutationReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 3, Replacements: 1, BeforeSHA256: &hash, AfterSHA256: strings.Repeat("c", 64)}
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 		want := state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}
 		if !reflect.DeepEqual(r.Operation, want) {
 			t.Error("another edit", r.Operation)
@@ -569,7 +568,7 @@ func TestSettingsMakesTheExactEditAndObservesWithoutAWriteLease(t *testing.T) {
 // What the engine says of a failure is what the edits are told.
 func TestSettingsDisclosesARecordedFailure(t *testing.T) {
 	f := newOwnerFixture(t)
-	f.native.run = func(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+	f.native.run = func(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 	}
 	edit := state.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []state.TextEdit{{OldText: "old", NewText: "new"}}}

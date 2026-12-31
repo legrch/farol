@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Both ways of matching a line answer alike.
@@ -37,7 +37,7 @@ func TestSearchNativeStopsInsideALongLine(t *testing.T) {
 	w := New(d.Root + "-home")
 	w.searches = gate
 	began := time.Now()
-	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "one.json", Pattern: "a.{0,1000}z"})
+	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "one.json", Pattern: "a.{0,1000}z"})
 	if took := time.Since(began); took > 3*time.Second {
 		t.Errorf("the search of one line took %s", took)
 	}
@@ -56,7 +56,7 @@ func TestSearchNativeThatWaitedEndsWithItsLease(t *testing.T) {
 	gate.places <- struct{}{}
 	time.AfterFunc(time.Second, func() { <-gate.places })
 	began := time.Now()
-	out, err := w.Search(context.Background(), store.SearchRequest{Workspace: d, RelativePath: "slow.txt", Pattern: "a.{0,1000}z"})
+	out, err := w.Search(context.Background(), client.SearchRequest{Workspace: d, RelativePath: "slow.txt", Pattern: "a.{0,1000}z"})
 	if took := time.Since(began); took < time.Second || took > 3*time.Second {
 		t.Errorf("a search that waited a second of a lease of one and a half ended after %s", took)
 	}

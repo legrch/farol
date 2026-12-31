@@ -6,19 +6,19 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
-func openRoot(d storeport.Descriptor) (int, error) {
+func openRoot(d clientport.Descriptor) (int, error) {
 	fd, _, err := openedRoot(d)
 	return fd, err
 }
 
 // openedRoot observes the approved ancestor while opening the no-follow chain.
 // The binding is usable only after the caller completes its final root recheck.
-func openedRoot(d storeport.Descriptor) (int, *storeport.DirectoryBinding, error) {
+func openedRoot(d clientport.Descriptor) (int, *clientport.DirectoryBinding, error) {
 	parts, err := components(d.Root, true, false)
 	if err != nil {
 		return -1, nil, err
@@ -93,7 +93,7 @@ func openedRoot(d storeport.Descriptor) (int, *storeport.DirectoryBinding, error
 		unix.Close(fd)
 		return -1, nil, pathRefusal("root", "unsafe_root")
 	}
-	return fd, &storeport.DirectoryBinding{
+	return fd, &clientport.DirectoryBinding{
 		Root:             "/" + strings.Join(parts, "/"),
 		ApprovedRoot:     port.Root{Path: "/" + strings.Join(approved, "/"), Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode},
 		Physical:         port.Root{Path: "/" + strings.Join(parts, "/"), Device: strconv.FormatUint(uint64(s.Dev), 10), Inode: strconv.FormatUint(s.Ino, 10)},
@@ -105,7 +105,7 @@ func openedRoot(d storeport.Descriptor) (int, *storeport.DirectoryBinding, error
 // recheckBinding reopens the root chain and requires both the effective root
 // and the approved ancestor to be the same live directories this operation
 // opened, so a narrowed operation cannot pass over a replaced ancestor.
-func recheckBinding(d storeport.Descriptor, opened *storeport.DirectoryBinding) error {
+func recheckBinding(d clientport.Descriptor, opened *clientport.DirectoryBinding) error {
 	fd, after, err := openedRoot(d)
 	if err != nil {
 		return err
@@ -117,7 +117,7 @@ func recheckBinding(d storeport.Descriptor, opened *storeport.DirectoryBinding) 
 	return nil
 }
 
-func recheckRoot(d storeport.Descriptor, before unix.Stat_t) error {
+func recheckRoot(d clientport.Descriptor, before unix.Stat_t) error {
 	fd, err := openRoot(d)
 	if err != nil {
 		return err

@@ -5,7 +5,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -13,7 +12,7 @@ import (
 // MutationOwners are the write owners trusted composition selected.
 type MutationOwners struct {
 	Repository repo.MutationJournal
-	Native     store.MutableWorkspace
+	Native     client.MutableWorkspace
 	Digester   client.MutationDigester
 }
 

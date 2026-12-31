@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
 )
@@ -482,7 +482,7 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 func TestProducersDiscoverGitAlike(t *testing.T) {
 	base, measured := row(t, "primary checkout with history approval")
 	want := authority.GitMetadata{GitDirectory: filepath.Join(base, "work", ".git"), CommonDirectory: filepath.Join(base, "work", ".git")}
-	for name, folders := range map[string]store.Folders{"one policy": &Workspace{}, "both policies": &Policies{}} {
+	for name, folders := range map[string]client.Folders{"one policy": &Workspace{}, "both policies": &Policies{}} {
 		got, err := folders.GitMetadata(context.Background(), measured, true)
 		if err != nil || got == nil || *got != want {
 			t.Fatal(name, got, err)

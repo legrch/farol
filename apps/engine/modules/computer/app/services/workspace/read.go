@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -30,9 +30,9 @@ func (s leased) Read(ctx context.Context, request ReadQuery) (*ReadResult, error
 	if err != nil {
 		return nil, err
 	}
-	native := store.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
+	native := client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}
 	if request.Range != nil {
-		native.Range = &store.Range{Offset: request.Range.Offset, Length: request.Range.Length}
+		native.Range = &client.Range{Offset: request.Range.Offset, Length: request.Range.Length}
 	}
 	result, err := s.workspace.Read(ctx, native)
 	if err != nil {

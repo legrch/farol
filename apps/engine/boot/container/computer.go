@@ -25,10 +25,10 @@ import (
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -130,7 +130,7 @@ type ComputerIngress struct {
 	continuity          computerrepo.ContinuityCustody
 	stopOwner           *stop.Capability
 	intents             *intentsvc.Service // read intents over the root's gates
-	native              computerstore.Files
+	native              computerclient.Files
 	approvals           computerpeer.IntentClock // of the account approvals
 	peer                wire.Context
 	ownerID, computerID string
@@ -241,7 +241,7 @@ func (a *computerArea) stopOwner() *stop.Capability {
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability, native computerstore.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability, native computerclient.Files, peer wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if err := workspacerpc.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
@@ -264,7 +264,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability,
 // compose gives the root its locks and the owners that share them.
 func (s *ComputerIngress) compose() (err error) {
 	s.held = accessrepo.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerclient.Files { return s.native },
 		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Approvals: func() computerpeer.IntentClock { return s.approvals }, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.operations, err = ComputerPublication(s.held)
 	if err != nil {

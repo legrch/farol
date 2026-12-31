@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -552,7 +552,7 @@ type settingsScriptedNative struct {
 	failure error
 }
 
-func (n *settingsScriptedNative) List(ctx context.Context, r computerstore.ListRequest) (*computerstore.ListResponse, error) {
+func (n *settingsScriptedNative) List(ctx context.Context, r computerclient.ListRequest) (*computerclient.ListResponse, error) {
 	out, err := n.Settings.List(ctx, r)
 	out.Entries = n.entries
 	if n.failure != nil {
@@ -567,7 +567,7 @@ func settingsRefused(out *envelope.Outcome, err error) bool {
 
 // settingsReadCall builds a fixture and calls the Settings listing through its
 // registered method.
-func settingsReadCall(t *testing.T, native computerstore.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
+func settingsReadCall(t *testing.T, native computerclient.Files) (*ComputerIngress, *leaseStoreFixture, func(context.Context) (*envelope.Outcome, error)) {
 	t.Helper()
 	root, store, request := leaseFixture(t)
 	root.native = native

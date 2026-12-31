@@ -27,7 +27,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -1432,7 +1431,7 @@ type serialMutationNative struct {
 	*chatMutationNative
 }
 
-func (n *serialMutationNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
+func (n *serialMutationNative) Mutate(ctx context.Context, input computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.chatMutationNative.Mutate(ctx, input)

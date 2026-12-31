@@ -11,7 +11,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	browsing "github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 )
@@ -59,7 +59,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
-	var descriptor store.Descriptor
+	var descriptor client.Descriptor
 	var target string
 	var deadline time.Time
 	err := s.withCurrent(ctx, func(a authority.Approval) error {
@@ -83,7 +83,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
 			deadline = d
 		}
-		descriptor = store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
+		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
 			ApprovedRoot: port.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
@@ -98,7 +98,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	readRequest := store.ReadRequest{Workspace: descriptor, RelativePath: relativePath}
+	readRequest := client.ReadRequest{Workspace: descriptor, RelativePath: relativePath}
 	readRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	checked, err := s.native.Read(ctx, readRequest)
 	if err != nil {
@@ -134,7 +134,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 	return result, nil
 }
 
-func fullSnapshot(r *store.ReadResponse) bool {
+func fullSnapshot(r *client.ReadResponse) bool {
 	if r == nil || r.Page != nil || r.Bytes > 256*1024 || len(r.SHA256) != 64 ||
 		!utf8.ValidString(r.Text) || strings.ContainsRune(r.Text, 0) {
 		return false

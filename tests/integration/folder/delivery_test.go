@@ -21,7 +21,7 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -150,7 +150,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	edits, err := mutations.Delivery(slots, published)
 	must(t, err)
 
-	browser := browsecap.New(browsecap.Dependencies{Publication: published, Native: func() computerstore.Folders { return native },
+	browser := browsecap.New(browsecap.Dependencies{Publication: published, Native: func() computerclient.Folders { return native },
 		Clock: func() port.Clock { return accessrepo.Clock{} }})
 	content, err := browser.Snapshot(ctx,
 		capability.FolderScope{Generation: generation, WorkspaceID: liveWorkspace, RelativePath: "note.md"})

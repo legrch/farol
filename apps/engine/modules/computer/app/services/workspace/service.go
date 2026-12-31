@@ -11,19 +11,19 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 // Dependencies are what every read of one route shares.
 type Dependencies struct {
-	Workspace store.Workspace
+	Workspace client.Workspace
 	Clock     port.Clock
 }
 
 type Service struct {
-	workspace store.Workspace
+	workspace client.Workspace
 	clock     port.Clock
 }
 
@@ -62,7 +62,7 @@ type caller struct {
 
 type admission struct {
 	action                              authority.Action
-	descriptor                          store.Descriptor
+	descriptor                          client.Descriptor
 	mode                                authority.Mode
 	authorityID, computerID             string
 	computerGeneration                  uint64
@@ -113,13 +113,13 @@ func (s leased) withAuthority(ctx context.Context, caller caller, inspect func(*
 	return nil
 }
 
-func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (store.Descriptor, error) {
+func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (client.Descriptor, error) {
 	denied, exact, err := authority.Confinement(scope, p, a)
 	if err != nil {
-		return store.Descriptor{}, err
+		return client.Descriptor{}, err
 	}
 	approved, _ := authority.FindApproved(a, scope.WorkspaceID)
-	return store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
+	return client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
 		DeniedPaths: denied, ExactFilePaths: exact}, nil
 }
 
@@ -221,7 +221,7 @@ func nativeFailure(err error) error {
 	return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
 }
 
-func cloneDescriptor(d store.Descriptor) store.Descriptor {
+func cloneDescriptor(d client.Descriptor) client.Descriptor {
 	d.DeniedPaths = slices.Clone(d.DeniedPaths)
 	d.ExactFilePaths = slices.Clone(d.ExactFilePaths)
 	return d
@@ -241,8 +241,8 @@ func nativeReadFailure(err error) error {
 }
 
 func (s leased) readDiagnosticBinding(c caller, a admission) (string, error) {
-	binding, err := s.workspace.BindReadDiagnostic(store.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
-		store.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
+	binding, err := s.workspace.BindReadDiagnostic(client.ReadRequest{Workspace: cloneDescriptor(a.descriptor), RelativePath: c.relativePath},
+		client.ReadDiagnosticSnapshot{WorkspaceID: c.workspaceID, RelativePath: c.relativePath, AuthorityID: a.authorityID, ComputerID: a.computerID,
 			Identity: c.identity, ParticipantID: c.participantID, ComputerGeneration: a.computerGeneration, Mode: a.mode, Descriptor: cloneDescriptor(a.descriptor)})
 	if err != nil || !digest.Valid(binding) {
 		return "", authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace")
@@ -315,7 +315,7 @@ type directory struct {
 }
 
 func (d *directory) valid(relativePath string) bool {
-	return d != nil && d.Scope == "subtree" && validContextBinding(store.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: port.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
+	return d != nil && d.Scope == "subtree" && validContextBinding(client.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: port.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
 }
 
 // directoryContext keeps native failures coarse unless the caller is the
@@ -332,7 +332,7 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	if err != nil {
 		return nil, err
 	}
-	checked, err := s.workspace.Inspect(ctx, store.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: relativePath})
+	checked, err := s.workspace.Inspect(ctx, client.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: relativePath})
 	if err != nil {
 		return nil, classify(err)
 	}
@@ -361,7 +361,7 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	return response, nil
 }
 
-func validContextBinding(binding store.DirectoryBinding) bool {
+func validContextBinding(binding client.DirectoryBinding) bool {
 	if binding.Root == "/" || binding.ApprovedRoot.Path == "/" || !authority.CanonicalPath(binding.Root) || !authority.CanonicalPath(binding.ApprovedRoot.Path) || !authority.Within(binding.ApprovedRoot.Path, binding.Root) {
 		return false
 	}

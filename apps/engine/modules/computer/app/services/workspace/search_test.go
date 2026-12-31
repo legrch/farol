@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
@@ -20,13 +20,13 @@ import (
 type searchNative struct {
 	*native
 	calls      int
-	request    store.SearchRequest
-	result     *store.SearchResponse
+	request    client.SearchRequest
+	result     *client.SearchResponse
 	searchErr  error
 	searchHook func()
 }
 
-func (n *searchNative) Search(ctx context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
+func (n *searchNative) Search(ctx context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
 	n.calls++
 	n.ctx = ctx
 	n.request = r
@@ -37,7 +37,7 @@ func (n *searchNative) Search(ctx context.Context, r store.SearchRequest) (*stor
 		return nil, n.searchErr
 	}
 	if n.result == nil {
-		n.result = &store.SearchResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []store.SearchMatch{{Path: "README.md", Line: 2, Text: "# Known Markdown 🌊"}}}
+		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "README.md", Line: 2, Text: "# Known Markdown 🌊"}}}
 	}
 	return n.result, nil
 }
@@ -152,11 +152,11 @@ func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 		t.Fatal("retried unknown")
 	}
 	expectFailure(t, err, "WORKSPACE_HELPER_FAILED", "native-workspace")
-	for _, change := range []func(*store.SearchResponse){
-		func(o *store.SearchResponse) { o.Binding = nil }, func(o *store.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *store.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *store.SearchResponse) { o.Matches[0].Line = 0 }, func(o *store.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *store.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *store.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *store.SearchResponse) { o.Matches = make([]store.SearchMatch, 101) },
+	for _, change := range []func(*client.SearchResponse){
+		func(o *client.SearchResponse) { o.Binding = nil }, func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *client.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *client.SearchResponse) { o.Matches[0].Line = 0 }, func(o *client.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *client.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *client.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *client.SearchResponse) { o.Matches = make([]client.SearchMatch, 101) },
 	} {
 		s, _, _, n, _, r := searchFixture(t)
-		n.result = &store.SearchResponse{Binding: &store.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []store.SearchMatch{{Path: "README.md", Line: 1, Text: "note"}}}
+		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "README.md", Line: 1, Text: "note"}}}
 		change(n.result)
 		out, err := s.Search(context.Background(), r)
 		if out != nil {
@@ -170,7 +170,7 @@ func TestSearchServiceExactFileAndIndependentPartialFlags(t *testing.T) {
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/README.md"}
 	r.RelativePath = "README.md"
-	n.result = &store.SearchResponse{Binding: &store.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []store.SearchMatch{}, ScanLimited: true}
+	n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{}, ScanLimited: true}
 	out, err := s.Search(context.Background(), r)
 	if err != nil || out == nil || !out.ScanLimited || out.ResultLimited || out.Matches == nil || len(n.request.Workspace.ExactFilePaths) != 1 {
 		t.Fatalf("exact/partial result %+v %v", out, err)
@@ -254,7 +254,7 @@ func TestSearchBounds(t *testing.T) {
 		r.Pattern = tc.pattern
 		n.searchHook = func() {
 			w := n.request.Workspace
-			n.result = &store.SearchResponse{Binding: &store.DirectoryBinding{RelativePath: ".", Root: w.Root, ApprovedRoot: w.ApprovedRoot}, Matches: []store.SearchMatch{{Path: "README.md", Line: tc.line, Text: tc.text}}}
+			n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{RelativePath: ".", Root: w.Root, ApprovedRoot: w.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "README.md", Line: tc.line, Text: tc.text}}}
 		}
 		out, err := s.Search(context.Background(), r)
 		if (err == nil) != tc.want || (out != nil) != tc.want {
@@ -278,20 +278,20 @@ func (a *searchContractAccess) WithSnapshot(_ context.Context, _ string, inspect
 
 type searchContractNative struct {
 	files.Unasked
-	result  *store.SearchResponse
+	result  *client.SearchResponse
 	err     error
 	calls   int
 	hook    func()
-	request store.SearchRequest
+	request client.SearchRequest
 }
 
-func (*searchContractNative) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+func (*searchContractNative) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (*searchContractNative) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+func (*searchContractNative) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
 	panic("unexpected list")
 }
-func (n *searchContractNative) Search(_ context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
+func (n *searchContractNative) Search(_ context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
 	n.calls++
 	n.request = r
 	if n.hook != nil {
@@ -313,7 +313,7 @@ func searchContractFixture(t *testing.T) (leased, *searchContractNative, *search
 		t.Fatal(err)
 	}
 	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
-	n := &searchContractNative{result: &store.SearchResponse{Binding: &store.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []store.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []client.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
 	service, err := For(New(Dependencies{Workspace: n, Clock: fake.Clock{At: now}}), access)
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +333,7 @@ func TestSearchContractMapsIndependentResultsAndCorrelation(t *testing.T) {
 	if n.result.Matches[0].Text == "changed" {
 		t.Fatal("aliased contract result")
 	}
-	n.result.Matches = []store.SearchMatch{}
+	n.result.Matches = []client.SearchMatch{}
 	n.result.ResultLimited = false
 	n.result.ScanLimited = true
 	out, err = c.Search(context.Background(), r)

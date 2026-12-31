@@ -4,7 +4,7 @@ import (
 	"context"
 	"slices"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -34,7 +34,7 @@ func (s leased) Search(ctx context.Context, request SearchQuery) (*SearchResult,
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.Search(ctx, store.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath, Pattern: request.Pattern})
+	result, err := s.workspace.Search(ctx, client.SearchRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath, Pattern: request.Pattern})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}
@@ -73,7 +73,7 @@ type SearchMatch struct {
 	Truncated bool
 }
 
-func validSearchResult(result *store.SearchResponse, request SearchQuery, d store.Descriptor) bool {
+func validSearchResult(result *client.SearchResponse, request SearchQuery, d client.Descriptor) bool {
 	if result == nil || result.Binding == nil || !validContextBinding(*result.Binding) || result.Binding.RelativePath != request.RelativePath || result.Binding.Root != d.Root || result.Binding.ApprovedRoot != d.ApprovedRoot || len(result.Matches) > workspace.MaxMatches {
 		return false
 	}

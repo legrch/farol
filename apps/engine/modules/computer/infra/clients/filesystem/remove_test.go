@@ -8,7 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -272,8 +272,8 @@ func (f *fakeMutationFS) unlink(parent int, name string, dir bool) error {
 	n.v.ctime++
 	return nil
 }
-func fakeRequest(op mutation.Operation) store.MutationRequest {
-	return store.MutationRequest{Workspace: store.MutationDescriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "7", Inode: "2"}}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
+func fakeRequest(op mutation.Operation) client.MutationRequest {
+	return client.MutationRequest{Workspace: client.MutationDescriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "7", Inode: "2"}}, Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }}
 }
 func fakeMutable() (*Mutable, *fakeMutationFS) {
 	f := newFakeMutationFS()

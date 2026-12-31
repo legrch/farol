@@ -22,8 +22,8 @@ import (
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -274,7 +274,7 @@ type settingsHeldMutation struct {
 	effects          int
 }
 
-func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
+func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
 	close(n.entered)
 	select {
 	case <-ctx.Done():

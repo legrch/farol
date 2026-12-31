@@ -9,9 +9,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -34,7 +34,7 @@ type Capability struct {
 	// it already made; it never admits, renews or widens anything.
 	Sealed authority.Approval
 	// Workspace is that of a route, and absent from an issuer.
-	Workspace store.Workspace
+	Workspace client.Workspace
 	// Clock is set by New alone, beside the access and the current task: a
 	// Capability without it issues nothing.
 	Clock port.Clock
@@ -56,7 +56,7 @@ func New(access repo.AccessRepository, tasks peer.CurrentTaskAdmission, clock po
 }
 
 // NewRoute builds a route over existing consumer ports.
-func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connectordomain.ExecutionCeiling, native store.Workspace, clock port.Clock) (*Capability, error) {
+func NewRoute(access repo.AccessRepository, current peer.CurrentTaskAdmission, seal connectordomain.ExecutionCeiling, native client.Workspace, clock port.Clock) (*Capability, error) {
 	if native == nil {
 		return nil, unavailable()
 	}

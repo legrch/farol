@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
@@ -13,7 +13,7 @@ import (
 // publish is one admitted attempt. A swap verification failure may perform at
 // most one internal guarded undo before returning. There is no retry/fallback
 // after a reported unknown/refusal. See mutation.md for same-user race residuals.
-func (m *Mutable) publish(ctx context.Context, request store.MutationRequest, walk *mutationWalk, parent int, leaf string, payload []byte, previous *fileVersion) (err error) {
+func (m *Mutable) publish(ctx context.Context, request client.MutationRequest, walk *mutationWalk, parent int, leaf string, payload []byte, previous *fileVersion) (err error) {
 	if len(payload) > mutation.MaxBytes {
 		return refusal("WORKSPACE_FILE_TOO_LARGE")
 	}

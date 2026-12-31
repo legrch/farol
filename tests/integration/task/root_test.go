@@ -20,8 +20,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -65,7 +65,7 @@ type ComputerIngress struct {
 	typed      workspacerpc.Typed
 
 	store               accessrepo.Held
-	native              computerstore.Files
+	native              computerclient.Files
 	clock               computerport.Clock
 	approvals           documentpeer.IntentClock
 	peer                wire.Context
@@ -93,7 +93,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 // shared is this root as its owners share it.
 func (s *ComputerIngress) shared() accessrepo.Root {
 	return accessrepo.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerclient.Files { return s.native },
 		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 

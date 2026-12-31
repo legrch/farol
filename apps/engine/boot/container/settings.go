@@ -17,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -174,7 +174,7 @@ func SettingsReads(held accessrepo.Root, root *publication.Capability, browsing 
 // call reads them.
 func Browsing(held accessrepo.Root, root *publication.Capability) *browsecap.Capability {
 	return browsecap.New(browsecap.Dependencies{Publication: root,
-		Native: func() computerstore.Folders { return held.Native() }, Clock: held.Clock})
+		Native: func() computerclient.Folders { return held.Native() }, Clock: held.Clock})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the

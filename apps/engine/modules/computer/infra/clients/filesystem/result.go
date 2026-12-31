@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // searchExcerpt is up to searchLineRunes characters of a line around its match,
@@ -33,7 +33,7 @@ func searchExcerpt(line []byte, startByte, endByte int) (string, bool) {
 	}
 	return excerpt.String(), length > searchLineRunes
 }
-func searchMatchBytes(match store.SearchMatch) int {
+func searchMatchBytes(match client.SearchMatch) int {
 	value := struct {
 		Line      uint64 `json:"line"`
 		Path      string `json:"path"`

@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 	"golang.org/x/text/cases"
@@ -15,7 +15,7 @@ import (
 
 // List returns visible regular files and directories. Omitted names are not
 // evidence of absence: denied paths, links and unsupported types are excluded.
-func (w *Workspace) List(ctx context.Context, request store.ListRequest) (*store.ListResponse, error) {
+func (w *Workspace) List(ctx context.Context, request client.ListRequest) (*client.ListResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -64,7 +64,7 @@ func (w *Workspace) List(ctx context.Context, request store.ListRequest) (*store
 	if len(parts) != 0 {
 		binding.RelativePath = strings.Join(parts, "/")
 	}
-	result := &store.ListResponse{Entries: make([]string, 0), Truncated: overflow, Binding: binding}
+	result := &client.ListResponse{Entries: make([]string, 0), Truncated: overflow, Binding: binding}
 	for _, name := range names {
 		if _, err := components(name, false, false); err != nil || strings.Contains(name, "/") {
 			result.Unshown.Unnamed++
