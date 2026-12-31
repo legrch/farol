@@ -31,6 +31,6 @@ func (s *Server) Register(server *connect.Server) {
 func Methods(opened map[string]rpc.Method, page client.Mailbox) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
 		"chat.browser.next":  polling.Read(refusal).Beside().Gone(page.Disconnect).Lane("browser"),
-		"chat.browser.reply": spending(replying.Effect(refusal), page.Discard),
+		"chat.browser.reply": replying.Effect(refusal).Invalid(spending(page.Discard)),
 	})
 }
