@@ -183,12 +183,12 @@ func (c *Child) Read(ctx context.Context, request client.Window) (*processdomain
 		OutputLimitReached: c.outputLimit, OutputDrained: c.drained, CancelRequested: c.cancelRequested, TimedOut: c.timedOut, AuthorityLost: c.authorityLost}, nil
 }
 
-type output struct {
+type streamWriter struct {
 	child  *Child
 	stderr bool
 }
 
-func (w output) Write(data []byte) (int, error) {
+func (w streamWriter) Write(data []byte) (int, error) {
 	c := w.child
 	c.mutex.Lock()
 	if c.full {

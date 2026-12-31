@@ -70,7 +70,7 @@ const watchdogWallPeriod = time.Second
 func Watchdog(arguments []string) int {
 	return runWatchdog(arguments, watchdogEffects{
 		root:  (*os.Process).Kill,
-		group: func(signal syscall.Signal) error { return syscall.Kill(-os.Getpid(), signal) },
+		group: func(sent syscall.Signal) error { return syscall.Kill(-os.Getpid(), sent) },
 		grace: 500 * time.Millisecond,
 		wall:  time.Now,
 	})

@@ -86,7 +86,7 @@ func TestChildCompletionLateContextAfterDoneRefuses(t *testing.T) {
 
 func TestFullOutputKeepsBothTailsAcrossWraps(t *testing.T) {
 	c := &Child{full: true}
-	out, diag := output{child: c}, output{child: c, stderr: true}
+	out, diag := streamWriter{child: c}, streamWriter{child: c, stderr: true}
 	diag.Write([]byte("diagnostic"))
 	block := make([]byte, processdomain.MaximumOutput+9)
 	for i := range block {

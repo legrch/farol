@@ -80,7 +80,7 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 	}
 	h.calls.Add(1)
 	h.engine = engine
-	client, peer := net.Pipe()
+	near, peer := net.Pipe()
 	h.peer = peer
 	go func() {
 		defer peer.Close()
@@ -147,9 +147,9 @@ func (h *watchdogTestHost) start(engine ExecutablePin, cwd string) (watchdogProc
 		}
 	}()
 	if h.reply == "start-error" {
-		return h.process, client, errors.New("synthetic possible helper start")
+		return h.process, near, errors.New("synthetic possible helper start")
 	}
-	return h.process, client, nil
+	return h.process, near, nil
 }
 
 type watchdogFixture struct {

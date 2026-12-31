@@ -67,7 +67,7 @@ func startWithInput(ctx context.Context, path, cwd string, check func() error, i
 	command.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// Image measurement and IPC setup precede the SAME final owner check.
 	// No CommandContext, parent signal, inherited environment or second attempt.
-	process, channel, startErr := startWatchdogHelper(ctx, check, func() (watchdogProcess, watchdogChannel, error) {
+	helper, channel, startErr := startWatchdogHelper(ctx, check, func() (watchdogProcess, watchdogChannel, error) {
 		var write *os.File
 		if interactive {
 			read, pipe, err := os.Pipe()
@@ -90,10 +90,10 @@ func startWithInput(ctx context.Context, path, cwd string, check func() error, i
 		}
 		return helper, connection, err
 	})
-	if process == nil {
+	if helper == nil {
 		connection.Close()
 	}
-	return process, channel, startErr
+	return helper, channel, startErr
 }
 
 // Wait gives Unknown for a watchdog that a signal was refused to: it left its

@@ -110,7 +110,7 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 			release := func() { once.Do(func() { close(helper.release) }) }
 			defer release()
 			child := &Child{handle: "held-cleanup", supervisor: processdomain.SupervisorRunning, root: processdomain.RootRunning, done: make(chan struct{})}
-			watchdog := newWatchdogChild(helper, closedCleanupControl{}, time.Now().Add(time.Minute), &testClock{value: time.Now()}, output{child, false}, output{child, true})
+			watchdog := newWatchdogChild(helper, closedCleanupControl{}, time.Now().Add(time.Minute), &testClock{value: time.Now()}, streamWriter{child, false}, streamWriter{child, true})
 			watchdog.id = "held-cleanup"
 			watchdog.readySeen = true
 			child.process = watchdog

@@ -120,24 +120,24 @@ func newWatchdogTransport(t *testing.T, start watchdogStart) *watchdogTransport 
 	ctx, cancel := context.WithTimeout(context.Background(), anchorPatience)
 	t.Cleanup(cancel)
 	checks := 0
-	process, channel, err := start(ctx, image, directory, func() error { checks++; return ctx.Err() })
+	helper, channel, err := start(ctx, image, directory, func() error { checks++; return ctx.Err() })
 	must(t, err)
-	command := process.(*nativeWatchdogProcess).command
+	command := helper.(*nativeWatchdogProcess).command
 	if _, socket := channel.(*net.UnixConn); !socket || checks != 1 || command.Path != image || len(command.Args) != 2 || command.Args[1] != WatchdogCommand ||
 		command.Env == nil || len(command.Env) != 0 || command.Dir != directory || len(command.ExtraFiles) != 1 ||
 		command.Cancel != nil || command.WaitDelay != time.Second || !command.SysProcAttr.Setpgid {
 		t.Errorf("not the one start of the engine's image: %d checks, %+v", checks, command)
 	}
-	return watchTransport(ctx, t, process.(*nativeWatchdogProcess), channel, directory)
+	return watchTransport(ctx, t, helper.(*nativeWatchdogProcess), channel, directory)
 }
 
-func watchTransport(ctx context.Context, t *testing.T, process *nativeWatchdogProcess, channel watchdogChannel, directory string) *watchdogTransport {
-	f := &watchdogTransport{T: t, nativeWatchdogProcess: process, ctx: ctx, directory: directory}
+func watchTransport(ctx context.Context, t *testing.T, helper *nativeWatchdogProcess, channel watchdogChannel, directory string) *watchdogTransport {
+	f := &watchdogTransport{T: t, nativeWatchdogProcess: helper, ctx: ctx, directory: directory}
 	f.observed = &Child{handle: "transport", supervisor: processdomain.SupervisorRunning, root: processdomain.RootRunning,
 		group: processdomain.CleanupPending, descendants: processdomain.CleanupPending, done: make(chan struct{})}
 	deadline, _ := ctx.Deadline()
-	f.witness = &witness{watchdogChannel: channel, group: process.command.Process.Pid, over: make(chan struct{})}
-	f.child = newWatchdogChild(f, f.witness, deadline, anchorClock{}, output{f.observed, false}, output{f.observed, true})
+	f.witness = &witness{watchdogChannel: channel, group: helper.command.Process.Pid, over: make(chan struct{})}
+	f.child = newWatchdogChild(f, f.witness, deadline, anchorClock{}, streamWriter{f.observed, false}, streamWriter{f.observed, true})
 	f.child.id, f.observed.process = anchorID, f.child
 	go f.child.receive()
 	go f.observed.wait()
@@ -700,25 +700,25 @@ func TestDeadLeaderHoldsItsGroupAndIsNoLivingMember(t *testing.T) {
 	input, err := command.StdinPipe()
 	must(t, err)
 	must(t, command.Start())
-	process := &nativeWatchdogProcess{command, syscall.Kill}
-	if living, err := livingMembers(process.group()); err != nil || living != 1 {
+	helper := &nativeWatchdogProcess{command, syscall.Kill}
+	if living, err := livingMembers(helper.group()); err != nil || living != 1 {
 		t.Error("not one living member", living, err)
 	}
 	must(t, input.Close())
-	if process.killed() {
+	if helper.killed() {
 		t.Error("an exit is no signal")
 	}
-	if living, err := livingMembers(process.group()); err != nil || living != 0 {
+	if living, err := livingMembers(helper.group()); err != nil || living != 0 {
 		t.Error("a zombie lives", living, err)
 	}
 	var answer error
 	if runtime.GOOS == "darwin" {
 		answer = syscall.EPERM
 	}
-	if err := syscall.Kill(-process.group(), 0); !errors.Is(err, answer) {
+	if err := syscall.Kill(-helper.group(), 0); !errors.Is(err, answer) {
 		t.Error("the kernel's answer for zombies changed", err)
 	}
-	if err := process.Wait(); err != nil || command.ProcessState.ExitCode() != 3 {
+	if err := helper.Wait(); err != nil || command.ProcessState.ExitCode() != 3 {
 		t.Error(err, command.ProcessState)
 	}
 }
@@ -728,10 +728,10 @@ func TestWatchdogIsNotStartedWithoutItsOwner(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	for _, ctx := range []context.Context{context.Background(), ended} {
-		process, channel, err := startWatchdog(ctx, "/bin/sh", t.TempDir(), func() error { return refusal })
+		helper, channel, err := startWatchdog(ctx, "/bin/sh", t.TempDir(), func() error { return refusal })
 		var failure *processdomain.NativeFailure
-		if process != nil || channel != nil || !errors.As(err, &failure) || failure.Unknown {
-			t.Fatal(process, channel, err)
+		if helper != nil || channel != nil || !errors.As(err, &failure) || failure.Unknown {
+			t.Fatal(helper, channel, err)
 		}
 	}
 }

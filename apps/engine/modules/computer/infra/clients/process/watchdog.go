@@ -241,8 +241,8 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 		cancel()
 		return nil, err
 	}
-	process, channel, startErr := b.host.Start(bounded, b.engine, command.Cwd, check)
-	if process == nil {
+	helper, channel, startErr := b.host.Start(bounded, b.engine, command.Cwd, check)
+	if helper == nil {
 		cancel()
 		if channel != nil {
 			channel.Close()
@@ -253,8 +253,8 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 		}
 		return nil, &processdomain.NativeFailure{Unknown: true}
 	}
-	child := newWatchdogChild(process, channel, request.Deadline, b.clock, stdout, stderr)
-	if writer, ok := stdout.(output); ok && launch.supervised {
+	child := newWatchdogChild(helper, channel, request.Deadline, b.clock, stdout, stderr)
+	if writer, ok := stdout.(streamWriter); ok && launch.supervised {
 		writer.child.mutex.Lock()
 		writer.child.supervisor = processdomain.SupervisorRunning
 		writer.child.mutex.Unlock()
@@ -300,7 +300,7 @@ func (b *watchdogBoundary) supervise(ctx, bounded context.Context, cancel contex
 	}
 	// Only a known start can release scratch caches. Wait still has to
 	// establish a settled supervisor and the disappearance of its group.
-	if writer, ok := stdout.(output); ok && launch.supervised && b.releaseCaches != nil {
+	if writer, ok := stdout.(streamWriter); ok && launch.supervised && b.releaseCaches != nil {
 		release, environment := b.releaseCaches, command.Environment
 		writer.child.mutex.Lock()
 		writer.child.releaseCaches = func() { release(environment) }

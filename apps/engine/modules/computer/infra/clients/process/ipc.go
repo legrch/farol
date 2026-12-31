@@ -76,8 +76,8 @@ type watchdogChild struct {
 	cancel                                                         context.CancelFunc
 }
 
-func newWatchdogChild(process watchdogProcess, channel watchdogChannel, deadline time.Time, clock port.Clock, stdout, stderr io.Writer) *watchdogChild {
-	return &watchdogChild{process: process, channel: channel, deadline: deadline, clock: clock, stdout: stdout, stderr: stderr,
+func newWatchdogChild(helper watchdogProcess, channel watchdogChannel, deadline time.Time, clock port.Clock, stdout, stderr io.Writer) *watchdogChild {
+	return &watchdogChild{process: helper, channel: channel, deadline: deadline, clock: clock, stdout: stdout, stderr: stderr,
 		prepared: make(chan struct{}), ready: make(chan struct{}), stopAck: make(chan struct{}), done: make(chan struct{}), failed: make(chan struct{})}
 }
 func (c *watchdogChild) close() {
@@ -93,7 +93,7 @@ func (c *watchdogChild) fence() {
 	c.mutex.Unlock()
 	// Helper Wait may remain unresolved after a refused stop. Publish uncertainty
 	// now in the same observation owner, without changing known root/output facts.
-	if writer, ok := c.stdout.(output); ok {
+	if writer, ok := c.stdout.(streamWriter); ok {
 		child := writer.child
 		child.mutex.Lock()
 		child.group, child.descendants = processdomain.CleanupUnverified, processdomain.CleanupUnverified
@@ -312,7 +312,7 @@ func (c *watchdogChild) event(raw []byte) error {
 		// Publish root facts in the SAME retained Child while helper Wait and
 		// its existing current-authority/deadline watches remain outstanding.
 		// An exited shell must not hide behind a descendant's still-open pipe.
-		if writer, ok := c.stdout.(output); ok {
+		if writer, ok := c.stdout.(streamWriter); ok {
 			child := writer.child
 			child.mutex.Lock()
 			child.root, child.waited, child.drained = processdomain.RootExited, true, observed.Drained
@@ -324,7 +324,7 @@ func (c *watchdogChild) event(raw []byte) error {
 	if limited {
 		// Use the existing retained output owner for a truthful limit flag, not
 		// a fabricated overflow write or another journal/lifecycle producer.
-		if writer, ok := c.stdout.(output); ok {
+		if writer, ok := c.stdout.(streamWriter); ok {
 			writer.child.mutex.Lock()
 			writer.child.outputLimit = true
 			writer.child.mutex.Unlock()

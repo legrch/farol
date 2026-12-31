@@ -231,9 +231,9 @@ func (p *Prepared) Spawn(ctx context.Context, request client.Spawn) (client.Chil
 	var root owned
 	var err error
 	if leased, ok := p.boundary.(leaseBoundary); ok {
-		root, err = leased.StartLease(ctx, copyCommand(p.command), request, output{child, false}, output{child, true})
+		root, err = leased.StartLease(ctx, copyCommand(p.command), request, streamWriter{child, false}, streamWriter{child, true})
 	} else {
-		root, err = p.boundary.Start(ctx, copyCommand(p.command), request.Check, output{child, false}, output{child, true})
+		root, err = p.boundary.Start(ctx, copyCommand(p.command), request.Check, streamWriter{child, false}, streamWriter{child, true})
 	}
 	if root != nil {
 		p.mutex.Lock()
