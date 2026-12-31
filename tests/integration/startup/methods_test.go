@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/boot"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/shell"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
@@ -100,7 +101,7 @@ var pollingLanes = map[string]envelope.Lane{
 // of its methods with the lanes they carry after the runtime's own wrapping.
 func registeredMethods(t *testing.T, launch nativeLaunch) ([]string, map[string]envelope.Lane) {
 	t.Helper()
-	runtime, err := boot.NewNativeRuntime(context.Background(), launch, "startup-methods")
+	runtime, err := container.NewNativeRuntime(context.Background(), launch, "startup-methods", boot.BuildID)
 	if err != nil {
 		t.Fatal(err)
 	}

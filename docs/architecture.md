@@ -179,7 +179,7 @@ composition is in `apps/engine/boot/container`, one module or subject per file
 wired component, kept by `pkg/assembly`, which only `boot` may import. The start
 of `serve` is one sequence in `serve.go` over the storage, Chat, Computer,
 Settings and Task areas; it records each owner in the `container`, which keeps no
-area. `boot.NewNativeRuntime` passes it the build identity. The runtime's
+area. `serve` passes it the build identity. The runtime's
 white-box tests sit beside it until they leave for their own places.
 
 ## Shared infrastructure decision

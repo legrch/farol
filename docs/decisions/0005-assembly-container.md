@@ -82,8 +82,8 @@ The composed serve is one struct, `container`. It holds what every module shares
 and one struct of owners for each module, reached by `chat`, `computer` and
 `task`. They cannot fail. A subject file may hold the wiring type of its subject.
 
-`boot.BuildID` and `boot.NewNativeRuntime` keep their names, because the build and
-other packages refer to them. The limits of ADR-0002 stay for both packages: no
+`boot.BuildID` keeps its name, because the build and other packages refer to it.
+(Amended 2026-12-31: `boot.NewNativeRuntime` was deleted, no program reached it.) The limits of ADR-0002 stay for both packages: no
 `switch`, `for`, `select` or `go`, `if` only for `err != nil`, at most 400 lines
 per file, no `testdata` and, outside `boot/container` (section 7), no tests. A file in `boot/container` may declare more
 than one unexported struct.

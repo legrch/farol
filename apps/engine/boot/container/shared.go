@@ -110,29 +110,6 @@ func DialConnector(members socket.Sessions) (func(context.Context, wire.Computer
 	return connectorinfra.Transports(connectorrpc.Listen(published, members)), nil
 }
 
-// LaunchRoot is the launch root of one state directory as a composition that
-// serves a connector's member itself takes it: the root's owner, which prepares
-// a launch for the member, the sessions that admit members to it and what the
-// desktop asks of it.
-func LaunchRoot(directory string) (lifecyclesvc.Launch, socket.Sessions, map[string]envelope.Method, error) {
-	launch, err := newLaunchOwners(directory)
-	if err != nil {
-		return lifecyclesvc.Launch{}, nil, nil, err
-	}
-	asked, err := invocation.Open(bind.Launch(launch.lifetime, launch.fence))
-	return lifecyclesvc.Launch{Owner: launch.lifetime}, launch.members(), asked, err
-}
-
-// ContextFences is the execution fence of one state directory as the context
-// owner raises it, for a composition that serves the context owner alone.
-func ContextFences(directory string) (client.ContextFences, error) {
-	fence, err := newExecutionFence(directory)
-	if err != nil {
-		return nil, err
-	}
-	return fencepeer.New(fencect.New(fence)), nil
-}
-
 // storageArea is what one start keeps on disk: the profile roots and the owners
 // over them.
 type storageArea struct {

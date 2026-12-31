@@ -39,6 +39,7 @@ import (
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/pkg/lifetime"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/launchroot"
 )
 
 // fixtureBuild is what a plain `go build` of the product calls itself, so that
@@ -52,7 +53,7 @@ const Entries = "fixture-entries"
 // member adds the launch root under a state directory to the methods, and
 // answers what runs once every call of the connection has returned.
 func member(directory string, methods map[string]envelope.Method) (func(), error) {
-	launch, members, asked, err := container.LaunchRoot(directory)
+	launch, members, asked, err := launchroot.Open(directory)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +129,7 @@ func lay(directory, left string) error {
 	if err := os.MkdirAll(filepath.Join(directory, "secure-mcp-connector", "computer-authority"), 0o700); err != nil {
 		return err
 	}
-	fences, err := container.ContextFences(directory)
+	fences, err := launchroot.Fences(directory)
 	if err != nil {
 		return err
 	}
@@ -189,7 +190,7 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 			return nil
 		}
 		return build(directory)
-	}, container.ContextFences)
+	}, launchroot.Fences)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/tests/support/launchroot"
 )
 
 // A host says nothing of the execution fence: it asks for the recovery, and the
@@ -27,7 +27,7 @@ func TestAConnectorStartsOnlyAfterTheEnginesOwnRecovery(t *testing.T) {
 			}
 			if fenced {
 				must(t, os.MkdirAll(filepath.Join(fx.state, "secure-mcp-connector", "computer-authority"), 0o700))
-				fences, err := container.ContextFences(fx.state)
+				fences, err := launchroot.Fences(fx.state)
 				must(t, err)
 				must(t, fences.Raise(t.Context(), "operation-left", "0199c0de-0000-7000-8000-00000000f101"))
 			}

@@ -1,8 +1,9 @@
 //go:build unix
 
 // Package role runs a role of the core inside the test's own process, through
-// the constructors the product uses: boot.NewNativeRuntime for serve, the
-// inspection role of apps/engine/boot/container for the terminal record. The profile and its
+// the constructors the product uses: container.NewNativeRuntime under the build
+// of the core for serve, the inspection role of apps/engine/boot/container for
+// the terminal record. The profile and its
 // stores are real files in a private directory. No desktop, browser, network,
 // account or installed state takes part, and the end of a host process is what
 // the test says it was.
@@ -139,7 +140,7 @@ type Runtime struct {
 
 // Open composes the runtime of launch, or answers why it was refused.
 func Open(ctx context.Context, launch Launch, generation string) (*Runtime, error) {
-	owner, err := boot.NewNativeRuntime(ctx, launch, generation)
+	owner, err := container.NewNativeRuntime(ctx, launch, generation, boot.BuildID)
 	if err != nil {
 		return nil, err
 	}
