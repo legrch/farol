@@ -509,7 +509,12 @@ func observeStateEqual(a, b observeState) bool { return a == b }
 // whose owner and recovery check read an observeClock.
 func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *observeClock, wire.ComputerConnectorOpen) {
 	t.Helper()
-	s, access, _, _, in := newConnectorFixture(t)
+	probe := &observeClock{}
+	s, access, _, _, in := newClockedConnectorFixture(t, func(clock port.Clock) port.Clock {
+		probe.Clock = clock
+		return probe
+	})
+	probe.s = s
 	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
 	access.approval.Workspaces[0].Access = authority.WriteAccess
 	access.PutApproval(access.approval)
@@ -519,9 +524,6 @@ func observeMutationFixture(t *testing.T) (*computerConnector, *connectorJournal
 	if s.root.mutations, err = settingsMutations(s.root, deps); err != nil {
 		t.Fatal(err)
 	}
-	probe := &observeClock{Clock: s.Clock, s: s}
-	s.Clock = probe
-	s.sessionFixture().SetClock(probe)
 	connectorOpen(t, s, "open", in)
 	return s, access, probe, in
 }

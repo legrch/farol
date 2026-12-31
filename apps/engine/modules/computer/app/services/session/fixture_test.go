@@ -124,8 +124,8 @@ func TestFixtureRecoveryStepsAreTheServices(t *testing.T) {
 	if got := f.RecoveryDisposition(context.Background(), origin); got != "settled" {
 		t.Fatal(got)
 	}
-	f.SetClock(&clockDouble{now: h.ports.approval.ExpiresAt})
+	h.clock.now = h.ports.approval.ExpiresAt
 	if err := f.CheckRecovery(context.Background(), origin); !errors.Is(err, errUnavailable) {
-		t.Fatal("the replaced clock was not read", err)
+		t.Fatal("the constructor's clock was not read", err)
 	}
 }

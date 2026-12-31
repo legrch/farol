@@ -567,13 +567,20 @@ func (e *connectorEndpointFixture) Close(context.Context) error {
 
 func newConnectorFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
 	t.Helper()
+	return newClockedConnectorFixture(t, func(clock port.Clock) port.Clock { return clock })
+}
+
+// newClockedConnectorFixture is newConnectorFixture whose connector is composed
+// with the clock that clocked returns for the store's.
+func newClockedConnectorFixture(t *testing.T, clocked func(port.Clock) port.Clock) (*computerConnector, *connectorJournalFixture, *workspacefixture.Settings, *connectorEndpointFixture, wire.ComputerConnectorOpen) {
+	t.Helper()
 	root, store, native, request := settingsFixture(t)
 	store.PutApproval(store.approval)
 	j := &connectorJournalFixture{settingsStoreFixture: store}
 	e := &connectorEndpointFixture{t: t}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	s, err := composeConnector(ctx, root, j, store.clock, func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
+	s, err := composeConnector(ctx, root, j, clocked(store.clock), func(_ context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		e.starts.Add(1)
 		e.value = wire.ComputerConnectorEndpoint{Binding: b, SocketPath: "/private/tmp/fixture.sock", Token: strings.Repeat("a", 64)}
 		e.methods = methods

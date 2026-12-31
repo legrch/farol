@@ -3,15 +3,14 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 // Fixture is a test seam over one Service; production code never constructs
 // it. Hold is used by the boot admission tests and by this package's harness.
-// RecoveryDisposition, ReserveRecovery, CheckRecovery and SetClock serve the
-// boot tests that interleave one recovery step with the real ledger or watch
-// its clock reads.
+// RecoveryDisposition, ReserveRecovery and CheckRecovery serve the boot tests
+// that interleave one recovery step with the real ledger, which a recovery
+// Open runs only as one operation.
 // Renewal is the one approved residual (owner P10).
 type Fixture[A any] struct{ s *Service[A] }
 
@@ -68,6 +67,3 @@ func (f Fixture[A]) ReserveRecovery(ctx context.Context, origin client.Connector
 func (f Fixture[A]) CheckRecovery(ctx context.Context, origin client.ConnectorRecoveryOrigin) error {
 	return f.s.recheckRecovery(ctx, origin)
 }
-
-// SetClock replaces the Service's clock. It takes no admission.
-func (f Fixture[A]) SetClock(clock port.Clock) { f.s.clock = clock }

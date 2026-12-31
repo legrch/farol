@@ -1005,11 +1005,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/session",
-      "detail": "No other production package uses Fixture.SetClock"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/session",
       "detail": "No other production package uses FixtureOf"
     },
     {
