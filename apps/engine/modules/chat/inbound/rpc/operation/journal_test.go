@@ -10,7 +10,7 @@ import (
 func TestTheReadOwnerGetsTheOneSender(t *testing.T) {
 	var parts chatread.Dependencies
 	sender := new(turnsvc.Service)
-	ConnectRead(&parts, nil, sender)
+	ConnectRead(&parts, sender)
 	if parts.Sender != (turnSender{Sender: sender}) {
 		t.Fatal(parts.Sender)
 	}

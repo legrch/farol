@@ -618,7 +618,9 @@ prepared task's owner.
 
 ## Prepared ChatGPT task
 
-`app/services/task` holds the one task the owner is looking at, read-only or
+`app/capabilities/prepared` holds, behind `ports/capability.Prepared`, for the
+callers of the module through `app/services/task` and for the read-only
+operation, the one task the owner is looking at, read-only or
 attachment, and `inbound/rpc/task` serves it as `chat.task.*`. The rules are in
 `domain/task`. The task is in memory only: a restart forgets it, and nothing was
 sent. It lives ten minutes and is expired at that moment, not after it, by Go's

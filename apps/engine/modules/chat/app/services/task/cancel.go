@@ -2,8 +2,6 @@ package task
 
 import (
 	"context"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
 // CancelCommand gives a task up: before its Send, after it, or one that is no
@@ -22,16 +20,11 @@ type CancelResult struct {
 	Discard error
 }
 
-// Cancel removes the copies and, of a preview that was never sent, discards the
-// record. Neither a record nor a copy that stayed fails the call.
+// Cancel gives a task up.
 func (s *Service) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult, error) {
-	unlock, err := s.lock(ctx)
+	got, err := s.parts.Prepared.Cancel(ctx, cmd.ID, cmd.KeepRecord)
 	if err != nil {
 		return nil, err
 	}
-	defer unlock()
-	if !operation.Identifier(cmd.ID) {
-		return nil, ErrUnavailable
-	}
-	return s.cancel(ctx, cmd), nil
+	return &CancelResult{Removed: got.Removed, Discard: got.Discard}, nil
 }

@@ -28,7 +28,7 @@ var errDependencies = errors.New("the read-only task service needs all its ports
 type Dependencies struct {
 	// Previews holds the one preview for one command at a time.
 	Previews capability.Previews
-	Tasks    client.ReadTasks
+	Tasks    capability.Prepared
 	Intents  peer.ReadIntents
 	Models   client.ModelResolver
 	Sender   client.Sender
@@ -60,7 +60,7 @@ func (s *Service) discard(ctx context.Context, held *capability.Preview) error {
 // forget lets the task go. It has no copy and no record, so nothing is owed: one
 // that was not let go is over after its ten minutes.
 func (s *Service) forget(ctx context.Context, id string) {
-	_ = s.parts.Tasks.Forget(ctx, id)
+	_, _ = s.parts.Tasks.Cancel(ctx, id, true)
 }
 
 // withdraw takes the intent back. After a failure it may be asked again, and

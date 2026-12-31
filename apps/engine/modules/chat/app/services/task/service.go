@@ -1,207 +1,30 @@
-// Package task is the one owner of the prepared ChatGPT task: whether a preview
-// may be made, how long it lives, whether it is still current, whether it may be
-// sent and what is kept of it. The task is held in memory only. The desktop app
-// shows the preview, picks the files and drives the page.
-//
-// At most one task is held. A failure of kind failure.Refused wrote and sent
-// nothing; one of kind failure.Unknown may have written the intent.
+// Package task is the door of the prepared ChatGPT task for the callers of the
+// module. The task and its rules are the capability's.
 package task
 
 import (
-	"context"
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
-	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
 
-var (
-	// ErrUnavailable: nothing was done, and no more is known.
-	ErrUnavailable = failure.New(failure.Refused, "CHATGPT_TASK_JOURNAL_FAILED")
-	// errUnconfirmed: an intent may be stored, so no Send follows.
-	errUnconfirmed = failure.New(failure.Unknown, "CHATGPT_TASK_JOURNAL_FAILED")
-	// errDependencies refuses a service without one of its ports.
-	errDependencies = errors.New("the task service needs all its ports")
-)
+// errDependencies refuses a service without one of its ports.
+var errDependencies = errors.New("the task service needs all its ports")
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
-	// Gate is held for one whole command, its ledger step included, and let go
-	// while files are copied: see Prepare.
-	Gate   domainowner.Gate
-	Ledger capability.Ledger
-	// Saved keeps the conversation a finished task leaves.
-	Saved capability.Retainer
-	Files repo.Staging
-	Clock client.Clock
-	Log   client.Log
+	Prepared capability.Prepared
 }
 
-// reservation is the one copy under way, from before its first read until its
-// files are taken or removed.
-type reservation struct {
-	id string
-	// abandoned: nothing of it is to be held or recorded.
-	abandoned bool
-	// overdue: its preparation was answered and the read has not returned.
-	overdue bool
-}
-
-// Service holds the prepared task of one running core.
+// Service answers the callers of the module over the one prepared task.
 type Service struct {
 	parts Dependencies
-	// The gate guards the fields below.
-	held *task.Task
-	// pending is the one copy under way.
-	pending *reservation
-	// broken: a copy could not be removed, so no further file is taken in.
-	broken bool
 }
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Gate == nil || parts.Ledger == nil || parts.Saved == nil || parts.Files == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Prepared == nil {
 		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil
-}
-
-// lock takes the gate for a command that is still wanted.
-func (s *Service) lock(ctx context.Context) (unlock func(), err error) {
-	s.parts.Gate.Lock()
-	if ctx.Err() != nil {
-		s.parts.Gate.Unlock()
-		return nil, ErrUnavailable
-	}
-	return s.parts.Gate.Unlock, nil
-}
-
-// removed deletes the copies of one operation and reports whether they are
-// gone. A removal that fails ends the taking in of files. The gate is held.
-func (s *Service) removed(ctx context.Context, id string) bool {
-	// What was started to be deleted is deleted also for a caller that left.
-	if err := s.parts.Files.Remove(context.WithoutCancel(ctx), id); err != nil {
-		s.stayed()
-		return false
-	}
-	return true
-}
-
-// stayed ends the taking in of files: a copy could not be removed. The gate is
-// held.
-func (s *Service) stayed() {
-	s.broken = true
-	// The log names no file and no operation.
-	s.parts.Log.Println("ChatGPT attachment copies were not removed")
-}
-
-// preparing reports a preparation that is still waiting for its files. The gate
-// is held.
-func (s *Service) preparing() bool {
-	return s.pending != nil && !s.pending.overdue
-}
-
-// cancel gives up the task of one valid operation ID. The gate is held.
-func (s *Service) cancel(ctx context.Context, cmd CancelCommand) *CancelResult {
-	// A copy under way cannot be deleted from under its own writing: nothing of
-	// it is held or recorded, and its files go when it ends.
-	if s.pending != nil && s.pending.id == cmd.ID {
-		s.pending.abandoned = true
-		return &CancelResult{Removed: true}
-	}
-	if s.held == nil || s.held.ID() != cmd.ID {
-		return &CancelResult{Removed: s.removed(ctx, cmd.ID)}
-	}
-	removed, err := s.forget(ctx, cmd.KeepRecord)
-	return &CancelResult{Removed: removed, Discard: err}
-}
-
-// forget ends the held task, if there is one. It is gone also where its record
-// could not be discarded: the next start does that. The gate is held.
-func (s *Service) forget(ctx context.Context, keepRecord bool) (removed bool, err error) {
-	held := s.held
-	if held == nil {
-		return true, nil
-	}
-	s.held = nil
-	if held.Kind != operation.Attachment {
-		return true, nil
-	}
-	removed = s.removed(ctx, held.ID())
-	if keepRecord || held.Sent() {
-		return removed, nil
-	}
-	_, err = s.parts.Ledger.Discard(ctx, held.ID())
-	return removed, err
-}
-
-// standing is the held task that a new preview may not take the place of: one
-// that the desktop still shows within its time, or one whose Send was granted.
-// The time is that of a preview: a page may run longer, and how it ended is kept
-// only while its task is held. The gate is held.
-func (s *Service) standing(shown string) *task.Task {
-	held := s.held
-	if held == nil || held.Sent() {
-		return held
-	}
-	if held.ID() != shown || held.Expired(s.parts.Clock.Now()) {
-		return nil
-	}
-	return held
-}
-
-// admit is why no preview of this kind may be made now. The gate is held.
-func (s *Service) admit(kind operation.Kind, workspace, shown string, facts task.Facts) error {
-	attachment := kind == operation.Attachment
-	// While files are being copied no other preview is made.
-	if s.preparing() {
-		if attachment {
-			return task.ErrAttachmentPending
-		}
-		return task.ErrReadPending
-	}
-	// A copy that is still out after its preparation was answered takes in no
-	// other one.
-	if attachment && (s.broken || s.pending != nil) {
-		return task.ErrStaging
-	}
-	if held := s.standing(shown); held != nil && held.Kind != kind {
-		if attachment {
-			return task.ErrAttachmentPending
-		}
-		return task.ErrReadPending
-	}
-	return task.Admit(kind, workspace, facts)
-}
-
-// verdict judges the named task and, of one that may be sent, its copies. The
-// gate is held.
-func (s *Service) verdict(ctx context.Context, kind operation.Kind, id string, facts task.Facts) task.Verdict {
-	if kind == operation.Attachment && s.preparing() && s.pending.id == id {
-		return task.Refused(task.ErrAttachmentPending, false)
-	}
-	if s.held == nil || s.held.ID() != id || s.held.Kind != kind {
-		if kind == operation.Attachment {
-			return task.Refused(task.ErrAttachmentAbsent, true)
-		}
-		return task.Refused(task.ErrReadAbsent, true)
-	}
-	verdict := s.held.Current(facts, s.parts.Clock.Now())
-	if verdict.Code != "" || kind != operation.Attachment {
-		return verdict
-	}
-	if err := s.parts.Files.Verify(ctx, s.held.Files()); err != nil {
-		why := task.ErrStaging
-		var own *failure.Error
-		if errors.As(err, &own) {
-			why = own
-		}
-		verdict.Code, verdict.Drop = why.Code(), true
-	}
-	return verdict
 }

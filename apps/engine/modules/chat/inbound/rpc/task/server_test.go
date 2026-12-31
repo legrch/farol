@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/ledger"
+	preparedcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/preview"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/retained"
 	ledger "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
@@ -141,7 +142,11 @@ func starting(t *testing.T, state string, fresh bool) host {
 		t.Fatal(err)
 	}
 	moved := &later{}
-	prepared, err := service.New(service.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
+	owned, err := preparedcap.New(preparedcap.Dependencies{Gate: &sync.Mutex{}, Ledger: journal, Saved: conversations, Files: copies, Clock: moved, Log: silent{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := service.New(service.Dependencies{Prepared: owned})
 	if err != nil {
 		t.Fatal(err)
 	}
