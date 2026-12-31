@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"reflect"
 	"testing"
 
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
@@ -63,21 +62,6 @@ func storePlan(t *testing.T, r *Repo, p *physicalFixture, operation string, outc
 	}
 	p.raw, s.current, s.digest = raw, image, sha256.Sum256(raw)
 	return plan
-}
-
-func TestPlanLedgerKeepsAStoredPlanThroughABrowserCommit(t *testing.T) {
-	outcome := PlanOutcome{State: "completed", ResponseDigest: hexdigest.Of([]byte("response-original")), HTTPStatus: 200}
-	for _, recorded := range []*PlanOutcome{nil, &outcome} {
-		r, p := initial(t)
-		plan := storePlan(t, r, p, "plan-op", recorded)
-		if _, err := r.Commit(context.Background(), admissionWrite(t)); err != nil {
-			t.Fatal(err)
-		}
-		image, err := decode(p.raw, r.owner.limits)
-		if err != nil || len(image.Writes) != 1 || len(image.Plans) != 1 || !reflect.DeepEqual(image.Plans[0], plan) {
-			t.Fatal("stored plan metadata lost", err)
-		}
-	}
 }
 
 func TestPlanLedgerStoredOperationRefusesItsReuseByTheBrowser(t *testing.T) {

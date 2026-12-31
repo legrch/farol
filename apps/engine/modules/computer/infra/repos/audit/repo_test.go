@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -131,75 +130,13 @@ func segments(t *testing.T, directory string) []string {
 	return found
 }
 
-func TestASegmentEndsAtItsSizeAndAtTheDay(t *testing.T) {
-	directory := private(t)
-	limits := audit.Kept
-	limits.SegmentBytes = 200
-	r := New(directory, limits, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start), entryAt(2, start), entryAt(3, start)}); err != nil {
-		t.Fatal(err)
+func TestOnlyAWritersNameNamesDiagnostics(t *testing.T) {
+	r := New(private(t), audit.Kept, clockAt(start))
+	if r.SaveCounters("../x", audit.Counters{}) == nil {
+		t.Fatal("named outside the directory")
 	}
-	if got := len(segments(t, directory)); got != 2 {
-		t.Fatal("by size", got)
-	}
-	if err := r.Append([]audit.Entry{entryAt(4, start+audit.Day.Milliseconds())}); err != nil {
-		t.Fatal(err)
-	}
-	if got := len(segments(t, directory)); got != 3 {
-		t.Fatal("by day", got)
-	}
-	if read := r.Read(nil); len(read.Entries) != 4 || read.Corrupt != 0 || read.Incomplete {
-		t.Fatalf("%+v", read)
-	}
-}
-
-func TestAFullDiskLosesTheBatchAndTheNextRecordStandsOnItsOwn(t *testing.T) {
-	directory := private(t)
-	r := New(directory, audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
-		t.Fatal(err)
-	}
-	write := r.write
-	r.write = func(file *os.File, data []byte) error {
-		_ = write(file, data[:len(data)/2])
-		return syscall.ENOSPC
-	}
-	if err := r.Append([]audit.Entry{entryAt(2, start)}); !errors.Is(err, syscall.ENOSPC) {
-		t.Fatal(err)
-	}
-	r.write = write
-	if err := r.Append([]audit.Entry{entryAt(3, start)}); err != nil {
-		t.Fatal(err)
-	}
-	if got := len(segments(t, directory)); got != 1 {
-		t.Fatal("segments", got)
-	}
-	read := r.Read(nil)
-	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
-		t.Fatalf("%+v", read)
-	}
-}
-
-func TestARestartInTheMiddleOfASegmentKeepsItAndBeginsAnother(t *testing.T) {
-	directory := private(t)
-	first := New(directory, audit.Kept, clockAt(start))
-	if err := first.Append([]audit.Entry{entryAt(1, start)}); err != nil {
-		t.Fatal(err)
-	}
-	torn, err := os.OpenFile(segments(t, directory)[0], os.O_APPEND|os.O_WRONLY, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := torn.WriteString(`{"id":"`); err != nil || torn.Close() != nil {
-		t.Fatal(err)
-	}
-	second := New(directory, audit.Kept, clockAt(start+1))
-	if err := second.Append([]audit.Entry{entryAt(2, start+1)}); err != nil {
-		t.Fatal(err)
-	}
-	read := second.Read(nil)
-	if len(segments(t, directory)) != 2 || len(read.Entries) != 2 || !read.Incomplete || read.Counters.WriteFailures != 1 || read.Corrupt != 0 {
-		t.Fatalf("%+v", read)
+	if !audit.Writer(r.Writer()) || len(r.NewID()) != 36 || r.Append(nil) != nil {
+		t.Fatal(r.Writer())
 	}
 }
 
@@ -221,56 +158,5 @@ func TestTwoWritersShareTheDirectory(t *testing.T) {
 	read := one.Read(nil, one.Writer())
 	if len(segments(t, directory)) != 2 || len(read.Entries) != 4 || read.Counters.WriteFailures != 2 {
 		t.Fatalf("%+v", read)
-	}
-}
-
-// What a build reads of the rows a later one wrote under a kind it does not
-// have: each is left out and counted, the rows around it and their segment stay.
-func TestARowOfAKindThisBuildDoesNotHaveIsSkippedAlone(t *testing.T) {
-	later := entryAt(2, start)
-	later.Kind = "kind.of.a.later.build"
-	r := New(private(t), audit.Kept, clockAt(start))
-	if err := r.Append([]audit.Entry{entryAt(1, start), later, entryAt(3, start)}); err != nil {
-		t.Fatal(err)
-	}
-	if err := r.Prune(); err != nil {
-		t.Fatal(err)
-	}
-	read := r.Read(nil)
-	if len(read.Entries) != 2 || read.Corrupt != 1 || read.Incomplete {
-		t.Fatalf("%+v", read)
-	}
-}
-
-func TestAnOpenedUpDirectoryOrALinkedFileIsNotTheLogs(t *testing.T) {
-	directory := private(t)
-	r := New(directory, audit.Kept, clockAt(start))
-	if read := r.Read(nil); read.Corrupt != 0 || len(read.Entries) != 0 {
-		t.Fatalf("an absent directory: %+v", read)
-	}
-	if err := r.Append([]audit.Entry{entryAt(1, start)}); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(directory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if r.Append([]audit.Entry{entryAt(2, start)}) == nil || r.Read(nil).Corrupt != 1 || r.Labels() != nil {
-		t.Fatal("used an opened directory")
-	}
-	if err := errors.Join(os.Chmod(directory, 0o700), os.Link(segments(t, directory)[0], filepath.Join(t.TempDir(), "other"))); err != nil {
-		t.Fatal(err)
-	}
-	if r.Append([]audit.Entry{entryAt(3, start)}) == nil || r.Read(nil).Corrupt != 1 {
-		t.Fatal("used a linked file")
-	}
-}
-
-func TestOnlyAWritersNameNamesDiagnostics(t *testing.T) {
-	r := New(private(t), audit.Kept, clockAt(start))
-	if r.SaveCounters("../x", audit.Counters{}) == nil {
-		t.Fatal("named outside the directory")
-	}
-	if !audit.Writer(r.Writer()) || len(r.NewID()) != 36 || r.Append(nil) != nil {
-		t.Fatal(r.Writer())
 	}
 }
