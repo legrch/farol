@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
@@ -27,7 +28,7 @@ func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 		}
 	}
 	request.RelativeDirectory = "../outside"
-	var failure *Failure
+	var failure *workspace.Failure
 	if out, err := c.Bootstrap(context.Background(), request); out != nil || !errors.As(err, &failure) || failure.Code != "COMPUTER_PATH_INVALID" {
 		t.Fatal(out, err)
 	}

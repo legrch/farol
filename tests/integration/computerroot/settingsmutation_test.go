@@ -26,7 +26,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -626,8 +626,8 @@ func TestSettingsMutationPreclaimedOperationLeavesSettledFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := s.edit(context.Background(), "preclaimed", in)
-	var failure *workspacect.Failure
-	if out != nil || !errors.As(err, &failure) || *failure != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+	var failure *workspacedomain.Failure
+	if out != nil || !errors.As(err, &failure) || *failure != *workspacedomain.Unavailable().(*workspacedomain.Failure) {
 		t.Fatal("preclaimed edit did not return the claim refusal", out, err)
 	}
 	record, ok := ledgerRecord(s, "preclaimed")
@@ -775,7 +775,7 @@ func TestSettingsMutationCompositionRefusesAnIncompleteOwner(t *testing.T) {
 	} {
 		root, deps := identified(), complete
 		edit(&root, &deps)
-		if out, err := settingsMutations(root, deps); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := settingsMutations(root, deps); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, out, err)
 		}
 	}

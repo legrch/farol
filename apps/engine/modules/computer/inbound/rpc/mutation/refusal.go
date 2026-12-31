@@ -7,7 +7,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -52,7 +52,7 @@ func mutationOutcome(err error) (*envelope.Outcome, error) {
 // except an unknown mutation outcome; any other error is returned unchanged.
 func classifiedOutcome(err error) (*envelope.Outcome, error) {
 	var mutation *mutationFailure
-	var workspace *workspacect.Failure
+	var workspace *workspacedomain.Failure
 	var policy *authority.Failure
 	code := ""
 	switch {
@@ -122,7 +122,7 @@ func connectorFailure(err error) error {
 	}
 	// One error can carry failures from both contracts.
 	var refusal *mutationFailure
-	var space *workspacect.Failure
+	var space *workspacedomain.Failure
 	switch mutated, worked := errors.As(err, &refusal) && refusal != nil, errors.As(err, &space) && space != nil; {
 	case mutated && worked:
 		return errors.Join(refusal, space)

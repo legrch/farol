@@ -33,7 +33,7 @@ type BootstrapResult struct {
 // Bootstrap reads only the root-to-selected-directory instruction chain, twice.
 // All phases share this service's one fixed lease; instruction text grants nothing.
 func (s *Service) Bootstrap(ctx context.Context, request BootstrapQuery) (*BootstrapResult, error) {
-	if _, valid := absoluteTarget("/", request.RelativeDirectory); !valid {
+	if _, valid := authority.Target("/", request.RelativeDirectory); !valid {
 		return nil, authority.Fail("COMPUTER_PATH_INVALID", "task-grant")
 	}
 	directories := []string{"."}

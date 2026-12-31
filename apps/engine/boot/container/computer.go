@@ -32,9 +32,9 @@ import (
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
@@ -282,11 +282,11 @@ func (s *ComputerIngress) compose() (err error) {
 func ComputerPublication(held rootinfra.Root) (root *publication.Service, operations *claimcap.Capability, err error) {
 	root, err = publication.New(publication.Dependencies{Effects: held.Effects, Projection: held.Projection, Fence: held.Fence, State: held.State,
 		Claims: func(state publication.Gate, revoked func() bool) (_ publication.Claims, err error) {
-			operations, err = claimcap.New(claimcap.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+			operations, err = claimcap.New(claimcap.Dependencies{Gate: state, Revoked: revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 			return publication.ClaimFunc(held.Claim), err
 		},
 		Store: heldStore(held), Codec: connectorinfra.Digest{}, Identity: held.Identity,
-		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacect.StoreUnavailable,
+		Clock: held.Clock, Timers: systemclock.System{}, NewID: envelope.NewID, Unavailable: workspacedomain.Unavailable,
 		PublicationUnknown: publication.PublicationUnknown})
 	return root, operations, err
 }
@@ -332,7 +332,7 @@ func ComputerIntents(held rootinfra.Root, root *publication.Service, claims func
 	intents, err := intentsvc.New(intentsvc.Dependencies{Effects: held.Effects, State: held.State, Root: publication.Borrow(root), Claim: held.Claim,
 		ClaimAdmission: claimcap.AdmissionClaim(claims, publication.Borrow(root).AdmissionBarred),
 		Store:          heldStore(held), Identity: held.Identity, Clock: accessrepo.Clock{}, Approvals: held.Approvals,
-		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacect.StoreUnavailable, Issue: execution.Issue,
+		NewID: envelope.NewID, ValidID: envelope.ValidID, Unavailable: workspacedomain.Unavailable, Issue: execution.Issue,
 		Route: execution.Admission(holder, func() repo.AccessRepository { return held.Store() }, held.Native, accessrepo.Clock{}, workspacerpc.RouteFailure)})
 	return intents, holder, err
 }

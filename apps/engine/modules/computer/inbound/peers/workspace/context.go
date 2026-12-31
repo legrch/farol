@@ -4,6 +4,7 @@ import (
 	"context"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Context is an owning in-process contract. Core owns any future wire mapping;
@@ -48,10 +49,10 @@ func (c *Contract) directoryContext(ctx context.Context, request ContextRequest,
 	out, err := read(ctx, workspacesvc.ContextQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
 		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
-		return nil, failure(err)
+		return nil, workspace.Disclosed(err)
 	}
 	if out == nil {
-		return nil, failure(nil)
+		return nil, workspace.Disclosed(nil)
 	}
 	return &ContextResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID,
 		Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Root: out.Root,

@@ -30,7 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -361,7 +361,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 		},
 		Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{},
 		NewID:       func() (string, error) { return "renewal", nil },
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") }})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: func() error { return errors.New("SYNTHETIC_UNKNOWN") }})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,6 +14,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -209,7 +210,7 @@ func invoke(t *testing.T, f readFixture, operation string, foreignTask bool) (bo
 }
 func requireContractFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	if !errors.As(err, &failure) || failure.Code != code || failure.Retry != "never" {
 		t.Fatalf("want published %s/never, got %v", code, err)
 	}

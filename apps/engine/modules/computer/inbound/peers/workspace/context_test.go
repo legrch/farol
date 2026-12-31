@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -65,7 +66,7 @@ func TestContextAndInspectUseTheirOwnNativeChecksAndMapTheBinding(t *testing.T) 
 		t.Fatal("inspect listed the directory", out, err, n.lists, n.inspections)
 	}
 	n.err = errors.New("private diagnostic")
-	var failure *Failure
+	var failure *workspace.Failure
 	if out, err = c.Context(context.Background(), r); out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_HELPER_FAILED" || failure.Retry != "never" {
 		t.Fatal(out, err)
 	}

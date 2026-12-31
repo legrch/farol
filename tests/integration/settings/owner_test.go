@@ -23,7 +23,7 @@ import (
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type ownerRoot struct{ name string }
@@ -46,7 +46,7 @@ type ownerInputs struct {
 func ownerDependencies(t *testing.T) ownerInputs {
 	t.Helper()
 	claims, err := claimcap.New(claimcap.Dependencies{Gate: &sync.Mutex{}, Revoked: func() bool { return false },
-		Valid: func(string) bool { return true }, Unavailable: workspacect.StoreUnavailable})
+		Valid: func(string) bool { return true }, Unavailable: workspacedomain.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestOwnerNeedsAnIdentifiedRootAndCompleteWriteOwners(t *testing.T) {
 	} {
 		d := ownerDependencies(t)
 		edit(&d)
-		if owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims); owner != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if owner, err := container.WriteOwner(d.Root, d.Claim, d.Claims); owner != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, owner, err)
 		}
 	}

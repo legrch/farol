@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -204,7 +204,7 @@ func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 			return ComputerForTask(store, task, connectordomain.ExecutionCeiling{}, nil)
 		},
 	} {
-		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, route, err)
 		}
 	}
@@ -299,7 +299,7 @@ func TestSettingsAuthorityNeedsNative(t *testing.T) {
 			if lease != nil || err == nil || errors.As(err, &refusal) != (missing == "receipt") {
 				t.Fatal(lease, err)
 			}
-			if missing != "receipt" && !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+			if missing != "receipt" && !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 				t.Fatal(err)
 			}
 		})
@@ -313,7 +313,7 @@ func TestComputerRootSelectsOnlyAKnownInstalledRoute(t *testing.T) {
 	root := withClaims(&ComputerIngress{})
 	refused := func(step string) {
 		t.Helper()
-		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(workspacerpc.RouteFailure(err), workspacect.StoreUnavailable()) {
+		if out, err := root.route.Selected(); out != nil || !reflect.DeepEqual(workspacerpc.RouteFailure(err), workspacedomain.Unavailable()) {
 			t.Fatal(step, out, err)
 		}
 	}
@@ -348,7 +348,7 @@ func TestComputerRootSelectsItsRouteUnderTheStateLock(t *testing.T) {
 // A runtime without a root has no publication to close and says so.
 func TestAbsentComputerRootRefusesItsRetirementFreeze(t *testing.T) {
 	var root *ComputerIngress
-	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+	if err := root.freezeForRetirement(context.Background()); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 		t.Fatal(err)
 	}
 }

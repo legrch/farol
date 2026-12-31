@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -190,7 +191,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 		if err != nil {
 			var f *authority.Failure
 			if errors.As(err, &f) {
-				return nil, &workspacect.Failure{Code: f.Code, Source: f.Source, Retry: "never"}
+				return nil, &workspacedomain.Failure{Code: f.Code, Source: f.Source, Retry: "never"}
 			}
 			return nil, err
 		}

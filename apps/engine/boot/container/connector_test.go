@@ -30,7 +30,7 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -68,7 +68,7 @@ func viewConnector(r *container) *computerConnector {
 // owner and the checks do, in the wire's values these tests are written in.
 func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
@@ -86,7 +86,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 
 func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
 	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {

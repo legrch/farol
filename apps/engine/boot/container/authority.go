@@ -27,9 +27,9 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -85,7 +85,7 @@ func (a *authorityArea) compose() {
 	// Nothing but the session itself serves the connector in this process.
 	session := &sessionsvc.Starts{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: publication.Borrow(r.computer().ingress.root).Acknowledged,
 		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
-		Unavailable: workspacect.StoreUnavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
+		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)}
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
 	// The folder is known before the desktop names what the client runs in.
 	a.tunnel = r.computer().tunnel

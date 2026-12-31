@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -14,7 +15,7 @@ import (
 
 var searching = operation[wire.ComputerSearchRequest, *computerv1.SearchResponse]{
 	name: "Search", invalid: "invalid_search_request", departed: "native-workspace", envelope: unnumbered,
-	refusal: func(request *wire.ComputerSearchRequest, decided *workspacect.Failure) any {
+	refusal: func(request *wire.ComputerSearchRequest, decided *workspacedomain.Failure) any {
 		return wire.ComputerSearchRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: searchResult,

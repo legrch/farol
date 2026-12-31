@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -27,7 +28,7 @@ func RouteFailure(err error) error {
 	if !errors.As(err, &failure) || failure == nil {
 		return err
 	}
-	return &workspacect.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
+	return &workspacedomain.Failure{Code: failure.Code, Source: failure.Source, Retry: "never"}
 }
 
 // Contract selects the workspace contract of one ordinary operation.
@@ -59,14 +60,28 @@ func ReadOver(selected func() (*execution.Capability, error)) func(context.Conte
 	return func(ctx context.Context, in workspacect.ReadRequest) (*workspacect.ReadResponse, error) {
 		route, err := selected()
 		if err != nil {
-			return nil, RouteFailure(err)
+			return nil, published(RouteFailure(err))
 		}
 		contract, err := RouteOf(route).readContract(ctx, in)
 		if err != nil {
-			return nil, err
+			return nil, published(err)
 		}
-		return contract.Read(ctx, in)
+		out, err := contract.Read(ctx, in)
+		if err != nil {
+			return nil, published(err)
+		}
+		return out, nil
 	}
+}
+
+// published is a refusal as the module publishes it to a neighbor. Any other
+// error stays itself.
+func published(err error) error {
+	var decided *workspacedomain.Failure
+	if !errors.As(err, &decided) || decided == nil {
+		return err
+	}
+	return &workspacect.Failure{Code: decided.Code, Source: decided.Source, Retry: decided.Retry, Excluded: decided.Excluded}
 }
 
 func operationBinding(owner, session, task string, epoch uint64, participant, turn string) authority.Binding {
@@ -155,7 +170,7 @@ func Selected(peer wire.Context, typed Typed, selected func() (*execution.Capabi
 			route, err := selected()
 			if err != nil {
 				err = RouteFailure(err)
-				var failure *workspacect.Failure
+				var failure *workspacedomain.Failure
 				if errors.As(err, &failure) {
 					return &envelope.Outcome{Status: "unavailable", Code: failure.Code}, nil
 				}

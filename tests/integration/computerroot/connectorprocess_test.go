@@ -25,6 +25,8 @@ import (
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
+	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -730,7 +732,7 @@ func (g *ledgerProbeGate) Unlock() { g.root.Unlock() }
 func probeConnectorClaims(t *testing.T, s *computerConnector) *ledgerProbeGate {
 	t.Helper()
 	probe := &ledgerProbeGate{root: &s.root.mu, ledger: s.mutations()}
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: s.root.revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

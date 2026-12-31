@@ -31,7 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	intentdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -550,7 +550,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 		computer, _, _, _ := f.computer(t)
 		peer, owner := computer.peer, computer.ownerID
 		edit(computer)
-		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if err := shareChat(f.ingress, computer); !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Fatal(name, err)
 		}
 		computer.peer, computer.ownerID = peer, owner
@@ -560,7 +560,7 @@ func TestCompositionRefusesAForeignChatHost(t *testing.T) {
 	}
 	computer, _, _, _ := f.computer(t)
 	for name, err := range map[string]error{"chat": shareChat(nil, computer), "computer": shareChat(f.ingress, &ComputerIngress{})} {
-		if !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, err)
 		}
 	}

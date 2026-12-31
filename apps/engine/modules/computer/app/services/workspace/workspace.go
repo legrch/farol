@@ -68,7 +68,7 @@ func validContextBinding(binding store.DirectoryBinding) bool {
 	if binding.Root == "/" || binding.ApprovedRoot.Path == "/" || !authority.CanonicalPath(binding.Root) || !authority.CanonicalPath(binding.ApprovedRoot.Path) || !authority.Within(binding.ApprovedRoot.Path, binding.Root) {
 		return false
 	}
-	if _, valid := absoluteTarget(binding.Root, binding.RelativePath); !valid {
+	if _, valid := authority.Target(binding.Root, binding.RelativePath); !valid {
 		return false
 	}
 	for _, value := range []string{binding.ApprovedRoot.Device, binding.ApprovedRoot.Inode} {

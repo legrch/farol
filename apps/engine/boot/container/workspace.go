@@ -19,8 +19,8 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -131,7 +131,7 @@ func (o *writeOwner) Delivery(store computerdelivery.Store) (*computerdelivery.C
 // handoffGroup is the methods of the handoff for one connector slot, where the launch
 // turned it on.
 func handoffGroup(handoff *handoffsvc.Run, parts *ConnectorParts) invocation.Group {
-	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacect.StoreUnavailable}.Published, Stopped: envelope.StopOf,
+	return bind.Handoff(handoff.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(parts.Route)), Read: parts.LendRead, Published: connectorcap.Lent{Owner: parts.Owner, Unavailable: workspacedomain.Unavailable}.Published, Stopped: envelope.StopOf,
 		Write: func(ctx context.Context) (time.Time, func(context.Context) error, error) {
 			return parts.Route.Lend(ctx, authority.Write)
 		}}))

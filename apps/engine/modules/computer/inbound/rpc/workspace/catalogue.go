@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -13,7 +14,7 @@ import (
 
 var cataloguing = operation[wire.ComputerCatalogueRequest, *computerv1.CatalogueResponse]{
 	name: "Catalogue", invalid: "invalid_catalogue_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspacect.Failure) any {
+	refusal: func(request *wire.ComputerCatalogueRequest, decided *workspacedomain.Failure) any {
 		return wire.ComputerCatalogueRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: catalogueResult,

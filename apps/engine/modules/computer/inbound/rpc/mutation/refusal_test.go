@@ -10,7 +10,7 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // The connector mutation paths share this one mapping.
@@ -22,7 +22,7 @@ func TestMutationOutcomeTable(t *testing.T) {
 	}{
 		"mutation":         {&mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}, "refused", "AUTHORITY_PATH_DENIED"},
 		"mutation-unknown": {&mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN"},
-		"workspace":        {workspacect.StoreUnavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
+		"workspace":        {workspacedomain.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"},
 		"authority":        {fmt.Errorf("wrapped: %w", authority.Fail("AUTHORITY_EXPIRED", "task-grant")), "refused", "AUTHORITY_EXPIRED"},
 	} {
 		out, err := classifiedOutcome(tc.err)
@@ -77,8 +77,8 @@ func TestConnectorFailureKeepsWhatTheDesktopReceives(t *testing.T) {
 		"unsettled with a policy cause": {&service.Unsettled{Cause: denied}, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "connector_mutation_unsettled"},
 		"boundary":                      {&service.Boundary{Err: denied}, "refused", "AUTHORITY_PATH_DENIED", "AUTHORITY_PATH_DENIED (task-grant)"},
 		"policy refusal of admission":   {authority.Fail("AUTHORITY_EXPIRED", "task-grant"), "refused", "AUTHORITY_EXPIRED", "AUTHORITY_EXPIRED (task-grant)"},
-		"workspace":                     {workspacect.StoreUnavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", workspacect.StoreUnavailable().Error()},
-		"both":                          {errors.Join(workspacect.StoreUnavailable(), known), "refused", "AUTHORITY_PATH_DENIED", known.Error() + "\n" + workspacect.StoreUnavailable().Error()},
+		"workspace":                     {workspacedomain.Unavailable(), "refused", "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", workspacedomain.Unavailable().Error()},
+		"both":                          {errors.Join(workspacedomain.Unavailable(), known), "refused", "AUTHORITY_PATH_DENIED", known.Error() + "\n" + workspacedomain.Unavailable().Error()},
 		"unknown error":                 {errors.New("raw"), "", "", "raw"},
 		"nil result":                    {nil, "unknown", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "WORKSPACE_MUTATION_OUTCOME_UNKNOWN (operation-store)"},
 	} {

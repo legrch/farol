@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 type Service struct {
@@ -28,7 +29,7 @@ func NewForExecution(access capability.ExecutionAccessRepository, workspace stor
 		return nil, authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}
 	binding := access.Binding()
-	if !validIdentifier(binding.OwnerID, 80) || !validIdentifier(binding.SessionID, 120) || !validIdentifier(binding.TaskID, 120) || !validIdentifier(binding.TurnID, 120) || !validIdentifier(binding.ParticipantID, 120) {
+	if !mutation.Identifier(binding.OwnerID, 80) || !mutation.Identifier(binding.SessionID, 120) || !mutation.Identifier(binding.TaskID, 120) || !mutation.Identifier(binding.TurnID, 120) || !mutation.Identifier(binding.ParticipantID, 120) {
 		return nil, authority.Fail("AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
 	return &Service{access: access, workspace: workspace, clock: clock, selected: &binding}, nil

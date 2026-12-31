@@ -6,7 +6,7 @@ import (
 	"time"
 
 	sessionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 )
@@ -15,7 +15,7 @@ import (
 // Composition reports each one's presence before it is boxed into a port.
 func Owned(present ...bool) error {
 	if slices.Contains(present, false) {
-		return workspacect.StoreUnavailable()
+		return workspacedomain.Unavailable()
 	}
 	return nil
 }
@@ -32,7 +32,7 @@ type ChatHost struct {
 // owner than the Computer root.
 func (h ChatHost) Serves(peer wire.Context, owner string) error {
 	if !h.Facade || h.Peer != peer || h.Owner != owner {
-		return workspacect.StoreUnavailable()
+		return workspacedomain.Unavailable()
 	}
 	return nil
 }
@@ -57,7 +57,7 @@ func Settle[A any](ctx context.Context, closeLog func(), current func() *session
 // CompositionFailure keeps internal owner and journal failures inside Computer.
 func CompositionFailure(err error) error {
 	if err != nil {
-		return workspacect.StoreUnavailable()
+		return workspacedomain.Unavailable()
 	}
 	return nil
 }

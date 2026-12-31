@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -13,7 +14,7 @@ import (
 
 var bootstrapping = operation[wire.ComputerBootstrapRequest, *computerv1.BootstrapResponse]{
 	name: "Bootstrap", invalid: "invalid_bootstrap_request", departed: "transport", staying: true, envelope: correlated,
-	refusal: func(request *wire.ComputerBootstrapRequest, decided *workspacect.Failure) any {
+	refusal: func(request *wire.ComputerBootstrapRequest, decided *workspacedomain.Failure) any {
 		return wire.ComputerBootstrapRefusal{Request: request, Code: decided.Code, Source: decided.Source, Retry: "never"}
 	},
 	result: bootstrapResult,

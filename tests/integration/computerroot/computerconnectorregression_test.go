@@ -17,7 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -386,7 +386,7 @@ func connectorRecoveryReserved(s *computerConnector) bool {
 }
 
 func connectorStoreUnavailable(err error) bool {
-	var store *workspacect.Failure
+	var store *workspacedomain.Failure
 	return errors.As(err, &store) && store.Code == "COMPUTER_AUTHORITY_STORE_UNAVAILABLE"
 }
 
@@ -621,7 +621,7 @@ func TestComputerConnectorRefusalsBeforePublicationPublishNothing(t *testing.T) 
 			ctx := test.setup(t, s, j, p, &in)
 			out, err := s.Open(ctx, "refused-open", in)
 			class := "none"
-			var store *workspacect.Failure
+			var store *workspacedomain.Failure
 			var coded *authority.Failure
 			switch {
 			case err == nil:

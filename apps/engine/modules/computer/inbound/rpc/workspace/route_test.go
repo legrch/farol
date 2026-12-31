@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -17,10 +18,10 @@ import (
 
 func TestARouteWithoutItsPartsHasNoContract(t *testing.T) {
 	for _, route := range []Route{{}, RouteOf(&execution.Capability{})} {
-		if out, err := route.Contract(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := route.Contract(context.Background(), authority.Binding{}, authority.List); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Fatal("contract without an issuer", err)
 		}
-		if out, err := route.Catalogue(context.Background(), authority.Binding{}); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if out, err := route.Catalogue(context.Background(), authority.Binding{}); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Fatal("catalogue without an issuer", err)
 		}
 	}
@@ -35,14 +36,14 @@ func TestRouteFailureStaysInTheWorkspaceVocabulary(t *testing.T) {
 		{"COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "approval-refresh", "authority-store"},
 		{"AUTHORITY_EXPIRED", "task-grant", "task-grant"},
 	} {
-		var failure *workspacect.Failure
+		var failure *workspacedomain.Failure
 		if !errors.As(RouteFailure(authority.Fail(tc.code, tc.source)), &failure) || failure.Code != tc.code || failure.Source != tc.wantSource || failure.Retry != "never" {
 			t.Fatal(tc, failure)
 		}
 	}
 	withdrawn := RouteFailure(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "connector-owner"))
-	var failure, unavailable *workspacect.Failure
-	if !errors.As(withdrawn, &failure) || !errors.As(workspacect.StoreUnavailable(), &unavailable) || *failure != *unavailable {
+	var failure, unavailable *workspacedomain.Failure
+	if !errors.As(withdrawn, &failure) || !errors.As(workspacedomain.Unavailable(), &unavailable) || *failure != *unavailable {
 		t.Fatal("connector withdrawal", withdrawn)
 	}
 }
@@ -89,8 +90,8 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 	refusal = nil
 	methods = Selected(wire.Context{}, typed, func() (*execution.Capability, error) { return &execution.Capability{}, nil })
 	for _, name := range []string{"read", "list", "search", "catalogue", "bootstrap"} {
-		var unavailable *workspacect.Failure
-		if out, err := methods["computer.workspace."+name].Handle(context.Background(), envelope.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacect.StoreUnavailable().(*workspacect.Failure) {
+		var unavailable *workspacedomain.Failure
+		if out, err := methods["computer.workspace."+name].Handle(context.Background(), envelope.Request{}); out != nil || !errors.As(err, &unavailable) || *unavailable != *workspacedomain.Unavailable().(*workspacedomain.Failure) {
 			t.Fatal("the call did not ask the selected route", name, out, err)
 		}
 	}
@@ -99,6 +100,7 @@ func TestSelectedServesTheRouteOfEachCall(t *testing.T) {
 // A read in this process passes the selection and the admission of the method.
 func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 	unknown := false
+	var unavailable error = &workspacect.Failure{Code: "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", Source: "authority-store", Retry: "never"}
 	holder := execution.NewHolder(&sync.Mutex{}, func() bool { return unknown })
 	read := func() error {
 		out, err := ReadOver(holder.Selected)(context.Background(), workspacect.ReadRequest{})
@@ -107,7 +109,7 @@ func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 		}
 		return err
 	}
-	if err := read(); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+	if err := read(); !reflect.DeepEqual(err, unavailable) {
 		t.Fatal(err)
 	}
 	cause := errors.New("refresh refused")
@@ -116,7 +118,7 @@ func TestReadOverReadsOnlyOverTheSelectedRoute(t *testing.T) {
 		t.Fatal(err)
 	}
 	unknown = true
-	if err := read(); !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+	if err := read(); !reflect.DeepEqual(err, unavailable) {
 		t.Fatal(err)
 	}
 }

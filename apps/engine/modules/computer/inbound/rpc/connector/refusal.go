@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -27,7 +27,7 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 	if errors.As(err, &uncertain) && uncertain.Claimed {
 		return nil, err
 	}
-	var workspace *workspacect.Failure
+	var workspace *workspacedomain.Failure
 	if errors.As(err, &workspace) {
 		return &envelope.Outcome{Status: "refused", Code: workspace.Code}, nil
 	}
@@ -36,4 +36,4 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 
 // ended answers a call that ended before the session was asked as the session
 // answers one that ended before it had its turn: nothing was done.
-func ended[Body any](*Body) error { return workspacect.StoreUnavailable() }
+func ended[Body any](*Body) error { return workspacedomain.Unavailable() }

@@ -8,13 +8,13 @@ import (
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Every failure is answered through the served method, as the desktop reads it. A
 // code of "" is an outcome that is not known.
 func TestAFailureIsRefusedOnlyWhereTheRootIsKnown(t *testing.T) {
-	expired, unavailable := authority.Fail("AUTHORITY_EXPIRED", "computer-approval"), workspacect.StoreUnavailable()
+	expired, unavailable := authority.Fail("AUTHORITY_EXPIRED", "computer-approval"), workspacedomain.Unavailable()
 	for name, row := range map[string]struct {
 		err  error
 		code string

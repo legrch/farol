@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 type CatalogueQuery struct {
@@ -43,7 +44,7 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*Catal
 			continue
 		}
 		id := scope.WorkspaceID
-		if !validIdentifier(id, 120) || seen[id] {
+		if !mutation.Identifier(id, 120) || seen[id] {
 			return nil, contractInvalid("COMPUTER_WORKSPACE_CATALOGUE_INVALID")
 		}
 		ids = append(ids, id)

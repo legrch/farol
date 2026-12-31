@@ -6,6 +6,7 @@ import (
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Search is an in-process owning contract. The external MCP/wire route belongs
@@ -41,12 +42,12 @@ func (c *Contract) Search(ctx context.Context, request SearchRequest) (*SearchRe
 		// widening the shared Read/List error allowlist.
 		var classified *authority.Failure
 		if errors.As(err, &classified) && classified.Code == "WORKSPACE_SEARCH_TIMEOUT" && classified.Source == "native-workspace" {
-			return nil, &Failure{Code: classified.Code, Source: classified.Source, Retry: "never"}
+			return nil, &workspace.Failure{Code: classified.Code, Source: classified.Source, Retry: "never"}
 		}
-		return nil, failure(err)
+		return nil, workspace.Disclosed(err)
 	}
 	if out == nil {
-		return nil, failure(nil)
+		return nil, workspace.Disclosed(nil)
 	}
 	matches := make([]SearchMatch, len(out.Matches))
 	for i, m := range out.Matches {

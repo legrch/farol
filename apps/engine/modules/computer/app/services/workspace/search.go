@@ -91,7 +91,7 @@ func validSearchResult(result *store.SearchResponse, request SearchQuery, d stor
 		if !workspace.ValidMatch(request.RelativePath, m.Path, m.Line, m.Text) {
 			return false
 		}
-		absolute, valid := absoluteTarget(d.Root, m.Path)
+		absolute, valid := authority.Target(d.Root, m.Path)
 		if !valid {
 			return false
 		}
@@ -99,7 +99,7 @@ func validSearchResult(result *store.SearchResponse, request SearchQuery, d stor
 			return false
 		}
 		for _, denied := range d.DeniedPaths {
-			target, valid := absoluteTarget(d.Root, denied)
+			target, valid := authority.Target(d.Root, denied)
 			if !valid || authority.ComparableWithin(target, absolute) {
 				return false
 			}

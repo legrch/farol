@@ -8,7 +8,7 @@ import (
 
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -44,7 +44,7 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 		}
 	}
 	for name, compose := range routes {
-		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Error(name, composed, err)
 		}
 	}

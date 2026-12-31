@@ -25,7 +25,7 @@ import (
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -99,7 +99,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 	must(t, err)
 	t.Cleanup(func() { _ = held.Close() })
 	claims, err := claimcap.New(claimcap.Dependencies{Gate: new(sync.Mutex), Revoked: func() bool { return false }, Valid: envelope.ValidID,
-		Unavailable: workspacect.StoreUnavailable})
+		Unavailable: workspacedomain.Unavailable})
 	must(t, err)
 	claim := func(operation string) error {
 		_, err := claims.Claim(context.Background(), claimcap.ClaimCommand{OperationID: operation})
@@ -112,7 +112,7 @@ func TestTheComposedEditIsDeliveredOverTheRealOwners(t *testing.T) {
 		},
 		Store: accessrepo.NewPublication(func() accessrepo.Held { return held }), Codec: connectorinfra.Digest{},
 		Identity: identity, Clock: func() port.Clock { return accessrepo.Clock{} }, Timers: systemclock.System{}, NewID: envelope.NewID,
-		Unavailable: workspacect.StoreUnavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
+		Unavailable: workspacedomain.Unavailable, PublicationUnknown: publicationsvc.PublicationUnknown})
 	must(t, err)
 
 	var found syscall.Stat_t

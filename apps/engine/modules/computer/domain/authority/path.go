@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -224,4 +225,93 @@ func RelativeCwd(value string) bool {
 		}
 	}
 	return true
+}
+
+// Target is the absolute path of relative under root, or false for a spelling
+// that names no path under it.
+func Target(root, relative string) (string, bool) {
+	if !CanonicalPath(root) || !utf8.ValidString(relative) {
+		return "", false
+	}
+	if relative == "." {
+		return root, true
+	}
+	if relative == "" || strings.HasPrefix(relative, "/") || strings.Contains(relative, "\\") {
+		return "", false
+	}
+	units := 0
+	for _, r := range relative {
+		units++
+		if r > 0xffff {
+			units++
+		}
+		if r < 32 || r == 127 {
+			return "", false
+		}
+	}
+	if units > 4096 {
+		return "", false
+	}
+	for _, part := range strings.Split(relative, "/") {
+		if part == "" || part == "." || part == ".." {
+			return "", false
+		}
+	}
+	if root == "/" {
+		return "/" + relative, true
+	}
+	return root + "/" + relative, true
+}
+
+// Confinement is what a native call under scope must keep out and, for an exact
+// scope, the only files it may name, both relative to the root of the scope. It
+// refuses a grant and an approval that select different file policies and a
+// workspace that the approval does not hold.
+func Confinement(scope Scope, p Participant, a Approval) (denied, exact []string, err error) {
+	if !p.Grant.FilePolicy.Valid() || !a.FilePolicy.Valid() || p.Grant.FilePolicy != a.FilePolicy {
+		return nil, nil, Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+	}
+	if _, found := FindApproved(a, scope.WorkspaceID); !found {
+		return nil, nil, Fail("AUTHORITY_PATH_DENIED", "computer-approval")
+	}
+	// Include current policy exclusions as well as inherited grant exclusions.
+	// Component comparison keeps aliases of excluded descendants visible to the
+	// native deny comparator even beneath a narrower root.
+	rootParts := strings.Split(strings.TrimPrefix(scope.Root, "/"), "/")
+	depth := len(rootParts)
+	if scope.Root == "/" {
+		depth = 0
+	}
+	exclusions := append(append([]Exclusion(nil), p.Grant.ExcludedPaths...), a.ExcludedPaths...)
+	for _, exclusion := range exclusions {
+		if exclusion.WorkspaceID != scope.WorkspaceID || !ComparableWithin(scope.Root, exclusion.Path) {
+			continue
+		}
+		parts := strings.Split(strings.TrimPrefix(exclusion.Path, "/"), "/")
+		if len(parts) <= depth {
+			continue
+		}
+		relative := strings.Join(parts[depth:], "/")
+		if !slices.Contains(denied, relative) {
+			denied = append(denied, relative)
+		}
+	}
+	if scope.Mode == Exact {
+		exact = make([]string, 0, len(scope.Paths))
+		prefix := scope.Root + "/"
+		if scope.Root == "/" {
+			prefix = "/"
+		}
+		for _, path := range scope.Paths {
+			if !Within(scope.Root, path) {
+				return nil, nil, Fail("AUTHORITY_PATH_DENIED", "task-grant")
+			}
+			relative := "."
+			if path != scope.Root {
+				relative = strings.TrimPrefix(path, prefix)
+			}
+			exact = append(exact, relative)
+		}
+	}
+	return denied, exact, nil
 }

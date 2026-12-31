@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -243,7 +244,7 @@ func foreignBodies(whole string) map[string]string {
 }
 
 func refuses(code, source string) func() error {
-	return func() error { return &workspacect.Failure{Code: code, Source: source, Retry: "never"} }
+	return func() error { return &workspacedomain.Failure{Code: code, Source: source, Retry: "never"} }
 }
 
 // exchanges are what every method meets beside its own answers. whole is its
@@ -269,7 +270,7 @@ func exchanges(whole string, plain answers) map[string]exchange {
 		"admission unknown":                     {admit: func() error { return errors.New("no answer") }, admissions: 1},
 		"admission fails in another vocabulary": {admit: func() error { return failure.New(failure.Refused, "elsewhere") }, admissions: 1},
 		"admission that may be repeated": {admit: func() error {
-			return &workspacect.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
+			return &workspacedomain.Failure{Code: "AUTHORITY_TASK_MISMATCH", Source: "task-grant", Retry: "later"}
 		}, admissions: 1},
 		"admission outside the wire": {admit: refuses("AUTHORITY_TASK_MISMATCH", "a private source"), admissions: 1},
 	}

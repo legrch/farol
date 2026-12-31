@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
@@ -443,7 +443,7 @@ const (
 
 func requireObserveShape(t *testing.T, out *envelope.Outcome, err error, want observeShape) {
 	t.Helper()
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	switch want {
 	case observeInvalid:
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "invalid_ingress_request" {

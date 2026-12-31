@@ -31,7 +31,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
@@ -68,7 +68,7 @@ func composeConnector(ctx context.Context, root *ComputerIngress, journal comput
 // owner and the checks do, in the wire's values these tests are written in.
 func (s *computerConnector) Open(ctx context.Context, operation string, in wire.ComputerConnectorOpen) (*wire.ComputerConnectorOpened, error) {
 	if envelope.ValidateValue("ComputerConnectorOpen", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
 	command := session.OpenCommand{OperationID: operation, Publication: mapping.PublicationFromWire(in.Publication), RuntimeID: in.RuntimeId,
 		ConnectorGeneration: in.ConnectorGeneration, LaunchDigest: in.LaunchDigest, LifecycleRoot: in.LifecycleRoot}
@@ -86,7 +86,7 @@ func (s *computerConnector) Open(ctx context.Context, operation string, in wire.
 
 func (s *computerConnector) Close(ctx context.Context, operation string, in wire.ComputerConnectorClose) (*wire.ComputerConnectorClosed, error) {
 	if envelope.ValidateValue("ComputerConnectorClose", in) != nil {
-		return nil, workspacect.StoreUnavailable()
+		return nil, workspacedomain.Unavailable()
 	}
 	parent, id := "", s.Edits().Identity()
 	if in.OriginalStopParent != nil {
@@ -988,7 +988,7 @@ func connectorGateResultOf(t *testing.T, name string, done <-chan connectorGateR
 // as status "unknown", code "owner_outcome_unknown".
 func connectorGateRequireUnavailable(t *testing.T, name string, r connectorGateResult) {
 	t.Helper()
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	if r.out != nil || !errors.As(r.err, &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Source != "authority-store" || failure.Retry != "never" {
 		t.Fatalf("%s: outcome %+v err %v, want the store-unavailable failure and no outcome", name, r.out, r.err)
 	}
@@ -1473,7 +1473,7 @@ func connectorGateBlocked(n int) bool {
 }
 
 func connectorGateClass(r connectorGateResult) string {
-	var failure *workspacect.Failure
+	var failure *workspacedomain.Failure
 	switch {
 	case r.out == nil && errors.As(r.err, &failure):
 		return "failure " + failure.Code

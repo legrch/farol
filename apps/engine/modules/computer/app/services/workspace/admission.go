@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
@@ -25,40 +23,6 @@ type admission struct {
 	authorityID, computerID             string
 	computerGeneration                  uint64
 	grantExclusions, approvalExclusions []authority.Exclusion
-}
-
-func absoluteTarget(root, relative string) (string, bool) {
-	if !authority.CanonicalPath(root) || !utf8.ValidString(relative) {
-		return "", false
-	}
-	if relative == "." {
-		return root, true
-	}
-	if relative == "" || strings.HasPrefix(relative, "/") || strings.Contains(relative, "\\") {
-		return "", false
-	}
-	units := 0
-	for _, r := range relative {
-		units++
-		if r > 0xffff {
-			units++
-		}
-		if r < 32 || r == 127 {
-			return "", false
-		}
-	}
-	if units > 4096 {
-		return "", false
-	}
-	for _, part := range strings.Split(relative, "/") {
-		if part == "" || part == "." || part == ".." {
-			return "", false
-		}
-	}
-	if root == "/" {
-		return "/" + relative, true
-	}
-	return root + "/" + relative, true
 }
 
 func (s *Service) withAuthority(ctx context.Context, caller caller, inspect func(*authority.Participant, *authority.Approval) error) error {
@@ -102,54 +66,13 @@ func (s *Service) withAuthority(ctx context.Context, caller caller, inspect func
 }
 
 func descriptor(scope authority.Scope, p authority.Participant, a authority.Approval) (store.Descriptor, error) {
-	if !p.Grant.FilePolicy.Valid() || !a.FilePolicy.Valid() || p.Grant.FilePolicy != a.FilePolicy {
-		return store.Descriptor{}, authority.Fail("AUTHORITY_COMPUTER_MISMATCH", "computer-policy")
+	denied, exact, err := authority.Confinement(scope, p, a)
+	if err != nil {
+		return store.Descriptor{}, err
 	}
-	approved, found := authority.FindApproved(a, scope.WorkspaceID)
-	if !found {
-		return store.Descriptor{}, authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
-	}
-	d := store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
-	// Include current policy exclusions as well as inherited grant exclusions.
-	// Component comparison keeps aliases of excluded descendants visible to the
-	// native deny comparator even beneath a narrower root.
-	rootParts := strings.Split(strings.TrimPrefix(scope.Root, "/"), "/")
-	depth := len(rootParts)
-	if scope.Root == "/" {
-		depth = 0
-	}
-	exclusions := append(append([]authority.Exclusion(nil), p.Grant.ExcludedPaths...), a.ExcludedPaths...)
-	for _, exclusion := range exclusions {
-		if exclusion.WorkspaceID != scope.WorkspaceID || !authority.ComparableWithin(scope.Root, exclusion.Path) {
-			continue
-		}
-		parts := strings.Split(strings.TrimPrefix(exclusion.Path, "/"), "/")
-		if len(parts) <= depth {
-			continue
-		}
-		relative := strings.Join(parts[depth:], "/")
-		if !slices.Contains(d.DeniedPaths, relative) {
-			d.DeniedPaths = append(d.DeniedPaths, relative)
-		}
-	}
-	if scope.Mode == authority.Exact {
-		d.ExactFilePaths = make([]string, 0, len(scope.Paths))
-		prefix := scope.Root + "/"
-		if scope.Root == "/" {
-			prefix = "/"
-		}
-		for _, path := range scope.Paths {
-			if !authority.Within(scope.Root, path) {
-				return store.Descriptor{}, authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
-			}
-			relative := "."
-			if path != scope.Root {
-				relative = strings.TrimPrefix(path, prefix)
-			}
-			d.ExactFilePaths = append(d.ExactFilePaths, relative)
-		}
-	}
-	return d, nil
+	approved, _ := authority.FindApproved(a, scope.WorkspaceID)
+	return store.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
+		DeniedPaths: denied, ExactFilePaths: exact}, nil
 }
 
 func (s *Service) admit(ctx context.Context, caller caller, kind authority.Capability) (*admission, error) {
@@ -162,7 +85,7 @@ func (s *Service) admit(ctx context.Context, caller caller, kind authority.Capab
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "task-grant")
 		}
-		target, valid := absoluteTarget(scope.Root, caller.relativePath)
+		target, valid := authority.Target(scope.Root, caller.relativePath)
 		if !valid {
 			return authority.Fail("COMPUTER_PATH_INVALID", "task-grant")
 		}
@@ -257,20 +180,3 @@ func cloneDescriptor(d store.Descriptor) store.Descriptor {
 }
 
 func contractInvalid(code string) error { return authority.Fail(code, "contract") }
-
-func validIdentifier(value string, limit int) bool {
-	if value == "" || !utf8.ValidString(value) {
-		return false
-	}
-	units := 0
-	for _, r := range value {
-		units++
-		if r > 0xffff {
-			units++
-		}
-		if units > limit {
-			return false
-		}
-	}
-	return true
-}

@@ -24,6 +24,7 @@ import (
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 )
@@ -795,7 +796,7 @@ func contextRequest(f stateFixture, l *executionsvc.Lease) workspacect.ContextRe
 }
 func expectContextFailure(t *testing.T, err error, code string) {
 	t.Helper()
-	var f *workspacect.Failure
+	var f *workspacedomain.Failure
 	if !errors.As(err, &f) || f.Code != code || f.Retry != "never" {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}

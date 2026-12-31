@@ -24,8 +24,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	publicationsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/publication"
 	pub "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -343,7 +343,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 		t.Helper()
 		claims, updates := operationClaims(p.ingress), p.store.updates
 		out, err := p.ingress.Publish(ctx, operation, in)
-		if out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) || operationClaims(p.ingress) != claims || p.store.updates != updates {
+		if out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) || operationClaims(p.ingress) != claims || p.store.updates != updates {
 			t.Fatal(what, out, err)
 		}
 	}
@@ -380,7 +380,7 @@ func TestRootPublicationReceiptAndRefusalsBeforeTheClaim(t *testing.T) {
 	claims = operationClaims(p.ingress)
 	in := request(next.Fence)
 	in.StoreRevision = next.StoreRevision
-	if out, err := p.ingress.Publish(ctx, "publish-receipt", in); out != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) ||
+	if out, err := p.ingress.Publish(ctx, "publish-receipt", in); out != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) ||
 		operationClaims(p.ingress) != claims || p.store.updates != 1 || p.ingress.known() != published {
 		t.Fatal("reused publication ID", out, err)
 	}
@@ -507,8 +507,8 @@ func TestRootPublicationSerializesAdmitBehindPublish(t *testing.T) {
 	close(store.release)
 	current := <-published
 	got := <-waiting
-	var refused *workspacect.Failure
-	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspacect.StoreUnavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
+	var refused *workspacedomain.Failure
+	if current == nil || got.out != nil || failure.Of(got.err) != failure.Refused || !errors.As(got.err, &refused) || !reflect.DeepEqual(error(refused), workspacedomain.Unavailable()) || operationClaimed(p.ingress, "admit-old") || p.ingress.rootState().Active() {
 		t.Fatal("old receipt after the publication", current, got.out, got.err)
 	}
 	if out, err := admit("admit-current", "current-turn", *current); err != nil || out == nil || !p.ingress.rootState().Active() {
@@ -683,7 +683,7 @@ func (g *rootClaimProbe) Unlock() {
 func probeRootClaims(t *testing.T, root *ComputerIngress) *rootClaimProbe {
 	t.Helper()
 	probe := &rootClaimProbe{root: root}
-	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable})
+	claims, err := claimcap.New(claimcap.Dependencies{Gate: probe, Revoked: root.revoked, Valid: envelope.ValidID, Unavailable: workspacedomain.Unavailable})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,6 +3,7 @@ package workspace
 import (
 	"context"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type CatalogueRequest struct {
@@ -40,10 +41,10 @@ type CatalogueResponse struct {
 func (c *Contract) Catalogue(ctx context.Context, request CatalogueRequest) (*CatalogueResponse, error) {
 	out, err := c.app().Catalogue(ctx, workspacesvc.CatalogueQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID})
 	if err != nil {
-		return nil, failure(err)
+		return nil, workspace.Disclosed(err)
 	}
 	if out == nil {
-		return nil, failure(nil)
+		return nil, workspace.Disclosed(nil)
 	}
 	entries := make([]CatalogueEntry, 0, len(out.Workspaces))
 	for _, entry := range out.Workspaces {
@@ -75,16 +76,8 @@ func (r *CatalogueResponse) Match(workspaceID, fallback string) (bool, string) {
 	return false, fallback
 }
 
-// catalogueRefusal re-allowlists the code, source and the stage/reason pair at
-// the module boundary. An unknown code or source degrades to the opaque helper
-// failure; an unsafe pair is dropped, as for read failures.
+// catalogueRefusal is the refusal as the module boundary admits it.
 func catalogueRefusal(in workspacesvc.CatalogueRefusal) *CatalogueRefusal {
-	if !codes[in.Code] || !sources[in.Source] {
-		return &CatalogueRefusal{Code: "WORKSPACE_HELPER_FAILED", Source: "native-workspace"}
-	}
-	out := &CatalogueRefusal{Code: in.Code, Source: in.Source}
-	if in.Code == "WORKSPACE_PATH_REFUSED" && in.Source == "native-workspace" && SafePathReason(in.Stage, in.Reason) {
-		out.Stage, out.Reason = in.Stage, in.Reason
-	}
-	return out
+	out := workspace.DisclosedRefusal(in.Code, in.Source, in.Stage, in.Reason)
+	return &CatalogueRefusal{Code: out.Code, Source: out.Source, Stage: out.Stage, Reason: out.Reason}
 }
