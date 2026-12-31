@@ -35,7 +35,7 @@ func (c *Capability) Submit(ctx context.Context, id string, facts task.Facts, sa
 	if verdict.Code != "" {
 		result := &capability.PreparedSubmission{Verdict: verdict}
 		// A read-only task of that ID is not this command's to give up.
-		if verdict.Drop && (c.held == nil || c.held.ID() != id || c.held.Kind == operation.Attachment) {
+		if verdict.Drop && (c.held == nil || c.held.ID() != id || c.held.Kind() == operation.Attachment) {
 			result.Dropped = c.cancel(ctx, id, false)
 		}
 		return result, nil

@@ -39,8 +39,7 @@ func (c *Capability) Prepare(ctx context.Context, id, shown string, kind operati
 	if err := c.admit(kind, workspace, shown, facts); err != nil {
 		return time.Time{}, nil, err
 	}
-	next.Workspace = workspace
-	next.Account, next.Generation = facts.Settings.Account, facts.Settings.Generation
+	next = next.ReadFrom(task.Origin{Workspace: workspace, Account: facts.Settings.Account, Generation: facts.Settings.Generation})
 	var files []task.File
 	if kind == operation.Attachment {
 		if files, err = c.stage(ctx, id, paths); err != nil {
@@ -49,7 +48,7 @@ func (c *Capability) Prepare(ctx context.Context, id, shown string, kind operati
 	}
 	next = next.Preview(files, c.parts.Clock.Now())
 	c.held = &next
-	return next.Until, next.Files(), nil
+	return next.Until(), next.Files(), nil
 }
 
 // stage copies the files and records the operation; a record that was not

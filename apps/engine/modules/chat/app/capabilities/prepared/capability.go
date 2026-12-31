@@ -132,7 +132,7 @@ func (c *Capability) forget(ctx context.Context, keepRecord bool) (removed bool,
 		return true, nil
 	}
 	c.held = nil
-	if held.Kind != operation.Attachment {
+	if held.Kind() != operation.Attachment {
 		return true, nil
 	}
 	removed = c.removed(ctx, held.ID())
@@ -173,7 +173,7 @@ func (c *Capability) admit(kind operation.Kind, workspace, shown string, facts t
 	if attachment && (c.broken || c.pending != nil) {
 		return domain.ErrAttachmentStaging
 	}
-	if held := c.standing(shown); held != nil && held.Kind != kind {
+	if held := c.standing(shown); held != nil && held.Kind() != kind {
 		if attachment {
 			return domain.ErrAttachmentPending
 		}
@@ -188,7 +188,7 @@ func (c *Capability) verdict(ctx context.Context, kind operation.Kind, id string
 	if kind == operation.Attachment && c.preparing() && c.pending.id == id {
 		return task.Refused(domain.ErrAttachmentPending, false)
 	}
-	if c.held == nil || c.held.ID() != id || c.held.Kind != kind {
+	if c.held == nil || c.held.ID() != id || c.held.Kind() != kind {
 		if kind == operation.Attachment {
 			return task.Refused(domain.ErrAttachmentAbsent, true)
 		}
