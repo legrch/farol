@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
+	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -64,7 +65,7 @@ type chatOwners struct {
 	journal          *chatrepo.Repository
 	lifecycle        *chatlifecycle.Service
 	handoffRepo      *handoffrepo.Repository
-	historyOrigin    *chathandoff.HistoryOrigin
+	historyOrigin    *handoffowner.Origin
 	retirement       *chathandoff.Retirement
 	session          *chatsession.Service
 	historyAuthority *chathistory.Capability
@@ -116,7 +117,7 @@ type chatArea struct {
 	freeze  func(context.Context) (repo.CleanRetirement, error)
 	release func() error
 	// The handoff owner and its binding, set by the handoff step.
-	handoffs *chathandoff.Service
+	handoffs *handoffowner.Capability
 	binding  handoff.Binding
 
 	sessions    assembly.Once[*chatsession.Service]
@@ -334,7 +335,7 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	if err != nil {
 		return err
 	}
-	owner, err := chathandoff.New(a.owned.chat().handoffRepo)
+	owner, err := handoffowner.New(a.owned.chat().handoffRepo)
 	if err != nil {
 		return err
 	}
@@ -342,11 +343,11 @@ func (a *storageArea) openHandoff(ctx context.Context, chats *chatArea) error {
 	chats.handoffs, chats.binding = owner, binding
 	a.owned.chat().retirement = chats.retirement()
 	journal := &chatrepo.Opening{Root: a.journalRoot(), Limits: a.journalLimits()}
-	opened, err := chathandoff.OpenWith(owner, journal, envelope.NewID).Open(ctx, chathandoff.OpenCommand{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
+	opened, err := owner.Open(ctx, journal, envelope.NewID, handoff.Start{Mode: handoff.StoreMode(a.launch.StoreMode), Binding: binding, PreviousHostDrainConfirmed: a.launch.PreviousHostDrainConfirmed})
 	if err != nil {
 		return err
 	}
-	a.owned.chat().historyOrigin, a.owned.chat().journal = opened.History, journal.Journal
+	a.owned.chat().historyOrigin, a.owned.chat().journal = opened, journal.Journal
 	return nil
 }
 

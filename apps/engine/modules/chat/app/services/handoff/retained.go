@@ -13,8 +13,8 @@ import (
 
 func (r *HistoryReader) match(v repo.HistoryMatch, scope capability.HistoryReadScope) bool {
 	b := v.Origin.Binding
-	current := r.origin.anchor.Consumption.NextBinding
-	return v.Anchor == r.origin.anchor && b.Valid() && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
+	current := r.origin.Anchor().Consumption.NextBinding
+	return v.Anchor == r.origin.Anchor() && b.Valid() && opaque.Valid(v.Origin.HandoffID) && v.Origin.ReceiptDigest != ([32]byte{}) &&
 		b.ProfileID == scope.ProfileID && b.BackendGeneration != scope.BackendGeneration && b.BuildID == current.BuildID && b.ParentRoot == current.ParentRoot && b.ChatRoot == current.ChatRoot &&
 		v.Turn.Binding.OwnerID == scope.OwnerID && domainhandoff.CompletedRetained(v.Turn, journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, b.ChatRoot, v.PreviousRevision)
 }
@@ -31,7 +31,7 @@ func (r *HistoryReader) readRetained(ctx context.Context, lease capability.Histo
 		return nil, err
 	}
 	if retained == nil || retained.Binding != read.Binding || retained.Result != read.Result || len(retained.Payload) > r.deps.ResultBytesLimit || !retained.Conversation.Valid(retained.Result, retained.Payload) || !retained.Conversation.Complete || retained.Conversation.ProviderConversationID != v.Turn.Snapshot.Binding.Document.ConversationID {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
 	return retained, nil
 }

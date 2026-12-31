@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	inspectioncommand "github.com/legrch/farol/apps/engine/modules/chat/inbound/cli/inspection"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/native/recovery"
@@ -27,7 +27,7 @@ import (
 
 // ChatInspection wires the terminal recorder for the running build.
 func ChatInspection(buildID string) inspectioncommand.Dependencies {
-	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: chathandoff.Recorder{}, BuildID: buildID, Now: time.Now})
+	service := chatinspection.New(chatinspection.Dependencies{Profiles: recoverynative.Profiles{}, Stores: recoverynative.Stores{}, Recorders: handoffowner.Recorders{}, BuildID: buildID, Now: time.Now})
 	dependencies := inspectioncommand.Dependencies{Now: time.Now}
 	dependencies.Bind(service)
 	return dependencies

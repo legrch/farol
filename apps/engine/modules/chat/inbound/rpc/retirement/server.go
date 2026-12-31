@@ -7,6 +7,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -42,4 +43,4 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 
 // ended answers a call that ended before the owner was asked. The caller may
 // have asked before, so nothing is said of what was done.
-func ended[Body any](*Body) error { return app.Unknown }
+func ended[Body any](*Body) error { return domainhandoff.Unknown }

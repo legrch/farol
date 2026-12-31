@@ -12,6 +12,14 @@ func SelectJournal(fresh bool, hostLifetimeID string, strict, throughHandoff fun
 	return strict()
 }
 
+// Start selects how the journal of one backend opens over the handoff record.
+// Binding is that backend's own, and the drain witness is the trusted host's.
+type Start struct {
+	Mode                       StoreMode
+	Binding                    Binding
+	PreviousHostDrainConfirmed bool
+}
+
 // HistorySelection is what one backend start composes its history from.
 type HistorySelection struct {
 	// Retiring reports a start with a retirement owner, Fresh one with a new

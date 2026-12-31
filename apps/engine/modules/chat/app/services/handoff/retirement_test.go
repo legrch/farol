@@ -2,10 +2,50 @@ package handoff
 
 import (
 	"context"
+	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
+
+// recordingPublisher answers as the handoff owner does and counts what reached
+// its store: one publication for each accepted Capture and Acknowledge.
+type recordingPublisher struct {
+	calls        int
+	fail         error
+	acknowledged []handoff.ACK
+}
+
+func (p *recordingPublisher) Capture(ctx context.Context, b handoff.Binding, id string, origin repo.CleanRetirement) (*handoff.Publication, error) {
+	p.calls++
+	if p.fail != nil {
+		return nil, p.fail
+	}
+	out := &handoff.Publication{Binding: b, HandoffID: id}
+	err := origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
+		out.ReceiptDigest = r.PublicationDigest
+		return nil
+	})
+	return out, err
+}
+
+func (p *recordingPublisher) Acknowledge(_ context.Context, ack handoff.ACK) ([32]byte, error) {
+	// The owner publishes one ACK of a publication and refuses a replay.
+	if len(p.acknowledged) != 0 {
+		return [32]byte{}, handoff.Refused
+	}
+	p.calls++
+	p.acknowledged = append(p.acknowledged, ack)
+	if p.fail != nil {
+		return [32]byte{}, p.fail
+	}
+	return ackDigest, nil
+}
+
+var ackDigest = [32]byte{3}
 
 // retirementCells is the lifetime a Retirement runs in.
 type retirementCells struct {
@@ -16,7 +56,17 @@ type retirementCells struct {
 	release  error
 }
 
-func (c *retirementCells) retirement(t *testing.T, owner *Service) *Retirement {
+// Use this gate to see whether a step runs under it.
+type trackingGate struct {
+	sync.Mutex
+	inside bool
+}
+
+func (g *trackingGate) Lock() { g.Mutex.Lock(); g.inside = true }
+
+func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
+
+func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPublisher) *Retirement {
 	t.Helper()
 	var retirement *Retirement
 	retirement = NewRetirement(RetirementDependencies{Gate: &c.gate, Owner: owner, Binding: binding(),

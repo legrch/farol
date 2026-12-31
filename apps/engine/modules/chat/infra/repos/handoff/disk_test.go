@@ -18,9 +18,9 @@ import (
 	"testing"
 	"time"
 
+	policy "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	repoport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	policy "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	lifecycleapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -190,7 +190,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err := successor.WithRetirement(ctx, func(*domainjournal.RetirementReceipt) error {
 		t.Fatal("native constructor proof reused")
 		return nil
-	}); !errors.Is(err, policy.Refused) {
+	}); !errors.Is(err, handoff.Refused) {
 		t.Fatal("native constructor did not consume proof", err)
 	}
 	actualNext, err := lifecycleapp.New(ctx, successor.Scope(), lifecycleapp.Dependencies{Gate: &sync.Mutex{}, Journal: reopened})

@@ -8,11 +8,11 @@ import (
 )
 
 func TestRecorderOpensTheOwnerOrRefuses(t *testing.T) {
-	if owner, err := (Recorder{}).Open(nil); err != Invalid || owner != nil {
+	if owner, err := (Recorders{}).Open(nil); err != handoff.Invalid || owner != nil {
 		t.Fatal("a missing store opened a recorder", owner, err)
 	}
 	_, m, p, d := acknowledged(t)
-	owner, err := (Recorder{}).Open(m)
+	owner, err := (Recorders{}).Open(m)
 	if err != nil || owner == nil {
 		t.Fatal("an open store refused", err)
 	}
@@ -29,7 +29,7 @@ func TestRecorderOpensTheOwnerOrRefuses(t *testing.T) {
 	if err != nil || calls != 1 || m.head.Record.Stage != handoff.Terminated || digestErr != nil || digest != m.head.Digest {
 		t.Fatal("acknowledged publication not terminated", err)
 	}
-	if err := owner.ObserveTerminal(context.Background(), terminal(p, d), confirm); err != Refused || calls != 1 {
+	if err := owner.ObserveTerminal(context.Background(), terminal(p, d), confirm); err != handoff.Refused || calls != 1 {
 		t.Fatal("terminal replayed", err)
 	}
 }

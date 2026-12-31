@@ -20,16 +20,16 @@ func (r *Retirement) Acknowledge(ctx context.Context, cmd RetirementAcknowledgeC
 	digest, err := domainhandoff.Digest(cmd.ReceiptDigest)
 	published := r.publication
 	if err != nil || published == nil || published.HandoffID != cmd.HandoffID || published.ReceiptDigest != digest {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
 	// Missing/unknown cleanup never becomes an ACK, including when a late
 	// original process supplies exit proof after the first deadline.
 	if err := d.Release(); err != nil {
 		return nil, err
 	}
-	ack, err := d.Owner.Acknowledge(ctx, AcknowledgeCommand{ACK: domainhandoff.ACK{Publication: *published}})
+	ack, err := d.Owner.Acknowledge(ctx, domainhandoff.ACK{Publication: *published})
 	if err != nil {
 		return nil, err
 	}
-	return &RetirementAcknowledgeResult{Digest: ack.Digest}, nil
+	return &RetirementAcknowledgeResult{Digest: ack}, nil
 }

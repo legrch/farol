@@ -115,7 +115,7 @@ type startProbe struct {
 var startSteps = map[string]string{
 	"fresh claim":      "apps/engine/modules/chat/infra/native/fresh.Start",
 	"handoff store":    "apps/engine/modules/chat/infra/repos/handoff.New",
-	"handoff open":     "apps/engine/modules/chat/app/services/handoff.(*Service).Open",
+	"handoff open":     "apps/engine/modules/chat/app/capabilities/handoff.(*Capability).Open",
 	"journal":          "apps/engine/modules/chat/infra/repos/lifecycle.New",
 	"results":          "apps/engine/modules/chat/infra/result.NewNative",
 	"chat lifecycle":   "apps/engine/modules/chat/app/services/lifecycle.New",

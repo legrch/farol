@@ -11,23 +11,20 @@ import (
 
 func (r *HistoryReader) Read(ctx context.Context, key domainhandoff.HistoryKey) (*domainconversation.Result, error) {
 	if !opaque.Valid(key.BackendGeneration) || !opaque.Valid(key.OperationID) {
-		return nil, Invalid
+		return nil, domainhandoff.Invalid
 	}
 	lease, scope, err := r.admit(ctx)
 	if err != nil {
 		return nil, err
 	}
 	if r.origin == nil || key.BackendGeneration == scope.BackendGeneration {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
-	s := r.origin.owner
-	s.guard.Lock()
-	err = r.currentLocked(ctx, lease, scope)
 	var match *repo.HistoryMatch
-	if err == nil {
-		match, err = r.store.HistoryFind(ctx, r.origin.anchor, scope.OwnerID, key)
-	}
-	s.guard.Unlock()
+	err = r.origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
+		match, err = history.HistoryFind(ctx, r.origin.Anchor(), scope.OwnerID, key)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -35,11 +32,11 @@ func (r *HistoryReader) Read(ctx context.Context, key domainhandoff.HistoryKey) 
 		return nil, err
 	}
 	if match == nil {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
 	v := *match
 	if !r.match(v, scope) || v.Turn.Binding.BackendGeneration != key.BackendGeneration || v.Turn.Binding.OperationID != key.OperationID {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
 	retained, err := r.readRetained(ctx, lease, scope, v)
 	if err != nil {

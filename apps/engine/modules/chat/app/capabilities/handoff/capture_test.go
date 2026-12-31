@@ -175,7 +175,7 @@ func TestNextCaptureRequiresConsumedGeneration(t *testing.T) {
 	b := binding()
 	b.HostLifetimeID = "host-2"
 	b.ChildLaunchID = "child-2"
-	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != Refused {
+	if _, err := captured(s, context.Background(), b, "handoff-2", &fixtureOrigin{receipt: receipt(b)}); err != handoff.Refused {
 		t.Fatal("old generation origin", err)
 	}
 	b.BackendGeneration = "generation-2"
@@ -457,7 +457,7 @@ func (s *completedResults) Read(_ context.Context, r store.ResultRead) (*store.R
 	s.reads++
 	v, ok := s.records[r.Binding.OperationID]
 	if !ok || v.Binding != r.Binding || v.Result != r.Result || s.publications[r.Binding.OperationID] != r.Publication {
-		return nil, Refused
+		return nil, handoff.Refused
 	}
 	v.Payload = append([]byte(nil), v.Payload...)
 	return &v, nil
@@ -652,10 +652,10 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, Refused) {
+			if err := next.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("proof replay callback"); return nil }); !errors.Is(err, handoff.Refused) {
 				t.Fatal("proof replay", err)
 			}
-			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, Refused) {
+			if _, err := consumeOnce(s, ctx, *p, consumption()); !errors.Is(err, handoff.Refused) {
 				t.Fatal("consumption replay", err)
 			}
 		})

@@ -18,22 +18,22 @@ func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareR
 	d.Gate.Lock()
 	defer d.Gate.Unlock()
 	if r.attempted {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
 	// Capture's own rule, asked before the claim: a handoff it can never
 	// publish must not cost the one attempt.
 	if !opaque.Valid(cmd.HandoffID) {
-		return nil, Invalid
+		return nil, domainhandoff.Invalid
 	}
 	r.attempted = true
 	origin, err := d.Freeze(ctx)
 	if err != nil {
 		return nil, err
 	}
-	captured, err := publisherFrom(d.Owner, origin).Capture(ctx, CaptureCommand{Binding: d.Binding, HandoffID: cmd.HandoffID})
+	captured, err := d.Owner.Capture(ctx, d.Binding, cmd.HandoffID, origin)
 	if err != nil {
 		return nil, err
 	}
-	r.publication = &captured.Publication
-	return &PrepareResult{Publication: captured.Publication}, nil
+	r.publication = captured
+	return &PrepareResult{Publication: *captured}, nil
 }

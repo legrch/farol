@@ -9,22 +9,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
-// CaptureCommand names one publication of the actual origin's retirement.
-type CaptureCommand struct {
-	Binding   domainhandoff.Binding
-	HandoffID string
-}
-
-type CaptureResult struct{ Publication domainhandoff.Publication }
-
 // Capture copies only inside the actual owner's callback. Store IO happens after
 // WithRetirement has returned, outside that owner's gate. No public receipt-only
 // entrypoint exists. The store is a trusted injected authority boundary.
-func (publisher publisher) Capture(ctx context.Context, cmd CaptureCommand) (*CaptureResult, error) {
-	s, origin := publisher.service, publisher.origin
-	b, id := cmd.Binding, cmd.HandoffID
+func (s *Capability) Capture(ctx context.Context, binding domainhandoff.Binding, handoffID string, origin repo.CleanRetirement) (*domainhandoff.Publication, error) {
+	b, id := binding, handoffID
 	if s == nil || s.guard == nil {
-		return nil, Invalid
+		return nil, domainhandoff.Invalid
 	}
 	s.guard.Lock()
 	defer s.guard.Unlock()
@@ -32,21 +23,21 @@ func (publisher publisher) Capture(ctx context.Context, cmd CaptureCommand) (*Ca
 		return nil, err
 	}
 	if origin == nil || !b.Valid() || !opaque.Valid(id) {
-		return nil, Invalid
+		return nil, domainhandoff.Invalid
 	}
 	var receipt journal.RetirementReceipt
 	calls := 0
 	err := origin.WithRetirement(ctx, func(r *journal.RetirementReceipt) error {
 		calls++
 		if calls != 1 || r == nil {
-			return Invalid
+			return domainhandoff.Invalid
 		}
 		receipt = *r
 		receipt.Write = journal.CopyRetirement(r.Write)
 		return nil
 	})
 	if err != nil || calls != 1 || ctx.Err() != nil {
-		return nil, Refused
+		return nil, domainhandoff.Refused
 	}
 	p := domainhandoff.Publication{Binding: b, HandoffID: id, ReceiptDigest: receipt.PublicationDigest}
 	r := domainhandoff.Record{Version: 1, Stage: domainhandoff.Captured, Origin: domainhandoff.LiveOwner, Publication: p, Receipt: receipt}
@@ -60,15 +51,5 @@ func (publisher publisher) Capture(ctx context.Context, cmd CaptureCommand) (*Ca
 	if _, err = s.publish(ctx, h, r); err != nil {
 		return nil, err
 	}
-	return &CaptureResult{Publication: p}, nil
-}
-
-// publisher binds the exact retirement supplied by the retiring owner.
-type publisher struct {
-	service *Service
-	origin  repo.CleanRetirement
-}
-
-func publisherFrom(s *Service, origin repo.CleanRetirement) publisher {
-	return publisher{s, origin}
+	return &p, nil
 }

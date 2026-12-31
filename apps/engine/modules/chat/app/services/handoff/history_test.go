@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
@@ -30,7 +31,7 @@ func (s *historyStore) HistoryPage(_ context.Context, a repo.HistoryAnchor, owne
 		s.hook()
 	}
 	if a.HeadDigest != s.head.Digest || owner != "owner" {
-		return nil, Refused
+		return nil, handoff.Refused
 	}
 	p := &repo.HistoryPage{Anchor: a, Offset: offset, Total: 1, Entries: []repo.HistoryMatch{}}
 	if offset == 0 {
@@ -60,7 +61,7 @@ func (s *historyStore) HistoryFind(_ context.Context, a repo.HistoryAnchor, owne
 		s.hook()
 	}
 	if a.HeadDigest != s.head.Digest {
-		return nil, Refused
+		return nil, handoff.Refused
 	}
 	if owner != "owner" || key.OperationID == "missing" {
 		return nil, nil
@@ -84,14 +85,14 @@ type historyLease struct {
 func (a *historyAuthority) AdmitHistoryRead(context.Context) (capability.HistoryReadLease, error) {
 	a.admissions++
 	if !a.active {
-		return nil, Refused
+		return nil, handoff.Refused
 	}
 	return &historyLease{a, a.revision}, nil
 }
 
 func (l *historyLease) WithCurrent(ctx context.Context, f func(capability.HistoryReadScope) error) error {
 	if ctx.Err() != nil || !l.owner.active || l.owner.revision != l.revision {
-		return Refused
+		return handoff.Refused
 	}
 	return f(l.owner.scope)
 }
@@ -143,7 +144,7 @@ func (*historyResults) Fence(context.Context) error { panic("history cannot publ
 func (s *historyResults) Read(_ context.Context, q storeport.ResultRead) (*storeport.RetainRequest, error) {
 	s.reads++
 	if q != s.want {
-		return nil, Refused
+		return nil, handoff.Refused
 	}
 	if s.hook != nil {
 		s.hook()
@@ -161,37 +162,18 @@ func (s *historyResults) Read(_ context.Context, q storeport.ResultRead) (*store
 
 func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *successor) {
 	t.Helper()
-	ctx := context.Background()
-	b := binding()
-	receipt := completedReceipt(b)
+	receipt := completedReceipt(binding())
 	store := &historyStore{}
-	s, err := New(store)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := captured(s, ctx, b, "handoff", &fixtureOrigin{receipt: receipt})
-	if err != nil {
-		t.Fatal(err)
-	}
-	ack, err := acked(s, ctx, handoff.ACK{Publication: *p})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := observe(ctx, s, terminal(*p, ack)); err != nil {
-		t.Fatal(err)
-	}
-	next, err := consumeOnce(s, ctx, *p, consumption())
-	if err != nil {
-		t.Fatal(err)
-	}
-	store.match = repo.HistoryMatch{Anchor: next.History.anchor, Origin: *p, PreviousRevision: receipt.Write.PreviousRevision, Turn: receipt.Write.Turns[0]}
+	store.gate = &historyWaitGate{inner: &store.guard}
+	next, p := succeed(t, store, receipt)
+	store.match = repo.HistoryMatch{Anchor: next.origin.Anchor(), Origin: p, PreviousRevision: receipt.Write.PreviousRevision, Turn: receipt.Write.Turns[0]}
 	a := &historyAuthority{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "generation-2", OwnerID: "owner"}, active: true, revision: 1}
 	selection := domainselection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}
 	facts := (domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
 	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: selection, Observed: facts, Complete: true, Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
 	v := store.match.Turn
 	results := &historyResults{want: storeport.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: storeport.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
-	r, err := NewHistoryReader(next.History, HistoryDependencies{Authority: a, Results: results, ResultBytesLimit: 8192})
+	r, err := NewHistoryReader(next.origin, HistoryDependencies{Authority: a, Results: results, ResultBytesLimit: 8192})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,12 +186,12 @@ func historyKey() handoff.HistoryKey {
 
 func TestHistoryReadConstructorAndSelectionRefuseWithoutIO(t *testing.T) {
 	r, s, a, results, next := historyFixture(t)
-	for _, origin := range []*HistoryOrigin{nil, {}} {
+	for _, origin := range []capability.HandoffHistory{nil, (*handoffcap.Origin)(nil), &handoffcap.Origin{}} {
 		if got, err := NewHistoryReader(origin, r.deps); err == nil || got != nil {
 			t.Fatal("unminted origin accepted")
 		}
 	}
-	if got, err := NewHistoryReader(next.History, HistoryDependencies{Authority: a, Results: results}); err == nil || got != nil {
+	if got, err := NewHistoryReader(next.origin, HistoryDependencies{Authority: a, Results: results}); err == nil || got != nil {
 		t.Fatal("missing byte limit")
 	}
 	for _, key := range []handoff.HistoryKey{{}, {BackendGeneration: "generation-2", OperationID: "operation"}, {BackendGeneration: "bad id", OperationID: "operation"}} {

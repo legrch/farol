@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
@@ -12,7 +13,7 @@ import (
 // lifetime.
 type RetirementDependencies struct {
 	Gate    domainowner.Gate
-	Owner   *Service
+	Owner   capability.HandoffPublisher
 	Binding domainhandoff.Binding
 	// Freeze joins and freezes every owner of the lifetime in its order and
 	// returns the clean retirement of the retiring one.

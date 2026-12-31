@@ -22,11 +22,11 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -114,11 +114,11 @@ type nativeReadHandoffStore struct {
 
 // No case here reads history through the memory store.
 func (*nativeReadHandoffStore) HistoryPage(context.Context, repo.HistoryAnchor, string, uint32) (*repo.HistoryPage, error) {
-	return nil, chathandoff.Refused
+	return nil, handoff.Refused
 }
 
 func (*nativeReadHandoffStore) HistoryFind(context.Context, repo.HistoryAnchor, string, handoff.HistoryKey) (*repo.HistoryMatch, error) {
-	return nil, chathandoff.Refused
+	return nil, handoff.Refused
 }
 
 func (s *nativeReadHandoffStore) Guard() owner.Gate { return &s.guard }
@@ -143,7 +143,7 @@ func (s *nativeReadHandoffStore) Load(context.Context) (*handoff.Head, error) {
 
 func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte, record handoff.Record) (*handoff.Head, error) {
 	if ctx.Err() != nil || expected != s.head.Digest {
-		return nil, chathandoff.Refused
+		return nil, handoff.Refused
 	}
 	if err := record.ValidateTransition(s.head.Record, expected); err != nil {
 		return nil, err
@@ -161,7 +161,7 @@ func (s *nativeReadHandoffStore) Publish(ctx context.Context, expected [32]byte,
 
 // Prepare is never reached: these fixtures record no terminal.
 func (s *nativeReadHandoffStore) Prepare(context.Context, [32]byte, handoff.Record) (repo.HandoffPreparation, error) {
-	return nil, chathandoff.Refused
+	return nil, handoff.Refused
 }
 
 func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*nativeReadRetirementJournal, *nativeReadHandoffStore) {
@@ -188,7 +188,7 @@ func nativeReadEmptyRetirement(t *testing.T, f *nativeCodexReadFixture) (*native
 		t.Fatal(err)
 	}
 	store := &nativeReadHandoffStore{}
-	service, err := chathandoff.New(store)
+	service, err := handoffowner.New(store)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -842,7 +842,7 @@ func TestRetirementLostPublicationStaysUnknownAndIsNeverRetried(t *testing.T) {
 	f := newNativeCodexReadFixture(t)
 	journal, store := nativeReadEmptyRetirement(t, f)
 	lost := &lostHandoffStore{nativeReadHandoffStore: store}
-	service, err := chathandoff.New(lost)
+	service, err := handoffowner.New(lost)
 	if err != nil {
 		t.Fatal(err)
 	}

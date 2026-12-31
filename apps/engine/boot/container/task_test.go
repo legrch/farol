@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -421,7 +421,7 @@ func TestNativeCodexReadRefusedACKDoesNotCloseActiveRead(t *testing.T) {
 				input.ReceiptDigest = hex.EncodeToString(digest[:])
 			}
 			outcome := retirementCall(t, asked.run, "core.retirement.ack", input)
-			if outcome.Status != "refused" || outcome.Code != string(chathandoff.Refused) || store.publishes != published {
+			if outcome.Status != "refused" || outcome.Code != string(domainhandoff.Refused) || store.publishes != published {
 				t.Fatal("unselected ACK was not refused", outcome)
 			}
 			if nativeReadRetention(f.scratch).Released {

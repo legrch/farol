@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
@@ -30,7 +31,7 @@ func TestAcknowledgeEchoesTheAcknowledgedPublication(t *testing.T) {
 	if out.Status != "ok" || !sameObject(t, out.Data, want) || !slices.Equal(o.acknowledged, []app.RetirementAcknowledgeCommand{{HandoffID: "handoff-1", ReceiptDigest: exactDigest}}) {
 		t.Fatal("ACK", out, string(out.Data), o.acknowledged)
 	}
-	o.err = app.Unknown
+	o.err = domainhandoff.Unknown
 	if out = call(t, o, "core.retirement.ack", request); out.Status != "unknown" || out.Code != "CHAT_HANDOFF_UNKNOWN" || out.Data != nil {
 		t.Fatal("unknown", out)
 	}

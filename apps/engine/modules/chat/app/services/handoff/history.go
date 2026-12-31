@@ -3,20 +3,11 @@ package handoff
 import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
-
-// HistoryOrigin is minted only by a known successful consume. It is not a live
-// conversation or execution capability. Trusted boot must not expose a reader
-// until the exact paired journal successor and other startup owners open.
-type HistoryOrigin struct {
-	owner  *Service
-	anchor repo.HistoryAnchor
-}
 
 type HistoryDependencies struct {
 	Authority        capability.HistoryReadAuthority
@@ -25,10 +16,9 @@ type HistoryDependencies struct {
 }
 
 type HistoryReader struct {
-	origin *HistoryOrigin
+	origin capability.HandoffHistory
 	scope  journal.Scope
 	deps   HistoryDependencies
-	store  repo.HandoffHistoryStore
 }
 
 // HistorySummary is an original completed result reference. It contains no
@@ -40,11 +30,11 @@ type HistorySummary struct {
 	ProviderConversationID string
 }
 
-func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*HistoryReader, error) {
-	if origin == nil || origin.owner == nil || origin.owner.guard == nil || origin.anchor.HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
-		return nil, Invalid
+func NewHistoryReader(origin capability.HandoffHistory, deps HistoryDependencies) (*HistoryReader, error) {
+	if origin == nil || origin.Anchor().HeadDigest == ([32]byte{}) || deps.Authority == nil || deps.Results == nil || deps.ResultBytesLimit < 1 || deps.ResultBytesLimit > journal.MaxResultRecordBytes {
+		return nil, domainhandoff.Invalid
 	}
-	return &HistoryReader{origin: origin, scope: origin.anchor.Consumption.Next, deps: deps, store: origin.owner.store}, nil
+	return &HistoryReader{origin: origin, scope: origin.Scope(), deps: deps}, nil
 }
 
 // NewEmptyHistoryReader is only for trusted known-first provisioning. It cannot
@@ -53,7 +43,7 @@ func NewHistoryReader(origin *HistoryOrigin, deps HistoryDependencies) (*History
 // conversation results; this catalogue contains consumed ancestors only.
 func NewEmptyHistoryReader(scope journal.Scope, authority capability.HistoryReadAuthority) (*HistoryReader, error) {
 	if !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) || authority == nil {
-		return nil, Invalid
+		return nil, domainhandoff.Invalid
 	}
 	return &HistoryReader{scope: scope, deps: HistoryDependencies{Authority: authority}}, nil
 }

@@ -7,9 +7,170 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
+
+// journalOpenings records what the handoff owner asked the journal to do.
+type journalOpenings struct {
+	creates, succeeds int
+	scope             journal.Scope
+	proof             repo.CleanRetirement
+	fail              error
+}
+
+func (j *journalOpenings) Create(context.Context) error {
+	j.creates++
+	return j.fail
+}
+
+func (j *journalOpenings) Succeed(_ context.Context, scope journal.Scope, proof repo.CleanRetirement) error {
+	j.succeeds++
+	j.scope, j.proof = scope, proof
+	return j.fail
+}
+
+// loadStore answers Load with a fixed head and error.
+type loadStore struct {
+	*memoryStore
+	answer *handoff.Head
+	err    error
+}
+
+func (s loadStore) Load(context.Context) (*handoff.Head, error) { return s.answer, s.err }
+
+func openStart(mode handoff.StoreMode) handoff.Start {
+	return handoff.Start{Mode: mode, Binding: consumption().NextBinding, PreviousHostDrainConfirmed: true}
+}
+
+// open opens journal over s under the test's one attempt identity and counts
+// how often it was asked for.
+func open(s *Capability, journal *journalOpenings, attempts *int, start handoff.Start) (*Origin, error) {
+	return s.Open(context.Background(), journal, func() (string, error) {
+		*attempts++
+		return consumption().AttemptID, nil
+	}, start)
+}
+
+func TestOpenCreatesOnlyOverANeverUsedHandoff(t *testing.T) {
+	journal, attempts := &journalOpenings{}, 0
+	m := &memoryStore{}
+	s, _ := New(m)
+	out, err := open(s, journal, &attempts, openStart(handoff.StoreCreate))
+	if err != nil || out != nil || journal.creates != 1 || journal.succeeds != 0 || attempts != 0 || m.calls != 0 {
+		t.Fatal("first provisioning", out, err, journal.creates, journal.succeeds, attempts, m.calls)
+	}
+	lost := errors.New("journal refused")
+	journal = &journalOpenings{fail: lost}
+	if out, err = open(s, journal, &attempts, openStart(handoff.StoreCreate)); out != nil || err != lost || journal.creates != 1 || journal.succeeds != 0 {
+		t.Fatal("failed creation", out, err, journal.creates, journal.succeeds)
+	}
+
+	s, m, _ = terminated(t)
+	journal = &journalOpenings{}
+	calls := m.calls
+	if out, err = open(s, journal, &attempts, openStart(handoff.StoreCreate)); out != nil || err != handoff.Refused || journal.creates != 0 || m.calls != calls {
+		t.Fatal("recorded handoff created over", out, err, journal.creates)
+	}
+}
+
+func TestOpenReportsTheStoreAnswerWithoutTouchingTheJournal(t *testing.T) {
+	lost := errors.New("handoff load lost")
+	for _, mode := range []handoff.StoreMode{handoff.StoreCreate, handoff.StoreOpen} {
+		for name, c := range map[string]struct {
+			store loadStore
+			want  error
+		}{
+			"error":    {loadStore{memoryStore: &memoryStore{}, err: lost}, lost},
+			"nil-head": {loadStore{memoryStore: &memoryStore{}}, handoff.Refused},
+		} {
+			journal, attempts := &journalOpenings{}, 0
+			s, _ := New(c.store)
+			out, err := open(s, journal, &attempts, openStart(mode))
+			if out != nil || err != c.want || journal.creates+journal.succeeds+attempts != 0 || c.store.fenced {
+				t.Fatal(mode, name, out, err)
+			}
+		}
+	}
+}
+
+func TestOpenRefusesAnUnlistedModeAndANeverUsedSuccessor(t *testing.T) {
+	journal, attempts := &journalOpenings{}, 0
+	m := &memoryStore{}
+	s, _ := New(m)
+	for _, mode := range []handoff.StoreMode{"", "recover", handoff.StoreOpen} {
+		out, err := open(s, journal, &attempts, openStart(mode))
+		if out != nil || err != handoff.Refused {
+			t.Fatal(mode, out, err)
+		}
+	}
+	if journal.creates+journal.succeeds+attempts+m.calls != 0 {
+		t.Fatal("a refused opening acted", journal.creates, journal.succeeds, attempts, m.calls)
+	}
+}
+
+func TestOpenConsumesTheTerminatedHandoffBeforeTheJournal(t *testing.T) {
+	s, m, _ := terminated(t)
+	journal, attempts := &journalOpenings{}, 0
+	calls := m.calls
+	undrained := openStart(handoff.StoreOpen)
+	undrained.PreviousHostDrainConfirmed = false
+	if out, err := open(s, journal, &attempts, undrained); out != nil || err != handoff.Refused || attempts != 0 {
+		t.Fatal("undrained successor", out, err, attempts)
+	}
+	same := openStart(handoff.StoreOpen)
+	same.Binding.BackendGeneration = binding().BackendGeneration
+	if out, err := open(s, journal, &attempts, same); out != nil || err == nil {
+		t.Fatal("same generation", out, err)
+	}
+	lost := errors.New("no entropy")
+	blind := func() (string, error) { return "", lost }
+	if out, err := s.Open(context.Background(), journal, blind, openStart(handoff.StoreOpen)); out != nil || err != lost {
+		t.Fatal("attempt identity", out, err)
+	}
+	if journal.creates+journal.succeeds != 0 || m.calls != calls {
+		t.Fatal("a refused successor wrote", journal.creates, journal.succeeds, m.calls)
+	}
+
+	out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen))
+	if err != nil || journal.succeeds != 1 || journal.creates != 0 || journal.scope != consumption().Next || journal.proof == nil {
+		t.Fatal("successor", out, err, journal.succeeds)
+	}
+	record := m.head.Record
+	if record.Stage != handoff.Consumed || *record.Consumption != consumption() || out == nil || out.anchor.HeadDigest != m.head.Digest {
+		t.Fatal("consumption or history lost", record.Stage, out)
+	}
+}
+
+func TestOpenNeverRetriesAFailedConsumptionOrJournal(t *testing.T) {
+	t.Run("publication", func(t *testing.T) {
+		s, m, _ := terminated(t)
+		m.fault = "error"
+		journal, attempts := &journalOpenings{}, 0
+		if out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Unknown {
+			t.Fatal("lost consumption", out, err)
+		}
+		if journal.succeeds != 0 || !m.fenced {
+			t.Fatal("journal opened over an unknown consumption")
+		}
+	})
+	t.Run("journal", func(t *testing.T) {
+		s, m, _ := terminated(t)
+		lost := errors.New("journal unknown")
+		journal, attempts := &journalOpenings{fail: lost}, 0
+		if out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen)); out != nil || err != lost {
+			t.Fatal("journal failure", out, err)
+		}
+		calls := m.calls
+		if out, err := open(s, journal, &attempts, openStart(handoff.StoreOpen)); out != nil || err != handoff.Refused {
+			t.Fatal("consumed handoff reopened", out, err)
+		}
+		if journal.succeeds != 1 || m.calls != calls {
+			t.Fatal("journal or consumption repeated", journal.succeeds, m.calls)
+		}
+	})
+}
 
 func TestProofFailureCannotReplay(t *testing.T) {
 	s, _, p := terminated(t)
@@ -22,7 +183,7 @@ func TestProofFailureCannotReplay(t *testing.T) {
 	if err = next.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return sentinel }); err != sentinel {
 		t.Fatal(err)
 	}
-	if err = copyOfNext.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != Refused {
+	if err = copyOfNext.WithRetirement(context.Background(), func(*journal.RetirementReceipt) error { return nil }); err != handoff.Refused {
 		t.Fatal("failed launch replay", err)
 	}
 }
@@ -85,7 +246,7 @@ func TestPersistedTerminalCannotReplaceIndependentHostDrainWitness(t *testing.T)
 	}
 	attempt := consumption()
 	attempt.PreviousHostDrainConfirmed = false
-	if proof, err := consumeOnce(fresh, context.Background(), publication, attempt); !errors.Is(err, Refused) || proof != nil {
+	if proof, err := consumeOnce(fresh, context.Background(), publication, attempt); !errors.Is(err, handoff.Refused) || proof != nil {
 		t.Fatal("unknown host completion minted successor", err)
 	}
 	if disk.calls != 3 {
@@ -123,12 +284,12 @@ func TestCrossBuildEmptyChainKeepsBuildsAndOneShotProof(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		if err := successor.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != Refused {
+		if err := successor.WithRetirement(ctx, func(*journal.RetirementReceipt) error { t.Fatal("replayed proof"); return nil }); err != handoff.Refused {
 			t.Fatal("cross-build proof replay", err)
 		}
 		calls := m.calls
 		fresh, _ := New(m)
-		if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != Refused || m.calls != calls {
+		if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != handoff.Refused || m.calls != calls {
 			t.Fatal("cross-build consumption replay", err)
 		}
 		b, s = c.NextBinding, fresh
@@ -165,7 +326,7 @@ func TestCrossBuildConsumeRefusesNonemptyCurrentOrAncestorBeforePublication(t *t
 			c.NextBinding.BuildID = "new-build"
 			before, calls := m.head.Digest, m.calls
 			fresh, _ := New(m)
-			if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != Refused || m.calls != calls || m.fenced || m.head.Digest != before {
+			if got, err := consumeOnce(fresh, ctx, p, c); got != nil || err != handoff.Refused || m.calls != calls || m.fenced || m.head.Digest != before {
 				t.Fatal("incompatible prefix published or became unknown", err)
 			}
 		})
@@ -182,14 +343,14 @@ func TestCrossBuildConsumeUnknownNeverAdmitsAnotherBuild(t *testing.T) {
 			c := consumption()
 			c.NextBinding.BuildID = "new-build"
 			m.fault = fault
-			if got, err := consumeOnce(s, ctx, p, c); got != nil || err != Unknown {
+			if got, err := consumeOnce(s, ctx, p, c); got != nil || err != handoff.Unknown {
 				t.Fatal("unknown cross-build consumption minted proof", err)
 			}
 			calls := m.calls
 			m.fault = ""
 			fresh, _ := New(m)
 			c.NextBinding.BuildID = "another-build"
-			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != Unknown || m.calls != calls || !m.fenced {
+			if got, err := consumeOnce(fresh, context.Background(), p, c); got != nil || err != handoff.Unknown || m.calls != calls || !m.fenced {
 				t.Fatal("new build erased uncertainty", err)
 			}
 		})
@@ -209,7 +370,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				t.Fatal(err)
 			}
 			if name == "before-ACK" {
-				if err := observe(ctx, s, terminal(*p, [32]byte{1})); !errors.Is(err, Refused) || m.calls != 1 {
+				if err := observe(ctx, s, terminal(*p, [32]byte{1})); !errors.Is(err, handoff.Refused) || m.calls != 1 {
 					t.Fatal("missing host ACK accepted", err)
 				}
 				return
@@ -227,7 +388,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 				if err := bad.Validate(); err != nil {
 					t.Fatal("fixture must otherwise be admissible", err)
 				}
-				if err := bad.ValidateTransition(m.head.Record, d); !errors.Is(err, Refused) {
+				if err := bad.ValidateTransition(m.head.Record, d); !errors.Is(err, handoff.Refused) {
 					t.Fatal("original receipt replaced", err)
 				}
 				return
@@ -263,7 +424,7 @@ func TestNeverDispatchedHandoffKeepsHostAndSuccessorFences(t *testing.T) {
 			case "cross-root":
 				c.NextBinding.ChatRoot.Inode++
 			}
-			if next, err := consumeOnce(s, ctx, *p, c); next != nil || !errors.Is(err, Refused) || m.calls != 3 {
+			if next, err := consumeOnce(s, ctx, *p, c); next != nil || !errors.Is(err, handoff.Refused) || m.calls != 3 {
 				t.Fatal("unsafe successor accepted", err)
 			}
 		})

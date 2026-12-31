@@ -48,8 +48,8 @@ func TestHistoryReadRechecksSameAuthorityAroundEveryIO(t *testing.T) {
 func TestHistoryReadOriginCannotOutliveNextRetirementPublication(t *testing.T) {
 	r, s, _, results, next := historyFixture(t)
 	results.hook = func() {
-		b := next.History.anchor.Consumption.NextBinding
-		if _, err := captured(next.History.owner, context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
+		b := next.origin.Anchor().Consumption.NextBinding
+		if _, err := next.owner.Capture(context.Background(), b, "next-handoff", &fixtureOrigin{receipt: receipt(b)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -87,6 +87,7 @@ func TestHistoryReadRechecksAuthorityAfterServiceGateWait(t *testing.T) {
 		for _, when := range []string{"first-IO", "final-disclosure"} {
 			t.Run(method+"/"+when, func(t *testing.T) {
 				r, s, a, results, _ := historyFixture(t)
+				wait := s.gate.(*historyWaitGate)
 				at := 1
 				if when == "final-disclosure" {
 					if method == "list" {
@@ -95,7 +96,7 @@ func TestHistoryReadRechecksAuthorityAfterServiceGateWait(t *testing.T) {
 						at = 4
 					}
 				}
-				r.origin.owner.guard = &historyWaitGate{inner: r.origin.owner.guard, at: at, revoke: func() { a.revision++; a.active = true }}
+				wait.calls, wait.at, wait.revoke = 0, at, func() { a.revision++; a.active = true }
 				if method == "list" {
 					v, err := r.List(context.Background(), 0)
 					if err == nil || v != nil {

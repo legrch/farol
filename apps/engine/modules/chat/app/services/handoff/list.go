@@ -15,7 +15,7 @@ type HistoryListing struct {
 
 func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListing, error) {
 	if offset > journal.MaxRetainedResults {
-		return nil, Invalid
+		return nil, domainhandoff.Invalid
 	}
 	lease, scope, err := r.admit(ctx)
 	if err != nil {
@@ -23,36 +23,33 @@ func (r *HistoryReader) List(ctx context.Context, offset uint32) (*HistoryListin
 	}
 	if r.origin == nil {
 		if offset != 0 {
-			return nil, Invalid
+			return nil, domainhandoff.Invalid
 		}
 		if err := r.current(ctx, lease, scope); err != nil {
 			return nil, err
 		}
 		return &HistoryListing{Entries: []HistorySummary{}}, nil
 	}
-	s := r.origin.owner
-	s.guard.Lock()
-	err = r.currentLocked(ctx, lease, scope)
 	var page *repo.HistoryPage
-	if err == nil {
-		page, err = r.store.HistoryPage(ctx, r.origin.anchor, scope.OwnerID, offset)
-	}
-	s.guard.Unlock()
+	err = r.origin.WithCurrent(ctx, func() error { return r.currentLocked(ctx, lease, scope) }, func(history repo.HandoffHistoryStore) (err error) {
+		page, err = history.HistoryPage(ctx, r.origin.Anchor(), scope.OwnerID, offset)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
 	if err := r.current(ctx, lease, scope); err != nil {
 		return nil, err
 	}
-	if page == nil || page.Anchor != r.origin.anchor || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(repo.HistoryPageSize), page.Total-offset)) {
-		return nil, Refused
+	if page == nil || page.Anchor != r.origin.Anchor() || page.Offset != offset || page.Total > journal.MaxRetainedResults || offset > page.Total || page.Entries == nil || len(page.Entries) != int(min(uint32(repo.HistoryPageSize), page.Total-offset)) {
+		return nil, domainhandoff.Refused
 	}
 	out := &HistoryListing{Offset: offset, Total: page.Total, Entries: make([]HistorySummary, 0, len(page.Entries))}
 	seen := make(map[domainhandoff.HistoryKey]bool, len(page.Entries))
 	for _, v := range page.Entries {
 		key := domainhandoff.HistoryKey{BackendGeneration: v.Turn.Binding.BackendGeneration, OperationID: v.Turn.Binding.OperationID}
 		if !r.match(v, scope) || seen[key] {
-			return nil, Refused
+			return nil, domainhandoff.Refused
 		}
 		seen[key] = true
 		out.Entries = append(out.Entries, HistorySummary{Key: key, Binding: v.Turn.Binding, ResultID: v.Turn.Snapshot.Result.ID, ProviderConversationID: v.Turn.Snapshot.Binding.Document.ConversationID})

@@ -225,7 +225,8 @@ const words = new Set(
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview`
+    assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication agentgrant candidate preview
+    origin recorders`
     .trim()
     .split(/\s+/u),
 );

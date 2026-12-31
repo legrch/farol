@@ -52,7 +52,7 @@ func (s *history) Read(_ context.Context, key domainhandoff.HistoryKey) (*domain
 	if s.result != nil {
 		return s.result, nil
 	}
-	return nil, handoff.Refused
+	return nil, domainhandoff.Refused
 }
 
 // served are the methods over s, opened as boot does.
