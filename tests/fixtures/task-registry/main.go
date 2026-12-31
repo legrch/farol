@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -115,7 +115,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 		NewID: func() string { return computer }, WithTimeout: context.WithTimeout})
 	writer.Attach(alone{})
 	writer.Initialize(ctx, false)
-	return invocation.Open(bind.Settings(writer, invocation.Claims()))
+	return invocation.Open(container.SettingsCalls(writer, invocation.Claims()))
 }
 
 // operationsLog is the operations log of a state directory. No process runs
@@ -123,7 +123,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
 	served := auditcap.New(auditcap.Deps{Clock: access.Clock{}, Limits: audit.Kept,
 		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)})
-	return bind.OperationsLog(operations.New(ctx, operations.Deps{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
+	return container.OperationsLog(operations.New(ctx, operations.Deps{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 }
 
 // held keeps a request waiting while the folder names its method, or until the
@@ -195,7 +195,7 @@ func compose(ctx context.Context, profile, directory string, set faultSettings, 
 	if err != nil {
 		return nil, nil, err
 	}
-	live, err := invocation.Open(bind.Registry(tasks))
+	live, err := invocation.Open(container.RegistryCalls(tasks))
 	if err != nil {
 		return nil, nil, err
 	}

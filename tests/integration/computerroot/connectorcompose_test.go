@@ -8,7 +8,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
@@ -182,7 +181,7 @@ func (l *carriedLog) Stopped(confirmed bool) { l.stopped = append(l.stopped, con
 func TestConnectorCarriesTheOperationsLog(t *testing.T) {
 	c := connectorComposition(t).composed(t)
 	// The methods are those boot opens; the test only watches how the log ends.
-	pipes, err := bind.OperationsLog(operations.New(t.Context(), operations.Deps{Log: auditcap.New(auditcap.Deps{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
+	pipes, err := container.OperationsLog(operations.New(t.Context(), operations.Deps{Log: auditcap.New(auditcap.Deps{}), Timers: systemclock.System{}, Gate: &sync.Mutex{}}))
 	if err != nil {
 		t.Fatal(err)
 	}

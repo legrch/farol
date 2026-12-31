@@ -16,7 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
@@ -486,7 +485,7 @@ func chatComputerWireServe(t *testing.T, f *chatComputerFixture, computer *Compu
 		cancel()
 		t.Fatal(err)
 	}
-	polled, err := invocation.Open(bind.Chat(bind.ChatServices{Browser: browserExchange}))
+	polled, err := invocation.Open(container.BrowserCalls(browserExchange))
 	if err != nil {
 		cancel()
 		t.Fatal(err)
@@ -561,7 +560,7 @@ func TestChatComputerAdmissionUnderAReplacedPublicationIsRefused(t *testing.T) {
 // boot does.
 func chatMethods(t *testing.T, ingress *container.ChatIngress) map[string]envelope.Method {
 	t.Helper()
-	methods, err := invocation.Open(bind.Chat(bind.ChatServices{Turns: ingress.Service}))
+	methods, err := invocation.Open(container.TurnCalls(ingress.Service))
 	if err != nil {
 		t.Fatal(err)
 	}

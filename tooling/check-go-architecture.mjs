@@ -355,10 +355,8 @@ const enforcementFile = "tooling/go-architecture-enforcement.json";
 // Every composition lives in boot/container, so boot holds the application, its
 // command table and its server, and nothing else.
 const bootFiles = new Set(["app", "commands", "server"]);
-// boot/bind lists the typed calls that are opened, in one file for each module.
-const bindFiles = modules;
-// ADR-0005 names the container, one file for each module and its subjects, and
-// the start, the close and the one-shot roots.
+// ADR-0005 names the container, one file for each module and its subjects, with
+// the calls that each opens, and the start, the close and the one-shot roots.
 const containerFiles = new Set([
   "authority",
   "chat",
@@ -367,6 +365,7 @@ const containerFiles = new Set([
   "computer",
   "connector",
   "container",
+  "conversation",
   "operations",
   "profile",
   "serve",
@@ -2730,8 +2729,7 @@ function localRule(from, to, target, source) {
       : "GO_GENERATED_DEPENDENCY";
   if (from.kind === "cmd") {
     // The containers are boot's own; a command line enters through boot.
-    if (["boot/container", "boot/bind"].includes(inEngine(target)))
-      return "GO_CONTAINER_IMPORT";
+    if (inEngine(target) === "boot/container") return "GO_CONTAINER_IMPORT";
     return to.kind === "boot" ? null : "GO_CMD_NOT_THIN";
   }
   if (from.kind === "devtool") return "GO_DEV_TOOL_DEPENDENCY";
@@ -2786,14 +2784,13 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
       const [stems, owner] = {
         boot: [bootFiles, "Boot"],
         "boot/container": [containerFiles, "A container"],
-        "boot/bind": [bindFiles, "A binding"],
       }[inEngine(directory)] ?? [null, ""];
       for (const [key, file] of entry.sources)
         if (!stems)
           report(
             "GO_BOOT_FILE",
             file,
-            `Boot has no subpackage but ${path.posix.join(engineRoot, "boot/bind")} and ${path.posix.join(engineRoot, "boot/container")}`,
+            `Boot has no subpackage but ${path.posix.join(engineRoot, "boot/container")}`,
           );
         else if (!stems.has(key))
           report("GO_BOOT_FILE", file, `${owner} holds only ${listed(stems)}`);

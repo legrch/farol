@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
@@ -25,6 +26,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	computerlaunch "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
+	custodyrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/custody"
+	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/lease"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
@@ -41,6 +44,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	configrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/config"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/assembly"
 	systemclock "github.com/legrch/farol/pkg/clock"
@@ -48,6 +53,7 @@ import (
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/pkg/progress"
+	"github.com/legrch/netgex/rpc"
 )
 
 // operationsLog is the log of this launch's state directory, with the reading
@@ -281,4 +287,35 @@ func SettingsDocuments(held access.Root, root *publication.Capability, source pu
 func SettingsMutations(held access.Root, root *publication.Capability, claimSet *claim.Capability, writes capability.MutationOwners) (*owner.Capability, error) {
 	return WriteOwner(mutation.Deps{ID: mutation.RootOf(root), Identity: held.Identity, Renew: root.Refresh,
 		Authority: root.Approval, Clock: held.Clock, Fallback: access.Clock{}, Writes: writes}, held.Claim, claimSet)
+}
+
+// SettingsCalls is the settings document, where this launch has its owner. claim spends
+// an effect's operation ID in the document's own set.
+func SettingsCalls(area *settingscap.Capability, spend func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { settingsrpc.New(area).Register(server) },
+		Procedures: []string{
+			computerv1connect.SettingsServiceChangeProcedure,
+			computerv1connect.SettingsServicePublishProcedure,
+			computerv1connect.SettingsServiceNextProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(area != nil, func() map[string]envelope.Method { return settingsrpc.Methods(opened, spend) })}
+		},
+	}
+}
+
+// CustodyCalls is the connector key, where this launch has its owner. Every answer carries what state reads; claim spends an effect's
+// operation ID.
+func CustodyCalls(keeper *custody.Capability, state func(context.Context) (*computerv1.SettingsState, error), spend func(string) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { custodyrpc.New(keeper, state).Register(server) },
+		Procedures: []string{
+			computerv1connect.CustodyServiceConfigureProcedure,
+			computerv1connect.CustodyServiceSettleProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(keeper != nil, func() map[string]envelope.Method { return custodyrpc.Methods(opened, spend) })}
+		},
+	}
 }

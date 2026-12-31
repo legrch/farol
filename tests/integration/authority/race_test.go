@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
@@ -245,7 +245,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	a := composed(t)
 	served := &approval{}
 	a.saved.Attach(served)
-	methods, err := invocation.Open(bind.Settings(a.saved, invocation.Claims()))
+	methods, err := invocation.Open(container.SettingsCalls(a.saved, invocation.Claims()))
 	if err != nil {
 		t.Fatal(err)
 	}

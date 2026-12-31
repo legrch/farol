@@ -4,11 +4,12 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
@@ -29,8 +30,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
+	connectionrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connection"
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	mutationrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/mutation"
+	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
@@ -38,11 +41,14 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	taskport "github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/rpc"
 )
 
 // What the services answer the session for the slot of a root.
@@ -224,16 +230,16 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 	route.BeforeAdmission = publication.For(c.root, renewal).BeforeAdmission
 	methods, err := connectorrpc.SocketMethods{
 		Workspace:    func() (map[string]envelope.Method, error) { return served, nil },
-		Verification: func() (map[string]envelope.Method, error) { return bind.SlotConnector(c.Service, slot) },
+		Verification: func() (map[string]envelope.Method, error) { return SlotConnectorCalls(c.Service, slot) },
 		Reads:        func() (map[string]envelope.Method, error) { return invocation.Open(handoffGroup(c.handoff, parts)) },
 		Editing:      func() bool { return c.edits().Editing() },
 		Edits: func() (map[string]envelope.Method, error) {
-			return bind.SlotMutation(c.Writes, c.SlotPort(slot), c.Confirm(slot))
+			return SlotMutationCalls(c.Writes, c.SlotPort(slot), c.Confirm(slot))
 		},
 		Selected: func() (computercapabilityport.ShellSelection, connectorrpc.MethodGroup) {
 			selected := shell.ForGrant(ceiling.Participant.Grant.Commands, c.shell, c.Lifetime, c.Clock)
 			return selected, func() (map[string]envelope.Method, error) {
-				return bind.SlotProcess(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
+				return SlotProcessCalls(c.Runs, c.SlotPort(slot), c.Confirm(slot), selected)
 			}
 		},
 		Log: func() (map[string]envelope.Method, error) { return c.Log.Socket(authorize), nil },
@@ -248,4 +254,101 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 // Start starts the slot's endpoint with its socket methods.
 func (c *Connector) Start(lifetime context.Context, parts *root.Parts[map[string]envelope.Method], binding computerwire.Binding) (client.ConnectorTransport, error) {
 	return c.Dial(lifetime, connectorclient.BindingToWire(binding), parts.Methods)
+}
+
+// ConnectionCalls is the connector's life, where this launch has its owner. An answer
+// with the settings carries what state reads. The claim spends a command's
+// operation ID. A desktop that is gone abandons what a start waits for.
+func ConnectionCalls(linked *connection.Capability, state func(context.Context) (*computerv1.SettingsState, error),
+	claim func(string) error) invocation.Group {
+	abandon := func() { linked.Abandon(context.Background()) }
+	return invocation.Group{
+		Register: func(server *connect.Server) { connectionrpc.New(linked, state).Register(server) },
+		Procedures: []string{
+			computerv1connect.ConnectionServiceStartProcedure,
+			computerv1connect.ConnectionServiceStopProcedure,
+			computerv1connect.ConnectionServiceConnectProcedure,
+			computerv1connect.ConnectionServiceSignalProcedure,
+			computerv1connect.ConnectionServiceResumeProcedure,
+			computerv1connect.ConnectionServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(linked != nil, func() map[string]envelope.Method { return connectionrpc.Methods(opened, claim, abandon) })}
+		},
+	}
+}
+
+// ConnectorCalls is the session of the connector as the desktop observes it over
+// whatever slot is current, in a launch that has a connector.
+func ConnectorCalls[A any](attached *session.Capability[A]) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { connectorrpc.New(attached, nil).Register(server) },
+		Procedures: []string{
+			computerv1connect.ConnectorServiceHealthProcedure,
+			computerv1connect.ConnectorServicePollingProcedure,
+			computerv1connect.ConnectorServiceObserveVerificationProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{envelope.When(attached != nil, func() map[string]envelope.Method { return connectorrpc.Methods(opened) })}
+		},
+	}
+}
+
+// SlotConnectorCalls opens the verification of one connector slot on a registry of its
+// own, which lives as long as the slot.
+func SlotConnectorCalls[A any](attached *session.Capability[A], slot session.SlotHandle) (map[string]envelope.Method, error) {
+	return invocation.Open(invocation.Group{
+		Register: func(server *connect.Server) { connectorrpc.New(attached, slot).Register(server) },
+		Procedures: []string{
+			computerv1connect.ConnectorServiceObserveVerificationProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{connectorrpc.Methods(opened)}
+		},
+	})
+}
+
+// MutationCalls is the writes of one connector slot.
+func MutationCalls(owner func() *mutation.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { mutationrpc.New(owner, slot, check).Register(server) },
+		Procedures: []string{
+			computerv1connect.MutationServiceWriteProcedure,
+			computerv1connect.MutationServiceEditProcedure,
+			computerv1connect.MutationServiceRemoveProcedure,
+			computerv1connect.MutationServiceReadProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{mutationrpc.Methods(opened)}
+		},
+	}
+}
+
+// SlotMutationCalls opens the writes of one slot on a registry of their own, which
+// lives as long as the slot.
+func SlotMutationCalls(owner func() *mutation.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error) (map[string]envelope.Method, error) {
+	return invocation.Open(MutationCalls(owner, slot, check))
+}
+
+// ProcessCalls is the commands of one connector slot over its selected shell.
+func ProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error, selected computercapabilityport.ShellSelection) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { processrpc.New(owner, slot, check, selected).Register(server) },
+		Procedures: []string{
+			computerv1connect.ProcessServiceStartProcedure,
+			computerv1connect.ProcessServiceReadProcedure,
+			computerv1connect.ProcessServiceInputProcedure,
+			computerv1connect.ProcessServiceListProcedure,
+			computerv1connect.ProcessServiceCancelProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{processrpc.Methods(opened)}
+		},
+	}
+}
+
+// SlotProcessCalls opens the commands of one slot on a registry of their own, which
+// lives as long as the slot.
+func SlotProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error, selected computercapabilityport.ShellSelection) (map[string]envelope.Method, error) {
+	return invocation.Open(ProcessCalls(owner, slot, check, selected))
 }

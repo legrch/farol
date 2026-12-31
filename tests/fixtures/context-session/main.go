@@ -24,7 +24,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
@@ -206,7 +205,7 @@ func compose(profile, directory string) (*desktopserver.Server, lifetime.Step, e
 			return nil, nil, err
 		}
 	}
-	methods, err := invocation.Open(bind.Registry(tasks))
+	methods, err := invocation.Open(container.RegistryCalls(tasks))
 	if err != nil {
 		return nil, nil, err
 	}

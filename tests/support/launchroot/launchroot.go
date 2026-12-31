@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
@@ -70,7 +70,7 @@ func Open(directory string) (*lifecyclecap.Capability, socket.Sessions, map[stri
 	members := lifecyclerpc.Sessions(func() *lifecycle.Service {
 		return lifecycle.New(lifecycle.Deps{
 			Gate: &sync.Mutex{}, Root: lifetime, Fence: held, Timers: systemclock.System{}})
-	}, bind.Member)
-	asked, err := invocation.Open(bind.Launch(lifetime, held))
+	}, container.MemberCalls)
+	asked, err := invocation.Open(container.LaunchCalls(lifetime, held))
 	return lifetime, members, asked, err
 }

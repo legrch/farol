@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
@@ -118,7 +118,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 			return bounded, end
 		}})
 	beside := quiet{Capability: records, s: s}
-	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Deps{Records: beside, Stops: beside, Lifecycle: beside,
+	route, err := invocation.Open(container.AuthorityCalls(authoritycap.New(authoritycap.Deps{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: s,
 		Reservation: reservation.New(reservation.Deps{Desktop: beside, Slot: s, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
 		Commanded: func(context.Context, bool) {}}), authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: s}), settingsrpc.New(saved).Shown, invocation.Claims()))

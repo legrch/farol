@@ -4,7 +4,6 @@ import (
 	"context"
 	"sync"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
@@ -217,7 +216,7 @@ func (a *computerArea) connector() (*Connector, error) {
 		}
 		a.owned.computer().log = a.stores.operationsLog(a.lifetime, link.Commands())
 		a.owned.computer().support = a.owned.computer().supportOver(a.owned.computer().log.Log)
-		link.Log, err = bind.OperationsLog(a.owned.computer().log)
+		link.Log, err = OperationsLog(a.owned.computer().log)
 		return link, err
 	})
 }
@@ -243,7 +242,7 @@ func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native 
 	if err := workspacerpc.Composable(counterpart, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
-	typed, err := bind.TypedCalls()
+	typed, err := TypedCalls()
 	if err != nil {
 		return nil, err
 	}

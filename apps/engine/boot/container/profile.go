@@ -7,7 +7,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/launch"
+	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
@@ -19,9 +24,12 @@ import (
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/netgex/rpc"
 )
 
 // OpenProfile composes the lifetime of the selected profile's already qualified
@@ -54,4 +62,33 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 // none.
 func taskPublication(published *publication.Server) publicationpeer.Client {
 	return publicationpeer.New(published, envelope.ValidID)
+}
+
+// LaunchCalls is what the desktop asks of the launch root, where this launch has one.
+func LaunchCalls(lifetime *lifecycle.Capability, gate *fence.Capability) invocation.Group {
+	return invocation.Group{
+		Register: func(server *connect.Server) { launch.New(lifetime, gate).Register(server) },
+		Procedures: []string{
+			computerv1connect.LaunchServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{launch.Methods(opened)}
+		},
+	}
+}
+
+// MemberCalls opens the membership of one connection on a registry of its own, which
+// lives as long as the connection.
+func MemberCalls(membership lifecyclerpc.Membership) (map[string]envelope.Method, error) {
+	return invocation.Open(invocation.Group{
+		Register: func(server *connect.Server) { lifecyclerpc.New(membership).Register(server) },
+		Procedures: []string{
+			computerv1connect.MemberServiceJoinProcedure,
+			computerv1connect.MemberServiceLeaveProcedure,
+			computerv1connect.MemberServiceObserveProcedure,
+		},
+		Methods: func(opened map[string]rpc.Method) []map[string]envelope.Method {
+			return []map[string]envelope.Method{lifecyclerpc.Methods(opened)}
+		},
+	})
 }

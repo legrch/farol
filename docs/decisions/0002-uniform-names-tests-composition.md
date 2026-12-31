@@ -87,9 +87,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 ### 3. Composition root
 
 - `boot` holds `app.go` (the application), `commands.go` (the command table) and
-  `server.go` (the server of serve). `boot/bind` holds the typed calls in
-  `chat.go`, `computer.go` and `task.go`. The only subpackages are
-  `boot/bind` and `boot/container`. Test data and tests of the engine's public
+  `server.go` (the server of serve). The only subpackage is `boot/container`.
+  The typed calls that are opened stand there beside the owners they serve
+  (amended 2026-12-31: before, `boot/bind` held them). Test data and tests of the engine's public
   behavior belong under `tests/` (decision 2).
 - In `boot/container`, `container.go` records what every module shares,
   `shared.go` wires shared values, `serve.go` orders startup, `close.go` orders
@@ -336,7 +336,7 @@ request, each for the package or file that needs it:
 | `tree`                                       | `release/infra/native/tree`                                                                                                                                                                                                                                                            |
 | `wait`                                       | `release/app/services/wait`                                                                                                                                                                                                                                                            |
 | `activation`                                 | `computer/app/capabilities/activation`                                                                                                                                                                                                                                                 |
-| `chat`, `computer`                           | `boot/bind/chat.go`, `boot/bind/computer.go` (decision 3)                                                                                                                                                                                                                              |
+| `chat`, `computer`                           | `boot/container/<subject>.go` (decision 3)                                                                                                                                                                                                                                             |
 | `install`                                    | `release/infra/native/install`                                                                                                                                                                                                                                                         |
 | `ledger`                                     | `computer/app/capabilities/ledger`                                                                                                                                                                                                                                                     |
 | `publication`                                | `computer/app/capabilities/publication`, `computer/contracts/publication`                                                                                                                                                                                                              |

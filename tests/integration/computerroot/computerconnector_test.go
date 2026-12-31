@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
@@ -134,7 +133,7 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	if s == nil {
 		return nil
 	}
-	typed, err := invocation.Open(bind.Connector(s.Service))
+	typed, err := invocation.Open(container.ConnectorCalls(s.Service))
 	if err != nil {
 		panic(err)
 	}
@@ -197,7 +196,7 @@ func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
 		}
 	}
 	// The socket serves what a slot has of the connector's session, and no more.
-	slot, err := bind.SlotConnector[*connectorParts](nil, nil)
+	slot, err := container.SlotConnectorCalls[*connectorParts](nil, nil)
 	if err != nil || len(slot) != 1 {
 		t.Fatal(slot, err)
 	}

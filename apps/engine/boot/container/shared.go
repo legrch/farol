@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/session"
 	fencepeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/fence"
@@ -88,7 +87,7 @@ func (l launchOwners) members() socket.Sessions {
 	return lifecyclerpc.Sessions(func() *lifecycle.Service {
 		return lifecycle.New(lifecycle.Deps{
 			Gate: &sync.Mutex{}, Root: l.root, Fence: l.fence, Timers: systemclock.System{}})
-	}, bind.Member)
+	}, MemberCalls)
 }
 
 // publishedMethods is the modules' closed list of what a connector's socket may serve.
@@ -130,27 +129,31 @@ func (a *storageArea) binding() access.Binding {
 func (r *container) typed() (map[string]envelope.Method, error) {
 	claim, state := r.computer().settingsClaim, settings.New(r.computer().settings).Shown
 	return invocation.Open(
-		bind.Chat(bind.ChatServices{
-			Archive: r.chat().retiredArchive, History: r.chat().history, Operations: r.chat().operations, Saved: r.chat().savedChat,
-			Tasks: r.chat().prepared, Retirement: r.chat().retirement,
-			Turns: r.chat().conversations.Service, Reads: r.chat().reads, Browser: r.chat().browser,
-		}),
-		bind.Session(r.fresh != nil, r.chat().session),
-		bind.Route(r.task().codexRoute, claim),
-		bind.Model(r.task().modelRollback, claim),
-		bind.Registry(r.chat().tabs),
-		bind.HandoffOwner(r.task().owner),
-		bind.Launch(r.launch.lifetime, r.launch.fence),
-		bind.Browse(SettingsReads(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.browsing)),
-		bind.Host(r.computer().desktopFacts),
-		bind.Settings(r.computer().settings, claim),
+		ArchiveCalls(r.chat().retiredArchive),
+		HistoryCalls(r.chat().history),
+		OperationCalls(r.chat().operations),
+		ConversationCalls(r.chat().savedChat),
+		TaskCalls(r.chat().prepared),
+		RetirementCalls(r.chat().retirement),
+		TurnCalls(r.chat().conversations.Service),
+		ReadCalls(r.chat().reads),
+		BrowserCalls(r.chat().browser),
+		SessionCalls(r.fresh != nil, r.chat().session),
+		RouteCalls(r.task().codexRoute, claim),
+		ModelCalls(r.task().modelRollback, claim),
+		RegistryCalls(r.chat().tabs),
+		HandoffOwnerCalls(r.task().owner),
+		LaunchCalls(r.launch.lifetime, r.launch.fence),
+		BrowseCalls(SettingsReads(r.computer().ingress.held, r.computer().ingress.root, r.computer().ingress.browsing)),
+		HostCalls(r.computer().desktopFacts),
+		SettingsCalls(r.computer().settings, claim),
 		// A launch without a settings document has no owner of the key either.
-		bind.Custody(r.computer().custody, state, claim),
-		bind.Folders(r.computer().approved, r.computer().folders, state, r.computer().folderGuide, claim),
-		bind.Authority(r.computer().authority, r.computer().holds, state, claim),
-		bind.Connection(r.computer().connection, state, claim),
-		bind.Connector(r.computer().connector.Service),
-		bind.Support(evidence.Where(r.computer().settings, r.computer().support), claim),
+		CustodyCalls(r.computer().custody, state, claim),
+		FoldersCalls(r.computer().approved, r.computer().folders, state, r.computer().folderGuide, claim),
+		AuthorityCalls(r.computer().authority, r.computer().holds, state, claim),
+		ConnectionCalls(r.computer().connection, state, claim),
+		ConnectorCalls(r.computer().connector.Service),
+		SupportCalls(evidence.Where(r.computer().settings, r.computer().support), claim),
 	)
 }
 

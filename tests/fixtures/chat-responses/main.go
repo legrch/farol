@@ -14,7 +14,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -187,11 +186,11 @@ func compose(ctx context.Context, scenario string) (*desktopserver.Server, *stat
 	if err != nil {
 		return nil, nil, err
 	}
-	services := bind.ChatServices{Turns: ingress.Service}
+	calls := []invocation.Group{container.TurnCalls(ingress.Service)}
 	if scenario == "reciprocal" {
-		services.Browser = exchange
+		calls = append(calls, container.BrowserCalls(exchange))
 	}
-	methods, err := invocation.Open(bind.Chat(services))
+	methods, err := invocation.Open(calls...)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	auditcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -45,7 +45,7 @@ func TestTheOperationsLogTellsTheDesktopFromAnAttachedProcess(t *testing.T) {
 	store, timers := &journal{}, &fake.Timers{}
 	log := operations.New(t.Context(), operations.Deps{Timers: timers, Gate: &sync.Mutex{}, Now: time.Now, Stored: true, Log: auditcap.New(auditcap.Deps{
 		Repository: store, Clock: fake.Clock{At: time.UnixMilli(1_790_000_000_000)}, Limits: audit.Kept, Gate: &sync.Mutex{}})})
-	pipes, err := bind.OperationsLog(log)
+	pipes, err := container.OperationsLog(log)
 	if err != nil {
 		t.Fatal(err)
 	}

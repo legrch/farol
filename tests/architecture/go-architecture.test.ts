@@ -161,10 +161,6 @@ describe("the executable root Go architecture boundary", () => {
       "GO_CONTAINER_IMPORT",
     );
     denied(
-      edge("apps/engine/cmd/farol", "apps/engine/boot/bind"),
-      "GO_CONTAINER_IMPORT",
-    );
-    denied(
       edge(
         "apps/engine/modules/chat/inbound/cli/recovery",
         "apps/engine/boot/container",
@@ -964,7 +960,6 @@ describe("the executable root Go architecture boundary", () => {
       "GO_RPC_IMPORT",
     );
     for (const from of [
-      "apps/engine/boot/bind",
       "apps/engine/boot/container",
       "apps/engine/modules/chat/inbound/rpc/archive",
     ])
@@ -991,7 +986,7 @@ describe("the executable root Go architecture boundary", () => {
       "gen/chat/v1",
       "apps/engine/modules/chat/inbound/rpc/archive",
       "apps/engine/modules/chat/inbound/peers/turn",
-      "apps/engine/boot/bind",
+      "apps/engine/boot/container",
     ])
       denied(edge(kit, to), "GO_KIT_DEPENDENCY", `${kit}/policy.go`);
   });
@@ -3404,6 +3399,7 @@ describe("ADR-0002 migration rules", () => {
     "computer",
     "connector",
     "container",
+    "conversation",
     "operations",
     "profile",
     "serve",
@@ -3422,10 +3418,6 @@ describe("ADR-0002 migration rules", () => {
       ...containerStems.map((stem) => [
         `apps/engine/boot/container/${stem}.go`,
         "package container\n",
-      ]),
-      ...["chat", "computer", "release", "task"].map((stem) => [
-        `apps/engine/boot/bind/${stem}.go`,
-        "package bind\n",
       ]),
     ]);
     expect(reportsOf(valid, "GO_BOOT_FILE")).toEqual([]);
@@ -3464,7 +3456,7 @@ describe("ADR-0002 migration rules", () => {
           "apps/engine/boot/task.go": "package boot\n",
           "apps/engine/boot/container/custody.go": "package container\n",
           "apps/engine/boot/container/serve_darwin.go": "package container\n",
-          "apps/engine/boot/bind/workspace.go": "package bind\n",
+          "apps/engine/boot/bind/chat.go": "package bind\n",
           "apps/engine/boot/container/area/release.go": "package area\n",
           "apps/engine/boot/wiring/release.go": "package wiring\n",
         },
@@ -3473,8 +3465,8 @@ describe("ADR-0002 migration rules", () => {
     ).toEqual(
       [
         [
-          "apps/engine/boot/bind/workspace.go",
-          "A binding holds only chat.go, computer.go, release.go, task.go",
+          "apps/engine/boot/bind/chat.go",
+          "Boot has no subpackage but apps/engine/boot/container",
         ],
         ["apps/engine/boot/boot.go", `Boot holds only ${set}`],
         ["apps/engine/boot/chat.go", `Boot holds only ${set}`],
@@ -3482,7 +3474,7 @@ describe("ADR-0002 migration rules", () => {
         ["apps/engine/boot/computer.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/container/area/release.go",
-          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
+          "Boot has no subpackage but apps/engine/boot/container",
         ],
         [
           "apps/engine/boot/container/custody.go",
@@ -3497,24 +3489,21 @@ describe("ADR-0002 migration rules", () => {
         ["apps/engine/boot/wiring.go", `Boot holds only ${set}`],
         [
           "apps/engine/boot/wiring/release.go",
-          "Boot has no subpackage but apps/engine/boot/bind and apps/engine/boot/container",
+          "Boot has no subpackage but apps/engine/boot/container",
         ],
       ].map(([file, detail]) => ({ code: "GO_BOOT_FILE", file, detail })),
     );
   });
 
-  it("GO_BOOT_TEST refuses a test of the container and of the bindings", () => {
+  it("GO_BOOT_TEST refuses a test of the container", () => {
     const code = "package container\n";
     const found = {
       "apps/engine/boot/container/commands.go": code,
       "apps/engine/boot/container/commands_test.go": code,
       "apps/engine/boot/container/container_test.go": code,
-      "apps/engine/boot/bind/chat.go": "package bind\n",
-      "apps/engine/boot/bind/chat_test.go": "package bind\n",
       "apps/engine/boot/container/testdata/source.json": "{}\n",
     };
     expect(reportsOf(found, "GO_BOOT_TEST").map(({ file }) => file)).toEqual([
-      "apps/engine/boot/bind/chat_test.go",
       "apps/engine/boot/container/commands_test.go",
       "apps/engine/boot/container/container_test.go",
       "apps/engine/boot/container/testdata",

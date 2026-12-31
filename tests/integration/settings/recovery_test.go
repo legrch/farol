@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
@@ -299,9 +299,9 @@ func compose(t *testing.T) *composed {
 		Lifecycle: beside, Starts: beside, Session: beside, Slot: c.slot, Ended: func(bool) {}, Desktop: beside,
 		Folders: c.folders, Commanded: func(context.Context, bool) {}, Now: time.Now, NewID: profile.NewID})
 	lease := invocation.Claims()
-	c.window, err = invocation.Open(bind.Settings(c.owner, lease))
+	c.window, err = invocation.Open(container.SettingsCalls(c.owner, lease))
 	must(t, err)
-	c.change, err = invocation.Open(bind.Authority(c.authority, authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
+	c.change, err = invocation.Open(container.AuthorityCalls(c.authority, authoritysvc.New(authoritysvc.Deps{Desktop: beside, Slot: c.slot, NewID: profile.NewID, AfterFunc: context.AfterFunc}), settingsrpc.New(c.owner).Shown, lease))
 	must(t, err)
 	c.resume = resume.New(resume.Deps{
 		Records: c.owner, Now: time.Now, Checks: records,
