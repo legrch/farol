@@ -67,19 +67,6 @@ func (s *Store) updateApproval(ctx context.Context, revision uint64, value autho
 	}
 	return s.commitWithPublication(ctx, n, withPublication)
 }
-func (s *Store) RevokeApproval(ctx context.Context, revision uint64) error {
-	s.mutex.Lock()
-	defer s.mutex.Unlock()
-	n, err := s.next(ctx, revision)
-	if err != nil {
-		return err
-	}
-	// Preserve the seen generation. Reissue after revocation needs a later owner
-	// approval generation; a cached startup approval cannot resurrect consent.
-	n.Approval = nil
-	n.SeenApproval = true
-	return s.commit(ctx, n)
-}
 func (s *Store) Admit(ctx context.Context, revision uint64, input authority.Admission, identity authority.ParticipantAdmission) (*authority.Participant, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()

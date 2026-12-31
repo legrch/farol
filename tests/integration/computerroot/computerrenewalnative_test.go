@@ -331,7 +331,10 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.RevokeApproval(ctx, status.Revision); err != nil {
+	// Consent is withdrawn by publishing the next generation.
+	withdrawn := root.known().Approval.Clone()
+	withdrawn.Generation++
+	if err := store.UpdateApproval(ctx, status.Revision, withdrawn); err != nil {
 		t.Fatal(err)
 	}
 	if got := p.call(t, "computer.connector.verification", "", observation); got.Status != "refused" || got.Code == nil || *got.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || len(got.Data) != 0 {

@@ -42,6 +42,11 @@ type stateFixture struct {
 	participant           authority.ParticipantAdmission
 }
 
+// Open opens the existing store, as OpenMode does for every mode but "create".
+func Open(root string, binding Binding, clock port.Clock) (*Store, error) {
+	return OpenMode(context.Background(), "open", root, binding, clock)
+}
+
 func fixtureState(t *testing.T) stateFixture {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())

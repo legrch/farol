@@ -1,6 +1,7 @@
 package access
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -10,6 +11,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"golang.org/x/sys/unix"
 )
+
+func openDisk(root string) (*disk, error) {
+	return openDiskWithCleanup(root, nativeCleanup{})
+}
+func openDiskWithCleanup(root string, cleanup nativeCleanup) (*disk, error) {
+	return openDiskWithin(context.Background(), root, cleanup)
+}
 
 // This injects a symbolic sync receipt error on disposable state. It does not
 // reproduce a physical OS sync/close refusal or an installed incident.
@@ -123,12 +131,7 @@ func assertConsumed(t *testing.T, d *disk, p *closeProbe, count int) {
 	}
 }
 
-func TestConstructorCleanupReceiptRequiresExplicitEvidence(t *testing.T) {
-	for _, err := range []error{nil, unavailable(), errors.New("unrelated refusal"), &CommitFailure{Unknown: true}} {
-		if ConstructorCleanup(err) != ConstructorCleanupUnreported {
-			t.Fatal("absence of a cleanup receipt became confirmation")
-		}
-	}
+func TestARefusedOpeningKeepsItsTextAndCauses(t *testing.T) {
 	root := privateAccessRoot(t)
 	for _, constructor := range []func(string, Binding, port.Clock) (*Store, error){Create, Open} {
 		for _, invalid := range []struct {
@@ -136,8 +139,8 @@ func TestConstructorCleanupReceiptRequiresExplicitEvidence(t *testing.T) {
 			clock   port.Clock
 		}{{Binding{}, newClock()}, {testBinding, nil}} {
 			owner, err := constructor(root, invalid.binding, invalid.clock)
-			if owner != nil || ConstructorCleanup(err) != ConstructorCleanupNotAcquired || CleanupUnknown(err) {
-				t.Fatal("validation refusal did not explicitly report no acquisition")
+			if owner != nil {
+				t.Fatal("validation refusal returned an owner")
 			}
 			safeStoreError(t, err)
 		}
@@ -145,19 +148,19 @@ func TestConstructorCleanupReceiptRequiresExplicitEvidence(t *testing.T) {
 	missing := filepath.Join(root, "missing")
 	owner, err := Open(missing, testBinding, newClock())
 	var pathErr *os.PathError
-	if owner != nil || ConstructorCleanup(err) != ConstructorCleanupNotAcquired || !errors.Is(err, os.ErrNotExist) || !errors.As(err, &pathErr) {
-		t.Fatal("pre-acquisition refusal lost its status or native cause")
+	if owner != nil || !errors.Is(err, os.ErrNotExist) || !errors.As(err, &pathErr) {
+		t.Fatal("pre-acquisition refusal lost its native cause")
 	}
 	safeStoreError(t, err)
 	owner, err = Open(root, testBinding, newClock())
-	if owner != nil || ConstructorCleanup(fmt.Errorf("wrapped: %w", err)) != ConstructorCleanupConfirmed || CleanupUnknown(err) || !errors.Is(err, unix.ENOENT) {
-		t.Fatal("known-clean missing-state refusal was not explicit")
+	if owner != nil || !errors.Is(err, unix.ENOENT) {
+		t.Fatal("missing state was not refused")
 	}
 	safeStoreError(t, err)
-	// The missing state still cannot be restored, even after confirmed cleanup.
+	// The missing state still cannot be restored by a second attempt.
 	owner, err = Open(root, testBinding, newClock())
 	if owner != nil || err == nil {
-		t.Fatal("cleanup classification fabricated a restorable state")
+		t.Fatal("a refused opening fabricated a restorable state")
 	}
 }
 
@@ -204,15 +207,12 @@ func TestOpenDiskConstructorFailureClosesOnlyAcquiredDescriptions(t *testing.T) 
 					d.close()
 					t.Fatal("unsafe constructor returned an owner")
 				}
-				want, count := ConstructorCleanupConfirmed, 2
+				count := 2
 				if kind == "directory-mode" || kind == "lock-symlink" {
 					count = 1
 				}
-				if lost {
-					want = ConstructorCleanupUnknown
-				}
-				if ConstructorCleanup(err) != want || CleanupUnknown(err) != lost || OutcomeUnknown(err) || len(p.fds) != count {
-					t.Fatal("constructor cleanup receipt disagrees with acquired ownership")
+				if OutcomeUnknown(err) || len(p.fds) != count {
+					t.Fatal("constructor did not close exactly what it acquired")
 				}
 				safeStoreError(t, err)
 				if lost && (!errors.Is(err, lockCause) || (count == 2 && !errors.Is(err, dirCause))) {

@@ -77,26 +77,23 @@ type Status struct {
 }
 
 // Create starts with no approval and no participants. It cannot replace an
-// existing snapshot. Open restores exactly the protected current state, never
-// an expired launch snapshot or a fabricated default approval.
+// existing snapshot.
 func Create(root string, binding Binding, clock port.Clock) (*Store, error) {
 	return open(context.Background(), root, binding, clock, true)
-}
-func Open(root string, binding Binding, clock port.Clock) (*Store, error) {
-	return open(context.Background(), root, binding, clock, false)
 }
 
 // OpenMode selects by the trusted launcher's store mode: "create" provisions
 // the first snapshot and every other mode opens the existing one. Neither falls
-// back to the other. A predecessor that still holds the store is waited for as
-// ctx says.
+// back to the other. Opening restores exactly the protected current state, never
+// an expired launch snapshot or a fabricated default approval. A predecessor
+// that still holds the store is waited for as ctx says.
 func OpenMode(ctx context.Context, mode, root string, binding Binding, clock port.Clock) (*Store, error) {
 	return open(ctx, root, binding, clock, mode == "create")
 }
 
 func open(ctx context.Context, root string, b Binding, clock port.Clock, create bool) (*Store, error) {
 	if !validBinding(b) || clock == nil {
-		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)
+		return nil, unavailable()
 	}
 	return openWithDisk(root, b, clock, create, func(root string) (*disk, error) {
 		return openDiskWithin(ctx, root, nativeCleanup{})
@@ -107,24 +104,15 @@ func open(ctx context.Context, root string, b Binding, clock port.Clock, create 
 // Production callers cannot select a weaker restore path.
 func openWithDisk(root string, b Binding, clock port.Clock, create bool, openDisk func(string) (*disk, error)) (*Store, error) {
 	if !validBinding(b) || clock == nil {
-		return nil, constructorError(unavailable(), ConstructorCleanupNotAcquired)
+		return nil, unavailable()
 	}
 	d, err := openDisk(root)
 	if err != nil {
-		var failure *constructorFailure
-		if !errors.As(err, &failure) {
-			return nil, constructorError(err, ConstructorCleanupUnreported)
-		}
 		return nil, err
 	}
 	s := &Store{binding: b, disk: d, clock: clock}
 	fail := func(primary error) (*Store, error) {
-		closed := d.close()
-		cleanup := ConstructorCleanupConfirmed
-		if closed != nil {
-			cleanup = ConstructorCleanupUnknown
-		}
-		return nil, constructorError(errors.Join(primary, closed), cleanup)
+		return nil, refuse(primary, d.close())
 	}
 	if create {
 		initial := state{Participants: map[string]retainedParticipant{}}

@@ -43,13 +43,9 @@ func TestConstructorRetainsPrimaryAndEveryCleanupCause(t *testing.T) {
 				owner.Close()
 				t.Fatal("failed restore returned authority")
 			}
-			want := ConstructorCleanupConfirmed
-			if lost {
-				want = ConstructorCleanupUnknown
-			}
 			var native *os.PathError
-			if ConstructorCleanup(err) != want || CleanupUnknown(err) != lost || !OutcomeUnknown(err) || !errors.Is(err, primary) || !errors.Is(err, unix.EIO) || !errors.As(err, &native) || native != primary {
-				t.Fatal("restore lost its primary cause, uncertainty, or explicit cleanup status")
+			if !OutcomeUnknown(err) || !errors.Is(err, primary) || !errors.Is(err, unix.EIO) || !errors.As(err, &native) || native != primary {
+				t.Fatal("restore lost its primary cause or uncertainty")
 			}
 			if lost {
 				var receipt *lostCloseReceipt
@@ -95,7 +91,7 @@ func TestConstructorRejectsEveryLostFileCloseReceipt(t *testing.T) {
 				}
 				owner, err := openWithDisk(root, testBinding, newClock(), create, factory)
 				if fault == 0 {
-					if err != nil || owner == nil || p.fileCalls != last || ConstructorCleanup(err) != ConstructorCleanupUnreported {
+					if err != nil || owner == nil || p.fileCalls != last {
 						t.Fatal("valid constructor control failed")
 					}
 					if observed := status(t, owner); observed != (Status{}) {
@@ -109,8 +105,8 @@ func TestConstructorRejectsEveryLostFileCloseReceipt(t *testing.T) {
 						owner.Close()
 						t.Fatal("lost file close receipt returned a usable owner")
 					}
-					if ConstructorCleanup(err) != ConstructorCleanupUnknown || !CleanupUnknown(err) || !errors.Is(err, cause) {
-						t.Fatal("file close failure was not retained as unknown cleanup")
+					if !errors.Is(err, cause) {
+						t.Fatal("file close failure was not retained")
 					}
 					safeStoreError(t, err)
 					// The first receipt of a create is that of the private file, before
@@ -178,7 +174,7 @@ func TestReadCloseFailureCannotReturnBytesOrDiscloseSnapshot(t *testing.T) {
 					t.Fatal("uncertain read returned a live status")
 				}
 			}
-			if !CleanupUnknown(err) || OutcomeUnknown(err) || !errors.Is(err, cause) {
+			if OutcomeUnknown(err) || !errors.Is(err, cause) {
 				t.Fatal("lost read close receipt was hidden")
 			}
 			safeStoreError(t, err)
@@ -187,7 +183,7 @@ func TestReadCloseFailureCannotReturnBytesOrDiscloseSnapshot(t *testing.T) {
 				t.Fatal("owner reused/disclosed state after uncertain read cleanup")
 			}
 			first := f.store.Close()
-			if !CleanupUnknown(first) || !errors.Is(first, cause) || f.store.Close() != first {
+			if !errors.Is(first, cause) || f.store.Close() != first {
 				t.Fatal("later Close erased read cleanup uncertainty")
 			}
 			safeStoreError(t, first)
@@ -214,7 +210,7 @@ func TestCloseLostReceiptIsStickyAndDoesNotRecloseReusedFD(t *testing.T) {
 	}
 	f.store.disk.cleanup = p.hooks()
 	first := f.store.Close()
-	if !CleanupUnknown(first) || OutcomeUnknown(first) || !errors.Is(first, lockCause) || !errors.Is(first, dirCause) {
+	if OutcomeUnknown(first) || !errors.Is(first, lockCause) || !errors.Is(first, dirCause) {
 		t.Fatal("Close discarded an original owned-handle receipt")
 	}
 	safeStoreError(t, first)
@@ -255,7 +251,7 @@ func TestDecodeRefusalPreservesPrimaryBeforeConstructorCleanup(t *testing.T) {
 		}
 		var syntax *json.SyntaxError
 		var typed *json.UnmarshalTypeError
-		if (!errors.As(err, &syntax) && !errors.As(err, &typed)) || !errors.Is(err, cause) || ConstructorCleanup(err) != ConstructorCleanupUnknown {
+		if (!errors.As(err, &syntax) && !errors.As(err, &typed)) || !errors.Is(err, cause) {
 			t.Fatal("decode failure or cleanup cause disappeared")
 		}
 		safeStoreError(t, err)
@@ -280,7 +276,7 @@ func TestPublicationRetainsCausesWithoutConflatingCleanup(t *testing.T) {
 			}
 			return cause
 		})
-		if !errors.Is(err, cause) || OutcomeUnknown(err) != attempted || CleanupUnknown(err) || f.store.poisoned != attempted {
+		if !errors.Is(err, cause) || OutcomeUnknown(err) != attempted || f.store.poisoned != attempted {
 			t.Fatal("guard cause or original publication classification was lost")
 		}
 		safeStoreError(t, err)
@@ -305,7 +301,7 @@ func TestPublicationFileCloseFailuresKeepOriginalBytesAndUnknownFence(t *testing
 			p.fileFaultAt, p.fileCause = fault, cause
 			f.store.disk.cleanup = p.hooks()
 			err = f.store.RevokeApproval(context.Background(), 1)
-			if !CleanupUnknown(err) || !errors.Is(err, cause) || OutcomeUnknown(err) != (fault == 4) || !f.store.poisoned {
+			if !errors.Is(err, cause) || OutcomeUnknown(err) != (fault == 4) || !f.store.poisoned {
 				t.Fatal("publication file-close failure was silently accepted or misclassified")
 			}
 			safeStoreError(t, err)
@@ -356,7 +352,7 @@ func TestLateTemporaryCleanupFailureCannotMasqueradeAsKnownRefusal(t *testing.T)
 		}
 		return cause
 	})
-	if !f.store.poisoned || !errors.Is(err, cause) || (!errors.Is(err, unix.EPERM) && !errors.Is(err, unix.EISDIR)) || OutcomeUnknown(err) || CleanupUnknown(err) {
+	if !f.store.poisoned || !errors.Is(err, cause) || (!errors.Is(err, unix.EPERM) && !errors.Is(err, unix.EISDIR)) || OutcomeUnknown(err) {
 		t.Fatal("late entry cleanup failure hid its cause or left a usable owner")
 	}
 	safeStoreError(t, err)
@@ -365,8 +361,6 @@ func TestLateTemporaryCleanupFailureCannotMasqueradeAsKnownRefusal(t *testing.T)
 func TestStoreWrappersAreClassifiedRefusals(t *testing.T) {
 	cause := errors.New("unclassified native cause")
 	for name, err := range map[string]error{
-		"constructor":  &constructorFailure{cause: cause},
-		"cleanup":      &cleanupFailure{cause: cause},
 		"store":        &storeFailure{cause: cause},
 		"store refuse": refuse(cause),
 	} {
@@ -375,9 +369,7 @@ func TestStoreWrappersAreClassifiedRefusals(t *testing.T) {
 		}
 	}
 	for name, got := range map[string]kernel.Kind{
-		"constructor": (*constructorFailure)(nil).Kind(),
-		"cleanup":     (*cleanupFailure)(nil).Kind(),
-		"store":       (*storeFailure)(nil).Kind(),
+		"store": (*storeFailure)(nil).Kind(),
 	} {
 		if got != kernel.Unknown {
 			t.Fatalf("nil %s classified %v, want Unknown", name, got)
