@@ -1,6 +1,9 @@
 package outcome
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
+)
 
 // readsBack are the reads that look back at an effect: their own failure tells
 // nothing of it, and an outcome they answer as unknown never says to do the
@@ -25,6 +28,45 @@ const (
 	StartsOff       = `Nothing started. Commands are off. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces.`
 	ReadsWorkspace  = `Nothing was read. Commands are set to Workspace only: read with the same operationId and handle, stdoutOffset and stderrOffset up to 4194304 and without tail.`
 )
+
+// Withheld is what a start is told while no command can run: refusal is why the
+// engine withholds the commands that the owner has on, and empty where they are
+// off.
+func Withheld(refusal string) string {
+	if refusal == "" {
+		return StartsOff
+	}
+	return "Nothing started. " + CommandsUnavailable(refusal) + " Do not work around it: tell the owner."
+}
+
+// Unoffered is what a call of a tool that this connection cannot serve is told.
+// A read that looks back at an effect says first that it tells nothing of it.
+func Unoffered(tool catalogue.Tool, offer catalogue.Offer) string {
+	begin, never := "Nothing was read. ", ""
+	if tool.Kind.Effect() {
+		begin = "Nothing was done. "
+	} else if back, looks := readsBack[tool.Name]; looks {
+		begin, never = "This says nothing about "+back.subject+". Nothing was read. ", " "+back.never
+	}
+	return begin + unoffered(tool, offer) + never
+}
+
+func unoffered(tool catalogue.Tool, offer catalogue.Offer) string {
+	const ask = " Do not work around it: ask the owner, who sets Commands in Setup → Workspaces."
+	switch {
+	case tool.Family == catalogue.Tasks:
+		return "Farol was started without coding tasks, and changing Commands does not turn them on: tell the owner."
+	case tool.Family != catalogue.Process:
+		return "This connection does not offer this now: tell the owner."
+	case offer.ShellRefusal != "":
+		return CommandsUnavailable(offer.ShellRefusal) + " Tell the owner."
+	case offer.Commands != authority.WorkspaceCommands && offer.Commands != authority.FullCommands:
+		return "Commands are off." + ask
+	case tool.FullOnly() && offer.Commands == authority.WorkspaceCommands:
+		return "This works only where Commands are set to Full access." + ask
+	}
+	return "Commands are on, but Farol cannot run them now: ask the owner to look at Setup → Workspaces."
+}
 
 // accessMismatch is for the engine's own refusal, where the form in force is
 // not known here.

@@ -88,6 +88,16 @@ func (o Offer) Serves(method string) bool {
 	return o.served[method]
 }
 
+// Offers says whether this connection can serve the tool now.
+func (o Offer) Offers(tool Tool) bool {
+	return tool.Always || o.Serves(tool.Method) && (tool.needs == nil || tool.needs(o))
+}
+
+// FullOnly says that the tool works only where Commands are set to Full access.
+func (t Tool) FullOnly() bool {
+	return slices.Contains(jobs, t.Method)
+}
+
 func (o Offer) mutates() bool {
 	return o.Serves(mutations[0])
 }
@@ -98,8 +108,4 @@ func (o Offer) full() bool {
 
 func (o Offer) runs() bool {
 	return o.Serves(processes[0])
-}
-
-func (o Offer) tasks() bool {
-	return slices.ContainsFunc(taskReads, o.Serves)
 }

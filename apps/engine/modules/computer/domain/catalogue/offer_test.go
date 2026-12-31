@@ -30,7 +30,7 @@ func TestJudge(t *testing.T) {
 		if !errors.Is(err, test.want) || test.want == nil && err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
-		if err != nil && len(Served(offer)) != len(Served(Offer{})) {
+		if err != nil && slices.ContainsFunc(All(), func(tool Tool) bool { return !tool.Always && offer.Offers(tool) }) {
 			t.Errorf("%s: a refused offer serves tools", name)
 		}
 	}

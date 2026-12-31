@@ -292,8 +292,9 @@ func TestFullJobTools(t *testing.T) {
 			}
 		}
 		restricted := openCommands(t, methods, nil, nil, authority.WorkspaceCommands)
-		if strings.Contains(string(restricted.List()), `"name":"`+tc.name+`"`) {
-			t.Fatal("exposed to Workspace", tc.name)
+		raw, err = restricted.Call(t.Context(), tc.name, []byte(tc.args))
+		if err != nil || !strings.Contains(string(raw), "only where Commands are set to Full access") || len(restricted.engine.asked) != 0 {
+			t.Fatal("served to Workspace", tc.name, string(raw), err)
 		}
 	}
 }

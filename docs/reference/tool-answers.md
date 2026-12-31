@@ -17,6 +17,32 @@ An argument that a tool's schema refuses never reaches Farol. Such an answer has
 no status: it is the MCP SDK's error text, which names the argument and the rule
 it broke.
 
+## A tool that this connection cannot serve
+
+Every connection lists the same tools with the same words, because ChatGPT keeps
+the list that it got when the owner connected Farol. A call of a tool that this
+connection cannot serve, once its arguments pass, answers `refused` with
+`connector_method_unsupported`. Nothing is asked of the engine and nothing is
+written to the operations log. The message says what the owner can do:
+
+| Tool and setting                                                       | Why it cannot serve                                                                                                                   |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| A command tool that Farol withholds although the owner has Commands on | Commands are on but unavailable right now because …. Tell the owner.                                                                  |
+| A command tool, Commands neither Workspace only nor Full               | Commands are off. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces.                                      |
+| `computer_shell_list`, `computer_shell_input`, Commands Workspace only | This works only where Commands are set to Full access. Do not work around it: ask the owner, who sets Commands in Setup → Workspaces. |
+| Another command tool, Commands on                                      | Commands are on, but Farol cannot run them now: ask the owner to look at Setup → Workspaces.                                          |
+| A coding task tool, whatever Commands is set to                        | Farol was started without coding tasks, and changing Commands does not turn them on: tell the owner.                                  |
+| Every other tool                                                       | This connection does not offer this now: tell the owner.                                                                              |
+
+The message begins with "Nothing was done." for an effect and with "Nothing was
+read." for a read. A read that looks back at an effect says before that that it
+tells nothing about the effect, and ends with the warning not to repeat it.
+
+`computer_shell_start` while Commands are off or withheld answers
+`AUTHORITY_COMMAND_DENIED`, with the same reason. `coding_task_status` asked for
+`includeResult` where the engine does not read the text answers the status, with
+`connector_method_unsupported` in `resultUnavailable`.
+
 ## What each status leaves open
 
 `refused`, `unavailable` and `unsupported` mean that this call did nothing.

@@ -345,12 +345,7 @@ type session struct {
 
 func open(t testing.TB, capabilities []string, exchanges []exchange) session {
 	t.Helper()
-	return openWithShell(t, capabilities, exchanges, nil)
-}
-
-func openWithShell(t testing.TB, capabilities []string, exchanges []exchange, refusal *string) session {
-	t.Helper()
-	return openCommands(t, capabilities, exchanges, refusal, authority.WorkspaceCommands)
+	return openCommands(t, capabilities, exchanges, nil, authority.WorkspaceCommands)
 }
 
 func openCommands(t testing.TB, capabilities []string, exchanges []exchange, refusal *string, commands authority.Commands) session {
@@ -466,13 +461,8 @@ func (r recording) open(t testing.TB) session {
 // Every method the recorded server asked of the engine has a row in the table,
 // and so has every tool it listed or was called by.
 func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
-	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
-	offer, err := catalogue.Judge(r.capabilities)
-	if err != nil {
-		t.Fatal(err)
-	}
 	names, methods := map[string]bool{}, map[string]bool{catalogue.TaskResult: true}
-	for _, tool := range catalogue.Served(offer) {
+	for _, tool := range catalogue.All() {
 		names[tool.Name], methods[tool.Method] = true, true
 	}
 	files, _ := filepath.Glob(golden + "sessions/*.json")
@@ -513,7 +503,7 @@ func TestEveryRecordedToolAndMethodHasARow(t *testing.T) {
 			t.Errorf("no row for %s", object(tool).Text("name"))
 		}
 	}
-	if len(names) != 22 {
+	if len(names) != 24 {
 		t.Errorf("%d rows", len(names))
 	}
 }

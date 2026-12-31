@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -51,10 +52,8 @@ func TestNothingIsSentAgain(t *testing.T) {
 func TestWithheldCommandsOnBothDiscoveryAnswers(t *testing.T) {
 	r := recorded(t, object(read(t, golden+"sessions/tools-success.json")))
 	reason := "executable_integrity"
-	s := openWithShell(t, []string{"computer.connector.verification"}, r.exchanges, &reason)
-	if !strings.Contains(string(s.List()), "It reports when Commands are on but unavailable.") {
-		t.Fatal("missing catalogue notice")
-	}
+	// The engine leaves such a connection without commands.
+	s := openCommands(t, []string{"computer.connector.verification"}, r.exchanges, &reason, authority.NoCommands)
 	for _, tool := range []string{"computer_connection_status", "computer_workspace_catalogue"} {
 		raw, err := s.Call(t.Context(), tool, nil)
 		if err != nil {
@@ -63,6 +62,9 @@ func TestWithheldCommandsOnBothDiscoveryAnswers(t *testing.T) {
 		answer, err := document.Decode(raw)
 		if err != nil || object(answer).Text("structuredContent.message") != "Commands are on but unavailable right now because Farol could not verify the system or the files it needs to run commands." {
 			t.Fatalf("%s: %s %v", tool, raw, err)
+		}
+		if tool == "computer_connection_status" && object(answer).Text("structuredContent.data.capabilities.commands") != "unavailable" {
+			t.Fatalf("the mode: %s", raw)
 		}
 	}
 	if len(s.engine.asked) != 2 {

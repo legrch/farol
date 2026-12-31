@@ -36,6 +36,15 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	}
 	input, _ = tool.Input.Clean(input).(*document.Object)
 	off := tool.Kind == catalogue.Start && r.offer.Commands != authority.WorkspaceCommands && r.offer.Commands != authority.FullCommands
+	// A start while Commands are off has an answer of its own below.
+	if !off && !r.offer.Offers(tool) {
+		id, err := r.deps.IDs.NewID()
+		if err != nil {
+			return nil, err
+		}
+		one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
+		return encoded(one.failure("refused", "connector_method_unsupported").With("message", outcome.Unoffered(tool, r.offer))), nil
+	}
 	input, mismatch := r.moded(tool, input)
 	// Sending a start again under an ID that this connection already sent could
 	// run its command twice, whatever form the call has now.
@@ -51,7 +60,7 @@ func (r *connection) Call(ctx context.Context, name string, arguments []byte) ([
 	one := &attempt{registry: r, tool: tool, input: input, id: id, operationID: input.Text("operationId")}
 	switch {
 	case off:
-		return encoded(one.failure("refused", "AUTHORITY_COMMAND_DENIED").With("message", outcome.StartsOff)), nil
+		return encoded(one.failure("refused", "AUTHORITY_COMMAND_DENIED").With("message", outcome.Withheld(r.offer.ShellRefusal))), nil
 	case sent:
 		return encoded(one.failure("unknown", "PROCESS_OUTCOME_UNKNOWN")), nil
 	}

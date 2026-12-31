@@ -75,6 +75,11 @@ const commandBytes = () =>
 const stdinBytes = () =>
   go("infra/clients/shell/client", "len\\(request\\.Stdin\\) > N");
 
+// The limits of the task module, whose tools every connection lists too.
+const task = (file: string, written: string) => go(`../task/${file}`, written);
+const followUp = () =>
+  `at most ${size(task("app/capabilities/effect/send", "maxMessage = N"))}`;
+
 // Every number a description may hold, with where it comes from.
 const said = (): Record<string, string[]> => ({
   computer_workspace_write: [
@@ -118,6 +123,25 @@ const said = (): Record<string, string[]> => ({
     `up to ${size(window())} of each`,
     "waits up to 8 seconds",
   ],
+  computer_shell_list: [
+    `up to ${go("domain/process/list", "recentJobs = N")} Full commands`,
+  ],
+  // Where a sequence starts is no limit.
+  computer_shell_input: ["sequence 0"],
+  coding_project_list: [
+    `at most ${task("app/services/handoff/catalogue", "maximumProjects = N")}`,
+  ],
+  coding_task_list: [
+    `At most ${task("app/services/handoff/list", "maxRows = N")} rows`,
+  ],
+  coding_task_status: [
+    `at most ${size(task("infra/clients/codex/client", "maxResultBytes = N"))}`,
+  ],
+  coding_task_create: [
+    `(${size(task("app/capabilities/effect/send", "maxMessage = N"))} maximum)`,
+  ],
+  coding_task_message: [followUp()],
+  coding_task_continue: [`of ${followUp()}`],
 });
 
 it("says no number that is not one of Go's limits", async () => {
