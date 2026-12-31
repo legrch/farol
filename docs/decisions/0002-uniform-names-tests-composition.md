@@ -477,6 +477,10 @@ linux, and fails on a function that it does not reach. Its list of exceptions
 carries a reason for each. It does not see an interface method that nobody calls:
 the interface counts as its user.
 
+The desktop has the same rule by names, in
+[`tests/architecture/desktop-callers.test.ts`](../../tests/architecture/desktop-callers.test.ts).
+It does not judge a name that is declared more than once.
+
 Two more are notes (`NOTE` lines and `notes` in `--json`). They have no baseline
 and never change the exit status:
 
