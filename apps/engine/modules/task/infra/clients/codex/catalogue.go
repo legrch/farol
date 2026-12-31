@@ -3,10 +3,14 @@ package codex
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
+
+// The most pages one model list may take.
+const maxModelPages = 20
 
 func (c *Client) catalogue(ctx context.Context) error {
 	cursor := ""
@@ -14,70 +18,24 @@ func (c *Client) catalogue(ctx context.Context) error {
 	ids := map[string]bool{}
 	names := map[string]bool{}
 	found := false
-	for page := 0; page < 20; page++ {
-		params := map[string]any{"limit": pageSize, "includeHidden": true}
-		if cursor != "" {
-			params["cursor"] = cursor
-		}
-		m, err := c.rpc(ctx, "model/list", params)
+	for page := 0; page < maxModelPages; page++ {
+		m, err := c.rpc(ctx, "model/list", modelParams(cursor))
 		if err != nil {
 			return err
 		}
-		rows, ok := array(m, "data", pageSize)
-		if !ok {
-			return protocolError()
+		models, n, done, err := modelPage(m, ids, names)
+		if err != nil {
+			return err
 		}
-		for _, raw := range rows {
-			r, err := parse(raw)
-			if err != nil {
-				return err
-			}
-			id, a := str(r, "id")
-			name, b := str(r, "model")
-			label, d := str(r, "displayName")
-			_, e := boolean(r, "hidden")
-			efforts, f := array(r, "supportedReasoningEfforts", 32)
-			if !a || !b || !d || !e || !f || !token(id, 160) || !modelName(name) || len(label) > 240 || ids[id] || names[name] {
-				return protocolError()
-			}
-			for _, ch := range label {
-				if ch < 32 || ch == 127 {
-					return protocolError()
-				}
-			}
-			ids[id] = true
-			names[name] = true
-			options := map[string]bool{}
-			for _, item := range efforts {
-				x, err := parse(item)
-				if err != nil {
-					return err
-				}
-				effort, ok := str(x, "reasoningEffort")
-				if !ok || !token(effort, 40) || options[effort] {
-					return protocolError()
-				}
-				options[effort] = true
-			}
-			def, hasDefault := str(r, "defaultReasoningEffort")
-			if len(options) > 0 && (!hasDefault || !options[def]) {
-				return protocolError()
-			}
-			if hasDefault && !options[def] {
-				return protocolError()
-			}
-			if name == c.selection.Binding.Model {
+		for _, model := range models {
+			if model.Model == c.selection.Binding.Model {
 				// The resolved binding must already contain its effective effort.
 				// Never mutate the binding by resolving a default inside the client.
-				if c.selection.Binding.Effort == "" && len(options) > 0 || c.selection.Binding.Effort != "" && !options[c.selection.Binding.Effort] {
+				if c.selection.Binding.Effort == "" && len(model.SupportedEfforts) > 0 || c.selection.Binding.Effort != "" && !slices.Contains(model.SupportedEfforts, c.selection.Binding.Effort) {
 					return task.ErrUnsupported
 				}
 				found = true
 			}
-		}
-		n, done, ok := next(m)
-		if !ok {
-			return protocolError()
 		}
 		if done {
 			if found {
@@ -92,6 +50,85 @@ func (c *Client) catalogue(ctx context.Context) error {
 		cursor = n
 	}
 	return protocolError()
+}
+
+func modelParams(cursor string) map[string]any {
+	params := map[string]any{"limit": pageSize, "includeHidden": true}
+	if cursor != "" {
+		params["cursor"] = cursor
+	}
+	return params
+}
+
+// modelPage is the one reading of a page of model/list, for the list that a
+// model is chosen from and for the client that works with it. ids and names are
+// those of the pages before. done says that no page follows, else following asks
+// for the next one.
+func modelPage(page map[string]json.RawMessage, ids, names map[string]bool) (models []domain.RuntimeModel, following string, done bool, err error) {
+	rows, ok := array(page, "data", pageSize)
+	if !ok {
+		return nil, "", false, protocolError()
+	}
+	for _, raw := range rows {
+		r, err := parse(raw)
+		if err != nil {
+			return nil, "", false, err
+		}
+		id, a := str(r, "id")
+		name, b := str(r, "model")
+		label, d := str(r, "displayName")
+		hidden, e := boolean(r, "hidden")
+		efforts, f := array(r, "supportedReasoningEfforts", 32)
+		if !a || !b || !d || !e || !f || !token(id, 160) || !modelName(name) || len(label) > 240 || ids[id] || names[name] {
+			return nil, "", false, protocolError()
+		}
+		for _, ch := range label {
+			if ch < 32 || ch == 127 {
+				return nil, "", false, protocolError()
+			}
+		}
+		ids[id] = true
+		names[name] = true
+		model := domain.RuntimeModel{ID: id, Model: name, DisplayName: label, Hidden: hidden}
+		options := map[string]bool{}
+		for _, item := range efforts {
+			x, err := parse(item)
+			if err != nil {
+				return nil, "", false, err
+			}
+			effort, ok := str(x, "reasoningEffort")
+			if !ok || !token(effort, 40) || options[effort] {
+				return nil, "", false, protocolError()
+			}
+			options[effort] = true
+			model.SupportedEfforts = append(model.SupportedEfforts, effort)
+		}
+		def, hasDefault := str(r, "defaultReasoningEffort")
+		if len(options) > 0 && (!hasDefault || !options[def]) {
+			return nil, "", false, protocolError()
+		}
+		if hasDefault && !options[def] {
+			return nil, "", false, protocolError()
+		}
+		if hasDefault {
+			model.DefaultEffort = &def
+		}
+		// A list without the mark names no default; a mark that is no boolean
+		// must not leave another row as the only one.
+		if _, said := r["isDefault"]; said {
+			marked, ok := boolean(r, "isDefault")
+			if !ok {
+				return nil, "", false, protocolError()
+			}
+			model.Default = marked
+		}
+		models = append(models, model)
+	}
+	following, done, ok = next(page)
+	if !ok {
+		return nil, "", false, protocolError()
+	}
+	return models, following, done, nil
 }
 
 func (c *Client) project(ctx context.Context) error {

@@ -231,8 +231,8 @@ func (c *connection) tell(message map[string]any) error {
 	return c.ws.send(1, raw)
 }
 
-// ask sends one of the three calls that approving a route needs, and none of them
-// starts, steers or names work.
+// ask sends one of the calls that only read, and none of them starts, steers or
+// names work.
 func (c *connection) ask(method string, params map[string]any) (map[string]json.RawMessage, error) {
 	id := c.next
 	c.next++
@@ -311,6 +311,36 @@ func (c *connection) Projects(ctx context.Context) ([]domain.Project, error) {
 		asked[following], cursor = true, following
 	}
 	return nil, domain.RefuseRoute(domain.ProjectCatalogue)
+}
+
+// Models are all models, hidden ones included. A list that is not one, does not
+// end or is asked for twice is refused.
+func (c *connection) Models(ctx context.Context) ([]domain.RuntimeModel, error) {
+	var models []domain.RuntimeModel
+	cursor := ""
+	asked, ids, names := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	for range maxModelPages {
+		var page map[string]json.RawMessage
+		if err := c.within(ctx, func() (err error) {
+			page, err = c.ask("model/list", modelParams(cursor))
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		found, following, done, err := modelPage(page, ids, names)
+		if err != nil {
+			break
+		}
+		models = append(models, found...)
+		if done {
+			return models, nil
+		}
+		if asked[following] {
+			break
+		}
+		asked[following], cursor = true, following
+	}
+	return nil, failure(domain.ProxyProtocolError)
 }
 
 // Thread reads where one thread works, without its turns.

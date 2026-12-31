@@ -29,6 +29,9 @@ type Folders struct{}
 
 func (Folders) Measure(string) (task.Root, error)       { return task.Root{}, task.ErrUnavailable }
 func (Folders) Shares(context.Context, task.Root) error { return task.ErrUnavailable }
+func (Folders) Repository(context.Context, string) (task.Root, error) {
+	return task.Root{}, task.ErrUnavailable
+}
 
 // Connections attaches to nothing here.
 type Connections struct{}

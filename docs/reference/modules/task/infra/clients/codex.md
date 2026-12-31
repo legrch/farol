@@ -584,6 +584,21 @@ file is not what it must be, and `CODEX_DAEMON_START_UNKNOWN` that it is not
 known whether the server runs. The tests use script stand-ins and qualify no
 installed Codex.
 
+## Models and repositories of an agent
+
+A route's connection also lists the models of its Codex (`model/list`, hidden
+ones included) by the page reading that the client uses, and refuses a list with
+a repeated cursor, a model named twice or a default effort that is not listed.
+
+`Folders.Repository` proves a folder that an agent may work in: a canonical path
+reached through no link, with an ordinary `.git` directory that is its own common
+directory and a `HEAD` that names a commit. Linked worktrees, submodules, bare
+repositories and an unborn `HEAD` are refused with
+`TASK_AGENT_PROJECT_UNAVAILABLE`. Both directories are measured before and after
+the reading of Git. Neither operation decides a permission or starts work.
+Computer's answer for such a repository below the approved folder names no Git
+common directory; `infra/peers/approval` admits that only with full commands.
+
 ## Source layout
 
 Files carry one admitted word each. `selection.go` owns the trusted `Selection`

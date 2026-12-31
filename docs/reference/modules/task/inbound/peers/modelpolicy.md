@@ -64,3 +64,12 @@ Portable tests cover exact Go/TS policy vectors and a real inherited-pipe Go
 process, response correlation, revision loss, settings-writer exclusion and
 absence of fallback. Those tests do not qualify packaged/installed Task setup,
 native account/host authority or actual provider operations.
+
+## The model in force for an agent
+
+`Service.Effective` takes the saved policy and the runtime's model list. A saved
+policy decides as the source model resolution does, and an invalid or
+unsupported one is refused with `TASK_AGENT_MODEL_UNAVAILABLE`; it never falls
+back. Only an absent policy takes the one visible model that the runtime marks as
+default, with its default effort, the alias `default` and the SHA-256 of
+`farol-task-default-model/1`, the model and the effort, each on a line of its own.

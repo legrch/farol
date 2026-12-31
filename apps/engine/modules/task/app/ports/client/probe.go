@@ -36,9 +36,11 @@ type CodexConnections interface {
 	Attach(ctx context.Context, host CodexHost) (CodexConnection, error)
 }
 
-// CodexConnection only reads the projects of that Codex and one thread.
+// CodexConnection only reads the projects and the models of that Codex and one
+// thread.
 type CodexConnection interface {
 	Projects(ctx context.Context) ([]codex.Project, error)
+	Models(ctx context.Context) ([]codex.RuntimeModel, error)
 	Thread(ctx context.Context, id string) (codex.Thread, error)
 	// Same refuses once the socket or the executable is another file.
 	Same(ctx context.Context) error
@@ -54,4 +56,7 @@ type CodexFolders interface {
 	// Shares refuses a measured folder that is no longer that one, or whose Git
 	// common directory is not the one it names.
 	Shares(ctx context.Context, root task.Root) error
+	// Repository proves a folder that is a repository of its own with a commit,
+	// named by its canonical path. It refuses with task.ErrAgentProject.
+	Repository(ctx context.Context, path string) (task.Root, error)
 }

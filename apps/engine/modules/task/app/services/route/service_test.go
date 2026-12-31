@@ -112,6 +112,10 @@ func (w *world) Attach(_ context.Context, host client.CodexHost) (client.CodexCo
 func (w *world) Projects(context.Context) ([]codex.Project, error) {
 	return w.listed, w.reached("projects")
 }
+func (w *world) Models(context.Context) ([]codex.RuntimeModel, error) { return nil, nil }
+
+func (w *world) Repository(context.Context, string) (task.Root, error) { return task.Root{}, nil }
+
 func (w *world) Thread(context.Context, string) (codex.Thread, error) {
 	return w.thread, w.reached("thread")
 }
