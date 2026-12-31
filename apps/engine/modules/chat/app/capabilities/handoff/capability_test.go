@@ -464,6 +464,9 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				if err != handoff.Unknown {
 					t.Fatal("unknown upgraded", err)
 				}
+				if !m.fenced {
+					t.Fatal("unknown publication left unfenced")
+				}
 				calls := m.calls
 				m.fault = ""
 				fresh, _ := New(m)
