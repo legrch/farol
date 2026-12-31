@@ -11,7 +11,7 @@ import (
 )
 
 var previewing = invocation.Call[wire.FolderPreviewRequest, *computerv1.FolderPreviewAnswer]{
-	Request: "FolderPreviewRequest", Response: "FolderPreviewAnswer", Ended: ended[wire.FolderPreviewRequest],
+	Response: "FolderPreviewAnswer",
 }
 
 // Preview opens the preview of an edit of the chosen file.

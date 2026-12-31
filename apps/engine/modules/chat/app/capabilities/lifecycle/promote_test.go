@@ -137,7 +137,6 @@ func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing
 		{"selection", func(_ *Capability, i *conversation.Input) { i.Selection.Provider = "other" }},
 		{"required", func(_ *Capability, i *conversation.Input) { i.Required.Mode = true }},
 		{"resolution", func(_ *Capability, i *conversation.Input) { i.Resolution.TranslationID = "incomplete" }},
-		{"digester", func(s *Capability, _ *conversation.Input) { s.deps.IntentDigests = nil }},
 		{"browser", func(s *Capability, _ *conversation.Input) { s.deps.Browser = nil }},
 		{"retention budget", func(s *Capability, _ *conversation.Input) { s.deps.ResultBytesLimit = OutputBytesLimit - 1 }},
 	} {
@@ -234,24 +233,6 @@ func TestReadIntentPendingPromotionRefusesOtherMoves(t *testing.T) {
 	close(release)
 	if err := <-done; err != nil || h.conversation == nil || h.closed || j.count() != 2 {
 		t.Fatal("pending promotion was lost", err)
-	}
-}
-
-type readIntentDigestFixture struct {
-	value string
-	err   error
-}
-
-func (f readIntentDigestFixture) Digest([]byte) (string, error) { return f.value, f.err }
-
-func TestReadIntentPromotionRefusesBrokenInjectedDigest(t *testing.T) {
-	for _, digester := range []readIntentDigestFixture{{err: errors.New("fixture digest failure")}, {value: ""}, {value: strings.Repeat("A", 64)}, {value: strings.Repeat("a", 63)}} {
-		s, _, j, _ := conversationOwner(t)
-		h := admit(t, s, "1")
-		s.deps.IntentDigests = digester
-		if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domainlifecycle.Invalid) || j.count() != 1 || h.conversation != nil {
-			t.Fatal("broken digest admitted", c, err)
-		}
 	}
 }
 

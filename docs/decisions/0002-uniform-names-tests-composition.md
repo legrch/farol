@@ -103,6 +103,9 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
 - Module constructors build and connect. Required owners are checked once
   before serving. Modules own decisions and callbacks. The consumer's
   `infra/peers` translates a neighbor's published contracts.
+- A module's `infra` mirrors `app/ports`: it holds only `clients/<name>`,
+  `peers/<name>` and `repos/<name>`, one level deep (`GO_INFRA_SHAPE`). The
+  checker names the exceptions left one by one, and the list may only shrink.
 - No logic: no `switch`, `for`, `select` or `go` statement; `if` only as
   `if err != nil` (including `if v, err := pkg.Open(a, b); err != nil`: one
   call of a plain selector chain declared with `:=` into a list ending in
@@ -429,6 +432,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_KERNEL_COPY`          | A production Go file spells an expression that a kernel predicate replaces, or makes a UUID or a digest by hand.                                           |
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                    |
+| `GO_INFRA_SHAPE`          | A folder below a module's `infra` other than `clients/<name>`, `peers/<name>` or `repos/<name>`.                                                           |
 
 No function is written on one line (`GO_ONE_LINE`): put its body on lines of its
 own. Two forms stay on one line: an empty body `{}`, and a simple getter, which

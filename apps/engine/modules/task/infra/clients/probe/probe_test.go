@@ -275,3 +275,11 @@ func TestProbeSweepFollowsNoLinkAndGoesOnPastAStuckFolder(t *testing.T) {
 		t.Error(names)
 	}
 }
+
+func TestTheNamedProbesWorkBelowTheStateDirectory(t *testing.T) {
+	for want, got := range map[string]*Client{"/state/codex-host-probe": NewCheck("/state"), "/state/codex-route": NewRoute("/state")} {
+		if got.root != want {
+			t.Fatal(got.root, want)
+		}
+	}
+}

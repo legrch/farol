@@ -10,7 +10,7 @@ import (
 )
 
 var entering = invocation.Call[wire.ComputerDesktopEnterRequest, *computerv1.DesktopEnterResponse]{
-	Request: "ComputerDesktopEnterRequest", Response: "ComputerDesktopEnterResponse", Ended: ended[wire.ComputerDesktopEnterRequest],
+	Response: "ComputerDesktopEnterResponse",
 }
 
 // Enter begins a task or an edit. One operation under two kinds is no request.

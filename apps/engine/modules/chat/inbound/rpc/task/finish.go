@@ -12,7 +12,7 @@ import (
 )
 
 var finishing = invocation.Call[wire.ChatTaskFinish, *chatv1.TaskFinished]{
-	Request: "ChatTaskFinish", Response: "ChatTaskFinished", Ended: left[wire.ChatTaskFinish],
+	Response: "ChatTaskFinished", Ended: left[wire.ChatTaskFinish],
 }
 
 // Finish keeps how the page of a granted Send ended. Each of the three things it

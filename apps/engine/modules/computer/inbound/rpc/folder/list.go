@@ -13,7 +13,7 @@ import (
 
 // The wire carries the entries as raw JSON, so the answer does not spell itself.
 var listing = invocation.Call[wire.FolderListRequest, *computerv1.FolderListAnswer]{
-	Request: "FolderListRequest", Response: "FolderListAnswer", Ended: ended[wire.FolderListRequest],
+	Response: "FolderListAnswer",
 	Result: func(out *computerv1.FolderListAnswer) (any, error) {
 		entries, err := json.Marshal(append([]string{}, out.GetEntries()...))
 		if err != nil {

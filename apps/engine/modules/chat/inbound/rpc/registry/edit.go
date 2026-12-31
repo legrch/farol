@@ -8,7 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-var editing = altered[wire.TaskRegistryEdit]("TaskRegistryEdit")
+var editing = altered[wire.TaskRegistryEdit]()
 
 // Edit renames or pins, one of the two.
 func (s *Server) Edit(ctx context.Context, in *chatv1.RegistryEdit) (*chatv1.RegistryChange, error) {

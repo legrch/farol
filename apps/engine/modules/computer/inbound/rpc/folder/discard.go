@@ -10,7 +10,7 @@ import (
 )
 
 var discarding = invocation.Call[wire.Empty, *computerv1.FolderAnswer]{
-	Request: "Empty", Response: "FolderAnswer", Ended: ended[wire.Empty],
+	Response: "FolderAnswer",
 }
 
 // Discard drops the pending pick.

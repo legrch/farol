@@ -5,8 +5,8 @@ package selection
 import (
 	"strings"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
@@ -30,11 +30,11 @@ const (
 	digestUnavailable  code = "CHAT_MODEL_DIGEST_UNAVAILABLE"
 )
 
-// resolve performs no host IO, crypto, clock read or provider effect. The
-// digester is called once, only after selection validation, with exact canonical
-// taskPolicyIdentity bytes. Inputs must not be concurrently mutated during the
+// resolve performs no host IO, clock read or provider effect. The exact
+// canonical taskPolicyIdentity bytes are digested only after selection
+// validation. Inputs must not be concurrently mutated during the
 // call. The returned value retains no input maps, slices or pointers.
-func resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
+func resolve(policy domainselection.TaskPolicy, requested domainselection.ModelRequest, profiles []domainselection.BrowserProfile, accountID string) (*domainselection.Capture, error) {
 	if !validPolicy(policy) {
 		return nil, configInvalid
 	}
@@ -106,19 +106,12 @@ func resolve(digests client.IntentDigester, policy domainselection.TaskPolicy, r
 	if !selection.Valid() || !p.Required.Valid(selection) {
 		return nil, profileInvalid
 	}
-	if digests == nil {
-		return nil, digestUnavailable
-	}
 	identity, err := domainselection.CanonicalTaskPolicy(policy)
 	if err != nil {
 		return nil, configInvalid
 	}
 	resolution := domainselection.ModelResolution{RequestedAlias: strings.Clone(alias), RequestedExecutor: strings.Clone(executor), RequestedEffort: strings.Clone(fallback(requested.Effort, "")), RequestedMode: strings.Clone(fallback(requested.RequestedMode, "")), Resolved: selection, TranslationID: strings.Clone(p.ID)}
-	digest, err := digests.Digest(identity)
-	if err != nil {
-		return nil, digestUnavailable
-	}
-	resolution.ConfigSHA256 = strings.Clone(digest)
+	resolution.ConfigSHA256 = hexdigest.Of(identity)
 	if !resolution.Valid(selection) {
 		return nil, digestUnavailable
 	}

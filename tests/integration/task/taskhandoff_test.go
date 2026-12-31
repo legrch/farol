@@ -25,7 +25,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -720,7 +719,7 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			settlement := time.Now().Add(20 * time.Second).Truncate(time.Millisecond)
 			expiry := &taskHandoffExpiry{end: settlement.Add(-2 * time.Second), over: make(chan struct{})}
 			budgets := budget.New(expiry.now, expiry.within)
-			limited, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budgets)
+			limited, err := turn.New(providerclient.NewProgress, budgets)
 			if err != nil {
 				t.Fatal(err)
 			}

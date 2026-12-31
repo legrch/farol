@@ -110,6 +110,10 @@ type with behavior, including an error type with an `Error` method, belongs to
 An interface holds the methods its consumer calls. It is split by consumer only
 when the consumers need different rights or methods.
 
+The adapters mirror these kinds: a module's `infra` holds only `clients/<name>`,
+`peers/<name>` and `repos/<name>` (`GO_INFRA_SHAPE`, ADR-0002). What is state in
+memory without IO is a capability and lies in `app/capabilities`.
+
 ### 2. Capabilities
 
 - `capability.go` holds the public `Capability` and `New`; each public method has
@@ -141,8 +145,8 @@ packet, from its real users.
 stores, sends or hashes bytes owns the codec. Inbound adapters decode before
 they call a service.
 
-Where the application needs a digest or an encoded size, it asks a port. Before
-a stored, sent or hashed format moves, a golden test of its exact bytes lands on
+Where the application needs an encoded size, it asks a port. A SHA-256 it takes
+from the pure `kernel/domain/digest`, over bytes that a port gave it. Before a stored, sent or hashed format moves, a golden test of its exact bytes lands on
 unchanged code, in a separate commit. Canonical encoders in `domain` are
 reported, not blocked, by this record.
 

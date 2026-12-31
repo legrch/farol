@@ -8,8 +8,8 @@ import (
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
-func TestCapabilityIsModelResolverOverItsDigester(t *testing.T) {
-	var models client.ModelResolver = New(&digester{})
+func TestCapabilityIsAModelResolver(t *testing.T) {
+	var models client.ModelResolver = New()
 	got, err := models.Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
 	if err != nil || got == nil {
 		t.Fatal("port resolved nothing", got, err)

@@ -12,7 +12,7 @@ import (
 )
 
 var reading = invocation.Call[wire.ComputerConnectorProcessRead, *computerv1.ConnectorProcessResult]{
-	Request: "ComputerConnectorProcessRead", Response: "ComputerConnectorProcessResult", Ended: ended[wire.ComputerConnectorProcessRead],
+	Response: "ComputerConnectorProcessResult", Ended: ended[wire.ComputerConnectorProcessRead],
 }
 
 // Read reads one window of each output of a command.

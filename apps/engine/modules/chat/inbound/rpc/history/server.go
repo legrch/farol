@@ -46,8 +46,3 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 		"chat.history.result": reading.Read(refusal),
 	})
 }
-
-// ended answers a call whose caller left before the history was asked.
-func ended[Body any](*Body) error {
-	return context.Canceled
-}

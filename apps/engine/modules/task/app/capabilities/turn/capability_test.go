@@ -17,7 +17,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -404,7 +403,7 @@ func (c asClient) Observe(ctx context.Context, b task.Binding, at task.Reference
 }
 
 func shared() *Capability {
-	c, err := New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	c, err := New(providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		panic(err)
 	}
@@ -472,16 +471,15 @@ func observing(t *testing.T, j repo.AdmissionJournal, a peer.Authority, p client
 	return s
 }
 
-func TestConstructorRequiresProgressAndFingerprintOwners(t *testing.T) {
+func TestConstructorRequiresProgressAndBudgetOwners(t *testing.T) {
 	within := budget.New(time.Now, context.WithDeadline)
 	for _, deps := range []struct {
-		hash     client.Fingerprint
 		progress client.ProgressFactory
 		budget   capability.Budget
 	}{
-		{nil, providerclient.NewProgress, within}, {intent.Fingerprint, nil, within}, {intent.Fingerprint, providerclient.NewProgress, nil},
+		{nil, within}, {providerclient.NewProgress, nil},
 	} {
-		s, err := New(deps.hash, deps.progress, deps.budget)
+		s, err := New(deps.progress, deps.budget)
 		if s != nil || !errors.Is(err, task.ErrUnavailable) {
 			t.Fatalf("constructor: %+v %v", s, err)
 		}

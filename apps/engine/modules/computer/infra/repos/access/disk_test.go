@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"golang.org/x/sys/unix"
@@ -242,5 +243,13 @@ func TestOpenDiskConstructorFailureClosesOnlyAcquiredDescriptions(t *testing.T) 
 				}
 			})
 		}
+	}
+}
+
+func TestAwaitAnswersAContextAlsoWhereNoStoreStands(t *testing.T) {
+	before := context.Background()
+	ctx, err := Await(before, t.TempDir(), time.Second)
+	if err != nil || ctx == before {
+		t.Fatal(ctx, err)
 	}
 }

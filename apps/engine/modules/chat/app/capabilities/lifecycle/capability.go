@@ -6,6 +6,7 @@ import (
 	"context"
 	"math"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -27,7 +28,6 @@ type Dependencies struct {
 	Results store.DurableResults
 	// Trusted composition pins the accepted retention byte budget before admission.
 	ResultBytesLimit int
-	IntentDigests    client.IntentDigester
 	// Codec writes the frames and intents of conversations. Every browser
 	// assembly requires it.
 	Codec capability.LifecycleCodec
@@ -114,16 +114,12 @@ func (s *Capability) settlementAvailable(ctx context.Context) error {
 }
 
 func (s *Capability) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
-	if s.deps.IntentDigests == nil || s.deps.Codec == nil {
+	if s.deps.Codec == nil {
 		return "", domainlifecycle.Unavailable
 	}
 	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
 	if err != nil {
 		return "", domainlifecycle.Invalid
 	}
-	digest, err := s.deps.IntentDigests.Digest(bytes)
-	if err != nil {
-		return "", domainlifecycle.Invalid
-	}
-	return digest, nil
+	return hexdigest.Of(bytes), nil
 }

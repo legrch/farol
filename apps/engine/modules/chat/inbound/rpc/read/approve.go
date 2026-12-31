@@ -11,7 +11,7 @@ import (
 )
 
 var approving = invocation.Call[wire.ChatReadonlyApprove, *chatv1.ReadApproved]{
-	Request: "ChatReadonlyApprove", Response: "Empty", Ended: ended[wire.ChatReadonlyApprove],
+	Response: "Empty",
 }
 
 // Approve records that the owner confirmed the account the page showed twice.

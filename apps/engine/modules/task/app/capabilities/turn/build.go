@@ -17,7 +17,7 @@ func (c *Capability) Build(route repo.SelectedJournal, over client.ProfileClient
 		return nil, task.ErrUnavailable
 	}
 	built := &turn{route: route, provider: c.budget.Provider(over), client: over, authority: authority,
-		budget: c.budget, fingerprint: c.fingerprint, progress: c.progress, effects: effects}
+		budget: c.budget, progress: c.progress, effects: effects}
 	if effects {
 		selected := route.Selection()
 		binding := task.AdmissionBinding{OwnerID: selected.OwnerID, SessionID: selected.SessionID, TaskID: selected.TaskID,

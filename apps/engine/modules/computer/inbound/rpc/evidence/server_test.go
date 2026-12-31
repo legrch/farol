@@ -88,7 +88,8 @@ func spent(t *testing.T, methods map[string]envelope.Method, operation string, r
 }
 
 func TestOnlyAComposedLaunchHasAServer(t *testing.T) {
-	for name, got := range map[string]*Server{"not composed": Where(false, nil), "no server": Where(true, func() *Server { return nil })} {
+	composed, absent := new(struct{}), (*struct{})(nil)
+	for name, got := range map[string]*Server{"no settings": Where(absent, func() *Server { return New(&publisher{}) }), "no report": Where(composed, nil), "no server": Where(composed, func() *Server { return nil })} {
 		if got != nil {
 			t.Fatal(name, got)
 		}
@@ -100,7 +101,7 @@ func TestOnlyAComposedLaunchHasAServer(t *testing.T) {
 		}
 	}
 	held := New(&publisher{})
-	if got := Where(true, func() *Server { return held }); got != held {
+	if got := Where(composed, func() *Server { return held }); got != held {
 		t.Fatal(got)
 	}
 }

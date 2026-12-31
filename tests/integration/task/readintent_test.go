@@ -25,7 +25,6 @@ import (
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	turnrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -1253,7 +1252,7 @@ type readCatalogue struct {
 }
 
 func (c readCatalogue) Resolve(requested intentdomain.Request, account string) (*intentdomain.Capture, error) {
-	out, err := selection.New(intent.SHA256{}).Resolve(c.policy, domainselection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode}, c.profiles, account)
+	out, err := selection.New().Resolve(c.policy, domainselection.ModelRequest{Harness: requested.Harness, Model: requested.Model, Effort: requested.Effort, RequestedMode: requested.Mode}, c.profiles, account)
 	if err != nil {
 		return nil, err
 	}

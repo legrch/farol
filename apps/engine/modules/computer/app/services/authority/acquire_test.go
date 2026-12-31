@@ -5,8 +5,8 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 func acquire(t *testing.T, s *Service, connection context.Context) *AcquireResult {
@@ -30,7 +30,7 @@ func giveBack(t *testing.T, s *Service, connection context.Context, id string) {
 
 func TestTheCheckHoldsTheSlot(t *testing.T) {
 	s, w := open(t)
-	slot, ctx := s.deps.Slot.(*admission.Slot), context.Background()
+	slot, ctx := s.deps.Slot.(*slotcap.Capability), context.Background()
 	// Beside the service, over its slot, as composition has it.
 	held := reservation.New(reservation.Dependencies{Desktop: w, Slot: slot})
 	check := acquire(t, s, ctx)

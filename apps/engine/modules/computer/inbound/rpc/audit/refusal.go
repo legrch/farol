@@ -1,7 +1,6 @@
 package audit
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
@@ -21,10 +20,4 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "unknown", Code: operations.ErrStalled.Code()}, nil
 	}
 	return envelope.Result(nil, err)
-}
-
-// ended answers a read whose caller left before the log was asked: nothing was
-// done. A write is begun all the same.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

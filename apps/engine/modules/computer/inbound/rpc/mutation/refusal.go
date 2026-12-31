@@ -1,7 +1,6 @@
 package mutation
 
 import (
-	"context"
 	"errors"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
@@ -32,11 +31,6 @@ func refusal(err error) (*envelope.Outcome, error) {
 		outcome = outcome.WithRefusalReason(told.reason)
 	}
 	return outcome, failed
-}
-
-// ended answers a call that ended before its method began: nothing was done.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }
 
 // mutationOutcome is the outcome of a failed write. An attempt that did not

@@ -4,10 +4,8 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
-	"github.com/legrch/netgex/rpc"
-
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
+	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	custodyowner "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/custody"
 	fencecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/fence"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
@@ -40,10 +38,12 @@ import (
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	tunnelrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/tunnel"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
 )
 
 // Support is the support report, where this launch has a publisher of it. claim
@@ -333,4 +333,25 @@ func Process(owner func() *processsvc.Service, slot capability.Slot, check func(
 // lives as long as the slot.
 func SlotProcess(owner func() *processsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) (map[string]envelope.Method, error) {
 	return invocation.Open(Process(owner, slot, check, selected))
+}
+
+// TypedCalls builds the registry of the typed contracts, which has no
+// listener, and opens the listed procedures for the desktop. A procedure that is
+// registered and not listed here is served nowhere. An interceptor given to the
+// server runs once around each call.
+func TypedCalls() (workspacerpc.Typed, error) {
+	server := connect.NewServer()
+	workspacerpc.New().Register(server)
+	opened, err := rpc.Bind(server, workspacerpc.OuterName,
+		computerv1connect.WorkspaceServiceReadProcedure,
+		computerv1connect.WorkspaceServiceListProcedure,
+		computerv1connect.WorkspaceServiceSearchProcedure,
+		computerv1connect.WorkspaceServiceCatalogueProcedure,
+		computerv1connect.WorkspaceServiceBootstrapProcedure,
+	)
+	if err != nil {
+		return workspacerpc.Typed{}, err
+	}
+	return workspacerpc.Typed{Read: workspacerpc.Read(opened), List: workspacerpc.List(opened), Search: workspacerpc.Search(opened),
+		Catalogue: workspacerpc.Catalogue(opened), Bootstrap: workspacerpc.Bootstrap(opened)}, nil
 }

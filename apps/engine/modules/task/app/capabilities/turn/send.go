@@ -21,7 +21,7 @@ func (t *turn) execute(ctx context.Context, message string, intent task.Intent, 
 		return none, err
 	}
 	prepared, intent := turn.Prepared()
-	intent.Digest = t.fingerprint(intent, message, expectedDispatchID)
+	intent.Digest = task.Fingerprint(intent, message, expectedDispatchID)
 	admitted, err := t.admit(ctx, intent, before, prepared)
 	if err != nil {
 		return none, t.admissionFailure(ctx, intent, err)
@@ -174,7 +174,7 @@ func (t *turn) replay(ctx context.Context, req capability.HandoffEffect, expecte
 	intent := op.Intent
 	original := intent.Digest
 	intent.Digest = ""
-	if intent.TaskID != req.TaskID || intent.Action != req.Action || !exactTargetMatches(intent, expectedDispatchID, expectedReference) || t.fingerprint(intent, req.Message, expectedDispatchID) != original || intent.Parent != (task.Parent{}) {
+	if intent.TaskID != req.TaskID || intent.Action != req.Action || !exactTargetMatches(intent, expectedDispatchID, expectedReference) || task.Fingerprint(intent, req.Message, expectedDispatchID) != original || intent.Parent != (task.Parent{}) {
 		return none, true, task.ErrConflict
 	}
 	if err := t.recheck(ctx, op.Intent.Binding); err != nil {

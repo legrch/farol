@@ -6,11 +6,13 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -23,7 +25,6 @@ import (
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 // memory is the settings file in memory.
@@ -66,7 +67,7 @@ func (m *memory) Approved(context.Context) (bool, error) { return false, nil }
 // otherwise; and the two real holds it is given.
 type outside struct {
 	reservation *reservationcap.Capability
-	slot        *admission.Slot
+	slot        *slotcap.Capability
 
 	running, unresolved, stuck, pending, unsafe bool
 	binding                                     *wire.Binding
@@ -173,7 +174,7 @@ func (c tunnel) State() tunneldomain.State {
 func starts(t *testing.T) (*startcap.Capability, *outside, *app.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
-	c, around := startsOver(records, reservationcap.New(reservationcap.Dependencies{}), &admission.Slot{})
+	c, around := startsOver(records, reservationcap.New(reservationcap.Dependencies{}), slotcap.New(&sync.Mutex{}))
 	return c, around, records
 }
 
@@ -206,7 +207,7 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *app.Capability {
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records *app.Capability, holder *reservationcap.Capability, slot *admission.Slot) (*startcap.Capability, *outside) {
+func startsOver(records *app.Capability, holder *reservationcap.Capability, slot *slotcap.Capability) (*startcap.Capability, *outside) {
 	around := &outside{reservation: holder, slot: slot}
 	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,

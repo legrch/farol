@@ -12,12 +12,12 @@ import (
 )
 
 var guiding = invocation.Call[wire.FolderGuideRequest, *computerv1.FolderGuideAnswer]{
-	Replay:  func(in *wire.FolderGuideRequest) bool { return in.Commands != nil && *in.Commands == "none" },
-	Request: "FolderGuideRequest", Response: "FolderGuideAnswer", Ended: ended[wire.FolderGuideRequest],
+	Replay:   func(in *wire.FolderGuideRequest) bool { return in.Commands != nil && *in.Commands == "none" },
+	Response: "FolderGuideAnswer",
 }
 
 var watching = invocation.Call[wire.FolderObserveGuideRequest, *computerv1.FolderGuideAnswer]{
-	Request: "FolderObserveGuideRequest", Response: "FolderGuideAnswer", Ended: ended[wire.FolderObserveGuideRequest],
+	Response: "FolderGuideAnswer",
 }
 
 // Guide binds the operation the desktop can later observe to the ID spent by Once.

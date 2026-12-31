@@ -10,7 +10,7 @@ import (
 )
 
 var framing = invocation.Call[wire.ChatFrameAck, *chatv1.TurnFrameAcknowledged]{
-	Request: "ChatFrameAck", Response: "ChatFrameAckResult", Ended: ended[wire.ChatFrameAck],
+	Response: "ChatFrameAckResult",
 }
 
 // AcknowledgeFrame says that the one frame of a sequence was taken, and

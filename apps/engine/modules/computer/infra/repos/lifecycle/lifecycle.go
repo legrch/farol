@@ -30,6 +30,12 @@ type Repo struct {
 
 var _ repo.Lifecycle = (*Repo)(nil)
 
+// Root is the launch root under a state directory that the connector, its
+// processes and the context owner share. The desktop app names it the same.
+func Root(stateDirectory string) string {
+	return filepath.Join(stateDirectory, "secure-mcp-connector", "computer-authority")
+}
+
 // New takes the launch root.
 func New(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) || strings.ContainsRune(root, 0) {

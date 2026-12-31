@@ -10,7 +10,7 @@ import (
 )
 
 var listing = invocation.Call[wire.ChatHistoryListRequest, *chatv1.HistoryPage]{
-	Request: "ChatHistoryListRequest", Response: "ChatHistoryPage", Ended: ended[wire.ChatHistoryListRequest],
+	Response: "ChatHistoryPage",
 }
 
 // List is the paged read of the retained results. The request selects only an

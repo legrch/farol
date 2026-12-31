@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"unicode/utf8"
 
@@ -22,8 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
 // CPU fixtures around the real lifecycle service. No browser, filesystem journal,
@@ -188,7 +187,7 @@ func selected() selection.Selection {
 func conversationOwner(t *testing.T) (*Capability, *conversationBrowser, *journalFixture, *resultFixture) {
 	t.Helper()
 	b, j, r := &conversationBrowser{}, &journalFixture{}, &resultFixture{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: r, ResultBytesLimit: OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +248,7 @@ func completedFirst(t *testing.T, s *Capability, b *conversationBrowser) (*liveC
 
 func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T) {
 	b, j := &conversationBrowser{}, &retirementJournal{}
-	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: gate.New(), Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := New(context.Background(), journal.Scope{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend"}, Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: &resultFixture{}, ResultBytesLimit: OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

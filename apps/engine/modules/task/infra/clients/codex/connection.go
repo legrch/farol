@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"sync"
 	"time"
@@ -40,6 +41,12 @@ var _ client.CodexConnections = (*Connections)(nil)
 func NewConnections(scratchRoot string) *Connections {
 	return &Connections{scratch: scratchRoot, sockets: socketsOf(uint32(os.Getuid())),
 		bounds: connectionBounds{call: callBudget, exited: 250 * time.Millisecond, ended: 1500 * time.Millisecond, killed: time.Second}}
+}
+
+// NewRouteConnections are the connections of the approval of a route, which
+// have their private folders below the state directory.
+func NewRouteConnections(stateDirectory string) *Connections {
+	return NewConnections(filepath.Join(stateDirectory, "codex-route"))
 }
 
 func failure(code string) error {

@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 )
 
 func retainedEvent(t task.Task, n uint64) task.ExecutionEvent {
@@ -214,7 +213,7 @@ func observed(ctx context.Context, journal interface {
 // turnOver is the effect turn of the route, as composition builds one.
 func turnOver(t *testing.T, route *Route, authority peer.Authority, provider client.Provider) capability.HandoffTurn {
 	t.Helper()
-	turns, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turn.New(providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		t.Fatal(err)
 	}

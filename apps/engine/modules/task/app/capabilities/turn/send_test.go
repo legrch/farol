@@ -415,12 +415,11 @@ func TestLegacyIntentFingerprintRemainsCompatible(t *testing.T) {
 		Intent  any
 		Message string
 	}{legacy, "bounded task"})
-	s, _, _, _ := setup(task.Codex)
-	if got := s.fingerprint(i, "bounded task", ""); got != sum(want) {
+	if got := task.Fingerprint(i, "bounded task", ""); got != sum(want) {
 		t.Fatalf("legacy intention fingerprint changed: %s", got)
 	}
 	i.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}
-	if s.fingerprint(i, "bounded task", "") == sum(want) {
+	if task.Fingerprint(i, "bounded task", "") == sum(want) {
 		t.Fatal("owned intention omitted admission identity")
 	}
 }
@@ -838,7 +837,7 @@ func TestAStoredOperationOfAChatParentAnswersConflict(t *testing.T) {
 			e := capability.HandoffEffect{Action: action, OperationID: "old", TaskID: "task-1", Message: "text", DispatchID: "create-1", Selection: request(task.Codex).Selection}
 			intent := task.Intent{OperationID: "old", TaskID: "task-1", Action: action, Binding: a.binding, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"},
 				Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}}
-			intent.Digest = s.fingerprint(intent, "text", map[task.Action]string{task.Message: "create-1"}[action])
+			intent.Digest = task.Fingerprint(intent, "text", map[task.Action]string{task.Message: "create-1"}[action])
 			j.ops["old"] = repo.Operation{Intent: intent, Settled: true, Receipt: task.Receipt{State: task.Known}}
 			if receipt, err := s.Apply(ctx, e); err != task.ErrConflict || receipt != (task.Receipt{}) {
 				t.Fatal(receipt, err)

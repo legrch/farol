@@ -10,7 +10,7 @@ import (
 )
 
 var joining = invocation.Call[wire.ComputerMemberJoin, *computerv1.MemberJoinResponse]{
-	Request: "ComputerMemberJoin", Response: "Empty", Ended: ended[wire.ComputerMemberJoin],
+	Response: "Empty", Ended: ended[wire.ComputerMemberJoin],
 }
 
 // Join is the first call of a connection, with the digest of the launch file it

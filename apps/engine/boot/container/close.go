@@ -2,9 +2,8 @@ package container
 
 import (
 	"context"
-	"errors"
-	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/drain"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
@@ -22,194 +21,107 @@ import (
 	"github.com/legrch/farol/pkg/profile"
 )
 
-// Close releases only this lifetime's descriptors once. It neither unlinks a
-// journal claim nor qualifies clean retirement. EOF/exit alone cannot authorize
-// reopen, admission restoration, a new root or recovery of an unknown publication.
-// Previous-session successors retain their receipt/ACK/terminal requirements.
-// Fresh admission qualifies new owners separately and never reopens this session.
-// The order spans Task, Computer and Chat, so it stays with the runtime.
+// Close ends this run. The order spans Task, Computer and Chat, and Chat's drain
+// capability owns it.
 func (r *container) Close() error {
-	return desktoplifetime.Owned(r, (*container).release)()
+	return desktoplifetime.Owned(r, func(r *container) error { return r.ending().Close() })()
 }
 
-func (r *container) release() error {
-	chats, computers := r.chat(), r.computer()
-	closed := r.lifetime.Close(
-		func() error { chats.historyAuthority.Close(); return nil },
-		r.lifetime.Cancel,
-		// Nothing is started or checked by itself any more.
-		desktoplifetime.Owned(computers.folderAdmissions.Guide, sealGuide),
-		desktoplifetime.Owned(computers.connection, closeConnection),
-		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide),
-		desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire),
-		r.withdrawAndCloseHandoff,
-		desktoplifetime.Owned(computers.connector, (*Connector).Shutdown),
-		desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error {
-			return s.FreezeAdmissions(context.Background())
-		}),
-		// The contexts and the live tasks go once all work of the run is joined, and
-		// before the claim and the profile, which a successor takes first.
-		sealContexts(chats.tabs),
-		desktoplifetime.Owned(chats.tabs, func(s *registry.Service) error {
-			_, err := s.Close(context.Background(), registry.CloseCommand{})
+// ending names the owners of this run to the drain capability. Each step reads
+// its owner when it is called, for owners are made after some steps are named.
+func (r *container) ending() *drain.Capability {
+	chats, computers, tasks := r.chat(), r.computer(), r.task()
+	return drain.New(drain.Dependencies{
+		Once:        func(release func() error) error { return r.lifetime.Close(release) },
+		WithTimeout: context.WithTimeout,
+		Stopped: func(closed error) {
+			_ = desktoplifetime.Owned(computers.connector, func(c *Connector) error { c.Stopped(closed); return nil })()
+		},
+		History:  drain.History{Revoke: func(context.Context) error { chats.historyAuthority.Close(); return nil }},
+		Lifetime: drain.Lifetime{Cancel: func(context.Context) error { return r.lifetime.Cancel() }},
+		Handoff: drain.Handoff{
+			Settle: func(ctx context.Context) error { tasks.handoff.Settle(ctx); return nil },
+			Retire: func(ctx context.Context) error { return tasks.handoff.Retire(ctx) },
+		},
+		Guide: drain.Guide{
+			Seal: func(ctx context.Context) error {
+				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guidesvc.Service) error {
+					_, err := s.Close(ctx, guidesvc.CloseCommand{SealOnly: true})
+					return err
+				})()
+			},
+			Close: func(ctx context.Context) error {
+				return desktoplifetime.Owned(computers.folderAdmissions.Guide, func(s *guidesvc.Service) error {
+					_, err := s.Close(ctx, guidesvc.CloseCommand{})
+					return err
+				})()
+			},
+		},
+		Connection: drain.Connection{Close: func(ctx context.Context) error {
+			return desktoplifetime.Owned(computers.connection, func(s *connectioncap.Capability) error { return s.Close(ctx) })()
+		}},
+		Settings: drain.Settings{
+			StopOwnWork: func(ctx context.Context) error {
+				return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error { return s.StopOwnWork(ctx) })()
+			},
+			Retire: func(context.Context) error {
+				return desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)()
+			},
+		},
+		Publication: drain.Publication{
+			Withdraw: func(context.Context) error {
+				return desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
+					_, err := s.root.Withdraw()
+					return err
+				})()
+			},
+			Freeze: func(ctx context.Context) error { return computers.ingress.freezeForRetirement(ctx) },
+		},
+		Delivery:  drain.Delivery{Freeze: func(ctx context.Context) error { return computers.settingsDelivery.FreezeForRetirement(ctx) }},
+		Processes: drain.Processes{Drain: func(ctx context.Context) error { return computers.connector.Commands().DrainProcesses(ctx) }},
+		Mutations: drain.Mutations{Retire: func(context.Context) error { return computers.mutations.Retire() }},
+		Connector: drain.Connector{Shutdown: func(context.Context) error {
+			return desktoplifetime.Owned(computers.connector, (*Connector).Shutdown)()
+		}},
+		Chat: drain.Chat{
+			Freeze: func(ctx context.Context) error {
+				return desktoplifetime.Owned(chats.lifecycle, func(s *chatlifecycle.Capability) error { return s.FreezeAdmissions(ctx) })()
+			},
+			Retire: func(ctx context.Context) (repo.CleanRetirement, error) { return chats.lifecycle.Retire(ctx) },
+		},
+		Browser: drain.Browser{Quiesce: func(context.Context) error { return chats.browser.QuiescePolling() }},
+		Contexts: drain.Contexts{Seal: func(ctx context.Context) error {
+			_, err := chats.tabs.SealContexts(ctx, registry.SealContextsCommand{})
 			return err
-		}),
-		desktoplifetime.Owned(chats.results, (*result.Native).Close),
-		desktoplifetime.Owned(chats.journal, (*chatrepo.Repository).Close),
-		r.handOver,
-		desktoplifetime.Owned(r.profile, (*profile.Qualified).Close),
-	)
-	// Last: how the stop the closing flush began ended.
-	_ = desktoplifetime.Owned(computers.connector, func(c *Connector) error { c.Stopped(closed); return nil })()
-	return closed
-}
-
-// freezeForRetirement joins and freezes every owner of this runtime, in the one
-// order retirement and a fresh-session close share, and returns Chat's clean
-// retirement. The order spans Task, Computer and Chat, so it stays with the
-// runtime lifetime. The first failed step ends it.
-func (r *container) freezeForRetirement(ctx context.Context) (repo.CleanRetirement, error) {
-	chats, computers := r.chat(), r.computer()
-	// Task's clients and every handoff call must be joined before Chat
-	// retirement can snapshot or publish any receipt.
-	if err := r.closeOwnWork(); err != nil {
-		return nil, err
-	}
-	// Join all original publication/admission IO, then permanently close that
-	// existing owner before any retirement snapshot. Later negative withdrawal
-	// for the Settings pump remains possible, never publication.
-	if err := computers.ingress.freezeForRetirement(ctx); err != nil {
-		return nil, err
-	}
-	// Close the reader before any retirement IO. This releases its gate before
-	// Capture takes the handoff gate; no reverse lock ordering.
-	chats.historyAuthority.Close()
-	if err := computers.settingsDelivery.FreezeForRetirement(ctx); err != nil {
-		return nil, err
-	}
-	commands := computers.connector.Commands()
-	if err := commands.DrainProcesses(ctx); err != nil {
-		return nil, err
-	}
-	if err := computers.mutations.Retire(); err != nil {
-		return nil, err
-	}
-	// No context is written after this, or nothing is retired.
-	if _, err := chats.tabs.SealContexts(ctx, registry.SealContextsCommand{}); err != nil {
-		return nil, err
-	}
-	if err := chats.lifecycle.FreezeAdmissions(ctx); err != nil {
-		return nil, err
-	}
-	retired, err := chats.lifecycle.Retire(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if err := chats.browser.QuiescePolling(); err != nil {
-		return nil, err
-	}
-	retireDocument := desktoplifetime.Owned(computers.settings, (*settingscap.Capability).Retire)
-	if err := retireDocument(); err != nil {
-		return nil, err
-	}
-	return retired, nil
-}
-
-// withdrawAndCloseHandoff ends the access of a closing run before it waits for
-// the end of the handoff. The changes of the handoff end first, for what they
-// came to is recorded under the publication.
-func (r *container) withdrawAndCloseHandoff() error {
-	computers, tasks := r.computer(), r.task()
-	tasks.handoff.Settle(context.Background())
-	withdrawn := desktoplifetime.Owned(computers.ingress, func(s *ComputerIngress) error {
-		_, err := s.root.Withdraw()
-		return err
-	})()
-	return errors.Join(withdrawn, r.closeHandoff())
-}
-
-// closeOwnWork ends the handoff and then what Farol does by itself with the
-// connection and with the settings, before anything a start or a publication
-// would write to is frozen.
-func (r *container) closeOwnWork() error {
-	computers := r.computer()
-	if err := r.closeHandoff(); err != nil {
-		return err
-	}
-	err := errors.Join(
-		desktoplifetime.Owned(computers.folderAdmissions.Guide, sealGuide)(),
-		desktoplifetime.Owned(computers.connection, closeConnection)(),
-		desktoplifetime.Owned(computers.folderAdmissions.Guide, closeGuide)(),
-	)
-	if err != nil {
-		return err
-	}
-	return desktoplifetime.Owned(computers.settings, func(s *settingscap.Capability) error {
-		return s.StopOwnWork(context.Background())
-	})()
-}
-
-// closeHandoff ends the handoff, which joins its calls, ends the lifetime and
-// lets go of the scratch. Every asker is told what the first came to.
-func (r *container) closeHandoff() error {
-	return r.task().handoff.Retire(context.Background())
-}
-
-// releaseStore ends the tunnel client of this run and only then lets go of the
-// profile's store, which the next core takes before it settles what this one
-// left unknown. Where the client's end is not confirmed the store stays held
-// until this process ends, which also closes the pipe of the client's anchor.
-func (r *container) releaseStore() error {
-	computers := r.computer()
-	err := desktoplifetime.Owned(computers.desktopTunnel, closeTunnel)()
-	if err != nil {
-		return err
-	}
-	return desktoplifetime.Owned(computers.store, (*accessrepo.Store).Close)()
-}
-
-// handOver gives up what a successor asks for, in the order it asks. It waits at
-// the store first, so all that was given up before the store is free when it
-// gets there. Then it claims Chat's root, then the settings mutations.
-func (r *container) handOver() error {
-	chats, computers := r.chat(), r.computer()
-	return errors.Join(
-		r.releaseStore(),
-		desktoplifetime.Owned(chats.handoffRepo, (*handoffrepo.Repository).Close)(),
-		desktoplifetime.Owned(r.fresh, (*fresh.Session).Close)(),
-		desktoplifetime.Owned(computers.mutationStore, (*mutationrepo.Repository).Close)(),
-	)
-}
-
-// sealContexts is the close step of their recovery and removal: none begins
-// after it, and no write follows it.
-func sealContexts(tabs *registry.Service) desktoplifetime.Step {
-	return func() error {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		_, err := tabs.SealContexts(ctx, registry.SealContextsCommand{})
-		return err
-	}
-}
-
-func sealGuide(s *guidesvc.Service) error {
-	_, err := s.Close(context.Background(), guidesvc.CloseCommand{SealOnly: true})
-	return err
-}
-
-func closeGuide(s *guidesvc.Service) error {
-	_, err := s.Close(context.Background(), guidesvc.CloseCommand{})
-	return err
-}
-
-// closeConnection ends what Farol does by itself with the connection. It stops
-// no connector: the tunnel ends with its own owner.
-func closeConnection(s *connectioncap.Capability) error {
-	return s.Close(context.Background())
-}
-
-// closeTunnel ends the tunnel client and joins its calls.
-func closeTunnel(s *tunnelsvc.Service) error {
-	_, err := s.Close(context.Background(), tunnelsvc.CloseCommand{})
-	return err
+		}},
+		Tabs: drain.Tabs{Close: func(ctx context.Context) error {
+			return desktoplifetime.Owned(chats.tabs, func(s *registry.Service) error {
+				_, err := s.Close(ctx, registry.CloseCommand{})
+				return err
+			})()
+		}},
+		Results: drain.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*result.Native).Close)() }},
+		Journal: drain.Journal{Close: func(context.Context) error {
+			return desktoplifetime.Owned(chats.journal, (*chatrepo.Repository).Close)()
+		}},
+		Tunnel: drain.Tunnel{Close: func(ctx context.Context) error {
+			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnelsvc.Service) error {
+				_, err := s.Close(ctx, tunnelsvc.CloseCommand{})
+				return err
+			})()
+		}},
+		Store: drain.Store{Close: func(context.Context) error {
+			return desktoplifetime.Owned(computers.store, (*accessrepo.Store).Close)()
+		}},
+		Claims: drain.Claims{
+			Handoff: func(context.Context) error {
+				return desktoplifetime.Owned(chats.handoffRepo, (*handoffrepo.Repository).Close)()
+			},
+			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*fresh.Session).Close)() },
+			Mutations: func(context.Context) error {
+				return desktoplifetime.Owned(computers.mutationStore, (*mutationrepo.Repository).Close)()
+			},
+		},
+		Profile: drain.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},
+	})
 }

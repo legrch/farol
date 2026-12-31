@@ -17,8 +17,10 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
+	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
@@ -40,7 +42,6 @@ import (
 	evidencerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/evidence"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	nativeboot "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/boot"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -62,7 +63,7 @@ type computerOwners struct {
 	store                    *accessrepo.Store
 	ingress                  *ComputerIngress
 	connector                *Connector
-	mutations                *writeOwner
+	mutations                *ownercap.Capability
 	settingsDelivery         *delivery.Capability
 	settings                 *settingscap.Capability
 	settingsClaim            func(string) error // of the document's own set, which outlives the root's
@@ -91,7 +92,7 @@ type connectionOwners struct {
 	desktopFacts *hostcap.Capability
 	// slot is the connector's one task: a start, a stop for a change and every
 	// check claim this one.
-	slot *admission.Slot
+	slot *slotcap.Capability
 	// reserving and starting are the owners of the authority and of the starts as
 	// the owner of the key asks them. That one is composed first and asks when a
 	// key changes.
@@ -140,7 +141,7 @@ type ComputerIngress struct {
 	taskCurrentSource   publicationpeer.Resolver
 	// The late parts: trusted composition assigns them after the connector is
 	// built, and the connector reads them when it calls.
-	mutations *writeOwner
+	mutations *ownercap.Capability
 	processes computercapability.ShellSelection
 	handoff   handoffsvc.Dependencies
 }
@@ -245,7 +246,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Capability,
 	if err := rootinfra.Composable(peer, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}
-	typed, err := TypedCalls()
+	typed, err := bind.TypedCalls()
 	if err != nil {
 		return nil, err
 	}

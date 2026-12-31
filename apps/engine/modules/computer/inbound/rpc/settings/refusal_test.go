@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
@@ -19,8 +18,5 @@ func TestOnlyTheRefusalsOfThisServerAreClassified(t *testing.T) {
 	lost := errors.New("lost")
 	if out, err := refusal(lost); out != nil || !errors.Is(err, lost) {
 		t.Fatal(out, err)
-	}
-	if err := ended(new(struct{})); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
 	}
 }

@@ -13,7 +13,7 @@ import (
 )
 
 var resuming = invocation.Call[wire.ComputerResumeSignal, *computerv1.ResumeSignalled]{
-	Request: "ComputerResumeSignal", Response: "ComputerResumeSignalled", Ended: ended[wire.ComputerResumeSignal],
+	Response: "ComputerResumeSignalled",
 }
 
 // codeInput answers a kind without the members it needs.

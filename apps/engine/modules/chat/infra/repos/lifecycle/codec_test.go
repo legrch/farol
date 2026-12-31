@@ -7,6 +7,7 @@ import (
 	"errors"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
@@ -20,8 +21,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
 const codecProviderCID = "fixture-provider-conversation"
@@ -84,7 +83,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Capabilit
 	}
 	browser := &providerCodecBrowser{}
 	routes := &pages{Browser: browser}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -321,7 +320,7 @@ func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *app.Cap
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: &providerCodecBrowser{}}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -519,7 +518,7 @@ func TestQueuedJournalGoldenBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &providerCodecBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -615,7 +614,7 @@ func TestAPreparationThatWasNotHandedOutLeavesNoIntent(t *testing.T) {
 	}
 	browser := &unsentCodecBrowser{unsent: true}
 	routes := &pages{Browser: browser}
-	s, err := app.New(ctx, scope, app.Dependencies{Gate: gate.New(), Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := app.New(ctx, scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: routes, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,6 +19,7 @@ import (
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumeapp "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
@@ -34,7 +35,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
@@ -52,7 +52,7 @@ type around struct {
 	root             string
 	facts            host.Facts
 	running, pending bool
-	slot             *admission.Slot
+	slot             *slotcap.Capability
 	lifecycle        error
 	reservation      *reservationcap.Capability
 	measured         authority.RootIdentity
@@ -178,7 +178,7 @@ func checking(t *testing.T) (resumed, *around, *authoritycap.Capability) {
 		t.Fatal(added.Status, added.Code)
 	}
 	a := &around{owner: owner, file: file, root: root, measured: measured, revision: added.Document.Count("revision"),
-		slot: &admission.Slot{}}
+		slot: slotcap.New(&sync.Mutex{})}
 	folders, admit := foldersOver(a)
 	return folders, a, admit
 }

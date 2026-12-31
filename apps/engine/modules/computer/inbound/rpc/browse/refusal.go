@@ -1,7 +1,6 @@
 package browse
 
 import (
-	"context"
 	"errors"
 
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
@@ -37,10 +36,4 @@ func refusal(err error) (*envelope.Outcome, error) {
 
 func refused(code string) (*envelope.Outcome, error) {
 	return &envelope.Outcome{Status: "refused", Code: code}, nil
-}
-
-// ended answers a call that ended before the root was asked. Whether the root is
-// known was not asked either, so the outcome is not known.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

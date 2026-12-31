@@ -34,6 +34,7 @@ import (
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -673,7 +674,7 @@ func launchState(t *testing.T) string {
 	t.Helper()
 	directory, err := filepath.EvalSymlinks(t.TempDir())
 	if err == nil {
-		err = errors.Join(os.Chmod(directory, 0o700), os.MkdirAll(computerAuthority(directory), 0o700))
+		err = errors.Join(os.Chmod(directory, 0o700), os.MkdirAll(lifecyclerepo.Root(directory), 0o700))
 	}
 	if err != nil {
 		t.Fatal(err)

@@ -10,7 +10,7 @@ import (
 )
 
 var preparing = invocation.Call[wire.FolderPrepareRequest, *computerv1.FolderPreviewAnswer]{
-	Request: "FolderPrepareRequest", Response: "FolderPreviewAnswer", Ended: ended[wire.FolderPrepareRequest],
+	Response: "FolderPreviewAnswer",
 }
 
 // Prepare answers the waiting preview, or the folder whose file the desktop has

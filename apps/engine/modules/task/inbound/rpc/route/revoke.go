@@ -10,7 +10,7 @@ import (
 )
 
 var revoking = invocation.Call[wire.Empty, *taskv1.CodexRouteAnswer]{
-	Request: "Empty", Response: "TaskCodexRouteAnswer", Ended: ended[wire.Empty],
+	Response: "TaskCodexRouteAnswer",
 }
 
 // Revoke forgets the route.

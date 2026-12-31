@@ -15,7 +15,7 @@ import (
 )
 
 var submitting = invocation.Call[wire.ChatReadonlySubmit, *chatv1.ReadSubmitted]{
-	Request: "ChatReadonlySubmit", Response: "ChatReadonlySubmitted", Ended: ended[wire.ChatReadonlySubmit],
+	Response: "ChatReadonlySubmitted",
 }
 
 // Submit is the one call that sends the message.

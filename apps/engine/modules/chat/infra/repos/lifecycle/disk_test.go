@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
@@ -23,8 +24,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -91,7 +90,7 @@ func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits 
 	if err != nil {
 		t.Fatalf("native New: %v", err)
 	}
-	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: gate.New(), Journal: r})
+	s, err := app.New(context.Background(), scope, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatalf("actual owner OpenFresh: %v", err)
 	}
@@ -175,7 +174,7 @@ func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Li
 	if err != nil {
 		t.Fatalf("native qualified successor: %v", err)
 	}
-	s, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: r})
+	s, err := app.New(context.Background(), next, app.Dependencies{Gate: &sync.Mutex{}, Journal: r})
 	if err != nil {
 		t.Fatalf("actual fresh empty incarnation: %v", err)
 	}
@@ -289,7 +288,7 @@ func nativeLostRetirementACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	journal := &nativeLostACKJournal{repository: r}
-	owner, err := app.New(context.Background(), nativeRetirementScope(root, "lost-ack"), app.Dependencies{Gate: gate.New(), Journal: journal})
+	owner, err := app.New(context.Background(), nativeRetirementScope(root, "lost-ack"), app.Dependencies{Gate: &sync.Mutex{}, Journal: journal})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -722,7 +721,7 @@ type promotionJournal struct {
 }
 
 func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
-	return app.Dependencies{Gate: gate.New(), Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
+	return app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: codec.Lifecycle{}}
 }
 
 func newPromotionJournal(t *testing.T) *promotionJournal {

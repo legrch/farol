@@ -1749,6 +1749,7 @@ const migrationCodes = [
   "GO_SERVICE_EXTRA",
   "GO_INTERNAL_EXPORT",
   "GO_ONE_LINE",
+  "GO_INFRA_SHAPE",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
@@ -1767,6 +1768,7 @@ const migratedFloor: Record<string, string[]> = {
     "transport",
   ],
   GO_TRANSPORT_ROOT: ["transport"],
+  GO_INFRA_SHAPE: ["chat", "computer", "release", "task"],
   GO_KERNEL_COPY: [
     "boot",
     "chat",
@@ -5030,6 +5032,59 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
         },
         "GO_CONTRACT_SERVICE",
       ),
+    ).toEqual([]);
+  });
+});
+
+describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
+  const scoped = enforcement({ migrated: migrate("GO_INFRA_SHAPE", "chat") });
+  const infra = "apps/engine/modules/chat/infra";
+  it.each([
+    ["a file directly in infra", infra],
+    ["a folder of a mechanism", `${infra}/gate`],
+    ["a file directly in clients", `${infra}/clients`],
+    ["a file directly in peers", `${infra}/peers`],
+    ["a file directly in repos", `${infra}/repos`],
+    ["a folder two levels below clients", `${infra}/clients/browser/frame`],
+  ])("refuses %s", (_name, directory) => {
+    const file = `${directory}/policy.go`;
+    denied(
+      check({ [file]: source(), [enforcementFile]: scoped }),
+      "GO_INFRA_SHAPE",
+      directory,
+    );
+  });
+  it("refuses a folder that holds only a test", () => {
+    const directory = `${infra}/gate`;
+    denied(
+      check({
+        [`${directory}/policy_test.go`]: source(),
+        [enforcementFile]: scoped,
+      }),
+      "GO_INFRA_SHAPE",
+      directory,
+    );
+  });
+  it.each([
+    `${infra}/clients/browser`,
+    `${infra}/peers/computer`,
+    `${infra}/repos/session`,
+    `${infra}/codec`,
+    "apps/engine/modules/computer/infra/clients/process",
+    "apps/engine/modules/computer/infra/root",
+    "apps/engine/modules/task/infra/launch",
+  ])("admits %s", (directory) => {
+    const result = check({
+      [`${directory}/policy.go`]: source(),
+      [enforcementFile]: scoped,
+    });
+    expect(
+      result.report.report.findings.filter(
+        ({ code }) => code === "GO_INFRA_SHAPE",
+      ),
+    ).toEqual([]);
+    expect(
+      result.report.violations.filter(({ code }) => code === "GO_INFRA_SHAPE"),
     ).toEqual([]);
   });
 });

@@ -55,9 +55,3 @@ func TestAFailedCreationStaysUnknown(t *testing.T) {
 		}
 	}
 }
-
-func TestACallThatEndedEarlySaysNothing(t *testing.T) {
-	if err := ended[struct{}](nil); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
-	}
-}

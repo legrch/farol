@@ -21,10 +21,11 @@ type Publisher interface {
 	Publish(context.Context, service.PublishCommand) (*service.PublishResult, error)
 }
 
-// Where is the server of a launch that composed one. Any other launch has a nil
-// server, under which boot publishes nothing.
-func Where(composed bool, server func() *Server) *Server {
-	if !composed {
+// Where is the server of a launch that composed one: it needs the settings owner
+// and the report over the log. Any other launch has a nil server, under which
+// boot publishes nothing.
+func Where[Settings any](settings *Settings, server func() *Server) *Server {
+	if settings == nil || server == nil {
 		return nil
 	}
 	return server()

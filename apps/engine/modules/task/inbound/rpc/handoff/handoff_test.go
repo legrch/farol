@@ -34,7 +34,6 @@ import (
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -246,7 +245,7 @@ func (e *engine) project() string {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turn.Capability {
 	t.Helper()
-	made, err := turn.New(intent.Fingerprint, providerclient.NewProgress, deadlines())
+	made, err := turn.New(providerclient.NewProgress, deadlines())
 	if err != nil {
 		t.Error(err)
 	}

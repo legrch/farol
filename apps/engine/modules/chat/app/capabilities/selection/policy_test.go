@@ -1,8 +1,6 @@
 package selection
 
 import (
-	"crypto/sha256"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -14,25 +12,6 @@ import (
 // All routes are synthetic. These tests prove configured/resolved values only,
 // never admission, public-control observations, entitlement or provider work.
 func pointer(s string) *string { return &s }
-
-type digester struct {
-	calls int
-	bytes []byte
-	err   error
-	value *string
-}
-
-func (d *digester) Digest(input []byte) (string, error) {
-	d.calls++
-	d.bytes = append([]byte(nil), input...)
-	if d.err != nil {
-		return "", d.err
-	}
-	if d.value != nil {
-		return *d.value, nil
-	}
-	return fmt.Sprintf("%x", sha256.Sum256(input)), nil
-}
 
 func policy() domainselection.TaskPolicy {
 	return domainselection.TaskPolicy{DefaultHarness: "browser", Harnesses: map[string]domainselection.TaskHarness{
@@ -53,20 +32,19 @@ func profiles() []domainselection.BrowserProfile {
 	}
 }
 
-func resolvedFixture(t *testing.T, p domainselection.TaskPolicy, request domainselection.ModelRequest, rows []domainselection.BrowserProfile) (*domainselection.Capture, *digester) {
+func resolvedFixture(t *testing.T, p domainselection.TaskPolicy, request domainselection.ModelRequest, rows []domainselection.BrowserProfile) *domainselection.Capture {
 	t.Helper()
-	d := &digester{}
-	c, err := New(d).Resolve(p, request, rows, "fixture-account")
+	c, err := New().Resolve(p, request, rows, "fixture-account")
 	if err != nil || c == nil {
 		t.Fatalf("Resolve = %v, %v", c, err)
 	}
-	if d.calls != 1 || !c.Selection.Valid() || !c.Resolution.Valid(c.Selection) || !c.Required.Valid(c.Selection) {
-		t.Fatalf("invalid capture or digest count: %+v, %d", c, d.calls)
+	if !c.Selection.Valid() || !c.Resolution.Valid(c.Selection) || !c.Required.Valid(c.Selection) {
+		t.Fatalf("invalid capture: %+v", c)
 	}
 	if c.Selection.Provider != "farol" || c.Selection.Alias != "chatgpt" || c.Selection.AccountID != "fixture-account" || c.Selection.ToolsEnabled || c.Selection.ConnectorID != "" || c.Selection.ConnectorGrantID != "" {
 		t.Fatalf("unexpected public route/grants: %+v", c.Selection)
 	}
-	return c, d
+	return c
 }
 
 func TestResolverSemanticVectors(t *testing.T) {
@@ -86,7 +64,7 @@ func TestResolverSemanticVectors(t *testing.T) {
 		{name: "omitted configuration effort", request: domainselection.ModelRequest{Model: pointer("plain")}, alias: "plain", model: "fixture-plain-control", effort: "route-default"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, _ := resolvedFixture(t, policy(), tc.request, profiles())
+			c := resolvedFixture(t, policy(), tc.request, profiles())
 			if c.Selection.ModelID != tc.model || c.Selection.Effort != tc.effort || c.Selection.Mode != tc.mode || c.Resolution.RequestedAlias != tc.alias || c.Resolution.RequestedExecutor != "browser" || c.Resolution.RequestedEffort != tc.requestedEffort || c.Resolution.RequestedMode != tc.requestedMode || c.Resolution.Resolved != c.Selection {
 				t.Fatalf("unexpected resolution: %+v", c)
 			}
@@ -105,7 +83,7 @@ func TestResolverSemanticVectors(t *testing.T) {
 	rows := profiles()
 	rows[0].Mode, rows[0].Required.Mode = "standard", true
 	rows[0].Efforts = append(rows[0].Efforts, domainselection.BrowserEffort{Requested: "future-effort", Resolved: "future-route"})
-	c, _ := resolvedFixture(t, policy(), domainselection.ModelRequest{Effort: pointer("future-effort"), RequestedMode: pointer("standard")}, rows)
+	c := resolvedFixture(t, policy(), domainselection.ModelRequest{Effort: pointer("future-effort"), RequestedMode: pointer("standard")}, rows)
 	if c.Selection.Effort != "future-route" || c.Resolution.RequestedMode != "standard" {
 		t.Fatal("declared future effort or standard mode lost")
 	}
@@ -115,20 +93,21 @@ func TestCanonicalTaskPolicyIdentity(t *testing.T) {
 	// Independent JSON.stringify + SHA-256 vector, using the exact TS array shape.
 	const canonical = `["farol-task-policy/1","browser",[["browser","small",[["plain","fixture/no-effort",null],["small","fixture/small","medium"],["wide","fixture/wide","high"]]],["future","small",[["small","fixture/future",null]]]]]`
 	const digest = "5d867c69e7c53e6d7990743608cf091b905492879ff70b818c6c055fa32784be"
-	first, d := resolvedFixture(t, policy(), domainselection.ModelRequest{}, profiles())
-	if string(d.bytes) != canonical || first.Resolution.ConfigSHA256 != digest || first.Resolution.TranslationID != "fixture-small-route" {
-		t.Fatalf("canonical mismatch: %s, %+v", d.bytes, first.Resolution)
+	first := resolvedFixture(t, policy(), domainselection.ModelRequest{}, profiles())
+	encoded, err := domainselection.CanonicalTaskPolicy(policy())
+	if err != nil || string(encoded) != canonical || first.Resolution.ConfigSHA256 != digest || first.Resolution.TranslationID != "fixture-small-route" {
+		t.Fatalf("canonical mismatch: %s, %+v", encoded, first.Resolution)
 	}
 	p := policy()
 	h := p.Harnesses["browser"]
 	h.Models = map[string]domainselection.TaskModel{"plain": h.Models["plain"], "small": h.Models["small"], "wide": h.Models["wide"]}
 	p.Harnesses = map[string]domainselection.TaskHarness{"browser": h, "future": p.Harnesses["future"]}
-	reordered, d := resolvedFixture(t, p, domainselection.ModelRequest{}, profiles())
-	if reordered.Resolution.ConfigSHA256 != digest || string(d.bytes) != canonical {
+	reordered := resolvedFixture(t, p, domainselection.ModelRequest{}, profiles())
+	if reordered.Resolution.ConfigSHA256 != digest {
 		t.Fatal("map order changed policy identity")
 	}
 	// Request/account/profile identity are deliberately outside the policy hash.
-	other, _ := resolvedFixture(t, p, domainselection.ModelRequest{Model: pointer("wide"), Effort: pointer("max")}, profiles())
+	other := resolvedFixture(t, p, domainselection.ModelRequest{Model: pointer("wide"), Effort: pointer("max")}, profiles())
 	if other.Resolution.ConfigSHA256 != digest {
 		t.Fatal("request changed configuration identity")
 	}
@@ -154,7 +133,7 @@ func TestCanonicalTaskPolicyIdentity(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := policy()
 			tc.edit(p)
-			changed, _ := resolvedFixture(t, p, domainselection.ModelRequest{}, profiles())
+			changed := resolvedFixture(t, p, domainselection.ModelRequest{}, profiles())
 			if changed.Resolution.ConfigSHA256 == digest {
 				t.Fatal("policy edit did not change digest")
 			}
@@ -165,7 +144,7 @@ func TestCanonicalTaskPolicyIdentity(t *testing.T) {
 func TestCapturePinnedAcrossSettingsAndProfileEdits(t *testing.T) {
 	p, rows := policy(), profiles()
 	request := domainselection.ModelRequest{Model: pointer("small"), Effort: pointer("xhigh")}
-	first, _ := resolvedFixture(t, p, request, rows)
+	first := resolvedFixture(t, p, request, rows)
 	saved := *first
 	*request.Model, *request.Effort = "plain", "fixture-default"
 	*p.Harnesses["browser"].Models["small"].DefaultEffort = "unsupported"
@@ -174,13 +153,13 @@ func TestCapturePinnedAcrossSettingsAndProfileEdits(t *testing.T) {
 	h := p.Harnesses["browser"]
 	h.DefaultModel = "plain"
 	p.Harnesses["browser"] = h
-	second, _ := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
+	second := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
 	if *first != saved || first.Selection == second.Selection || first.Resolution.ConfigSHA256 == second.Resolution.ConfigSHA256 {
 		t.Fatalf("capture was re-resolved or mutated: %+v, %+v", first, second)
 	}
 	// Mutating a returned value also cannot affect another call or the input.
 	second.Selection.Effort = "caller-edit"
-	third, _ := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
+	third := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
 	if third.Selection.Effort != "route-default" || *first != saved {
 		t.Fatal("return values share mutable selection state")
 	}
@@ -264,7 +243,7 @@ func TestRefusalsDoNotDigest(t *testing.T) {
 		{name: "overlong request effort", request: domainselection.ModelRequest{Effort: pointer(strings.Repeat("e", 41))}, want: requestInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, rows, d := policy(), profiles(), &digester{}
+			p, rows := policy(), profiles()
 			if tc.edit != nil {
 				tc.edit(&p, &rows)
 			}
@@ -272,13 +251,13 @@ func TestRefusalsDoNotDigest(t *testing.T) {
 			if account == "" {
 				account = "fixture-account"
 			}
-			got, err := New(d).Resolve(p, tc.request, rows, account)
-			if got != nil || err != tc.want || d.calls != 0 {
-				t.Fatalf("Resolve = %+v, %v, calls=%d; want nil, %v, 0", got, err, d.calls, tc.want)
+			got, err := New().Resolve(p, tc.request, rows, account)
+			if got != nil || err != tc.want {
+				t.Fatalf("Resolve = %+v, %v; want nil, %v", got, err, tc.want)
 			}
 		})
 	}
-	got, err := New(&digester{}).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "")
+	got, err := New().Resolve(policy(), domainselection.ModelRequest{}, profiles(), "")
 	if got != nil || err != requestInvalid {
 		t.Fatal("empty account accepted")
 	}
@@ -323,30 +302,30 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, d := policy(), &digester{}
+			p := policy()
 			tc.edit(&p)
-			got, err := New(d).Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
-			if got != nil || err != configInvalid || d.calls != 0 {
-				t.Fatalf("invalid config accepted: %v, %v, %d", got, err, d.calls)
+			got, err := New().Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
+			if got != nil || err != configInvalid {
+				t.Fatalf("invalid config accepted: %v, %v", got, err)
 			}
 		})
 	}
 	for _, name := range []string{"", "Upper", "1start", "a--b", "a..b", "a_-b", "a/ b", "a-", "é", "a\x7f", string([]byte{0xff}), strings.Repeat("a", 81)} {
 		t.Run("name:"+fmt.Sprintf("%q", name), func(t *testing.T) {
-			p, d := policy(), &digester{}
+			p := policy()
 			p.Harnesses[name] = p.Harnesses["future"]
-			got, err := New(d).Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
-			if got != nil || err != configInvalid || d.calls != 0 {
+			got, err := New().Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
+			if got != nil || err != configInvalid {
 				t.Fatal("bad harness name accepted")
 			}
 			p = policy()
 			p.Harnesses["future"].Models[name] = domainselection.TaskModel{Model: "valid"}
-			got, err = New(d).Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
-			if got != nil || err != configInvalid || d.calls != 0 {
+			got, err = New().Resolve(p, domainselection.ModelRequest{}, profiles(), "fixture-account")
+			if got != nil || err != configInvalid {
 				t.Fatal("bad alias accepted")
 			}
-			got, err = New(d).Resolve(policy(), domainselection.ModelRequest{Harness: pointer(name)}, profiles(), "fixture-account")
-			if got != nil || err != requestInvalid || d.calls != 0 {
+			got, err = New().Resolve(policy(), domainselection.ModelRequest{Harness: pointer(name)}, profiles(), "fixture-account")
+			if got != nil || err != requestInvalid {
 				t.Fatal("bad requested harness accepted")
 			}
 		})
@@ -368,30 +347,13 @@ func TestWholeConfigurationBoundsAndNames(t *testing.T) {
 func TestNoInputMutationAndOrderIndependentProfileMatching(t *testing.T) {
 	p, rows := policy(), profiles()
 	beforePolicy, beforeRows := policy(), profiles()
-	first, _ := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
+	first := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
 	if !reflect.DeepEqual(p, beforePolicy) || !reflect.DeepEqual(rows, beforeRows) {
 		t.Fatal("Resolve mutated inputs")
 	}
 	rows[0], rows[2] = rows[2], rows[0]
-	second, _ := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
+	second := resolvedFixture(t, p, domainselection.ModelRequest{}, rows)
 	if *first != *second {
 		t.Fatal("profile order affected mapping")
-	}
-}
-
-func TestDigestContractFailureIsClassifiedAndOneShot(t *testing.T) {
-	for _, d := range []*digester{
-		{err: errors.New("private adapter diagnostic")},
-		{value: pointer("")}, {value: pointer(strings.Repeat("A", 64))},
-		{value: pointer(strings.Repeat("a", 63))}, {value: pointer(strings.Repeat("g", 64))},
-	} {
-		got, err := New(d).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
-		if got != nil || err != digestUnavailable || d.calls != 1 {
-			t.Fatalf("digest failure: %v, %v, %d", got, err, d.calls)
-		}
-	}
-	got, err := New(nil).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
-	if got != nil || err != digestUnavailable {
-		t.Fatal("nil digest port accepted")
 	}
 }

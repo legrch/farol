@@ -56,25 +56,17 @@ func (s *Server) Register(server *connect.Server) {
 // behind other work.
 func Methods(opened map[string]rpc.Method, authorize func(context.Context, *computerv1.ReadRequest) string) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"operation.log.append":      outliving(appending.Read(refusal)),
-		"operation.log.labels":      outliving(labelling.Read(refusal)),
-		"operation.log.interrupted": outliving(noticing.Read(refusal)),
-		"operation.log.flush":       outliving(flushing.Read(refusal)),
+		"operation.log.append":      writing(appending.Read(refusal)),
+		"operation.log.labels":      writing(labelling.Read(refusal)),
+		"operation.log.interrupted": writing(noticing.Read(refusal)),
+		"operation.log.flush":       writing(flushing.Read(refusal)),
 		"operation.log.snapshot":    paging.Read(refusal).Beside(),
 		"operation.log.lookup":      under(authorize, looking.Read(refusal)).Beside(),
 	})
 }
 
-// outliving serves a method that writes the log. It is begun and it goes on
+// writing serves a method that writes the log. It is begun and it goes on
 // whatever became of its caller, whose context is then invocation.Connection.
-func outliving(served invocation.Served) invocation.Served {
-	begun := invocation.Served(func(method rpc.Method) envelope.Method {
-		detached := served(method)
-		handle := detached.Handle
-		detached.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			return handle(context.WithoutCancel(ctx), request)
-		}
-		return detached
-	})
-	return begun.Connected().Beside()
+func writing(served invocation.Served) invocation.Served {
+	return served.Outlives().Connected().Beside()
 }

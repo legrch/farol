@@ -2,12 +2,18 @@ package codex
 
 import (
 	"context"
+	"path/filepath"
 	"time"
 
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
+
+// Home is where the Codex of an account keeps its profile.
+func Home(accountHome string) string {
+	return filepath.Join(accountHome, ".codex")
+}
 
 // ProfileSelection is the comparable selection a profile lifetime seals.
 type ProfileSelection struct {

@@ -2,13 +2,14 @@ package start
 
 import (
 	"context"
+	"sync"
 	"testing"
 
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
@@ -34,7 +35,7 @@ func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
 func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	ctx := context.Background()
 	// The task under way is another's, so no signal looks further.
-	slot := new(admission.Slot)
+	slot := slotcap.New(&sync.Mutex{})
 	if _, free := slot.Claim(); !free {
 		t.Fatal("a new slot is held")
 	}

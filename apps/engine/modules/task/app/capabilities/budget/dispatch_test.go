@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	progresspeer "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -145,7 +144,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 		calls++
 		return task.Receipt{}, errors.New("unexpected provider call")
 	}}
-	turns, err := turn.New(intent.Fingerprint, progresspeer.NewProgress, taskBudgetTest())
+	turns, err := turn.New(progresspeer.NewProgress, taskBudgetTest())
 	if err != nil {
 		t.Fatal(err)
 	}

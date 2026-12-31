@@ -6,8 +6,6 @@
 package registry
 
 import (
-	"context"
-
 	"connectrpc.com/connect/v2"
 	owner "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -49,9 +47,4 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 		"task.context.recover":    recovering.Effect(refusal).Beside(),
 		"task.context.delete":     deleting.Effect(refusal).Beside(),
 	})
-}
-
-// ended answers a call that ended before the owner was asked: nothing was done.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

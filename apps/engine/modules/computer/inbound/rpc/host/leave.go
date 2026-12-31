@@ -9,7 +9,7 @@ import (
 )
 
 var leaving = invocation.Call[wire.ComputerDesktopLeaveRequest, *computerv1.DesktopLeaveResponse]{
-	Request: "ComputerDesktopLeaveRequest", Response: "Empty", Ended: ended[wire.ComputerDesktopLeaveRequest],
+	Response: "Empty",
 }
 
 // Leave ends a task or an edit.

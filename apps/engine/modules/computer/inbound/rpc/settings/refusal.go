@@ -1,7 +1,6 @@
 package settings
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/pkg/envelope"
@@ -27,10 +26,4 @@ func refusal(err error) (*envelope.Outcome, error) {
 		return &envelope.Outcome{Status: "unavailable", Code: "settings_document_unsettled"}, nil
 	}
 	return nil, err
-}
-
-// ended answers a call that ended before the owner was asked. An effect's operation
-// ID is spent by then, so what became of it is not known by it.
-func ended[Body any](*Body) error {
-	return context.Canceled
 }

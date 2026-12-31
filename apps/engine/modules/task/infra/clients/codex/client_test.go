@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -92,7 +91,7 @@ func journaledCreate(c *Client) capability.HandoffEffect {
 // turns is what composition hands the lifetime.
 func turns(t *testing.T) *turn.Capability {
 	t.Helper()
-	made, err := turn.New(intent.Fingerprint, providerevents.NewProgress, budget.New(time.Now, context.WithDeadline))
+	made, err := turn.New(providerevents.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		t.Fatal(err)
 	}

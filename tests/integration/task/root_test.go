@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/boot/container"
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
@@ -38,7 +39,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
@@ -80,7 +80,7 @@ func withClaims(root *ComputerIngress) *ComputerIngress {
 		panic(err)
 	}
 	var err error
-	root.typed, err = container.TypedCalls()
+	root.typed, err = bind.TypedCalls()
 	if err != nil {
 		panic(err)
 	}
@@ -252,7 +252,7 @@ func newTaskProfile(peer wire.Context, owner string, chat *container.ChatIngress
 	p := &TaskProfile{peer: peer, owner: owner, chat: chat, journal: &taskrepo.Profile{Journal: journal, Retire: closeJournal}, clients: clients}
 	p.owners = make(map[string]repo.ProfileOwner)
 	p.routes = make(map[task.CurrentBinding]*taskrepo.Route)
-	turns, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turn.New(providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		panic(err)
 	}

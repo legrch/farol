@@ -69,6 +69,46 @@ func (s Served) Connected() Served {
 	}
 }
 
+// Outlives serves a method that is begun and goes on though its caller has gone.
+// Connected is asked after it, so that Connection still ends with the connection.
+func (s Served) Outlives() Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		handle := served.Handle
+		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			return handle(context.WithoutCancel(ctx), request)
+		}
+		return served
+	}
+}
+
+// Invalid asks instead about a request that would be answered as an invalid one,
+// whether the kit refused it before the method or the method did: a caller gets
+// what instead returns. Where that is neither an outcome nor an error, the answer
+// stays.
+func (s Served) Invalid(instead func(context.Context, envelope.Request) (*envelope.Outcome, error)) Served {
+	return func(method rpc.Method) envelope.Method {
+		served := s(method)
+		handle := served.Handle
+		served.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
+			out, err := handle(ctx, request)
+			if err != nil || !invalid(out) {
+				return out, err
+			}
+			if other, err := instead(ctx, request); other != nil || err != nil {
+				return other, err
+			}
+			return out, nil
+		}
+		return served
+	}
+}
+
+func invalid(out *envelope.Outcome) bool {
+	refused, _ := envelope.InvalidRequest()
+	return out.Status == refused.Status && out.Code == refused.Code
+}
+
 // Within refuses a request whose body is longer than limit bytes as an invalid one.
 func (s Served) Within(limit int) Served {
 	return func(method rpc.Method) envelope.Method {

@@ -14,9 +14,9 @@ import (
 )
 
 // answering is an effect of the wire: both answer SettingsDocumentAnswer.
-func answering[Body any](request string) invocation.Call[Body, *computerv1.SettingsAnswer] {
+func answering[Body any]() invocation.Call[Body, *computerv1.SettingsAnswer] {
 	return invocation.Call[Body, *computerv1.SettingsAnswer]{
-		Request: request, Response: "SettingsDocumentAnswer", Ended: ended[Body],
+		Response: "SettingsDocumentAnswer",
 	}
 }
 

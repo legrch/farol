@@ -27,6 +27,7 @@ import (
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumesvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -47,7 +48,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -166,7 +166,7 @@ type around struct {
 	capability.ExecutionLifecycle
 	repo.ContinuityCustody
 	capability.AuthorityRecords
-	slot        *admission.Slot
+	slot        *slotcap.Capability
 	unconfirmed *bool
 }
 
@@ -200,7 +200,7 @@ type composed struct {
 	reservation *reservationcap.Capability
 	folders     *foldercap.Capability
 	browser     *browsecap.Capability
-	slot        *admission.Slot
+	slot        *slotcap.Capability
 	window      map[string]envelope.Method
 	change      map[string]envelope.Method
 	resume      *resumesvc.Capability
@@ -226,7 +226,7 @@ func compose(t *testing.T) *composed {
 	}
 	file, err := store.Open(config)
 	must(t, err)
-	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: &admission.Slot{}}
+	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: slotcap.New(&sync.Mutex{})}
 	held, err := accessrepo.Create(access, accessrepo.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
 		ComputerID: composedComputer}, accessrepo.Clock{})
 	must(t, err)

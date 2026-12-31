@@ -49,7 +49,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -307,7 +306,7 @@ func hosted(t *testing.T) *host {
 	}
 	journal := &taskrepo.Profile{Journal: stored, Retire: stored.Close}
 	limits := budget.New(time.Now, context.WithDeadline)
-	turns, err := turncap.New(intent.Fingerprint, providerclient.NewProgress, limits)
+	turns, err := turncap.New(providerclient.NewProgress, limits)
 	if err != nil {
 		t.Fatal(err)
 	}

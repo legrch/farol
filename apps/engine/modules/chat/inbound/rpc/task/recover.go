@@ -10,7 +10,7 @@ import (
 )
 
 var recovery = invocation.Call[wire.ChatTaskRecover, *chatv1.TaskRecovered]{
-	Request: "ChatTaskRecover", Response: "ChatTaskRecovered", Ended: left[wire.ChatTaskRecover],
+	Response: "ChatTaskRecovered", Ended: left[wire.ChatTaskRecover],
 }
 
 // Recover is asked once at the start of the app.

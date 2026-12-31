@@ -12,7 +12,7 @@ import (
 )
 
 var looking = invocation.Call[wire.TaskHandoffStatusRequest, *taskv1.HandoffStatus]{
-	Request: "TaskHandoffStatusRequest", Response: "TaskHandoffStatus", Ended: ended[wire.TaskHandoffStatusRequest],
+	Response: "TaskHandoffStatus", Ended: ended[wire.TaskHandoffStatusRequest],
 }
 
 // Status looks where a task stands.

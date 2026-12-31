@@ -11,7 +11,7 @@ import (
 )
 
 var listing = invocation.Call[wire.TaskHandoffListRequest, *taskv1.HandoffList]{
-	Request: "TaskHandoffListRequest", Response: "TaskHandoffList", Ended: ended[wire.TaskHandoffListRequest],
+	Response: "TaskHandoffList", Ended: ended[wire.TaskHandoffListRequest],
 }
 
 // List answers one page of the tasks.

@@ -10,7 +10,7 @@ import (
 )
 
 var acknowledging = invocation.Call[wire.ChatResultAck, *chatv1.TurnResultAcknowledged]{
-	Request: "ChatResultAck", Response: "Empty", Ended: ended[wire.ChatResultAck],
+	Response: "Empty",
 }
 
 // AcknowledgeResult says that the result of a turn was delivered.

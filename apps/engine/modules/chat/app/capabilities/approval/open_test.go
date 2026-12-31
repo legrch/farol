@@ -3,12 +3,12 @@ package approval
 import (
 	"context"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
 
 type ownerClock struct{}
@@ -17,7 +17,7 @@ func (ownerClock) NowMillis() uint64 { return 1 }
 
 func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	ctx := context.Background()
-	owners := Owners{Gate: func() domainowner.Gate { return gate.New() }}
+	owners := Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }}
 	scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
 	first, err := owners.Open(scope, ownerClock{})
 	if err != nil {

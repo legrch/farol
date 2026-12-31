@@ -91,3 +91,9 @@ func TestListingsAndIdentity(t *testing.T) {
 		t.Fatal(first, second, err, again)
 	}
 }
+
+func TestTheLaunchRootOfAStateDirectory(t *testing.T) {
+	if got := Root("/state"); got != "/state/secure-mcp-connector/computer-authority" {
+		t.Fatal(got)
+	}
+}

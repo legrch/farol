@@ -163,3 +163,19 @@ func TestOnlyFreshLaunchesClaimANewSession(t *testing.T) {
 		}
 	}
 }
+
+func TestALaunchRequiresOnlyWhatItSelected(t *testing.T) {
+	if got := (testLaunch{}).Required(); got != (Needs{}) {
+		t.Fatalf("%+v", got)
+	}
+	for want, l := range map[Needs]testLaunch{
+		{Session: true}:   {StartupMode: "fresh"},
+		{State: true}:     {StateDirectory: "/state"},
+		{Mutations: true}: {SettingsMutations: true},
+		{Read: true}:      {CodexRead: &readSelection{}},
+	} {
+		if got := l.Required(); got != want {
+			t.Fatalf("%+v, want %+v", got, want)
+		}
+	}
+}

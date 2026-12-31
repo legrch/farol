@@ -10,7 +10,7 @@ import (
 )
 
 var observing = invocation.Call[wire.ComputerTunnelObserve, *computerv1.TunnelObservation]{
-	Request: "ComputerTunnelObserve", Response: "ComputerTunnelObservation", Ended: ended[wire.ComputerTunnelObserve],
+	Response: "ComputerTunnelObservation",
 }
 
 // Observe answers the state, with what the caller asked for: the next item of

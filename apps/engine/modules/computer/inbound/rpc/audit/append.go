@@ -10,7 +10,7 @@ import (
 )
 
 var appending = invocation.Call[wire.OperationLogAppendRequest, *computerv1.OperationLogAppendResponse]{
-	Request: "OperationLogAppendRequest", Response: "OperationLogAppendResponse", Ended: ended[wire.OperationLogAppendRequest],
+	Response: "OperationLogAppendResponse",
 }
 
 // Append makes a row of each event and stores it.

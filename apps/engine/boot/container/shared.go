@@ -2,8 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -38,13 +36,6 @@ import (
 	"github.com/legrch/farol/pkg/socket"
 )
 
-// computerAuthority is the launch root under a state directory that the
-// connector, its processes and the context owner share. The desktop app names
-// it the same.
-func computerAuthority(directory string) string {
-	return filepath.Join(directory, "secure-mcp-connector", "computer-authority")
-}
-
 // launchOwners are the owners of one launch root: the one fence, which the
 // context owner raises and every member's call is admitted by, and the one
 // lifetime.
@@ -57,7 +48,7 @@ type launchOwners struct {
 }
 
 func newExecutionFence(directory string) (*fencecap.Capability, error) {
-	files, err := fencerepo.New(computerAuthority(directory))
+	files, err := fencerepo.New(lifecyclerepo.Root(directory))
 	if err != nil {
 		return nil, err
 	}
@@ -69,7 +60,7 @@ func newLaunchOwners(directory string) (launchOwners, error) {
 	if err != nil {
 		return launchOwners{}, err
 	}
-	markers, err := lifecyclerepo.New(computerAuthority(directory))
+	markers, err := lifecyclerepo.New(lifecyclerepo.Root(directory))
 	if err != nil {
 		return launchOwners{}, err
 	}
@@ -159,7 +150,7 @@ func (r *container) typed() (map[string]envelope.Method, error) {
 		bind.Authority(r.computer().authority, r.computer().holds, state, claim),
 		bind.Connection(r.computer().connection, state, claim),
 		bind.Connector(r.computer().connector.Service),
-		bind.Support(evidencerpc.Where(r.computer().settings != nil && r.computer().support != nil, r.computer().support), claim),
+		bind.Support(evidencerpc.Where(r.computer().settings, r.computer().support), claim),
 	)
 }
 
@@ -180,11 +171,11 @@ func (r *container) methods() (map[string]envelope.Method, error) {
 	}
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
-	merged, err := envelope.Merge(typed,
+	merged, err := launchcommand.Merge(envelope.Merge, typed,
 		r.computer().ingress.Methods(),
 		r.computer().connector.Methods())
 	if err != nil {
-		return nil, errors.New("native_method_conflict")
+		return nil, err
 	}
 	admitted := sessionrpc.Admitted(r.chat().session, r.lifetime.Closed)
 	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessionrpc.Unconfirmed), nil

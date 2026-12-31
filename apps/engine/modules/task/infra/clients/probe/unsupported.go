@@ -17,6 +17,16 @@ func New(string) *Client {
 	return &Client{}
 }
 
+// NewCheck is inert.
+func NewCheck(string) *Client {
+	return &Client{}
+}
+
+// NewRoute is inert.
+func NewRoute(string) *Client {
+	return &Client{}
+}
+
 // Probe runs nothing.
 func (*Client) Probe(context.Context, codex.Selected) (codex.Probed, error) {
 	return codex.Probed{}, refuse(codex.ProbeFailed)

@@ -10,7 +10,7 @@ import (
 )
 
 var rolling = invocation.Call[wire.Empty, *taskv1.ModelRolledBack]{
-	Request: "Empty", Response: "TaskModelRolledBack", Ended: func(*wire.Empty) error { return context.Canceled },
+	Response: "TaskModelRolledBack",
 }
 
 func (s *Server) Rollback(ctx context.Context, _ *taskv1.ModelRollback) (*taskv1.ModelRolledBack, error) {

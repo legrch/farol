@@ -3,9 +3,11 @@ package invocation
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -124,5 +126,66 @@ func TestAConnectedMethodOutlivesItsCall(t *testing.T) {
 	}
 	if out, err := acknowledge.Effect(passed)(method).Handle(t.Context(), request); err != nil || out.Status != "ok" || service.connection != nil {
 		t.Fatal(out, err, service.connection)
+	}
+}
+
+// A method that outlives its caller is begun after the caller has gone, and the
+// connection still ends when it did.
+func TestAMethodThatOutlivesItsCallerIsBegunWithoutIt(t *testing.T) {
+	service := &ledger{}
+	method := opened(t, service)
+	request := envelope.Request{OperationID: "one", Body: json.RawMessage(body)}
+	gone, leave := context.WithCancel(t.Context())
+	leave()
+	served := acknowledge.Effect(passed).Outlives().Connected()(method)
+	if out, err := served.Handle(gone, request); err != nil || out.Status != "ok" || service.calls != 1 {
+		t.Fatal(out, err, service.calls)
+	}
+	if service.connection.Err() == nil {
+		t.Fatal("the connection lost its end")
+	}
+}
+
+// What is asked about an invalid request answers it, whether the kit or the
+// method refused it, and is asked about no other.
+func TestAnInvalidRequestMayHaveAnotherAnswer(t *testing.T) {
+	other := &envelope.Outcome{Status: "refused", Code: "other"}
+	for name, row := range map[string]struct {
+		body    string
+		refused error
+		instead *envelope.Outcome
+		failed  error
+		asked   int
+		want    string
+	}{
+		"refused by the kit":    {body: `{}`, instead: other, asked: 1, want: "other"},
+		"refused by the method": {body: body, refused: ErrRequest, instead: other, asked: 1, want: "other"},
+		"the answer stays":      {body: `{}`, asked: 1, want: "invalid_ingress_request"},
+		"a failure instead":     {body: `{}`, failed: errBroken, asked: 1},
+		"admitted":              {body: body, instead: other},
+		"another failure":       {body: body, refused: errEnded, instead: other},
+	} {
+		service := &ledger{}
+		if row.refused != nil {
+			service.answer = func() (*chatv1.OperationRecord, error) { return nil, row.refused }
+		}
+		asked := 0
+		served := acknowledge.Effect(Refused).Invalid(func(context.Context, envelope.Request) (*envelope.Outcome, error) {
+			asked++
+			return row.instead, row.failed
+		})(opened(t, service))
+		out, err := served.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(row.body)})
+		code := ""
+		if out != nil {
+			code = out.Code
+		}
+		// The method's own failure comes back as it is.
+		failed := row.failed
+		if errors.Is(row.refused, errEnded) {
+			failed = errEnded
+		}
+		if asked != row.asked || code != row.want || !errors.Is(err, failed) {
+			t.Error(name, asked, out, err)
+		}
 	}
 }

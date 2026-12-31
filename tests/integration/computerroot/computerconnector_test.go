@@ -1435,7 +1435,7 @@ func (n *serialMutationNative) Mutate(ctx context.Context, input computerstore.M
 }
 
 // connectorGateCount reports how many goroutines are blocked in select inside
-// the connector's one admission (the Semaphore's Enter). It reads goroutine
+// the connector's one admission (its Enter). It reads goroutine
 // stacks, so it observes the blocking itself instead of assuming it after a
 // delay.
 func connectorGateCount() int {
@@ -1451,7 +1451,7 @@ func connectorGateCount() int {
 	count := 0
 	for _, g := range strings.Split(string(buffer), "\n\n") {
 		header, _, _ := strings.Cut(g, "\n")
-		if strings.Contains(header, "[select") && strings.Contains(g, "admission.(*Semaphore).Enter(") {
+		if strings.Contains(header, "[select") && strings.Contains(g, "computer/app/capabilities/admission.(*Capability).Enter(") {
 			count++
 		}
 	}

@@ -210,3 +210,18 @@ func TestAnAnswerMayNameItsOutcome(t *testing.T) {
 		t.Fatal(out, err)
 	}
 }
+
+// The generated type of a body has the name of its shape, which the call then
+// need not state.
+func TestACallTakesTheShapeOfItsRequestFromItsBody(t *testing.T) {
+	named := acknowledge
+	named.Request = ""
+	service := &ledger{}
+	served := named.Effect(passed)(opened(t, service))
+	for request, want := range map[string]string{body: "ok", `{}`: "refused"} {
+		out, err := served.Handle(t.Context(), envelope.Request{OperationID: "one", Body: json.RawMessage(request)})
+		if err != nil || out.Status != want {
+			t.Fatal(request, out, err)
+		}
+	}
+}

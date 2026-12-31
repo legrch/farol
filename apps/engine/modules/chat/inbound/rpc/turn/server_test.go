@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -38,8 +39,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -60,10 +59,10 @@ func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string
 	parts := turnsvc.Dependencies{
 		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
-		Resolver: selection.New(intent.SHA256{}),
-		Owners:   approval.Owners{Gate: func() domainowner.Gate { return gate.New() }},
+		Resolver: selection.New(),
+		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
-		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: gate.New(), Pages: gate.New(),
+		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	}
 	for _, change := range choose {
 		change(&parts)
@@ -327,7 +326,7 @@ func newChatFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatFi
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return newChatFixtureGate(t, ctx, gate.New(), choose...)
+	return newChatFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
 func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turnsvc.Dependencies)) *chatFixture {
@@ -343,7 +342,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	journal := &chatJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +505,7 @@ func newChatStartFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *c
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return newChatStartFixtureGate(t, ctx, gate.New(), choose...)
+	return newChatStartFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
 func newChatStartFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turnsvc.Dependencies)) *chatStartFixture {

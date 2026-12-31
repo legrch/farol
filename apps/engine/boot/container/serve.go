@@ -3,10 +3,10 @@ package container
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	recoverynative "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/recovery"
+	lifecyclecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
@@ -178,31 +178,12 @@ func (r *container) settleStop(ctx context.Context, proven bool) (bool, error) {
 	return r.computer().store.SettleInheritedStop(ctx, proven)
 }
 
-// A relaunch starts an engine while the one before still ends.
-
-// predecessorPatience is how long a start waits for the engine before it, for
-// all its locks together. The launch root's owner waits as long for members, the
-// first thing a fresh start asks, so the two do not add up. The desktop gives a
-// start fifteen seconds.
-const predecessorPatience = 5 * time.Second
-
-// another is what a start says of a predecessor that stays.
-const another = "another Farol is running with this profile"
-
-// begin runs a start once its predecessor has let go of the store. A fresh
-// start holds the launch root alone while it runs, and the predecessor needs
-// that root to confirm its halt: waiting for the store while holding it would
-// have each wait for the other.
+// begin runs a start once its predecessor has let go of the store.
 func (r *container) begin(ctx context.Context, fresh, drained bool, start func(context.Context) error) error {
 	computer, _, err := r.profile.Roots()
 	if err != nil {
 		return err
 	}
-	ctx = descriptor.AwaitPredecessor(ctx, time.Now().Add(predecessorPatience))
-	err = accessrepo.Await(ctx, computer.Path)
-	if err != nil {
-		return descriptor.HeldBy(err, another)
-	}
-	err = r.launch.lifetime.Begin(ctx, fresh, drained, start, r.settleStop)
-	return descriptor.HeldBy(err, another)
+	before := lifecyclecap.Predecessor{Root: computer.Path, Await: accessrepo.Await, HeldBy: descriptor.HeldBy}
+	return r.launch.lifetime.Relaunch(ctx, before, fresh, drained, start, r.settleStop)
 }

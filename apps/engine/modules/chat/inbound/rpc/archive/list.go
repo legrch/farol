@@ -10,8 +10,8 @@ import (
 )
 
 var listing = invocation.Call[wire.ChatArchiveListRequest, *chatv1.ArchivePage]{
-	Request: "ChatArchiveListRequest", Response: "ChatArchivePage",
-	Ended: func(*wire.ChatArchiveListRequest) error { return app.Unavailable },
+	Response: "ChatArchivePage",
+	Ended:    func(*wire.ChatArchiveListRequest) error { return app.Unavailable },
 }
 
 func (s *Server) List(ctx context.Context, in *chatv1.ArchiveListRequest) (*chatv1.ArchivePage, error) {

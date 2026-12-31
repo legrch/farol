@@ -11,7 +11,7 @@ import (
 )
 
 var reading = invocation.Call[wire.ChatHistoryKey, *chatv1.HistoryResult]{
-	Request: "ChatHistoryKey", Response: "ChatHistoryResult", Ended: ended[wire.ChatHistoryKey],
+	Response: "ChatHistoryResult",
 }
 
 // Result is the read of one retained result by its original key. The reply

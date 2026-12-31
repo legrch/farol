@@ -22,7 +22,6 @@ import (
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -77,7 +76,7 @@ func TestComputerNativeSelectedChatJournalToWorkspace(t *testing.T) {
 			t.Error(err)
 		}
 	})
-	owner, err := chatlifecycle.New(ctx, domainjournal.Scope{ProfileID: profile, BackendGeneration: backend}, chatlifecycle.Dependencies{Gate: gate.New(), Journal: repo})
+	owner, err := chatlifecycle.New(ctx, domainjournal.Scope{ProfileID: profile, BackendGeneration: backend}, chatlifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: repo})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ import (
 )
 
 var recovering = invocation.Call[wire.ChatOperationRecover, *chatv1.OperationRecovered]{
-	Request: "ChatOperationRecover", Response: "ChatOperationRecovered", Ended: ended[wire.ChatOperationRecover],
+	Response: "ChatOperationRecovered", Ended: ended[wire.ChatOperationRecover],
 }
 
 // Recover is asked once, at the start of the app. It answers what waits for delivery and sends nothing.

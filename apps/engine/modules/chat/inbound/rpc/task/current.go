@@ -11,7 +11,7 @@ import (
 )
 
 var reading = invocation.Call[wire.ChatTaskCurrent, *chatv1.TaskVerdict]{
-	Request: "ChatTaskCurrent", Response: "ChatTaskVerdict", Ended: left[wire.ChatTaskCurrent],
+	Response: "ChatTaskVerdict", Ended: left[wire.ChatTaskCurrent],
 }
 
 // Current is a read: it gives nothing up.

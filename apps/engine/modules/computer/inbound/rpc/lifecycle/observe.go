@@ -10,7 +10,7 @@ import (
 )
 
 var observing = invocation.Call[wire.Empty, *computerv1.MemberState]{
-	Request: "Empty", Response: "ComputerMemberState", Ended: ended[wire.Empty],
+	Response: "ComputerMemberState", Ended: ended[wire.Empty],
 }
 
 // Observe is the waiting read by which a Stop reaches the member.

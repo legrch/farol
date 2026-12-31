@@ -13,8 +13,6 @@ import (
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	modelruntime "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
 type clock struct{ now uint64 }
@@ -43,13 +41,13 @@ func existingOwners(t *testing.T) fixture {
 		ModelID: "controlled-model", DefaultEffort: "low", Efforts: []selection.BrowserEffort{{Requested: "low", Resolved: "low"}},
 		Required: selection.RequiredControls{Model: true, Effort: true}}}
 	principal := strings.Repeat("a", 64)
-	capture, err := appmodel.New(intent.SHA256{}).Resolve(policy, selection.ModelRequest{Effort: &low}, profiles, principal)
+	capture, err := appmodel.New().Resolve(policy, selection.ModelRequest{Effort: &low}, profiles, principal)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := &clock{now: 100}
 	scope := account.Scope{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session"}
-	owner, err := approval.New(scope, gate.New(), c)
+	owner, err := approval.New(scope, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +289,7 @@ func TestOriginalBrowserResolverRefusesAbsentEffortInsteadOfManufacturingDefault
 		ModelID: "controlled-model", Required: selection.RequiredControls{Model: true}}
 	for _, efforts := range [][]selection.BrowserEffort{nil, {}} {
 		profile.Efforts = efforts
-		capture, err := appmodel.New(intent.SHA256{}).Resolve(policy, selection.ModelRequest{}, []selection.BrowserProfile{profile}, strings.Repeat("a", 64))
+		capture, err := appmodel.New().Resolve(policy, selection.ModelRequest{}, []selection.BrowserProfile{profile}, strings.Repeat("a", 64))
 		if capture != nil || err == nil || err.Error() != "CHAT_MODEL_PROFILE_INVALID" {
 			t.Fatalf("original Browser app manufactured an absent effort: capture=%v, error=%v", capture, err)
 		}

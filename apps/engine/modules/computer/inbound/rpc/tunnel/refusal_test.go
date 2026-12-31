@@ -1,7 +1,6 @@
 package tunnel
 
 import (
-	"context"
 	"errors"
 	"testing"
 )
@@ -15,8 +14,5 @@ func TestOnlyWhatTheOwnerDeclinedIsARefusal(t *testing.T) {
 	lost := errors.New("lost")
 	if out, err := refusal(lost); out != nil || !errors.Is(err, lost) {
 		t.Fatal(out, err)
-	}
-	if err := ended(new(struct{})); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
 	}
 }

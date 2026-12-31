@@ -6,10 +6,9 @@ import (
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 )
 
-func TestCapabilityResolveUsesItsDigester(t *testing.T) {
-	d := &digester{}
-	got, err := New(d).Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
-	if err != nil || got == nil || d.calls != 1 {
-		t.Fatal("Resolve skipped its digester", got, err, d.calls)
+func TestCapabilityResolveNamesTheSelectedRoute(t *testing.T) {
+	got, err := New().Resolve(policy(), domainselection.ModelRequest{}, profiles(), "fixture-account")
+	if err != nil || got == nil || got.Resolution.TranslationID != "fixture-small-route" {
+		t.Fatal("Resolve lost the selected route", got, err)
 	}
 }

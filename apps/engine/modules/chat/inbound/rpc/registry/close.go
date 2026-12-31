@@ -8,7 +8,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-var closing = altered[wire.TaskRegistryRef]("TaskRegistryRef")
+var closing = altered[wire.TaskRegistryRef]()
 
 // Close removes a task's tab from the registry.
 func (s *Server) Close(ctx context.Context, in *chatv1.RegistryRef) (*chatv1.RegistryChange, error) {

@@ -17,6 +17,7 @@ import (
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	resumecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/resume"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	tunnelcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/tunnel"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -25,16 +26,15 @@ import (
 	guidesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/guide"
 	tunnelsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/tunnel"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	servercommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/server"
 	routect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
 	folderrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
+	lifecyclerepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/lifecycle"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	probesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/probe"
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
@@ -61,7 +61,7 @@ type authorityArea struct {
 	commands *foldersvc.Service
 
 	// slot is the runtime's.
-	slot   *admission.Slot
+	slot   *slotcap.Capability
 	tunnel *tunnelcap.Capability
 	facts  *hostcap.Capability
 	starts *lateStarts
@@ -91,7 +91,7 @@ func (a *authorityArea) compose() {
 	lifecycle := r.launch.lifetime
 	// Nothing but the session itself serves the connector in this process.
 	session := bridgecap.New(bridgecap.Dependencies{Sessions: r.computer().connector.Service, Home: r.computer().connector.Edits(), Publication: r.computer().ingress.root.Acknowledged,
-		LifecycleRoot: computerAuthority(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
+		LifecycleRoot: lifecyclerepo.Root(a.directory), NewID: profile.NewID, Digests: connectorinfra.Digest{},
 		Unavailable: workspacedomain.Unavailable, WithTimeout: context.WithTimeout, Closes: new(sync.Mutex), State: new(sync.Mutex)})
 	a.slot, a.starts = r.computer().slot, &r.computer().starting
 	// The folder is known before the desktop names what the client runs in.
@@ -133,66 +133,42 @@ func connectorMCP() computerclient.TunnelMCP {
 }
 
 // Tunnel is the connector's tunnel client of one backend with the desktop's use
-// cases over it. Its owner is built for the host the desktop names, with this
-// executable as the group's anchor.
+// cases over it. Its owner is built for the host the desktop names.
 func Tunnel() (*tunnelcap.Capability, *tunnelsvc.Service) {
-	client := tunnelcap.New(tunnelcap.Dependencies{Build: func(host tunnel.Host, report func(tunnel.Report)) (computerclient.Tunnel, error) {
-		self, err := tunnelinfra.Executable()
-		if err != nil {
-			return nil, err
-		}
-		owner, err := tunnelinfra.New(tunnelinfra.Config{Root: host.Root, Home: host.Home, Temp: host.Temp,
-			Anchor: []string{self, tunnelinfra.AnchorCommand}, Report: report})
-		if err != nil {
-			return nil, err
-		}
-		return owner, nil
-	}, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned})
+	client := tunnelcap.New(tunnelcap.Dependencies{Build: tunnelinfra.Build, Held: tunnelinfra.Held, UnownedAt: tunnelinfra.Unowned})
 	return client, tunnelsvc.New(tunnelsvc.Dependencies{Tunnel: client, Timers: systemclock.System{}})
 }
 
 // folderAdmissions is what the folder commands ask around their owner.
 func (a *authorityArea) folderAdmissions() folderrpc.Admissions {
-	return folderrpc.Admissions{Facts: admissions(a.facts.Facts, a.slot.Busy), Enter: a.facts.EnterEdit}
-}
-
-// admissions samples the desktop before the connector reservation.
-func admissions(facts func() host.Facts, busy func() bool) func() rules.Facts {
-	return func() rules.Facts {
-		held := facts()
-		return rules.Facts{Closed: held.Closed, Connecting: busy()}
-	}
+	return folderrpc.Admissions{Facts: a.facts.Admissions(a.slot.Busy), Enter: a.facts.EnterEdit}
 }
 
 // launchFacts is what this process knows of the desktop as a launch asks it.
 func (a *authorityArea) launchFacts() rules.Facts {
-	return admissions(a.facts.Facts, a.slot.Busy)()
+	return a.facts.Admissions(a.slot.Busy)()
 }
 
-// codexCheck checks a Codex, one that the owner picked or the chosen one, in
-// folders of its own below the folder of the state directory that the desktop's own
-// check used, so that what that one left is swept too.
+// codexCheck checks a Codex, one that the owner picked or the chosen one.
 func codexCheck(directory string) *probesvc.Service {
-	return probesvc.New(probesvc.Dependencies{Probe: probe.New(filepath.Join(directory, "codex-host-probe"))})
+	return probesvc.New(probesvc.Dependencies{Probe: probe.NewCheck(directory)})
 }
 
 // codexRoutes approves the one route to the Codex of this account over the
-// owners of the settings. It runs nothing until it is asked, and what it runs
-// works in folders of its own below the state directory.
+// owners of the settings. It runs nothing until it is asked.
 func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *routesvc.Service {
 	policy := modelPolicy()
-	work := filepath.Join(a.directory, "codex-route")
 	return routesvc.New(routesvc.Dependencies{
 		Settings: routepeer.Settings{Contract: routect.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsnative.JSONDecoder{}, Models: modelapp.Models{Policy: policy},
-		Folders: codexclient.Folders{}, Probe: probe.New(work), Connections: codexclient.NewConnections(work),
-		Home: filepath.Join(a.home, ".codex"), Now: time.Now, WithTimeout: context.WithTimeout,
+		Folders: codexclient.Folders{}, Probe: probe.NewRoute(a.directory), Connections: codexclient.NewRouteConnections(a.directory),
+		Home: codexclient.Home(a.home), Now: time.Now, WithTimeout: context.WithTimeout,
 	})
 }
 
 // newAdmissions is what the desktop alone knows and the connector's one slot.
 // Until the facts were pushed, admission is closed.
-func newAdmissions() (*hostcap.Capability, *admission.Slot) {
-	return hostcap.New(tunnelinfra.Bundle(connectorMCP().Program)), new(admission.Slot)
+func newAdmissions() (*hostcap.Capability, *slotcap.Capability) {
+	return hostcap.New(tunnelinfra.Bundle(connectorMCP().Program)), slotcap.New(&sync.Mutex{})
 }
 
 // startConnection composes the change of the authority and the life of the

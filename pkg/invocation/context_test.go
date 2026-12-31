@@ -75,6 +75,21 @@ func TestACallerThatLeavesWhileItsRequestIsDecodedReachesNoMethod(t *testing.T) 
 	}
 }
 
+func TestACallWithoutARefusalOfItsOwnEndsCanceled(t *testing.T) {
+	call := acknowledge
+	call.Ended = nil
+	service, caller := &ledger{}, &leaving{Context: t.Context()}
+	method := opened(t, service, func(next connect.ServerFunc) connect.ServerFunc {
+		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
+			return next(ctx, spec, asking{stream, &caller.decoding})
+		}
+	})
+	out, err := call.Effect(passed)(method).Handle(caller, envelope.Request{OperationID: "operation", Body: json.RawMessage(body)})
+	if out != nil || err != context.Canceled || service.calls != 0 {
+		t.Fatal(out, err, service.calls)
+	}
+}
+
 // Every kind of effect names its operation to the method; a read names none.
 func TestAMethodKnowsTheOperationOfItsCall(t *testing.T) {
 	service := &ledger{}

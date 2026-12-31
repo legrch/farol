@@ -12,7 +12,7 @@ import (
 )
 
 var preparing = invocation.Call[wire.ChatTaskPrepare, *chatv1.TaskPrepared]{
-	Request: "ChatTaskPrepare", Response: "ChatTaskPrepared", Ended: left[wire.ChatTaskPrepare],
+	Response: "ChatTaskPrepared", Ended: left[wire.ChatTaskPrepare],
 }
 
 // Prepare is the one call that takes the selected paths. It runs beside the

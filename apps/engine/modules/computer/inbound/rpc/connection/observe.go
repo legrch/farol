@@ -10,7 +10,7 @@ import (
 )
 
 var observing = invocation.Call[wire.ComputerConnectorObserve, *computerv1.ConnectorObserved]{
-	Request: "ComputerConnectorObserve", Response: "ComputerConnectorObserved", Ended: ended[wire.ComputerConnectorObserve],
+	Response: "ComputerConnectorObserved",
 }
 
 // Observe answers the state once it is later than the one asked about, or the

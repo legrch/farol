@@ -10,7 +10,7 @@ import (
 )
 
 var discarding = invocation.Call[wire.ChatReadonlyDiscard, *chatv1.ReadDiscarded]{
-	Request: "ChatReadonlyDiscard", Response: "Empty", Ended: ended[wire.ChatReadonlyDiscard],
+	Response: "Empty",
 }
 
 // Discard gives a preview up.

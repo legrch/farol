@@ -11,7 +11,7 @@ import (
 )
 
 var holding = invocation.Call[wire.ComputerAuthorityHold, *computerv1.AuthorityHeld]{
-	Request: "ComputerAuthorityHold", Response: "ComputerAuthorityHeld", Ended: ended[wire.ComputerAuthorityHold],
+	Response: "ComputerAuthorityHeld",
 }
 
 // HoldAuthority takes the connector slot for a check.

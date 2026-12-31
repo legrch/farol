@@ -14,7 +14,7 @@ import (
 )
 
 var starting = invocation.Call[wire.ComputerConnectorProcessStart, *computerv1.ConnectorProcessStarted]{
-	Request: "ComputerConnectorProcessStart", Response: "ComputerConnectorProcessStarted", Ended: ended[wire.ComputerConnectorProcessStart],
+	Response: "ComputerConnectorProcessStarted", Ended: ended[wire.ComputerConnectorProcessStart],
 }
 
 // Start starts one command. The owner asks the check of the slot itself, before

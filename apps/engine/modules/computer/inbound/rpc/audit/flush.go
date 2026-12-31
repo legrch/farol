@@ -9,7 +9,7 @@ import (
 )
 
 var flushing = invocation.Call[wire.OperationLogFlushRequest, *computerv1.OperationLogFlushResponse]{
-	Request: "OperationLogFlushRequest", Response: "OperationLogFlushResponse", Ended: ended[wire.OperationLogFlushRequest],
+	Response: "OperationLogFlushResponse",
 }
 
 // Flush stores a writer's last counts. The desktop's closing one drains the log;

@@ -8,11 +8,10 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
-	"github.com/legrch/netgex/rpc"
 )
 
 var closing = invocation.Call[wire.CoreFreshClose, *chatv1.SessionClosed]{
-	Request: "CoreFreshClose", Response: "CoreFreshClosed", Ended: ended[wire.CoreFreshClose],
+	Response: "CoreFreshClosed",
 }
 
 // Close drains the session of an admitted request.
@@ -29,17 +28,8 @@ func (s *Server) Close(ctx context.Context, _ *chatv1.SessionCloseRequest) (*cha
 // an invalid one: the owner is told that it is malformed and refuses it by its
 // own rule.
 func drained(owner Owner) invocation.Served {
-	served := closing.Effect(refusal).Beside()
-	return func(method rpc.Method) envelope.Method {
-		out := served(method)
-		admitted := out.Handle
-		out.Handle = func(ctx context.Context, request envelope.Request) (*envelope.Outcome, error) {
-			if _, err := closing.Admit(request); err != nil || request.OperationID == "" {
-				_, err := owner.Close(ctx, app.CloseCommand{Malformed: true})
-				return refusal(err)
-			}
-			return admitted(ctx, request)
-		}
-		return out
-	}
+	return closing.Effect(refusal).Invalid(func(ctx context.Context, _ envelope.Request) (*envelope.Outcome, error) {
+		_, err := owner.Close(ctx, app.CloseCommand{Malformed: true})
+		return refusal(err)
+	}).Beside()
 }

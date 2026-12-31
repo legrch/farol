@@ -3,11 +3,12 @@ package authority
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 // world is the desktop as a hold asks it, beside the real slot.
@@ -21,6 +22,6 @@ func (w *world) Facts() host.Facts { return host.Facts{Closed: w.closed} }
 func open(t *testing.T) (*Service, *world) {
 	t.Helper()
 	w, ids := &world{}, 0
-	return New(Dependencies{Desktop: w, Slot: new(admission.Slot), AfterFunc: context.AfterFunc,
+	return New(Dependencies{Desktop: w, Slot: slotcap.New(&sync.Mutex{}), AfterFunc: context.AfterFunc,
 		NewID: func() string { ids++; return fmt.Sprintf("id-%d", ids) }}), w
 }

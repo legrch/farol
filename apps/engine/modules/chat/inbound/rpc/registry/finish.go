@@ -9,7 +9,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-var finishing = altered[wire.TaskRegistryCancelled]("TaskRegistryCancelled")
+var finishing = altered[wire.TaskRegistryCancelled]()
 
 // Cancelled writes what the page answered to a Cancel.
 func (s *Server) Cancelled(ctx context.Context, in *chatv1.RegistryCancelled) (*chatv1.RegistryChange, error) {

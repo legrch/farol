@@ -9,10 +9,12 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
+	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -23,7 +25,6 @@ import (
 	journal "github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
 var errPort = errors.New("PORT_FAILURE")
@@ -298,7 +299,7 @@ func open(t *testing.T) (*Capability, *world) {
 	t.Helper()
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
-	slot := worldSlot{w, new(admission.Slot)}
+	slot := worldSlot{w, slotcap.New(&sync.Mutex{})}
 	return New(Dependencies{
 		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: slot, Stops: w, Starts: w, Records: w}),
 		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,

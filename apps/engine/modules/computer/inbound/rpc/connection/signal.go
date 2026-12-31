@@ -10,7 +10,7 @@ import (
 )
 
 var signalling = invocation.Call[wire.ComputerConnectorSignal, *computerv1.ConnectorSignalled]{
-	Request: "ComputerConnectorSignal", Response: "ComputerConnectorSignalled", Ended: ended[wire.ComputerConnectorSignal],
+	Response: "ComputerConnectorSignalled",
 }
 
 // Signal passes one event of the host. What a check found is told by Observe.

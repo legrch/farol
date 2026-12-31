@@ -96,6 +96,20 @@ func (l Launch[R, S]) Fresh() bool {
 	return l.StartupMode == "fresh"
 }
 
+// Needs are the owners that only some launches need before they can serve. No
+// launch needs a live connection.
+type Needs struct {
+	// Session is a fresh session, State what lives in a state directory,
+	// Mutations the mutation storage and Read the coding tasks.
+	Session, State, Mutations, Read bool
+}
+
+// Required says which of those owners this launch needs.
+func (l Launch[R, S]) Required() Needs {
+	var none R
+	return Needs{Session: l.Fresh(), State: l.StateDirectory != "", Mutations: l.SettingsMutations, Read: l.CodexRead != none}
+}
+
 // Mutations says whether this launch's profile takes mutations; a serve without
 // a launch has no profile that could.
 func (l *Launch[R, S]) Mutations() bool {

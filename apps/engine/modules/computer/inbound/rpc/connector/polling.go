@@ -9,7 +9,7 @@ import (
 )
 
 var polling = invocation.Call[wire.ComputerConnectorPollingRequest, *computerv1.ConnectorPollingState]{
-	Request: "ComputerConnectorPollingRequest", Response: "ComputerConnectorPollingState", Ended: ended[wire.ComputerConnectorPollingRequest],
+	Response: "ComputerConnectorPollingState", Ended: ended[wire.ComputerConnectorPollingRequest],
 }
 
 // Polling judges the client's own poll counters. The desktop's pipe alone has it:

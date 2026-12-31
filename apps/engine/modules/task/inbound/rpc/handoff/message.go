@@ -24,7 +24,7 @@ func (s *Server) Message(ctx context.Context, in *taskv1.HandoffFollow) (*taskv1
 // following is a method on the wire that goes on with a task.
 func following() invocation.Call[wire.TaskHandoffFollow, *taskv1.HandoffMutation] {
 	return invocation.Call[wire.TaskHandoffFollow, *taskv1.HandoffMutation]{
-		Request: "TaskHandoffFollow", Response: "TaskHandoffMutation", Ended: ended[wire.TaskHandoffFollow], Status: certain[*taskv1.HandoffMutation],
+		Response: "TaskHandoffMutation", Ended: ended[wire.TaskHandoffFollow], Status: certain[*taskv1.HandoffMutation],
 	}
 }
 

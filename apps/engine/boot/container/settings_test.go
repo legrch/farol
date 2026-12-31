@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -16,14 +15,13 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
 	commandcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	hostcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
+	ownercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
 	reservationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -33,6 +31,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
@@ -47,11 +46,12 @@ import (
 	"github.com/legrch/farol/tests/support/mapping"
 	rootstate "github.com/legrch/farol/tests/support/publication"
 	"github.com/legrch/farol/tests/support/workspacefixture"
+	"golang.org/x/sys/unix"
 )
 
 // typedCalls are the calls a composed root opens on the typed contract.
 func typedCalls() workspacerpc.Typed {
-	typed, err := TypedCalls()
+	typed, err := bind.TypedCalls()
 	if err != nil {
 		panic(err)
 	}
@@ -424,6 +424,9 @@ func withDeliveryStore(t *testing.T, runtime *container, store repo.DeliveryStor
 
 // taskSelection is the Task selection a publication record carries.
 type taskSelection = publicationpeer.Selection
+
+// writeOwner is the mutation owner of a root.
+type writeOwner = ownercap.Capability
 
 // SettingsMutationIngress is these composition tests' view of one mutation
 // owner beside its root. dependencies are the owner's own.
