@@ -107,6 +107,14 @@ export const RUNTIME_LAUNCH_MANIFEST = freeze({
       ["farol-backend"],
     ),
     launch(
+      "task.go-daemon",
+      "apps/engine/modules/task/infra/clients/codex/daemon.go",
+      "Daemon.command",
+      "go.CommandContext",
+      "host.Executable",
+      "optional-user-executable",
+    ),
+    launch(
       "task.go-route-proxy",
       "apps/engine/modules/task/infra/clients/codex/session.go",
       "connection.start",
