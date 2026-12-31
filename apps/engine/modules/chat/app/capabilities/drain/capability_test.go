@@ -2,8 +2,103 @@ package drain
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 )
+
+// owners are the steps of one run, each of which records that it ran. A step
+// named in fail answers with its own name as the failure.
+type owners struct {
+	ran      []string
+	fail     map[string]bool
+	contexts map[string]context.Context
+	told     []error
+	bounds   []time.Duration
+	closed   bool
+	failure  error
+}
+
+type cleanRetirement struct{ repo.CleanRetirement }
+
+func failing(names ...string) *owners {
+	o := &owners{fail: map[string]bool{}, contexts: map[string]context.Context{}}
+	for _, name := range names {
+		o.fail[name] = true
+	}
+	return o
+}
+
+func (o *owners) step(name string) Step {
+	return func(ctx context.Context) error {
+		o.ran = append(o.ran, name)
+		o.contexts[name] = ctx
+		if o.fail[name] {
+			return errors.New(name)
+		}
+		return nil
+	}
+}
+
+func (o *owners) capability() *Capability {
+	return New(o.dependencies())
+}
+
+func (o *owners) dependencies() Dependencies {
+	return Dependencies{
+		// One run, whose failure every later caller receives.
+		Once: func(release func() error) error {
+			if !o.closed {
+				o.closed, o.failure = true, release()
+			}
+			return o.failure
+		},
+		WithTimeout: func(ctx context.Context, bound time.Duration) (context.Context, context.CancelFunc) {
+			o.bounds = append(o.bounds, bound)
+			return context.WithTimeout(ctx, bound)
+		},
+		Stopped: func(closed error) {
+			o.ran = append(o.ran, "stopped")
+			o.told = append(o.told, closed)
+		},
+		History:     History{Revoke: o.step("history.revoke")},
+		Lifetime:    Lifetime{Cancel: o.step("lifetime.cancel")},
+		Handoff:     Handoff{Settle: o.step("handoff.settle"), Retire: o.step("handoff.retire")},
+		Guide:       Guide{Seal: o.step("guide.seal"), Close: o.step("guide.close")},
+		Connection:  Connection{Close: o.step("connection.close")},
+		Settings:    Settings{StopOwnWork: o.step("settings.stopownwork"), Retire: o.step("settings.retire")},
+		Publication: Publication{Withdraw: o.step("publication.withdraw"), Freeze: o.step("publication.freeze")},
+		Delivery:    Delivery{Freeze: o.step("delivery.freeze")},
+		Processes:   Processes{Drain: o.step("processes.drain")},
+		Mutations:   Mutations{Retire: o.step("mutations.retire")},
+		Connector:   Connector{Shutdown: o.step("connector.shutdown")},
+		Chat: Chat{Freeze: o.step("chat.freeze"), Retire: func(ctx context.Context) (repo.CleanRetirement, error) {
+			if err := o.step("chat.retire")(ctx); err != nil {
+				return cleanRetirement{}, err
+			}
+			return cleanRetirement{}, nil
+		}},
+		Browser:  Browser{Quiesce: o.step("browser.quiesce")},
+		Contexts: Contexts{Seal: o.step("contexts.seal")},
+		Tabs:     Tabs{Close: o.step("tabs.close")},
+		Results:  Results{Close: o.step("results.close")},
+		Journal:  Journal{Close: o.step("journal.close")},
+		Tunnel:   Tunnel{Close: o.step("tunnel.close")},
+		Store:    Store{Close: o.step("store.close")},
+		Claims:   Claims{Handoff: o.step("claims.handoff"), Session: o.step("claims.session"), Mutations: o.step("claims.mutations")},
+		Profile:  Profile{Close: o.step("profile.close")},
+	}
+}
+
+func (o *owners) requireRan(t *testing.T, want ...string) {
+	t.Helper()
+	if !slices.Equal(o.ran, want) {
+		t.Errorf("ran %q\nwant %q", o.ran, want)
+	}
+}
 
 // A run that made no owner has no step for it: every ending passes over it.
 func TestAnAbsentStepIsSkipped(t *testing.T) {

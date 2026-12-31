@@ -2,18 +2,90 @@ package drain
 
 import (
 	"context"
-	"errors"
+	"strings"
 	"testing"
+	"time"
 )
 
-// An unknown end of the handoff ends a retirement before the next owner.
-func TestRetireStopsAtAnUnknownEndOfTheHandoff(t *testing.T) {
-	unknown := errors.New("unknown")
-	c := New(Dependencies{
-		Handoff:     Handoff{Retire: func(context.Context) error { return unknown }},
-		Publication: Publication{Freeze: func(context.Context) error { t.Error("a later owner was frozen"); return nil }},
-	})
-	if retired, err := c.Retire(context.Background()); retired != nil || err != unknown {
-		t.Fatal(retired, err)
+// retirementOrder is the order of a retirement and of a fresh-session close.
+var retirementOrder = []string{
+	"handoff.retire", "guide.seal", "connection.close", "guide.close", "settings.stopownwork",
+	"publication.freeze", "history.revoke", "delivery.freeze", "processes.drain", "mutations.retire",
+	"contexts.seal", "chat.freeze", "chat.retire", "browser.quiesce", "settings.retire",
+}
+
+// A failure at each position ends the sequence there. The guide and the
+// connection are one position: all three are tried.
+func TestRetireEndsAtTheFirstFailedStep(t *testing.T) {
+	for at, name := range retirementOrder {
+		t.Run(name, func(t *testing.T) {
+			want := retirementOrder[:at+1]
+			if name == "guide.seal" || name == "connection.close" {
+				want = retirementOrder[:4]
+			}
+			o := failing(name)
+			retired, err := o.capability().Retire(context.Background())
+			if retired != nil || err == nil || err.Error() != name {
+				t.Error("answer", retired, err)
+			}
+			o.requireRan(t, want...)
+		})
 	}
+}
+
+// A refused retirement leaves Chat admissions frozen: nothing undoes the freeze
+// that ran before it.
+func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
+	o := failing("chat.retire")
+	if _, err := o.capability().Retire(context.Background()); err == nil {
+		t.Fatal("retirement was not refused")
+	}
+	o.requireRan(t, retirementOrder[:13]...)
+}
+
+type callerKey struct{}
+
+// The handoff and what Farol does by itself are ended without the caller's
+// bound; every later step is under it, the seal of the contexts included.
+func TestRetireReturnsTheCleanRetirement(t *testing.T) {
+	o := failing()
+	ctx := context.WithValue(context.Background(), callerKey{}, true)
+	retired, err := o.capability().Retire(ctx)
+	if retired != (cleanRetirement{}) || err != nil {
+		t.Fatal("answer", retired, err)
+	}
+	o.requireRan(t, retirementOrder...)
+	for at, name := range retirementOrder {
+		if got := o.contexts[name].Value(callerKey{}) != nil; got != (at >= 5) {
+			t.Error(name, "under the caller:", got)
+		}
+	}
+	if len(o.bounds) != 0 {
+		t.Error("a retirement set its own bound", o.bounds)
+	}
+}
+
+func TestRetireJoinsTheFailuresOfTheGuideAndTheConnection(t *testing.T) {
+	o := failing("guide.seal", "connection.close", "guide.close")
+	_, err := o.capability().Retire(context.Background())
+	if want := strings.Join([]string{"guide.seal", "connection.close", "guide.close"}, "\n"); err == nil || err.Error() != want {
+		t.Fatal(err)
+	}
+	o.requireRan(t, retirementOrder[:4]...)
+}
+
+// An unknown opening of the handoff leaves its end unknown: neither a prepare,
+// which retires, nor an acknowledgement, which ends the handoff, gets past it.
+func TestAnUnknownOpeningBlocksPrepareAndAcknowledgement(t *testing.T) {
+	o := failing("handoff.retire")
+	c := o.capability()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if _, err := c.Retire(ctx); err == nil {
+		t.Fatal("prepare passed an unknown end")
+	}
+	if err := c.Handoff(); err == nil {
+		t.Fatal("acknowledgement passed an unknown end")
+	}
+	o.requireRan(t, "handoff.retire", "handoff.retire")
 }

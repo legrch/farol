@@ -83,27 +83,6 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	}
 }
 
-func TestTaskHandoffUnknownOpeningBlocksPrepareAndACK(t *testing.T) {
-	h := unendedHandoff(t)
-	// Real retirement handlers with CPU retained state. All later Chat/repository
-	// dependencies are nil: reaching one would fail, proving the cleanup gate wins.
-	h.run.chat().retirement = (&chatArea{freeze: h.run.ending().Retire, release: h.run.ending().Handoff}).retirement()
-	prepared := retirementCall(t, h.run, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
-	if prepared.Status != "unknown" || prepared.Code != "NATIVE_RETIREMENT_UNKNOWN" {
-		t.Fatal("unknown end of the handoff reached Chat prepare", prepared)
-	}
-	// A publication that exists is not acknowledged over that same handoff either.
-	published, store, publication := nativeReadPublished(t)
-	published.run.task().handoff = h.run.task().handoff
-	ack := retirementCall(t, published.run, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
-	if ack.Status != "unknown" || ack.Code != "NATIVE_RETIREMENT_UNKNOWN" || store.publishes != 1 {
-		t.Fatal("unknown end of the handoff reached Chat ACK", ack, store.publishes)
-	}
-	if h.openings.Load() != 1 {
-		t.Fatal("the opening was tried again", h.openings.Load())
-	}
-}
-
 func TestARefusedACKDoesNotEndTheHandoff(t *testing.T) {
 	for _, reason := range []string{"before-prepare", "stale-handoff", "zero-digest", "crossed-digest"} {
 		t.Run(reason, func(t *testing.T) {
@@ -663,65 +642,6 @@ func TestTaskCallDuringTheEndOfTheHandoffLeavesNothing(t *testing.T) {
 	}
 	if late.Status == "ok" || h.openings.Load() != 1 || h.directory.opens.Load() != 1 {
 		t.Fatal("a call was served over an ending lifetime", late)
-	}
-}
-
-// The handoff is asked to take no more calls before the publication is
-// withdrawn: while the withdrawal waits, a call is refused.
-func TestAClosingRunSettlesTheHandoffBeforeItWithdraws(t *testing.T) {
-	h := composeHandoff(t, nil)
-	if listed := h.list(); listed.Status != "ok" {
-		t.Fatal(listed)
-	}
-	root := h.run.computer().ingress
-	root.held.Fence.Lock()
-	release := sync.OnceFunc(root.held.Fence.Unlock)
-	defer release()
-	done := make(chan error, 1)
-	go func() { done <- h.run.Close() }()
-	time.Sleep(200 * time.Millisecond)
-	late := make(chan wire.Outcome, 1)
-	go func() { late <- h.list() }()
-	select {
-	case out := <-late:
-		if out.Status == "ok" {
-			t.Fatal("a call was taken while the run withdraws", out)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the call was not refused before the withdrawal")
-	}
-	select {
-	case err := <-done:
-		t.Fatal("the run did not wait for its withdrawal", err)
-	default:
-	}
-	release()
-	if err := ended(t, done); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// A run that closes serves nothing any more by the time it waits for the handoff.
-func TestAClosingRunWithdrawsBeforeItEndsTheHandoff(t *testing.T) {
-	h := composeHandoff(t, nil)
-	if listed := h.list(); listed.Status != "ok" {
-		t.Fatal(listed)
-	}
-	// What every task call is granted from. The fence's active bit is no part of
-	// it: only a bound conversation sets that, and none is bound here.
-	serving := func() bool {
-		_, err := h.run.computer().ingress.currentCodexAuthority(context.Background(), "codex", h.source.scratchRoot)
-		return err == nil
-	}
-	if !serving() {
-		t.Fatal("nothing was served before the end")
-	}
-	served := true
-	h.ending = func() { served = serving() }
-	done := make(chan error, 1)
-	go func() { done <- h.run.Close() }()
-	if err := ended(t, done); err != nil || served {
-		t.Fatal("the lifetime ended under a live publication", err, served)
 	}
 }
 
