@@ -33,21 +33,26 @@ type world struct {
 	facts    publication.AgentFacts
 	factsErr error
 	calls    []string
-	// selected, ensure and same are run inside the port of that name.
+	// selected, ensure, find and same are run inside the port of that name.
 	selected func(context.Context, codex.Expected) (codex.Probed, error)
 	ensure   func(context.Context) error
 	same     func() error
-	server   codex.Server
-	attached []client.CodexHost
-	asked    []client.CodexHost
-	projects []codex.Project
-	listErr  error
-	modelErr error
-	closeErr error
-	unfit    map[string]bool
-	proven   func(string)
-	expired  context.CancelFunc
-	budget   time.Duration
+	// find answers whether a server runs; without it one does.
+	find func(context.Context) (bool, error)
+	// root changes what is measured of a folder.
+	root      func(task.Root) task.Root
+	factsRead int
+	server    codex.Server
+	attached  []client.CodexHost
+	asked     []client.CodexHost
+	projects  []codex.Project
+	listErr   error
+	modelErr  error
+	closeErr  error
+	unfit     map[string]bool
+	proven    func(string)
+	expired   context.CancelFunc
+	budget    time.Duration
 }
 
 func newWorld() *world {
@@ -89,6 +94,7 @@ func (w *world) change(change func(*publication.AgentFacts)) {
 func (w *world) Facts(context.Context) (publication.AgentFacts, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.factsRead++
 	facts := w.facts
 	facts.Policy = slices.Clone(facts.Policy)
 	facts.Grant.Workspaces = slices.Clone(facts.Grant.Workspaces)
@@ -114,6 +120,21 @@ func (w *world) Ensure(ctx context.Context, host client.CodexHost) (codex.Server
 		}
 	}
 	return w.server, nil
+}
+
+func (w *world) Find(ctx context.Context, host client.CodexHost) (codex.Server, bool, error) {
+	w.called("find")
+	w.mu.Lock()
+	w.asked = append(w.asked, host)
+	w.mu.Unlock()
+	found, err := true, error(nil)
+	if w.find != nil {
+		found, err = w.find(ctx)
+	}
+	if !found || err != nil {
+		return codex.Server{}, false, err
+	}
+	return w.server, true, nil
 }
 
 func (w *world) Attach(_ context.Context, host client.CodexHost) (client.CodexConnection, error) {
@@ -143,13 +164,18 @@ func (w *world) Measure(string) (task.Root, error)       { return task.Root{}, t
 func (w *world) Shares(context.Context, task.Root) error { return task.ErrIdentity }
 
 func (w *world) Repository(_ context.Context, path string) (task.Root, error) {
+	w.called("repository")
 	if w.proven != nil {
 		w.proven(path)
 	}
 	if w.unfit[path] {
 		return task.Root{}, task.ErrAgentProject
 	}
-	return task.Root{Path: path, Device: "1", Inode: "2", GitCommonDirectory: path + "/.git"}, nil
+	root := task.Root{Path: path, Device: "1", Inode: "2", GitCommonDirectory: path + "/.git"}
+	if w.root != nil {
+		root = w.root(root)
+	}
+	return root, nil
 }
 
 type models struct{ world *world }

@@ -49,12 +49,17 @@ type daemonBounds struct{ flight, version, start, drain, connect time.Duration }
 // flight is one observation, which every caller that asks during it shares.
 type flight struct {
 	host client.CodexHost
-	done chan struct{}
+	// starts says that this flight may start the server.
+	starts bool
+	done   chan struct{}
 	// starting is set before the start command: from then on a caller that does
 	// not see the end of the flight does not know whether a server was started.
 	starting atomic.Bool
 	server   domain.Server
-	err      error
+	// absent is a look that found that nothing runs, in a flight that may not
+	// start: it has neither a server nor an error.
+	absent bool
+	err    error
 }
 
 var _ client.CodexDaemon = (*Daemon)(nil)
@@ -75,18 +80,31 @@ func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
 // Ensure observes anew on every call. A caller that leaves ends only its own
 // waiting, and one whose context has ended begins and joins nothing.
 func (d *Daemon) Ensure(ctx context.Context, host client.CodexHost) (domain.Server, error) {
+	server, _, err := d.share(ctx, host, true)
+	return server, err
+}
+
+// Find is Ensure without a start. Without a server it answers false.
+func (d *Daemon) Find(ctx context.Context, host client.CodexHost) (domain.Server, bool, error) {
+	return d.share(ctx, host, false)
+}
+
+// share waits for the one flight that runs, and begins it where none does. A
+// caller that may start does not take from a flight that may not that nothing
+// runs: it asks again. The answer says whether there is a server.
+func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) (domain.Server, bool, error) {
 	for {
 		if ctx.Err() != nil {
-			return domain.Server{}, failure(domain.DaemonUnavailable)
+			return domain.Server{}, false, failure(domain.DaemonUnavailable)
 		}
 		d.mu.Lock()
 		if d.life.Err() != nil {
 			d.mu.Unlock()
-			return domain.Server{}, failure(domain.DaemonUnavailable)
+			return domain.Server{}, false, failure(domain.DaemonUnavailable)
 		}
 		current := d.flight
 		if current == nil {
-			current = &flight{host: host, done: make(chan struct{})}
+			current = &flight{host: host, starts: starts, done: make(chan struct{})}
 			d.flight = current
 			go d.fly(current)
 		}
@@ -95,12 +113,12 @@ func (d *Daemon) Ensure(ctx context.Context, host client.CodexHost) (domain.Serv
 		case <-current.done:
 		case <-ctx.Done():
 			if current.host == host && current.starting.Load() {
-				return domain.Server{}, failure(domain.DaemonStartUnknown)
+				return domain.Server{}, false, failure(domain.DaemonStartUnknown)
 			}
-			return domain.Server{}, failure(domain.DaemonUnavailable)
+			return domain.Server{}, false, failure(domain.DaemonUnavailable)
 		}
-		if current.host == host {
-			return current.server, current.err
+		if current.host == host && !(current.absent && starts) {
+			return current.server, !current.absent && current.err == nil, current.err
 		}
 	}
 }
@@ -180,6 +198,10 @@ func (d *Daemon) observe(ctx context.Context, f *flight) (domain.Server, error) 
 	found, server, err := d.look(ctx, host, proven)
 	if found != absent {
 		return server, err
+	}
+	if !f.starts {
+		f.absent = true
+		return domain.Server{}, nil
 	}
 	f.starting.Store(true)
 	said, err := d.command(ctx, host, proven, "start", d.bounds.start)

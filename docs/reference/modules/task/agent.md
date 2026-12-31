@@ -22,6 +22,27 @@ out for that reason. It is refused as `TASK_UNAVAILABLE` when the approval,
 host, policy or permission moved during the call. `Close` ends the preparation
 and refuses every later call.
 
+`Stored` answers what the reading of a stored agent task stands on. The binding
+has to be a Codex one of this profile and host with one folder, the longest
+approved folder that holds it has to give write access under its workspace ID,
+and the folder, measured anew, has to be the bound one by path and Git common
+directory. The answer carries the folder as measured, since a reboot may
+renumber the volume. Then the Codex is prepared as `Prepare` does it, and the
+publication is read once more. Neither the models nor the projects are asked: a
+task is read even where its model or project is gone. `capability.AgentWork` is
+this use case for a neighbor. Nothing calls it yet.
+
+With `Begin` unset no server is started: the daemon is only looked for, and
+without a server the answer is `CODEX_DAEMON_UNAVAILABLE`. There is still one
+preparation at a time. A caller that may not start shares one that may; a caller
+that may start takes a server or a refusal from one that may not, and begins its
+own where that one found nothing.
+
+The daemon's `Find` observes the server as `Ensure` does and never starts one;
+without a server it answers false and no error. Both use one flight and share it
+by the same rule. A caller of `Find` that leaves gets
+`CODEX_DAEMON_START_UNKNOWN` only where the flight it shared had begun a start.
+
 A row is named by `p-` and the SHA-256 of its binding, without the device and
 inode of its folders, and of its execution policy: `workspace-write` and no
 questions. Another default model is another row.

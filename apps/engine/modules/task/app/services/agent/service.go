@@ -1,5 +1,6 @@
-// Package agent says which projects an agent may work in now, over the Codex that
-// runs for this account. It grants nothing and starts no task.
+// Package agent says which projects an agent may work in now, and what the reading
+// of its stored work stands on, over the Codex that runs for this account. It
+// grants nothing and starts no task.
 package agent
 
 import (
@@ -8,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -49,4 +51,21 @@ func New(lifetime context.Context, d Dependencies) (*Service, error) {
 	}
 	life, end := context.WithCancel(lifetime)
 	return &Service{d: d, life: life, end: end, mu: make(gate, 1)}, nil
+}
+
+// AgentWork answers the work port of agents from the agent service.
+type AgentWork struct{ Agent *Service }
+
+var _ capability.AgentWork = AgentWork{}
+
+// Stored is the Stored use case as the port asks it.
+func (a AgentWork) Stored(ctx context.Context, binding task.Binding, begin bool) (publication.Candidate, error) {
+	if a.Agent == nil {
+		return publication.Candidate{}, task.ErrUnavailable
+	}
+	stored, err := a.Agent.Stored(ctx, StoredQuery{Binding: binding, Begin: begin})
+	if err != nil {
+		return publication.Candidate{}, err
+	}
+	return stored.Candidate, nil
 }
