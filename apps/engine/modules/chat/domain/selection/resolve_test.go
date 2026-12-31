@@ -33,9 +33,9 @@ func TestDeterministicPreferenceAndExplicitRefusal(t *testing.T) {
 		t.Fatalf("wrong preference binding: %+v", r.Pin())
 	}
 	_, err = Resolve(s, s.Scope, 150, Request{Slug: "text", Effort: "careful", Preferences: []Preference{{"vision", "adaptive"}}, Requirements: Requirements{Image: true}})
-	requireCode(t, err, domain.Unsupported)
+	requireCode(t, err, domain.SelectionUnsupported)
 	_, err = Resolve(s, s.Scope, 150, Request{Slug: "missing", Preferences: []Preference{{"vision", "adaptive"}}})
-	requireCode(t, err, domain.Unavailable)
+	requireCode(t, err, domain.SelectionUnavailable)
 }
 
 func TestPolicyNegativeBoundaries(t *testing.T) {
@@ -44,32 +44,32 @@ func TestPolicyNegativeBoundaries(t *testing.T) {
 		mutate func(*Snapshot, *Scope, *uint64, *Request)
 		code   domain.SelectionCode
 	}{
-		{"account switch", func(s *Snapshot, c *Scope, n *uint64, r *Request) { c.AccountID = "account-b" }, domain.WrongScope},
-		{"expired", func(s *Snapshot, c *Scope, n *uint64, r *Request) { *n = 200 }, domain.Stale},
-		{"future", func(s *Snapshot, c *Scope, n *uint64, r *Request) { *n = 99 }, domain.Stale},
-		{"partial list", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Complete = false }, domain.Partial},
-		{"disappearing model", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries = s.Entries[1:] }, domain.Unavailable},
-		{"duplicate slug", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries = append(s.Entries, s.Entries[0]) }, domain.Invalid},
-		{"invalid effort", func(s *Snapshot, c *Scope, n *uint64, r *Request) { r.Effort = "max" }, domain.Unsupported},
-		{"archived default", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].Archived = true }, domain.Unavailable},
-		{"hidden explicit", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].Hidden = true }, domain.Unavailable},
-		{"text only image requirement", func(s *Snapshot, c *Scope, n *uint64, r *Request) { r.Requirements.Image = true }, domain.Unsupported},
+		{"account switch", func(s *Snapshot, c *Scope, n *uint64, r *Request) { c.AccountID = "account-b" }, domain.SelectionWrongScope},
+		{"expired", func(s *Snapshot, c *Scope, n *uint64, r *Request) { *n = 200 }, domain.SelectionStale},
+		{"future", func(s *Snapshot, c *Scope, n *uint64, r *Request) { *n = 99 }, domain.SelectionStale},
+		{"partial list", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Complete = false }, domain.SelectionPartial},
+		{"disappearing model", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries = s.Entries[1:] }, domain.SelectionUnavailable},
+		{"duplicate slug", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries = append(s.Entries, s.Entries[0]) }, domain.SelectionInvalid},
+		{"invalid effort", func(s *Snapshot, c *Scope, n *uint64, r *Request) { r.Effort = "max" }, domain.SelectionUnsupported},
+		{"archived default", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].Archived = true }, domain.SelectionUnavailable},
+		{"hidden explicit", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].Hidden = true }, domain.SelectionUnavailable},
+		{"text only image requirement", func(s *Snapshot, c *Scope, n *uint64, r *Request) { r.Requirements.Image = true }, domain.SelectionUnsupported},
 		{"unknown tools requirement", func(s *Snapshot, c *Scope, n *uint64, r *Request) {
 			r.Slug = "vision"
 			r.Effort = "adaptive"
 			r.Requirements.Tools = true
-		}, domain.Unsupported},
-		{"plan api mismatch", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Scope.Route.Billing = API; *c = s.Scope }, domain.Invalid},
+		}, domain.SelectionUnsupported},
+		{"plan api mismatch", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Scope.Route.Billing = API; *c = s.Scope }, domain.SelectionInvalid},
 		{"catalogue is not capability evidence", func(s *Snapshot, c *Scope, n *uint64, r *Request) {
 			s.Entries[0].Capabilities.Provenance = string(SIWC)
-		}, domain.Invalid},
-		{"undeclared default", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].DefaultEffort = "high" }, domain.Invalid},
+		}, domain.SelectionInvalid},
+		{"undeclared default", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].DefaultEffort = "high" }, domain.SelectionInvalid},
 		{"duplicate effort", func(s *Snapshot, c *Scope, n *uint64, r *Request) {
 			s.Entries[0].Efforts = append(s.Entries[0].Efforts, "careful")
-		}, domain.Invalid},
-		{"empty capability state", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].Capabilities.Text = "" }, domain.Invalid},
-		{"effort without explicit model", func(s *Snapshot, c *Scope, n *uint64, r *Request) { r.Slug = "" }, domain.Invalid},
-		{"wrong source", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Source = AppServer }, domain.Invalid},
+		}, domain.SelectionInvalid},
+		{"empty capability state", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Entries[0].Capabilities.Text = "" }, domain.SelectionInvalid},
+		{"effort without explicit model", func(s *Snapshot, c *Scope, n *uint64, r *Request) { r.Slug = "" }, domain.SelectionInvalid},
+		{"wrong source", func(s *Snapshot, c *Scope, n *uint64, r *Request) { s.Source = AppServer }, domain.SelectionInvalid},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,12 +107,12 @@ func TestRecheckDoesNotRetargetRunningBinding(t *testing.T) {
 		change func(*Snapshot)
 		code   domain.SelectionCode
 	}{
-		{"capability revision", func(s *Snapshot) { s.Entries[0].Capabilities.Revision = "product-v2" }, domain.Changed},
-		{"capability value", func(s *Snapshot) { s.Entries[0].Capabilities.Image = Yes }, domain.Changed},
-		{"catalogue epoch", func(s *Snapshot) { s.Epoch++ }, domain.Changed},
-		{"catalogue revision", func(s *Snapshot) { s.Revision = "r2" }, domain.Changed},
-		{"effort removed", func(s *Snapshot) { s.Entries[0].Efforts = []string{"balanced"} }, domain.Unsupported},
-		{"account", func(s *Snapshot) { s.Scope.AccountID = "account-b" }, domain.WrongScope},
+		{"capability revision", func(s *Snapshot) { s.Entries[0].Capabilities.Revision = "product-v2" }, domain.SelectionChanged},
+		{"capability value", func(s *Snapshot) { s.Entries[0].Capabilities.Image = Yes }, domain.SelectionChanged},
+		{"catalogue epoch", func(s *Snapshot) { s.Epoch++ }, domain.SelectionChanged},
+		{"catalogue revision", func(s *Snapshot) { s.Revision = "r2" }, domain.SelectionChanged},
+		{"effort removed", func(s *Snapshot) { s.Entries[0].Efforts = []string{"balanced"} }, domain.SelectionUnsupported},
+		{"account", func(s *Snapshot) { s.Scope.AccountID = "account-b" }, domain.SelectionWrongScope},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			next := cloneSnapshot(s)
@@ -137,11 +137,11 @@ func TestNonUniversalEffortAndUnknownCatalogue(t *testing.T) {
 	s := fixture()
 	s.Entries[0].DefaultEffort = ""
 	_, err := Resolve(s, s.Scope, 150, Request{Slug: "text"})
-	requireCode(t, err, domain.Unsupported)
+	requireCode(t, err, domain.SelectionUnsupported)
 	s.Entries[0].Efforts = nil
 	s.Entries[0].Capabilities = Capabilities{Text: Unknown, Image: Unknown, Tools: Unknown}
 	_, err = Resolve(s, s.Scope, 150, Request{Slug: "text", Requirements: Requirements{Text: true}})
-	requireCode(t, err, domain.Unsupported)
+	requireCode(t, err, domain.SelectionUnsupported)
 	r, err := Resolve(s, s.Scope, 150, Request{Slug: "text"})
 	if err != nil || r.Pin().Effort != "" {
 		t.Fatalf("effortless catalogue: %+v %v", r.Pin(), err)
@@ -180,11 +180,11 @@ func TestRevocationReconnectNeverReplacesCapturedBinding(t *testing.T) {
 	original := resolved.Pin()
 	revoked := cloneSnapshot(s)
 	revoked.Entries = revoked.Entries[1:]
-	requireCode(t, RecheckBeforeStart(resolved, revoked, revoked.Scope, 151), domain.Unavailable)
+	requireCode(t, RecheckBeforeStart(resolved, revoked, revoked.Scope, 151), domain.SelectionUnavailable)
 	reconnected := cloneSnapshot(s)
 	reconnected.Epoch++
 	reconnected.Revision = "reconnected"
-	requireCode(t, RecheckBeforeStart(resolved, reconnected, reconnected.Scope, 151), domain.Changed)
+	requireCode(t, RecheckBeforeStart(resolved, reconnected, reconnected.Scope, 151), domain.SelectionChanged)
 	newSelection, err := Resolve(reconnected, reconnected.Scope, 151, Request{Slug: "text", Effort: "careful", Requirements: Requirements{Text: true}})
 	if err != nil || newSelection.Pin() == original {
 		t.Fatalf("reconnect did not create an independent selection: %+v, %v", newSelection.Pin(), err)
@@ -200,12 +200,12 @@ func TestExplicitChoiceRejectionsDoNotUseEligiblePreferences(t *testing.T) {
 		change func(*Snapshot, *Request)
 		code   domain.SelectionCode
 	}{
-		{"absent", func(s *Snapshot, r *Request) { r.Slug = "absent" }, domain.Unavailable},
-		{"hidden", func(s *Snapshot, r *Request) { s.Entries[0].Hidden = true }, domain.Unavailable},
-		{"archived", func(s *Snapshot, r *Request) { s.Entries[0].Archived = true }, domain.Unavailable},
-		{"effort refused", func(s *Snapshot, r *Request) { r.Effort = "unadvertised" }, domain.Unsupported},
-		{"capability refused", func(s *Snapshot, r *Request) { r.Requirements.Image = true }, domain.Unsupported},
-		{"unknown capability", func(s *Snapshot, r *Request) { s.Entries[0].Capabilities.Text = Unknown }, domain.Unsupported},
+		{"absent", func(s *Snapshot, r *Request) { r.Slug = "absent" }, domain.SelectionUnavailable},
+		{"hidden", func(s *Snapshot, r *Request) { s.Entries[0].Hidden = true }, domain.SelectionUnavailable},
+		{"archived", func(s *Snapshot, r *Request) { s.Entries[0].Archived = true }, domain.SelectionUnavailable},
+		{"effort refused", func(s *Snapshot, r *Request) { r.Effort = "unadvertised" }, domain.SelectionUnsupported},
+		{"capability refused", func(s *Snapshot, r *Request) { r.Requirements.Image = true }, domain.SelectionUnsupported},
+		{"unknown capability", func(s *Snapshot, r *Request) { s.Entries[0].Capabilities.Text = Unknown }, domain.SelectionUnsupported},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := fixture()

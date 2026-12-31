@@ -39,7 +39,11 @@ func TestSnapshotBoundsAndRouteSources(t *testing.T) {
 		{"entry bound", func(s *Snapshot) { s.Entries = make([]Entry, 2049) }},
 		{"effort bound", func(s *Snapshot) { s.Entries[0].Efforts = make([]string, 33) }},
 	} {
-		t.Run(tc.name, func(t *testing.T) { s := fixture(); tc.change(&s); requireCode(t, ValidateSnapshot(s), domain.Invalid) })
+		t.Run(tc.name, func(t *testing.T) {
+			s := fixture()
+			tc.change(&s)
+			requireCode(t, ValidateSnapshot(s), domain.SelectionInvalid)
+		})
 	}
 	for _, tc := range []struct {
 		route  Route

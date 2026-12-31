@@ -241,13 +241,13 @@ const (
 type SelectionCode string
 
 const (
-	Invalid     SelectionCode = "invalid-catalogue"
-	WrongScope  SelectionCode = "account-or-route-changed"
-	Stale       SelectionCode = "catalogue-expired"
-	Partial     SelectionCode = "catalogue-incomplete"
-	Unavailable SelectionCode = "model-unavailable"
-	Unsupported SelectionCode = "requirements-unsupported"
-	Changed     SelectionCode = "binding-changed"
+	SelectionInvalid     SelectionCode = "invalid-catalogue"
+	SelectionWrongScope  SelectionCode = "account-or-route-changed"
+	SelectionStale       SelectionCode = "catalogue-expired"
+	SelectionPartial     SelectionCode = "catalogue-incomplete"
+	SelectionUnavailable SelectionCode = "model-unavailable"
+	SelectionUnsupported SelectionCode = "requirements-unsupported"
+	SelectionChanged     SelectionCode = "binding-changed"
 )
 
 // SelectionError is a refusal of the selection of a model.
