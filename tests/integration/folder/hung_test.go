@@ -120,7 +120,7 @@ func TestAFolderIsRemovedWhileItsCheckHangs(t *testing.T) {
 	route, err := invocation.Open(bind.Authority(authoritycap.New(authoritycap.Dependencies{Records: beside, Stops: beside, Lifecycle: beside,
 		Starts: beside, Session: beside, Slot: slot,
 		Reservation: reservationcap.New(reservationcap.Dependencies{Desktop: beside, Slot: slot, Stops: beside, Starts: beside}), Ended: func(bool) {}, Desktop: beside, Folders: folders,
-		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: slot}), settingsrpc.New(saved).Shown, settingsrpc.Claims()))
+		Commanded: func(context.Context, bool) {}}), authorityowner.New(authorityowner.Dependencies{Desktop: beside, Slot: slot}), settingsrpc.New(saved).Shown, invocation.Claims()))
 	must(t, err)
 	operations := 0
 	change := func(command map[string]any, rest map[string]any) <-chan wire.ComputerAuthorityChanged {

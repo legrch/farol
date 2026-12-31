@@ -24,7 +24,7 @@ var watching = invocation.Call[wire.FolderObserveGuideRequest, *computerv1.Folde
 func (s *Server) Guide(ctx context.Context, in *computerv1.FolderGuideRequest) (*computerv1.FolderGuideAnswer, error) {
 	if in.GetOperationId() == "" || in.GetOperationId() != invocation.Operation(ctx) || s.admitted.Guide == nil ||
 		!validContinuation(in) {
-		return nil, errRequest
+		return nil, invocation.ErrRequest
 	}
 	result, err := s.admitted.Guide.Guide(ctx, guide.GuideCommand{Request: choices(in)})
 	if err != nil {

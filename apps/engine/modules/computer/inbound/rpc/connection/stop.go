@@ -21,11 +21,11 @@ var stopping = invocation.Call[wire.ComputerConnectorStop, *computerv1.Connector
 func (s *Server) Stop(ctx context.Context, in *computerv1.ConnectorStop) (*computerv1.ConnectorStopped, error) {
 	by := connectiondomain.Stopper(in.GetKind())
 	if by != connectiondomain.Owner && by != connectiondomain.Quit && by != "renewed" {
-		return nil, errRequest
+		return nil, invocation.ErrRequest
 	}
 	if in.GetResume() {
 		if by != connectiondomain.Owner {
-			return nil, errRequest
+			return nil, invocation.ErrRequest
 		}
 		by = connectiondomain.Change
 	}

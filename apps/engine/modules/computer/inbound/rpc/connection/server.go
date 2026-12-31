@@ -63,12 +63,12 @@ func (s *Server) Register(server *connect.Server) {
 // between two of them waits for the first answer.
 func Methods(opened map[string]rpc.Method, claim func(string) error, abandon func()) map[string]envelope.Method {
 	return invocation.Opened(opened, map[string]invocation.Served{
-		"computer.connector.start":   starting.Once(claim, codeRepeated, refusal).Beside().Gone(abandon),
-		"computer.connector.stop":    stopping.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.connector.connect": connecting.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.connector.signal":  signalling.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.resume.signal":     resuming.Once(claim, codeRepeated, refusal).Beside(),
-		"computer.connector.observe": observing.Read(refusal).Beside(),
+		"computer.connector.start":   starting.Once(claim, codeRepeated, invocation.Refused).Beside().Gone(abandon),
+		"computer.connector.stop":    stopping.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.connector.connect": connecting.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.connector.signal":  signalling.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.resume.signal":     resuming.Once(claim, codeRepeated, invocation.Refused).Beside(),
+		"computer.connector.observe": observing.Read(invocation.Refused).Beside(),
 	})
 }
 

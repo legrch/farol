@@ -79,7 +79,7 @@ func served(t *testing.T, owner Owner) map[string]envelope.Method {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Methods(opened, Claims())
+	return Methods(opened, invocation.Claims())
 }
 
 func call(t *testing.T, methods map[string]envelope.Method, method, operation, body string) *envelope.Outcome {

@@ -30,7 +30,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	tunneldomain "github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
-	settingsrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 	store "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -246,7 +245,7 @@ func TestAPreviewsPublicationAndAStartNeverCross(t *testing.T) {
 	a := composed(t)
 	served := &approval{}
 	a.saved.Attach(served)
-	methods, err := invocation.Open(bind.Settings(a.saved, settingsrpc.Claims()))
+	methods, err := invocation.Open(bind.Settings(a.saved, invocation.Claims()))
 	if err != nil {
 		t.Fatal(err)
 	}
