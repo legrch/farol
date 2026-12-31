@@ -3,6 +3,7 @@
 ## Reference documents
 
 - [Task handoff](handoff.md)
+- [Agent projects](agent.md)
 - [Control contract](inbound/peers/control.md)
 - [Observation contract](inbound/peers/observation.md)
 - [Selected thread contract](inbound/peers/selectedthread.md)

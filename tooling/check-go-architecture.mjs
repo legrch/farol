@@ -225,7 +225,7 @@ const words = new Set(
   preserve proof protection receipt reconcile reconnect recorder recover
   refresher reverify runner send shared signature storage summarize summarizer
   trace transport validator vault window wire
-    assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication`
+    assembly lazy once tunnel folder envelope socket work uuid daemon agent agentpublication candidate`
     .trim()
     .split(/\s+/u),
 );
@@ -371,6 +371,10 @@ const inboundKinds = new Set(["rpc", "cli", "peers"]);
 const engineCommand = `${engineRoot}/cmd/farol`;
 const unreachedPackages = new Map([
   ["pkg/fake", "values that tests of several modules share"],
+  [
+    "apps/engine/modules/task/app/services/agent",
+    "agent projects, which boot wires with the grant over them",
+  ],
 ]);
 const buildTargets = [
   ["darwin", "arm64", "arm64.v8.0"],

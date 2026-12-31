@@ -2,6 +2,7 @@ package publication
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
@@ -30,4 +31,27 @@ func (f AgentFacts) Refusal() string {
 		return "TASK_AGENT_WORKSPACE_UNAVAILABLE"
 	}
 	return ""
+}
+
+// Workspace is the approved workspace an agent may work in at path: the one with
+// the longest Root that is the path or contains it by whole names. It has to give
+// write access, and no other workspace may have that Root.
+func (f AgentFacts) Workspace(path string) (GrantWorkspace, bool) {
+	var found GrantWorkspace
+	twice := false
+	for _, w := range f.Grant.Workspaces {
+		if !canonical(path) || !canonical(w.Root) || path != w.Root && !strings.HasPrefix(path, w.Root+"/") {
+			continue
+		}
+		switch {
+		case len(w.Root) > len(found.Root):
+			found, twice = w, false
+		case len(w.Root) == len(found.Root):
+			twice = true
+		}
+	}
+	if twice || found.Access != writeAccess {
+		return GrantWorkspace{}, false
+	}
+	return found, true
 }

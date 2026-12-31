@@ -2,6 +2,7 @@ package codex
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -53,5 +54,16 @@ func TestRouteWords(t *testing.T) {
 	}
 	if !SavedProject("00000000-0000-4000-8000-000000000003") || SavedProject("project") {
 		t.Error("project identifiers")
+	}
+}
+
+func TestProjectAddressableIsWhatAClientAccepts(t *testing.T) {
+	for id, want := range map[string]bool{
+		"a": true, "A-z_09": true, strings.Repeat("a", 120): true,
+		"": false, strings.Repeat("a", 121): false, "a.b": false, "a b": false, "a/b": false, "é": false,
+	} {
+		if (Project{ID: id}).Addressable() != want {
+			t.Error(id)
+		}
 	}
 }

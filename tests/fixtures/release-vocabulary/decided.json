@@ -244,6 +244,10 @@
       ]
     },
     {
+      "why": "A preparation of the agent's Codex that the caller did not wait for, which nothing reaches yet. An earlier release skips and counts a row with a code it does not know, and cannot start or repeat anything from it.",
+      "added": ["CODEX_AGENT_PREPARING"]
+    },
+    {
       "why": "Refusals of agent work under the current permissions, which nothing reaches yet. An earlier release skips and counts a row with a code it does not know, and cannot start or repeat anything from it.",
       "added": [
         "TASK_AGENT_MODEL_UNAVAILABLE",

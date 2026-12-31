@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -152,6 +153,23 @@ func (a Models) ResolveTaskSourceModel(ctx context.Context, raw []byte) (capabil
 		}
 	}
 	return out, nil
+}
+
+// AgentModels answers the model port of agents from the policy service.
+type AgentModels struct{ Policy *Service }
+
+var _ capability.AgentModel = AgentModels{}
+
+// Effective is the Effective use case as the port asks it.
+func (a AgentModels) Effective(ctx context.Context, config []byte, models []codex.RuntimeModel) (source.Selection, error) {
+	if a.Policy == nil {
+		return source.Selection{}, task.ErrUnavailable
+	}
+	effective, err := a.Policy.Effective(ctx, EffectiveQuery{Config: config, Models: models})
+	if err != nil {
+		return source.Selection{}, err
+	}
+	return effective.Selection, nil
 }
 
 var errSettingsUnavailable = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
