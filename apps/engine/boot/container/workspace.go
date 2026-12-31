@@ -11,6 +11,7 @@ import (
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	computerdelivery "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	evidencesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/evidence"
@@ -80,7 +81,7 @@ func (o *writeOwner) Edits() *computerdelivery.Edits {
 	o = o.own()
 	return computerdelivery.NewEdits(computerdelivery.EditDependencies{Ledger: o.Capability, Renew: o.Renew, Valid: envelope.ValidID,
 		Sizes:  func() computerclient.MutationDigester { return o.Writes.Digester },
-		Engine: func() computercapability.SettingsEngine { return o.Settings() }})
+		Engine: func() computercapability.SettingsEngine { return o.engine() }})
 }
 
 // EditWriter is this owner as the edits of a connector of root write through it
@@ -88,7 +89,13 @@ func (o *writeOwner) Edits() *computerdelivery.Edits {
 // has none of them.
 func (o *writeOwner) EditWriter(root mutationsvc.RootID) mutationsvc.Writer {
 	o = o.own()
-	return mutationsvc.WriterOf(o.Capability, o.Serves(root), o.Writes)
+	return mutationsvc.WriterOf(o.Capability, o.Serves(root), o.engine(), o.Writes.Digester)
+}
+
+// engine is the engine of one edit over this owner's root as it is now.
+func (o *writeOwner) engine() *mutationcap.Capability {
+	return mutationcap.New(mutationcap.Dependencies{Writes: o.Writes, Gate: func() mutationcap.Gate { return o.Gate() }, Identity: o.Identity,
+		Authority: o.Authority, Clock: o.Clock, Fallback: o.Fallback})
 }
 
 // CommandWriter is this owner as the commands of a connector write through it

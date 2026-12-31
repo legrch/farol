@@ -30,12 +30,12 @@ func (on Slotted) observation(ctx context.Context) (capability.CurrentMutationOb
 // profile before any request lookup.
 type observation struct {
 	profile, owner, computer string
-	lease                    execution
+	lease                    capability.Execution
 	clock                    port.Clock
 	valid                    func(string) bool
 }
 
-func (c *Connector) unavailable() error {
+func (c *Service) unavailable() error {
 	if c == nil || c.d.Unavailable == nil {
 		return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}

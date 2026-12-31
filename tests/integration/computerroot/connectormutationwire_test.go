@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -789,7 +789,7 @@ func TestConnectorMutationWireExactOutcomePerRefusal(t *testing.T) {
 			}
 			if tc.name == "write-claimed-elsewhere" {
 				record, ok := ledgerRecord(s.mutations(), "claimed")
-				if !ok || record.Pending || !record.Settled || record.Mutation.Service() != nil || journal.admits != 0 {
+				if !ok || record.Pending || !record.Settled || record.Mutation.Engine() != nil || journal.admits != 0 {
 					t.Fatal("claim refusal left no settled record", record)
 				}
 				again := connectorMutationInvoke(t, s, "computer.workspace.mutation.read", "", read(s, "claimed", "note.md"))
@@ -860,8 +860,8 @@ func unranMutation(t *testing.T, s *computerConnector, path string) *mutationsvc
 	t.Helper()
 	l := new(refusingLedger)
 	deps, _, _ := chatMutationDependencies()
-	c := mutationsvc.NewConnector(mutationsvc.ConnectorDependencies{
-		Ledger: l, Digester: deps.Digester, Clock: s.root.publicationClock(), Gate: func() mutationsvc.Gate { return new(sync.Mutex) }, Valid: envelope.ValidID,
+	c := mutationsvc.New(mutationsvc.Dependencies{
+		Ledger: l, Digester: deps.Digester, Clock: s.root.publicationClock(), Engine: mutationcap.New(mutationcap.Dependencies{}), Valid: envelope.ValidID,
 	})
 	slot := s.SlotPort(connectorSlotHandle(t, s))
 	_, err := mutationsvc.For(c, slot).Mutate(context.Background(), mutationsvc.MutateCommand{

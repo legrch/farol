@@ -23,6 +23,12 @@ func RootOf[R any](root *R) RootID {
 	return RootID{root}
 }
 
+// Gate is the lock of one engine.
+type Gate interface {
+	Lock()
+	Unlock()
+}
+
 // Root is what one root supplies its mutation owner. A function is read when it
 // is called, so the identity, approval and clock are the ones the root holds
 // then.
@@ -40,6 +46,10 @@ type Root struct {
 	Gate func() Gate
 	// Writes are the qualified journal and native owners.
 	Writes capability.MutationOwners
+}
+
+func storeUnavailable() error {
+	return authority.Fail("COMPUTER_MUTATION_STORE_UNAVAILABLE", "operation-store")
 }
 
 // Complete refuses a root without its own identity, without a function its
@@ -70,12 +80,4 @@ func (r *Root) Held() (authority.PublicationIdentity, port.Clock) {
 		return authority.PublicationIdentity{}, nil
 	}
 	return r.Identity(), cmp.Or(r.Clock(), r.Fallback)
-}
-
-// settings is the engine of the edits over this root as it is now.
-func (r *Root) Settings() settings {
-	id := r.Identity()
-	return settings{OwnerID: id.OwnerID, ProfileID: id.ProfileID, ComputerID: id.ComputerID, Authority: r.Authority,
-		Repository: r.Writes.Repository, Native: r.Writes.Native, Digester: r.Writes.Digester,
-		Gate: r.Gate, Clock: r.Clock(), Fallback: r.Fallback}
 }

@@ -87,7 +87,7 @@ func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
 
 // mutationSlot is one live slot whose route admits the fixture's lease.
 type mutationSlot struct {
-	lease  execution
+	lease  capability.Execution
 	ready  bool
 	denied error
 }
@@ -117,8 +117,8 @@ func (s *mutationSlot) Admit(context.Context, authority.Capability) (capability.
 type mutationHarness struct {
 	f    executionFixture
 	l    *mutationLedger
-	d    ConnectorDependencies
-	c    *Connector
+	d    Dependencies
+	c    *Service
 	slot *mutationSlot
 }
 
@@ -126,9 +126,9 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	t.Helper()
 	f := newExecutionFixture(t)
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
-	d := ConnectorDependencies{Ledger: l, OwnerID: "owner", ComputerID: "computer", ProfileID: "profile", Repository: f.store, Native: f.native,
-		Digester: testDigest{}, Clock: f.clock, Gate: func() Gate { return &sync.Mutex{} }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
-	return &mutationHarness{f: f, l: l, d: d, c: NewConnector(d), slot: &mutationSlot{lease: f.lease, ready: true}}
+	d := Dependencies{Ledger: l, OwnerID: "owner", ComputerID: "computer", ProfileID: "profile", Engine: f.engine(testDigest{}),
+		Digester: testDigest{}, Clock: f.clock, Valid: func(v string) bool { return v != "" && v != "bad id" }}
+	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{lease: f.lease, ready: true}}
 }
 
 func (h *mutationHarness) command(id string) MutateCommand {
@@ -151,7 +151,7 @@ func TestMutateRunsOnceAndKeepsItsEngine(t *testing.T) {
 		t.Fatal("mutation", out, err)
 	}
 	r := h.l.records["op"]
-	if r.pending || r.attempt.Service() == nil || r.attempt.Workspace() != "work" || r.attempt.Path() != "note.md" || r.attempt.Generation() != 7 || r.settled != settled(out.Response, nil) {
+	if r.pending || r.attempt.Engine() == nil || r.attempt.Workspace() != "work" || r.attempt.Path() != "note.md" || r.attempt.Generation() != 7 || r.settled != settled(out.Response, nil) {
 		t.Fatal("finished attempt lost its engine or target")
 	}
 	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); len(h.l.claims) != 1 {
@@ -186,7 +186,7 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("op")); err != denied {
 		t.Fatal("admission error was not kept", err)
 	}
-	if r := h.l.records["op"]; r.pending || !r.settled || r.failure != denied || r.attempt.Service() != nil {
+	if r := h.l.records["op"]; r.pending || !r.settled || r.failure != denied || r.attempt.Engine() != nil || !r.attempt.Unran() {
 		t.Fatal("refused attempt was not settled without an engine")
 	}
 	h.l.claim = errors.New("claimed")
@@ -228,7 +228,7 @@ func TestMutateRequestLimit(t *testing.T) {
 		} else {
 			h.d.Digester = sizedDigest{size: tc.size, err: tc.failed, measured: &measured}
 		}
-		c := NewConnector(h.d)
+		c := New(h.d)
 		// The route denies after admission, so no engine runs.
 		h.slot.denied = errors.New("route")
 		_, err := For(c, h.slot).Mutate(context.Background(), h.command(tc.name))
@@ -279,7 +279,8 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	hash := before
 	digest := &versionDigest{}
 	h.d.Digester = digest
-	h.c = NewConnector(h.d)
+	h.d.Engine = h.f.engine(digest)
+	h.c = New(h.d)
 	cmd := h.command("op")
 	cmd.Request.Operation = domain.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
@@ -319,3 +320,15 @@ func TestLostResultAcknowledgementKeepsTheOnlyCopy(t *testing.T) {
 }
 
 func (*mutationSlot) ConnectionID() string { return "chatgpt" }
+
+// An attempt whose engine was refused holds no engine at all, so the journal is
+// known to hold nothing of it.
+func TestARefusedEngineLeavesAnUnranAttempt(t *testing.T) {
+	h := newMutationHarness(t)
+	h.d.OwnerID = "other"
+	_, err := For(New(h.d), h.slot).Mutate(context.Background(), h.command("op"))
+	requireCode(t, err, "AUTHORITY_TASK_MISMATCH")
+	if r := h.l.records["op"]; r.pending || !r.settled || r.attempt.engine != nil || !r.attempt.Unran() || h.f.store.admissions != 0 {
+		t.Fatal("a refused engine was retained", r.attempt.engine)
+	}
+}

@@ -2,52 +2,19 @@ package mutation
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
-
-func invalid() error { return authority.Fail("COMPUTER_INVALID_REQUEST", "contract") }
-
-func storeUnavailable() error {
-	return authority.Fail("COMPUTER_MUTATION_STORE_UNAVAILABLE", "operation-store")
-}
-
-func unknown(source string) error {
-	return authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", source)
-}
-
-func classify(err error) error {
-	var f *authority.Failure
-	if errors.As(err, &f) {
-		return authority.Fail(f.Code, f.Source)
-	}
-	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-}
-
-func (s *Service) bind(edit folder.Edit, id state.Identity, generation uint64, origin state.ConnectorOrigin) (state.Binding, error) {
-	digest, err := s.digester.Digest(client.MutationDigestInput{WorkspaceID: edit.Workspace(), Operation: edit.Operation()})
-	if err != nil || !state.SHA256(digest) {
-		return state.Binding{}, authority.Fail("COMPUTER_MUTATION_FINGERPRINT_FAILED", "operation-store")
-	}
-	return edit.Binding(id, generation, origin, digest), nil
-}
-
-func sameDescriptor(a, b store.MutationDescriptor) bool {
-	return a.FilePolicy == b.FilePolicy && a.WorkspaceID == b.WorkspaceID && a.Root == b.Root && a.ApprovedRoot == b.ApprovedRoot && slices.Equal(a.DeniedPaths, b.DeniedPaths) && slices.Equal(a.WriteDeniedPaths, b.WriteDeniedPaths)
-}
 
 // current validates under the selected owners and retains their locks through
 // the callback. Only one workspace-parent mkdir, final file publication or value
 // disclosure runs inside it; preparation/staging and journal IO stay outside. Exclusions bind.
-func (s *Service) current(ctx context.Context, workspaceID, path string, expected *store.MutationDescriptor, disclose func() error) (store.MutationDescriptor, error) {
+func (s *engine) current(ctx context.Context, workspaceID, path string, expected *store.MutationDescriptor, disclose func() error) (store.MutationDescriptor, error) {
 	if s.owner != nil {
 		return s.owner.current(ctx, workspaceID, path, expected, disclose)
 	}

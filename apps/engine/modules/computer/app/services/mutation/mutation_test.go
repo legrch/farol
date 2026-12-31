@@ -1,11 +1,15 @@
 package mutation
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+)
 
 func TestFixtureBuildsTheAttempt(t *testing.T) {
-	service := &ConnectorService{}
-	a := Fixture{Workspace: "work", Path: "note.md", Generation: 7, Service: service}.Attempt()
-	if a.Workspace() != "work" || a.Path() != "note.md" || a.Generation() != 7 || a.Service() != service || (*Attempt)(nil).Service() != nil {
+	engine := &struct{ capability.MutationAttempt }{}
+	a := Fixture{Workspace: "work", Path: "note.md", Generation: 7, Engine: engine}.Attempt()
+	if a.Workspace() != "work" || a.Path() != "note.md" || a.Generation() != 7 || a.Engine() != engine || (*Attempt)(nil).Engine() != nil {
 		t.Fatal("fixture attempt differs")
 	}
 }
@@ -14,10 +18,10 @@ func TestFixtureBuildsTheAttempt(t *testing.T) {
 type Fixture struct {
 	Workspace, Path string
 	Generation      uint64
-	Service         *ConnectorService
+	Engine          capability.MutationAttempt
 }
 
 // Attempt is a new attempt in the fixture's state.
 func (f Fixture) Attempt() *Attempt {
-	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, service: f.Service}
+	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, engine: f.Engine}
 }

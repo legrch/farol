@@ -9,143 +9,26 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-// Entirely injected policy, clock, journal and native observations. These tests
-// do not qualify real Task/Chat, disk durability, native syscalls or live routing.
-type testClock struct{ now time.Time }
-
-func (c *testClock) Now() time.Time { return c.now }
-
-type testLease struct {
-	binding  authority.Binding
-	deadline time.Time
-	p        authority.Participant
-	a        authority.Approval
-	calls    int
-	hook     func(int)
-	inside   bool
-}
-
-func (l *testLease) Binding() authority.Binding { return l.binding }
-func (l *testLease) Deadline() time.Time        { return l.deadline }
-func (l *testLease) WithSnapshot(_ context.Context, id string, inspect func(port.AccessSnapshot) error) error {
-	l.calls++
-	if l.hook != nil {
-		l.hook(l.calls)
-	}
-	if id != l.binding.ParticipantID {
-		return errors.New("wrong participant")
-	}
-	l.inside = true
-	defer func() { l.inside = false }()
-	p, a := l.p.Clone(), l.a.Clone()
-	return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
-}
-
-type testDigest struct{}
-
-func (testDigest) RequestSize(client.MutationDigestInput) (int, error) { return 0, nil }
-
-func (testDigest) Digest(in client.MutationDigestInput) (string, error) {
-	v := in.Operation.(state.Write)
-	if v.Content == "different" {
-		return strings.Repeat("b", 64), nil
-	}
-	return strings.Repeat("a", 64), nil
-}
-
-type testStore struct {
-	record                   *state.State
-	admissions, saves, loads int
-	admitHook                func()
-	admitErr, saveErr        error
-	lease                    *testLease
-}
-
-func (j *testStore) Admit(_ context.Context, record *state.State) (repo.MutationAdmission, error) {
-	if j.lease.inside {
-		panic("journal inside owner gate")
-	}
-	j.admissions++
-	if j.admitHook != nil {
-		j.admitHook()
-	}
-	if j.admitErr != nil {
-		return repo.MutationAdmission{}, j.admitErr
-	}
-	if j.record != nil {
-		copy := j.record.Clone()
-		return repo.MutationAdmission{Status: repo.MutationExisting, Record: &copy}, nil
-	}
-	copy := record.Clone()
-	j.record = &copy
-	out := copy.Clone()
-	return repo.MutationAdmission{Status: repo.MutationAdmitted, Record: &out}, nil
-}
-func (j *testStore) Load(_ context.Context, _ state.Identity) (*state.State, error) {
-	if j.lease.inside {
-		panic("load inside gate")
-	}
-	j.loads++
-	if j.record == nil {
-		return nil, nil
-	}
-	copy := j.record.Clone()
-	return &copy, nil
-}
-func (j *testStore) Save(_ context.Context, r *state.State) error {
-	if j.lease.inside {
-		panic("save inside gate")
-	}
-	j.saves++
-	if j.saveErr != nil {
-		return j.saveErr
-	}
-	copy := r.Clone()
-	j.record = &copy
-	return nil
-}
-
-type testNative struct {
-	lease *testLease
-	calls int
-	run   func(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error)
-}
-
-func (n *testNative) Mutate(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
-	if n.lease.inside {
-		panic("native inside owner gate")
-	}
-	n.calls++
-	if n.run != nil {
-		return n.run(ctx, r)
-	}
-	if err := r.BeforePublish(ctx); err != nil {
-		return nil, err
-	}
-	return &storeport.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
-}
-
 type executionFixture struct {
-	service   *ConnectorService
-	selection ConnectorSelection
+	service   *connectorService
+	selection state.Selection
 	lease     *testLease
 	store     *testStore
 	native    *testNative
 	clock     *testClock
-	request   ConnectorCommand
+	request   command
 }
 
 // restart is another engine of the same attempt over the same journal.
-func (f executionFixture) restart(t *testing.T) *ConnectorService {
+func (f executionFixture) restart(t *testing.T) *connectorService {
 	t.Helper()
-	s, err := NewForConnectorExecution(f.selection, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+	s, err := newForConnectorExecution(f.selection, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,40 +44,35 @@ func newExecutionFixture(t *testing.T) executionFixture {
 	lease := &testLease{binding: binding, deadline: now.Add(15 * time.Second), p: authority.Participant{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	store := &testStore{lease: lease}
 	native := &testNative{lease: lease}
-	selection := ConnectorSelection{
-		ConnectorOwner:     ConnectorOwner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
+	selection := state.Selection{
+		Owner:              state.Owner{OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"},
 		ComputerGeneration: 7,
 		Origin: state.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 2,
 			SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID,
 			TurnID: binding.TurnID, CallID: "call", Generation: 90, Operation: state.WriteKind},
 	}
 	f := executionFixture{selection: selection, lease: lease, store: store, native: native, clock: clock,
-		request: ConnectorCommand{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}}
+		request: command{WorkspaceID: "work", Operation: state.Write{RelativePath: "note.md", Content: "new"}}}
 	f.service = f.restart(t)
 	return f
 }
-func requireCode(t *testing.T, err error, code string) {
-	t.Helper()
-	var f *authority.Failure
-	if !errors.As(err, &f) || f.Code != code {
-		t.Fatalf("got %v; want %s", err, code)
-	}
-}
+
 func TestMutationExecutionExactlyOnceAndOwnedValues(t *testing.T) {
 	f := newExecutionFixture(t)
-	out, err := f.service.Execute(context.Background(), f.request)
+	out, err := execute(context.Background(), f.service, f.request)
 	if err != nil || out.Phase != "completed" || out.Publication != "durable" || f.native.calls != 1 || f.store.saves != 1 || f.store.admissions != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
 	out.Receipt.AfterSHA256 = "corrupt"
-	second, err := f.service.Execute(context.Background(), f.request)
+	second, err := execute(context.Background(), f.service, f.request)
 	if err != nil || second.Receipt.AfterSHA256 != writtenHash || f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatalf("%#v %v", second, err)
 	}
 	f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
-	_, err = f.service.Execute(context.Background(), f.request)
+	_, err = execute(context.Background(), f.service, f.request)
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 }
+
 func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
 	for _, name := range []string{"expiry", "generation", "scope", "exclusion"} {
 		t.Run(name, func(t *testing.T) {
@@ -211,20 +89,21 @@ func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
 					f.lease.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/note.md"}}
 				}
 			}
-			out, err := f.service.Execute(context.Background(), f.request)
+			out, err := execute(context.Background(), f.service, f.request)
 			if out != nil || err == nil || f.native.calls != 0 || f.store.saves != 1 || f.store.record.Phase() != state.Failed {
 				t.Fatalf("revocation/expiry bypass: %#v %v", out, err)
 			}
 		})
 	}
 }
+
 func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
 		f.lease.a.Generation++
 		return nil, r.BeforePublish(ctx)
 	}
-	out, err := f.service.Execute(context.Background(), f.request)
+	out, err := execute(context.Background(), f.service, f.request)
 	if out != nil || err == nil || f.native.calls != 1 || f.store.record.Phase() != state.Failed {
 		t.Fatalf("guard bypass %#v %v", out, err)
 	}
@@ -236,31 +115,33 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 		f.lease.a.Generation++
 		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
-	out, err = f.service.Execute(context.Background(), f.request)
+	out, err = execute(context.Background(), f.service, f.request)
 	if out != nil || err == nil || f.store.record.Phase() != state.Completed || f.native.calls != 1 {
 		t.Fatalf("lost known completion %#v %v", out, err)
 	}
-	_, err = f.service.Execute(context.Background(), f.request)
+	_, err = execute(context.Background(), f.service, f.request)
 	if err == nil || f.native.calls != 1 {
 		t.Fatal("redispatched after lost disclosure")
 	}
 }
+
 func TestMutationExecutionUncertainAdmissionNeverDispatches(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.store.admitErr = errors.New("lost admission acknowledgement")
 	for i := 0; i < 2; i++ {
-		_, err := f.service.Execute(context.Background(), f.request)
+		_, err := execute(context.Background(), f.service, f.request)
 		requireCode(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
 	}
 	if f.store.admissions != 1 || f.native.calls != 0 || f.store.saves != 0 {
 		t.Fatal("retried admission/effect")
 	}
 }
+
 func TestMutationExecutionMemoryOnlyAndRestartPrepared(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.store.saveErr = errors.New("lost publication ACK")
 	for i := 0; i < 2; i++ {
-		out, err := f.service.Execute(context.Background(), f.request)
+		out, err := execute(context.Background(), f.service, f.request)
 		if err != nil || out.Phase != "completed" || out.Publication != "memory_only" {
 			t.Fatalf("%#v %v", out, err)
 		}
@@ -268,14 +149,11 @@ func TestMutationExecutionMemoryOnlyAndRestartPrepared(t *testing.T) {
 	if f.native.calls != 1 || f.store.saves != 1 || f.store.record.Phase() != state.Prepared {
 		t.Fatal("retried terminal save/native")
 	}
-	out, err := f.restart(t).Execute(context.Background(), f.request)
+	out, err := execute(context.Background(), f.restart(t), f.request)
 	if err != nil || out.Phase != "outcome_unknown" || f.native.calls != 1 || f.store.saves != 1 || f.store.record.Phase() != state.Prepared {
 		t.Fatalf("replayed prepared or tombstoned peer %#v %v", out, err)
 	}
 }
-
-// writtenHash is that of the text "new", which these tests write.
-const writtenHash = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"
 
 func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T) {
 	for _, name := range []string{"unknown", "malformed", "refused", "hash", "another text", "another size"} {
@@ -299,7 +177,7 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 				}
 			}
 			for i := 0; i < 2; i++ {
-				out, err := f.service.Execute(context.Background(), f.request)
+				out, err := execute(context.Background(), f.service, f.request)
 				want := "outcome_unknown"
 				if name == "refused" {
 					want = "failed"
@@ -322,31 +200,32 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.native.run = func(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
-		_, err := f.service.Execute(ctx, f.request)
+		_, err := execute(ctx, f.service, f.request)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
-		out, err := f.restart(t).Execute(ctx, f.request)
+		out, err := execute(ctx, f.restart(t), f.request)
 		if err != nil || out.Phase != "outcome_unknown" || f.store.saves != 0 || f.store.record.Phase() != state.Prepared {
 			t.Fatalf("peer tampered active prepared %#v %v", out, err)
 		}
 		return &storeport.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
-	out, err := f.service.Execute(context.Background(), f.request)
+	out, err := execute(context.Background(), f.service, f.request)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 {
 		t.Fatalf("%#v %v", out, err)
 	}
 }
+
 func TestMutationExecutionBodyCannotSelectOwnerOrExtendDeadline(t *testing.T) {
 	f := newExecutionFixture(t)
 	f.lease.deadline = f.clock.now.Add(time.Hour)
 	f.clock.now = f.service.engine.deadline
-	_, err := f.service.Execute(context.Background(), f.request)
+	_, err := execute(context.Background(), f.service, f.request)
 	requireCode(t, err, "AUTHORITY_EXPIRED")
 	if f.native.calls != 0 {
 		t.Fatal("extended selected deadline")
 	}
 	another := f.selection
 	another.OperationID = "another"
-	_, err = NewForConnectorExecution(another, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
+	_, err = newForConnectorExecution(another, f.lease, f.store, f.native, testDigest{}, &sync.Mutex{}, f.clock)
 	requireCode(t, err, "AUTHORITY_EXPIRED")
 }
 
@@ -375,29 +254,59 @@ func (l callbackLease) WithSnapshot(_ context.Context, _ string, inspect func(po
 	}
 	return inspect(snapshot)
 }
+
 func TestMutationExecutionOwnerCallbackMustBeExactlyOnceAndSettled(t *testing.T) {
 	for _, mode := range []string{"zero", "twice", "ignored rejection", "late error"} {
 		t.Run(mode, func(t *testing.T) {
 			f := newExecutionFixture(t)
 			f.service.engine.lease = callbackLease{testLease: f.lease, mode: mode}
-			out, err := f.service.Execute(context.Background(), f.request)
+			out, err := execute(context.Background(), f.service, f.request)
 			if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
 				t.Fatalf("invalid owner callback admitted %#v %v", out, err)
 			}
 		})
 	}
 }
+
 func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 	f := newExecutionFixture(t)
-	_, err := f.service.Execute(context.Background(), f.request)
+	_, err := execute(context.Background(), f.service, f.request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	other := f.restart(t)
 	f.request.Operation = state.Write{RelativePath: "note.md", Content: "different"}
-	_, err = other.Execute(context.Background(), f.request)
+	_, err = execute(context.Background(), other, f.request)
 	requireCode(t, err, "COMPUTER_MUTATION_OPERATION_CONFLICT")
 	if f.native.calls != 1 || f.store.saves != 1 {
 		t.Fatal("different payload redispatched")
+	}
+}
+
+func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
+	for _, both := range []bool{false, true} {
+		f := newExecutionFixture(t)
+		f.native.run = func(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+			f.lease.a.FilePolicy = authority.RootScopedFiles
+			if both {
+				f.lease.p.Grant.FilePolicy = authority.RootScopedFiles
+			}
+			err := r.BeforePublish(ctx)
+			requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
+			return nil, err
+		}
+		_, err := execute(context.Background(), f.service, f.request)
+		if both {
+			// The port double changes both current values. The descriptor seal still
+			// refuses publication; a real selected lease also seals the policy ceiling.
+			if err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			requireCode(t, err, "AUTHORITY_COMPUTER_MISMATCH")
+		}
+		if f.native.calls != 1 || f.store.record.Phase() != state.Failed {
+			t.Fatal("old mutation published or repeated")
+		}
 	}
 }

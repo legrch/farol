@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"strings"
 	"sync"
 	"testing"
@@ -12,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
@@ -455,7 +457,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r store.MutationRequest) (*store
 	// The hash is that of the text "new", which the tests write.
 	return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
 }
-func appFixture(t *testing.T) (*mutationsvc.ConnectorService, func() *mutationsvc.ConnectorService, *Repository, *memory, *cpuNative, mutationsvc.ConnectorCommand) {
+func appFixture(t *testing.T) (func() (*domain.ConnectorOutcome, error), func() func() (*domain.ConnectorOutcome, error), *Repository, *memory, *cpuNative) {
 	t.Helper()
 	r, m, s := fixture()
 	id := s.Binding().Identity
@@ -465,57 +467,65 @@ func appFixture(t *testing.T) (*mutationsvc.ConnectorService, func() *mutationsv
 	policy := authority.Policy{ExpiresAt: now.Add(15 * time.Second), Workspaces: []authority.Scope{{WorkspaceID: "work", Root: "/work", Mode: authority.Subtree, Access: authority.WriteAccess}}, Capabilities: []authority.Capability{authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands}
 	lease := &cpuLease{binding: binding, deadline: policy.ExpiresAt, participant: authority.Participant{ParticipantID: id.ParticipantID, Role: authority.Main, MutationOwnership: authority.TaskOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "grant", ComputerID: "computer", ComputerGeneration: 7, Policy: policy}}, approval: authority.Approval{OwnerID: id.OwnerID, ComputerID: "computer", Generation: 7, ExpiresAt: now.Add(time.Hour), Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "7", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Write}}}
 	native := &cpuNative{lease: lease}
-	selected := mutationsvc.ConnectorSelection{ConnectorOwner: mutationsvc.ConnectorOwner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
+	selected := domain.Selection{Owner: domain.Owner{OperationID: id.OperationID, OwnerID: id.OwnerID, ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7,
 		Origin: domain.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: id.SessionID, TaskID: id.TaskID, TaskEpoch: id.TaskEpoch, ParticipantID: id.ParticipantID, TurnID: "turn", CallID: "call", Generation: 90, Operation: domain.WriteKind}}
+	engine := mutationcap.New(mutationcap.Dependencies{Writes: capability.MutationOwners{Repository: struct {
+		repo.MutationRepository
+		repo.ProcessJournal
+	}{MutationRepository: r}, Native: native, Digester: filesystem.Digester{}},
+		Gate: func() mutationcap.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+	edit, err := folder.NewEdit("work", domain.Write{RelativePath: "note.md", Content: "new"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	// restart is another engine of the same attempt over the same journal.
-	restart := func() *mutationsvc.ConnectorService {
-		service, err := mutationsvc.NewForConnectorExecution(selected, lease, r, native, filesystem.Digester{}, &sync.Mutex{}, clock)
+	restart := func() func() (*domain.ConnectorOutcome, error) {
+		attempt, err := engine.Attempt(selected, lease)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return service
+		return func() (*domain.ConnectorOutcome, error) { return attempt.Execute(context.Background(), edit) }
 	}
-	request := mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: domain.Write{RelativePath: "note.md", Content: "new"}}
-	return restart(), restart, r, m, native, request
+	return restart(), restart, r, m, native
 }
 func TestAppRetainsKnownCompletionAfterLostSaveAck(t *testing.T) {
 	for _, visible := range []bool{false, true} {
-		service, restart, _, m, native, request := appFixture(t)
+		execute, restart, _, m, native := appFixture(t)
 		m.replaceErr = errors.New("lost save ack")
 		m.visibleBeforeError = visible
-		result, err := service.Execute(context.Background(), request)
+		result, err := execute()
 		if err != nil || result.Phase != "completed" || result.Publication != "memory_only" || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 			t.Fatalf("known fact lost: %#v %v", result, err)
 		}
-		read, err := service.Execute(context.Background(), request)
+		read, err := execute()
 		if err != nil || read.Phase != "completed" || read.Publication != "memory_only" || native.calls != 1 || m.replaces != 1 {
 			t.Fatal("memory result replayed native/save", err)
 		}
 		observer := restart()
-		if _, err = observer.Execute(context.Background(), request); err == nil || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
+		if _, err = observer(); err == nil || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 			t.Fatal("fenced writer granted new execution")
 		}
 	}
 }
 func TestAppLostAdmissionAckNeverDispatchesOrReadmits(t *testing.T) {
-	service, _, _, m, native, request := appFixture(t)
+	execute, _, _, m, native := appFixture(t)
 	m.createErr = errors.New("lost admit ack")
 	m.visibleBeforeError = true
 	for range 2 {
-		result, err := service.Execute(context.Background(), request)
+		result, err := execute()
 		if err == nil || result != nil || native.calls != 0 || m.creates != 1 {
 			t.Fatal("uncertain admission dispatched/replayed")
 		}
 	}
 }
 func TestAppKnownDurableResultSurvivesInjectedSuccessorWithoutEffects(t *testing.T) {
-	service, restart, _, m, native, request := appFixture(t)
-	result, err := service.Execute(context.Background(), request)
+	execute, restart, _, m, native := appFixture(t)
+	result, err := execute()
 	if err != nil || result.Phase != "completed" || result.Publication != "durable" {
 		t.Fatal(err)
 	}
 	observer := restart()
-	result, err = observer.Execute(context.Background(), request)
+	result, err = observer()
 	if err != nil || result.Phase != "completed" || native.calls != 1 || m.creates != 1 || m.replaces != 1 {
 		t.Fatal("existing terminal redispatched", err)
 	}

@@ -207,7 +207,7 @@ func (c *Connector) SlotPort(slot *sessionsvc.Slot[*ConnectorParts]) sessionsvc.
 // Edits is the owner of the edits over this root. Without a writer it refuses
 // every one.
 func (c *Connector) Edits() mutationsvc.Session {
-	return mutationsvc.Session{Writer: c.edits, Lock: func() mutationsvc.Gate { return &sync.Mutex{} },
+	return mutationsvc.Session{Writer: c.edits,
 		Valid: envelope.ValidID, Unavailable: workspacect.StoreUnavailable,
 		Identify: c.identify, Shell: func() (computercapability.ShellSelection, processdomain.NativeRefusalReason) {
 			return c.shell(), c.shellRefusal
@@ -225,7 +225,7 @@ func (c *Connector) Commands() processsvc.Root {
 
 // Writes and Runs are the operations of the edits and of the commands over the
 // root as it is when they are asked for.
-func (c *Connector) Writes() *mutationsvc.Connector { return c.Edits().Connector() }
+func (c *Connector) Writes() *mutationsvc.Service { return c.Edits().Connector() }
 
 func (c *Connector) Runs() *processsvc.Connector { return c.Commands().Connector() }
 

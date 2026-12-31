@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -21,7 +20,7 @@ func (unreadRecords) Mutations() (repo.Ledger[*Attempt], error) { return nil, er
 // Without this root's own ledger the operations have no dependencies that
 // could admit an effect.
 func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
-	bare := Session{Valid: func(string) bool { return true }, Unavailable: func() error { return errors.New("unavailable") }, Lock: func() Gate { return nil }}
+	bare := Session{Valid: func(string) bool { return true }, Unavailable: func() error { return errors.New("unavailable") }}
 	owner := bare
 	owner.Clock = func() port.Clock { return nil }
 	owner.Identify = func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} }
@@ -29,7 +28,7 @@ func TestMutationDependenciesNeedTheOwnLedger(t *testing.T) {
 	foreign.Writer = func() Writer { return Writer{Records: unreadRecords{}} }
 	unread.Writer = func() Writer { return Writer{Records: unreadRecords{}, Joined: true} }
 	for name, s := range map[string]Session{"no connector": bare, "no owner": owner, "foreign": foreign, "unread": unread} {
-		if d := s.dependencies(); d.Ledger != nil || d.Gate != nil || d.Repository != nil || d.Valid == nil || d.Unavailable == nil {
+		if d := s.dependencies(); d.Ledger != nil || d.Engine != nil || d.Digester != nil || d.Valid == nil || d.Unavailable == nil {
 			t.Fatal(name, d)
 		}
 	}
@@ -56,17 +55,17 @@ func TestSessionReadsItsRootWhenCalled(t *testing.T) {
 }
 
 func TestWriterOfKeepsEveryOwner(t *testing.T) {
-	if got := WriterOf[Records](nil, false, capability.MutationOwners{}); got != (Writer{}) {
+	if got := WriterOf[Records](nil, false, nil, nil); got != (Writer{}) {
 		t.Fatal("an absent owner", got)
 	}
 	var absent *struct{ Records }
-	if got := WriterOf(absent, true, capability.MutationOwners{}); got != (Writer{}) {
+	if got := WriterOf(absent, true, nil, nil); got != (Writer{}) {
 		t.Fatal("an absent owner's records", got)
 	}
 	records := &struct{ Records }{}
-	writes := capability.MutationOwners{Repository: struct{ repo.MutationJournal }{}, Native: struct{ store.MutableWorkspace }{}, Digester: struct{ client.MutationDigester }{}}
-	got := WriterOf(records, true, writes)
-	if got.Records != Records(records) || !got.Joined || got.Repository != writes.Repository || got.Native != writes.Native || got.Digester != writes.Digester {
+	engine, digester := &struct{ capability.MutationEngine }{}, struct{ client.MutationDigester }{}
+	got := WriterOf(records, true, engine, digester)
+	if got.Records != Records(records) || !got.Joined || got.Engine != capability.MutationEngine(engine) || got.Digester != client.MutationDigester(digester) {
 		t.Fatal("writer", got)
 	}
 }

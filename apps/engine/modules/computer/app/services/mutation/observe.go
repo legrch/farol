@@ -3,6 +3,7 @@ package mutation
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -33,15 +34,15 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	if err != nil {
 		return nil, err
 	}
-	owner := ConnectorOwner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID}
-	identity := owner.identity()
+	owner := state.Owner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID}
+	identity := owner.Identity()
 	// Even an in-memory refusal is observed only under current read authority.
 	if err := guard.WithMutationObservation(ctx, identity, request.WorkspaceID, request.RelativePath, func() error { return nil }); err != nil {
 		return nil, err
 	}
 	for observation := 0; observation < 2; observation++ {
 		var original *Attempt
-		var service *ConnectorService
+		var engine capability.MutationAttempt
 		exists, repeat := false, false
 		var refused error
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
@@ -59,29 +60,29 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 			case held.Entry(operation).Phase == ledger.Pending:
 				refused = bounded("COMPUTER_MUTATION_IN_PROGRESS", "operation-store")
 			default:
-				service, err = original.service, held.Failure(operation)
+				engine, err = original.engine, held.Failure(operation)
 			}
 		})
 		if refused != nil {
 			return nil, refused
 		}
-		var observer *ConnectorObserver
+		var observer capability.MutationObserver
 		switch {
 		case repeat:
-			observer, err = NewConnectorObserver(owner, c.d.Repository, guard)
-		case exists && service == nil && err == nil:
+			observer, err = c.d.Engine.Observer(owner, guard)
+		case exists && engine == nil && err == nil:
 			return nil, invalidRequest()
-		case exists && service == nil:
+		case exists && engine == nil:
 			return nil, err
 		case exists:
-			observer, err = service.Observer(guard)
+			observer, err = engine.Observer(guard)
 		default:
-			observer, err = NewConnectorObserver(owner, c.d.Repository, guard)
+			observer, err = c.d.Engine.Observer(owner, guard)
 		}
 		if err != nil {
 			return nil, err
 		}
-		out, err := observer.Observe(ctx, request)
+		out, err := observer.Observe(ctx, request.WorkspaceID, request.RelativePath)
 		if err != nil {
 			out, err = nil, &Boundary{Err: err}
 		} else if out == nil {
@@ -113,3 +114,6 @@ func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 	}
 	return nil, outcomeUnknown()
 }
+
+// ConnectorObservation names the target of one connector mutation.
+type ConnectorObservation struct{ WorkspaceID, RelativePath string }

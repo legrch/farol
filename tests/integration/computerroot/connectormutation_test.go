@@ -76,7 +76,7 @@ func TestConnectorMutationRootRetainsOneOriginalAcrossReconnect(t *testing.T) {
 	if err != nil || first == nil || first.Phase != "completed" || first.Publication != "durable" || first.Origin.ConnectorGeneration != 9007199254740993 || first.Origin.CallID != "original-call" {
 		t.Fatal("original mutation failed", first, err)
 	}
-	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Service() == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
+	if len(s.mutations().fixture().Records()) != 1 || s.mutations().fixture().Records()["original"].Mutation.Engine() == nil || journal.admits != 1 || journal.saves != 1 || native.calls != 1 {
 		t.Fatal("not one shared attempt")
 	}
 	for i := 0; i < 2; i++ {

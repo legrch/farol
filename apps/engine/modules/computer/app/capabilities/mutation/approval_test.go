@@ -48,7 +48,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 						return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 					}
 				}
-				out, err := f.service.Execute(context.Background(), f.request)
+				out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 				if out != nil || err == nil {
 					t.Fatalf("revoked owner disclosed: %#v %v", out, err)
 				}
@@ -65,7 +65,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 					t.Fatal("lost known completion")
 				}
 				calls := f.native.calls
-				_, _ = f.service.Execute(context.Background(), f.request)
+				_, _ = f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 				if calls != f.native.calls {
 					t.Fatal("replayed after authority changed")
 				}
@@ -73,6 +73,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 		}
 	}
 }
+
 func TestOwnerMutationCurrentPortMustSettleExactlyOnce(t *testing.T) {
 	for _, mode := range []string{"skip", "twice", "swallow", "late error", "mutated", "nil", "late callback"} {
 		t.Run(mode, func(t *testing.T) {
@@ -107,7 +108,7 @@ func TestOwnerMutationCurrentPortMustSettleExactlyOnce(t *testing.T) {
 				}
 				return nil
 			}
-			out, err := f.service.Execute(context.Background(), f.request)
+			out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)
 			if out != nil || err == nil || f.store.admissions != 0 || f.native.calls != 0 {
 				t.Fatal("invalid owner callback admitted")
 			}

@@ -4,11 +4,9 @@ import (
 	"context"
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -66,10 +64,10 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 	case decision != ledger.Admitted:
 		return nil, outcomeUnknown()
 	}
-	finish := func(service *ConnectorService, err error, settled bool) {
-		repeat := service.refusedAsHeld()
+	finish := func(engine capability.MutationAttempt, err error, settled bool) {
+		repeat := engine != nil && engine.RefusedAsHeld()
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
-			attempt.service, attempt.repeat = service, repeat
+			attempt.engine, attempt.repeat = engine, repeat
 			// A repeat ran nothing, so it has nothing of its own to settle.
 			held.Finish(operation, ledger.Outcome{Failure: err, Settled: settled || repeat})
 		})
@@ -84,15 +82,15 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		return nil, err
 	}
 	b, h := lease.Binding(), on.slot.Host()
-	selected := ConnectorSelection{ConnectorOwner: ConnectorOwner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID},
+	selected := state.Selection{Owner: state.Owner{OperationID: operation, OwnerID: c.d.OwnerID, ProfileID: c.d.ProfileID, ComputerID: c.d.ComputerID},
 		ComputerGeneration: generation, Origin: state.ConnectorOrigin{BuildID: h.BuildID, BackendGeneration: h.BackendGeneration, RuntimeID: h.RuntimeID, ConnectorGeneration: h.ConnectorGeneration,
 			SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID, CallID: cmd.CallID, Generation: callGeneration, Operation: edit.Kind()}}
-	service, err := NewForConnectorExecution(selected, lease, c.d.Repository, c.d.Native, c.d.Digester, c.d.Gate(), c.d.Clock)
+	engine, err := c.d.Engine.Attempt(selected, lease)
 	if err != nil {
 		finish(nil, err, true)
 		return nil, err
 	}
-	if err := service.check(ctx, edit); err != nil {
+	if err := engine.Check(ctx, edit); err != nil {
 		// No mutation intent, journal write or native execution has been
 		// entered. Keep the one-shot refusal without blocking ordinary clean
 		// retirement.
@@ -100,58 +98,26 @@ func (on Slotted) Mutate(ctx context.Context, cmd MutateCommand) (*MutateResult,
 		finish(nil, err, true)
 		return nil, err
 	}
-	out, err := service.execute(ctx, edit)
+	out, err := engine.Execute(ctx, edit)
 	if err == nil && out == nil {
 		err = &Boundary{}
 	} else if err != nil {
 		err = &Boundary{Err: err}
 	}
-	finish(service, err, settled(out, err))
+	finish(engine, err, settled(out, err))
 	if err != nil {
 		return nil, &Unsettled{Cause: err}
 	}
 	return &MutateResult{Response: out}, nil
 }
 
-// The connector mutation operations: Mutate and Observe of the workspace
-// write, edit and remove a live connector runs. Connector is their root
-// type, and the operations run on a Slotted of it. The per-attempt engine is
-// ConnectorService, which every attempt owns one of once it was constructed. Connector holds no state of its own:
-// every attempt lives on the shared operation ledger, reached through
-// repo.Ledger, and composition may build a Connector per call.
-
-// ConnectorDependencies are the ports of the connector mutation operations.
-// A missing Ledger, Clock, Gate or Valid makes every operation refuse.
-type ConnectorDependencies struct {
-	// Ledger is the root's operation ledger for mutation attempts. Its
-	// admission claims the operation ID in the root's one claim set.
-	Ledger repo.Ledger[*Attempt]
-	// OwnerID, ComputerID and ProfileID are the root's identity.
-	OwnerID, ComputerID, ProfileID string
-	Repository                     repo.MutationRepository
-	Native                         store.MutableWorkspace
-	Digester                       client.MutationDigester
-	Clock                          port.Clock
-	// Gate returns a new, unshared Gate for one engine.
-	Gate func() Gate
-	// Valid accepts an operation, call or workspace identifier.
-	Valid func(string) bool
-	// Unavailable is the refusal of a read without a live slot.
-	Unavailable func() error
-}
-
-// Connector is the connector mutation operations over one root's ledger.
-type Connector struct{ d ConnectorDependencies }
-
-// NewConnector returns the operations over d.
-func NewConnector(d ConnectorDependencies) *Connector { return &Connector{d: d} }
-
 // Attempt is one original connector mutation: its target and, once
 // constructed, its engine. The ledger Gate guards it.
 type Attempt struct {
 	workspace, path string
 	generation      uint64
-	service         *ConnectorService
+	// engine is nil for an attempt that never had one.
+	engine capability.MutationAttempt
 	// repeat says that the journal held the operation under another binding
 	// before this attempt, so the attempt retained nothing of it.
 	repeat bool
@@ -170,14 +136,20 @@ func (a *Attempt) Generation() uint64 { return a.generation }
 
 // Unran reports an attempt that ended without ever having an engine, so the
 // journal holds nothing of it.
-func (a *Attempt) Unran() bool { return a != nil && a.service == nil }
+func (a *Attempt) Unran() bool { return a != nil && a.engine == nil }
 
-// Service is the attempt's engine, nil for none or a nil attempt.
-func (a *Attempt) Service() *ConnectorService {
+// Engine is the attempt's engine, nil for none or a nil attempt.
+func (a *Attempt) Engine() capability.MutationAttempt {
 	if a == nil {
 		return nil
 	}
-	return a.service
+	return a.engine
+}
+
+// ConnectorCommand is one requested edit of a workspace.
+type ConnectorCommand struct {
+	WorkspaceID string
+	Operation   state.Operation
 }
 
 // Unsettled is an error after the engine was entered: it may have admitted or
@@ -211,15 +183,15 @@ func outcomeUnknown() error { return bounded("WORKSPACE_MUTATION_OUTCOME_UNKNOWN
 // Slotted is the operations on one live slot. It is made for one request and
 // never stored: the slot is what composition serves, never what a caller names.
 type Slotted struct {
-	c    *Connector
+	c    *Service
 	slot capability.Slot
 }
 
 // For binds the slot the operations of one request run on.
-func For(c *Connector, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
+func For(c *Service, slot capability.Slot) Slotted { return Slotted{c: c, slot: slot} }
 
-func (c *Connector) ready() bool {
-	return c != nil && c.d.Ledger != nil && c.d.Clock != nil && c.d.Gate != nil && c.d.Valid != nil
+func (c *Service) ready() bool {
+	return c != nil && c.d.Ledger != nil && c.d.Clock != nil && c.d.Engine != nil && c.d.Valid != nil
 }
 
 // settled is a durable terminal result.

@@ -141,7 +141,7 @@ func TestOwnerJoinsOnlyItsOwnRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	writer := owner.EditWriter(owner.ID)
-	if writer.Records == nil || !writer.Joined || writer.Repository != owner.Writes.Repository || writer.Native != owner.Writes.Native || writer.Digester != owner.Writes.Digester {
+	if writer.Records == nil || !writer.Joined || writer.Engine == nil || writer.Digester != owner.Writes.Digester {
 		t.Fatal("own root", writer)
 	}
 	another := mutationsvc.RootOf(&ownerRoot{"root"})
@@ -167,13 +167,14 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		t.Fatal(err)
 	}
 	name, clock = "later", ownerClock{time.Unix(2, 0)}
-	m := owner.Settings()
-	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != d.Fallback {
-		t.Fatal("adapter", m)
+	m, ok := owner.EditWriter(owner.ID).Engine.(computercapability.SettingsEngine)
+	if !ok {
+		t.Fatal("the writer's engine makes no settings edit")
 	}
 	want := connectorwire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
-	if _, err := m.Authority(context.Background(), want); err != nil || requested != want {
-		t.Fatal("authority of an edit", requested, err)
+	// The authority answers no approval, so the engine opens nothing.
+	if out, err := m.Open(context.Background(), "op", 4, want); out != nil || err == nil || requested != want {
+		t.Fatal("authority of an edit", out, requested, err)
 	}
 }
 

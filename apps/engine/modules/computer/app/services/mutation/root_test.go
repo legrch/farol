@@ -108,11 +108,6 @@ func TestRootIsReadWhenCalled(t *testing.T) {
 	if id, held := r.Held(); id != r.Identity() || held != clock {
 		t.Fatal("held", id, held)
 	}
-	m := r.Settings()
-	if m.OwnerID != "later" || m.ProfileID != "profile" || m.ComputerID != "computer" || m.Clock != clock || m.Fallback != r.Fallback ||
-		m.Repository != r.Writes.Repository || m.Native != r.Writes.Native || m.Digester != r.Writes.Digester || m.Gate == nil {
-		t.Fatal("settings", m)
-	}
 }
 
 // An owner that lost its root has no identity or clock.

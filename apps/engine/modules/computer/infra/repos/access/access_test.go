@@ -6,6 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"fmt"
+	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"os"
 	"path/filepath"
 	"sync"
@@ -14,7 +19,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -111,6 +115,10 @@ func (n *nativePublicationBoundary) Mutate(ctx context.Context, r store.Mutation
 func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 	for _, route := range []string{"settings", "connector"} {
 		for _, kind := range []string{"create", "replace", "edit", "parents"} {
+			// The settings write is an edit of texts: it makes no other change.
+			if route == "settings" && kind != "edit" {
+				continue
+			}
 			t.Run(route+"/"+kind, func(t *testing.T) {
 				f := fixtureState(t)
 				ctx := context.Background()
@@ -142,14 +150,28 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					t.Fatal(err)
 				}
 				native := &nativePublicationBoundary{producer: producer, store: f.store, t: t, waitBeforeNext: kind == "parents"}
+				engine := mutationcap.New(mutationcap.Dependencies{
+					Writes: capability.MutationOwners{Repository: struct {
+						repo.MutationRepository
+						repo.ProcessJournal
+					}{MutationRepository: journal}, Native: native, Digester: filesystem.Digester{}},
+					Gate:  func() mutationcap.Gate { return &sync.Mutex{} },
+					Clock: func() port.Clock { return f.clock },
+					Identity: func() authority.PublicationIdentity {
+						return authority.PublicationIdentity{ProfileID: testBinding.ProfileID, OwnerID: "owner", ComputerID: "computer"}
+					},
+					Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+						return nativePublicationApproval{f.store}, nil
+					},
+				})
 				var execute func() error
 				if route == "settings" {
-					s, err := mutationsvc.NewForOwnerExecution(ctx, mutationsvc.OwnerSelection{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer", ComputerGeneration: 3}, nativePublicationApproval{f.store}, journal, native, filesystem.Digester{}, &sync.Mutex{}, f.clock)
+					s, err := engine.Open(ctx, "op", 3, wire.Publication{})
 					if err != nil {
 						t.Fatal(err)
 					}
 					execute = func() error {
-						_, err := s.Execute(ctx, mutationsvc.OwnerCommand{WorkspaceID: "work", Operation: op})
+						_, err := s.Execute(ctx, "work", op.(mutation.Edit))
 						return err
 					}
 				} else {
@@ -163,13 +185,17 @@ func TestNativeMutationPublicationSerializesSoleStoreWithdrawal(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					selected := mutationsvc.ConnectorSelection{ConnectorOwner: mutationsvc.ConnectorOwner{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer"}, ComputerGeneration: 3, Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, CallID: "call", Generation: 1, Operation: operation}}
-					s, err := mutationsvc.NewForConnectorExecution(selected, lease, journal, native, filesystem.Digester{}, &sync.Mutex{}, f.clock)
+					selected := mutation.Selection{Owner: mutation.Owner{OperationID: "op", OwnerID: "owner", ProfileID: testBinding.ProfileID, ComputerID: "computer"}, ComputerGeneration: 3, Origin: mutation.ConnectorOrigin{BuildID: "build", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1, SessionID: binding.SessionID, TaskID: binding.TaskID, TaskEpoch: binding.TaskEpoch, ParticipantID: binding.ParticipantID, TurnID: binding.TurnID, CallID: "call", Generation: 1, Operation: operation}}
+					s, err := engine.Attempt(selected, lease)
 					if err != nil {
 						t.Fatal(err)
 					}
 					execute = func() error {
-						_, err := s.Execute(ctx, mutationsvc.ConnectorCommand{WorkspaceID: "work", Operation: op})
+						edit, err := folder.NewEdit("work", op)
+						if err != nil {
+							return err
+						}
+						_, err = s.Execute(ctx, edit)
 						return err
 					}
 				}

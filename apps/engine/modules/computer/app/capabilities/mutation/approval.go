@@ -13,7 +13,7 @@ import (
 )
 
 type ownerAuthority struct {
-	selected OwnerSelection
+	selected state.SettingsSelection
 	source   capability.CurrentOwnerApproval
 	initial  authority.Approval
 	clock    port.Clock
@@ -29,6 +29,7 @@ func (s *ownerAuthority) matches(a authority.Approval) error {
 	}
 	return nil
 }
+
 func (s *ownerAuthority) live(ctx context.Context) error {
 	if ctx == nil || ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")

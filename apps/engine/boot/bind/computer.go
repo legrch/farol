@@ -289,7 +289,7 @@ func Member(membership memberrpc.Membership) (map[string]envelope.Method, error)
 }
 
 // Mutation is the writes of one connector slot.
-func Mutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error) invocation.Group {
+func Mutation(owner func() *mutationsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { mutationrpc.New(owner, slot, check).Register(server) },
 		Procedures: []string{
@@ -306,7 +306,7 @@ func Mutation(owner func() *mutationsvc.Connector, slot capability.Slot, check f
 
 // SlotMutation opens the writes of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotMutation(owner func() *mutationsvc.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error) (map[string]envelope.Method, error) {
+func SlotMutation(owner func() *mutationsvc.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) (map[string]envelope.Method, error) {
 	return invocation.Open(Mutation(owner, slot, check))
 }
 

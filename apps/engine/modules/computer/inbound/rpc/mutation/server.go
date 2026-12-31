@@ -36,7 +36,7 @@ type Server struct {
 
 // New returns the server of slot. connector returns the write operations over
 // the root's current state.
-func New(connector func() *service.Connector, slot capability.Slot, check func(context.Context, wire.Execution) error) *Server {
+func New(connector func() *service.Service, slot capability.Slot, check func(context.Context, wire.Execution) error) *Server {
 	return &Server{writes: func() service.Slotted { return service.For(connector(), slot) }, slot: slot, check: check}
 }
 

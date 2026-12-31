@@ -16,7 +16,7 @@ func TestObservationNeedsARoutedSlot(t *testing.T) {
 	}
 	unavailable := errors.New("unavailable")
 	h.d.Unavailable = func() error { return unavailable }
-	if _, err := For(NewConnector(h.d), h.slot).observation(context.Background()); err != unavailable {
+	if _, err := For(New(h.d), h.slot).observation(context.Background()); err != unavailable {
 		t.Fatal("composition's refusal was not used", err)
 	}
 }

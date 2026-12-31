@@ -5,7 +5,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -21,10 +20,9 @@ type Records interface {
 type Writer struct {
 	Records Records
 	// Joined reports that the owner serves this connector's root.
-	Joined     bool
-	Repository repo.MutationRepository
-	Native     store.MutableWorkspace
-	Digester   client.MutationDigester
+	Joined   bool
+	Engine   capability.MutationEngine
+	Digester client.MutationDigester
 }
 
 // Editing reports that the connector has an edit ledger. A foreign ledger
@@ -35,17 +33,17 @@ func (w Writer) Editing() bool { return w.Records != nil }
 func (w Writer) Serves() bool { return w.Editing() && w.Joined }
 
 // WriterOf is a mutation owner as the composing root reads it: its records,
-// whether it serves that root, and its write owners. The zero records stay
+// whether it serves that root, its engine and its digester. The zero records stay
 // absent, so that every operation refuses them.
 func WriterOf[R interface {
 	comparable
 	Records
-}](records R, joined bool, writes capability.MutationOwners) Writer {
+}](records R, joined bool, engine capability.MutationEngine, digester client.MutationDigester) Writer {
 	var none R
 	if records == none {
 		return Writer{}
 	}
-	return Writer{Records: records, Joined: joined, Repository: writes.Repository, Native: writes.Native, Digester: writes.Digester}
+	return Writer{Records: records, Joined: joined, Engine: engine, Digester: digester}
 }
 
 // Session is the root's mutation owner as the connector session asks for the
@@ -56,9 +54,7 @@ type Session struct {
 	Identify func() client.ConnectorIdentity
 	Shell    func() (capability.ShellSelection, process.NativeRefusalReason)
 	Clock    func() port.Clock
-	// Lock gives each engine a gate of its own.
-	Lock  func() Gate
-	Valid func(string) bool
+	Valid    func(string) bool
 	// Unavailable is the refusal of a read without a live slot.
 	Unavailable func() error
 }
@@ -98,12 +94,12 @@ func (s Session) Composition() client.ConnectorComposition {
 }
 
 // Connector is the connector mutation operations over the root's current state.
-func (s Session) Connector() *Connector { return NewConnector(s.dependencies()) }
+func (s Session) Connector() *Service { return New(s.dependencies()) }
 
 // dependencies reads the root's current state. Without this root's ledger the
 // operations refuse.
-func (s Session) dependencies() ConnectorDependencies {
-	d := ConnectorDependencies{Valid: s.Valid, Unavailable: s.Unavailable}
+func (s Session) dependencies() Dependencies {
+	d := Dependencies{Valid: s.Valid, Unavailable: s.Unavailable}
 	if s.Identify == nil {
 		return d
 	}
@@ -117,7 +113,7 @@ func (s Session) dependencies() ConnectorDependencies {
 	if err != nil {
 		return d
 	}
-	d.Ledger, d.Gate = view, s.Lock
-	d.Repository, d.Native, d.Digester = w.Repository, w.Native, w.Digester
+	d.Ledger = view
+	d.Engine, d.Digester = w.Engine, w.Digester
 	return d
 }
