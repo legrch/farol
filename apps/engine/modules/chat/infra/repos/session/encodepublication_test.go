@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func roundTripPublication(v any, b session.Binding) ([]byte, error) {
@@ -63,9 +64,6 @@ func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
 		"a cycle":              cycle,
 	} {
 		history := []any{codec.Object{{Name: "nested", Value: []any{value}}}}
-		if data, err := EncodeOriginal(deepOriginal(t, history)); data != nil || err == nil || err.Error() != "CONTEXT_SOURCE_INVALID" {
-			t.Errorf("source %s: %s %v", name, data, err)
-		}
 		request := valid
 		request.Expected.Source.History = history
 		if name != "a cycle" {
@@ -79,7 +77,10 @@ func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
 		}
 	}
 	legitimate := []any{nil, "\xed\xa0\x80", codec.Object{{Name: "1", Value: nil}, {Name: "a", Value: false}}, []any(nil)}
-	data, err := EncodeOriginal(deepOriginal(t, legitimate))
+	request := valid
+	request.Expected.Source.History = legitimate
+	request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
+	data, _, err := EncodePublication(request, contentBudget)
 	if err != nil || !strings.Contains(string(data), `"history":[null,"\ud800",{"1":null,"a":false},[]]`) {
 		t.Errorf("legitimate: %s %v", data, err)
 	}
@@ -108,10 +109,7 @@ func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 	const stored = `[{"role":"user","parts":["one"]}]`
 
 	original := deepOriginal(t, history())
-	data, err := EncodeOriginal(original)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := retained.Original(original)
 	input := parsed(t, string(data))
 	decoded, err := DecodeOriginal(input, binding)
 	if err != nil {

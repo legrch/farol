@@ -321,14 +321,16 @@ rules bound an identity by 160 UTF-16 units; the record schemas bound the same
 fields by code points, as the TypeScript schemas do.
 `tests/fixtures/context-{session,checkpoint,value}-rows.json` hold the verdicts
 recorded from the replaced TypeScript; the files are frozen and the Go tests
-replay them.
+replay them. A transition that no program takes any more went with its rows; the
+phase it led to is still read.
 
 `infra/repos/session` is the store of those records under
 `context-continuity/tasks/<binding key>/`, byte for byte as the TypeScript store
 it replaced wrote them, with the same operations in the same order of writes:
-session, admission lease, checkpoints and their retention, original sources,
-summaries and summary attempts, publication, retirement, deletion and the sweep
-of closed tasks. `app/ports/repo.ContextStore` is what the end of a compaction needs of it.
+session, admission lease, checkpoints and their retention, publication, deletion
+and the sweep of closed tasks. Original sources, summaries, summary attempts and
+retirements are only read and removed: nothing writes them any more.
+`app/ports/repo.ContextStore` is what the end of a compaction needs of it.
 Only the core opens that root: the desktop holds no reader or writer of it.
 
 Every change is done, refused with nothing changed (`failure.Refused`), or
@@ -342,8 +344,9 @@ own a state root. The store also takes, repairs and releases a lease under a
 kernel lock on that root, so a slow reclaimer cannot remove the lease of its
 successor. `tests/fixtures/context-{record,file,tree}-rows.json` hold the
 verdicts, the bytes and one whole tree recorded from the replaced TypeScript
-store; the files are frozen, and Go rewrites that tree unchanged and writes it
-again from the same calls.
+store; the files are frozen but for the rows of writers since deleted, and Go
+reads that tree and writes it again, the records it no longer writes laid by the
+test.
 
 Earlier versions compacted these conversations for a Codex host. Nothing starts
 a compaction, asks for a summary or reads a page of one any more. What they left

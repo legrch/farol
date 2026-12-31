@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func roundTripSummary(v any, b session.Binding) ([]byte, error) {
@@ -11,7 +12,7 @@ func roundTripSummary(v any, b session.Binding) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return EncodeSummary(s, contentBudget)
+	return retained.Summary(s), nil
 }
 
 func looseSummary(t *testing.T, value any) Summary {

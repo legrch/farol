@@ -175,12 +175,6 @@ func TestWritingRows(t *testing.T) {
 			data, err = EncodeSession(looseSession(value))
 		case "checkpoint":
 			data, err = EncodeCheckpoint(looseEnvelope(t, value), contentBudget)
-		case "source":
-			data, err = EncodeOriginal(looseOriginal(value))
-		case "summary":
-			data, err = EncodeSummary(looseSummary(t, value), contentBudget)
-		case "attempt":
-			data, err = EncodeAttempt(looseAttempt(value))
 		case "retirement":
 			data, err = EncodeRetirement(looseRetirement(value))
 		default:

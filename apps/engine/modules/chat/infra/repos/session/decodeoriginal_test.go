@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func roundTripOriginal(v any, b session.Binding) ([]byte, error) {
@@ -12,7 +13,7 @@ func roundTripOriginal(v any, b session.Binding) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return EncodeOriginal(o)
+	return retained.Original(o), nil
 }
 
 func looseOriginal(value any) session.Original {
@@ -42,24 +43,18 @@ func deepOriginal(t *testing.T, history []any) session.Original {
 	return original
 }
 
-// The writer never makes a record its own reader refuses: one bound, on the
-// whole record with its wrappers.
+// One bound holds on the whole record with its wrappers: what is read at it, and
+// what a publication never writes past it.
 func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
 	const bound = 10000
 	at := deepOriginal(t, deep(bound))
-	data, err := EncodeOriginal(at)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := retained.Original(at)
 	value, ok := codec.Parse(data)
 	if !ok {
 		t.Fatal("a record at the bound does not read")
 	}
 	if _, err := DecodeOriginal(value, at.Binding); err != nil {
 		t.Fatal(err)
-	}
-	if data, err := EncodeOriginal(deepOriginal(t, deep(bound+1))); err == nil || err.Error() != "CONTEXT_SOURCE_INVALID" || data != nil {
-		t.Errorf("past the bound: %v", err)
 	}
 	// A publication wraps the same history in two more values.
 	publication := func(history []any) Publication {
@@ -71,7 +66,7 @@ func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
 		p.Expected.SourceSHA256 = Digest(originalValue(p.Expected.Source))
 		return p
 	}
-	data, _, err = EncodePublication(publication(deep(bound-2)), contentBudget)
+	data, _, err := EncodePublication(publication(deep(bound-2)), contentBudget)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,6 @@ import (
 
 // transitions is every transition by the name its TypeScript has.
 var transitions = map[string]func(Session, any) (Session, error){
-	"beginCompaction":   func(s Session, a any) (Session, error) { return s.BeginCompaction(rowRequest(a)) },
 	"requestCheckpoint": func(s Session, _ any) (Session, error) { return s.RequestCheckpoint() },
 	"restoreActiveBeforeSummaryDispatch": func(s Session, _ any) (Session, error) {
 		return s.RestoreActiveBeforeSummaryDispatch()
@@ -27,12 +26,9 @@ var transitions = map[string]func(Session, any) (Session, error){
 		})
 	},
 	"markCheckpointStored":          func(s Session, _ any) (Session, error) { return s.MarkCheckpointStored() },
-	"offerCheckpointHandoff":        func(s Session, _ any) (Session, error) { return s.OfferCheckpointHandoff() },
-	"confirmHostContext":            func(s Session, a any) (Session, error) { return s.ConfirmHostContext(str(a)) },
 	"markOldEpochRetired":           func(s Session, _ any) (Session, error) { return s.MarkOldEpochRetired() },
 	"activateNextEpoch":             func(s Session, _ any) (Session, error) { return s.ActivateNextEpoch() },
 	"blockContext":                  func(s Session, a any) (Session, error) { return s.BlockContext(str(a)) },
-	"markContextOutcomeUnknown":     func(s Session, a any) (Session, error) { return s.MarkOutcomeUnknown(str(a)) },
 	"resumeSourceRetirementCleanup": func(s Session, _ any) (Session, error) { return s.ResumeSourceRetirementCleanup() },
 	// Go's alone: its row was recorded after the TypeScript model was gone.
 	"giveUpUnconfirmed": func(s Session, _ any) (Session, error) { return s.GiveUpUnconfirmed() },
@@ -170,24 +166,14 @@ func TestRowsCoverTheModel(t *testing.T) {
 	}
 }
 
-// An unresolved operation is answered only for its own request, and no
-// transition takes it back to where a summary could be sent again.
+// No transition takes an unresolved operation back to where a summary could be sent again.
 func TestAnUnknownOperationIsNeverResubmitted(t *testing.T) {
 	request := Request{"operation-1", RetainedAgent, "boundary-1"}
 	s := Session{Epoch: 1, Phase: OutcomeUnknown, Operation: &Operation{Request: request, SourceEpoch: 1, SummaryDispatch: Observed}}
-	if got, err := s.BeginCompaction(request); err != nil || got.Phase != OutcomeUnknown {
-		t.Errorf("begin: %v %v", got.Phase, err)
-	}
-	if _, err := s.BeginCompaction(Request{"operation-2", RetainedAgent, "boundary-1"}); err != OperationInProgress {
-		t.Errorf("another operation: %v", err)
-	}
 	// Every argument the rows try, against this unresolved session.
 	for _, raw := range elements(t, rows(t, "session")["runs"]) {
 		run := members(raw)
 		name := str(run["transition"])
-		if name == "beginCompaction" {
-			continue
-		}
 		if got, err := transitions[name](s, run["argument"]); err == nil && got.Phase != OutcomeUnknown && name != "blockContext" {
 			t.Errorf("%s reopened it as %s", name, got.Phase)
 		}

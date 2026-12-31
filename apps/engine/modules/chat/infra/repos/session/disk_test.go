@@ -118,6 +118,8 @@ func TestFileRows(t *testing.T) {
 			text[kind] = str(row["record"])
 		}
 	}
+	// The original has no writer: its record is laid from the tree's input.
+	text["source"] = string(retained.Original(looseOriginal(parsed(t, section(t, rows(t, "tree"), "inputs")[0]["source"]))))
 	for _, row := range section(t, rows(t, "file"), "files") {
 		kind, shape := str(row["kind"]), str(row["shape"])
 		t.Run(kind+"-"+shape, func(t *testing.T) {

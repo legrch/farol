@@ -46,14 +46,6 @@ func readOriginal(value any) (session.Original, bool) {
 	return o, valid == [6]bool{true, true, true, true, true, true} && len(o.History) <= historyLimit
 }
 
-func EncodeOriginal(original session.Original) ([]byte, error) {
-	read, ok := readOriginal(originalValue(original))
-	if !ok {
-		return nil, Code(sourceCode + "_INVALID")
-	}
-	return body(sourceCode, sourceKind, "source", originalValue(read))
-}
-
 func DecodeOriginal(value any, binding session.Binding) (session.Original, error) {
 	f, ok := wrapped(value, sourceKind, "source")
 	var o session.Original

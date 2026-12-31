@@ -1,7 +1,6 @@
 package session
 
 import (
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
@@ -12,14 +11,6 @@ const (
 )
 
 type Summary = session.Summary
-
-func summaryValue(s Summary) codec.Object {
-	return codec.Object{
-		{Name: "schemaVersion", Value: 1.0}, {Name: "operationId", Value: s.OperationID},
-		{Name: "binding", Value: s.Binding.Value()}, {Name: "providerOperationId", Value: s.ProviderOperationID},
-		{Name: "sourceCursor", Value: s.SourceCursor}, {Name: "content", Value: s.Content.Value()},
-	}
-}
 
 // readSummary reads everything but the content, which the caller validates
 // against its budget.
@@ -35,19 +26,6 @@ func readSummary(value any) (Summary, any, bool) {
 	s.ProviderOperationID, valid[2] = session.Text(f["providerOperationId"], identityLimit)
 	s.SourceCursor, valid[3] = session.Text(f["sourceCursor"], cursorLimit)
 	return s, f["content"], valid == [4]bool{true, true, true, true}
-}
-
-func EncodeSummary(summary Summary, maximumContent int) ([]byte, error) {
-	read, content, ok := readSummary(summaryValue(summary))
-	if !ok {
-		return nil, Code(summaryCode + "_INVALID")
-	}
-	valid, err := session.ValidateContent(content, maximumContent)
-	if err != nil {
-		return nil, err
-	}
-	read.Content = valid
-	return body(summaryCode, summaryKind, "summary", summaryValue(read))
 }
 
 func DecodeSummary(value any, binding session.Binding, maximumContent int) (Summary, error) {

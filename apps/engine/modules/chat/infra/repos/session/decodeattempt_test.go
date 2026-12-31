@@ -2,6 +2,7 @@ package session
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func roundTripAttempt(v any, b session.Binding) ([]byte, error) {
@@ -9,7 +10,7 @@ func roundTripAttempt(v any, b session.Binding) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return EncodeAttempt(a)
+	return retained.Attempt(a), nil
 }
 
 func looseAttempt(value any) Attempt {
