@@ -236,3 +236,37 @@ const (
 	ErrTurnCapacity    TurnCode = "CHAT_CAPACITY"
 	ErrTurnNotFound    TurnCode = "CHAT_NOT_FOUND"
 )
+
+// SelectionCode is why the policy of a catalogue refuses.
+type SelectionCode string
+
+const (
+	Invalid     SelectionCode = "invalid-catalogue"
+	WrongScope  SelectionCode = "account-or-route-changed"
+	Stale       SelectionCode = "catalogue-expired"
+	Partial     SelectionCode = "catalogue-incomplete"
+	Unavailable SelectionCode = "model-unavailable"
+	Unsupported SelectionCode = "requirements-unsupported"
+	Changed     SelectionCode = "binding-changed"
+)
+
+// SelectionError is a refusal of the selection of a model.
+type SelectionError struct {
+	Code   SelectionCode
+	Detail string
+}
+
+func (e *SelectionError) Error() string {
+	return string(e.Code) + ": " + e.Detail
+}
+
+// TurnRefusal is a start that is known to have admitted nothing. Every other error of
+// a start leaves that unknown.
+type TurnRefusal struct {
+	Code string
+	Err  error
+}
+
+func (r *TurnRefusal) Error() string { return r.Code }
+
+func (r *TurnRefusal) Unwrap() error { return r.Err }

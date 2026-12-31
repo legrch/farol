@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -29,11 +30,11 @@ type StartResult struct {
 	Capture selection.Capture
 }
 
-// Start admits the turn of an owner-confirmed account. A *turn.Refusal is known to
+// Start admits the turn of an owner-confirmed account. A *domain.TurnRefusal is known to
 // have admitted nothing; every other error leaves that unknown.
 func (s *Service) Start(ctx context.Context, cmd StartCommand) (*StartResult, error) {
 	if cmd.ConfirmedPrincipalKey != cmd.Observation.PrincipalKey {
-		return nil, &turn.Refusal{Code: "chat_start_invalid"}
+		return nil, &domain.TurnRefusal{Code: "chat_start_invalid"}
 	}
 	started, err := s.parts.Turns.Start(ctx, capability.TurnStart{OperationID: cmd.OperationID, SessionID: cmd.SessionID, Prompt: cmd.Prompt, Policy: cmd.Policy, Request: cmd.Request, Profiles: cmd.Profiles, Observation: cmd.Observation})
 	if err != nil {

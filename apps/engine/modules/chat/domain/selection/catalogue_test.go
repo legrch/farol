@@ -4,6 +4,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 func TestSnapshotResolvesIndependentlyInParallel(t *testing.T) {
@@ -37,7 +39,7 @@ func TestSnapshotBoundsAndRouteSources(t *testing.T) {
 		{"entry bound", func(s *Snapshot) { s.Entries = make([]Entry, 2049) }},
 		{"effort bound", func(s *Snapshot) { s.Entries[0].Efforts = make([]string, 33) }},
 	} {
-		t.Run(tc.name, func(t *testing.T) { s := fixture(); tc.change(&s); requireCode(t, ValidateSnapshot(s), Invalid) })
+		t.Run(tc.name, func(t *testing.T) { s := fixture(); tc.change(&s); requireCode(t, ValidateSnapshot(s), domain.Invalid) })
 	}
 	for _, tc := range []struct {
 		route  Route

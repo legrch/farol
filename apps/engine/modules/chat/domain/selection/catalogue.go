@@ -6,6 +6,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 )
 
 type Backend string
@@ -67,29 +69,8 @@ type Snapshot struct {
 	Entries                           []Entry
 }
 
-type ErrorCode string
-
-const (
-	Invalid     ErrorCode = "invalid-catalogue"
-	WrongScope  ErrorCode = "account-or-route-changed"
-	Stale       ErrorCode = "catalogue-expired"
-	Partial     ErrorCode = "catalogue-incomplete"
-	Unavailable ErrorCode = "model-unavailable"
-	Unsupported ErrorCode = "requirements-unsupported"
-	Changed     ErrorCode = "binding-changed"
-)
-
-type PolicyError struct {
-	Code   ErrorCode
-	Detail string
-}
-
-func (e *PolicyError) Error() string {
-	return string(e.Code) + ": " + e.Detail
-}
-
-func deny(code ErrorCode, detail string) error {
-	return &PolicyError{code, detail}
+func deny(code domain.SelectionCode, detail string) error {
+	return &domain.SelectionError{Code: code, Detail: detail}
 }
 
 func validString(s string, max int) bool {
@@ -98,7 +79,7 @@ func validString(s string, max int) bool {
 
 func ValidateScope(s Scope) error {
 	if !validString(s.AccountID, 256) {
-		return deny(Invalid, "invalid account scope")
+		return deny(domain.Invalid, "invalid account scope")
 	}
 	r := s.Route
 	if (r.Provider == "openai" && r.Backend == PlanInference && r.Billing == Plan) ||
@@ -106,7 +87,7 @@ func ValidateScope(s Scope) error {
 		(r.Provider == "farol" && r.Backend == BrowserChat && r.Billing == Plan) {
 		return nil
 	}
-	return deny(Invalid, "unsupported provider/backend/billing combination")
+	return deny(domain.Invalid, "unsupported provider/backend/billing combination")
 }
 
 func ValidateSnapshot(s Snapshot) error {
@@ -114,52 +95,52 @@ func ValidateSnapshot(s Snapshot) error {
 		return err
 	}
 	if s.Epoch == 0 || !validString(s.Revision, 256) || s.ExpiresAtMillis <= s.ObservedAtMillis {
-		return deny(Invalid, "invalid epoch, revision or expiry")
+		return deny(domain.Invalid, "invalid epoch, revision or expiry")
 	}
 	if (s.Source == SIWC && s.Scope.Route.Backend != PlanInference) ||
 		(s.Source == AppServer && s.Scope.Route.Backend != CodexTask) ||
 		(s.Source == Browser && s.Scope.Route.Backend != BrowserChat) ||
 		(s.Source != SIWC && s.Source != AppServer && s.Source != Browser) {
-		return deny(Invalid, "catalogue source does not match backend")
+		return deny(domain.Invalid, "catalogue source does not match backend")
 	}
 	if len(s.Entries) > 2048 {
-		return deny(Invalid, "catalogue entry limit exceeded")
+		return deny(domain.Invalid, "catalogue entry limit exceeded")
 	}
 	seen := make(map[string]bool, len(s.Entries))
 	for _, e := range s.Entries {
 		if !validString(e.Slug, 256) || !validString(e.DisplayName, 512) || seen[e.Slug] {
-			return deny(Invalid, "invalid or duplicate model slug")
+			return deny(domain.Invalid, "invalid or duplicate model slug")
 		}
 		seen[e.Slug] = true
 		if len(e.Efforts) > 32 {
-			return deny(Invalid, "effort limit exceeded")
+			return deny(domain.Invalid, "effort limit exceeded")
 		}
 		efforts := map[string]bool{}
 		for _, v := range e.Efforts {
 			if !validString(v, 64) || efforts[v] {
-				return deny(Invalid, "invalid or duplicate effort")
+				return deny(domain.Invalid, "invalid or duplicate effort")
 			}
 			efforts[v] = true
 		}
 		if e.DefaultEffort != "" && !efforts[e.DefaultEffort] {
-			return deny(Invalid, "default effort is not advertised")
+			return deny(domain.Invalid, "default effort is not advertised")
 		}
 		c := e.Capabilities
 		known := false
 		for _, v := range []Knowledge{c.Text, c.Image, c.Tools} {
 			if v != Unknown && v != Yes && v != No {
-				return deny(Invalid, "invalid capability knowledge")
+				return deny(domain.Invalid, "invalid capability knowledge")
 			}
 			known = known || v != Unknown
 		}
 		if known && (!validString(c.Revision, 256) || !validString(c.Provenance, 256) || c.Provenance == string(SIWC) || c.Provenance == string(AppServer) || c.Provenance == string(Browser)) {
-			return deny(Invalid, "capabilities require independent product evidence")
+			return deny(domain.Invalid, "capabilities require independent product evidence")
 		}
 		if c.Revision != "" && !validString(c.Revision, 256) {
-			return deny(Invalid, "invalid capability revision")
+			return deny(domain.Invalid, "invalid capability revision")
 		}
 		if c.Provenance != "" && !validString(c.Provenance, 256) {
-			return deny(Invalid, "invalid capability provenance")
+			return deny(domain.Invalid, "invalid capability provenance")
 		}
 	}
 	return nil

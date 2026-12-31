@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func TestAStartReachesTheOwnerWhole(t *testing.T) {
@@ -26,7 +26,7 @@ func TestAStartOfAnotherAccountReachesNoOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := s.Start(context.Background(), StartCommand{ConfirmedPrincipalKey: "other", Observation: approval.AccountObservation{PrincipalKey: "principal"}})
-	var refusal *turn.Refusal
+	var refusal *domain.TurnRefusal
 	if out != nil || !errors.As(err, &refusal) || refusal.Code != "chat_start_invalid" || len(o.asked) != 0 {
 		t.Fatal(out, err, o.asked)
 	}

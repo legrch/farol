@@ -34,7 +34,7 @@ type Turns interface {
 	Sender
 	// Create admits one turn. After an error the turn may exist.
 	Create(ctx context.Context, asked NewTurn) (handle string, binding turn.TurnBinding, err error)
-	// Start admits the turn of an owner-confirmed account. A *turn.Refusal of
+	// Start admits the turn of an owner-confirmed account. A *domain.TurnRefusal of
 	// the domain is known to have admitted nothing.
 	Start(ctx context.Context, asked TurnStart) (*StartedTurn, error)
 	// Retain binds an externally admitted conversation and its guard to one

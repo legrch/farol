@@ -4,10 +4,10 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +20,7 @@ var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
 
 // refused is a start that admitted nothing.
 func refused(code string) error {
-	return &turn.Refusal{Code: code}
+	return &domain.TurnRefusal{Code: code}
 }
 
 // unstarted refuses a start that ended before it began: nothing was admitted.
@@ -41,7 +41,7 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 		return nil, refused("chat_start_selection_invalid")
 	}
 	requested, o := in.GetRequested(), in.GetObservation()
-	out, err := s.turns.Start(ctx, turnsvc.StartCommand{
+	out, err := s.turns.Start(ctx, turn.StartCommand{
 		OperationID: operation, SessionID: in.GetSessionId(), Prompt: in.GetPrompt(),
 		ConfirmedPrincipalKey: in.GetConfirmedPrincipalKey(),
 		Policy:                policy, Profiles: profiles,

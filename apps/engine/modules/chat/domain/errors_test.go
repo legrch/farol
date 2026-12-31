@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
@@ -28,5 +29,13 @@ func TestEveryReasonWroteNothing(t *testing.T) {
 		if why.Kind() != failure.Refused {
 			t.Error(why.Code())
 		}
+	}
+}
+
+func TestARefusalSaysItsCodeAndKeepsItsCause(t *testing.T) {
+	cause := errors.New("cause")
+	var err error = &TurnRefusal{Code: "code", Err: cause}
+	if err.Error() != "code" || !errors.Is(err, cause) {
+		t.Fatal(err)
 	}
 }
