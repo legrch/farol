@@ -68,7 +68,7 @@ func (c *Capability) restore(ctx context.Context, tasks []string, loaded bool) (
 	for _, task := range tasks {
 		if view, found := shown(ctx, c.deps.Store, session.StoredBinding(task)); found {
 			shows[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: uint64(view.Epoch),
-				Phase: conversation.ContextStage(view.Phase), Source: conversation.Source(view.Source), Code: view.Code}
+				Phase: view.Phase, Source: view.Source, Code: view.Code}
 		}
 	}
 	// A sweep that fails leaves its directories for the next start.

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -85,7 +86,7 @@ func TestLiveIsTheTaskWithoutItsStoredAddress(t *testing.T) {
 	task := owned(1)
 	task.ObservedModel, task.ObservedMode, task.HasComputer, task.Pinned = "model", "mode", true, true
 	task.Agent = summary(AgentFailed, DeliveryNone)
-	task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}
+	task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Active}
 	task.ConversationURL = "https://chatgpt.com/c/a"
 	r := ok(t)(Registry{}.Restore(Stored{Tasks: []Tab{task}}))
 	found, _ := r.Tab("task-1")
@@ -191,7 +192,7 @@ func (d *driver) step(r Registry) (string, Registry, error) {
 	case "window":
 		next, err = r.Window(id, d.random.IntN(2) == 0)
 	case "context":
-		next, err = r.SetContext(id, ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextStage(d.pick("active", "blocked", "outcome_unknown"))})
+		next, err = r.SetContext(id, ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Phase(d.pick("active", "blocked", "outcome_unknown"))})
 	case "conversation":
 		next, err = r.SetConversation(id, d.pick("", "https://chatgpt.com/c/a", "https://chatgpt.com/c/b"))
 	case "rename":

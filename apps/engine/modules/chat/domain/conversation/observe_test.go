@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // at is one task brought to a lifecycle.
@@ -62,7 +63,7 @@ func TestAClearedSummaryIsNotAnAbsentOne(t *testing.T) {
 	if task := held(cleared, "task-1"); task != owned(1) || cleared.Revision() != 1 {
 		t.Fatalf("%d %+v", cleared.Revision(), task)
 	}
-	r = ok(t)(r.SetContext("task-1", ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}))
+	r = ok(t)(r.SetContext("task-1", ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Active}))
 	r = ok(t)(r.SetContext("task-1", ContextSummary{Presence: Cleared}))
 	task, _ := r.Tab("task-1")
 	if task.Context.Presence != Cleared || r.Revision() != 3 {
@@ -75,7 +76,7 @@ func TestAClearedSummaryIsNotAnAbsentOne(t *testing.T) {
 
 func TestContextSummaryIsStoredOnItsTask(t *testing.T) {
 	r := admit(t, Registry{}, 1)
-	context := ContextSummary{Presence: Reported, Epoch: 2, Phase: ContextRequested, Source: SourceHistory}
+	context := ContextSummary{Presence: Reported, Epoch: 2, Phase: session.CheckpointRequested, Source: session.CanonicalHistory}
 	refused(t, r, domain.ErrConversationMissing)(r.SetContext("missing", context))
 	r = ok(t)(r.SetContext("task-1", context))
 	want := owned(1)

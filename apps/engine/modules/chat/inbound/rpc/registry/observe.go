@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -52,7 +53,7 @@ func fact(in *chatv1.RegistryObserve) (registry.ObserveCommand, bool) {
 
 func continuity(observed *chatv1.RegistryContext) *conversation.ContextSummary {
 	return &conversation.ContextSummary{
-		Presence: conversation.Reported, Epoch: observed.GetEpoch(), Phase: conversation.ContextStage(observed.GetPhase()),
-		Source: conversation.Source(observed.GetSource()), Code: observed.GetCode(),
+		Presence: conversation.Reported, Epoch: observed.GetEpoch(), Phase: session.Phase(observed.GetPhase()),
+		Source: session.Source(observed.GetSource()), Code: observed.GetCode(),
 	}
 }
