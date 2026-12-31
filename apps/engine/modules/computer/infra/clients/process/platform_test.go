@@ -755,7 +755,7 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := New(c, selected, &testClock{})
+	prepared, err := NewPrepared(c, selected, &testClock{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -792,7 +792,7 @@ func TestRootBindingsEverySecondaryIdentityAndAncestorAreSealed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			nextPrepared, err := New(c, next, &testClock{})
+			nextPrepared, err := NewPrepared(c, next, &testClock{})
 			if err != nil || nextPrepared.Seal().Digest == prepared.Seal().Digest {
 				t.Fatalf("secondary %d %s not sealed: %v", index, field, err)
 			}

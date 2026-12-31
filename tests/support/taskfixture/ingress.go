@@ -359,7 +359,7 @@ func (f *TaskIngressTestPipe) Complete(id string) {
 
 type TaskIngressTestFixture struct {
 	Store     *TaskRuntimeTestMemory
-	owner     *taskrepo.Owner
+	owner     *taskrepo.Repo
 	Route     *taskrepo.Route
 	Authority *TaskRuntimeTestAuthority
 	Client    *codex.Client

@@ -13,13 +13,13 @@ type contract interface {
 	Save(context.Context, observation.Request) (*observation.Response, error)
 }
 
-type Peer struct{ computer contract }
+type Client struct{ computer contract }
 
-func New(owner *observation.Contract) *Peer {
-	return &Peer{computer: owner}
+func New(owner *observation.Server) *Client {
+	return &Client{computer: owner}
 }
 
-func (p *Peer) Save(ctx context.Context, seen peer.Observation) error {
+func (p *Client) Save(ctx context.Context, seen peer.Observation) error {
 	answer, err := p.computer.Save(ctx, observation.Request{
 		State: seen.State, Code: seen.Code, Partition: seen.Partition, Updated: seen.Updated,
 	})

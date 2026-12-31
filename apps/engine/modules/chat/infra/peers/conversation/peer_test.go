@@ -21,13 +21,13 @@ func TestObserveRequiresALiveAnswer(t *testing.T) {
 	ctx := context.Background()
 	changed := make(chan struct{})
 	for _, unknown := range []bool{false, true} {
-		p := Peer{computer: answer{value: &conversation.ObserveResponse{OutcomeUnknown: unknown, Changed: changed}}}
+		p := Client{computer: answer{value: &conversation.ObserveResponse{OutcomeUnknown: unknown, Changed: changed}}}
 		if got, until, err := p.Observe(ctx); err != nil || got != unknown || until != changed {
 			t.Fatal(got, until, err)
 		}
 	}
 	for _, a := range []answer{{}, {value: &conversation.ObserveResponse{}}, {err: errors.New("offline")}} {
-		p := Peer{computer: a}
+		p := Client{computer: a}
 		if _, until, err := p.Observe(ctx); err == nil || until != nil {
 			t.Fatal(until, err)
 		}

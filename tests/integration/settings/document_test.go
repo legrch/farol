@@ -99,7 +99,7 @@ type desktop struct {
 	t       *testing.T
 	root    string
 	service *settingscap.Capability
-	file    *settingsrepo.File
+	file    *settingsrepo.Repo
 	events  []string
 	// plain are the same calls with the four differences undone, and dropped
 	// the routes the desktop removed while Go keeps them.
@@ -197,7 +197,7 @@ var errSynthetic = errors.New("SYNTHETIC_FAILURE")
 
 // faults is the real store with the failures a row recorded.
 type faults struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	d *desktop
 }
 
@@ -205,7 +205,7 @@ func (f faults) Save(next *document.Object, fence repo.DocumentFence) (bool, err
 	if f.d.step.Fault == "save" {
 		return false, errSynthetic
 	}
-	attempted, err := f.File.Save(next, fence)
+	attempted, err := f.Repo.Save(next, fence)
 	if f.d.step.Fault == "readback" && attempted && err == nil {
 		f.d.armed = true
 	}
@@ -218,17 +218,17 @@ func (f faults) Load() (*document.Object, error) {
 		f.d.told("readback-failed", "readback-failed")
 		return nil, errSynthetic
 	}
-	return f.File.Load()
+	return f.Repo.Load()
 }
 
 func (f faults) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
 	if f.d.step.Fault == "save" {
 		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
-	written := f.File.SaveConditional(expected, next, fence)
+	written := f.Repo.SaveConditional(expected, next, fence)
 	if f.d.step.Fault == "readback" && written.Publication == settings.DocumentCommitted {
 		f.d.told("readback-failed", "readback-failed")
-		f.File.Fence()
+		f.Repo.Fence()
 		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
 	}
 	return written

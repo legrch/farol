@@ -71,7 +71,7 @@ func serve(t *testing.T, directory string) host {
 		t.Fatal(err)
 	}
 	service, err := over(ledger.Deps{
-		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.System{}, Log: silent{},
+		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.Client{}, Log: silent{},
 	})
 	if err != nil {
 		t.Fatal(err)

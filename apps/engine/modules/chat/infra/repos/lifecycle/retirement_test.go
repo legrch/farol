@@ -17,7 +17,7 @@ import (
 
 // These use the actual Chat owner/adapter with CPU storage fixtures only. The
 // fixture lease models serialization but proves no native flock/rename/fsync.
-func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn) {
+func liveFixture(t *testing.T, bound bool) (*Repo, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn) {
 	t.Helper()
 	ctx := context.Background()
 	if bound {
@@ -62,7 +62,7 @@ func liveFixture(t *testing.T, bound bool) (*Repository, *physicalFixture, *life
 	return r, p, s, h
 }
 
-func successorFixture(p *physicalFixture, origin repo.CleanRetirement, next journal.Scope, limits Limits) (*Repository, error) {
+func successorFixture(p *physicalFixture, origin repo.CleanRetirement, next journal.Scope, limits Limits) (*Repo, error) {
 	proof, err := captureProof(context.Background(), origin)
 	if err != nil || p.leased {
 		return nil, failure(Refused, false)

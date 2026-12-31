@@ -22,13 +22,13 @@ func canonical(raw string) (string, error) {
 	return value, nil
 }
 
-type Reader struct{}
+type Client struct{}
 
-func New() *Reader {
-	return &Reader{}
+func New() *Client {
+	return &Client{}
 }
 
-func (*Reader) Current(ctx context.Context) (string, error) {
+func (*Client) Current(ctx context.Context) (string, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return "", ErrUnavailable
 	}

@@ -69,8 +69,8 @@ func Defaults() Limits {
 	return Limits{Bytes: 1048576, Records: 4096}
 }
 
-// Repository copies alias the SAME owner/mutex/claim, never an independent writer.
-type Repository struct{ owner *owner }
+// Repo copies alias the SAME owner/mutex/claim, never an independent writer.
+type Repo struct{ owner *owner }
 type owner struct {
 	mu                       sync.Mutex
 	profile                  string
@@ -86,7 +86,7 @@ type owner struct {
 	lastFailure              error
 }
 
-var _ repo.Journal = (*Repository)(nil)
+var _ repo.Journal = (*Repo)(nil)
 
 // storage is adapter-private for failure-window tests. Production always uses
 // the native implementation and its permanent root claim; callers cannot inject
@@ -98,7 +98,7 @@ type storage interface {
 	close() error
 }
 
-func New(ctx context.Context, root Root, limits Limits) (*Repository, error) {
+func New(ctx context.Context, root Root, limits Limits) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, failure(Cancelled, false)
 	}
@@ -111,15 +111,15 @@ func New(ctx context.Context, root Root, limits Limits) (*Repository, error) {
 	}
 	return newOwner(root.ProfileID, limits, d, root.identity()), nil
 }
-func newOwner(profileName string, limits Limits, d storage, root journal.Root) *Repository {
-	return &Repository{owner: &owner{profile: profileName, limits: limits, disk: d, root: root}}
+func newOwner(profileName string, limits Limits, d storage, root journal.Root) *Repo {
+	return &Repo{owner: &owner{profile: profileName, limits: limits, disk: d, root: root}}
 }
 
 func validLimits(l Limits) bool {
 	return l.Bytes > 0 && l.Bytes < math.MaxInt && l.Records > 0
 }
 
-func (r *Repository) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.JournalHead, error) {
+func (r *Repo) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.JournalHead, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -166,7 +166,7 @@ func (r *Repository) OpenFresh(ctx context.Context, scope journal.Scope) (*repo.
 
 // Commit never replays a known or uncertain write. Scope, revision, canonical
 // metadata and exact queue semantics are checked before native publication.
-func (r *Repository) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
+func (r *Repo) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalReceipt, error) {
 	if r == nil || r.owner == nil || ctx == nil {
 		return nil, failure(Invalid, false)
 	}
@@ -255,7 +255,7 @@ func (s *owner) storageFailure(err error) error {
 
 // Close belongs only to boot's lifetime owner. It releases owned descriptors;
 // the permanent claim and every snapshot/temp fence remain. It is not retirement.
-func (r *Repository) Close() error {
+func (r *Repo) Close() error {
 	if r == nil || r.owner == nil {
 		return failure(Invalid, false)
 	}

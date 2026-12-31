@@ -192,7 +192,7 @@ func tree(t *testing.T, root string) map[string]string {
 }
 
 // contextStore is the store where the product looks for it.
-func contextStore(t *testing.T, root string) *sessionrepo.Store {
+func contextStore(t *testing.T, root string) *sessionrepo.Repo {
 	t.Helper()
 	opened, err := sessionrepo.New(filepath.Join(root, storeName), sessionrepo.Defaults())
 	if err != nil {

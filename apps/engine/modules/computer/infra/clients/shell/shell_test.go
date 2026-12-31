@@ -78,11 +78,11 @@ func TestScratchRefusesWithoutLiveLifetime(t *testing.T) {
 }
 
 func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
-	var nilFactory *Factory
+	var nilFactory *Client
 	if p, w, err := nilFactory.Select(context.Background(), nil, process.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a nil factory selected", err)
 	}
-	f := &Factory{clock: fixedClock{}, lifetime: context.Background(), valid: validID}
+	f := &Client{clock: fixedClock{}, lifetime: context.Background(), valid: validID}
 	if p, w, err := f.Select(context.Background(), nil, process.ShellInput{}); p != nil || w != nil || !errors.Is(err, ErrUnavailable) {
 		t.Fatal("a factory without native steps selected", err)
 	}
@@ -171,7 +171,7 @@ func (c *movedClock) Now() time.Time { return c.now }
 
 // selecting is a Factory with synthetic native steps and its admitted lease.
 type selecting struct {
-	factory       *Factory
+	factory       *Client
 	lease         *admitted
 	clock         *movedClock
 	allocations   int
@@ -207,7 +207,7 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 	pin := func(path string) processclient.ExecutablePin {
 		return processclient.ExecutablePin{Path: path, SHA256: strings.Repeat("a", 64)}
 	}
-	f := &Factory{lifetime: context.Background(), clock: clock, valid: envelope.ValidID, protectedState: &processclient.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
+	f := &Client{lifetime: context.Background(), clock: clock, valid: envelope.ValidID, protectedState: &processclient.ProtectedBundle{Path: "/Users/owner/.farol/computer", Identity: authority.RootIdentity{Device: "1", Inode: "9"}}, config: Config{
 		RuntimeID: "shell-runtime", Home: "/Users/owner", Support: processclient.RootScopedPlatformSupport{
 			Backend:   pin("/app/Farol.app/Contents/Resources/backend"),
 			Mechanism: pin("/usr/bin/sandbox-exec"), Executables: []processclient.ExecutablePin{pin("/bin/bash"), pin("/usr/bin/git")},

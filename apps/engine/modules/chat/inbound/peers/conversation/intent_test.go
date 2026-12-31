@@ -12,7 +12,7 @@ import (
 )
 
 // promote stages and confirms as a consumer with no check of its own left.
-func promote(ctx context.Context, f *conversation.Facade, r *conversation.ReadIntent, i conversation.Input) (*conversation.Handle, error) {
+func promote(ctx context.Context, f *conversation.Server, r *conversation.ReadIntent, i conversation.Input) (*conversation.Handle, error) {
 	h, err := f.StageReadIntent(ctx, r, i, func(ctx context.Context, current *conversation.SendCurrent) error {
 		return current.WithCurrent(ctx, func(*conversation.Binding) error { return nil })
 	})

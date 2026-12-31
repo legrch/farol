@@ -21,17 +21,17 @@ type resolver interface {
 	Resolve(context.Context, sourcesvc.ResolveQuery) (*sourcesvc.ResolveResult, error)
 }
 
-type Contract struct{ service resolver }
+type Server struct{ service resolver }
 
-func New(service resolver) *Contract {
+func New(service resolver) *Server {
 	// A nil service must stay absent so that Resolve refuses it.
 	if service == (*sourcesvc.Service)(nil) {
-		return &Contract{}
+		return &Server{}
 	}
-	return &Contract{service: service}
+	return &Server{service: service}
 }
 
-func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
+func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: sourcesvc.Unavailable}
 	}

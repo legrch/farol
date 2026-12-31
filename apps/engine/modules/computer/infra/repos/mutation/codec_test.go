@@ -144,7 +144,7 @@ func TestConnectorV3FullConnectorGeneration(t *testing.T) {
 }
 
 // fixture uses injected memory storage only; no native constructor or effects.
-func connectorV3Fixture(t *testing.T) (*Repository, *memory, *mutation.State) {
+func connectorV3Fixture(t *testing.T) (*Repo, *memory, *mutation.State) {
 	t.Helper()
 	r, m, _ := fixture()
 	b := mutation.Binding{
@@ -472,11 +472,11 @@ var previousReleaseCodes = []string{
 }
 
 // journals are the three record formats an edit is journaled in.
-func journals(t *testing.T) map[string]func() (*Repository, *memory, *mutation.State) {
-	return map[string]func() (*Repository, *memory, *mutation.State){
+func journals(t *testing.T) map[string]func() (*Repo, *memory, *mutation.State) {
+	return map[string]func() (*Repo, *memory, *mutation.State){
 		"task":      fixture,
-		"owner":     func() (*Repository, *memory, *mutation.State) { return ownerFixture(t) },
-		"connector": func() (*Repository, *memory, *mutation.State) { return connectorV3Fixture(t) },
+		"owner":     func() (*Repo, *memory, *mutation.State) { return ownerFixture(t) },
+		"connector": func() (*Repo, *memory, *mutation.State) { return connectorV3Fixture(t) },
 	}
 }
 
@@ -551,7 +551,7 @@ func TestRecordsOfTheNextReleaseAreRead(t *testing.T) {
 	}
 }
 
-func ownerFixture(t *testing.T) (*Repository, *memory, *mutation.State) {
+func ownerFixture(t *testing.T) (*Repo, *memory, *mutation.State) {
 	t.Helper()
 	r, m, _ := fixture()
 	b := mutation.Binding{Identity: mutation.Identity{Scope: mutation.ScopeOwnerSettings, OperationID: "op", OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}, ComputerGeneration: 7, WorkspaceID: "work", RelativePath: "file.md", RequestDigest: strings.Repeat("a", 64)}

@@ -17,7 +17,7 @@ import (
 )
 
 type connectorProcessReservation struct {
-	repository *Repository
+	repository *Repo
 	scope      process.ConnectorScope
 }
 
@@ -25,7 +25,7 @@ var _ repo.ProcessReservation = (*connectorProcessReservation)(nil)
 
 // ConnectorProcessReservation retains scalar correlation only, with no IO.
 // Reserve shares this repository's lock, storage, fence and Close lifetime.
-func (r *Repository) ConnectorProcessReservation(scope process.ConnectorScope) (repo.ProcessReservation, error) {
+func (r *Repo) ConnectorProcessReservation(scope process.ConnectorScope) (repo.ProcessReservation, error) {
 	if !validProcessScope(scope) {
 		return nil, failure("WORKSPACE_MUTATION_STATE_INVALID")
 	}

@@ -10,8 +10,8 @@ import (
 const maximumOutput = 1 << 20
 
 // New is the macOS signature tool.
-func New() Codesign {
-	return Codesign{run: codesign}
+func New() Client {
+	return Client{run: codesign}
 }
 
 // bounded keeps at most maximumOutput bytes and remembers that more came.

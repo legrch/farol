@@ -11,7 +11,7 @@ import (
 
 // Start claims a session for a fresh start and answers with its new Chat root.
 // Any other start mode claims nothing and keeps root.
-func Start(ctx context.Context, startupMode string, root profile.Root, generation string) (*Session, profile.Root, error) {
+func Start(ctx context.Context, startupMode string, root profile.Root, generation string) (*Repo, profile.Root, error) {
 	if startupMode != "fresh" {
 		return nil, root, nil
 	}
@@ -24,7 +24,7 @@ func Start(ctx context.Context, startupMode string, root profile.Root, generatio
 
 // StoreMode is the mode this start's Chat stores open in. A session's root is
 // new, so its stores are always created; otherwise the launcher's mode stands.
-func (s *Session) StoreMode(launchMode string) string {
+func (s *Repo) StoreMode(launchMode string) string {
 	if s == nil {
 		return launchMode
 	}
@@ -33,7 +33,7 @@ func (s *Session) StoreMode(launchMode string) string {
 
 // Reverify reports whether a session claimed by this start is still held. A
 // start without a session has no claim to lose.
-func (s *Session) Reverify() error {
+func (s *Repo) Reverify() error {
 	if s == nil {
 		return nil
 	}

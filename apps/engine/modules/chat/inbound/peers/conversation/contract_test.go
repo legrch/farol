@@ -95,7 +95,7 @@ func (b *tab) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error
 }
 func (*tab) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
 func (*tab) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
-func fixture(t *testing.T) (*conversation.Facade, *tab, conversation.Input) {
+func fixture(t *testing.T) (*conversation.Server, *tab, conversation.Input) {
 	t.Helper()
 	b := &tab{}
 	s, err := lifecyclecap.New(context.Background(), journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: &trail{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})

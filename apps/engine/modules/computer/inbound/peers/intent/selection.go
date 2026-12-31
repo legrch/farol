@@ -45,7 +45,7 @@ type ResolveRequest struct {
 type ResolveResponse struct{ Capture Capture }
 
 // Resolve captures one selection for the approved account before promotion.
-func (c *Contract) Resolve(ctx context.Context, request ResolveRequest) (*ResolveResponse, error) {
+func (c *Server) Resolve(ctx context.Context, request ResolveRequest) (*ResolveResponse, error) {
 	if c == nil || c.owner == nil || request.Select == nil {
 		return nil, errAbsent
 	}

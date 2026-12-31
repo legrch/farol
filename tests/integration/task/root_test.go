@@ -57,7 +57,7 @@ type ComputerIngress struct {
 	guard              struct{ mu sync.Mutex }
 
 	root       *publicationcap.Capability
-	published  *publicationapi.Contract
+	published  *publicationapi.Server
 	intents    *intent.Service
 	operations *claim.Capability
 	claimLog   claimLog
@@ -178,7 +178,7 @@ func (s *ComputerIngress) Publish(ctx context.Context, operation string, in publ
 }
 
 // contract is this root's publication as Task reads it; no root has none.
-func (s *ComputerIngress) contract() *publicationapi.Contract {
+func (s *ComputerIngress) contract() *publicationapi.Server {
 	if s == nil {
 		return nil
 	}

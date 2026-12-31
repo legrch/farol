@@ -156,7 +156,7 @@ func (a admission) ClearRoute(ctx context.Context) (*authority.ClearRouteResult,
 	return a.service().ClearRoute(ctx)
 }
 
-func open() (*Contract, *owners) {
+func open() (*Server, *owners) {
 	o := &owners{savedRevision: 1, fails: map[string]bool{}, saved: settings.Outcome{Status: settings.Done}}
 	return New(o, admission{o}), o
 }
@@ -246,9 +246,9 @@ func TestAnswersSayWhatIsKnown(t *testing.T) {
 		"a lost change":     {func(o *owners) { o.fails["authority"] = true }, Response{Unknown, lost}},
 		"not admitted":      {func(o *owners) { o.refuses = "NO" }, Response{Refused, "AUTHORITY_CHANGE_IN_PROGRESS"}},
 	} {
-		for call, change := range map[string]func(*Contract) (Response, error){
-			"record": func(c *Contract) (Response, error) { return c.Record(context.Background(), contractRequest()) },
-			"clear":  func(c *Contract) (Response, error) { return c.Clear(context.Background()) },
+		for call, change := range map[string]func(*Server) (Response, error){
+			"record": func(c *Server) (Response, error) { return c.Record(context.Background(), contractRequest()) },
+			"clear":  func(c *Server) (Response, error) { return c.Clear(context.Background()) },
 		} {
 			c, o := open()
 			row.given(o)
@@ -310,7 +310,7 @@ func TestAnAbsentOwnerRefuses(t *testing.T) {
 	_, o := open()
 	var none *settings.Capability
 	var nobody *authority.Capability
-	for name, c := range map[string]*Contract{"nil": nil, "no settings": New(nil, admission{o}), "no authority": New(o, nil), "typed": New(none, admission{o}), "typed authority": New(o, nobody)} {
+	for name, c := range map[string]*Server{"nil": nil, "no settings": New(nil, admission{o}), "no authority": New(o, nil), "typed": New(none, admission{o}), "typed authority": New(o, nobody)} {
 		ctx := context.Background()
 		_, facts := c.Facts(ctx)
 		_, admits := c.Admits(ctx)

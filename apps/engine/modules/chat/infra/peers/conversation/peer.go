@@ -13,17 +13,17 @@ type contract interface {
 	Observe(context.Context, conversation.ObserveRequest) (*conversation.ObserveResponse, error)
 }
 
-type Peer struct{ computer contract }
+type Client struct{ computer contract }
 
-var _ peer.ConversationSettings = (*Peer)(nil)
+var _ peer.ConversationSettings = (*Client)(nil)
 
 var errMissing = errors.New("missing ChatGPT outcome")
 
-func New(owner *conversation.Contract) *Peer {
-	return &Peer{computer: owner}
+func New(owner *conversation.Server) *Client {
+	return &Client{computer: owner}
 }
 
-func (p *Peer) Observe(ctx context.Context) (bool, <-chan struct{}, error) {
+func (p *Client) Observe(ctx context.Context) (bool, <-chan struct{}, error) {
 	got, err := p.computer.Observe(ctx, conversation.ObserveRequest{})
 	if err != nil {
 		return false, nil, err

@@ -11,9 +11,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
-// Settings asks one contract. An absent contract refuses by itself.
-type Settings struct {
-	Contract *route.Contract
+// Client asks one contract. An absent contract refuses by itself.
+type Client struct {
+	Contract *route.Server
 	// Closed reports a desktop that quits, or has not said what it knows. It admits
 	// no change, so nothing may be given up for one.
 	Closed func() bool
@@ -22,28 +22,28 @@ type Settings struct {
 	Commanded func(ctx context.Context, answered bool)
 }
 
-var _ peer.RouteSettings = Settings{}
+var _ peer.RouteSettings = Client{}
 
-func (s Settings) Facts(ctx context.Context) (peer.RouteFacts, error) {
+func (s Client) Facts(ctx context.Context) (peer.RouteFacts, error) {
 	facts, err := s.Contract.Facts(ctx)
 	return peer.RouteFacts{Revision: facts.Revision, Settings: facts.Settings}, err
 }
 
-func (s Settings) Admits(ctx context.Context) (string, error) {
+func (s Client) Admits(ctx context.Context) (string, error) {
 	return s.Contract.Admits(ctx)
 }
 
-func (s Settings) Record(ctx context.Context, chosen peer.Route, revision uint64) (peer.RouteAnswer, error) {
+func (s Client) Record(ctx context.Context, chosen peer.Route, revision uint64) (peer.RouteAnswer, error) {
 	defer s.commanded(ctx)()
 	return answer(s.Contract.Record(ctx, request(chosen, revision)))
 }
 
-func (s Settings) Clear(ctx context.Context) (peer.RouteAnswer, error) {
+func (s Client) Clear(ctx context.Context) (peer.RouteAnswer, error) {
 	defer s.commanded(ctx)()
 	return answer(s.Contract.Clear(ctx))
 }
 
-func (s Settings) commanded(ctx context.Context) (answered func()) {
+func (s Client) commanded(ctx context.Context) (answered func()) {
 	if s.Commanded == nil || s.Closed != nil && s.Closed() {
 		return func() {}
 	}

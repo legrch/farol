@@ -175,7 +175,7 @@ func (d *bench) write() {
 
 // documents is the real store with the failures of the stop's write.
 type documents struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	d *bench
 }
 
@@ -184,7 +184,7 @@ func (s documents) SaveConditional(expected, next *document.Object, fence repo.D
 		s.d.save = false
 		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
 	}
-	written := s.File.SaveConditional(expected, next, fence)
+	written := s.Repo.SaveConditional(expected, next, fence)
 	if s.d.lost && written.Publication == settings.DocumentCommitted {
 		s.d.lost = false
 		return repo.DocumentWrite{Publication: settings.DocumentUnknown}

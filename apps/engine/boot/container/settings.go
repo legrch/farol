@@ -120,7 +120,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 		// the authority takes once it is composed; before that it is refused.
 		Hold: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldSettled(ctx) }, Now: time.Now,
 		HoldConfirmation: func(ctx context.Context) (func(), bool) { return r.computer().reserving.HoldChange(ctx) },
-		Codex:            probepeer.Codex{Task: probe.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: r.computer().log,
+		Codex:            probepeer.Client{Task: probe.New(codexCheck(directory))}, CodexFiles: filesystem.Codex{}, Refusals: r.computer().log,
 		BuildID:     r.buildID,
 		Publication: func(ctx context.Context) (func(), string) { return r.computer().reserving.HoldPublication(ctx) },
 		// A settled read of the settings waits for a change under way too.

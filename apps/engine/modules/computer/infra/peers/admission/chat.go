@@ -21,7 +21,7 @@ var _ peer.CurrentTaskAdmission = (*Chat)(nil)
 
 // NewChat takes the ordinary model turn's already selected owning handle.
 // It neither inspects nor creates admission; request IDs cannot select a route.
-func NewChat(current *admission.Current) (*Chat, error) {
+func NewChat(current *admission.Server) (*Chat, error) {
 	if current == nil {
 		return nil, unavailable()
 	}

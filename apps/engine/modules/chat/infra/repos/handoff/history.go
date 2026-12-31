@@ -28,7 +28,7 @@ func validHistoryAnchor(a repo.HistoryAnchor) bool {
 		b.ChatRoot != b.ParentRoot
 }
 
-func (r *Repository) historyInput(ctx context.Context, a repo.HistoryAnchor, ownerID string) error {
+func (r *Repo) historyInput(ctx context.Context, a repo.HistoryAnchor, ownerID string) error {
 	if r == nil || r.owner == nil || ctx == nil || !validHistoryAnchor(a) || !opaque.Valid(ownerID) {
 		return fail(Invalid, false)
 	}
@@ -85,7 +85,7 @@ func (s *holder) historyScan(ctx context.Context, a repo.HistoryAnchor, ownerID 
 
 // HistoryPage returns independent value projections in immutable consumed-chain
 // order, then the operation order already required by Record.Validate.
-func (r *Repository) HistoryPage(ctx context.Context, a repo.HistoryAnchor, ownerID string, offset uint32) (*repo.HistoryPage, error) {
+func (r *Repo) HistoryPage(ctx context.Context, a repo.HistoryAnchor, ownerID string, offset uint32) (*repo.HistoryPage, error) {
 	if err := r.historyInput(ctx, a, ownerID); err != nil {
 		return nil, err
 	}
@@ -113,7 +113,7 @@ func (r *Repository) HistoryPage(ctx context.Context, a repo.HistoryAnchor, owne
 
 // HistoryFind must validate even records after a match, and the exact current
 // anchor, before returning it. A missing owner/key pair returns nil,nil.
-func (r *Repository) HistoryFind(ctx context.Context, a repo.HistoryAnchor, ownerID string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
+func (r *Repo) HistoryFind(ctx context.Context, a repo.HistoryAnchor, ownerID string, key handoff.HistoryKey) (*repo.HistoryMatch, error) {
 	if err := r.historyInput(ctx, a, ownerID); err != nil {
 		return nil, err
 	}

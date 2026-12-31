@@ -32,7 +32,7 @@ var (
 
 // Start starts the tunnel and waits for its readiness. Ending the wait through
 // ctx or Check leaves the tunnel running for Stop.
-func (s *Supervisor) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
+func (s *Client) Start(ctx context.Context, start client.TunnelStart) (*client.TunnelStarted, error) {
 	r, result, err := s.launch(ctx, start)
 	if r == nil {
 		return result, err
@@ -42,7 +42,7 @@ func (s *Supervisor) Start(ctx context.Context, start client.TunnelStart) (*clie
 
 // launch spawns the group and registers it. It returns the run to wait for, or
 // the start's final answer.
-func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run, *client.TunnelStarted, error) {
+func (s *Client) launch(ctx context.Context, start client.TunnelStart) (*run, *client.TunnelStarted, error) {
 	preparation, withdraw := context.WithCancel(ctx)
 	defer withdraw()
 	// A start whose outcome is unknown is not authority for another one, so
@@ -98,7 +98,7 @@ func (s *Supervisor) launch(ctx context.Context, start client.TunnelStart) (*run
 // so it holds the claim and no mutex, and it touches nothing a later start owns.
 // It permits the attempt by handing over the client's taken lock; without one,
 // its other two results are the start's answer.
-func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.TunnelStart) (attempt *client.TunnelStarted, lock *os.File, err error) {
+func (s *Client) prepare(ctx context.Context, held *claim, start client.TunnelStart) (attempt *client.TunnelStarted, lock *os.File, err error) {
 	if !admitted(ctx, start.Check) {
 		return nil, nil, errWithdrawn
 	}
@@ -158,7 +158,7 @@ func (s *Supervisor) prepare(ctx context.Context, held *claim, start client.Tunn
 // loses its own locks before its anchor has ended the group, so an earlier
 // client may still be at work: its end is waited for, a bounded time. Both
 // questions are asked after every wait.
-func (s *Supervisor) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
+func (s *Client) awaitLock(ctx context.Context, check, wait func(context.Context) error) (*os.File, error) {
 	deadline := s.system.now().Add(s.limits.held)
 	for {
 		lock, err := tryLock(lockFile(s.config.Root))
@@ -180,7 +180,7 @@ func (s *Supervisor) awaitLock(ctx context.Context, check, wait func(context.Con
 
 // await observes one run until it is ready, ended, superseded by a Stop or out
 // of time.
-func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Context) error) (*client.TunnelStarted, error) {
+func (s *Client) await(ctx context.Context, r *run, check func(context.Context) error) (*client.TunnelStarted, error) {
 	result := func(outcome client.TunnelOutcome, code string) *client.TunnelStarted {
 		return &client.TunnelStarted{Outcome: outcome, RuntimeGeneration: r.generation, Code: code}
 	}
@@ -285,7 +285,7 @@ func (s *Supervisor) await(ctx context.Context, r *run, check func(context.Conte
 
 // stopEnds waits out a Stop that was asked: it reports whether the run's end
 // was proven. Any other refusal waits for nothing.
-func (s *Supervisor) stopEnds(ctx context.Context, r *run, check func(context.Context) error) bool {
+func (s *Client) stopEnds(ctx context.Context, r *run, check func(context.Context) error) bool {
 	if ctx.Err() != nil || !errors.Is(check(ctx), client.ErrStopAsked) {
 		return false
 	}
@@ -301,7 +301,7 @@ func (s *Supervisor) stopEnds(ctx context.Context, r *run, check func(context.Co
 	return false
 }
 
-func (s *Supervisor) holds(r *run) bool {
+func (s *Client) holds(r *run) bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	return s.current == r
@@ -309,7 +309,7 @@ func (s *Supervisor) holds(r *run) bool {
 
 // publish makes base the endpoint of a run that is still the current one and
 // whose client has not ended.
-func (s *Supervisor) publish(r *run, base string) bool {
+func (s *Client) publish(r *run, base string) bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.current != r || r.exit != nil {

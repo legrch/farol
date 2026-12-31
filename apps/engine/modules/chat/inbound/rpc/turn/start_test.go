@@ -804,7 +804,7 @@ func (m *refusingModels) Correlate(capture selection.Capture, approved account.A
 	if m.refuse {
 		return nil, errors.New("controlled model refusal")
 	}
-	return model.Browser{}.Correlate(capture, approved, observed, now)
+	return model.Client{}.Correlate(capture, approved, observed, now)
 }
 
 // The start hands the captured model to the guard, and a follow-up turn keeps

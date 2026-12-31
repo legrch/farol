@@ -16,13 +16,13 @@ type Checker interface {
 	Check(context.Context, probe.Request) (*probe.Response, error)
 }
 
-// Codex checks one Codex file.
-type Codex struct{ Task Checker }
+// Client checks one Client file.
+type Client struct{ Task Checker }
 
-var _ peer.CodexProbe = Codex{}
+var _ peer.CodexProbe = Client{}
 
 // Check has the picked file checked.
-func (c Codex) Check(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
+func (c Client) Check(ctx context.Context, pick settings.CodexPick) (settings.Checked, *settings.SchemaRefusal, error) {
 	asked := probe.Request{ExecutablePath: pick.Path}
 	if pick.Expected != nil {
 		asked.Expected = &probe.Expected{CanonicalPath: pick.Expected.ExecutablePath, SHA256: pick.Expected.ExecutableSHA256}

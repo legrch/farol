@@ -278,7 +278,7 @@ func TestNativeAttemptFailureDoesNotReissueAndInputsAreCopied(t *testing.T) {
 }
 func TestNoDefaultQualificationOrEnvironmentInheritance(t *testing.T) {
 	p, _, c, _ := fixture(t)
-	if _, err := New(p.command, nil, c); err == nil {
+	if _, err := NewPrepared(p.command, nil, c); err == nil {
 		t.Fatal("permissive default qualifier")
 	}
 	for _, environment := range [][]string{{"PATH=a", "PATH=b"}, {"INVALID"}, {"=value"}, {"TOKEN=x\x00y"}} {

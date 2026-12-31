@@ -30,7 +30,7 @@ var (
 
 // Polling reads the running tunnel's counters once. A read that gave nothing
 // has no numbers; a tunnel that was replaced meanwhile has no read at all.
-func (s *Supervisor) Polling(ctx context.Context) *tunnel.Polling {
+func (s *Client) Polling(ctx context.Context) *tunnel.Polling {
 	current, base := s.endpoint()
 	if current == nil {
 		return nil

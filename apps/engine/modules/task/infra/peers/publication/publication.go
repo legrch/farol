@@ -21,22 +21,22 @@ type contract interface {
 	WithCurrent(context.Context, func(publication.Current) error) error
 }
 
-// Publication is Task's view of one Computer publication. Every answer is read
+// Client is Task's view of one Computer publication. Every answer is read
 // from the publication when asked.
-type Publication struct {
+type Client struct {
 	published contract
 	valid     func(string) bool
 }
 
 // New views published. Computer's contract of a missing root is nil and refuses
 // every call, and so does no contract at all. valid is the identifier rule of a read's host.
-func New(published contract, valid func(string) bool) Publication {
-	return Publication{published: published, valid: valid}
+func New(published contract, valid func(string) bool) Client {
+	return Client{published: published, valid: valid}
 }
 
 // Origin names the profile, backend and owner of the publication as they are
 // now. An absent publication has none.
-func (p Publication) Origin() codex.ProfileOrigin {
+func (p Client) Origin() codex.ProfileOrigin {
 	if p.published == nil {
 		return codex.ProfileOrigin{}
 	}
@@ -49,7 +49,7 @@ func (p Publication) Origin() codex.ProfileOrigin {
 
 // Names reports that the publication as it is now selects this binding for the
 // host. It takes no scratch directory, so it opens none.
-func (p Publication) Names(ctx context.Context, hostID string, binding task.Binding) bool {
+func (p Client) Names(ctx context.Context, hostID string, binding task.Binding) bool {
 	if p.published == nil || ctx == nil || ctx.Err() != nil {
 		return false
 	}
@@ -77,7 +77,7 @@ func readable(held publication.Current, selected bool) error {
 // gates and performs no IO, clock callback, Task or Chat reentry or wait on the
 // effects gate. Known identical metadata may be republished without replacing a
 // retained Task client; a withdrawn or unknown root cannot.
-func (p Publication) Current(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
+func (p Client) Current(ctx context.Context, hostID, scratch string) (codexclient.AuthoritySnapshot, error) {
 	var snapshot, none codexclient.AuthoritySnapshot
 	// An ended caller or a route that names no read visits nothing.
 	if p.published == nil || p.valid == nil || ctx == nil || ctx.Err() != nil || !task.ReadRoute(p.valid, hostID, scratch) {

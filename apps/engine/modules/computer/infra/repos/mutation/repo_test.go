@@ -33,7 +33,7 @@ type memory struct {
 	crossed                                            bool
 }
 
-func fixture() (*Repository, *memory, *mutation.State) {
+func fixture() (*Repo, *memory, *mutation.State) {
 	m := &memory{files: make(map[string][]byte)}
 	b := mutation.Binding{Identity: mutation.Identity{OperationID: "op", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "participant"}, WorkspaceID: "work", RequestDigest: strings.Repeat("a", 64)}
 	s, err := mutation.NewPrepared(b)
@@ -98,7 +98,7 @@ func code(t *testing.T, err error, want string) {
 		t.Fatalf("got %v, want %s", err, want)
 	}
 }
-func admitted(t *testing.T, r *Repository, s *mutation.State) {
+func admitted(t *testing.T, r *Repo, s *mutation.State) {
 	t.Helper()
 	a, err := r.Admit(context.Background(), s)
 	if err != nil || a.Status != repo.MutationAdmitted || a.Record == nil || a.Record.Binding() != s.Binding() {
@@ -458,7 +458,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r client.MutationRequest) (*clie
 	// The hash is that of the text "new", which the tests write.
 	return &client.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
 }
-func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func() func() (*mutation.ConnectorOutcome, error), *Repository, *memory, *cpuNative) {
+func appFixture(t *testing.T) (func() (*mutation.ConnectorOutcome, error), func() func() (*mutation.ConnectorOutcome, error), *Repo, *memory, *cpuNative) {
 	t.Helper()
 	r, m, s := fixture()
 	id := s.Binding().Identity

@@ -100,9 +100,9 @@ func (r *container) ending() *drain.Capability {
 				return err
 			})()
 		}},
-		Results: drain.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*result.Native).Close)() }},
+		Results: drain.Results{Close: func(context.Context) error { return desktoplifetime.Owned(chats.results, (*result.Repo).Close)() }},
 		Journal: drain.Journal{Close: func(context.Context) error {
-			return desktoplifetime.Owned(chats.records, (*lifecyclerepo.Repository).Close)()
+			return desktoplifetime.Owned(chats.records, (*lifecyclerepo.Repo).Close)()
 		}},
 		Tunnel: drain.Tunnel{Close: func(ctx context.Context) error {
 			return desktoplifetime.Owned(computers.desktopTunnel, func(s *tunnel.Service) error {
@@ -115,11 +115,11 @@ func (r *container) ending() *drain.Capability {
 		}},
 		Claims: drain.Claims{
 			Handoff: func(context.Context) error {
-				return desktoplifetime.Owned(chats.handoffRepo, (*handoff.Repository).Close)()
+				return desktoplifetime.Owned(chats.handoffRepo, (*handoff.Repo).Close)()
 			},
-			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*fresh.Session).Close)() },
+			Session: func(context.Context) error { return desktoplifetime.Owned(r.fresh, (*fresh.Repo).Close)() },
 			Mutations: func(context.Context) error {
-				return desktoplifetime.Owned(computers.mutationStore, (*mutation.Repository).Close)()
+				return desktoplifetime.Owned(computers.mutationStore, (*mutation.Repo).Close)()
 			},
 		},
 		Profile: drain.Profile{Close: func(context.Context) error { return desktoplifetime.Owned(r.profile, (*profile.Qualified).Close)() }},

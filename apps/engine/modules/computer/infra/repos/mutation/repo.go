@@ -54,7 +54,7 @@ type storage interface {
 	close() error
 }
 
-type Repository struct {
+type Repo struct {
 	mu       sync.Mutex
 	disk     storage
 	closed   bool
@@ -65,13 +65,13 @@ type Repository struct {
 	unsettled map[string]time.Time
 }
 
-var _ repo.MutationJournal = (*Repository)(nil)
+var _ repo.MutationJournal = (*Repo)(nil)
 
-func newRepository(d storage) *Repository {
-	return &Repository{disk: d}
+func newRepository(d storage) *Repo {
+	return &Repo{disk: d}
 }
 
-func (r *Repository) ready(ctx context.Context) error {
+func (r *Repo) ready(ctx context.Context) error {
 	if r != nil && r.disk != nil && !r.closed && r.fenced {
 		return unknown()
 	}
@@ -79,7 +79,7 @@ func (r *Repository) ready(ctx context.Context) error {
 }
 
 // readable is ready without the writer's fence.
-func (r *Repository) readable(ctx context.Context) error {
+func (r *Repo) readable(ctx context.Context) error {
 	if r == nil || r.disk == nil || r.closed {
 		return unavailable()
 	}
@@ -91,7 +91,7 @@ func (r *Repository) readable(ctx context.Context) error {
 	}
 	return nil
 }
-func (r *Repository) load(key string, id mutation.Identity) (*mutation.State, []byte, error) {
+func (r *Repo) load(key string, id mutation.Identity) (*mutation.State, []byte, error) {
 	raw, err := r.disk.read(key)
 	if err != nil {
 		return nil, nil, unavailable()
@@ -112,7 +112,7 @@ func (r *Repository) load(key string, id mutation.Identity) (*mutation.State, []
 // Admit serializes comparison and publication under this one storage owner.
 // Existing (including Prepared) is observation only. Changed payload/workspace
 // is returned as Existing, letting the owning app classify its exact conflict.
-func (r *Repository) Admit(ctx context.Context, state *mutation.State) (repo.MutationAdmission, error) {
+func (r *Repo) Admit(ctx context.Context, state *mutation.State) (repo.MutationAdmission, error) {
 	var out repo.MutationAdmission
 	raw, err := encode(state)
 	if err != nil {
@@ -173,7 +173,7 @@ func (r *Repository) Admit(ctx context.Context, state *mutation.State) (repo.Mut
 
 // Load neither admits, writes, syncs, creates directories nor removes staging.
 // A fenced writer cannot label visible but unconfirmed publication "durable".
-func (r *Repository) Load(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
+func (r *Repo) Load(ctx context.Context, id mutation.Identity) (*mutation.State, error) {
 	key, err := recordKey(id)
 	if err != nil {
 		return nil, err
@@ -198,7 +198,7 @@ func (r *Repository) Load(ctx context.Context, id mutation.Identity) (*mutation.
 
 // Save preserves the TS store's exact no-op and prepared-to-terminal rule.
 // One failed publication attempt fences the whole writer; no Save is retried.
-func (r *Repository) Save(ctx context.Context, state *mutation.State) error {
+func (r *Repo) Save(ctx context.Context, state *mutation.State) error {
 	state, err := durable(state)
 	if err != nil {
 		return err
@@ -254,7 +254,7 @@ func (r *Repository) Save(ctx context.Context, state *mutation.State) error {
 
 // Close releases this owner's descriptors exactly once. It removes no file,
 // clears no operation, and supplies no clean-retirement or successor permission.
-func (r *Repository) Close() error {
+func (r *Repo) Close() error {
 	if r == nil {
 		return nil
 	}

@@ -89,7 +89,7 @@ func grown(t *testing.T, directory string, at int64) {
 	}
 }
 
-func kept(r *Repository) (ids []string, corrupt int64) {
+func kept(r *Repo) (ids []string, corrupt int64) {
 	read := r.Read(nil)
 	for _, entry := range read.Entries {
 		ids = append(ids, entry.ID[len(entry.ID)-1:])

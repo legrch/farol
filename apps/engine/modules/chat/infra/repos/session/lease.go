@@ -30,7 +30,7 @@ const (
 // release failed. The next call of the process takes it back.
 var unsettled sync.Map
 
-func (s *Store) readLease(path string) (Lease, []byte, bool, error) {
+func (s *Repo) readLease(path string) (Lease, []byte, bool, error) {
 	stored, found, err := s.read(path, s.limits.LeaseClass())
 	if err != nil || !found {
 		return Lease{}, nil, false, err
@@ -43,7 +43,7 @@ func (s *Store) readLease(path string) (Lease, []byte, bool, error) {
 }
 
 // held reads the lease of a session without requiring one.
-func (s *Store) held(binding session.Binding) (Lease, bool, error) {
+func (s *Repo) held(binding session.Binding) (Lease, bool, error) {
 	path, err := s.layout.Lease(BindingKey(binding))
 	if err != nil {
 		return Lease{}, false, refused(err)
@@ -54,7 +54,7 @@ func (s *Store) held(binding session.Binding) (Lease, bool, error) {
 
 // assert refuses a write that the lease of its session does not admit: none is
 // needed while there is none.
-func (s *Store) assert(binding session.Binding, grant *session.Grant) error {
+func (s *Repo) assert(binding session.Binding, grant *session.Grant) error {
 	if grant != nil && grant.SessionKey != BindingKey(binding) {
 		return refused(leaseMismatch)
 	}
@@ -82,7 +82,7 @@ func (s *Store) assert(binding session.Binding, grant *session.Grant) error {
 // It runs, as release does, under the kernel lock of the state root: a removal
 // is by name, so without it a slow reclaimer in another process could remove
 // the lease of its successor. The TypeScript store does not take this lock.
-func (s *Store) acquire(ctx context.Context, binding session.Binding) (*session.Grant, error) {
+func (s *Repo) acquire(ctx context.Context, binding session.Binding) (*session.Grant, error) {
 	key := BindingKey(binding)
 	path, err := s.layout.Lease(key)
 	if err != nil {
@@ -150,7 +150,7 @@ func (s *Store) acquire(ctx context.Context, binding session.Binding) (*session.
 
 // repair removes the lease at path if it is still the one found stale, which
 // it reads once more: a writer that takes no lock may have replaced it.
-func (s *Store) repair(path string, seen []byte) error {
+func (s *Repo) repair(path string, seen []byte) error {
 	_, current, found, err := s.readLease(path)
 	if err != nil || !found || string(current) != string(seen) {
 		return err

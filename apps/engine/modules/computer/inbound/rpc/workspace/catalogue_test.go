@@ -224,7 +224,7 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 // In-memory access and workspace doubles only. No native filesystem, process,
 // provider, production owner or durable fixed lease is qualified by this fixture.
 type discoveryAccess struct {
-	*access.Repository
+	*access.Repo
 	binding authority.Binding
 }
 
@@ -276,7 +276,7 @@ func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Repository: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{Repo: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
 	return contracted(t, selected, native, now), native
 }
 

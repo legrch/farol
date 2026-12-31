@@ -21,7 +21,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-func sharedTurns(t *testing.T) (*conversation.Facade, *served, *conversation.Turns, *tab, conversation.Input) {
+func sharedTurns(t *testing.T) (*conversation.Server, *served, *conversation.Turns, *tab, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	b := &tab{}
@@ -40,9 +40,9 @@ type served struct {
 }
 
 // turnsOver is the facade and the service of the live turns of one Chat owner.
-func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Facade, *served, *conversation.Turns) {
+func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Server, *served, *conversation.Turns) {
 	t.Helper()
-	live, err := turncap.New(turncap.Deps{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{}})
+	live, err := turncap.New(turncap.Deps{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(), Owners: approval.Owners{}, Consent: consent.New(model.Client{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Facade, *se
 	return conversation.New(s), &served{service, live}, conversation.NewTurns(live)
 }
 
-func mustPromote(t *testing.T, f *conversation.Facade, input conversation.Input) *conversation.Handle {
+func mustPromote(t *testing.T, f *conversation.Server, input conversation.Input) *conversation.Handle {
 	t.Helper()
 	ctx := context.Background()
 	admitted, err := f.AdmitReadIntent(ctx, input.Binding, strings.Repeat("a", 64))

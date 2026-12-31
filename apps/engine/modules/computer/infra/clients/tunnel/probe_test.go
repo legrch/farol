@@ -19,7 +19,7 @@ const reviewedVersion = "0.0.14+0f870e50a973fa820d4c409000059e181e8d242b (git sh
 
 // probed is a supervisor over a picked link whose client answers by script.
 type probed struct {
-	supervisor       *Supervisor
+	supervisor       *Client
 	selected, target string
 	digest           string
 	asked            [][]string

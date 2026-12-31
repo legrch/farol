@@ -44,24 +44,24 @@ var unreadable = errors.New("historical mutation journal cannot be read")
 const folderName = "workspace-mutations"
 
 // New names the journal of the state directory: its workspace-mutations folder.
-func New(state string) Journal {
-	return Journal{Root: filepath.Join(state, folderName)}
+func New(state string) Repo {
+	return Repo{Root: filepath.Join(state, folderName)}
 }
 
-// Journal reads the mutation journal the desktop wrote itself, at Root. It
+// Repo reads the mutation journal the desktop wrote itself, at Root. It
 // creates, repairs and removes nothing.
-type Journal struct {
+type Repo struct {
 	Root string
 	// user stands in for this process's user in a test.
 	user func() int
 }
 
-var _ capability.FolderJournal = Journal{}
+var _ capability.FolderJournal = Repo{}
 
 // Read answers the record of one edit, nil where there is none: the desktop
 // wrote a record before it ran an edit, so no record means the edit was never
 // admitted. Whatever cannot be read safely is an error.
-func (j Journal) Read(ctx context.Context, held folder.Pending) (*capability.FolderRecorded, error) {
+func (j Repo) Read(ctx context.Context, held folder.Pending) (*capability.FolderRecorded, error) {
 	if ctx.Err() != nil || !filepath.IsAbs(j.Root) || !folder.Identifier(held.OperationID) || held.ComputerGeneration == 0 {
 		return nil, unreadable
 	}
@@ -103,7 +103,7 @@ func (j Journal) Read(ctx context.Context, held folder.Pending) (*capability.Fol
 	return decode(raw, held)
 }
 
-func (j Journal) owns(found unix.Stat_t) bool {
+func (j Repo) owns(found unix.Stat_t) bool {
 	user := os.Geteuid
 	if j.user != nil {
 		user = j.user
@@ -112,7 +112,7 @@ func (j Journal) owns(found unix.Stat_t) bool {
 }
 
 // directory is a private directory of this user at its own canonical path.
-func (j Journal) directory(path string) (unix.Stat_t, error) {
+func (j Repo) directory(path string) (unix.Stat_t, error) {
 	var found unix.Stat_t
 	if err := unix.Lstat(path, &found); err != nil {
 		return found, err
@@ -155,7 +155,7 @@ func settled(records, temporary string) error {
 
 // file is the bytes of a private, single, regular file of this user that stood
 // still while it was read; nil where there is none.
-func (j Journal) file(path string) ([]byte, error) {
+func (j Repo) file(path string) ([]byte, error) {
 	// Without O_NONBLOCK a pipe at the path would hold the open.
 	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NOFOLLOW|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
 	if errors.Is(err, unix.ENOENT) {

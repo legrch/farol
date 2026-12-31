@@ -15,7 +15,7 @@ const openai = `-R=anchor apple generic and certificate leaf[subject.OU] = "2DC4
 func TestInspectAsksTheSameThreeQuestions(t *testing.T) {
 	var asked [][]string
 	var bounds []time.Duration
-	tool := Codesign{run: func(ctx context.Context, arguments []string) (string, bool) {
+	tool := Client{run: func(ctx context.Context, arguments []string) (string, bool) {
 		until, ok := ctx.Deadline()
 		if !ok {
 			t.Fatal("unbounded run")
@@ -44,7 +44,7 @@ func TestInspectAsksTheSameThreeQuestions(t *testing.T) {
 }
 
 func TestARunThatDidNotSucceedProvesNothing(t *testing.T) {
-	failing := Codesign{run: func(context.Context, []string) (string, bool) { return "TeamIdentifier=2DC432GLL2\n", false }}
+	failing := Client{run: func(context.Context, []string) (string, bool) { return "TeamIdentifier=2DC432GLL2\n", false }}
 	if got := failing.Inspect(context.Background(), "/c"); got != (codex.Inspection{}) {
 		t.Fatal(got)
 	}
@@ -54,7 +54,7 @@ func TestARunThatTimedOutEndsTheQuestions(t *testing.T) {
 	for late := 1; late <= 3; late++ {
 		asked := 0
 		// The answer comes only after the bound, and claims success.
-		hanging := Codesign{run: func(ctx context.Context, _ []string) (string, bool) {
+		hanging := Client{run: func(ctx context.Context, _ []string) (string, bool) {
 			if asked++; asked == late {
 				<-ctx.Done()
 			}
@@ -75,7 +75,7 @@ func TestOnlyTheTeamLineNamesATeam(t *testing.T) {
 		"Identifier=x\nTeamIdentifier= OTHER \n": "OTHER",
 		strings.Repeat("x", 100):                 "",
 	} {
-		tool := Codesign{run: func(_ context.Context, arguments []string) (string, bool) {
+		tool := Client{run: func(_ context.Context, arguments []string) (string, bool) {
 			return output, arguments[0] == "-dv"
 		}}
 		if got := tool.Inspect(context.Background(), "/c"); got.Team != want || got.Trusted || got.Verified {

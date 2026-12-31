@@ -306,7 +306,7 @@ func legacyQualifyFreshProcessHistory(ctx context.Context, entries []settledByte
 // succeeds over it.
 func TestFreshHistoryInspectsOnlyForAFreshStart(t *testing.T) {
 	selection := SettledSelection{OwnerID: "owner", ProfileID: "profile", ComputerID: "computer"}
-	var absent *Repository
+	var absent *Repo
 	if unknown, err := absent.FreshHistory(context.Background(), false, selection); unknown || err != nil {
 		t.Fatal("a start that is not fresh inspected history", unknown, err)
 	}

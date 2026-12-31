@@ -9,7 +9,7 @@ import (
 )
 
 // Entry does not follow the name. A name that cannot be read holds nothing.
-func (Executables) Entry(name string) codex.Entry {
+func (Client) Entry(name string) codex.Entry {
 	info, err := os.Lstat(name)
 	if err != nil {
 		return codex.Absent

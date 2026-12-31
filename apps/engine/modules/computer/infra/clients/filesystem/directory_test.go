@@ -138,7 +138,7 @@ func TestSearchNativeUnreadableEntriesAreSkipped(t *testing.T) {
 func TestSearchNativeChangedEntriesAreSkipped(t *testing.T) {
 	// The files are read in this order: a.md, logs/first.md, logs/second.md,
 	// z.md.
-	tree := func(t *testing.T) (client.Descriptor, *Workspace) {
+	tree := func(t *testing.T) (client.Descriptor, *Client) {
 		d := fixture(t)
 		if err := os.Mkdir(filepath.Join(d.Root, "logs"), 0700); err != nil {
 			t.Fatal(err)

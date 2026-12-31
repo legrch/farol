@@ -22,8 +22,8 @@ type binding struct {
 }
 
 // Open records the private profile and any missing home at launch.
-func Open(path string) *File {
-	f := &File{path: path, exchange: descriptor.Exchange, move: descriptor.MoveNew}
+func Open(path string) *Repo {
+	f := &Repo{path: path, exchange: descriptor.Exchange, move: descriptor.MoveNew}
 	home := filepath.Dir(path)
 	if filepath.Base(home) == "codex-home" {
 		f.profile = bind(filepath.Dir(filepath.Dir(home)))
@@ -47,7 +47,7 @@ func bind(path string) *binding {
 }
 
 // Close releases the request pin while retaining the launch identity.
-func (f *File) Close() {
+func (f *Repo) Close() {
 	if f.dir != nil {
 		f.dir.Close()
 		f.dir = nil
@@ -123,7 +123,7 @@ func accountHome(home string) (int, error) {
 	return fd, nil
 }
 
-func (f *File) openDirectory() (*os.File, error) {
+func (f *Repo) openDirectory() (*os.File, error) {
 	if f.path == "" {
 		return nil, os.ErrInvalid
 	}
@@ -148,7 +148,7 @@ func (f *File) openDirectory() (*os.File, error) {
 	return os.NewFile(uintptr(fd), home), nil
 }
 
-func (f *File) pin() error {
+func (f *Repo) pin() error {
 	if f.dir != nil || f.missing {
 		return f.verify()
 	}
@@ -162,7 +162,7 @@ func (f *File) pin() error {
 }
 
 // Resolve for comparison only. All writes still use the original descriptor.
-func (f *File) verify() error {
+func (f *Repo) verify() error {
 	current, err := f.openDirectory()
 	if errors.Is(err, unix.ENOENT) && f.missing {
 		return nil

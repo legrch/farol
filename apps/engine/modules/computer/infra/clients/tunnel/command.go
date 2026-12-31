@@ -42,7 +42,7 @@ type command struct {
 
 // command runs executable in the private root with nothing inherited from this
 // process.
-func (s *Supervisor) command(executable string, arguments []string, timeout time.Duration) command {
+func (s *Client) command(executable string, arguments []string, timeout time.Duration) command {
 	return command{
 		path: executable, arguments: arguments, directory: s.config.Root, timeout: timeout,
 		environment: []string{

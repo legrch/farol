@@ -26,13 +26,13 @@ import (
 
 // All storage, clocks and child producers here are private memory doubles.
 // No native filesystem, native process, provider or production constructor runs.
-func processFixture() (*Repository, *memory, process.ConnectorScope, process.Intent) {
+func processFixture() (*Repo, *memory, process.ConnectorScope, process.Intent) {
 	r, m, _ := fixture()
 	s := process.ConnectorScope{Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: strings.Repeat("b", 64), ConnectorGeneration: 2}, OwnerID: "owner", ComputerID: "computer", CallID: "call", ComputerGeneration: 7, Generation: 4}
 	i := process.Intent{OperationID: "op", Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 3}, ParticipantID: "participant", TurnID: "turn"}, Seal: process.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "work", Root: "/workspace/code", Cwd: "/workspace/code/sub", RootIdentity: authority.RootIdentity{Device: "12", Inode: "34"}}, Deadline: time.Unix(1900000000, 123456789)}
 	return r, m, s, i
 }
-func processAdapter(t *testing.T, r *Repository, s process.ConnectorScope) repo.ProcessReservation {
+func processAdapter(t *testing.T, r *Repo, s process.ConnectorScope) repo.ProcessReservation {
 	t.Helper()
 	a, err := r.ConnectorProcessReservation(s)
 	if err != nil || a == nil {
@@ -367,7 +367,7 @@ func TestConnectorProcessBeforeCreateAndClose(t *testing.T) {
 			}
 		})
 	}
-	var nilRepo *Repository
+	var nilRepo *Repo
 	_, _, s, _ := processFixture()
 	_, err := nilRepo.ConnectorProcessReservation(s)
 	code(t, err, "COMPUTER_MUTATION_STORE_UNAVAILABLE")

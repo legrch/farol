@@ -28,7 +28,7 @@ var errStartUnstopped = failure.New(failure.Refused, errStopUnconfirmed.Code())
 // nothing. A client this supervisor does not own is another matter: while one
 // holds the client's lock the answer is errClientHeld, and a later Stop asks
 // again.
-func (s *Supervisor) Stop() error {
+func (s *Client) Stop() error {
 	s.stopping.Lock()
 	defer s.stopping.Unlock()
 	s.mutex.Lock()
@@ -51,7 +51,7 @@ func (s *Supervisor) Stop() error {
 // backend left, or one that got out of its group. It holds the lock. Its end is
 // waited for as a start waits, it is never signalled, and nothing becomes final.
 // Where no start ever made the lock there is nothing to ask.
-func (s *Supervisor) awaitLeft(ctx context.Context) error {
+func (s *Client) awaitLeft(ctx context.Context) error {
 	if _, err := os.Lstat(lockFile(s.config.Root)); errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -67,7 +67,7 @@ func (s *Supervisor) awaitLeft(ctx context.Context) error {
 }
 
 // Left asks that question alone and stops nothing.
-func (s *Supervisor) Left(ctx context.Context) error {
+func (s *Client) Left(ctx context.Context) error {
 	return s.awaitLeft(ctx)
 }
 
@@ -94,7 +94,7 @@ func Unowned(root string) error {
 
 // Shutdown is the owner's own close: it tries the end however an earlier Stop
 // came out.
-func (s *Supervisor) Shutdown() error {
+func (s *Client) Shutdown() error {
 	s.mutex.Lock()
 	if !s.settleStartHeld() {
 		s.mutex.Unlock()
@@ -122,7 +122,7 @@ func (s *Supervisor) Shutdown() error {
 // end sends TERM to the group, waits out the grace period, sends KILL and then
 // asks until the group is gone or limit passed. It reports only that proof.
 // Signals are sent only while the anchor is not reaped.
-func (s *Supervisor) end(r *run, grace, limit time.Duration) bool {
+func (s *Client) end(r *run, grace, limit time.Duration) bool {
 	r.ending.Lock()
 	defer r.ending.Unlock()
 	if r.gone.Load() {
@@ -163,7 +163,7 @@ func (s *Supervisor) end(r *run, grace, limit time.Duration) bool {
 	}
 }
 
-func (s *Supervisor) anchorEnded(r *run, limit time.Duration) bool {
+func (s *Client) anchorEnded(r *run, limit time.Duration) bool {
 	select {
 	case <-r.process.ended:
 		return true

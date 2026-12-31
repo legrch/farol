@@ -114,7 +114,7 @@ func (a *memoryAttempt) release() error {
 
 // advance publishes the next stage as its producer does: a Terminated stage is
 // prepared and, its reply confirmed, finalized at once.
-func advance(ctx context.Context, store *Repository, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
+func advance(ctx context.Context, store *Repo, expected [32]byte, r handoff.Record) (*handoff.Head, error) {
 	if r.Stage != handoff.Terminated {
 		return store.Publish(ctx, expected, r)
 	}
@@ -140,9 +140,9 @@ func decode(raw []byte) (handoff.Record, error) {
 	return (&holder{}).decode(raw)
 }
 
-func repoFixture(d *memoryDisk) *Repository {
+func repoFixture(d *memoryDisk) *Repo {
 	b := recordFixture().Publication.Binding
-	return &Repository{owner: &holder{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
+	return &Repo{owner: &holder{roots: Roots{ProfileID: b.ProfileID, Parent: Root{Identity: b.ParentRoot}, Chat: Root{Identity: b.ChatRoot}}, disk: d}}
 }
 func nextRecord(t *testing.T, r handoff.Record) handoff.Record {
 	t.Helper()
@@ -226,7 +226,7 @@ func repositoryRoundtrip(t *testing.T, r handoff.Record, maximalSuccessor bool) 
 	}
 }
 
-func publishRetirementHead(t *testing.T, store *Repository, record handoff.Record) *handoff.Head {
+func publishRetirementHead(t *testing.T, store *Repo, record handoff.Record) *handoff.Head {
 	t.Helper()
 	ctx := context.Background()
 	head, err := store.Load(ctx)

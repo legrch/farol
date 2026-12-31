@@ -33,14 +33,14 @@ type resolver interface {
 	Resolve(context.Context, policy.ResolveQuery) (*policy.ResolveResult, error)
 }
 
-type Contract struct{ service resolver }
+type Server struct{ service resolver }
 
-func New(service resolver) *Contract {
+func New(service resolver) *Server {
 	// A nil service must stay absent so that Resolve refuses it.
 	if service == (*policy.Service)(nil) {
-		return &Contract{}
+		return &Server{}
 	}
-	return &Contract{service: service}
+	return &Server{service: service}
 }
 
 // detached copies what the service may read. It refuses a longer value by its
@@ -52,7 +52,7 @@ func detached(raw []byte, limit int) []byte {
 	return bytes.Clone(raw)
 }
 
-func (c *Contract) Resolve(ctx context.Context, in Request) (*Response, error) {
+func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
 		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
 	}

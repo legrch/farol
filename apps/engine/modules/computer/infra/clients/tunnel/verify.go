@@ -32,7 +32,7 @@ var (
 
 // Verify confirms that the path is the canonical selected file with the
 // selected digest. It runs nothing.
-func (s *Supervisor) Verify(_ context.Context, selected tunnel.Executable) error {
+func (s *Client) Verify(_ context.Context, selected tunnel.Executable) error {
 	return verifyExecutable(selected)
 }
 

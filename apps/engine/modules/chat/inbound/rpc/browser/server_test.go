@@ -26,7 +26,7 @@ type browserReplyResult struct {
 }
 
 // exchangeFixture is the exchange as boot builds it, and a send it would take.
-func exchangeFixture(t *testing.T) (*exchange.Exchange, bridge.SendCommand) {
+func exchangeFixture(t *testing.T) (*exchange.Client, bridge.SendCommand) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -51,7 +51,7 @@ func served(t *testing.T, page client.Mailbox) map[string]envelope.Method {
 	return Methods(opened, page)
 }
 
-func beginBrowserCall(b *exchange.Exchange, ctx context.Context, c bridge.Command) <-chan browserReplyResult {
+func beginBrowserCall(b *exchange.Client, ctx context.Context, c bridge.Command) <-chan browserReplyResult {
 	done := make(chan browserReplyResult, 1)
 	go func() { v, err := b.Exchange(ctx, c); done <- browserReplyResult{reply: v, err: err} }()
 	return done
@@ -68,7 +68,7 @@ func awaitBrowserCall(t *testing.T, done <-chan browserReplyResult) browserReply
 	}
 }
 
-func nextBrowserCall(t *testing.T, b *exchange.Exchange) *client.Handout {
+func nextBrowserCall(t *testing.T, b *exchange.Client) *client.Handout {
 	t.Helper()
 	call, err := b.Next(context.Background(), uint64(time.Now().Add(time.Second).UnixMilli()))
 	if err != nil || call == nil {

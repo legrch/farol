@@ -13,8 +13,8 @@ import (
 
 const maxReadBytes = 256 * 1024
 
-// Workspace owns no mutable authority or shared request state.
-type Workspace struct {
+// Client owns no mutable authority or shared request state.
+type Client struct {
 	homeDirectory string
 	filePolicy    authority.FilePolicy
 	afterRead     func() // Package-private deterministic fault point; never configured by a caller.
@@ -23,22 +23,22 @@ type Workspace struct {
 }
 
 // New requires the trusted host home; it is never selected by a tool request.
-func New(homeDirectory string) *Workspace {
-	return &Workspace{homeDirectory: homeDirectory}
+func New(homeDirectory string) *Client {
+	return &Client{homeDirectory: homeDirectory}
 }
 
 // NewWithFilePolicy is selected by trusted composition after the owner accepts
 // the policy meaning. A tool request cannot choose this constructor. RootScoped
 // removes built-in filename bans, not descriptor authority, explicit restrictions,
 // no-follow/physical-root checks, byte limits, or compare-and-swap protection.
-func NewWithFilePolicy(homeDirectory string, selected authority.FilePolicy) (*Workspace, error) {
+func NewWithFilePolicy(homeDirectory string, selected authority.FilePolicy) (*Client, error) {
 	if !selected.Valid() {
 		return nil, refusal("WORKSPACE_INVALID_REQUEST")
 	}
 	if _, err := components(homeDirectory, true, false); err != nil {
 		return nil, err
 	}
-	return &Workspace{homeDirectory: homeDirectory, filePolicy: selected}, nil
+	return &Client{homeDirectory: homeDirectory, filePolicy: selected}, nil
 }
 
 func refusal(code string) error {
@@ -92,7 +92,7 @@ type policy struct {
 	exact  []string
 }
 
-func (w *Workspace) parsePolicy(d client.Descriptor) (policy, error) {
+func (w *Client) parsePolicy(d client.Descriptor) (policy, error) {
 	p := policy{exact: d.ExactFilePaths}
 	if w == nil || !w.filePolicy.Valid() || !d.FilePolicy.Valid() || d.FilePolicy != w.filePolicy {
 		return p, refusal("WORKSPACE_INVALID_REQUEST")

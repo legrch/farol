@@ -49,6 +49,6 @@ func handoffGroup(transfer func(taskport.HandoffSlot) *handoff.Service, parts *r
 func (o *computerOwners) supportOver(log computerport.RetainedLog) func() *evidencerpc.Server {
 	return func() *evidencerpc.Server {
 		return evidencerpc.New(evidence.New(evidence.Deps{Log: log,
-			Settings: o.settings, Files: evidencerepo.File{}, Timers: systemclock.System{}}))
+			Settings: o.settings, Files: evidencerepo.Repo{}, Timers: systemclock.System{}}))
 	}
 }

@@ -31,7 +31,7 @@ func in(phase operation.Phase) operation.Record {
 }
 
 // ledger is a repository over a state directory that does not exist yet.
-func ledger(t *testing.T) (*Repository, string) {
+func ledger(t *testing.T) (*Repo, string) {
 	t.Helper()
 	state := filepath.Join(t.TempDir(), "farol-state")
 	r, err := New(state)

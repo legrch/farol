@@ -20,7 +20,7 @@ func (w *writer) Save(_ context.Context, in observation.Request) (*observation.R
 func TestMissingAnswerIsUnknown(t *testing.T) {
 	w := &writer{}
 	seen := peer.Observation{State: "outcome_unknown", Code: "CODE", Partition: "page", Updated: time.Unix(1, 0)}
-	err := (&Peer{computer: w}).Save(context.Background(), seen)
+	err := (&Client{computer: w}).Save(context.Background(), seen)
 	if err == nil || failure.Of(err) != failure.Unknown || w.got != (observation.Request{State: seen.State, Code: seen.Code, Partition: seen.Partition, Updated: seen.Updated}) {
 		t.Fatal(w.got, err)
 	}

@@ -48,7 +48,7 @@ func TestPlanLedgerCanonicalReservedMetadataIsRetained(t *testing.T) {
 
 // storePlan gives the owner a journal in which an earlier version reserved one
 // plan operation. Nothing in production writes one any more.
-func storePlan(t *testing.T, r *Repository, p *physicalFixture, operation string, outcome *PlanOutcome) planRecord {
+func storePlan(t *testing.T, r *Repo, p *physicalFixture, operation string, outcome *PlanOutcome) planRecord {
 	t.Helper()
 	s := r.owner
 	plan := planRecord{

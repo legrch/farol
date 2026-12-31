@@ -71,7 +71,7 @@ type computerOwners struct {
 	folderAdmissions         folderrpc.Admissions
 	tunnel                   *tunnelcap.Capability
 	desktopTunnel            *tunnel.Service // the desktop's use cases over tunnel
-	mutationStore            *mutation.Repository
+	mutationStore            *mutation.Repo
 	historicalProcessUnknown bool
 	support                  func() *evidence.Server // the support report over the connector's log
 	connectionOwners
@@ -118,7 +118,7 @@ type ComputerIngress struct {
 	held access.Root
 	root *publicationcap.Capability
 	// published is the one contract a neighbor reads root through.
-	published *publicationapi.Contract
+	published *publicationapi.Server
 	// browsing reads the approved folders of this root.
 	browsing *browse.Capability
 	// The interface keeps the root joins testable at the native storage

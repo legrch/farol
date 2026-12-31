@@ -106,7 +106,7 @@ func bindingFixture() browser.Binding {
 func selectionFixture() selection.Selection {
 	return selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "cheap", Effort: "low", Mode: "standard", ToolsEnabled: true, ConnectorID: "connector", ConnectorGrantID: "grant"}
 }
-func adapterFixture(t *testing.T) (*Adapter, *exchangeFixture, *clockFixture) {
+func adapterFixture(t *testing.T) (*Client, *exchangeFixture, *clockFixture) {
 	t.Helper()
 	e, c := &exchangeFixture{}, &clockFixture{now: 10}
 	a, err := New(context.Background(), Scope{"profile", "backend"}, e, c)
@@ -171,76 +171,76 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	}
 }
 func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
-	cases := map[string]func(*Adapter) error{
-		"profile": func(a *Adapter) error {
+	cases := map[string]func(*Client) error{
+		"profile": func(a *Client) error {
 			r := sendFixture()
 			r.Binding.Lease.Identity.ProfileID = "other"
 			_, err := a.Send(r)
 			return err
 		},
-		"backend": func(a *Adapter) error {
+		"backend": func(a *Client) error {
 			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.BackendGeneration = "other"
 			_, err := a.Dispose(r)
 			return err
 		},
-		"ordinal": func(a *Adapter) error {
+		"ordinal": func(a *Client) error {
 			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.SlotOrdinal = 6
 			_, err := a.Dispose(r)
 			return err
 		},
-		"generation": func(a *Adapter) error {
+		"generation": func(a *Client) error {
 			r := client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.DocumentGeneration = 0
 			_, err := a.Cancel(r)
 			return err
 		},
-		"target": func(a *Adapter) error {
+		"target": func(a *Client) error {
 			_, err := a.Prepare(client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
 			return err
 		},
-		"digest": func(a *Adapter) error {
+		"digest": func(a *Client) error {
 			r := verifyFixture()
 			r.IntentDigest = "raw"
 			_, err := a.VerifySend(r)
 			return err
 		},
-		"proof": func(a *Adapter) error {
+		"proof": func(a *Client) error {
 			r := sendFixture()
 			r.Verification.Binding.ViewGeneration++
 			_, err := a.Send(r)
 			return err
 		},
-		"prompt-size": func(a *Adapter) error {
+		"prompt-size": func(a *Client) error {
 			r := sendFixture()
 			r.Prompt = strings.Repeat("x", MaxPromptBytes+1)
 			_, err := a.Send(r)
 			return err
 		},
-		"prompt-utf8": func(a *Adapter) error {
+		"prompt-utf8": func(a *Client) error {
 			r := sendFixture()
 			r.Prompt = string([]byte{255})
 			_, err := a.Send(r)
 			return err
 		},
-		"ids": func(a *Adapter) error {
+		"ids": func(a *Client) error {
 			r := verifyFixture()
 			r.PreviousReplyID = ""
 			_, err := a.VerifySend(r)
 			return err
 		},
-		"limit": func(a *Adapter) error {
+		"limit": func(a *Client) error {
 			_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), Limit: 129, DeadlineMillis: deadline})
 			return err
 		},
-		"sequence": func(a *Adapter) error {
+		"sequence": func(a *Client) error {
 			_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), AfterSequence: math.MaxUint64, DeadlineMillis: deadline})
 			return err
 		},
-		"expired":       func(a *Adapter) error { r := sendFixture(); r.DeadlineMillis = 10; _, err := a.Send(r); return err },
-		"zero-deadline": func(a *Adapter) error { r := sendFixture(); r.DeadlineMillis = 0; _, err := a.Send(r); return err },
-		"overflow-deadline": func(a *Adapter) error {
+		"expired":       func(a *Client) error { r := sendFixture(); r.DeadlineMillis = 10; _, err := a.Send(r); return err },
+		"zero-deadline": func(a *Client) error { r := sendFixture(); r.DeadlineMillis = 0; _, err := a.Send(r); return err },
+		"overflow-deadline": func(a *Client) error {
 			r := sendFixture()
 			r.DeadlineMillis = math.MaxUint64
 			_, err := a.Send(r)
@@ -574,12 +574,12 @@ func TestActualLifecycleUsesAdapterForSameConversationAndNoLostSendRetry(t *test
 // lateBrowser is the actual adapter with a clock that passes the deadline once a
 // verification was accepted.
 type lateBrowser struct {
-	*Adapter
+	*Client
 	verified func()
 }
 
 func (b lateBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
-	proof, err := b.Adapter.VerifySend(r)
+	proof, err := b.Client.VerifySend(r)
 	b.verified()
 	return proof, err
 }

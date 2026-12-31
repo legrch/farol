@@ -37,7 +37,7 @@ func nativeResultRoot(t *testing.T) Root {
 	return Root{Path: chat, ProfileID: "profile", Identity: journal.Root{Device: uint64(s.Dev), Inode: uint64(s.Ino), OwnerUID: s.Uid}}
 }
 
-func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limits, mode string) *Native {
+func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limits, mode string) *Repo {
 	t.Helper()
 	n, err := NewNative(context.Background(), context.Background(), root, scope, limits, mode)
 	if err != nil {
@@ -51,7 +51,7 @@ func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limi
 	return n
 }
 
-func nativeResultRetain(t *testing.T, n *Native, q repo.RetainRequest) *repo.RetainReceipt {
+func nativeResultRetain(t *testing.T, n *Repo, q repo.RetainRequest) *repo.RetainReceipt {
 	t.Helper()
 	r, err := n.Retain(context.Background(), q)
 	if err != nil {

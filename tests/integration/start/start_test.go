@@ -179,7 +179,7 @@ func (d *desktop) port(event string) error {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	d *desktop
 }
 
@@ -194,7 +194,7 @@ func (s documents) Save(next *document.Object, fence repo.DocumentFence) (attemp
 		s.d.save = false
 		return false, errors.New("SYNTHETIC_SAVE_FAILURE")
 	}
-	attempted, err = s.File.Save(next, fence)
+	attempted, err = s.Repo.Save(next, fence)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
@@ -206,7 +206,7 @@ func (s documents) Load() (*document.Object, error) {
 		s.d.unreadable = false
 		return nil, errors.New("SYNTHETIC_READBACK_FAILURE")
 	}
-	return s.File.Load()
+	return s.Repo.Load()
 }
 
 // records notes each change of the connector record and arms its fault.

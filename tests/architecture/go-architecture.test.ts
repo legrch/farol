@@ -2970,6 +2970,19 @@ describe("ADR-0002 migration rules", () => {
     ).toBe(0);
   });
 
+  it.each([
+    ["infra/repos", "Repo", "Repository"],
+    ["infra/clients", "Client", "Adapter"],
+    ["infra/peers", "Client", "Peer"],
+    ["inbound/peers", "Server", "Contract"],
+  ])("GO_GENERIC_NAME names what New makes in %s %s", (layer, name, other) => {
+    const file = `apps/engine/modules/chat/${layer}/turn/turn.go`;
+    const made = (type: string) =>
+      `package turn\n\ntype ${type} struct{}\n\nfunc New() (*${type}, error) { return nil, nil }\n`;
+    denied(check({ [file]: made(other) }), "GO_GENERIC_NAME", file);
+    expect(check({ [file]: made(name) }).status).toBe(0);
+  });
+
   it("GO_TEST_ORPHAN pairs tests with sources, platform suffix included", () => {
     expect(
       reportsOf(
@@ -4499,7 +4512,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     [
       "a private interface over commands and results",
       service,
-      "type runner interface{ Run(turn.Command) (*turn.Result, error) }\ntype Contract struct{ service runner }\nfunc New(service runner) *Contract { return nil }",
+      "type runner interface{ Run(turn.Command) (*turn.Result, error) }\ntype Server struct{ service runner }\nfunc New(service runner) *Server { return nil }",
     ],
     [
       "the typed-nil comparison",
@@ -4509,7 +4522,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     [
       "a handle no constructor builds",
       service,
-      "type Contract struct{ handle *turn.Handle }",
+      "type Server struct{ handle *turn.Handle }",
     ],
     [
       "an error",

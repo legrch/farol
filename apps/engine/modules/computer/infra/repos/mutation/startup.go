@@ -12,7 +12,7 @@ import (
 // holds r.mu. named says that the caller has just listed every name under this
 // lock and each is a record's. qualified, when set, runs after qualification and
 // before the final recheck.
-func (r *Repository) qualifyHistoryLocked(ctx context.Context, selection SettledSelection, named bool, qualified func()) (unknown bool, err error) {
+func (r *Repo) qualifyHistoryLocked(ctx context.Context, selection SettledSelection, named bool, qualified func()) (unknown bool, err error) {
 	borrowed, err := r.borrowDisk(ctx)
 	if err != nil {
 		return false, err

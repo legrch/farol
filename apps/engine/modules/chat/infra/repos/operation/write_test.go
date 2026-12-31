@@ -127,7 +127,7 @@ func (f faultyFile) Close() error {
 }
 
 // fault changes one step of every folder the repository opens from now on.
-func fault(r *Repository, at string, act func() error) *[]string {
+func fault(r *Repo, at string, act func() error) *[]string {
 	open, seen := r.open, new([]string)
 	r.open = func(directory string) (folder, error) {
 		held, err := open(directory)

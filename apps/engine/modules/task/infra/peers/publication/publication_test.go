@@ -61,8 +61,8 @@ func TestOriginNamesThePublicationAsItIsNow(t *testing.T) {
 		t.Fatal("the origin was kept instead of read", got)
 	}
 	source.absent = true
-	var missing *publication.Contract
-	for _, absent := range []Publication{p, New(missing, admitted), New(nil, admitted)} {
+	var missing *publication.Server
+	for _, absent := range []Client{p, New(missing, admitted), New(nil, admitted)} {
 		if got := absent.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal("an absent publication has an origin", got)
 		}
@@ -134,7 +134,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 	if source.visits != 0 {
 		t.Fatal("a refused caller visited the publication", source.visits)
 	}
-	var missing *publication.Contract
+	var missing *publication.Server
 	if _, err := New(missing, admitted).Current(ctx, "host", "/private/scratch"); err != task.ErrUnavailable {
 		t.Fatal("a missing root was read", err)
 	}
@@ -143,7 +143,7 @@ func TestCurrentRefusesBeforeAVisit(t *testing.T) {
 // No contract at all refuses like the contract of a missing root.
 func TestAnAbsentPublicationRefuses(t *testing.T) {
 	valid := func(string) bool { return true }
-	for name, p := range map[string]Publication{"zero": {}, "nil": New(nil, valid), "missing root": New((*publication.Contract)(nil), valid), "no rule": New(&publication.Contract{}, nil)} {
+	for name, p := range map[string]Client{"zero": {}, "nil": New(nil, valid), "missing root": New((*publication.Server)(nil), valid), "no rule": New(&publication.Server{}, nil)} {
 		if got := p.Origin(); got != (codex.ProfileOrigin{}) {
 			t.Fatal(name, "has an origin", got)
 		}

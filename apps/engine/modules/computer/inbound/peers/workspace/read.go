@@ -22,7 +22,7 @@ type ReadResponse struct {
 }
 
 // Read reads one whole file. Who reads is the binding of the service's lease.
-func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
+func (c *Server) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
 	out, err := c.service.Read(ctx, workspacesvc.ReadQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, workspace.Disclosed(err)

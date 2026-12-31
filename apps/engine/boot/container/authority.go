@@ -159,7 +159,7 @@ func codexCheck(directory string) *probe.Service {
 func (a *authorityArea) codexRoutes(commanded func(context.Context, bool)) *route.Service {
 	rule := modelPolicy()
 	return route.New(route.Deps{
-		Settings: routepeer.Settings{Contract: routeapi.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: rule},
+		Settings: routepeer.Client{Contract: routeapi.New(a.settings, a.authority), Closed: func() bool { return a.facts.Facts().Closed }, Commanded: commanded}, Decoder: settingsclient.JSONDecoder{}, Models: policy.Models{Policy: rule},
 		Folders: codex.Folders{}, Probe: probeclient.NewRoute(a.directory), Connections: codex.NewRouteConnections(a.directory),
 		Home: codex.Home(a.home), Now: time.Now, WithTimeout: context.WithTimeout,
 	})

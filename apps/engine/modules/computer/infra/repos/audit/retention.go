@@ -60,7 +60,7 @@ func ownPrivate(info fs.FileInfo) bool {
 
 // settled reports that the side file of a segment is still the one known to be
 // equal to its index.
-func (r *Repository) settled(side string, known fs.FileInfo) bool {
+func (r *Repo) settled(side string, known fs.FileInfo) bool {
 	if known == nil {
 		return false
 	}
@@ -74,7 +74,7 @@ func (r *Repository) settled(side string, known fs.FileInfo) bool {
 // Every call of a tool appends, and every append prunes, so a long log must not
 // cost a reading of it each time. unwritten is why the side file could not be:
 // the index is good without it.
-func (r *Repository) index(name string, found fs.FileInfo) (kept audit.Retained, unwritten, err error) {
+func (r *Repo) index(name string, found fs.FileInfo) (kept audit.Retained, unwritten, err error) {
 	side := name + ".index.json"
 	if known, ok := r.indexes[name]; ok && known.stamp == stampOf(found) && r.settled(side, known.side) {
 		return audit.Retained{Name: name, Size: found.Size(), Index: known.index}, nil, nil
@@ -126,7 +126,7 @@ func (r *Repository) index(name string, found fs.FileInfo) (kept audit.Retained,
 	return kept, nil, nil
 }
 
-func (r *Repository) remove(name string) error {
+func (r *Repo) remove(name string) error {
 	if err := os.Remove(r.path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
@@ -134,7 +134,7 @@ func (r *Repository) remove(name string) error {
 }
 
 // Prune deletes the segments and diagnostics past the window or the budgets.
-func (r *Repository) Prune() error {
+func (r *Repo) Prune() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.prepare(); err != nil {

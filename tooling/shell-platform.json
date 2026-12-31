@@ -93,11 +93,11 @@
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/prepare.go",
-      "sha256": "d65f9965308bd4cbaf9b59df6f932b2e3707262781e599637361fd391fa06607"
+      "sha256": "60dc9111e82eb18666598f0c5854fb4603edc0361a7bea45389992b0915e9362"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/process.go",
-      "sha256": "5440017cbb42382217622ce82f52ad96ba269a376d5dfc8c50b3c87f32e110ed"
+      "sha256": "f26bb03caee451ce2383ac5445e3f79ad21ee5e1bde38c9a5943261f2c82c08d"
     },
     {
       "path": "apps/engine/modules/computer/infra/clients/process/python.go",

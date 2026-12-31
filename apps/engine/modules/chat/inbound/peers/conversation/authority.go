@@ -62,7 +62,7 @@ func mapSendAuthorization(selected SendAuthorization) capability.SendAuthorizati
 
 // StageReadIntent promotes a preview for a consumer that has checks of its own
 // left: the returned turn is not queued and cannot Send until Confirm.
-func (f *Facade) StageReadIntent(ctx context.Context, r *ReadIntent, input Input, authorization SendAuthorization) (*Handle, error) {
+func (f *Server) StageReadIntent(ctx context.Context, r *ReadIntent, input Input, authorization SendAuthorization) (*Handle, error) {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil || authorization == nil {
 		return nil, failure(lifecycle.Invalid)
 	}

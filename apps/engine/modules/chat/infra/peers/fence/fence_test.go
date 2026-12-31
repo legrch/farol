@@ -48,7 +48,7 @@ func TestThePeerMapsEveryCallAndKeepsItsError(t *testing.T) {
 	ctx := context.Background()
 	for _, failed := range []error{nil, errors.New("held")} {
 		double := &recorded{err: failed}
-		p := &Peer{computer: double}
+		p := &Client{computer: double}
 		for _, err := range []error{
 			p.Raise(ctx, "op", "task"), p.Lower(ctx, "op"), p.Release(ctx, "task"),
 			p.Reconcile(ctx, []client.FencedSummary{{OperationID: "op", TaskID: "task"}}),

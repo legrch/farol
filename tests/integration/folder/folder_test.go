@@ -180,7 +180,7 @@ func (d *desktop) meanwhile() {
 
 // documents is the real store with the failures a row recorded.
 type documents struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	d *desktop
 }
 
@@ -189,7 +189,7 @@ func (s documents) Save(next *document.Object, fence repo.DocumentFence) (bool, 
 		s.d.save = false
 		return false, errSynthetic
 	}
-	attempted, err := s.File.Save(next, fence)
+	attempted, err := s.Repo.Save(next, fence)
 	if s.d.readback && attempted && err == nil {
 		s.d.readback, s.d.unreadable = false, true
 	}
@@ -201,7 +201,7 @@ func (s documents) Load() (*document.Object, error) {
 		s.d.unreadable = false
 		return nil, errSynthetic
 	}
-	return s.File.Load()
+	return s.Repo.Load()
 }
 
 // records notes each change and arms its fault.
@@ -471,7 +471,7 @@ func open(t *testing.T, text string) *desktop {
 	})
 	d.service = foldersvc.New(foldersvc.Deps{
 		Records: kept, Browser: d, Edits: d, Folders: d.approved,
-		Journal:     folderrepo.Journal{Root: filepath.Join(root, "mutations")},
+		Journal:     folderrepo.Repo{Root: filepath.Join(root, "mutations")},
 		WithTimeout: context.WithTimeout, Now: now, NewID: newID,
 	})
 	return d

@@ -40,7 +40,7 @@ var receiptJSON = `{"receipt":{"kind":"workspace.mutation","operation":"edit","r
 	`"replacements":1,"beforeSha256":null,"afterSha256":"` + strings.Repeat("9", 64) + `"}}`
 
 // journal is an empty journal and the file the record of the edit would be.
-func journal(t *testing.T) (Journal, string) {
+func journal(t *testing.T) (Repo, string) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -55,7 +55,7 @@ func journal(t *testing.T) (Journal, string) {
 		}
 	}
 	sum := sha256.Sum256([]byte(`["` + editID + `","owner-desktop","desktop-computer-session","desktop-computer-task",3,"desktop-main"]`))
-	return Journal{Root: root}, filepath.Join(root, "mutations", hex.EncodeToString(sum[:])+".json")
+	return Repo{Root: root}, filepath.Join(root, "mutations", hex.EncodeToString(sum[:])+".json")
 }
 
 func write(t *testing.T, path, text string) {
@@ -68,7 +68,7 @@ func write(t *testing.T, path, text string) {
 func TestARecordIsReadAndAnAbsentOneWasNeverAdmitted(t *testing.T) {
 	ctx := context.Background()
 	j, path := journal(t)
-	for label, missing := range map[string]Journal{"no record": j, "no journal": {Root: j.Root + "/absent"}} {
+	for label, missing := range map[string]Repo{"no record": j, "no journal": {Root: j.Root + "/absent"}} {
 		if found, err := missing.Read(ctx, admitted); found != nil || err != nil {
 			t.Fatal(label, found, err)
 		}
@@ -128,14 +128,14 @@ func TestEveryStoredRefusalIsReadFromTheRecord(t *testing.T) {
 
 func TestWhatCannotBeReadSafelyIsNotAnAnswer(t *testing.T) {
 	good := written("completed", receiptJSON)
-	for name, spoil := range map[string]func(t *testing.T, j *Journal, path string){
-		"a record of another user": func(_ *testing.T, j *Journal, _ string) { j.user = func() int { return os.Geteuid() + 1 } },
-		"a record others can read": func(t *testing.T, _ *Journal, path string) {
+	for name, spoil := range map[string]func(t *testing.T, j *Repo, path string){
+		"a record of another user": func(_ *testing.T, j *Repo, _ string) { j.user = func() int { return os.Geteuid() + 1 } },
+		"a record others can read": func(t *testing.T, _ *Repo, path string) {
 			if err := os.Chmod(path, 0o604); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"a pipe": func(t *testing.T, _ *Journal, path string) {
+		"a pipe": func(t *testing.T, _ *Repo, path string) {
 			if err := os.Remove(path); err != nil {
 				t.Fatal(err)
 			}
@@ -143,7 +143,7 @@ func TestWhatCannotBeReadSafelyIsNotAnAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"a link": func(t *testing.T, _ *Journal, path string) {
+		"a link": func(t *testing.T, _ *Repo, path string) {
 			kept := filepath.Join(filepath.Dir(filepath.Dir(path)), "kept")
 			if err := os.Rename(path, kept); err != nil {
 				t.Fatal(err)
@@ -152,36 +152,36 @@ func TestWhatCannotBeReadSafelyIsNotAnAnswer(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
-		"a second name": func(t *testing.T, _ *Journal, path string) {
+		"a second name": func(t *testing.T, _ *Repo, path string) {
 			if err := os.Link(path, filepath.Join(filepath.Dir(path), "other")); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"a journal others can read": func(t *testing.T, _ *Journal, path string) {
+		"a journal others can read": func(t *testing.T, _ *Repo, path string) {
 			if err := os.Chmod(filepath.Dir(path), 0o755); err != nil {
 				t.Fatal(err)
 			}
 		},
-		"a write left behind": func(t *testing.T, _ *Journal, path string) {
+		"a write left behind": func(t *testing.T, _ *Repo, path string) {
 			write(t, filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".tmp-uncertain"), "preserve")
 		},
-		"a record of another folder": func(t *testing.T, _ *Journal, path string) {
+		"a record of another folder": func(t *testing.T, _ *Repo, path string) {
 			write(t, path, strings.Replace(good, workspaceID, "00000000-0000-4000-8000-000000000003", 1))
 		},
-		"a member spelled otherwise": func(t *testing.T, _ *Journal, path string) {
+		"a member spelled otherwise": func(t *testing.T, _ *Repo, path string) {
 			write(t, path, strings.Replace(good, `"phase"`, `"Phase"`, 1))
 		},
-		"more after the record": func(t *testing.T, _ *Journal, path string) { write(t, path, good+"{}") },
-		"a receipt of another file": func(t *testing.T, _ *Journal, path string) {
+		"more after the record": func(t *testing.T, _ *Repo, path string) { write(t, path, good+"{}") },
+		"a receipt of another file": func(t *testing.T, _ *Repo, path string) {
 			write(t, path, strings.Replace(good, "notes/a.txt", "notes/b.txt", 1))
 		},
-		"a half count": func(t *testing.T, _ *Journal, path string) {
+		"a half count": func(t *testing.T, _ *Repo, path string) {
 			write(t, path, strings.Replace(good, `"bytes":12`, `"bytes":12.5`, 1))
 		},
-		"another participant": func(t *testing.T, _ *Journal, path string) {
+		"another participant": func(t *testing.T, _ *Repo, path string) {
 			write(t, path, strings.Replace(good, "desktop-main", "desktop-other", 1))
 		},
-		"a journal too large to look through": func(t *testing.T, _ *Journal, path string) {
+		"a journal too large to look through": func(t *testing.T, _ *Repo, path string) {
 			for i := range journalEntries {
 				write(t, filepath.Join(filepath.Dir(path), "other-"+hex.EncodeToString([]byte{byte(i >> 8), byte(i)})), "")
 			}
@@ -203,7 +203,7 @@ func TestOnlyAnIdentifiedEditIsLookedFor(t *testing.T) {
 	write(t, path, written("completed", receiptJSON))
 	for name, ask := range map[string]func() (*capability.FolderRecorded, error){
 		"an ended request": func() (*capability.FolderRecorded, error) { return j.Read(ended, admitted) },
-		"no root":          func() (*capability.FolderRecorded, error) { return Journal{}.Read(context.Background(), admitted) },
+		"no root":          func() (*capability.FolderRecorded, error) { return Repo{}.Read(context.Background(), admitted) },
 		"a name that is no identifier": func() (*capability.FolderRecorded, error) {
 			return j.Read(context.Background(), folder.Pending{OperationID: `x","`, ComputerGeneration: 3})
 		},

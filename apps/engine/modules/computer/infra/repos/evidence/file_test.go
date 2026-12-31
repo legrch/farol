@@ -81,7 +81,7 @@ func TestReplaceWritesAPrivateFile(t *testing.T) {
 			}
 			mask := unix.Umask(0o277)
 			defer unix.Umask(mask)
-			written, err := File{}.Replace(context.Background(), target, []byte(report), yes)
+			written, err := Repo{}.Replace(context.Background(), target, []byte(report), yes)
 			if err != nil || written != "support.json" || content(t, target) != report {
 				t.Fatal(written, err)
 			}
@@ -104,7 +104,7 @@ func TestReplaceResolvesTheFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	// ".." after a link is the parent of what the link names.
-	if _, err := (File{}).Replace(context.Background(), root+"/alias/../support.json", []byte(report), yes); err != nil {
+	if _, err := (Repo{}).Replace(context.Background(), root+"/alias/../support.json", []byte(report), yes); err != nil {
 		t.Fatal(err)
 	}
 	if content(t, filepath.Join(root, "real", "support.json")) != report {
@@ -146,7 +146,7 @@ func TestReplaceRefusesAnUnsafeTarget(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			_, err = File{}.Replace(context.Background(), target, []byte(report), yes)
+			_, err = Repo{}.Replace(context.Background(), target, []byte(report), yes)
 			refused(t, err, failure.Refused, codeUnsafe, root)
 			after, err := os.Lstat(target)
 			if err != nil || after.Mode() != mode.Mode() || !slices.Equal(names(t, root), before) {
@@ -160,11 +160,11 @@ func TestReplaceRefusesABadTargetOrFolder(t *testing.T) {
 	root := folder(t)
 	put(t, filepath.Join(root, "file"), old)
 	for _, target := range []string{"support.json", "", root + "/", root + "/.", root + "/..", root + "/a\x00b"} {
-		_, err := File{}.Replace(context.Background(), target, []byte(report), yes)
+		_, err := Repo{}.Replace(context.Background(), target, []byte(report), yes)
 		refused(t, err, failure.Refused, codeUnsafe, root)
 	}
 	for _, target := range []string{filepath.Join(root, "missing", "support.json"), filepath.Join(root, "file", "support.json")} {
-		_, err := File{}.Replace(context.Background(), target, []byte(report), yes)
+		_, err := Repo{}.Replace(context.Background(), target, []byte(report), yes)
 		refused(t, err, failure.Refused, codeFailed, root)
 	}
 }
@@ -179,7 +179,7 @@ func TestReplaceRefusesAnotherUsersFolder(t *testing.T) {
 	if err != nil || !info.IsDir() {
 		t.Skip("no folder of another user")
 	}
-	_, err = File{}.Replace(context.Background(), "/usr/farol-support-test.json", []byte(report), yes)
+	_, err = Repo{}.Replace(context.Background(), "/usr/farol-support-test.json", []byte(report), yes)
 	refused(t, err, failure.Refused, codeUnsafe, "/usr")
 }
 
@@ -191,7 +191,7 @@ func TestReplaceFailsAtEachStep(t *testing.T) {
 			root := folder(t)
 			target := filepath.Join(root, "support.json")
 			put(t, target, old)
-			file := File{step: func(name string) error {
+			file := Repo{step: func(name string) error {
 				// No sync at all: the full one and the ordinary one behind it.
 				if name == step || step == "sync" && name == "fsync" {
 					return errors.New(root)
@@ -224,7 +224,7 @@ func TestReplaceStopsForACallerThatLeft(t *testing.T) {
 	target := filepath.Join(root, "support.json")
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := File{}.Replace(ended, target, []byte(report), yes)
+	_, err := Repo{}.Replace(ended, target, []byte(report), yes)
 	refused(t, err, failure.Refused, codeFailed, root)
 	if len(names(t, root)) != 0 {
 		t.Fatal(names(t, root))
@@ -260,7 +260,7 @@ func TestReplaceRefusesAChangeUnderIt(t *testing.T) {
 			}
 			target := filepath.Join(chosen, "support.json")
 			put(t, target, old)
-			file := File{step: func(at string) error {
+			file := Repo{step: func(at string) error {
 				if at == "publish" {
 					change(t, chosen, target)
 				}
@@ -295,7 +295,7 @@ func TestReplaceAsksBeforeItPutsTheFileInPlace(t *testing.T) {
 			target := filepath.Join(root, "support.json")
 			put(t, target, old)
 			asked := 0
-			_, err := File{}.Replace(context.Background(), target, []byte(report), func() bool {
+			_, err := Repo{}.Replace(context.Background(), target, []byte(report), func() bool {
 				asked++
 				if content(t, target) != old || len(names(t, root)) != 2 {
 					t.Fatal("asked too early or too late", names(t, root))
@@ -327,7 +327,7 @@ func TestReplaceRemovesTheStagedFileWhenAStalledStepReturns(t *testing.T) {
 			left, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			after := []string{}
-			file := File{step: func(name string) error {
+			file := Repo{step: func(name string) error {
 				if len(after) != 0 || name == stalled {
 					after = append(after, name)
 				}
@@ -375,7 +375,7 @@ func TestReplaceFallsBackToAnOrdinarySync(t *testing.T) {
 			target := filepath.Join(root, "support.json")
 			put(t, target, old)
 			asked := []string{}
-			file := File{system: c.system, step: func(step string) error {
+			file := Repo{system: c.system, step: func(step string) error {
 				if step != "sync" && step != "fsync" {
 					return nil
 				}

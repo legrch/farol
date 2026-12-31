@@ -48,7 +48,7 @@ var surfaces = []struct{ arguments, flags []string }{
 
 // Probe verifies the picked file and asks it what it is. It returns the
 // canonical file and digest the answers came from.
-func (s *Supervisor) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.Probed, error) {
+func (s *Client) Probe(ctx context.Context, selected tunnel.Selection) (*tunnel.Probed, error) {
 	if !absolute(selected.Path) {
 		return nil, errSelectionInvalid
 	}

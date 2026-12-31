@@ -60,7 +60,7 @@ func nativeBinding(roots Roots) handoff.Binding {
 	return handoff.Binding{ProfileID: roots.ProfileID, BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: roots.Parent.Identity, ChatRoot: roots.Chat.Identity}
 }
 
-func openRepo(t *testing.T, roots Roots) *Repository {
+func openRepo(t *testing.T, roots Roots) *Repo {
 	t.Helper()
 	r, err := New(context.Background(), roots)
 	if err != nil {
@@ -327,7 +327,7 @@ func nativeAcknowledged(t *testing.T, roots Roots) (*handoff.Head, handoff.Recor
 }
 
 // nativePrepared prepares the Terminated step in an open recorder repository.
-func nativePrepared(t *testing.T, roots Roots) (*Repository, repo.HandoffPreparation, handoff.Record) {
+func nativePrepared(t *testing.T, roots Roots) (*Repo, repo.HandoffPreparation, handoff.Record) {
 	t.Helper()
 	acknowledged, terminated := nativeAcknowledged(t, roots)
 	recorder := openRepo(t, roots)
@@ -506,7 +506,7 @@ func TestNativeHandoffCancelledOpenCreatesNoClaim(t *testing.T) {
 // terminal and drain values are explicit fixtures. These tests supply no app,
 // current reader, actual journal successor, process, Electron or provider proof.
 // Names intentionally exclude the CPU-only -run '^TestHistory' lane.
-func historyNativeCycle(t *testing.T, store *Repository, r handoff.Record, next handoff.Binding) repo.HistoryAnchor {
+func historyNativeCycle(t *testing.T, store *Repo, r handoff.Record, next handoff.Binding) repo.HistoryAnchor {
 	t.Helper()
 	ctx := context.Background()
 	head, err := store.Load(ctx)

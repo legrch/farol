@@ -48,7 +48,7 @@ const (
 
 // unreadable is the real settings file with readings that a test makes fail.
 type unreadable struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	fail int
 }
 
@@ -57,7 +57,7 @@ func (u *unreadable) Load() (*document.Object, error) {
 		u.fail--
 		return nil, errors.New("controlled read failure")
 	}
-	return u.File.Load()
+	return u.Repo.Load()
 }
 
 // checkedDocument approves reading one verified folder.
@@ -139,7 +139,7 @@ func TestANarrowingNeverReadBackServesNothingOlder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := &unreadable{File: opened}
+	files := &unreadable{Repo: opened}
 	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
 		t.Fatal(err)
 	}

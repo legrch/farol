@@ -46,8 +46,8 @@ type Scratch struct {
 	Identity authority.RootIdentity
 }
 
-// Factory selects one qualified shell launch per admitted execution lease.
-type Factory struct {
+// Client selects one qualified shell launch per admitted execution lease.
+type Client struct {
 	config         Config
 	lifetime       context.Context
 	clock          port.Clock
@@ -73,7 +73,7 @@ func validProtectedState(state port.Root) bool {
 
 // New checks the trusted support and returns its Factory. valid accepts an
 // operation-style identifier, as the desktop wire does.
-func New(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool) (*Factory, error) {
+func New(ctx context.Context, config Config, clock port.Clock, state port.Root, valid func(string) bool) (*Client, error) {
 	if ctx == nil || ctx.Err() != nil || clock == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
 		!profile.ValidPath(config.Home) || !validProtectedState(state) || config.Support.ProtectedBundle == nil || config.Support.Architecture != "arm64" {
 		return nil, ErrUnavailable
@@ -89,7 +89,7 @@ func New(ctx context.Context, config Config, clock port.Clock, state port.Root, 
 	if err != nil {
 		return nil, errors.Join(ErrUnavailable, err)
 	}
-	f := &Factory{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: processclient.LiveRootIdentity}
+	f := &Client{config: config, lifetime: ctx, clock: clock, valid: valid, protectedState: &processclient.ProtectedBundle{Path: state.Path, Identity: authority.RootIdentity{Device: state.Device, Inode: state.Inode}}, scratch: newScratch, rootIdentity: processclient.LiveRootIdentity}
 	f.prepare = func(ctx context.Context, command processclient.Command, policy processclient.SeatbeltSelection, invocation process.Invocation) (client.Selected, error) {
 		scratch := Scratch{Path: policy.Scratch, Identity: policy.ScratchIdentity}
 		preparer, err := processclient.NewRootScopedSupervisedPreparer(config.RuntimeID, command, policy, strategy, f.lifetime, clock, scratch.releaseCaches)
@@ -136,7 +136,7 @@ func bash(support processclient.RootScopedPlatformSupport) (processclient.Execut
 // snapshot callbacks and within its original deadline. It neither reserves
 // nor dispatches; the connector process owner does both. Select is a
 // capability.ShellSelection.
-func (f *Factory) Select(ctx context.Context, lease capability.Execution, request process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
+func (f *Client) Select(ctx context.Context, lease capability.Execution, request process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
 	refuse := func(err error) (client.Prepared, client.ObservationWorkspace, error) {
 		if err == nil {
 			err = ErrUnavailable

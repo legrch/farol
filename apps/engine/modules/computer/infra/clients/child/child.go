@@ -36,20 +36,20 @@ const codeAnswer = "RUN_ANSWER_INVALID"
 // program it started and that still holds them.
 const leftover = 500 * time.Millisecond
 
-// Entry starts engines of one build. Executable is the engine's binary, this
+// Client starts engines of one build. Executable is the engine's binary, this
 // process's own where it is empty.
-type Entry struct {
+type Client struct {
 	BuildID    string
 	Executable string
 }
 
-var _ client.EngineEntry = Entry{}
+var _ client.EngineEntry = Client{}
 
 // Start starts the engine as the desktop starts one: a fresh session. It has a
 // process group of its own, so that a terminal's signal reaches only the host,
 // and its input is a pipe whose only other end is the host's, so that a killed
 // host ends it.
-func (e Entry) Start(launch client.EngineLaunch) (client.Engine, error) {
+func (e Client) Start(launch client.EngineLaunch) (client.Engine, error) {
 	executable := e.Executable
 	if executable == "" {
 		var err error

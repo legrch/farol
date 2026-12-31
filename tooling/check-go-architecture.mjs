@@ -325,6 +325,13 @@ const scopes = [
   "tests",
   "transport",
 ];
+// What the constructor New of a package in each outer layer makes. GO_ROLE_FILE
+// asks the same of inbound/rpc.
+const layerTypes = [
+  [/\/infra\/repos\//u, "Repo"],
+  [/\/infra\/(?:clients|peers)\//u, "Client"],
+  [/\/inbound\/peers\//u, "Server"],
+];
 // The kits that move bytes between a peer and a module's adapter: the envelope of
 // a call, its framed server and the private socket. They know no application.
 const framedKits = new Set(["envelope", "server", "socket"]);
@@ -3753,6 +3760,16 @@ export function checkGoArchitecture(root, options = {}) {
       add("GO_GENERIC_NAME", file, "Name the concrete responsibility");
     if (/^\s*(?:type\s+)?\w*Dependencies\s+struct\b/mu.test(source))
       add("GO_GENERIC_NAME", file, "What a constructor needs is named Deps");
+    const made = /^func New(?:\[.*?\])?\(.*\)\s*\(?\*?([A-Z]\w*)[^.\w]/mu.exec(
+      source,
+    )?.[1];
+    const layer = layerTypes.find(([folder]) => folder.test(directory));
+    if (made && layer && made !== layer[1])
+      add(
+        "GO_GENERIC_NAME",
+        file,
+        `The type ${made} of its New is named ${layer[1]}`,
+      );
     if (zone.kind === "kernel" && !zone.layout)
       add(
         "GO_KERNEL_LAYOUT",

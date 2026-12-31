@@ -38,10 +38,10 @@ type BrowserCapture struct {
 	valid    bool
 }
 
-// Browser is CaptureBrowser behind the application's browser model port.
-type Browser struct{}
+// Client is CaptureBrowser behind the application's browser model port.
+type Client struct{}
 
-func (Browser) Correlate(capture selection.Capture, granted account.Approval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
+func (Client) Correlate(capture selection.Capture, granted account.Approval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
 	original, err := CaptureBrowser(capture, BrowserSource{Approval: granted, Observation: observation}, nowMillis)
 	if err != nil {
 		return nil, err

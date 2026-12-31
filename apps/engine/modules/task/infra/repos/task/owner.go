@@ -20,10 +20,10 @@ const (
 	closed
 )
 
-// Owner has one backend/profile lifetime and one TaskID. All writers of this
+// Repo has one backend/profile lifetime and one TaskID. All writers of this
 // Task's journal must go through this object. No active state is restored merely
 // by construction, Read, Lookup or a provider observation after restart.
-type Owner struct {
+type Repo struct {
 	store       repo.AdmissionJournal
 	taskID      string
 	write       sync.Mutex
@@ -45,7 +45,7 @@ type standing struct {
 
 // change takes the gate for a writer of binding or closedEpoch. Its release
 // republishes both before the gate is free again.
-func (o *Owner) change() (release func()) {
+func (o *Repo) change() (release func()) {
 	o.gate.Lock()
 	return func() {
 		o.seen.Store(&standing{o.binding, o.closedEpoch})
@@ -54,26 +54,26 @@ func (o *Owner) change() (release func()) {
 }
 
 type Route struct {
-	owner   *Owner
+	owner   *Repo
 	binding task.AdmissionBinding
 }
 
 var _ repo.SelectedJournal = (*Route)(nil)
 
-func New(store repo.AdmissionJournal, taskID string) (*Owner, error) {
+func New(store repo.AdmissionJournal, taskID string) (*Repo, error) {
 	if store == nil {
 		return nil, task.ErrUnavailable
 	}
 	if !task.ID(taskID) {
 		return nil, task.ErrInvalid
 	}
-	return &Owner{store: store, taskID: taskID}, nil
+	return &Repo{store: store, taskID: taskID}, nil
 }
 
 // Select is trusted composition. It changes no lifecycle/admission state. A new
 // turn must carry a strictly newer existing task-admission epoch, never a caller
 // fabricated generation. Reusing any closed/revoked epoch is prohibited.
-func (o *Owner) Select(b task.CurrentBinding) (*Route, error) {
+func (o *Repo) Select(b task.CurrentBinding) (*Route, error) {
 	binding := task.AdmissionBinding{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 	if o == nil || !binding.Valid() || binding.TaskID != o.taskID {
 		return nil, task.ErrIdentity

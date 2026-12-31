@@ -11,7 +11,7 @@ import (
 
 // Inspect verifies the selected directory through no-follow descriptors. Child
 // churn does not change access. A replaced directory or root still refuses.
-func (w *Workspace) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
+func (w *Client) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

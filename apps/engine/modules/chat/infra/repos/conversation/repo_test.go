@@ -17,7 +17,7 @@ import (
 const operation = "7d9a9a52-5d7c-4d6b-9d1e-0c9c5a0f4a11"
 
 // opened is a repository over a state directory that does not exist yet.
-func opened(t *testing.T) *Repository {
+func opened(t *testing.T) *Repo {
 	t.Helper()
 	r, err := New(filepath.Join(t.TempDir(), "state"))
 	if err != nil {
@@ -27,7 +27,7 @@ func opened(t *testing.T) *Repository {
 }
 
 // records is where the repository keeps its file.
-func records(r *Repository) string { return filepath.Join(r.state, "chatgpt-conversation") }
+func records(r *Repo) string { return filepath.Join(r.state, "chatgpt-conversation") }
 
 func made(t *testing.T, address string) conversation.Record {
 	t.Helper()
@@ -75,7 +75,7 @@ func rows(t *testing.T) table {
 	return all
 }
 
-func content(t *testing.T, r *Repository) string {
+func content(t *testing.T, r *Repo) string {
 	t.Helper()
 	raw, err := os.ReadFile(filepath.Join(records(r), name))
 	if errors.Is(err, os.ErrNotExist) {

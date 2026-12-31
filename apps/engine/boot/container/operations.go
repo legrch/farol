@@ -60,7 +60,7 @@ func (r *container) savedChatOwner(state func(func(string) error) error, preview
 		}
 		saved, err = retained.New(retained.Deps{
 			Gate: &sync.Mutex{}, Records: records,
-			Clock: clock.System{}, Log: log.Default(),
+			Clock: clock.Client{}, Log: log.Default(),
 			Previews: previews, Shared: book,
 			Settings: conversationpeer.New(conversationapi.New(r.computer().settings)),
 		})
@@ -83,7 +83,7 @@ func preparedTask(state func(func(string) error) error, book *ledger.Capability,
 		if err != nil {
 			return err
 		}
-		ready, err = prepared.New(prepared.Deps{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: clock.System{}, Log: log.Default()})
+		ready, err = prepared.New(prepared.Deps{Gate: &sync.Mutex{}, Ledger: book, Saved: saved, Files: copies, Clock: clock.Client{}, Log: log.Default()})
 		if err != nil {
 			return err
 		}
@@ -109,7 +109,7 @@ func chatOperations(state func(func(string) error) error, buildID string, area *
 		}
 		book, err = ledger.New(ledger.Deps{
 			SaveObservation: observationpeer.New(observation.New(area)).Save,
-			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: log.Default(),
+			Gate:            &sync.Mutex{}, Records: records, Lease: held, Clock: clock.Client{}, Log: log.Default(),
 		})
 		if err != nil {
 			return err

@@ -18,7 +18,7 @@ const created = ".farol-created"
 
 var backups = []string{".farol-backup", ".farol-selection-backup"}
 
-type File struct {
+type Repo struct {
 	path                    string
 	profile                 *binding
 	dir                     *os.File
@@ -26,7 +26,7 @@ type File struct {
 	exchange, move          func(int, string, int, string) error
 }
 
-func (f *File) Read() (repo.ConfigFile, error) {
+func (f *Repo) Read() (repo.ConfigFile, error) {
 	if err := f.pin(); err != nil || f.missing {
 		return repo.ConfigFile{}, err
 	}
@@ -73,7 +73,7 @@ func snapshot(info unix.Stat_t, text string) repo.ConfigFile {
 	return repo.ConfigFile{Text: text, Version: version}
 }
 
-func (f *File) Save(before repo.ConfigFile, text string) error {
+func (f *Repo) Save(before repo.ConfigFile, text string) error {
 	if f.dir == nil || before.Version == "" {
 		return config.ErrChanged
 	}
@@ -100,7 +100,7 @@ func (f *File) Save(before repo.ConfigFile, text string) error {
 	return f.replace(name, before, text, mode)
 }
 
-func (f *File) Backups(clean func(string) (string, error)) error {
+func (f *Repo) Backups(clean func(string) (string, error)) error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}

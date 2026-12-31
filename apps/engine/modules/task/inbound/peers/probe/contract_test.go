@@ -114,7 +114,7 @@ func TestABaselineThatRefusesIsARefusalAndNothingFound(t *testing.T) {
 func TestAFailedCheckIsAClosedCode(t *testing.T) {
 	left, leave := context.WithCancel(context.Background())
 	for name, row := range map[string]struct {
-		contract *probeapi.Contract
+		contract *probeapi.Server
 		ctx      context.Context
 		code     string
 	}{

@@ -39,7 +39,7 @@ func (p *Preparer) Prepare(ctx context.Context, invocation process.Invocation) (
 	command.Args = append([]string(nil), invocation.Arguments...)
 	command.Input = append([]byte(nil), invocation.Input...)
 	command.Binding = &InvocationBinding{RuntimeID: invocation.RuntimeID, SessionID: invocation.SessionID, ModelID: invocation.ModelID, AdmissionID: invocation.AdmissionID}
-	prepared, err := New(command, p.qualification, p.clock)
+	prepared, err := NewPrepared(command, p.qualification, p.clock)
 	if err != nil {
 		return nil, err
 	}

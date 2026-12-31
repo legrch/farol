@@ -40,15 +40,15 @@ type Retention struct {
 	Observation                             Code
 }
 
-// Resource is one scratch lifetime, held for trusted
+// Repo is one scratch lifetime, held for trusted
 // NativeRuntime wiring. Construction is inert. trustedTemp must be the explicit
 // trusted app.getPath("temp") value in canonical physical spelling, never
 // request/body, HOME, cwd or a discovered fallback. Copies share one serialized
 // lifetime.
-type Resource struct{ owner *owner }
+type Repo struct{ owner *owner }
 
 // New binds the native system. It performs no IO.
-func New(trustedTemp string) *Resource {
+func New(trustedTemp string) *Repo {
 	return NewWith(trustedTemp, nativeSystem())
 }
 
@@ -75,15 +75,15 @@ type owner struct {
 }
 
 // NewWith is New over an explicit system.
-func NewWith(parent string, native System) *Resource {
-	return &Resource{owner: &owner{os: native, parentPath: parent}}
+func NewWith(parent string, native System) *Repo {
+	return &Repo{owner: &owner{os: native, parentPath: parent}}
 }
 
 // Open makes at most one allocation/open attempt. Later calls only requalify the
 // original pins and empty inventory; every failure is sticky, including cancelled
 // observations. No path is returned on failure. No same-UID namespace exclusion
 // or continued emptiness between observation and the consumer's use is claimed.
-func (q *Resource) Open(ctx context.Context) (Root, error) {
+func (q *Repo) Open(ctx context.Context) (Root, error) {
 	if q == nil || q.owner == nil {
 		return Root{}, fail(Invalid)
 	}
@@ -115,7 +115,7 @@ func (q *Resource) Open(ctx context.Context) (Root, error) {
 
 // Retention reports the evidence held so far. It performs no IO and decides
 // nothing: an open resource stays open. A missing owner has no evidence.
-func (q *Resource) Retention() Retention {
+func (q *Repo) Retention() Retention {
 	if q == nil || q.owner == nil {
 		return Retention{}
 	}

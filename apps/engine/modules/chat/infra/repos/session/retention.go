@@ -30,7 +30,7 @@ func expired(stored []storedCheckpoint, protected map[string]bool, maximum int) 
 
 // prune removes checkpoints past retention, never the one just written, one a
 // publication names or one the session points at.
-func (s *Store) prune(binding session.Binding, written string) error {
+func (s *Repo) prune(binding session.Binding, written string) error {
 	protected := map[string]bool{written: true}
 	publications, err := s.publications(binding)
 	if err != nil {

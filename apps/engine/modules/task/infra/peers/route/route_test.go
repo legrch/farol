@@ -37,7 +37,7 @@ func TestAnswersKeepTheirMeaning(t *testing.T) {
 }
 
 func TestAnAbsentContractRefuses(t *testing.T) {
-	ctx, s := context.Background(), Settings{}
+	ctx, s := context.Background(), Client{}
 	if _, err := s.Facts(ctx); err == nil {
 		t.Error("facts")
 	}
@@ -56,7 +56,7 @@ func TestAnAbsentContractRefuses(t *testing.T) {
 func TestTheConnectionIsToldOfAChangeAlone(t *testing.T) {
 	ctx, closed := context.Background(), false
 	var told []bool
-	s := Settings{Closed: func() bool { return closed }, Commanded: func(_ context.Context, answered bool) { told = append(told, answered) }}
+	s := Client{Closed: func() bool { return closed }, Commanded: func(_ context.Context, answered bool) { told = append(told, answered) }}
 	_, _ = s.Facts(ctx)
 	_, _ = s.Admits(ctx)
 	if len(told) != 0 {

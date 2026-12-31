@@ -20,9 +20,9 @@ var ErrOptions = errors.New("conversation: a clean absolute state directory is r
 // The record directory, below the state directory.
 const folder = "chatgpt-conversation"
 
-// Repository is the record directory of one profile. It holds no descriptor
+// Repo is the record directory of one profile. It holds no descriptor
 // between calls, so it has nothing to close. One process writes the record.
-type Repository struct {
+type Repo struct {
 	state  string
 	user   int
 	system system
@@ -31,14 +31,14 @@ type Repository struct {
 	proven atomic.Bool
 }
 
-var _ repo.SavedConversationStore = (*Repository)(nil)
+var _ repo.SavedConversationStore = (*Repo)(nil)
 
 // New takes the profile's state directory without touching it: the first call
 // creates what is missing. That directory and everything above it is trusted and
 // may be reached through a link; nothing below it is.
-func New(state string) (*Repository, error) {
+func New(state string) (*Repo, error) {
 	if !filepath.IsAbs(state) || filepath.Clean(state) != state {
 		return nil, ErrOptions
 	}
-	return &Repository{state: state, user: os.Geteuid(), system: native()}, nil
+	return &Repo{state: state, user: os.Geteuid(), system: native()}, nil
 }

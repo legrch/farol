@@ -28,8 +28,8 @@ const (
 
 var errRoot = errors.New("SETTINGS_STATE_ROOT_NOT_ABSOLUTE")
 
-// File is the store of one state folder.
-type File struct {
+// Repo is the store of one state folder.
+type Repo struct {
 	root string
 	// unknown latches after a conditional publication whose outcome is unknown:
 	// bytes that can be seen do not settle it.
@@ -37,22 +37,22 @@ type File struct {
 	afterRead func() // tests may change the document before the final stats
 }
 
-var _ repo.Documents = (*File)(nil)
+var _ repo.Documents = (*Repo)(nil)
 
 // Open names the state folder. Nothing is read or written yet.
-func Open(root string) (*File, error) {
+func Open(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &File{root: filepath.Clean(root)}, nil
+	return &Repo{root: filepath.Clean(root)}, nil
 }
 
 // Fence refuses every later write.
-func (f *File) Fence() {
+func (f *Repo) Fence() {
 	f.unknown.Store(true)
 }
 
-func (f *File) path() string {
+func (f *Repo) path() string {
 	return filepath.Join(f.root, name)
 }
 
@@ -78,7 +78,7 @@ func private(info os.FileInfo) bool {
 }
 
 // prepare makes the state folder private and refuses an older preview's file.
-func (f *File) prepare() error {
+func (f *Repo) prepare() error {
 	err := durable.Private(f.root)
 	if errors.Is(err, durable.ErrForeign) {
 		return settings.Unsafe
@@ -91,7 +91,7 @@ func (f *File) prepare() error {
 
 // current refuses to run beside the settings of an older preview: there is no
 // second reader, reset or migration of them.
-func (f *File) current() error {
+func (f *Repo) current() error {
 	_, err := os.Lstat(filepath.Join(f.root, legacy))
 	switch {
 	case errors.Is(err, fs.ErrNotExist):

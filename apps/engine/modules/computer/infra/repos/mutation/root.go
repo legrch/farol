@@ -24,7 +24,7 @@ func RootOf(computer profile.Root) Root {
 func validRoot(r Root) bool {
 	return filepath.IsAbs(r.Path) && r.Path != "/" && len(r.Path) <= 4096 && filepath.Clean(r.Path) == r.Path && !strings.ContainsAny(r.Path, "\x00\r\n") && r.Device != 0 && r.Inode != 0
 }
-func New(ctx context.Context, root Root) (*Repository, error) {
+func New(ctx context.Context, root Root) (*Repo, error) {
 	if ctx == nil || ctx.Err() != nil || !validRoot(root) {
 		return nil, unavailable()
 	}

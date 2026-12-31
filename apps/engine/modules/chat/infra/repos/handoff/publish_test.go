@@ -211,7 +211,7 @@ func TestRepositoryCrossBuildPublicationUnknownStaysFenced(t *testing.T) {
 
 // memoryTerminal publishes Captured and Acknowledged and returns the
 // Terminated record that may follow them.
-func memoryTerminal(t *testing.T, repo *Repository) (*handoff.Head, handoff.Record) {
+func memoryTerminal(t *testing.T, repo *Repo) (*handoff.Head, handoff.Record) {
 	t.Helper()
 	ctx := context.Background()
 	r := recordFixture()

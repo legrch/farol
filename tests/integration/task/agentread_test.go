@@ -29,7 +29,7 @@ func (a at) Now() time.Time { return time.Time(a) }
 
 // issued is Computer's own answer about the participant of a slot, at the given
 // time, over an approval derived an hour before it ends.
-func issued(t *testing.T, folder folderApproval, now time.Time, change func(*authority.Participant, *authority.Approval)) approval.Contract {
+func issued(t *testing.T, folder folderApproval, now time.Time, change func(*authority.Participant, *authority.Approval)) approval.Server {
 	t.Helper()
 	derived := time.Now()
 	participant, grant, err := approvedFor(folder, derived)
@@ -57,7 +57,7 @@ type answered struct {
 
 // asked is what the peer answers a reader of stored work and one that would
 // control it, for the approved folder or a repository below it.
-func asked(t *testing.T, contract approval.Contract, root string, change func(*publication.AgentProject)) (reading, control answered) {
+func asked(t *testing.T, contract approval.Server, root string, change func(*publication.AgentProject)) (reading, control answered) {
 	t.Helper()
 	q := publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: root, GitCommonDirectory: root + "/.git", Sandbox: "workspace-write"}
 	if change != nil {

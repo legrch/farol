@@ -57,12 +57,12 @@ import (
 
 // chatOwners are the owners of Chat.
 type chatOwners struct {
-	browser          *exchange.Exchange
+	browser          *exchange.Client
 	conversations    *ChatIngress
-	results          *result.Native
-	records          *lifecyclerepo.Repository
+	results          *result.Repo
+	records          *lifecyclerepo.Repo
 	lifecycle        *lifecycle.Capability
-	handoffRepo      *handoffrepo.Repository
+	handoffRepo      *handoffrepo.Repo
 	historyOrigin    *handoffcap.Origin
 	retirement       *retirement.Service
 	session          *session.Service
@@ -89,7 +89,7 @@ type ChatIngress struct {
 	*conversationapi.Turns
 	peer    wire.Context
 	owner   string
-	Facade  *conversationapi.Facade
+	Facade  *conversationapi.Server
 	Live    *turncap.Capability
 	Service *turn.Service
 }
@@ -122,8 +122,8 @@ type chatArea struct {
 
 	sessions    assembly.Once[*session.Service]
 	retirements assembly.Once[*retirement.Service]
-	exchanges   assembly.Lazy[*exchange.Exchange]
-	physicals   assembly.Lazy[*browser.Adapter]
+	exchanges   assembly.Lazy[*exchange.Client]
+	physicals   assembly.Lazy[*browser.Client]
 	ingresses   assembly.Lazy[*ChatIngress]
 }
 
@@ -149,20 +149,20 @@ func (a *chatArea) retirement() *retirement.Service {
 }
 
 // exchange is the host's half of the browser.
-func (a *chatArea) exchange() (*exchange.Exchange, error) {
-	return a.exchanges.Get(func() (*exchange.Exchange, error) { return BrowserExchange(a.lifetime, a.peer) })
+func (a *chatArea) exchange() (*exchange.Client, error) {
+	return a.exchanges.Get(func() (*exchange.Client, error) { return BrowserExchange(a.lifetime, a.peer) })
 }
 
 // BrowserExchange is the exchange of one backend with the page that its desktop
 // drives, in the bytes of the desktop's calls.
-func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Exchange, error) {
+func BrowserExchange(lifetime context.Context, peer wire.Context) (*exchange.Client, error) {
 	return exchange.New(lifetime, exchange.Config{ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
 		ValidID: envelope.ValidID, NewID: envelope.NewID})
 }
 
 // physical is Chat's browser over that exchange.
-func (a *chatArea) physical() (*browser.Adapter, error) {
-	return a.physicals.Get(func() (*browser.Adapter, error) {
+func (a *chatArea) physical() (*browser.Client, error) {
+	return a.physicals.Get(func() (*browser.Client, error) {
 		live, err := a.exchange()
 		if err != nil {
 			return nil, err
@@ -173,14 +173,14 @@ func (a *chatArea) physical() (*browser.Adapter, error) {
 
 // openResults opens the durable result store beside the journal, in the store
 // mode a fresh session selects.
-func (a *chatArea) openResults(ctx context.Context) (*result.Native, error) {
+func (a *chatArea) openResults(ctx context.Context) (*result.Repo, error) {
 	chat := a.stores.chat
 	return result.NewNative(ctx, a.lifetime, result.RootOf(chat), a.scope, result.TextLimits(), a.owned.fresh.StoreMode(a.launch.StoreMode))
 }
 
 // startLifecycle starts Chat's lifecycle capability, which opens the journal it
 // was given.
-func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Adapter) (*lifecycle.Capability, error) {
+func (a *chatArea) startLifecycle(ctx context.Context, physical *browser.Client) (*lifecycle.Capability, error) {
 	return lifecycle.New(ctx, a.scope, lifecycle.Deps{Gate: &sync.Mutex{}, Journal: a.owned.chat().records, Browser: physical, Results: a.owned.chat().results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: lifecyclerepo.Codec{}})
 }
 
@@ -235,7 +235,7 @@ func NewChatIngress(chat *lifecycle.Capability, peer wire.Context, holder string
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selection.New(),
 		Owners:   approval.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
-		Consent:  consent.New(model.Browser{}),
+		Consent:  consent.New(model.Client{}),
 		Clock:    systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	})
 	if err != nil {
@@ -250,7 +250,7 @@ func NewChatIngress(chat *lifecycle.Capability, peer wire.Context, holder string
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.
-func IntentChat(facade *conversationapi.Facade, retain intentpeer.Retain) *intentpeer.Chat {
+func IntentChat(facade *conversationapi.Server, retain intentpeer.Retain) *intentpeer.Client {
 	return intentpeer.New(facade, retain, func() conversationapi.AccountGate { return &sync.Mutex{} })
 }
 
@@ -287,7 +287,7 @@ func Contexts(state func(func(string) error) error, fences func(directory string
 		}
 		recovery = continuity.New(continuity.Deps{
 			Store: store, Tasks: store, Traces: store, Fences: root,
-			Clock: clock.System{}, IDs: sessionrepo.IDs{}, Records: sessionrepo.NewRecovery(directory)})
+			Clock: clock.Client{}, IDs: sessionrepo.IDs{}, Records: sessionrepo.NewRecovery(directory)})
 		return nil
 	})
 	return recovery, err

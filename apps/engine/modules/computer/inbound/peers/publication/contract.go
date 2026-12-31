@@ -46,17 +46,17 @@ type owner interface {
 	Identity() authority.PublicationIdentity
 }
 
-// Contract is one root's publication. A root has one for its whole life, so
+// Server is one root's publication. A root has one for its whole life, so
 // its pointer names the root.
-type Contract struct{ owner owner }
+type Server struct{ owner owner }
 
-func New(service owner) *Contract {
-	return &Contract{service}
+func New(service owner) *Server {
+	return &Server{service}
 }
 
 // Identity is whom the root serves, asked of the root each time. An absent
 // owner serves nobody.
-func (c *Contract) Identity(context.Context) (Identity, bool) {
+func (c *Server) Identity(context.Context) (Identity, bool) {
 	if c == nil || c.owner == nil {
 		return Identity{}, false
 	}
@@ -70,7 +70,7 @@ func (c *Contract) Identity(context.Context) (Identity, bool) {
 // WithCurrent runs inspect under the root's fence and state gates, so a
 // withdrawal, a poison and a republication wait for it. inspect performs no IO
 // and takes no root gate; its own refusal is returned unchanged.
-func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error) error {
+func (c *Server) WithCurrent(ctx context.Context, inspect func(Current) error) error {
 	if c == nil || c.owner == nil || inspect == nil {
 		return ErrUnavailable
 	}

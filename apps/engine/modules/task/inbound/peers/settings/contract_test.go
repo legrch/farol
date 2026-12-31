@@ -55,7 +55,7 @@ func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsP
 func model() capability.TaskSettingsPolicyIdentityResolver {
 	return identityPolicy{policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})}
 }
-func failure(t *testing.T, c *settingsapi.Contract, ctx context.Context, in settingsapi.Request, code string) {
+func failure(t *testing.T, c *settingsapi.Server, ctx context.Context, in settingsapi.Request, code string) {
 	t.Helper()
 	out, err := c.Compare(ctx, in)
 	f, ok := err.(*settingsapi.Failure)

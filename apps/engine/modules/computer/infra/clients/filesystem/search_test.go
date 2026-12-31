@@ -63,7 +63,7 @@ func age(t *testing.T, d client.Descriptor, names ...string) {
 }
 
 // onRead runs change once, while the search reads its n-th file.
-func onRead(w *Workspace, n int, change func()) {
+func onRead(w *Client, n int, change func()) {
 	reads := 0
 	w.afterRead = func() {
 		if reads++; reads == n {

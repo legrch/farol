@@ -65,32 +65,32 @@ type entry struct {
 	private           bool
 }
 
-// Repository is the ledger of one state directory. It holds nothing between
+// Repo is the ledger of one state directory. It holds nothing between
 // calls, so it has nothing to close; constructing it touches nothing.
-type Repository struct {
+type Repo struct {
 	state string
 	open  func(directory string) (folder, error)
 	// settle makes the entries of a directory durable.
 	settle func(directory string) error
 }
 
-var _ repo.Operations = (*Repository)(nil)
+var _ repo.Operations = (*Repo)(nil)
 
 // New takes the state directory of the profile.
-func New(state string) (*Repository, error) {
+func New(state string) (*Repo, error) {
 	if !filepath.IsAbs(state) || filepath.Clean(state) != state {
 		return nil, ErrDirectory
 	}
-	return &Repository{state: state, open: openFolder, settle: syncDirectory}, nil
+	return &Repo{state: state, open: openFolder, settle: syncDirectory}, nil
 }
 
 // directory is where the journal is.
-func (r *Repository) directory() string {
+func (r *Repo) directory() string {
 	return filepath.Join(r.state, sharedDirectory)
 }
 
 // hold opens the directory of the journal.
-func (r *Repository) hold(ctx context.Context) (folder, error) {
+func (r *Repo) hold(ctx context.Context) (folder, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -98,7 +98,7 @@ func (r *Repository) hold(ctx context.Context) (folder, error) {
 }
 
 // link makes durable the entries that lead to the directory of the journal.
-func (r *Repository) link() error {
+func (r *Repo) link() error {
 	if err := r.settle(r.state); err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func syncDirectory(directory string) error {
 
 // Load reads the file, making its directory, and refuses all of it on any fault.
 // It repairs no content.
-func (r *Repository) Load(ctx context.Context) (operation.Record, bool, error) {
+func (r *Repo) Load(ctx context.Context) (operation.Record, bool, error) {
 	var none operation.Record
 	held, err := r.hold(ctx)
 	if err != nil {
@@ -138,7 +138,7 @@ func (r *Repository) Load(ctx context.Context) (operation.Record, bool, error) {
 
 // Persist syncs the file, the directories that lead to it and its own, which its
 // path must still name afterwards. Anything else leaves its durability unknown.
-func (r *Repository) Persist(ctx context.Context) error {
+func (r *Repo) Persist(ctx context.Context) error {
 	held, err := r.hold(ctx)
 	if err != nil {
 		return unknown(err)

@@ -52,6 +52,6 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 
 // taskPublication is Task's view of a root's publication; a missing root has
 // none.
-func taskPublication(published *publication.Contract) publicationpeer.Publication {
+func taskPublication(published *publication.Server) publicationpeer.Client {
 	return publicationpeer.New(published, envelope.ValidID)
 }

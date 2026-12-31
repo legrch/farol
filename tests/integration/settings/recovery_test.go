@@ -68,7 +68,7 @@ const (
 
 // unreadable is the real file with the readings that follow one write failing.
 type unreadable struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	// mu guards the rest: the writer restores beside the test.
 	mu sync.Mutex
 	// armed readings fail after the next write; failing are those still to fail.
@@ -109,7 +109,7 @@ func (u *unreadable) Load() (*document.Object, error) {
 	if u.fails() {
 		return nil, errSynthetic
 	}
-	return u.File.Load()
+	return u.Repo.Load()
 }
 
 func (u *unreadable) Room() error {
@@ -117,7 +117,7 @@ func (u *unreadable) Room() error {
 	if u.isFull() {
 		return errSynthetic
 	}
-	return u.File.Room()
+	return u.Repo.Room()
 }
 
 func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
@@ -125,7 +125,7 @@ func (u *unreadable) Save(next *document.Object, fence repo.DocumentFence) (bool
 	if u.isFull() {
 		return false, errSynthetic
 	}
-	attempted, err := u.File.Save(next, fence)
+	attempted, err := u.Repo.Save(next, fence)
 	if attempted && err == nil {
 		u.set(func() { u.failing, u.armed = u.armed, 0 })
 	}
@@ -226,7 +226,7 @@ func compose(t *testing.T) *composed {
 	}
 	file, err := settingsrepo.Open(config)
 	must(t, err)
-	c := &composed{t: t, base: base, file: &unreadable{File: file}, slot: slot.New(&sync.Mutex{})}
+	c := &composed{t: t, base: base, file: &unreadable{Repo: file}, slot: slot.New(&sync.Mutex{})}
 	held, err := access.Create(grant, access.Binding{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID,
 		ComputerID: composedComputer}, access.Clock{})
 	must(t, err)
@@ -359,7 +359,7 @@ func (c *composed) restored() wire.SettingsDocumentState {
 
 func (c *composed) saved() *document.Object {
 	c.t.Helper()
-	held, err := c.file.File.Load()
+	held, err := c.file.Repo.Load()
 	must(c.t, err)
 	return held
 }

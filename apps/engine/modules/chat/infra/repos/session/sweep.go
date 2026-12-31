@@ -15,7 +15,7 @@ type (
 // Sweep deletes the context a closed task left behind: only one whose session
 // names exactly the binding this product gives a task that is not live, and
 // only when the registry was really read.
-func (s *Store) Sweep(ctx context.Context, live Inventory, bindingFor func(taskID string) session.Binding) (Swept, error) {
+func (s *Repo) Sweep(ctx context.Context, live Inventory, bindingFor func(taskID string) session.Binding) (Swept, error) {
 	var swept Swept
 	if !live.Loaded {
 		return swept, nil

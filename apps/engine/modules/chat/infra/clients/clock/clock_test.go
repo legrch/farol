@@ -6,10 +6,10 @@ import (
 )
 
 func TestAlarmRunsOnceAfterItsDelayAndAStoppedOneDoesNot(t *testing.T) {
-	started := System{}.Now()
+	started := Client{}.Now()
 	rang := make(chan time.Time, 2)
-	System{}.After(10*time.Millisecond, func() { rang <- System{}.Now() })
-	stopped := System{}.After(time.Hour, func() { rang <- time.Time{} })
+	Client{}.After(10*time.Millisecond, func() { rang <- Client{}.Now() })
+	stopped := Client{}.After(time.Hour, func() { rang <- time.Time{} })
 	if !stopped.Stop() || stopped.Stop() {
 		t.Fatal("a waiting alarm was not stopped once")
 	}

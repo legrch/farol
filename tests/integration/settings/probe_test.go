@@ -102,7 +102,7 @@ func TestAPublicationCarriesTheProofsNobodyAskedFor(t *testing.T) {
 	tasks, d := &carrying{}, &desktop{t: t}
 	next := settingscap.New(settingscap.Deps{Documents: c.file, Held: c.file.Held(), Timers: systemclock.System{}, History: d, Tasks: d, Models: d,
 		Delivery: true, WithTimeout: context.WithTimeout, NewID: func() string { return composedComputer }, Now: time.Now,
-		Codex: probepeer.Codex{Task: probeapi.New(probe.New(probe.Deps{Probe: client}))}})
+		Codex: probepeer.Client{Task: probeapi.New(probe.New(probe.Deps{Probe: client}))}})
 	next.Initialize(t.Context(), false)
 	next.Attach(documentcap.New(documentcap.Deps{Root: c.root,
 		Gate: &sync.Mutex{}, Tasks: tasks, NewID: envelope.NewID, Now: time.Now}))

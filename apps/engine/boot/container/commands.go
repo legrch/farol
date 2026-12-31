@@ -37,14 +37,14 @@ func ChatInspection(buildID string) inspectioncli.Deps {
 // does not run: it opens no log, no settings and no state.
 func SupportReport() evidencecli.Deps {
 	publisher := evidence.New(evidence.Deps{Log: evidence.Unread{}, Settings: evidence.Unread{},
-		Files: evidencerepo.File{}, Timers: systemclock.System{}})
+		Files: evidencerepo.Repo{}, Timers: systemclock.System{}})
 	return evidencecli.Deps{Export: evidencerpc.Export(publisher)}
 }
 
 // ComputerHost is the service of an engine without a desktop, which starts this
 // binary as its child under the build that runs it.
 func ComputerHost(buildID string) *run.Service {
-	return run.New(run.Deps{Engines: child.Entry{BuildID: buildID}, Programs: tunnel.Programs{}, Timers: systemclock.System{}, Now: time.Now})
+	return run.New(run.Deps{Engines: child.Client{BuildID: buildID}, Programs: tunnel.Programs{}, Timers: systemclock.System{}, Now: time.Now})
 }
 
 // ComputerServer is the role of the command that serves the Computer tools to a

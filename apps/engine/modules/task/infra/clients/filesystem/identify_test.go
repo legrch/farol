@@ -13,7 +13,7 @@ import (
 
 func TestIdentifyReadsOneUnchangedFile(t *testing.T) {
 	_, file := scratch(t)
-	var files Executables
+	var files Client
 	first, second := files.Identify(context.Background(), file), files.Identify(context.Background(), file)
 	sum := sha256.Sum256([]byte("bytes"))
 	if first.Refusal != "" || first != second || first.Identity.Digest != hex.EncodeToString(sum[:]) ||
@@ -24,7 +24,7 @@ func TestIdentifyReadsOneUnchangedFile(t *testing.T) {
 
 func TestIdentifyTellsAReplacedFileApart(t *testing.T) {
 	root, file := scratch(t)
-	var files Executables
+	var files Client
 	before := files.Identify(context.Background(), file)
 	other := filepath.Join(root, "other")
 	if err := os.WriteFile(other, []byte("bytes"), 0o700); err != nil {

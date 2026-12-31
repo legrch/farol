@@ -69,7 +69,7 @@ func once() func(string) error {
 func unwritten(t *testing.T) (Publisher, []byte, func()) {
 	t.Helper()
 	target := filepath.Join(t.TempDir(), "support.json")
-	real := evidence.New(evidence.Deps{Log: evidence.Unread{}, Settings: evidence.Unread{}, Files: evidencerepo.File{}, Timers: clock.System{}})
+	real := evidence.New(evidence.Deps{Log: evidence.Unread{}, Settings: evidence.Unread{}, Files: evidencerepo.Repo{}, Timers: clock.System{}})
 	raw := body(func(in map[string]any) { in["target"] = target })
 	return real, raw, func() {
 		t.Helper()

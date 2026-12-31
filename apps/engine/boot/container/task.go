@@ -81,7 +81,7 @@ func modelPolicy() *policy.Service {
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
 // where the caller resolves it, and is nil where it only searches.
 func codexDiscovery(pick client.CodexPick) *discover.Capability {
-	return discover.New(discover.Deps{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Executables{},
+	return discover.New(discover.Deps{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Client{},
 		Signatures: signature.New(), Probe: pick, WithTimeout: context.WithTimeout})
 }
 
@@ -148,7 +148,7 @@ func (a *taskArea) sharedLifetime() capability.Lifetime {
 
 // TaskCurrentSource derives what a publication carries for Task from the saved
 // facts of its request.
-func TaskCurrentSource() *sourceapi.Contract {
+func TaskCurrentSource() *sourceapi.Server {
 	rule := modelPolicy()
 	return sourceapi.New(source.New(settingsclient.JSONDecoder{}, policy.Models{Policy: rule}))
 }

@@ -34,7 +34,7 @@ func untoldName(number int) string {
 // beside it, under its untold name, and syncs the directory. The entry itself
 // moves: it is not read, a link is not followed, and nothing is replaced or
 // removed.
-func (r *Repository) SetAside(ctx context.Context) repo.SavedConversationWrite {
+func (r *Repo) SetAside(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}
@@ -70,7 +70,7 @@ func (r *Repository) SetAside(ctx context.Context) repo.SavedConversationWrite {
 }
 
 // Untold reports whether a file that was set aside still has its untold name.
-func (r *Repository) Untold(ctx context.Context) (bool, error) {
+func (r *Repo) Untold(ctx context.Context) (bool, error) {
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
@@ -84,7 +84,7 @@ func (r *Repository) Untold(ctx context.Context) (bool, error) {
 }
 
 // Told gives every file set aside its plain name: the owner was told.
-func (r *Repository) Told(ctx context.Context) repo.SavedConversationWrite {
+func (r *Repo) Told(ctx context.Context) repo.SavedConversationWrite {
 	if ctx.Err() != nil {
 		return repo.SavedConversationRefused
 	}

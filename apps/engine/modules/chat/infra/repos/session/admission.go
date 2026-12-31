@@ -15,13 +15,13 @@ const (
 	admissionRace  = Code("CONTEXT_ADMISSION_RACE")
 )
 
-func (s *Store) admission(path string) (session.Admission, bool, error) {
+func (s *Repo) admission(path string) (session.Admission, bool, error) {
 	return record(s, path, s.limits.AdmissionClass(), DecodeAdmission)
 }
 
 // admissionFiles are the two records of one admitted compaction: by its source
 // boundary and by its epoch.
-func (s *Store) admissionFiles(a session.Admission) (string, string) {
+func (s *Repo) admissionFiles(a session.Admission) (string, string) {
 	return filepath.Join(s.layout.Boundaries(a.Binding), BoundaryKey(a.Request.Source, a.Request.SourceBoundary)+".json"),
 		filepath.Join(s.layout.Epochs(a.Binding), epochName(a.SourceEpoch))
 }
@@ -30,7 +30,7 @@ func (s *Store) admissionFiles(a session.Admission) (string, string) {
 // epoch and boundary, once for all processes and restarts. A busy lease answers
 // without a grant; a compaction other than the admitted one answers with the
 // difference and releases the lease.
-func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error) {
+func (s *Repo) Admit(ctx context.Context, binding session.Binding, sourceEpoch int64, request session.Request) (session.Admitted, error) {
 	var none session.Admitted
 	if err := begin(ctx); err != nil {
 		return none, err
@@ -68,7 +68,7 @@ func (s *Store) Admit(ctx context.Context, binding session.Binding, sourceEpoch 
 
 // admit writes the admission records that are not there yet, and reports
 // whether it wrote one or may have.
-func (s *Store) admit(asked session.Admission) (session.Admitted, bool, error) {
+func (s *Repo) admit(asked session.Admission) (session.Admitted, bool, error) {
 	var none session.Admitted
 	for _, directory := range []string{
 		filepath.Dir(s.layout.Epochs(asked.Binding)), s.layout.Boundaries(asked.Binding), s.layout.Epochs(asked.Binding),
@@ -120,7 +120,7 @@ func (s *Store) admit(asked session.Admission) (session.Admitted, bool, error) {
 // withdraw removes the records of another compaction of this epoch that was
 // abandoned: only one can be admitted for an epoch. The epoch record goes
 // last, as it is what finds the other one.
-func (s *Store) withdraw(asked session.Admission) error {
+func (s *Repo) withdraw(asked session.Admission) error {
 	_, epoch := s.admissionFiles(asked)
 	held, found, err := s.admission(epoch)
 	if err != nil || !found || held.Conflict(asked) == "" {
@@ -151,7 +151,7 @@ func (s *Store) withdraw(asked session.Admission) error {
 // session is stored before anything is asked, so one that was never stored
 // asked nothing; an attempt or a summary kept for the compaction says otherwise
 // all the same.
-func (s *Store) abandoned(binding session.Binding, current session.Session, stored bool, admitted session.Admission) (bool, error) {
+func (s *Repo) abandoned(binding session.Binding, current session.Session, stored bool, admitted session.Admission) (bool, error) {
 	if !stored {
 		current = session.New(binding)
 	}
@@ -169,7 +169,7 @@ func (s *Store) abandoned(binding session.Binding, current session.Session, stor
 
 // Release gives back a lease this holder still has. A release that fails has
 // given the lease up all the same: the next Admit of this process takes it back.
-func (s *Store) Release(ctx context.Context, grant session.Grant) error {
+func (s *Repo) Release(ctx context.Context, grant session.Grant) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
@@ -181,7 +181,7 @@ func (s *Store) Release(ctx context.Context, grant session.Grant) error {
 	return s.release(ctx, grant)
 }
 
-func (s *Store) release(ctx context.Context, grant session.Grant) error {
+func (s *Repo) release(ctx context.Context, grant session.Grant) error {
 	path, err := s.layout.Lease(grant.SessionKey)
 	if err != nil {
 		return refused(err)

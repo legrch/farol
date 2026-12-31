@@ -83,9 +83,9 @@ type Prepared struct {
 
 var _ client.Prepared = (*Prepared)(nil)
 
-// New constructs no OS process. The real os/exec boundary is used only by Spawn;
+// NewPrepared constructs no OS process. The real os/exec boundary is used only by Spawn;
 // its required native qualification remains fail closed when unavailable.
-func New(command Command, qualification Qualification, clock port.Clock) (*Prepared, error) {
+func NewPrepared(command Command, qualification Qualification, clock port.Clock) (*Prepared, error) {
 	if qualification == nil {
 		return nil, &process.NativeFailure{Reason: process.RefusalAdmissionPolicy}
 	}

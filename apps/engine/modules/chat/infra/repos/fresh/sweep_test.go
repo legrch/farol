@@ -51,8 +51,8 @@ func must(t *testing.T, err error) {
 type stores struct {
 	scope   journal.Scope
 	roots   handoffrepo.Roots
-	journal *lifecycle.Repository
-	handoff *handoffrepo.Repository
+	journal *lifecycle.Repo
+	handoff *handoffrepo.Repo
 }
 
 // idle is a session of a start in which nothing was said, as its owners make it.

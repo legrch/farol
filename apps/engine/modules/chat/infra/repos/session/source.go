@@ -15,14 +15,14 @@ const (
 
 // Source reads the original history of an operation, or false when there is
 // none.
-func (s *Store) Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error) {
+func (s *Repo) Source(ctx context.Context, binding session.Binding, operationID string) (session.Original, bool, error) {
 	if err := begin(ctx); err != nil {
 		return session.Original{}, false, err
 	}
 	return s.original(binding, operationID)
 }
 
-func (s *Store) original(binding session.Binding, operationID string) (session.Original, bool, error) {
+func (s *Repo) original(binding session.Binding, operationID string) (session.Original, bool, error) {
 	if !session.Named(operationID) {
 		return session.Original{}, false, refused(sourceIDInvalid)
 	}
@@ -33,14 +33,14 @@ func (s *Store) original(binding session.Binding, operationID string) (session.O
 	return original, found, err
 }
 
-func (s *Store) originalFile(path string, binding session.Binding) (session.Original, bool, error) {
+func (s *Repo) originalFile(path string, binding session.Binding) (session.Original, bool, error) {
 	return record(s, path, s.limits.OriginalClass(), func(value any) (session.Original, error) {
 		return DecodeOriginal(value, binding)
 	})
 }
 
 // Summary reads the content kept for an operation, or false when there is none.
-func (s *Store) Summary(ctx context.Context, binding session.Binding, operationID string) (Summary, bool, error) {
+func (s *Repo) Summary(ctx context.Context, binding session.Binding, operationID string) (Summary, bool, error) {
 	if err := begin(ctx); err != nil {
 		return Summary{}, false, err
 	}
@@ -54,14 +54,14 @@ func (s *Store) Summary(ctx context.Context, binding session.Binding, operationI
 	return summary, found, err
 }
 
-func (s *Store) summary(path string, binding session.Binding) (Summary, bool, error) {
+func (s *Repo) summary(path string, binding session.Binding) (Summary, bool, error) {
 	return record(s, path, s.limits.SummaryClass(), func(value any) (Summary, error) {
 		return DecodeSummary(value, binding, s.limits.Content)
 	})
 }
 
 // DeleteSummary removes the kept content of an operation.
-func (s *Store) DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error {
+func (s *Repo) DeleteSummary(ctx context.Context, binding session.Binding, operationID string) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}

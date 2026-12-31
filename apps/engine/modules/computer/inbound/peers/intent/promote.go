@@ -30,7 +30,7 @@ type PromoteResponse struct {
 }
 
 // Promote turns the preview into its turn, once.
-func (c *Contract) Promote(ctx context.Context, request PromoteRequest) (*PromoteResponse, error) {
+func (c *Server) Promote(ctx context.Context, request PromoteRequest) (*PromoteResponse, error) {
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}

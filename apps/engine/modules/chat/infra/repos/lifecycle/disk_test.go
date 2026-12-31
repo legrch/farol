@@ -83,7 +83,7 @@ func nativeRetirementScope(root Root, generation string) journal.Scope {
 	return journal.Scope{ProfileID: root.ProfileID, BackendGeneration: generation}
 }
 
-func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits Limits) (*Repository, *lifecyclecap.Capability) {
+func nativeRetirementOwner(t *testing.T, root Root, scope journal.Scope, limits Limits) (*Repo, *lifecyclecap.Capability) {
 	t.Helper()
 	r, err := New(context.Background(), root, limits)
 	if err != nil {
@@ -167,7 +167,7 @@ func nativeRetirementPublication(t *testing.T, root Root, limits Limits) (record
 	return value, sha256.Sum256(raw)
 }
 
-func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repository, *lifecyclecap.Capability) {
+func nativeEmptySuccessor(t *testing.T, root Root, next journal.Scope, limits Limits, origin repo.CleanRetirement) (*Repo, *lifecyclecap.Capability) {
 	t.Helper()
 	r, err := NewAfterRetirement(context.Background(), root, next, limits, origin)
 	if err != nil {
@@ -253,7 +253,7 @@ func nativeCloseWithoutProof(t *testing.T) {
 // disk/lock state and implements no positive CleanRetirement origin. The actual
 // Service must remain unknown even though the adapter published known bytes.
 type nativeLostACKJournal struct {
-	repository  *Repository
+	repository  *Repo
 	publication *journal.RetirementReceipt
 	retireCalls int
 }
@@ -562,14 +562,14 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 		})
 	}
 	t.Run("lock ends with the descriptor", func(t *testing.T) {
-		for _, die := range []func(*Repository){
-			func(r *Repository) {
+		for _, die := range []func(*Repo){
+			func(r *Repo) {
 				if err := r.Close(); err != nil {
 					t.Fatal(err)
 				}
 			},
 			// A dead process: its descriptors go and nothing else happens.
-			func(r *Repository) {
+			func(r *Repo) {
 				d := r.owner.disk.(*disk)
 				for _, fd := range []int{d.claim, d.dir} {
 					if err := unix.Close(fd); err != nil {
@@ -713,13 +713,13 @@ func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
 type promotionJournal struct {
 	root       Root
 	limits     Limits
-	repository *Repository
+	repository *Repo
 	service    *lifecyclecap.Capability
 	staged     capability.StagedTurn
 	input      conversation.Input
 }
 
-func (n *promotionJournal) dependencies(r *Repository) lifecyclecap.Deps {
+func (n *promotionJournal) dependencies(r *Repo) lifecyclecap.Deps {
 	return lifecyclecap.Deps{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: lifecyclecap.OutputBytesLimit, Codec: Codec{}}
 }
 

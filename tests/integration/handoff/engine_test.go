@@ -60,7 +60,7 @@ var switched = []struct{ file, line, instead string }{
 	// What lies under that home is signed as OpenAI's Codex is. A stand-in shows
 	// nothing of what a real signature does.
 	{"apps/engine/modules/task/infra/clients/signature/signature.go", "\"regexp\"\n", "\"os\"\n\t\"regexp\"\n"},
-	{"apps/engine/modules/task/infra/clients/signature/signature.go", "var _ client.Signatures = Codesign{}\n", `var _ client.Signatures = Codesign{}
+	{"apps/engine/modules/task/infra/clients/signature/signature.go", "var _ client.Signatures = Client{}\n", `var _ client.Signatures = Client{}
 
 type StandIn struct{}
 
@@ -80,7 +80,7 @@ func (StandIn) Inspect(_ context.Context, path string) codex.Inspection {
 				return nil
 			}
 			if s.processes == nil {
-				return new(shell.Factory).Select
+				return new(shell.Client).Select
 			}
 			return s.processes
 		}`},

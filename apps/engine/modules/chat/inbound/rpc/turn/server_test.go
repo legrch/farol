@@ -62,7 +62,7 @@ func newTurns(service *lifecycle.Capability, peer wire.Context, holder string, c
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: holder,
 		Resolver: selectioncap.New(),
 		Owners:   approvalcap.Owners{Gate: func() owner.Gate { return &sync.Mutex{} }},
-		Consent:  consent.New(model.Browser{}),
+		Consent:  consent.New(model.Client{}),
 		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
 	}
 	for _, change := range choose {
@@ -224,7 +224,7 @@ type chatFixture struct {
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
 	live     *turncap.Capability
-	facade   *conversationapi.Facade
+	facade   *conversationapi.Server
 	shared   *conversationapi.Turns
 	records  *chatJournal
 	physical *chatPhysical

@@ -8,20 +8,20 @@ import (
 	promotion "github.com/legrch/farol/pkg/lease"
 )
 
-// Admission excludes concurrent edits across processes through the shared lease.
-type Admission struct{ lease *promotion.Lease }
+// Client excludes concurrent edits across processes through the shared lease.
+type Client struct{ lease *promotion.Lease }
 
-var _ peer.DocumentLeases = Admission{}
+var _ peer.DocumentLeases = Client{}
 
 // NewAdmission takes the state directory and the build that holds the lease.
-func NewAdmission(directory, generation string) (Admission, error) {
+func NewAdmission(directory, generation string) (Client, error) {
 	l, err := promotion.New(directory, generation, "admission")
-	return Admission{l}, err
+	return Client{l}, err
 }
 
 // Acquire takes the lease without waiting. A busy, unsafe or unusable lease
 // refuses the admission, as it always has: the edit does not start.
-func (a Admission) Acquire(ctx context.Context) (peer.DocumentLease, error) {
+func (a Client) Acquire(ctx context.Context) (peer.DocumentLease, error) {
 	held, _, err := a.lease.Acquire(ctx)
 	if held == nil || err != nil {
 		return nil, nil

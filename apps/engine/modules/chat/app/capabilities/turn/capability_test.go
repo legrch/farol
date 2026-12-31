@@ -298,7 +298,7 @@ func chatAccountAuthorizationApproval(t *testing.T, scope account.Scope) (*clien
 
 func chatAccountAuthorizationCapture(t *testing.T, principal *client.ApprovedAccount, input conversation.Input) capability.SendAuthorization {
 	t.Helper()
-	a, err := guard(unmodelled{consent.New(model.Browser{})}, approved{account: *principal, model: "captured"}, input.Binding, input.Selection.AccountID)
+	a, err := guard(unmodelled{consent.New(model.Client{})}, approved{account: *principal, model: "captured"}, input.Binding, input.Selection.AccountID)
 	if err != nil || a == nil {
 		t.Fatal("capture authorization", a, err)
 	}
@@ -411,7 +411,7 @@ func TestChatAccountAuthorizationConstructorRejectsInvalidCapture(t *testing.T) 
 			case "invalid-binding-id":
 				b.TaskID = "bad\nid"
 			}
-			if a, err := guard(unmodelled{consent.New(model.Browser{})}, approved{account: *candidate, model: "captured"}, b, selected); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
+			if a, err := guard(unmodelled{consent.New(model.Client{})}, approved{account: *candidate, model: "captured"}, b, selected); a != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
 				t.Fatal("invalid capture acquired authorization", a, err)
 			}
 		})

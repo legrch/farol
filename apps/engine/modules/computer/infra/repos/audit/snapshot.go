@@ -33,7 +33,7 @@ type segmentRead struct {
 
 // tail is the record a concurrent append completed after data was read: the
 // same fragment, re-read through the same descriptor.
-func (r *Repository) tail(file *os.File, data []byte, size int64) ([]byte, bool) {
+func (r *Repo) tail(file *os.File, data []byte, size int64) ([]byte, bool) {
 	after, err := file.Stat()
 	if err != nil {
 		return nil, false
@@ -50,7 +50,7 @@ func (r *Repository) tail(file *os.File, data []byte, size int64) ([]byte, bool)
 // segmentEntries reads one segment. Only an unterminated last fragment of a
 // segment just written can be an append still in flight; every other line that
 // does not read is damage.
-func (r *Repository) segmentEntries(file *os.File, info fs.FileInfo, data []byte, labels []audit.Label) (read segmentRead) {
+func (r *Repo) segmentEntries(file *os.File, info fs.FileInfo, data []byte, labels []audit.Label) (read segmentRead) {
 	completed := false
 	read.before = -1
 	if record, ok := r.tail(file, data, info.Size()); ok {
@@ -82,7 +82,7 @@ func (r *Repository) segmentEntries(file *os.File, info fs.FileInfo, data []byte
 // readFile reads one file. It reports false for one that did not open or whose
 // bytes did not come, which may go otherwise another time with the file as it
 // is. What the file's own size or bytes settle stands.
-func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (segmentRead, bool) {
+func (r *Repo) readFile(name, fingerprint string, labels []audit.Label) (segmentRead, bool) {
 	damaged := segmentRead{Read: audit.Read{Corrupt: 1}}
 	file, info, err := r.open(name, os.O_RDONLY)
 	if err != nil {
@@ -118,7 +118,7 @@ func (r *Repository) readFile(name, fingerprint string, labels []audit.Label) (s
 }
 
 // listed reports that name is a file Read reads at now.
-func (r *Repository) listed(name string, now int64, exclude []string) bool {
+func (r *Repo) listed(name string, now int64, exclude []string) bool {
 	if !audit.DiagnosticsFile(name) {
 		return audit.Segment(name)
 	}
@@ -131,7 +131,7 @@ func (r *Repository) listed(name string, now int64, exclude []string) bool {
 // segment of the same size and time of change from memory; a mark holds those
 // and the file's identity, owner, mode and links besides, so that nothing Read
 // would see anew leaves it as it was.
-func (r *Repository) Mark(exclude ...string) (string, bool) {
+func (r *Repo) Mark(exclude ...string) (string, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.validate(); err != nil {
@@ -157,7 +157,7 @@ func (r *Repository) Mark(exclude ...string) (string, bool) {
 }
 
 // Read is the directory as it is now, without pruning it.
-func (r *Repository) Read(labels []audit.Label, exclude ...string) audit.Read {
+func (r *Repo) Read(labels []audit.Label, exclude ...string) audit.Read {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out audit.Read

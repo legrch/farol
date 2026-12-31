@@ -72,7 +72,7 @@ func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.Observe
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
+func homeCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, *providerCodecBrowser, capability.LiveConversation, conversation.Input) {
 	t.Helper()
 	ctx := context.Background()
 	p := &physicalFixture{}
@@ -102,7 +102,7 @@ func homeCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.
 	return r, p, s, tab, c, i
 }
 
-func codecRoundtrip(t *testing.T, r *Repository, p *physicalFixture) record {
+func codecRoundtrip(t *testing.T, r *Repo, p *physicalFixture) record {
 	t.Helper()
 	stored, err := decode(p.raw, r.owner.limits)
 	if err != nil {
@@ -311,7 +311,7 @@ func TestHomeAcceptedLostJournalReplyRetainsCIDWithoutDuplicateSend(t *testing.T
 	}
 }
 
-func readIntentCodecOwner(t *testing.T) (*Repository, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn, conversation.Input) {
+func readIntentCodecOwner(t *testing.T) (*Repo, *physicalFixture, *lifecyclecap.Capability, capability.ReadTurn, conversation.Input) {
 	t.Helper()
 	p := &physicalFixture{}
 	r, err := claimFixture(t, p)

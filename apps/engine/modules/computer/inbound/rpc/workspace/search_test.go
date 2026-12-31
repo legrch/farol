@@ -151,7 +151,7 @@ func (w *searchNativeFixture) Search(_ context.Context, in client.SearchRequest)
 	}
 	return &w.result, nil
 }
-func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access.Repository, wire.ComputerSearchRequest, *int) {
+func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access.Repo, wire.ComputerSearchRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Search}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}

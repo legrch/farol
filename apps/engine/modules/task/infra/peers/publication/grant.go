@@ -14,7 +14,7 @@ import (
 // Grants reads what the live publication of one host gives the handoff. No grant
 // comes from an earlier read: every call visits the publication again.
 type Grants struct {
-	Publication Publication
+	Publication Client
 	HostID      string
 	// Scratch opens the private directory the clients of the lifetime work in.
 	// It answers the same one on every call.

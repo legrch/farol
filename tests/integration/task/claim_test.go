@@ -120,7 +120,7 @@ func claimConnector(t *testing.T, renewable bool) (*computerConnector, *renewalS
 		a.Capabilities = append(a.Capabilities, authority.Read)
 		a.ExpiresAt = clock.Now().Add(authority.TaskGrantLifetime)
 	}
-	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{Repository: access.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{Repo: access.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	base.PutApproval(a)
 	receipt := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	top := withClaims(&ComputerIngress{store: base, native: &computerWorkspaceFixture{}, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})

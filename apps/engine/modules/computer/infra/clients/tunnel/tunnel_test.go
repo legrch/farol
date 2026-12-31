@@ -153,7 +153,7 @@ type harness struct {
 	// changed makes a test's Recheck refuse.
 	changed    atomic.Bool
 	t          *testing.T
-	supervisor *Supervisor
+	supervisor *Client
 	root       string
 	start      client.TunnelStart
 	// status is what the endpoint answers on /readyz.

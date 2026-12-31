@@ -42,7 +42,7 @@ type intent struct {
 	sha     string
 }
 
-func (s *Store) intent(path string, binding session.Binding) (intent, bool, error) {
+func (s *Repo) intent(path string, binding session.Binding) (intent, bool, error) {
 	return record(s, path, s.limits.PublicationClass(), func(value any) (intent, error) {
 		request, sha, err := DecodePublication(value, binding, s.limits.Content)
 		return intent{request, sha}, err
@@ -50,7 +50,7 @@ func (s *Store) intent(path string, binding session.Binding) (intent, bool, erro
 }
 
 // publications reads every publication intent of a context.
-func (s *Store) publications(binding session.Binding) ([]Publication, error) {
+func (s *Repo) publications(binding session.Binding) ([]Publication, error) {
 	directory := s.layout.Checkpoints(binding)
 	entries, err := names(directory)
 	if err != nil {
@@ -76,7 +76,7 @@ func (s *Store) publications(binding session.Binding) ([]Publication, error) {
 // lease, session, source and admission it was asked under still hold. Once the
 // intent may be written every failure is unproven; a repeated call only
 // observes.
-func (s *Store) Publish(ctx context.Context, candidate Publication, grant session.Grant) (Observation, error) {
+func (s *Repo) Publish(ctx context.Context, candidate Publication, grant session.Grant) (Observation, error) {
 	var none Observation
 	if err := begin(ctx); err != nil {
 		return none, err
@@ -137,7 +137,7 @@ func (s *Store) Publish(ctx context.Context, candidate Publication, grant sessio
 	return observed, nil
 }
 
-func (s *Store) publish(path string, data []byte, file string, request Publication, owns func() error) (Observation, error) {
+func (s *Repo) publish(path string, data []byte, file string, request Publication, owns func() error) (Observation, error) {
 	var none Observation
 	binding, checkpoint := request.Checkpoint.Binding, request.Checkpoint
 	admitted, err := s.create(path, s.limits.PublicationClass(), data, owns)
@@ -164,7 +164,7 @@ func (s *Store) publish(path string, data []byte, file string, request Publicati
 }
 
 // owns requires everything a publication was admitted under.
-func (s *Store) owns(request Publication, grant session.Grant) error {
+func (s *Repo) owns(request Publication, grant session.Grant) error {
 	checkpoint, expected := request.Checkpoint, request.Expected
 	binding := checkpoint.Binding
 	if err := s.assert(binding, &grant); err != nil {
@@ -213,7 +213,7 @@ func (s *Store) owns(request Publication, grant session.Grant) error {
 
 // Observe says what the store can prove about the publication of one operation.
 // It never completes one.
-func (s *Store) Observe(ctx context.Context, binding session.Binding, operationID string) (Observation, error) {
+func (s *Repo) Observe(ctx context.Context, binding session.Binding, operationID string) (Observation, error) {
 	if err := begin(ctx); err != nil {
 		return Observation{}, err
 	}
@@ -226,7 +226,7 @@ func (s *Store) Observe(ctx context.Context, binding session.Binding, operationI
 	return s.observe(binding, operationID)
 }
 
-func (s *Store) observe(binding session.Binding, operationID string) (Observation, error) {
+func (s *Repo) observe(binding session.Binding, operationID string) (Observation, error) {
 	var none Observation
 	path := s.layout.Publication(binding, operationID)
 	original, found, err := s.intent(path, binding)

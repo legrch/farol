@@ -61,7 +61,7 @@ type limits struct {
 	doctor      time.Duration
 }
 
-// Supervisor owns at most one tunnel-client. What may change that passes one
+// Client owns at most one tunnel-client. What may change that passes one
 // gate, the claim: it is free, configuring, preparing a start or spawning it.
 // Beside it, a tunnel is owned (current), a start is unresolved (uncertain), a
 // configuration is (unconfigured) or a Stop ended unknown (unstopped).
@@ -69,7 +69,7 @@ type limits struct {
 // Lock order: stopping, a run's ending, then mutex. mutex is never held across IO or a
 // call, and no ending is taken while it is held. The claim is not a lock:
 // nothing waits for it, save Stop for a spawn, and never with mutex held.
-type Supervisor struct {
+type Client struct {
 	config Config
 	system system
 	limits limits
@@ -86,7 +86,7 @@ type Supervisor struct {
 	unstopped    bool
 }
 
-var _ client.Tunnel = (*Supervisor)(nil)
+var _ client.Tunnel = (*Client)(nil)
 
 // run is one started group, kept until it is proven gone and released.
 type run struct {
@@ -109,7 +109,7 @@ type run struct {
 	life lifetime
 }
 
-func New(config Config) (*Supervisor, error) {
+func New(config Config) (*Client, error) {
 	if !absolute(config.Root) || !absolute(config.Home) || !absolute(config.Temp) ||
 		len(config.Anchor) == 0 || !absolute(config.Anchor[0]) ||
 		(config.Readiness != 0 && (config.Readiness < 100*time.Millisecond || config.Readiness > 30*time.Second)) {
@@ -124,8 +124,8 @@ func New(config Config) (*Supervisor, error) {
 
 // supervisor is one over config as it stands, with the host and the bounds of
 // the product.
-func supervisor(config Config) *Supervisor {
-	return &Supervisor{
+func supervisor(config Config) *Client {
+	return &Client{
 		config: config,
 		system: system{
 			spawn: spawn, signal: syscall.Kill, now: time.Now, after: time.After,
@@ -139,7 +139,7 @@ func supervisor(config Config) *Supervisor {
 	}
 }
 
-func (s *Supervisor) State() tunnel.State {
+func (s *Client) State() tunnel.State {
 	s.mutex.Lock()
 	current := s.current
 	state := tunnel.State{Running: s.uncertain != nil, Unresolved: s.uncertain != nil || s.unconfigured || s.unstopped}
@@ -156,7 +156,7 @@ func (s *Supervisor) State() tunnel.State {
 
 // Ready probes the endpoint observed for this exact client, and answers false
 // once anything about it changed.
-func (s *Supervisor) Ready(ctx context.Context) bool {
+func (s *Client) Ready(ctx context.Context) bool {
 	current, base := s.endpoint()
 	if current == nil || !s.system.ready(ctx, base+"/readyz") {
 		return false
@@ -167,7 +167,7 @@ func (s *Supervisor) Ready(ctx context.Context) bool {
 
 // Health reads the tunnel's own report once. The first instance it names is
 // kept for the life of this tunnel, for diagnostics only.
-func (s *Supervisor) Health(ctx context.Context) *tunnel.Health {
+func (s *Client) Health(ctx context.Context) *tunnel.Health {
 	current, base := s.endpoint()
 	if current == nil || s.State().Unresolved {
 		return nil
@@ -189,7 +189,7 @@ func (s *Supervisor) Health(ctx context.Context) *tunnel.Health {
 }
 
 // endpoint is the locator of a ready tunnel whose client has not ended.
-func (s *Supervisor) endpoint() (*run, string) {
+func (s *Client) endpoint() (*run, string) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.current == nil || s.current.health == "" || s.current.exit != nil || s.current.gone.Load() {
@@ -199,7 +199,7 @@ func (s *Supervisor) endpoint() (*run, string) {
 }
 
 // proven asks once more whether a reaped group is gone. It never signals.
-func (s *Supervisor) proven(r *run) bool {
+func (s *Client) proven(r *run) bool {
 	if r.gone.Load() {
 		return true
 	}
@@ -215,7 +215,7 @@ func (s *Supervisor) proven(r *run) bool {
 
 // watch records what is observed about the client, then ends its group: a
 // client that ended must not leave its group alive.
-func (s *Supervisor) watch(r *run) {
+func (s *Client) watch(r *run) {
 	defer close(r.watched)
 	var exit tunnel.Exit
 	said := false
@@ -241,7 +241,7 @@ func (s *Supervisor) watch(r *run) {
 }
 
 // forget drops a run whose group is proven gone.
-func (s *Supervisor) forget(r *run) {
+func (s *Client) forget(r *run) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.current == r {

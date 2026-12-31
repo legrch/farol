@@ -25,7 +25,7 @@ func newLifetime() lifetime {
 	return lifetime{phase: tunnel.Startup, reported: map[string]bool{}, announced: -1}
 }
 
-func (s *Supervisor) report(r *run, report tunnel.Report) {
+func (s *Client) report(r *run, report tunnel.Report) {
 	if s.config.Report == nil {
 		return
 	}
@@ -45,7 +45,7 @@ func (s *Supervisor) report(r *run, report tunnel.Report) {
 
 // reportClient says what the anchor said of the client, or that it said nothing,
 // in the phase of the moment it was seen.
-func (s *Supervisor) reportClient(r *run, phase string, said bool, exit tunnel.Exit) {
+func (s *Client) reportClient(r *run, phase string, said bool, exit tunnel.Exit) {
 	switch {
 	case !said:
 		s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "disconnect", Phase: phase, Code: "CONNECTOR_IPC_DISCONNECTED", Unknown: true})
@@ -58,7 +58,7 @@ func (s *Supervisor) reportClient(r *run, phase string, said bool, exit tunnel.E
 
 // reportReaped says that the anchor of a tunnel being closed was collected,
 // and how it was seen to end. That a KILL was sent is Forced, not its end.
-func (s *Supervisor) reportReaped(r *run, ended tunnel.Exit) {
+func (s *Client) reportReaped(r *run, ended tunnel.Exit) {
 	s.mutex.Lock()
 	closing := r.life.phase == tunnel.Closing
 	s.mutex.Unlock()
@@ -69,11 +69,11 @@ func (s *Supervisor) reportReaped(r *run, ended tunnel.Exit) {
 }
 
 // reportUnconfirmed says that the group of a tunnel may still run.
-func (s *Supervisor) reportUnconfirmed(r *run) {
+func (s *Client) reportUnconfirmed(r *run) {
 	s.report(r, tunnel.Report{Source: tunnel.AnchorSource, Event: "cleanup-unknown", Code: "CONNECTOR_STOP_UNCONFIRMED", Unknown: true})
 }
 
-func (s *Supervisor) phase(r *run, phase string) {
+func (s *Client) phase(r *run, phase string) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	r.life.phase = phase
@@ -81,7 +81,7 @@ func (s *Supervisor) phase(r *run, phase string) {
 
 // Closing annotates the current active tunnel for a stop the desktop is about
 // to make, or takes the annotation back.
-func (s *Supervisor) Closing(announce bool) {
+func (s *Client) Closing(announce bool) {
 	s.mutex.Lock()
 	r := s.current
 	if r == nil {

@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/config"
 )
 
-func fixture(t *testing.T) *File {
+func fixture(t *testing.T) *Repo {
 	t.Helper()
 	f := Open(filepath.Join(t.TempDir(), "config.toml"))
 	t.Cleanup(f.Close)
@@ -41,7 +41,7 @@ func missing(t *testing.T, path string) {
 	}
 }
 
-func run(t *testing.T, f *File, status string) *model.RollbackResult {
+func run(t *testing.T, f *Repo, status string) *model.RollbackResult {
 	t.Helper()
 	r, err := model.New(f).Rollback(t.Context(), model.RollbackCommand{})
 	if err != nil || r.Status != status {
@@ -374,7 +374,7 @@ func TestPinnedDirectory(t *testing.T) {
 }
 
 // Interpose after the final read, immediately before the real syscall.
-func atPublish(f *File, visit func(string)) {
+func atPublish(f *Repo, visit func(string)) {
 	exchange, move := f.exchange, f.move
 	f.exchange = func(from int, name string, to int, target string) error {
 		visit(target)

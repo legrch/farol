@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 )
 
-var _ client.Executables = Executables{}
+var _ client.Executables = Client{}
 
-// Executables is the local filesystem.
-type Executables struct{}
+// Client is the local filesystem.
+type Client struct{}

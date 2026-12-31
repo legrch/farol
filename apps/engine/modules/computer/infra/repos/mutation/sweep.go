@@ -51,7 +51,7 @@ func stagedKey(name string) string {
 // refuse; an error means a move was refused or is not confirmed. named says that
 // every name was listed and each is a record's, so that the inspection under the
 // same lock does not list them again for their names.
-func (r *Repository) setAsideStages(ctx context.Context) (named bool, err error) {
+func (r *Repo) setAsideStages(ctx context.Context) (named bool, err error) {
 	d, ok := r.disk.(*disk)
 	if !ok || r.ready(ctx) != nil {
 		return false, nil
@@ -68,7 +68,7 @@ func (r *Repository) setAsideStages(ctx context.Context) (named bool, err error)
 
 // freshHistory sets the stage files aside and qualifies what is left, under one
 // hold of the writer.
-func (r *Repository) freshHistory(ctx context.Context, selection SettledSelection) (bool, error) {
+func (r *Repo) freshHistory(ctx context.Context, selection SettledSelection) (bool, error) {
 	if r == nil || ctx == nil {
 		return false, errors.Join(errProcessSafetyUnconfirmed, unavailable())
 	}

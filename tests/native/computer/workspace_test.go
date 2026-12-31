@@ -27,7 +27,7 @@ func (c clock) Now() time.Time { return c.at }
 
 type revokeAfterRead struct {
 	files.Unasked
-	native *filesystem.Workspace
+	native *filesystem.Client
 	revoke func()
 }
 
@@ -41,7 +41,7 @@ func (w revokeAfterRead) List(ctx context.Context, r client.ListRequest) (*clien
 }
 
 // admittedLease is the one admission of a fixture over its in-memory owner.
-type admittedLease struct{ *access.Repository }
+type admittedLease struct{ *access.Repo }
 
 func (admittedLease) Binding() authority.Binding {
 	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
@@ -52,7 +52,7 @@ type leasedReads interface {
 	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
 }
 
-func leased(t *testing.T, grants *access.Repository, native client.Workspace, at clock) leasedReads {
+func leased(t *testing.T, grants *access.Repo, native client.Workspace, at clock) leasedReads {
 	t.Helper()
 	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: at}), admittedLease{grants})
 	if err != nil {
@@ -61,7 +61,7 @@ func leased(t *testing.T, grants *access.Repository, native client.Workspace, at
 	return service
 }
 
-func admittedFixture(t *testing.T) (string, *access.Repository, clock, workspacesvc.ReadQuery) {
+func admittedFixture(t *testing.T) (string, *access.Repo, clock, workspacesvc.ReadQuery) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

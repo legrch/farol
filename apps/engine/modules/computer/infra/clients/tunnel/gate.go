@@ -40,7 +40,7 @@ type claim struct {
 
 // claimStart opens the preparation of a start. The identity of an unresolved
 // start is answered before anything else is asked.
-func (s *Supervisor) claimStart(withdraw context.CancelFunc) (*claim, *client.TunnelStarted, error) {
+func (s *Client) claimStart(withdraw context.CancelFunc) (*claim, *client.TunnelStarted, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	switch {
@@ -58,7 +58,7 @@ func (s *Supervisor) claimStart(withdraw context.CancelFunc) (*claim, *client.Tu
 	return s.claim, nil, nil
 }
 
-func (s *Supervisor) claimConfiguration() (*claim, error) {
+func (s *Client) claimConfiguration() (*claim, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	switch {
@@ -73,14 +73,14 @@ func (s *Supervisor) claimConfiguration() (*claim, error) {
 	return s.claim, nil
 }
 
-func (s *Supervisor) release(held *claim) {
+func (s *Client) release(held *claim) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	s.releaseHeld(held)
 }
 
 // releaseHeld opens the gate if held still holds it; mutex is held.
-func (s *Supervisor) releaseHeld(held *claim) {
+func (s *Client) releaseHeld(held *claim) {
 	if s.claim == held {
 		s.claim = nil
 		close(held.released)
@@ -89,7 +89,7 @@ func (s *Supervisor) releaseHeld(held *claim) {
 
 // dispatch is the last question before a spawn: whether the start still holds
 // the gate. From a yes on, Stop waits for it and no longer takes it.
-func (s *Supervisor) dispatch(held *claim) bool {
+func (s *Client) dispatch(held *claim) bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.claim != held {
@@ -101,7 +101,7 @@ func (s *Supervisor) dispatch(held *claim) bool {
 
 // keep leaves a preparation's lock where a withdrawal finds it. It answers
 // false once the start no longer holds the gate.
-func (s *Supervisor) keep(held *claim, lock *os.File) bool {
+func (s *Client) keep(held *claim, lock *os.File) bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if s.claim != held {
@@ -115,7 +115,7 @@ func (s *Supervisor) keep(held *claim, lock *os.File) bool {
 // bounded time for one that is spawning to register what it started. It is
 // entered and left with mutex held, and reports false when a spawn is still
 // under way.
-func (s *Supervisor) settleStartHeld() bool {
+func (s *Client) settleStartHeld() bool {
 	held := s.claim
 	switch {
 	case held == nil || held.stage == configuring:

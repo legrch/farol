@@ -13,12 +13,12 @@ import (
 // It carries no wire IDs or app/domain DTOs on its public surface. Computer keeps
 // Current through final disclosure; promotion retains that exact owning handle.
 type ReadIntent struct {
-	facade  *Facade
+	facade  *Server
 	actual  capability.ReadTurn
-	current *admissionapi.Current
+	current *admissionapi.Server
 }
 
-func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest string) (*ReadIntent, error) {
+func (f *Server) AdmitReadIntent(ctx context.Context, binding Binding, digest string) (*ReadIntent, error) {
 	if f == nil || f.service == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
@@ -34,14 +34,14 @@ func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest st
 }
 
 // Current returns the once-captured public admission guard, not a new owner.
-func (r *ReadIntent) Current() (*admissionapi.Current, error) {
+func (r *ReadIntent) Current() (*admissionapi.Server, error) {
 	if r == nil || r.facade == nil || r.actual == nil || r.current == nil {
 		return nil, failure(lifecycle.Invalid)
 	}
 	return r.current, nil
 }
 
-func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
+func (f *Server) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
 		return failure(lifecycle.Invalid)
 	}
@@ -50,7 +50,7 @@ func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 
 // Admission captures the existing current-owner projection from THIS handle.
 // It neither admits work nor supplies Computer's separate permissions/leases.
-func (h *Handle) Admission() (*admissionapi.Current, error) {
+func (h *Handle) Admission() (*admissionapi.Server, error) {
 	if h == nil || h.current == nil {
 		return nil, failure(lifecycle.Invalid)
 	}

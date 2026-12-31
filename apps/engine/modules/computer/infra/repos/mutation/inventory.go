@@ -13,7 +13,7 @@ import (
 // pins of the state root and mutations directory captured now, after the
 // writer's own allowed lock creation. The copy owns no descriptor. The caller
 // holds r.mu.
-func (r *Repository) borrowDisk(ctx context.Context) (*disk, error) {
+func (r *Repo) borrowDisk(ctx context.Context) (*disk, error) {
 	if err := r.ready(ctx); err != nil {
 		return nil, err
 	}

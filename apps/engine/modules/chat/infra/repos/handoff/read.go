@@ -86,7 +86,7 @@ func reused(history []handoff.Record, r handoff.Record) bool {
 	}
 	return false
 }
-func (r *Repository) Load(ctx context.Context) (*handoff.Head, error) {
+func (r *Repo) Load(ctx context.Context) (*handoff.Head, error) {
 	if r == nil || r.owner == nil {
 		return nil, fail(Invalid, false)
 	}

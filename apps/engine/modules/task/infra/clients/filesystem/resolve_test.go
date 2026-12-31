@@ -18,7 +18,7 @@ func TestResolveFollowsLinksAndNamesWhyItCannot(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	var files Executables
+	var files Client
 	if got, refusal := files.Resolve(good); got != file || refusal != "" {
 		t.Fatal(got, refusal)
 	}

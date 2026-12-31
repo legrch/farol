@@ -383,12 +383,12 @@ func TestConnectorProcessKeepsUnpublishedOutput(t *testing.T) {
 // connectorProcessRealStore is the mutation repository itself, counting the
 // reservation the native double asks about before it spawns.
 type connectorProcessRealStore struct {
-	*mutationrepo.Repository
+	*mutationrepo.Repo
 	journal *connectorProcessJournalDouble
 }
 
 func (s connectorProcessRealStore) ConnectorProcessReservation(scope process.ConnectorScope) (repo.ProcessReservation, error) {
-	inner, err := s.Repository.ConnectorProcessReservation(scope)
+	inner, err := s.Repo.ConnectorProcessReservation(scope)
 	s.journal.scope = scope
 	return connectorProcessRealReservation{inner, s.journal}, err
 }
@@ -418,7 +418,7 @@ func (c *cancelledAfter) Err() error {
 	return nil
 }
 
-func disposableMutations(t *testing.T) (string, *mutationrepo.Repository) {
+func disposableMutations(t *testing.T) (string, *mutationrepo.Repo) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

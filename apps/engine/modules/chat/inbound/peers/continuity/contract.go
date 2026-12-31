@@ -12,12 +12,12 @@ type owner interface {
 	Concluded() (session.Fence, bool)
 }
 
-// Contract is the context of one launch.
-type Contract struct{ owner owner }
+// Server is the context of one launch.
+type Server struct{ owner owner }
 
 // New publishes the recovery of one launch.
-func New(recovery owner) *Contract {
-	return &Contract{owner: recovery}
+func New(recovery owner) *Server {
+	return &Server{owner: recovery}
 }
 
 type ConclusionRequest struct{}
@@ -31,7 +31,7 @@ type ConclusionResponse struct {
 }
 
 // Conclusion answers without waiting for a recovery under way.
-func (c *Contract) Conclusion(_ context.Context, _ ConclusionRequest) (*ConclusionResponse, error) {
+func (c *Server) Conclusion(_ context.Context, _ ConclusionRequest) (*ConclusionResponse, error) {
 	fence, concluded := c.owner.Concluded()
 	if !concluded {
 		return &ConclusionResponse{}, nil

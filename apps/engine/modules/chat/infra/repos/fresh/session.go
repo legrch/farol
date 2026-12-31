@@ -17,10 +17,10 @@ import (
 
 var errClaimUnconfirmed = errors.New("FRESH_SESSION_CLAIM_UNCONFIRMED")
 
-// Session is the held claim of one fresh session. The current Computer owner is
+// Repo is the held claim of one fresh session. The current Computer owner is
 // held by the caller; these additional permanent claims also exclude standalone
 // old Chat writers. No old bytes, claim or marker is reset.
-type Session struct {
+type Repo struct {
 	mu         sync.RWMutex
 	root       profile.Root
 	held       []*os.File
@@ -31,11 +31,11 @@ type Session struct {
 }
 
 // Root is the Chat root created for this session. It never changes after Acquire.
-func (s *Session) Root() profile.Root { return s.root }
+func (s *Repo) Root() profile.Root { return s.root }
 
 // Verify reports whether every claimed file and directory is still the one that
 // was claimed.
-func (s *Session) Verify() error {
+func (s *Repo) Verify() error {
 	if s == nil {
 		return errClaimUnconfirmed
 	}
@@ -48,7 +48,7 @@ func (s *Session) Verify() error {
 	return s.verifyHeld()
 }
 
-func (s *Session) verifyHeld() error {
+func (s *Repo) verifyHeld() error {
 	if s.closed {
 		return errClaimUnconfirmed
 	}
@@ -67,7 +67,7 @@ func (s *Session) verifyHeld() error {
 
 // Close releases every lock in reverse order of acquisition and keeps the first
 // outcome: a claim found lost is released and still reported.
-func (s *Session) Close() error {
+func (s *Repo) Close() error {
 	if s == nil {
 		return nil
 	}

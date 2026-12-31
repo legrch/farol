@@ -81,7 +81,7 @@ func (s *resultStorageFixture) poison() error {
 	return s.poisonErr
 }
 func (s *resultStorageFixture) close() error { s.closeCalls++; return s.closeErr }
-func durableFixture(t *testing.T, limits Limits) (*Native, *resultStorageFixture, context.CancelFunc) {
+func durableFixture(t *testing.T, limits Limits) (*Repo, *resultStorageFixture, context.CancelFunc) {
 	t.Helper()
 	life, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -93,7 +93,7 @@ func durableFixture(t *testing.T, limits Limits) (*Native, *resultStorageFixture
 	}
 	return n, s, cancel
 }
-func reopenFixture(t *testing.T, n *Native, s *resultStorageFixture, scope journal.Scope) *Native {
+func reopenFixture(t *testing.T, n *Repo, s *resultStorageFixture, scope journal.Scope) *Repo {
 	t.Helper()
 	next, err := newResultOwner(context.Background(), context.Background(), n.root, scope, n.limits, s)
 	if err != nil {
@@ -488,10 +488,10 @@ func TestDurableResultInvalidCompositionAndRequestsHaveNoStorageEffects(t *testi
 	if s.appendCalls != 0 || s.poisonCalls != 0 {
 		t.Fatal("validation mutated storage")
 	}
-	if _, err := new(Native).Read(ctx, repo.ResultRead{}); !errors.Is(err, Unavailable) {
+	if _, err := new(Repo).Read(ctx, repo.ResultRead{}); !errors.Is(err, Unavailable) {
 		t.Fatal("zero native owner accepted", err)
 	}
-	var absent *Native
+	var absent *Repo
 	if err := absent.Close(); !errors.Is(err, Invalid) {
 		t.Fatal("nil Close accepted", err)
 	}

@@ -39,17 +39,17 @@ type guard interface {
 	WithCurrent(context.Context, func(*admission.TaskBinding) error) error
 }
 
-// Current is captured from one successful owning admission by trusted assembly.
+// Server is captured from one successful owning admission by trusted assembly.
 // It has no body-ID lookup, latest-task lookup or method that creates authority.
 // Reuse it throughout one Computer operation and its final disclosure.
-type Current struct{ service guard }
+type Server struct{ service guard }
 
-func New(service guard) *Current {
+func New(service guard) *Server {
 	// A nil service must stay absent so that WithCurrent refuses it.
 	if service == (*admission.Capability)(nil) {
-		return &Current{}
+		return &Server{}
 	}
-	return &Current{service: service}
+	return &Server{service: service}
 }
 
 // WithCurrent calls inspect once under the live Chat owner's no-IO gate. nil is
@@ -57,7 +57,7 @@ func New(service guard) *Current {
 // callback, invalidates under Chat's gate, then releases it before Computer updates.
 // Computer's native qualification precedes its AccessRepository gate, which
 // precedes this gate. Neither callback can perform IO, mutation or reentrancy.
-func (c *Current) WithCurrent(ctx context.Context, inspect func(*TaskBinding) error) error {
+func (c *Server) WithCurrent(ctx context.Context, inspect func(*TaskBinding) error) error {
 	if c == nil || c.service == nil || inspect == nil {
 		return failure(admission.Invalid)
 	}

@@ -29,9 +29,9 @@ const (
 	labelsBytes = 65536
 )
 
-// Repository is one writer of the operations directory. Other processes may
+// Repo is one writer of the operations directory. Other processes may
 // write their own segments beside it.
-type Repository struct {
+type Repo struct {
 	directory string
 	limits    audit.Limits
 	now       func() time.Time
@@ -53,11 +53,11 @@ type Repository struct {
 	reads       map[string]segmentRead
 }
 
-var _ repo.Audit = (*Repository)(nil)
+var _ repo.Audit = (*Repo)(nil)
 
 // New opens nothing: the directory is made by the first write.
-func New(directory string, limits audit.Limits, now func() time.Time) *Repository {
-	r := &Repository{directory: directory, limits: limits, now: now, indexes: map[string]indexed{}, reads: map[string]segmentRead{},
+func New(directory string, limits audit.Limits, now func() time.Time) *Repo {
+	r := &Repo{directory: directory, limits: limits, now: now, indexes: map[string]indexed{}, reads: map[string]segmentRead{},
 		load: content, openFile: os.OpenFile, sync: (*os.File).Sync,
 		write: func(file *os.File, data []byte) error {
 			_, err := file.Write(data)
@@ -67,23 +67,23 @@ func New(directory string, limits audit.Limits, now func() time.Time) *Repositor
 	return r
 }
 
-func (r *Repository) name(at int64) string {
+func (r *Repo) name(at int64) string {
 	return fmt.Sprintf("%013s-%s", strconv.FormatInt(at, 10), r.NewID())
 }
 
 // NewID is a fresh version 4 UUID.
-func (r *Repository) NewID() string {
+func (r *Repo) NewID() string {
 	// Reading randomness never fails: the process dies where there is none.
 	made, _ := id.Random{}.New()
 	return made
 }
 
 // Writer is the name of this writer's own diagnostics.
-func (r *Repository) Writer() string { return r.writer }
+func (r *Repo) Writer() string { return r.writer }
 
 // Append stores the lines of entries in order. A segment holds one day's
 // entries, up to its size.
-func (r *Repository) Append(entries []audit.Entry) (err error) {
+func (r *Repo) Append(entries []audit.Entry) (err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(entries) == 0 {
@@ -157,7 +157,7 @@ func (r *Repository) Append(entries []audit.Entry) (err error) {
 // there is none or where something else grew it to its size: what is added past
 // that could never be read. A record torn by an earlier failure is closed with a
 // newline, so that it does not take the next one with it.
-func (r *Repository) openSegment(day int64) (*os.File, int64, fs.FileInfo, error) {
+func (r *Repo) openSegment(day int64) (*os.File, int64, fs.FileInfo, error) {
 	if r.segment == "" {
 		r.segmentTime = max(r.now().UnixMilli(), r.segmentTime+1)
 		r.segment, r.segmentDay = r.name(r.segmentTime)+".jsonl", day
@@ -191,7 +191,7 @@ func (r *Repository) openSegment(day int64) (*os.File, int64, fs.FileInfo, error
 
 // Labels reads the owner's workspace index. A missing or unreadable one labels
 // nothing, and one damaged label grants nothing to the others.
-func (r *Repository) Labels() []audit.Label {
+func (r *Repo) Labels() []audit.Label {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.validate() != nil {
@@ -213,7 +213,7 @@ func (r *Repository) Labels() []audit.Label {
 }
 
 // SaveLabels replaces the owner's workspace index.
-func (r *Repository) SaveLabels(labels []audit.Label) error {
+func (r *Repo) SaveLabels(labels []audit.Label) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := r.prepare(); err != nil {
@@ -223,7 +223,7 @@ func (r *Repository) SaveLabels(labels []audit.Label) error {
 }
 
 // SaveCounters replaces one writer's diagnostics file.
-func (r *Repository) SaveCounters(writer string, counters audit.Counters) error {
+func (r *Repo) SaveCounters(writer string, counters audit.Counters) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if !audit.Writer(writer) {
@@ -239,7 +239,7 @@ func (r *Repository) SaveCounters(writer string, counters audit.Counters) error 
 }
 
 // entries names the files of the directory in order.
-func (r *Repository) entries() ([]string, error) {
+func (r *Repo) entries() ([]string, error) {
 	found, err := os.ReadDir(r.directory)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

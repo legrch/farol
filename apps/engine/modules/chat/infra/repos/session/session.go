@@ -13,14 +13,14 @@ const (
 )
 
 // Load reads the session of a context, or false when it has none.
-func (s *Store) Load(ctx context.Context, binding session.Binding) (session.Session, bool, error) {
+func (s *Repo) Load(ctx context.Context, binding session.Binding) (session.Session, bool, error) {
 	if err := begin(ctx); err != nil {
 		return session.Session{}, false, err
 	}
 	return s.load(binding)
 }
 
-func (s *Store) load(binding session.Binding) (session.Session, bool, error) {
+func (s *Repo) load(binding session.Binding) (session.Session, bool, error) {
 	return record(s, s.layout.Session(binding), s.limits.SessionClass(), func(value any) (session.Session, error) {
 		return DecodeSession(value, binding)
 	})
@@ -29,7 +29,7 @@ func (s *Store) load(binding session.Binding) (session.Session, bool, error) {
 // Save replaces the session of a context. It needs the grant while a lease
 // stands, and one that completes an epoch under it also writes the proof of the
 // completed operation.
-func (s *Store) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
+func (s *Repo) Save(ctx context.Context, next session.Session, grant *session.Grant) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
@@ -63,7 +63,7 @@ func (s *Store) Save(ctx context.Context, next session.Session, grant *session.G
 	return unproven(s.complete(next, grant))
 }
 
-func (s *Store) complete(next session.Session, grant *session.Grant) error {
+func (s *Repo) complete(next session.Session, grant *session.Grant) error {
 	checkpoint, found, err := s.accepted(next)
 	if err != nil {
 		return err

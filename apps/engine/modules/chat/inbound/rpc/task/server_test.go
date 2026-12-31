@@ -54,11 +54,11 @@ func (silent) Println(...any) {}
 
 // later is a clock that a test moves.
 type later struct {
-	clock.System
+	clock.Client
 	by time.Duration
 }
 
-func (l *later) Now() time.Time { return l.System.Now().Add(l.by) }
+func (l *later) Now() time.Time { return l.Client.Now().Add(l.by) }
 
 // served are the methods over prepared, opened as boot does.
 func served(t *testing.T, ready *task.Service) map[string]envelope.Method {
@@ -113,7 +113,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal, err := ledger.New(ledger.Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.System{}, Log: silent{}})
+	journal, err := ledger.New(ledger.Deps{SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: records, Lease: held, Clock: clock.Client{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func starting(t *testing.T, state string, fresh bool) host {
 	}
 	conversations, err := retained.New(retained.Deps{
 		Previews: preview.New(&sync.Mutex{}),
-		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: journal, Clock: clock.System{}, Log: silent{}})
+		Settings: silent{}, Gate: &sync.Mutex{}, Records: saves, Shared: journal, Clock: clock.Client{}, Log: silent{}})
 	if err != nil {
 		t.Fatal(err)
 	}

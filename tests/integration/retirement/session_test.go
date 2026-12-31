@@ -18,7 +18,7 @@ import (
 // keeps it when the drain is unconfirmed.
 func TestFreshRoutesClaimOnlyAWellFormedClose(t *testing.T) {
 	service := session.New(session.Deps{
-		Gate: new(sync.Mutex), Claim: &fresh.Session{}, Interrupted: func() bool { return true },
+		Gate: new(sync.Mutex), Claim: &fresh.Repo{}, Interrupted: func() bool { return true },
 		Drain: func(context.Context) error { t.Fatal("unheld claim reached drain"); return nil },
 	})
 	open := func() map[string]envelope.Method {

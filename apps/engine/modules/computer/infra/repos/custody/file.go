@@ -34,8 +34,8 @@ var (
 	errMissing = errors.New("CONNECTOR_CREDENTIAL_MISSING")
 )
 
-// File is the key file of one private folder.
-type File struct {
+// Repo is the key file of one private folder.
+type Repo struct {
 	root string
 	// commit is asked once the new bytes are durable beside the file, rename puts
 	// them in its place, synced is asked once the replacement must be durable, and
@@ -46,7 +46,7 @@ type File struct {
 	looked func()
 }
 
-var _ repo.CredentialFile = (*File)(nil)
+var _ repo.CredentialFile = (*Repo)(nil)
 
 // The folder of the key sits beside the state directory, not under it.
 const (
@@ -60,19 +60,19 @@ func Folder(state string) string {
 }
 
 // Open names the folder of the key. Nothing is read or written yet.
-func Open(root string) (*File, error) {
+func Open(root string) (*Repo, error) {
 	if !filepath.IsAbs(root) {
 		return nil, errRoot
 	}
-	return &File{root: filepath.Clean(root), commit: func() error { return nil }, rename: os.Rename, synced: durable.Directory, looked: func() {}}, nil
+	return &Repo{root: filepath.Clean(root), commit: func() error { return nil }, rename: os.Rename, synced: durable.Directory, looked: func() {}}, nil
 }
 
-func (f *File) path() string {
+func (f *Repo) path() string {
 	return filepath.Join(f.root, name)
 }
 
 // prepare makes the folder private.
-func (f *File) prepare() error {
+func (f *Repo) prepare() error {
 	err := durable.Private(f.root)
 	if errors.Is(err, durable.ErrForeign) {
 		return errUnsafe
@@ -82,7 +82,7 @@ func (f *File) prepare() error {
 
 // check reads the saved file's own facts: a regular file with one name that
 // only its owner can reach. found is false where there is none.
-func (f *File) check() (bool, error) {
+func (f *Repo) check() (bool, error) {
 	info, err := os.Lstat(f.path())
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
@@ -110,7 +110,7 @@ func owned(info fs.FileInfo) bool {
 // Stored reports whether a key is saved: a private file which this process can
 // open. One it cannot open is an error and not an absent key. No byte of the key
 // is read, and the error names neither the path nor the key.
-func (f *File) Stored() (bool, error) {
+func (f *Repo) Stored() (bool, error) {
 	stored, err := f.opens()
 	var at *fs.PathError
 	if errors.As(err, &at) {
@@ -120,7 +120,7 @@ func (f *File) Stored() (bool, error) {
 }
 
 // opens looks at the saved file and then at what an open of it gives.
-func (f *File) opens() (bool, error) {
+func (f *Repo) opens() (bool, error) {
 	if err := f.prepare(); err != nil {
 		return false, err
 	}
@@ -148,7 +148,7 @@ func (f *File) opens() (bool, error) {
 
 // Digest identifies the saved key; it is false where none is saved. A file
 // longer than any key is unsafe and is not read to its end.
-func (f *File) Digest() (string, bool, error) {
+func (f *Repo) Digest() (string, bool, error) {
 	stored, err := f.Stored()
 	if err != nil || !stored {
 		return "", false, err
@@ -169,7 +169,7 @@ func (f *File) Digest() (string, bool, error) {
 }
 
 // Reference names the saved key to the tunnel client, which reads it itself.
-func (f *File) Reference() (string, error) {
+func (f *Repo) Reference() (string, error) {
 	stored, err := f.Stored()
 	switch {
 	case err != nil:
@@ -184,7 +184,7 @@ func (f *File) Reference() (string, error) {
 // this user under exactly its names. A link is not followed and not removed. The
 // caller is the only writer of the folder. An error says that a copy may be left
 // and names neither the path nor the key.
-func (f *File) Sweep() error {
+func (f *Repo) Sweep() error {
 	err := f.sweep()
 	var at *fs.PathError
 	if errors.As(err, &at) {
@@ -193,7 +193,7 @@ func (f *File) Sweep() error {
 	return err
 }
 
-func (f *File) sweep() error {
+func (f *Repo) sweep() error {
 	if err := f.prepare(); err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func (f *File) sweep() error {
 // is repo.CredentialKept. After one from the rename on the file is read back
 // once: the key it held before is a kept one, and the new one is saved once the
 // folder is synced. Over anything else it is unknown which key is saved.
-func (f *File) Store(value connector.Secret) (err error) {
+func (f *Repo) Store(value connector.Secret) (err error) {
 	unsure := false
 	var temporary string
 	defer func() {
@@ -282,7 +282,7 @@ func (f *File) Store(value connector.Secret) (err error) {
 	return err
 }
 
-func (f *File) replace(temporary string) error {
+func (f *Repo) replace(temporary string) error {
 	if err := f.rename(temporary, f.path()); err != nil {
 		return err
 	}

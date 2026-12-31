@@ -21,7 +21,7 @@ import (
 
 const first, second = "fixture-runtime-key-first-000000", "fixture-runtime-key-second-00000"
 
-func open(t *testing.T) (*File, string) {
+func open(t *testing.T) (*Repo, string) {
 	t.Helper()
 	base, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -139,10 +139,10 @@ func left(t *testing.T, root, id string) string {
 const died, diedToo = "0f8fad5b-d9cb-469f-a165-70867728950e", "7c9e6679-7425-40de-944b-e07fc1f90ae7"
 
 func TestTheCopiesOfAStoreThatDiedAreRemoved(t *testing.T) {
-	for label, look := range map[string]func(*File) error{
-		"by a look":    (*File).Sweep,
-		"by a new key": func(file *File) error { return file.Store(connector.NewSecret(first)) },
-		"kept key": func(file *File) error {
+	for label, look := range map[string]func(*Repo) error{
+		"by a look":    (*Repo).Sweep,
+		"by a new key": func(file *Repo) error { return file.Store(connector.NewSecret(first)) },
+		"kept key": func(file *Repo) error {
 			file.commit = func() error { return errors.New("full") }
 			_ = file.Store(connector.NewSecret(second))
 			return nil
@@ -292,12 +292,12 @@ func (*owner) State() connector.Process { return connector.Process{} }
 
 // heard keeps the error of the last store.
 type heard struct {
-	*File
+	*Repo
 	err error
 }
 
 func (h *heard) Store(value connector.Secret) error {
-	h.err = h.File.Store(value)
+	h.err = h.Repo.Store(value)
 	return h.err
 }
 
@@ -382,7 +382,7 @@ func TestAFailedReplacementIsSettledByWhatTheFileHolds(t *testing.T) {
 			}
 			records := &owner{}
 			records.document, _ = decoded.(*document.Object)
-			keys, asked, reads := &heard{File: file}, 0, 0
+			keys, asked, reads := &heard{Repo: file}, 0, 0
 			file.rename = func(from, to string) error {
 				if !c.refused || c.carried {
 					if err := os.Rename(from, to); err != nil {

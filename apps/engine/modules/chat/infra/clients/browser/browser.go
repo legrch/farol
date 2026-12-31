@@ -41,29 +41,29 @@ const MaxPromptBytes = 8192
 type Clock interface{ NowMillis() uint64 }
 type Scope struct{ ProfileID, BackendGeneration string }
 
-// Adapter owns only immutable composition and mapping. The live Chat owner owns
+// Client owns only immutable composition and mapping. The live Chat owner owns
 // one-shot intent/queue/result state; Root/Desktop own physical correlation and
 // witness consumption. There is no retry loop, fallback or private scheduler.
-type Adapter struct {
+type Client struct {
 	lifetime context.Context
 	scope    Scope
 	exchange client.Exchange
 	clock    Clock
 }
 
-var _ client.Browser = (*Adapter)(nil)
+var _ client.Browser = (*Client)(nil)
 
-func New(ctx context.Context, scope Scope, exchange client.Exchange, clock Clock) (*Adapter, error) {
+func New(ctx context.Context, scope Scope, exchange client.Exchange, clock Clock) (*Client, error) {
 	if nilCapability(ctx) || ctx.Err() != nil || nilCapability(exchange) || nilCapability(clock) || !opaque.Valid(scope.ProfileID) || !opaque.Valid(scope.BackendGeneration) {
 		return nil, Invalid
 	}
-	return &Adapter{lifetime: ctx, scope: scope, exchange: exchange, clock: clock}, nil
+	return &Client{lifetime: ctx, scope: scope, exchange: exchange, clock: clock}, nil
 }
 
 // call sends once. The remaining budget is relative only for ctx cancellation;
 // the command retains the exact absolute UTC deadline for Root/physical checks.
 // No goroutine is started to abandon or duplicate an Exchange that ignores ctx.
-func (a *Adapter) call(command bridge.Command, deadline uint64) (bridge.Reply, error) {
+func (a *Client) call(command bridge.Command, deadline uint64) (bridge.Reply, error) {
 	if a == nil || a.lifetime.Err() != nil {
 		return nil, Expired
 	}
@@ -92,7 +92,7 @@ func (a *Adapter) call(command bridge.Command, deadline uint64) (bridge.Reply, e
 	}
 	return reply, nil
 }
-func (a *Adapter) validLease(lease browser.Lease) bool {
+func (a *Client) validLease(lease browser.Lease) bool {
 	if a == nil {
 		return false
 	}
@@ -104,7 +104,7 @@ func (a *Adapter) validLease(lease browser.Lease) bool {
 	}
 	return i.ProfileID == a.scope.ProfileID && lease.BackendGeneration == a.scope.BackendGeneration && i.TurnGeneration > 0 && lease.SlotOrdinal >= 1 && lease.SlotOrdinal <= 5 && lease.SlotGeneration > 0
 }
-func (a *Adapter) validBinding(b browser.Binding) bool {
+func (a *Client) validBinding(b browser.Binding) bool {
 	return a.validLease(b.Lease) && opaque.Valid(b.ViewID) && b.ViewGeneration > 0 && b.DocumentGeneration > 0 && ((b.ProviderState == browser.ProviderHome && b.ConversationID == "") || (b.ProviderState == browser.ProviderBound && opaque.Valid(b.ConversationID)))
 }
 func validCode(s string) bool {
@@ -126,7 +126,7 @@ func validPrevious(user, reply string) bool {
 	return (user == "" && reply == "") || (opaque.Valid(user) && opaque.Valid(reply))
 }
 
-func (a *Adapter) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
 	if !a.validLease(r.Lease) || !r.Target.Valid() {
 		return nil, Invalid
 	}
@@ -158,7 +158,7 @@ func (a *Adapter) Prepare(r client.PrepareRequest) (*client.PrepareResponse, err
 	}
 	return &client.PrepareResponse{Saved: reply.Saved, Readiness: client.Readiness(reply.Readiness), Binding: b, Code: reply.Code}, nil
 }
-func (a *Adapter) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (a *Client) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
 	if !a.validBinding(r.Binding) || !r.Requested.Valid() || !r.Required.Valid(r.Requested) || !kerneldigest.Valid(r.IntentDigest) || !validPrevious(r.PreviousUserTurnID, r.PreviousReplyID) {
 		return nil, Invalid
 	}
@@ -176,7 +176,7 @@ func (a *Adapter) VerifySend(r browser.VerifySendRequest) (*browser.SendVerifica
 	}
 	return &proof, nil
 }
-func (a *Adapter) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (a *Client) Send(r client.SendRequest) (*client.SendResponse, error) {
 	v := r.Verification
 	expected := browser.VerifySendRequest{Binding: r.Binding, Requested: v.Pinned, Required: v.Required, PreviousUserTurnID: v.PreviousUserTurnID, PreviousReplyID: v.PreviousReplyID, IntentDigest: r.IntentDigest}
 	if !a.validBinding(r.Binding) || !kerneldigest.Valid(r.IntentDigest) || len(r.Prompt) < 1 || len(r.Prompt) > MaxPromptBytes || !utf8.ValidString(r.Prompt) || !validPrevious(v.PreviousUserTurnID, v.PreviousReplyID) || !browser.ValidVerification(expected, &v) || v.Observed.ObservedAtMillis > a.clock.NowMillis() {
@@ -197,7 +197,7 @@ func (a *Adapter) Send(r client.SendRequest) (*client.SendResponse, error) {
 	}
 	return &client.SendResponse{Binding: r.Binding, VerificationID: reply.VerificationID, Status: client.SendStatus(reply.Status), Code: reply.Code}, nil
 }
-func (a *Adapter) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (a *Client) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
 	limit := r.Limit
 	if limit == 0 {
 		limit = browser.MaxObserveEvents
@@ -234,7 +234,7 @@ func (a *Adapter) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, e
 	}
 	return result, nil
 }
-func (a *Adapter) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
+func (a *Client) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
 	if !a.validBinding(r.Binding) {
 		return nil, Invalid
 	}
@@ -253,7 +253,7 @@ func (a *Adapter) Cancel(r client.CancelRequest) (*client.CancelResponse, error)
 	}
 	return &client.CancelResponse{Binding: r.Binding, Status: client.CancelStatus(reply.Status), Code: reply.Code}, nil
 }
-func (a *Adapter) Dispose(r client.DisposeRequest) (*client.DisposeResponse, error) {
+func (a *Client) Dispose(r client.DisposeRequest) (*client.DisposeResponse, error) {
 	if !a.validLease(r.Lease) {
 		return nil, Invalid
 	}

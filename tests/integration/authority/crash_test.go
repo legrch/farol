@@ -145,12 +145,12 @@ func (c closable) Close(context.Context, capability.CloseOrder) (connector.Closu
 }
 
 type written struct {
-	*settingsrepo.File
+	*settingsrepo.Repo
 	f *fuse
 }
 
 func (w written) SaveConditional(expected, next *document.Object, fence repo.DocumentFence) repo.DocumentWrite {
-	out := w.File.SaveConditional(expected, next, fence)
+	out := w.Repo.SaveConditional(expected, next, fence)
 	if out.Publication == settings.DocumentCommitted {
 		w.f.after("settings:write")
 	}
