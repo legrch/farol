@@ -2449,7 +2449,8 @@ function localRule(from, to, target, source) {
 // ADR-0002 file structure: x.go pairs with at most x_test.go (platform
 // suffixes included), <package>_test.go is the only unpaired test, files with
 // behavior outside boot, cmd and gen have their test, and boot holds its files
-// and its containers with no tests or test data.
+// and its containers with no test data and no tests but those of a container:
+// beside its file, or container_test.go for what several of them share.
 function structureReports(files, bootTestdata, behavior, clauses, report) {
   const directories = new Map();
   for (const file of files) {
@@ -2471,12 +2472,20 @@ function structureReports(files, bootTestdata, behavior, clauses, report) {
   for (const [directory, entry] of directories) {
     const zone = classify(directory);
     if (zone.kind === "boot") {
-      for (const { file } of entry.tests)
-        report(
-          "GO_BOOT_TEST",
-          file,
-          "Boot has no tests; whole-graph tests live under tests/",
-        );
+      const container = inEngine(directory) === "boot/container";
+      for (const { file, key } of entry.tests)
+        if (!container)
+          report(
+            "GO_BOOT_TEST",
+            file,
+            "Boot has no tests here; whole-graph tests live under tests/",
+          );
+        else if (key !== "container" && !entry.sources.has(key))
+          report(
+            "GO_BOOT_TEST",
+            file,
+            `No ${key}.go beside this test; what several files share belongs in container_test.go, engine behavior under tests/`,
+          );
       const [stems, owner] = {
         boot: [bootFiles, "Boot"],
         "boot/container": [containerFiles, "A container"],

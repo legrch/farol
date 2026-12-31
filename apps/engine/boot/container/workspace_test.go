@@ -36,6 +36,7 @@ type freshShellNativeInput struct {
 	Bundle, Workspace string
 	Generation        int
 }
+
 type freshShellNativeResult struct {
 	Group, Descendants, Receipt string
 	Drained                     bool

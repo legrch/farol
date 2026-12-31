@@ -1,0 +1,736 @@
+package container
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/boot/bind"
+	chatinspection "github.com/legrch/farol/apps/engine/modules/chat/app/services/inspection"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/recovery"
+	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
+	ledgercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
+	hostservice "github.com/legrch/farol/apps/engine/modules/computer/app/services/host"
+	mutationsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
+	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
+	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/profile"
+	"github.com/legrch/farol/tests/support/mapping"
+	rootstate "github.com/legrch/farol/tests/support/publication"
+	"github.com/legrch/farol/tests/support/workspacefixture"
+	"golang.org/x/sys/unix"
+)
+
+// typedCalls are the calls a composed root opens on the typed contract.
+func typedCalls() workspacerpc.Typed {
+	typed, err := TypedCalls()
+	if err != nil {
+		panic(err)
+	}
+	return typed
+}
+
+// Real root/application/contract with controlled authority and native ports.
+// No Chat service, participants, native filesystem or provider is constructed.
+type settingsStoreFixture struct {
+	*chatComputerStore
+	after func()
+}
+
+func (s *settingsStoreFixture) WithOwnerApproval(ctx context.Context, inspect func(accessrepo.Status, *authority.Approval) error) error {
+	a := s.approval.Clone()
+	err := inspect(accessrepo.Status{Revision: s.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
+	if s.after != nil {
+		s.after()
+	}
+	return err
+}
+
+func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *workspacefixture.Settings, wire.ComputerSettingsListRequest) {
+	t.Helper()
+	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
+	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
+		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
+	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	native := &workspacefixture.Settings{}
+	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
+	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
+	if _, err := root.rootState().Withdraw(); err != nil {
+		t.Fatal(err)
+	}
+	return root, store, native, wire.ComputerSettingsListRequest{Publication: publication, WorkspaceId: "work", RelativePath: "."}
+}
+
+const (
+	writtenComputer = "00000000-0000-4000-8000-000000000001"
+	writtenFolder   = "00000000-0000-4000-8000-000000000002"
+)
+
+// checkedDocument approves reading one verified folder.
+func checkedDocument(t *testing.T) *document.Object {
+	t.Helper()
+	first, err := document.Default(writtenComputer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decode := func(text string) any {
+		value, err := document.Decode([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	build := strings.Repeat("c", 64)
+	folder := decode(`{"workspaceId":"` + writtenFolder + `","root":"/a","label":"A","access":"read","excludedPaths":[],"rootIdentity":{"device":"1","inode":"2"},"accessCheck":{"buildId":"` + build +
+		`","computerGeneration":1,"verifiedAt":"2026-10-04T09:00:00.000Z","rootIdentity":{"device":"1","inode":"2"}}}`)
+	proof := decode(`{"profile":"readonly-computer/1","configRevision":1,"workspaceId":"` + writtenFolder +
+		`","runtimeGeneration":"r","buildId":"` + build + `","protocol":"p","verifiedAt":"2026-10-04T09:00:00.000Z"}`)
+	d, err := document.Parse(first.With("computer.workspaces", []any{folder}).With("setup.computer.configured", true).
+		With("setup.computer.reachable", "reachable").With("setup.computer.verified", proof))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// writtenRoot is a private directory and a composed ingress of the computer the
+// documents name, over a real access Store.
+func writtenRoot(t *testing.T) (*ComputerIngress, *accessrepo.Store, func(string) string, *chatComputerFixture) {
+	t.Helper()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := func(name string) string {
+		path := filepath.Join(root, name)
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	store, err := accessrepo.Create(directory("computer"), accessrepo.Binding{ProfileID: "profile", OwnerID: "owner-desktop", ComputerID: writtenComputer}, accessrepo.Clock{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	chat := newChatComputerFixture(t)
+	ingress, err := newComputerIngress(store, chat.service, &workspacefixture.Workspace{}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, "owner-desktop", writtenComputer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ingress, store, directory, chat
+}
+
+// unconnected is the owner of the authority over a connector that neither runs
+// nor starts.
+var unconnected = authoritysvc.Reservation{Authority: authoritysvc.New(authoritysvc.Dependencies{Connector: idleConnector{}})}
+
+type idleConnector struct{ capability.ExecutionConnector }
+
+func (idleConnector) Running() bool { return false }
+
+func (idleConnector) Starting() bool { return false }
+
+// The composed writer's withdrawal lets the admission under way finish: while
+// the effects gate is held, a publication of the settings leaves the fence
+// where it is.
+func TestStartedDocumentWithdrawalWaitsForTheAdmission(t *testing.T) {
+	ctx := context.Background()
+	ingress, store, directory, _ := writtenRoot(t)
+	runtime := &container{computers: computerOwners{connector: &Connector{}}}
+	runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
+	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
+	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
+		t.Fatal(err)
+	}
+	publish := func(operation string) {
+		out, err := settingsMethods(t, runtime.computer().settings, runtime.computer().settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		if err != nil || out == nil || out.Status != "ok" || !strings.Contains(string(out.Data), `"status":"done"`) {
+			t.Error("publication", out, err)
+		}
+	}
+	publish("first-publication")
+	fence := ingress.rootState().Revision()
+	done := make(chan struct{})
+	ingress.held.Effects.Lock()
+	go func() {
+		defer close(done)
+		publish("crossing-publication")
+	}()
+	select {
+	case <-done:
+		t.Error("published while the gate was held")
+	case <-time.After(100 * time.Millisecond):
+	}
+	held := ingress.rootState().Revision()
+	ingress.held.Effects.Unlock()
+	<-done
+	if held != fence || ingress.rootState().Revision() == fence {
+		t.Fatal("withdrawn across the admission", fence, held)
+	}
+}
+
+// A Quit still writes the settings after the root closed: the document spends its
+// operation IDs in a set of its own.
+func TestTheSettingsAreServedAfterTheRootClosed(t *testing.T) {
+	ctx := context.Background()
+	ingress, store, directory, _ := writtenRoot(t)
+	runtime := &container{computers: computerOwners{connector: &Connector{}}}
+	runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
+	runtime.computer().desktopFacts = hostservice.New(hostservice.Dependencies{})
+	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
+	if err := runtime.startDocument(ctx, area, directory("state")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ingress.root.Poison(ctx, publication.PoisonCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if ingress.claim("root") == nil {
+		t.Fatal("the closed root still claims")
+	}
+	methods := settingsMethods(t, runtime.computer().settings, runtime.computer().settingsClaim)
+	for method, body := range map[string]string{
+		"change":  `{"kind":"visitStep","now":"","input":"{\"step\":\"chatgpt\"}"}`,
+		"publish": `{}`,
+	} {
+		request := envelope.Request{OperationID: "quit-" + method, Body: json.RawMessage(body)}
+		out, err := methods["computer.settings.document."+method].Handle(ctx, request)
+		var answer wire.SettingsDocumentAnswer
+		if err != nil || out.Status != "ok" || json.Unmarshal(out.Data, &answer) != nil || answer.State.Document == nil || method == "change" && answer.Status != "done" {
+			t.Fatal(method, out, err)
+		}
+		if out, err := methods["computer.settings.document."+method].Handle(ctx, request); err != nil || out.Code != "settings_document_repeated" {
+			t.Fatal("repeated", method, out, err)
+		}
+	}
+	if shown := shownState(t, methods); shown.Document == nil {
+		t.Fatal(shown)
+	}
+}
+
+// settingsMethods are the settings methods over owner as boot opens them.
+func settingsMethods(t *testing.T, owner *settingssvc.Service, claim func(string) error) map[string]envelope.Method {
+	t.Helper()
+	methods, err := invocation.Open(bind.Settings(owner, claim))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return methods
+}
+
+// shownState is what the window is shown now.
+func shownState(t *testing.T, methods map[string]envelope.Method) wire.SettingsDocumentState {
+	t.Helper()
+	body := fmt.Sprintf(`{"after":"0","deadlineMillis":"%d"}`, time.Now().Add(time.Second).UnixMilli())
+	out, err := methods["computer.settings.document.next"].Handle(context.Background(), envelope.Request{Body: json.RawMessage(body)})
+	if err != nil || out.Status != "ok" {
+		t.Fatal(out, err)
+	}
+	var state wire.SettingsDocumentState
+	if err := json.Unmarshal(out.Data, &state); err != nil {
+		t.Fatal(err)
+	}
+	return state
+}
+
+// An established profile whose document is gone is not a first run: nothing is
+// written or published, at this start or the next.
+func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) {
+	ctx := context.Background()
+	ingress, store, directory, _ := writtenRoot(t)
+	state := directory("state")
+	files, err := settingsrepo.Open(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := files.Save(checkedDocument(t), repo.DocumentFence{}); err != nil {
+		t.Fatal(err)
+	}
+	area := &settingsArea{launch: NativeLaunch{ComputerID: writtenComputer, SettingsMutations: true}, stores: &storageArea{buildID: strings.Repeat("c", 64)}}
+	start := func() *container {
+		t.Helper()
+		runtime := &container{computers: computerOwners{connector: &Connector{}}}
+		runtime.computer().ingress, runtime.computer().store, runtime.computer().reserving = ingress, store, unconnected
+		if err := runtime.startDocument(ctx, area, state); err != nil {
+			t.Fatal(err)
+		}
+		return runtime
+	}
+	call := func(runtime *container, operation string) wire.SettingsDocumentAnswer {
+		t.Helper()
+		out, err := settingsMethods(t, runtime.computer().settings, runtime.computer().settingsClaim)["computer.settings.document.publish"].Handle(ctx, envelope.Request{OperationID: operation, Body: json.RawMessage(`{}`)})
+		if err != nil || out.Status != "ok" {
+			t.Fatal(out, err)
+		}
+		var answer wire.SettingsDocumentAnswer
+		if err := json.Unmarshal(out.Data, &answer); err != nil {
+			t.Fatal(err)
+		}
+		return answer
+	}
+	if answer := call(start(), "publish-established"); answer.Status != "done" {
+		t.Fatal(answer.Status, answer.Code)
+	}
+	before, err := store.Status(ctx)
+	if err != nil || before.Generation == 0 {
+		t.Fatal("no approval was published", before, err)
+	}
+	saved := filepath.Join(state, "config.json")
+	if err := os.Remove(saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, operation := range []string{"publish-lost", "publish-lost-again"} {
+		answer := call(start(), operation)
+		if answer.Status == "done" || answer.State.Document != nil || answer.State.Error == nil || *answer.State.Error != "SETTINGS_READ_FAILED" {
+			t.Fatal("served over a lost document", answer.Status)
+		}
+		if _, err := os.Lstat(saved); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("a default was written", err)
+		}
+		if after, err := store.Status(ctx); err != nil || after != before {
+			t.Fatal("the store moved", before, after, err)
+		}
+	}
+}
+
+const deliveryOperation = "00000000-0000-4000-8000-000000000003"
+
+type deliveryStoreFixture struct {
+	value        deliverydomain.Snapshot
+	reads, saves int
+	saveFault    string
+	beforeSave   func(deliverydomain.Change)
+}
+
+func copyDeliverySnapshot(v deliverydomain.Snapshot) deliverydomain.Snapshot {
+	if v.Pending != nil {
+		p := *v.Pending
+		v.Pending = &p
+	}
+	return v
+}
+
+func (s *deliveryStoreFixture) Load(context.Context) (deliverydomain.Snapshot, error) {
+	s.reads++
+	return copyDeliverySnapshot(s.value), nil
+}
+
+func (s *deliveryStoreFixture) CompareAndSet(_ context.Context, c deliverydomain.Change) (delivery.SaveResult, error) {
+	s.saves++
+	if s.beforeSave != nil {
+		s.beforeSave(c)
+	}
+	if !reflect.DeepEqual(s.value, c.Expected) || s.saveFault == "before" {
+		return delivery.SaveResult{Publication: deliverydomain.NotWritten}, nil
+	}
+	s.value.Revision++
+	s.value.Pending = c.Next
+	s.value.VerificationInvalidated = s.value.VerificationInvalidated || c.InvalidateVerification
+	s.value = copyDeliverySnapshot(s.value)
+	if s.saveFault == "after" {
+		return delivery.SaveResult{Publication: deliverydomain.Unknown}, errors.New("lost publication")
+	}
+	copy := copyDeliverySnapshot(s.value)
+	return delivery.SaveResult{Publication: deliverydomain.Committed, Readback: &copy}, nil
+}
+
+// deliveryRoot is the composed delivery owner over its mutation owner. The
+// folder commands reach it in process: it has no wire route of its own.
+type deliveryRoot struct {
+	owner     *delivery.Capability
+	mutations *SettingsMutationIngress
+}
+
+func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (delivery.Offer, error) {
+	edits := make([]state.TextEdit, len(in.Edits))
+	for i, edit := range in.Edits {
+		edits[i] = state.TextEdit{OldText: edit.OldText, NewText: edit.NewText}
+	}
+	out, err := s.owner.Apply(ctx, delivery.ApplyCommand{OperationID: operation, WorkspaceID: in.WorkspaceId,
+		Publication: mapping.PublicationFromWire(in.Publication),
+		Operation:   delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+	if err != nil {
+		return delivery.Offer{}, err
+	}
+	return out.Offer, nil
+}
+
+func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (delivery.Offer, error) {
+	out, err := s.owner.Observe(ctx, delivery.ObserveCommand{Pending: pending})
+	if err != nil {
+		return delivery.Offer{}, err
+	}
+	return out.Offer, nil
+}
+
+func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending delivery.Pending) error {
+	_, err := s.owner.Acknowledge(ctx, delivery.AcknowledgeCommand{ReceiptID: receipt, Pending: pending})
+	return err
+}
+
+// offered is an offer that carries an outcome and the ID to acknowledge it.
+func offered(o delivery.Offer) bool { return o.Outcome != nil && o.ReceiptID != "" }
+
+// deliveryLoadFault answers every Load with one failure.
+type deliveryLoadFault struct {
+	*deliveryStoreFixture
+	err error
+}
+
+func (s deliveryLoadFault) Load(context.Context) (deliverydomain.Snapshot, error) {
+	s.reads++
+	return deliverydomain.Snapshot{}, s.err
+}
+
+// withDeliveryStore recomposes a runtime's still unused delivery owner over a
+// controlled store: the fixtures have no desktop Settings responder.
+func withDeliveryStore(t *testing.T, runtime *container, store delivery.Store) {
+	t.Helper()
+	owner, err := newSettingsDelivery(viewMutations(runtime.computer().mutations), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime.computer().settingsDelivery = owner
+}
+
+// settingsMutationOperation is the data of one ledger record, which only the
+// test seam reaches.
+type settingsMutationOperation = ledgercap.Fields[*mutationsvc.Attempt, *processsvc.Attempt]
+
+// taskSelection is the Task selection a publication record carries.
+type taskSelection = publicationpeer.Selection
+
+// SettingsMutationIngress is these composition tests' view of one mutation
+// owner beside its root. dependencies are the owner's own.
+type SettingsMutationIngress struct {
+	*writeOwner
+	dependencies *computercapability.MutationOwners
+}
+
+// viewMutations is the view of owner, nil for none.
+func viewMutations(owner *writeOwner) *SettingsMutationIngress {
+	if owner == nil {
+		return nil
+	}
+	return &SettingsMutationIngress{writeOwner: owner, dependencies: &owner.Writes}
+}
+
+// owned is the owner under the view, nil for no view.
+func (s *SettingsMutationIngress) owned() *writeOwner {
+	if s == nil {
+		return nil
+	}
+	return s.writeOwner
+}
+
+// edit makes one edit through the owner itself, in the values of a delivery.
+func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in wire.ComputerSettingsEditRequest) (*delivery.Outcome, error) {
+	edits := make([]state.TextEdit, len(in.Edits))
+	for i, v := range in.Edits {
+		edits[i] = state.TextEdit{OldText: v.OldText, NewText: v.NewText}
+	}
+	return s.owned().Edits().Execute(ctx, delivery.Selection{OperationID: operation}, delivery.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
+		Operation: delivery.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
+}
+
+func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
+
+func newSettingsDelivery(mutations *SettingsMutationIngress, store delivery.Store) (*delivery.Capability, error) {
+	return mutations.owned().Delivery(store)
+}
+
+// Ledger and claim-set reads and writes for the operation pins below. Each
+// takes the lock that guards its state today; a move of that state changes
+// these helpers, not the pins.
+// fixture reads the operation ledger without its lock, as tests read its
+// fields before the ledger moved.
+func (s *SettingsMutationIngress) fixture() ledgercap.Fixture[*mutationsvc.Attempt, *processsvc.Attempt] {
+	return ledgercap.FixtureOf(s.Capability)
+}
+
+// claims reads the root's claim set without its lock.
+func (s *ComputerIngress) claims() claimcap.Fixture { return claimcap.FixtureOf(s.operations) }
+
+// withClaims gives a literal root its publication service and claim set, as
+// its constructor does.
+func withClaims(root *ComputerIngress) *ComputerIngress {
+	root.typed = typedCalls()
+	if err := root.compose(); err != nil {
+		panic(err)
+	}
+	return root
+}
+
+// rootState reads and sets the root publication state without its locks, as
+// tests read its fields before it moved to the publication service.
+func (s *ComputerIngress) rootState() rootstate.State { return rootstate.Of(s.root) }
+
+// known is the root's live publication record, nil without one.
+func (s *ComputerIngress) known() *publication.Known { return s.rootState().Known() }
+
+// setKnown replaces the root's publication record.
+func (s *ComputerIngress) setKnown(known *publication.Known) { s.rootState().SetKnown(known) }
+
+// receipt is the live record's wire receipt.
+func (s *ComputerIngress) receipt() wire.ComputerAuthorityPublication {
+	return mapping.PublicationToWire(s.known().Publication)
+}
+
+// task is the live record's Task selection, which tests may mutate.
+func (s *ComputerIngress) task() *taskSelection { return s.known().Task.(*taskSelection) }
+
+// withKnown installs a publication record on a literal root, as Publish
+// does.
+func withKnown(root *ComputerIngress, receipt wire.ComputerAuthorityPublication, approval authority.Approval) *ComputerIngress {
+	root.setKnown(&publication.Known{Publication: mapping.PublicationFromWire(receipt), Approval: approval, Task: &taskSelection{}})
+	return root
+}
+
+// editLedgerState changes the ledger's admission state with its Gate held,
+// through a view of the ledger's own.
+func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State)) {
+	view, err := s.Processes()
+	if err != nil {
+		panic(err)
+	}
+	view.With(func(held repo.LedgerHeld[*processsvc.Attempt]) { change(held.State()) })
+}
+
+// underLedgerGate runs change with the ledger's own lock held.
+func underLedgerGate(s *SettingsMutationIngress, change func()) {
+	s.fixture().Gate().Lock()
+	defer s.fixture().Gate().Unlock()
+	change()
+}
+
+// Actual normal NativeRuntime, native private journal and native exact-hash edit.
+// The settings document, workspace consent and host terminal/drain facts are
+// explicit fixtures. Real host storage/pipe are qualified separately. This is not
+// an Electron/package/installed or real host retirement observation.
+func nativeSettingsCall(t *testing.T, runtime *container, method, operation string, body any) *envelope.Outcome {
+	t.Helper()
+	methods, err := runtime.Methods()
+	if err != nil {
+		t.Fatal(err)
+	}
+	selected, exists := methods[method]
+	if !exists {
+		t.Fatalf("method absent: %s", method)
+	}
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := selected.Handle(context.Background(), envelope.Request{OperationID: operation, Body: raw})
+	if err != nil || out == nil {
+		t.Fatalf("%s: %v %#v", method, err, out)
+	}
+	return out
+}
+
+func nativeSettingsPublication(t *testing.T, runtime *container, workspace string, generation int) wire.ComputerAuthorityPublication {
+	t.Helper()
+	var stat unix.Stat_t
+	if err := unix.Lstat(workspace, &stat); err != nil {
+		t.Fatal(err)
+	}
+	prefix := fmt.Sprint(generation)
+	fence, err := runtime.computer().ingress.Deactivate(context.Background(), "deactivate-"+prefix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approval := authority.Approval{OwnerID: "owner", ComputerID: runtime.computer().ingress.computerID, Generation: uint64(generation),
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "00000000-0000-4000-8000-000000000004", Root: workspace, Access: authority.WriteAccess,
+			RootIdentity: authority.RootIdentity{Device: fmt.Sprint(stat.Dev), Inode: fmt.Sprint(stat.Ino)}}},
+		Capabilities: []authority.Capability{authority.List, authority.Read, authority.Write}, Network: authority.NoNetwork, Commands: authority.NoCommands,
+		ExpiresAt: time.UnixMilli(time.Now().Add(time.Hour).UnixMilli()).UTC()}
+	publication, err := runtime.computer().ingress.Publish(context.Background(), "publish-"+prefix, publishing{withdrawn: *fence, SettingsRevision: prefix, Approval: approval})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return *publication
+}
+
+func TestNativeSettingsMutationNormalRuntimeAndCleanRejoin(t *testing.T) {
+	launch, runtime := retirementStorageFixture(t, true)
+	workspace := filepath.Join(launch.Profile.Root, "workspace")
+	if err := os.Mkdir(workspace, 0700); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(workspace, "note.md")
+	const original = "one old fragment\n"
+	if err := os.WriteFile(target, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	publication := nativeSettingsPublication(t, runtime, workspace, 1)
+	before, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := sha256.Sum256([]byte(original))
+	request := wire.ComputerSettingsEditRequest{Publication: publication, WorkspaceId: "00000000-0000-4000-8000-000000000004", RelativePath: "note.md", ExpectedSHA256: hex.EncodeToString(hash[:]), Edits: []wire.ComputerTextEdit{{OldText: "old", NewText: "new"}}}
+	store := &deliveryStoreFixture{value: deliverydomain.Snapshot{Revision: 1, Current: delivery.Identity{ProfileID: launch.Profile.ProfileID, OwnerID: launch.OwnerID, ComputerID: launch.ComputerID, Generation: 1}}}
+	withDeliveryStore(t, runtime, store)
+	out, err := deliveryRoot{owner: runtime.computer().settingsDelivery}.apply(context.Background(), deliveryOperation, request)
+	if err != nil || !offered(out) {
+		t.Fatalf("edit: %+v %v", out, err)
+	}
+	completed := out.Outcome
+	if completed.Phase != "completed" || completed.Publication != "durable" || completed.Receipt == nil {
+		t.Fatalf("edit result: %+v", completed)
+	}
+	after, err := os.ReadFile(target)
+	if err != nil || string(after) != "one new fragment\n" {
+		t.Fatal("native edit did not publish exact text", err)
+	}
+	mutatedHash := sha256.Sum256(after)
+	if completed.Receipt.AfterSHA256 != hex.EncodeToString(mutatedHash[:]) || completed.Receipt.BeforeSHA256 == nil || *completed.Receipt.BeforeSHA256 != request.ExpectedSHA256 {
+		t.Fatal("receipt not actual bytes")
+	}
+	afterChat, err := os.ReadFile(filepath.Join(launch.Profile.Root, "chat", "chat-lifecycle.json"))
+	if err != nil || string(before) != string(afterChat) {
+		t.Fatal("Settings created synthetic Chat/Task authority")
+	}
+	// Exact mutation root survived actual retirement and a distinct backend owner.
+	terminal := preparedTerminal(t, runtime)
+	if err := recordNativeTerminal(context.Background(), launch.Profile, terminal, func(wire.CoreRetirementAcknowledged) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	launch.StoreMode = "open"
+	launch.HostLifetimeID, launch.ChildLaunchID = "host-2", "child-2"
+	launch.PreviousHostDrainConfirmed = true
+	next, err := NewNativeRuntime(context.Background(), launch, "generation-2", BuildID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := next.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	// Restore the actual saved pending fixture into the distinct delivery owner.
+	withDeliveryStore(t, next, store)
+	restored := deliveryRoot{owner: next.computer().settingsDelivery}
+	redelivered, err := restored.observe(context.Background(), out.Pending)
+	if err != nil || !offered(redelivered) || redelivered.Outcome.Phase != "completed" || redelivered.Outcome.ComputerGeneration != 1 {
+		t.Fatalf("retained result: %+v %v", redelivered, err)
+	}
+	crossed := out.Pending
+	crossed.RelativePath = "other.md"
+	if _, err := restored.observe(context.Background(), crossed); err == nil {
+		t.Fatal("crossed path rejoined")
+	}
+	if err := restored.acknowledge(context.Background(), redelivered.ReceiptID, redelivered.Pending); err != nil {
+		t.Fatal("ACK failed", err)
+	}
+	request.Publication = nativeSettingsPublication(t, next, workspace, 2)
+	store.value.Current.Generation = 2
+	if _, err := restored.apply(context.Background(), deliveryOperation, request); err == nil {
+		t.Fatal("original operation readmitted")
+	}
+	conflict := request
+	conflict.ExpectedSHA256 = strings.Repeat("0", 64)
+	failed, err := restored.apply(context.Background(), "00000000-0000-4000-8000-000000000005", conflict)
+	if err != nil || failed.Outcome == nil || failed.Outcome.Phase != "failed" || failed.Outcome.Publication != "durable" {
+		t.Fatalf("hash conflict not retained: %+v %v", failed, err)
+	}
+	unchanged, err := os.ReadFile(target)
+	if err != nil || string(unchanged) != string(after) {
+		t.Fatal("replay mutated target", err)
+	}
+	records, err := os.ReadDir(filepath.Join(launch.Profile.Root, "computer", "mutations"))
+	if err != nil || len(records) != 2 {
+		t.Fatal("unexpected mutation publications", err, len(records))
+	}
+}
+
+func TestNativeSettingsMutationUnknownBlocksRetirement(t *testing.T) {
+	for _, stage := range []string{"pending", "unknown", "memory_only"} {
+		t.Run(stage, func(t *testing.T) {
+			_, runtime := retirementStorageFixture(t, true)
+			viewMutations(runtime.computer().mutations).fixture().Put("uncertain", &settingsMutationOperation{Pending: stage == "pending", Settled: false})
+			out := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-uncertain"})
+			ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: "handoff-uncertain", ReceiptDigest: strings.Repeat("a", 64)})
+			if out.Status != "unknown" || ack.Status != "refused" {
+				t.Fatal("uncertain mutation licensed successor", out, ack)
+			}
+			head, err := runtime.chat().handoffRepo.Load(context.Background())
+			if err != nil || head.Record != nil {
+				t.Fatal("retirement publication preceded mutation gate", err)
+			}
+		})
+	}
+}
+
+// recordNativeTerminal runs the composed terminal record under its former boot
+// name and signature; the native fixtures record their terminal facts with it.
+func recordNativeTerminal(ctx context.Context, profile profile.Binding, in wire.CoreTerminalObservation, acknowledge func(wire.CoreRetirementAcknowledged) error) error {
+	var reply func(recovery.Acknowledgement) error
+	if acknowledge != nil {
+		reply = func(a recovery.Acknowledgement) error {
+			return acknowledge(wire.CoreRetirementAcknowledged{HandoffId: a.HandoffID, ReceiptDigest: a.ReceiptDigest, AckDigest: a.AckDigest})
+		}
+	}
+	_, err := ChatInspection(BuildID).Record(ctx, chatinspection.RecordCommand{Profile: recovery.RecoveryProfile(profile),
+		Observation: recovery.TerminalObservation{HandoffID: in.HandoffId, ReceiptDigest: in.ReceiptDigest, AckDigest: in.AckDigest, BackendGeneration: in.BackendGeneration,
+			HostLifetimeID: in.HostLifetimeId, ChildLaunchID: in.ChildLaunchId, ExitCode: in.ExitCode, Signal: in.Signal, Forced: in.Forced}}, reply)
+	return err
+}
+
+func preparedTerminal(t *testing.T, runtime *container) wire.CoreTerminalObservation {
+	t.Helper()
+	prepared := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-1"})
+	if prepared.Status != "ok" {
+		t.Fatalf("prepare: %+v", prepared)
+	}
+	var publication wire.CoreRetirementPrepared
+	if json.Unmarshal(prepared.Data, &publication) != nil {
+		t.Fatal("prepare decode")
+	}
+	ack := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest})
+	if ack.Status != "ok" {
+		t.Fatalf("ACK: %+v", ack)
+	}
+	var known wire.CoreRetirementAcknowledged
+	if json.Unmarshal(ack.Data, &known) != nil {
+		t.Fatal("ACK decode")
+	}
+	if repeated := retirementCall(t, runtime, "core.retirement.prepare", wire.CoreRetirementPrepare{HandoffId: "handoff-2"}); repeated.Status == "ok" {
+		t.Fatal("prepare replay")
+	}
+	if repeated := retirementCall(t, runtime, "core.retirement.ack", wire.CoreRetirementACK{HandoffId: publication.HandoffId, ReceiptDigest: publication.ReceiptDigest}); repeated.Status == "ok" {
+		t.Fatal("ACK replay")
+	}
+	if err := runtime.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return wire.CoreTerminalObservation{HandoffId: known.HandoffId, ReceiptDigest: known.ReceiptDigest, AckDigest: known.AckDigest, BackendGeneration: "generation-1", HostLifetimeId: "host-1", ChildLaunchId: "child-1", ExitCode: "0", Signal: "", Forced: false}
+}

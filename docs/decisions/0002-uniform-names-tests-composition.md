@@ -76,17 +76,24 @@ inventories).
 errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   behavior: error values are explicitly declaration-only, and an initializer is
   exercised by the tests of the functions that use it.
-- The rule applies outside `boot/` (which has no tests), `cmd/` (thin entry
-  points) and generated `gen/` code. Do not add empty test files for
-  declaration-only files.
+- The rule applies outside `boot/`, `cmd/` (thin entry points) and generated
+  `gen/` code. Do not add empty test files for declaration-only files.
+- Amended 2026-12-31: `boot/container` holds tests of its own protocols: start,
+  close, freeze, the order of owners and private wiring that no public
+  operation shows. `x_test.go` stands beside `x.go`, and `container_test.go`
+  holds what several of them share. These tests catch faults of private wiring
+  that no public operation shows, and opening the composition for tests would
+  be worse. No file there needs a test, and `boot`, `boot/bind` and every
+  `testdata/` below `boot` hold none.
 
 ### 3. Composition root
 
 - `boot` holds `app.go` (the application), `commands.go` (the command table) and
   `server.go` (the server of serve). `boot/bind` holds the typed calls in
   `chat.go`, `computer.go` and `task.go`. The only subpackages are
-  `boot/bind` and `boot/container`. Tests and test data for the whole graph
-  belong under `tests/`.
+  `boot/bind` and `boot/container`. Test data and tests of the engine's public
+  behavior belong under `tests/`; `boot/container` keeps the tests of its own
+  protocols (amended 2026-12-31, decision 2).
 - In `boot/container`, `container.go` records what every module shares,
   `shared.go` wires shared values, `serve.go` orders startup, `close.go` orders
   shutdown and `commands.go` holds the one-shot roots. Each module has its file,
@@ -262,20 +269,20 @@ reach, because classifying a type widens those sites.
 
 ## Relation to ADR-0001
 
-| ADR-0001 statement                                                                                                                                              | ADR-0002                                                                  |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Operation types table, effect classification, explicit mapping, no DTO aliases, operation files, services versus capabilities, domain privacy, wire-name freeze | Kept.                                                                     |
-| "Underscores appear only in `_test.go` and generated files."                                                                                                    | Superseded: also Go toolchain `_GOOS`/`_GOARCH` suffixes.                 |
-| "package and directory names need not match"                                                                                                                    | Superseded: the clause equals the directory.                              |
-| "Production file semantic word counts … remain manual review concerns; the existing lexical file-name guard remains unchanged."                                 | Superseded: file stems are checked against the package vocabulary.        |
-| Catch-all list `util` … `manager`                                                                                                                               | Extended with `info`, `record`, `base`, `impl`.                           |
-| "Facet suites (`native`, `race`, `fuzz`, `integration`, `composition`) are legitimate without a same-named production file."                                    | Superseded: no unpaired tests except `<package>_test.go`.                 |
-| "A test without a same-named subject is reviewed, not rejected."                                                                                                | Superseded: rejected.                                                     |
-| "Composition across services belongs in `boot` or integration tests."                                                                                           | Superseded: integration tests under `tests/`; `boot` has none.            |
-| "Tests sit next to their subject" and "Do not add empty test files for symmetry."                                                                               | Kept; every file with behavior now has its test.                          |
-| "Go file-naming rules do not apply to TypeScript."                                                                                                              | Superseded by decision 7.                                                 |
-| W0 report baseline `tooling/go-architecture-baseline.json` (exact rows; reports never change the exit status; no update command)                                | Superseded by the enforcement switch below; the baseline file is removed. |
-| Session-style protocols keep role-style methods.                                                                                                                | Kept; exempt packages are listed by path.                                 |
+| ADR-0001 statement                                                                                                                                              | ADR-0002                                                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Operation types table, effect classification, explicit mapping, no DTO aliases, operation files, services versus capabilities, domain privacy, wire-name freeze | Kept.                                                                                                     |
+| "Underscores appear only in `_test.go` and generated files."                                                                                                    | Superseded: also Go toolchain `_GOOS`/`_GOARCH` suffixes.                                                 |
+| "package and directory names need not match"                                                                                                                    | Superseded: the clause equals the directory.                                                              |
+| "Production file semantic word counts … remain manual review concerns; the existing lexical file-name guard remains unchanged."                                 | Superseded: file stems are checked against the package vocabulary.                                        |
+| Catch-all list `util` … `manager`                                                                                                                               | Extended with `info`, `record`, `base`, `impl`.                                                           |
+| "Facet suites (`native`, `race`, `fuzz`, `integration`, `composition`) are legitimate without a same-named production file."                                    | Superseded: no unpaired tests except `<package>_test.go`.                                                 |
+| "A test without a same-named subject is reviewed, not rejected."                                                                                                | Superseded: rejected.                                                                                     |
+| "Composition across services belongs in `boot` or integration tests."                                                                                           | Superseded: integration tests under `tests/`; `boot/container` tests only its own protocols (2026-12-31). |
+| "Tests sit next to their subject" and "Do not add empty test files for symmetry."                                                                               | Kept; every file with behavior now has its test.                                                          |
+| "Go file-naming rules do not apply to TypeScript."                                                                                                              | Superseded by decision 7.                                                                                 |
+| W0 report baseline `tooling/go-architecture-baseline.json` (exact rows; reports never change the exit status; no update command)                                | Superseded by the enforcement switch below; the baseline file is removed.                                 |
+| Session-style protocols keep role-style methods.                                                                                                                | Kept; exempt packages are listed by path.                                                                 |
 
 ## Admitted words
 
@@ -399,7 +406,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_CATCH_ALL_NAME`       | Catch-all package or file stem.                                                                                                                            |
 | `GO_TEST_ORPHAN`          | Test without its same-named source (except `<package>_test.go`).                                                                                           |
 | `GO_TEST_MISSING`         | File with behavior without its test (outside `boot`, `cmd`, `gen`).                                                                                        |
-| `GO_BOOT_TEST`            | Test file or `testdata/` under `boot/`.                                                                                                                    |
+| `GO_BOOT_TEST`            | Test or `testdata/` under `boot/`, but a `boot/container` test beside its file or `container_test.go` (amended 2026-12-31).                                |
 | `GO_BOOT_FILE`            | `boot/` or `boot/container/` file outside its list, or another subpackage ([ADR-0005](0005-assembly-container.md)).                                        |
 | `GO_BOOT_LOGIC`           | Logic in `boot/` (decision 3): one row per kind and file with an amount.                                                                                   |
 | `GO_OPERATION_SHAPE`      | Service method, application type or contract type shape (decision 4).                                                                                      |

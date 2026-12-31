@@ -7,8 +7,11 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net"
+	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,22 +20,30 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/session"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/files"
 	"github.com/legrch/farol/tests/support/mapping"
+	"github.com/legrch/farol/tests/support/taskfixture"
+	"github.com/legrch/farol/tests/support/temporary"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
-
-// BuildID matches the development build used by the host and its test peers.
-const BuildID = "development"
 
 // computerConnector is these composition tests' view of the module connector
 // beside its root.
@@ -300,47 +311,6 @@ func (e *connectorEndpointFixture) PublishLaunch(_ context.Context, data []byte)
 	return filepath.Join(filepath.Dir(e.value.SocketPath), "computer-go-launch.json"), hex.EncodeToString(digest[:]), e.publishErr
 }
 
-// connectorUnadmittedReaders calls handler from its own goroutine, at least
-// once and until stop, starting when the launch is published: the reads a
-// connected client makes while Open finishes, without the admission.
-type connectorUnadmittedReaders struct {
-	stop  chan struct{}
-	done  chan struct{}
-	calls atomic.Int32
-}
-
-func startConnectorUnadmittedReaders(published []byte, handler func(published []byte)) *connectorUnadmittedReaders {
-	r := &connectorUnadmittedReaders{stop: make(chan struct{}), done: make(chan struct{})}
-	go func() {
-		defer close(r.done)
-		for {
-			handler(published)
-			r.calls.Add(1)
-			select {
-			case <-r.stop:
-				return
-			default:
-			}
-		}
-	}()
-	return r
-}
-
-// join stops the readers and reports how many calls ran.
-func (r *connectorUnadmittedReaders) join(t *testing.T) int32 {
-	t.Helper()
-	if r == nil {
-		t.Fatal("the launch was never published")
-	}
-	close(r.stop)
-	select {
-	case <-r.done:
-	case <-time.After(10 * time.Second):
-		t.Fatal("unadmitted readers did not stop")
-	}
-	return r.calls.Load()
-}
-
 func (e *connectorEndpointFixture) Endpoint() connectordomain.Endpoint {
 	return mapping.EndpointFromWire(e.value)
 }
@@ -403,37 +373,336 @@ func connectorSlotHandle(t *testing.T, s *computerConnector) *session.Slot[*Conn
 	return (*session.Slot[*ConnectorParts])(current.UnsafePointer())
 }
 
-func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
-	s, _, _, endpoint, in := newConnectorFixture(t)
-	out := connectorOpen(t, s, "open", in)
-	s.root.held.Fence.Lock()
-	s.root.rootState().SetActive(true)
-	previous := s.root.rootState().Revision()
-	s.root.held.Fence.Unlock()
-	endpoint.closing = make(chan struct{})
-	endpoint.release = make(chan struct{})
-	runtime := &container{computers: computerOwners{ingress: s.root, connector: s.Connector}}
-	done := make(chan error, 1)
-	go func() { done <- runtime.Close() }()
-	<-endpoint.closing
-	s.root.held.Fence.Lock()
-	negative := !s.root.rootState().Active() && s.root.rootState().Revision() > previous
-	s.root.held.Fence.Unlock()
-	if !negative {
-		close(endpoint.release)
-		<-done
-		t.Fatal("ingress retained positive fence during drain")
-	}
-	e := out.Execution
-	body, _ := json.Marshal(wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "during-close", WorkspaceId: "work", RelativePath: "."})
-	value, requestErr := endpoint.methods["computer.workspace.list"].Handle(context.Background(), envelope.Request{RequestID: "during-close", Body: body})
-	if requestErr == nil && value != nil && value.Status == "ok" {
-		close(endpoint.release)
-		<-done
-		t.Fatal("draining runtime disclosed data")
-	}
-	close(endpoint.release)
-	if err := <-done; err != nil {
+func connectorMutationFixture(t *testing.T) (*computerConnector, *connectorJournalFixture, *chatMutationJournal, *chatMutationNative, wire.ComputerConnectorOpen) {
+	t.Helper()
+	s, access, _, endpoint, in := newConnectorFixture(t)
+	access.approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+	access.approval.Workspaces[0].Access = authority.WriteAccess
+	access.PutApproval(access.approval)
+	s.root.known().Approval = access.approval.Clone()
+	deps, journal, native := chatMutationDependencies()
+	var err error
+	s.root.mutations, err = SettingsMutations(s.root.held, s.root.root, s.root.operations, deps)
+	if err != nil {
 		t.Fatal(err)
 	}
+	endpoint.open(t, s, "open", in)
+	return s, access, journal, native, in
+}
+
+// computerMutationDependencies is the write owners a test composes over.
+type computerMutationDependencies = computercapability.MutationOwners
+
+// unservedJournal holds what a journal double does not serve, one level below
+// what it does.
+type unservedJournal struct{ computerrepo.MutationJournal }
+
+// emptyProcessJournal is a working journal that holds no process: it reserves
+// and publishes none, and has none to read.
+type emptyProcessJournal struct{}
+
+func (emptyProcessJournal) ConnectorProcessReservation(processdomain.ConnectorScope) (computerrepo.ProcessReservation, error) {
+	return nil, errors.New("no reservation")
+}
+
+func (emptyProcessJournal) PublishProcessTerminal(context.Context, processdomain.Completion) (string, error) {
+	return "", errors.New("no publication")
+}
+
+func (emptyProcessJournal) LoadProcessTerminal(context.Context, mutation.Identity) (*processdomain.Completion, error) {
+	return nil, nil
+}
+
+func (emptyProcessJournal) LoadProcessOutput(context.Context, mutation.Identity, string, []processdomain.OutputChunk) ([][]byte, error) {
+	return nil, errors.New("no such output")
+}
+
+type chatMutationJournal struct {
+	// The self-test's records are no part of this double.
+	unservedJournal
+	emptyProcessJournal
+	records               map[mutation.Identity]mutation.State
+	admits, saves, loads  int
+	admitFault, saveFault string
+	beforeAdmit           func()
+}
+
+func (j *chatMutationJournal) Admit(_ context.Context, input *mutation.State) (computerrepo.MutationAdmission, error) {
+	j.admits++
+	if j.beforeAdmit != nil {
+		j.beforeAdmit()
+	}
+	if j.admitFault == "before" {
+		return computerrepo.MutationAdmission{}, errors.New("controlled uncertain admit")
+	}
+	key := input.Binding().Identity
+	if old, ok := j.records[key]; ok {
+		copy := old.Clone()
+		return computerrepo.MutationAdmission{Status: computerrepo.MutationExisting, Record: &copy}, nil
+	}
+	j.records[key] = input.Clone()
+	if j.admitFault == "after" {
+		return computerrepo.MutationAdmission{}, errors.New("controlled lost admit ACK")
+	}
+	copy := input.Clone()
+	status := computerrepo.MutationAdmitted
+	if j.admitFault == "existing" {
+		status = computerrepo.MutationExisting
+	}
+	return computerrepo.MutationAdmission{Status: status, Record: &copy}, nil
+}
+
+func (j *chatMutationJournal) Save(_ context.Context, input *mutation.State) error {
+	j.saves++
+	if j.saveFault == "before" {
+		return errors.New("controlled uncertain Save")
+	}
+	key := input.Binding().Identity
+	old, ok := j.records[key]
+	if !ok {
+		return errors.New("missing controlled intent")
+	}
+	next, err := old.Apply(*input)
+	if err != nil {
+		return err
+	}
+	j.records[key] = next.Clone()
+	if j.saveFault == "after" {
+		return errors.New("controlled lost Save ACK")
+	}
+	return nil
+}
+
+func (j *chatMutationJournal) Load(_ context.Context, key mutation.Identity) (*mutation.State, error) {
+	j.loads++
+	old, ok := j.records[key]
+	if !ok {
+		return nil, nil
+	}
+	copy := old.Clone()
+	return &copy, nil
+}
+
+type chatMutationNative struct {
+	files.Unasked
+	calls int
+	after func()
+	seen  computerstore.MutationRequest
+}
+
+func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
+	n.calls++
+	n.seen = input
+	if input.BeforePublish == nil {
+		return nil, errors.New("missing original lease check")
+	}
+	if err := input.BeforePublish(ctx); err != nil {
+		return nil, err
+	}
+	receipt := &computerstore.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
+	var text string
+	switch value := input.Operation.(type) {
+	case mutation.Write:
+		receipt.BeforeSHA256 = value.ExpectedSHA256
+		text = value.Content
+	case mutation.Edit:
+		hash := value.ExpectedSHA256
+		receipt.BeforeSHA256 = &hash
+		receipt.Replacements = uint32(len(value.Edits))
+		for _, edit := range value.Edits {
+			text += edit.NewText
+		}
+	case mutation.Remove:
+		hash := value.ExpectedSHA256
+		receipt.BeforeSHA256 = &hash
+		if n.after != nil {
+			n.after()
+		}
+		return receipt, nil
+	default:
+		return nil, errors.New("unexpected controlled operation")
+	}
+	receipt.Bytes = uint64(len(text))
+	digest := sha256.Sum256([]byte(text))
+	receipt.AfterSHA256 = hex.EncodeToString(digest[:])
+	if n.after != nil {
+		n.after()
+	}
+	return receipt, nil
+}
+
+func chatMutationDependencies() (computerMutationDependencies, *chatMutationJournal, *chatMutationNative) {
+	journal := &chatMutationJournal{records: map[mutation.Identity]mutation.State{}}
+	native := &chatMutationNative{}
+	return computerMutationDependencies{Repository: journal, Native: native, Digester: filesystem.Digester{}}, journal, native
+}
+
+// Snapshot before releasing a controlled child so the wait cannot contend with
+// the publisher's out-of-gate checks after completion or an original cancel ACK.
+func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
+	s.mutations().fixture().Gate().Lock()
+	done := s.mutations().fixture().Records()[operation].Process.CollectionDone()
+	s.mutations().fixture().Gate().Unlock()
+	return done
+}
+
+// Real normal Go composition, private Darwin socket, journal and filesystem.
+// Workspace approval and the inherited-host open call are explicit fixtures.
+// This test launches no app/child/provider and does not qualify Electron/MCP or
+// host retirement. Only its own disposable roots are used.
+type nativeMutationPeer struct {
+	stream net.Conn
+	opened wire.ComputerConnectorOpened
+	next   int
+}
+
+func openNativeMutationPeer(t *testing.T, runtime *container, publication wire.ComputerAuthorityPublication, suffix string) *nativeMutationPeer {
+	t.Helper()
+	opened, err := viewConnector(runtime).Open(context.Background(), "open-"+suffix, wire.ComputerConnectorOpen{Publication: publication, RuntimeId: "runtime-" + suffix, ConnectorGeneration: suffix, LaunchDigest: strings.Repeat("b", 64)})
+	if err != nil {
+		t.Fatal("native connector open failed", err)
+	}
+	root := filepath.Dir(opened.Endpoint.SocketPath)
+	rootInfo, err := os.Lstat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	socketInfo, err := os.Lstat(opened.Endpoint.SocketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if filepath.Dir(root) != temporary.Parent() || !strings.HasPrefix(filepath.Base(root), "farol-mcp-") {
+		t.Fatal("unexpected owned socket root")
+	}
+	t.Cleanup(func() {
+		// Close the exact selected owner before test-owned unlink. Changed or
+		// failed roots remain evidence; no glob or stale cleanup is performed.
+		if current, err := (session.Stops{Sessions: runtime.computer().connector.Service}).CurrentStopBinding(context.Background()); err == nil && current.RuntimeID == opened.Endpoint.Binding.RuntimeId &&
+			current.BackendGeneration == opened.Endpoint.Binding.BackendGeneration && current.ConnectorGeneration == opened.Endpoint.Binding.ConnectorGeneration {
+			if _, err := viewConnector(runtime).Close(context.Background(), "close-"+suffix, wire.ComputerConnectorClose{Binding: opened.Endpoint.Binding}); err != nil {
+				t.Error(err)
+				return
+			}
+		}
+		if t.Failed() {
+			return
+		}
+		a, e1 := os.Lstat(root)
+		b, e2 := os.Lstat(opened.Endpoint.SocketPath)
+		if e1 != nil || e2 != nil || !os.SameFile(a, rootInfo) || !os.SameFile(b, socketInfo) {
+			t.Error("native socket cleanup identity changed")
+			return
+		}
+		if err := os.Remove(opened.Endpoint.SocketPath); err != nil {
+			t.Error(err)
+			return
+		}
+		if err := os.Remove(root); err != nil {
+			t.Error(err)
+		}
+	})
+	stream, err := net.DialTimeout("unix", opened.Endpoint.SocketPath, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = stream.Close() })
+	if err := stream.SetDeadline(time.Now().Add(15 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	writeNativeMutationJSON(t, stream, wire.ComputerConnectorHello{Binding: opened.Endpoint.Binding, Token: opened.Endpoint.Token})
+	raw, err := ipc.ReadFrame(stream)
+	var ack wire.ComputerConnectorBinding
+	if err != nil || json.Unmarshal(raw, &ack) != nil || ack != opened.Endpoint.Binding {
+		t.Fatal("native socket auth failed")
+	}
+	hello, _ := json.Marshal(wire.Handshake{ProtocolMajor: wire.ProtocolMajor, ProtocolMinor: wire.ProtocolMinor, BuildId: opened.Endpoint.Binding.BuildId, ProfileId: opened.Endpoint.Binding.ProfileId})
+	writeNativeMutationJSON(t, stream, wire.Request{Jsonrpc: "2.0", Id: taskfixture.WireTestID(1), Method: "core.handshake", Params: wire.Call{Body: hello}})
+	raw, err = ipc.ReadFrame(stream)
+	var response wire.Response
+	var identity wire.Identity
+	if err != nil || wire.Validate("Response", raw) != nil || json.Unmarshal(raw, &response) != nil || response.Result == nil || response.Result.Status != "ok" || json.Unmarshal(response.Result.Data, &identity) != nil {
+		t.Fatal("native handshake failed")
+	}
+	for _, name := range []string{"computer.workspace.write", "computer.workspace.edit", "computer.workspace.mutation.read"} {
+		if !slices.Contains(identity.Capabilities, name) {
+			t.Fatal("normal Go runtime omitted mutation route", name)
+		}
+	}
+	return &nativeMutationPeer{stream: stream, opened: *opened, next: 1}
+}
+
+func writeNativeMutationJSON(t *testing.T, stream net.Conn, value any) {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ipc.WriteFrame(stream, raw); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p *nativeMutationPeer) call(t *testing.T, method, operation string, body any) *wire.Outcome {
+	t.Helper()
+	p.next++
+	id := taskfixture.WireTestID(p.next)
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := wire.Context{ProfileId: p.opened.Endpoint.Binding.ProfileId, BackendGeneration: p.opened.Endpoint.Binding.BackendGeneration}
+	params := wire.Call{Context: &bound, Body: raw}
+	if operation != "" {
+		params.OperationId = &operation
+	}
+	writeNativeMutationJSON(t, p.stream, wire.Request{Jsonrpc: "2.0", Id: id, Method: method, Params: params})
+	raw, err = ipc.ReadFrame(p.stream)
+	var reply wire.Response
+	if err != nil || wire.Validate("Response", raw) != nil || json.Unmarshal(raw, &reply) != nil || reply.Result == nil || reply.Result.RequestId != id || reply.Result.Context != bound || (reply.Result.OperationId == nil) != (operation == "") || operation != "" && *reply.Result.OperationId != operation {
+		t.Fatal("native reply lost correlation", err)
+	}
+	return reply.Result
+}
+
+// launchState is a private state directory for the launch root of one native
+// runtime.
+func launchState(t *testing.T) string {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err == nil {
+		err = errors.Join(os.Chmod(directory, 0o700), os.MkdirAll(computerAuthority(directory), 0o700))
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return directory
+}
+
+// nativeContract is the digest of the launch contract of one connection. A real
+// contract names its connection, so a later launch never brings the digest of an
+// earlier one, which stays revoked.
+func nativeContract(connectorGeneration string) string {
+	sum := sha256.Sum256([]byte(connectorGeneration))
+	return hex.EncodeToString(sum[:])
+}
+
+func prepareNativeLaunch(t *testing.T, runtime *container, connectorGeneration string) {
+	t.Helper()
+	now, err := runtime.launch.lifetime.Proof(context.Background(), app.ProofQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runtime.launch.lifetime.Prepare(context.Background(), app.PrepareCommand{Digest: nativeContract(connectorGeneration), Seen: now.Revision}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// join makes the connection a member of the launch root, which its first call
+// has to do.
+func (p *nativeMutationPeer) join(t *testing.T) *nativeMutationPeer {
+	t.Helper()
+	if out := p.call(t, "computer.member.join", "", wire.ComputerMemberJoin{Digest: nativeContract(p.opened.Endpoint.Binding.ConnectorGeneration)}); out.Status != "ok" {
+		t.Fatal("native member refused", out.Status, out.Code)
+	}
+	return p
 }
