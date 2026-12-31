@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
@@ -11,12 +12,12 @@ import (
 
 // ReadQuery reads one connector process's output window.
 type ReadQuery struct {
-	OperationID string
-	Request     OutputCommand
+	OperationID, Handle string
+	Window              processdomain.Window
 }
 
 // ReadResult is one output window.
-type ReadResult struct{ Response *processdomain.Reading }
+type ReadResult struct{ Reading *processdomain.Reading }
 
 // Read observes the original attempt through a fresh READ lease, or the
 // stored original result when this root holds no record of the operation.
@@ -31,7 +32,7 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 	}
 	operation := query.OperationID
 	var retained *Attempt
-	var service *Service
+	var service capability.Process
 	var workspace client.ObservationWorkspace
 	var kept *released
 	var facts processdomain.Completion
@@ -63,14 +64,10 @@ func (on Slotted) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 		return nil, err
 	}
 	if kept != nil {
-		return c.stored(ctx, lease, operation, retained, *kept, facts, workspace, query.Request)
+		return c.stored(ctx, lease, retained, *kept, facts, workspace, query)
 	}
-	if service == nil || workspace == nil && !service.intent.Seal.Full {
+	if service == nil || workspace == nil && !retained.full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
-	observer, err := service.newConnectorObserver(c.guard(lease, operation, retained), workspace)
-	if err != nil {
-		return nil, processdomain.Refused(err)
-	}
-	return observed(observer.Read(ctx, query.Request))
+	return observed(service.Read(ctx, c.guard(lease, operation, retained), workspace, query.Handle, query.Window))
 }

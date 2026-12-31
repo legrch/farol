@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/boot/bind"
 	connectorcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
+	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -218,7 +219,8 @@ func (c *Connector) Edits() mutationsvc.Session {
 // none.
 func (c *Connector) Commands() processsvc.Root {
 	return processsvc.Root{Writer: c.commands, Timers: systemclock.System{},
-		Gate: func() processsvc.Gate { return &sync.Mutex{} }, Valid: envelope.ValidID, Retirement: mutationrpc.ProcessRetirement,
+		Engine: processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} },
+			Clock: func() computerport.Clock { return c.Clock }}), Valid: envelope.ValidID, Retirement: mutationrpc.ProcessRetirement,
 		Identity: c.identify, Claim: c.claims, Observe: c.Observe, Clock: func() computerport.Clock { return c.Clock },
 		Lifetime: c.Lifetime, Filter: c.AuditFilter, Codec: connectorinfra.AuditCodec{}, Slots: c.auditSlots}
 }

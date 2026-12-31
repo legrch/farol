@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -35,7 +34,7 @@ func TestConnectorProcessPublicationReconnectAndColdLifetimeKeepOriginal(t *test
 	}
 	// The successor reads the published output back from the journal.
 	awaitProcessReleased(t, s, start.OperationID)
-	request := processsvc.OutputCommand{Handle: start.Handle}
+	request := processWindow{Handle: start.Handle}
 	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, request)
 	if err != nil || out == nil || out.State != processdomain.Exited || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" ||
 		out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || out.Observation.GroupCleanup != processdomain.CleanupUnverified || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
@@ -101,7 +100,7 @@ func TestConnectorProcessPublicationAuthorityChangesDoNotLosePrivateResult(t *te
 				string(publisher.result.Observation.Stdout) != "saved" || s.mutations().fixture().Records()[start.OperationID].Settled {
 				t.Fatal("late READ fence discarded private original output")
 			}
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("private retention bypassed current authority or physical root", out, err)
 			}
 			if publisher.publishes != 1 || child.reads != 1 || child.spawns != 1 || journal.reserves != 1 ||

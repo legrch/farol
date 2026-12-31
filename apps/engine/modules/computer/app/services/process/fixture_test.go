@@ -16,7 +16,7 @@ type staged struct {
 	Owner                                       capability.Slot
 	Generation                                  uint64
 	Origin                                      processdomain.ConnectorScope
-	Service                                     *Service
+	Service                                     capability.Process
 	Workspace                                   client.ObservationWorkspace
 	Capturing, PublishAttempted                 bool
 	Cancelling, CancelUnknown                   bool

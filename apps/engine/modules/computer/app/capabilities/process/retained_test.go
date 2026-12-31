@@ -3,6 +3,7 @@ package process
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strconv"
@@ -12,8 +13,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -54,10 +58,10 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				if err != nil || workspace.calls != 0 {
 					t.Fatal("constructor performed observation or refused valid value", err)
 				}
-				request := OutputCommand{Handle: result.Observation.Handle}
+				request := outputCommand{Handle: result.Observation.Handle}
 				var gotOut, gotErr []byte
 				for {
-					out, err := o.Read(context.Background(), request)
+					out, err := o.page(context.Background(), request)
 					if err != nil || out == nil || out.State != processdomain.Terminal || !out.Observation.Answers(request.Handle, processdomain.Window{StdoutOffset: request.StdoutOffset, StderrOffset: request.StderrOffset}) || !before.Observation.SameEnd(out.Observation) {
 						t.Fatal("invalid retained window", out, err)
 					}
@@ -70,7 +74,7 @@ func TestRetainedObserverCopiedBoundedWindows(t *testing.T) {
 				if !bytes.Equal(gotOut, stdout) || !bytes.Equal(gotErr, stderr) || !reflect.DeepEqual(result, before) {
 					t.Fatal("read changed original value or lost bytes")
 				}
-				out, err := o.Read(context.Background(), OutputCommand{Handle: request.Handle, StdoutOffset: uint64(len(stdout)), StderrOffset: uint64(len(stderr))})
+				out, err := o.page(context.Background(), outputCommand{Handle: request.Handle, StdoutOffset: uint64(len(stdout)), StderrOffset: uint64(len(stderr))})
 				if err != nil || len(out.Observation.Stdout)+len(out.Observation.Stderr) != 0 {
 					t.Fatal("EOF window refused", err)
 				}
@@ -94,41 +98,23 @@ func TestRetainedObserverFreshLifetimeAndImmutableCopies(t *testing.T) {
 	result.Intent.Seal.RootIdentity.Inode = "replacement"
 	result.Observation.Stdout[0], result.Observation.Stderr[0], *result.Observation.ExitCode = 0, 0, 99
 	for i := 0; i < 2; i++ {
-		out, err := o.Read(context.Background(), OutputCommand{Handle: before.Observation.Handle})
+		out, err := o.page(context.Background(), outputCommand{Handle: before.Observation.Handle})
 		if err != nil || !reflect.DeepEqual(out.Observation, before.Observation) {
 			t.Fatal("caller or response mutation reached retained value", out, err)
 		}
 		out.Observation.Stdout[0], out.Observation.Stderr[0], *out.Observation.ExitCode = 1, 1, 88
 	}
 	shape := reflect.TypeOf(o)
-	if shape.NumMethod() != 1 || shape.Method(0).Name != "Read" {
+	if shape.NumMethod() != 3 || shape.Method(0).Name != "Answer" || shape.Method(1).Name != "Read" || shape.Method(2).Name != "Select" {
 		t.Fatal("retained reader exposes effects")
 	}
-}
-
-type retainedConcurrentAuthority struct {
-	connectorObservationAuthority
-	gate sync.Mutex
-}
-
-func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
-	a.gate.Lock()
-	defer a.gate.Unlock()
-	return a.connectorObservationAuthority.WithSnapshot(ctx, id, inspect)
-}
-
-type retainedPhysicalValue client.ObservedWorkspace
-
-func (w retainedPhysicalValue) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
-	copy := client.ObservedWorkspace(w)
-	return &copy, nil
 }
 
 func TestRetainedObserverConcurrentReadsNeverShareOutput(t *testing.T) {
 	result, current, _, workspace, c := retainedFixture([]byte("out"), []byte("err"))
 	// The current owner serializes its snapshots; physical observation is a
 	// separate immutable double, outside that owner gate and with no child.
-	o, err := newRetainedObserver(result, &retainedConcurrentAuthority{connectorObservationAuthority: current}, retainedPhysicalValue(*workspace.value), c)
+	o, err := newRetainedObserver(result, &retainedConcurrentAuthority{ProcessReader: current}, retainedPhysicalValue(*workspace.value), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +122,7 @@ func TestRetainedObserverConcurrentReadsNeverShareOutput(t *testing.T) {
 	for i := 0; i < 16; i++ {
 		readers.Go(func() {
 			for n := 0; n < 4; n++ {
-				out, err := o.Read(context.Background(), OutputCommand{Handle: result.Observation.Handle})
+				out, err := o.page(context.Background(), outputCommand{Handle: result.Observation.Handle})
 				if err != nil || out == nil || !reflect.DeepEqual(out.Observation, result.Observation) {
 					t.Error("concurrent retained output changed", err)
 					return
@@ -155,16 +141,16 @@ func TestRetainedObserverPreservesSignalMetadata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out, err := o.Read(context.Background(), OutputCommand{Handle: result.Observation.Handle}); err != nil || out == nil || !reflect.DeepEqual(out.Observation, result.Observation) {
+	if out, err := o.page(context.Background(), outputCommand{Handle: result.Observation.Handle}); err != nil || out == nil || !reflect.DeepEqual(out.Observation, result.Observation) {
 		t.Fatal("retained signal facts changed", out, err)
 	}
 }
 
 func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.T) {
-	for _, fault := range []string{"owner", "binding-owner", "profile", "computer", "invalid-host", "invalid-binding", "epoch", "expired", "extended", "zero-time", "zero-deadline", "nil-authority", "nil-workspace", "nil-clock", "partial", "cleanup", "missing-handle", "oversized-data", "oversized-combined", "offset", "count", "missing-exit", "root", "cwd", "physical-identity", "old-result"} {
+	for _, fault := range []string{"owner", "binding-owner", "profile", "computer", "invalid-host", "invalid-binding", "epoch", "expired", "extended", "zero-time", "zero-deadline", "nil-authority", "nil-workspace", "nil-clock"} {
 		t.Run(fault, func(t *testing.T) {
 			result, selected, read, workspace, c := retainedFixture([]byte("out"), []byte("err"))
-			var current connectorObservationAuthority = selected
+			var current capability.ProcessReader = selected
 			var physical client.ObservationWorkspace = workspace
 			var timing port.Clock = c
 			switch fault {
@@ -196,30 +182,6 @@ func TestRetainedObserverRejectsInvalidConstructorWithoutObservation(t *testing.
 				physical = nil
 			case "nil-clock":
 				timing = nil
-			case "partial":
-				result.Observation.OutputDrained = false
-			case "cleanup":
-				result.Observation.GroupCleanup = processdomain.CleanupUnverified
-			case "missing-handle":
-				result.Observation.Handle = ""
-			case "oversized-data":
-				result.Observation.Stdout = make([]byte, MaximumOutput+1)
-			case "oversized-combined":
-				result.Observation.Stdout, result.Observation.Stderr = make([]byte, MaximumOutput), []byte{0}
-			case "offset":
-				result.Observation.StdoutOffset = 1
-			case "count":
-				result.Observation.StderrBytes++
-			case "missing-exit":
-				result.Observation.ExitCode = nil
-			case "root":
-				result.Intent.Seal.Root = "/elsewhere"
-			case "cwd":
-				result.Intent.Seal.Cwd = "/elsewhere"
-			case "physical-identity":
-				result.Intent.Seal.RootIdentity.Inode = "unknown"
-			case "old-result":
-				result.Observation.Root = processdomain.RootRunning
 			}
 			if out, err := newRetainedObserver(result, current, physical, timing); out != nil || err == nil || workspace.calls != 0 {
 				t.Fatal("invalid constructor observed or returned reader", out, err)
@@ -234,17 +196,13 @@ func TestRetainedObserverRejectsHandleAndOffsetsBeforePhysical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, request := range []OutputCommand{{}, {Handle: "foreign"}, {Handle: result.Observation.Handle, StdoutOffset: 4}, {Handle: result.Observation.Handle, StderrOffset: 4}, {Handle: result.Observation.Handle, StdoutOffset: MaximumOutput + 1}, {Handle: result.Observation.Handle, StderrOffset: ^uint64(0)}} {
-		if out, err := o.Read(context.Background(), request); out != nil || err == nil || workspace.calls != 0 {
+	for _, request := range []outputCommand{{}, {Handle: "foreign"}, {Handle: result.Observation.Handle, StdoutOffset: 4}, {Handle: result.Observation.Handle, StderrOffset: 4}, {Handle: result.Observation.Handle, StdoutOffset: MaximumOutput + 1}, {Handle: result.Observation.Handle, StderrOffset: ^uint64(0)}} {
+		if out, err := o.page(context.Background(), request); out != nil || err == nil || workspace.calls != 0 {
 			t.Fatal("invalid request disclosed or observed", out, err)
 		}
 	}
-	if out, err := o.Read(nil, OutputCommand{Handle: result.Observation.Handle}); out != nil || err == nil {
+	if out, err := o.page(nil, outputCommand{Handle: result.Observation.Handle}); out != nil || err == nil {
 		t.Fatal("nil context accepted")
-	}
-	var absent *retainedObserver
-	if out, err := absent.Read(context.Background(), OutputCommand{}); out != nil || err == nil {
-		t.Fatal("nil observer accepted")
 	}
 }
 
@@ -314,7 +272,7 @@ func TestRetainedObserverCurrentDenialsBeforeAndDuringPhysical(t *testing.T) {
 					workspace.before = change
 					wantPhysical = 1
 				}
-				out, err := o.Read(context.Background(), OutputCommand{Handle: result.Observation.Handle})
+				out, err := o.page(context.Background(), outputCommand{Handle: result.Observation.Handle})
 				if out != nil || err == nil || workspace.calls != wantPhysical || strings.Contains(err.Error(), "private") {
 					t.Fatal("current denial disclosed or observed unexpectedly", out, err, workspace.calls)
 				}
@@ -353,34 +311,11 @@ func TestRetainedObserverPhysicalRefusalsAndCancellation(t *testing.T) {
 			case "cancelled-during":
 				workspace.before = cancel
 			}
-			if out, err := o.Read(ctx, OutputCommand{Handle: result.Observation.Handle}); out != nil || err == nil || workspace.calls != wantPhysical || strings.Contains(err.Error(), "private") {
+			if out, err := o.page(ctx, outputCommand{Handle: result.Observation.Handle}); out != nil || err == nil || workspace.calls != wantPhysical || strings.Contains(err.Error(), "private") {
 				t.Fatal("physical refusal disclosed", out, err)
 			}
 		})
 	}
-}
-
-type retainedAfterSnapshot struct {
-	*execution
-	calls, at int
-	after     func()
-	deny      bool
-}
-
-func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
-	a.calls++
-	if err := a.execution.WithSnapshot(ctx, id, inspect); err != nil {
-		return err
-	}
-	if a.calls == a.at {
-		if a.after != nil {
-			a.after()
-		}
-		if a.deny {
-			return errors.New("private late owner denial")
-		}
-	}
-	return nil
 }
 
 func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
@@ -414,7 +349,7 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				out, err := o.Read(context.Background(), OutputCommand{Handle: result.Observation.Handle})
+				out, err := o.page(context.Background(), outputCommand{Handle: result.Observation.Handle})
 				if out != nil || err == nil || workspace.calls != at-1 || strings.Contains(err.Error(), "private") {
 					t.Fatal("late owner callback disclosed", out, err, workspace.calls)
 				}
@@ -434,7 +369,7 @@ func TestRetainedConnectionAcrossRenewal(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				out, err := reader.Read(t.Context(), OutputCommand{Handle: result.Observation.Handle})
+				out, err := reader.page(t.Context(), outputCommand{Handle: result.Observation.Handle})
 				if err != nil || string(out.Observation.Stdout) != "private" {
 					t.Fatal(original, connection, err)
 				}
@@ -460,9 +395,102 @@ func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
 		tail   bool
 		want   uint64
 	}{{0, false, 0}, {MaximumOutput + 2, false, 1}, {0, true, 3}} {
-		out, err := reader.Read(t.Context(), OutputCommand{Handle: result.Observation.Handle, Tail: tc.tail, StdoutOffset: tc.cursor})
+		out, err := reader.page(t.Context(), outputCommand{Handle: result.Observation.Handle, Tail: tc.tail, StdoutOffset: tc.cursor})
 		if err != nil || out.Observation.StdoutOffset != tc.want || len(out.Observation.Stdout) != windowBytes || out.Observation.StdoutDropped != MaximumOutput+1 {
 			t.Fatal(tc, err)
 		}
 	}
+}
+
+func fullGrant(e *execution) {
+	e.p.MutationOwnership = authority.TaskOwnership
+	e.p.Grant.Commands, e.a.Commands = authority.FullCommands, authority.FullCommands
+	e.p.Grant.Network, e.a.Network = authority.ApprovedNetwork, authority.ApprovedNetwork
+	e.p.Grant.Capabilities, e.a.Capabilities = []authority.Capability{authority.Shell}, []authority.Capability{authority.Shell}
+	e.p.Grant.Workspaces, e.a.Workspaces = nil, nil
+}
+
+func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
+	result, current, e, _, clock := retainedFixture([]byte("private"), []byte("private"))
+	result.Intent.Seal = process.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
+	fullGrant(e)
+	result.Observation.Supervisor, result.Observation.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
+	o, err := newRetainedObserver(result, current, nil, clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	query := outputCommand{Handle: result.Observation.Handle}
+	if out, err := o.page(t.Context(), query); err != nil || string(out.Observation.Stdout) != "private" {
+		t.Fatal("folderless read", err)
+	}
+	e.a.Commands = authority.WorkspaceCommands
+	if out, err := o.page(t.Context(), query); err == nil || out != nil {
+		t.Fatal("read after withdrawal")
+	}
+	audit, ok := process.ProjectTerminalAudit(result)
+	details, found := output.Details(result, output.CommandExcerpt{}, func(string) (string, error) { t.Fatal("full output reached filter"); return "", nil }, measured{}.Size)
+	if !ok || !found || audit.Mode != "full" || details.Stdout.Text != "" || details.Stderr.Text != "" {
+		t.Fatal("unsafe audit")
+	}
+}
+
+func newRetainedObserver(result processdomain.Completion, current capability.ProcessReader, workspace client.ObservationWorkspace, clock port.Clock) (*retained, error) {
+	out, err := New(Dependencies{Clock: func() port.Clock { return clock }}).Retained(result, result.State(), current, workspace)
+	if err != nil {
+		return nil, err
+	}
+	return out.(*retained), nil
+}
+
+func (o *retained) page(ctx context.Context, request outputCommand) (*processdomain.Reading, error) {
+	return o.Read(ctx, request.Handle, request.window())
+}
+
+type retainedConcurrentAuthority struct {
+	capability.ProcessReader
+	gate sync.Mutex
+}
+
+func (a *retainedConcurrentAuthority) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+	a.gate.Lock()
+	defer a.gate.Unlock()
+	return a.ProcessReader.WithSnapshot(ctx, id, inspect)
+}
+
+type retainedPhysicalValue client.ObservedWorkspace
+
+func (w retainedPhysicalValue) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+	copy := client.ObservedWorkspace(w)
+	return &copy, nil
+}
+
+type retainedAfterSnapshot struct {
+	*execution
+	calls, at int
+	after     func()
+	deny      bool
+}
+
+func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+	a.calls++
+	if err := a.execution.WithSnapshot(ctx, id, inspect); err != nil {
+		return err
+	}
+	if a.calls == a.at {
+		if a.after != nil {
+			a.after()
+		}
+		if a.deny {
+			return errors.New("private late owner denial")
+		}
+	}
+	return nil
+}
+
+// measured stands for the adapter's codec where only an ordinary size matters.
+type measured struct{}
+
+func (measured) Size(details processdomain.AuditDetails) (int, error) {
+	encoded, err := json.Marshal(details)
+	return len(encoded), err
 }

@@ -2,12 +2,12 @@ package process
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -18,7 +18,7 @@ import (
 type Selection func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error)
 
 // ConnectorDependencies are the ports of the connector process operations.
-// Without the Ledger, the Journal, Claim, Clock, Timers, Gate or Valid every
+// Without the Ledger, the Journal, Claim, Clock, Timers, Engine or Valid every
 // operation refuses. A drain needs the Ledger alone.
 type ConnectorDependencies struct {
 	// Ledger is the root's operation ledger for process attempts.
@@ -36,8 +36,8 @@ type ConnectorDependencies struct {
 	Observe func(processdomain.Seal) (client.ObservationWorkspace, error)
 	Clock   port.Clock
 	Timers  client.Timers
-	// Gate returns a new, unshared Gate for one engine.
-	Gate func() Gate
+	// Engine is the engine of each command.
+	Engine capability.ProcessEngine
 	// Lifetime is the backend lifetime: collection and publication of an
 	// original child outlive every request.
 	Lifetime context.Context
@@ -77,7 +77,7 @@ func For(c *Connector, slot capability.Slot, selected capability.ShellSelection)
 
 // ready reports the operations' own ports.
 func (c *Connector) ready() bool {
-	return c != nil && c.d.Ledger != nil && c.d.Journal != nil && c.d.Claim != nil && c.d.Clock != nil && c.d.Timers != nil && c.d.Gate != nil && c.d.Valid != nil
+	return c != nil && c.d.Ledger != nil && c.d.Journal != nil && c.d.Claim != nil && c.d.Clock != nil && c.d.Timers != nil && c.d.Engine != nil && c.d.Valid != nil
 }
 
 // slot reports a ready slot of this root.

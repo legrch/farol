@@ -6,41 +6,37 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-type StopCommand struct{ Handle string }
-
-type StopResult struct{ Status processdomain.CancelStatus }
-
 // Stop controls only the retained selected child. It does not renew expired
 // admission, expose output, infer completion, or select a PID after reconnect.
-func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, error) {
-	if s == nil || ctx == nil {
-		return nil, fail("PROCESS_INPUT_INVALID", false)
+func (s *live) Stop(ctx context.Context, requested string) (processdomain.CancelStatus, error) {
+	if ctx == nil {
+		return "", fail("PROCESS_INPUT_INVALID", false)
 	}
 	s.gate.Lock()
 	child, handle := s.child, s.handle
-	if child == nil || request.Handle != handle {
+	if child == nil || requested != handle {
 		s.gate.Unlock()
-		return nil, fail("PROCESS_HANDLE_MISMATCH", false)
+		return "", fail("PROCESS_HANDLE_MISMATCH", false)
 	}
 	if child.Handle() != handle {
 		s.uncertain = true
 		s.gate.Unlock()
-		return nil, fail("PROCESS_CANCEL_UNKNOWN", true)
+		return "", fail("PROCESS_CANCEL_UNKNOWN", true)
 	}
 	if s.cancelAttempted {
 		saved, err := s.cancellation, s.cancelFailure
 		s.gate.Unlock()
 		if err != nil {
-			return nil, err
+			return "", err
 		}
 		if saved == nil {
-			return nil, fail("PROCESS_CANCEL_PENDING", true)
+			return "", fail("PROCESS_CANCEL_PENDING", true)
 		}
-		return &StopResult{saved.Status}, nil
+		return saved.Status, nil
 	}
 	if ctx.Err() != nil {
 		s.gate.Unlock()
-		return nil, fail("PROCESS_CANCELLED", false)
+		return "", fail("PROCESS_CANCELLED", false)
 	}
 	s.cancelAttempted = true
 	s.gate.Unlock()
@@ -52,7 +48,7 @@ func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, e
 		s.cancelFailure = fail("PROCESS_CANCEL_UNKNOWN", true)
 		err = s.cancelFailure
 		s.gate.Unlock()
-		return nil, err
+		return "", err
 	}
 	saved := *receipt
 	// An already-terminal ACK must still be corroborated by a later exact Wait
@@ -63,5 +59,5 @@ func (s *Service) Stop(ctx context.Context, request StopCommand) (*StopResult, e
 		s.uncertain = true
 	}
 	s.gate.Unlock()
-	return &StopResult{saved.Status}, nil
+	return saved.Status, nil
 }

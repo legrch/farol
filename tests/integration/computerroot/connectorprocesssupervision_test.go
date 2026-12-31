@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -58,7 +57,7 @@ func TestConnectorSupervisedResultUnknownCannotRetire(t *testing.T) {
 			awaitProcessCollectionDone(t, collectionDone)
 			published := publisher.publishes
 			child.supervisor, child.completionErr, publisher.err = processdomain.SupervisorExited, nil, nil
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh read erased an unknown original result")
 			}
 			if s.Commands().DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
@@ -102,7 +101,7 @@ func TestConnectorSupervisedResultWireKeepsIndependentStates(t *testing.T) {
 		value.State != "exited" || value.SupervisorState == nil || *value.SupervisorState != "exited" || value.GroupCleanup != "unverified" || value.DescendantCleanup != "unverified" {
 		t.Fatal("supervisor result crossed wire as confirmed cleanup", out)
 	}
-	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processsvc.OutputCommand{Handle: child.Handle()})
+	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processWindow{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +141,7 @@ func TestConnectorSupervisedProgressStillRejectsContradictions(t *testing.T) {
 	s, _, child, _ := processWireFixture(t)
 	processWireStarted(t, s)
 	child.terminal, child.supervisor = true, processdomain.SupervisorRunning
-	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processsvc.OutputCommand{Handle: child.Handle()})
+	read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "wire-process", processWindow{Handle: child.Handle()})
 	if err != nil {
 		t.Fatal(err)
 	}

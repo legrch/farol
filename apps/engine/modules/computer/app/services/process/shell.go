@@ -2,13 +2,13 @@ package process
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder/command"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -21,7 +21,7 @@ type ShellCommand struct {
 }
 
 // ShellResult is the started original shell command.
-type ShellResult struct{ Response *DispatchResult }
+type ShellResult struct{ Handle string }
 
 // Shell checks the shell input, confirms the slot, projects the audit
 // command and starts the selected launch whose seal matches the input.
@@ -53,7 +53,7 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	choose := func(ctx context.Context, lease capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		prepared, workspace, err := on.selected(ctx, lease, in)
 		if err != nil || prepared == nil || workspace == nil && !prepared.Seal().Full {
-			return nil, nil, process.Preparation(err)
+			return nil, nil, process.Preparation(err, context.DeadlineExceeded, context.Canceled)
 		}
 		if !request.Matches(prepared.Seal()) {
 			return nil, nil, refuse("PROCESS_PREPARATION_SCOPE_REFUSED")
@@ -66,10 +66,10 @@ func (r ShellRunner) Shell(ctx context.Context, cmd ShellCommand) (*ShellResult,
 	if err != nil {
 		return nil, err
 	}
-	if out == nil || out.Response == nil || out.Response.OperationID != cmd.OperationID || !c.valid(out.Response.Handle) {
+	if out == nil || !c.valid(out.Handle) {
 		return nil, uncertain()
 	}
-	return &ShellResult{Response: out.Response}, nil
+	return &ShellResult{Handle: out.Handle}, nil
 }
 
 // ShellRunner binds the confirmation of one execution.

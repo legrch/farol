@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -118,7 +119,7 @@ func (c *Connector) retirement() error {
 func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
 	for {
 		var wait <-chan struct{}
-		var service *Service
+		var service capability.Process
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
 			switch {
 			case p.cancelling:
@@ -140,12 +141,9 @@ func (c *Connector) stopForDrain(ctx context.Context, p *Attempt) {
 		if service == nil {
 			return
 		}
-		service.gate.Lock()
-		handle := service.handle
-		service.gate.Unlock()
-		out, err := service.Stop(ctx, StopCommand{Handle: handle})
+		out, err := service.Stop(ctx, service.Handle())
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
-			p.cancelUnknown = err != nil || out == nil || out.Status == processdomain.CancelStatusUnknown
+			p.cancelUnknown = err != nil || out == processdomain.CancelStatusUnknown
 			p.cancelling = false
 			close(p.cancelDone)
 		})

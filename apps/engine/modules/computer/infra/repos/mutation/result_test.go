@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -50,8 +49,8 @@ func TestProcessTerminalFullOutputRoundTripAndNoop(t *testing.T) {
 		stdout, stderr int
 	}{
 		{"empty", 0, 0}, {"one-byte", 1, 0}, {"chunk-boundary", processOutputChunkBytes, 0},
-		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", processsvc.MaximumOutput, 0},
-		{"four-MiB-stderr", 0, processsvc.MaximumOutput}, {"four-MiB-129-chunks", processsvc.MaximumOutput - 1, 1},
+		{"above-64-KiB", 70001, 39001}, {"four-MiB-stdout", processdomain.MaximumOutput, 0},
+		{"four-MiB-stderr", 0, processdomain.MaximumOutput}, {"four-MiB-129-chunks", processdomain.MaximumOutput - 1, 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			size := test.stdout + test.stderr

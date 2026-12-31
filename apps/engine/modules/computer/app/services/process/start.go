@@ -2,13 +2,13 @@ package process
 
 import (
 	"context"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -22,7 +22,7 @@ type StartCommand struct {
 }
 
 // StartResult is the started original child.
-type StartResult struct{ Response *DispatchResult }
+type StartResult struct{ Handle string }
 
 // Start joins the current connector, its execution route, the shared
 // operation ledger and the durable reservation before ONE selected Dispatch.
@@ -73,7 +73,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 			attempt.endStart = nil
 			if !beforeStart && attempt.service != nil {
-				attempt.handle = attempt.service.handle
+				attempt.handle = attempt.service.Handle()
 			}
 			draining = held.State().Draining
 			held.Finish(operation, ledger.Outcome{Failure: err, Settled: beforeStart})
@@ -108,27 +108,24 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	}
 	prepared, workspace, err := s.choose(ctx, lease)
 	if err != nil || prepared == nil || prepared.Seal().Full != full || workspace == nil && !full {
-		err = processdomain.Preparation(err)
+		err = processdomain.Preparation(err, context.DeadlineExceeded, context.Canceled)
 		finish(err, true)
 		return nil, err
 	}
-	service, err := NewForConnector(operation, selected, lease, prepared, reservation, c.d.Gate(), c.d.Clock)
-	if err != nil {
-		finish(err, true)
-		return nil, err
-	}
+	var background capability.Execution
 	if full {
-		owner, ok := on.slot.(interface {
-			Background(capability.Execution) capability.Execution
-		})
-		if ok {
-			service.background = owner.Background(lease)
-		}
-		if service.background == nil || service.background.Binding() != lease.Binding() || !service.background.Deadline().Equal(lease.Deadline()) {
+		background = on.slot.Background(lease)
+		if background == nil || background.Binding() != lease.Binding() || !background.Deadline().Equal(lease.Deadline()) {
 			err = refuse("PROCESS_UNAVAILABLE")
 			finish(err, true)
 			return nil, err
 		}
+	}
+	service, err := c.d.Engine.Open(capability.ProcessStart{OperationID: operation, Scope: selected, Lease: lease, Background: background,
+		Prepared: prepared, Reservations: reservation})
+	if err != nil {
+		finish(err, true)
+		return nil, err
 	}
 	blocked := false
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
@@ -143,16 +140,16 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 		finish(err, true)
 		return nil, err
 	}
-	out, err := service.Dispatch(ctx, DispatchCommand{OperationID: operation})
+	handle, err := service.Dispatch(ctx)
 	if err != nil {
-		out, err = nil, processdomain.Refused(err)
-	} else if out == nil {
+		handle, err = "", processdomain.Refused(err)
+	} else if handle == "" {
 		err = uncertain()
 	}
 	// An operation the journal already held started nothing here. The attempt
 	// has no child to collect or settle, and later reads are of the stored
 	// result. The caller is still told that the outcome is not known.
-	if service.recorded {
+	if service.Recorded() {
 		c.d.Ledger.With(func(repo.LedgerHeld[*Attempt]) {
 			attempt.earlier, attempt.service, attempt.workspace = true, nil, nil
 		})
@@ -166,7 +163,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	finish(err, false)
 	// Drain could not select a child while dispatch was pending. Even a
 	// lost start response can leave the original child in our custody.
-	if draining && service.started {
+	if draining && service.Started() {
 		c.stopForDrain(c.d.Lifetime, attempt)
 		err = uncertain()
 	}
@@ -176,7 +173,7 @@ func (s starter) Start(ctx context.Context, cmd StartCommand) (*StartResult, err
 	if err != nil {
 		return nil, err
 	}
-	return &StartResult{Response: out}, nil
+	return &StartResult{Handle: handle}, nil
 }
 
 // starter binds one trusted selection to the live slot that admits it.

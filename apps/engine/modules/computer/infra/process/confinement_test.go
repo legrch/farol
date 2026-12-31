@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -1024,7 +1023,7 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 					}
 				}
 			}
-			started, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
+			started, err := f.route.Dispatch(context.Background())
 			if f.reservation.calls != 1 || f.measurements.Load() != 1 || f.host.calls.Load() != 1 {
 				t.Fatal("existing owners duplicated")
 			}
@@ -1034,13 +1033,13 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 					t.Fatal("drift released command")
 				}
 				f.settle(t)
-				_, err = f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
+				_, err = f.route.Dispatch(context.Background())
 				if err == nil || f.host.calls.Load() != 1 || f.reservation.calls != 1 {
 					t.Fatal("refusal replayed")
 				}
 				return
 			}
-			if err != nil || started == nil || f.host.starts.Load() != 1 {
+			if err != nil || started == "" || f.host.starts.Load() != 1 {
 				t.Fatal("unchanged bundle refused", err)
 			}
 			prepare, release := <-f.host.frames, <-f.host.frames
@@ -1049,8 +1048,8 @@ func TestProtectedBundleUsesExistingWatchdogReservationAndRelease(t *testing.T) 
 			}
 			f.emit(t, map[string]any{"type": "close", "id": prepare["id"], "code": 0, "signal": nil})
 			f.settle(t)
-			again, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
-			if err != nil || again.Handle != started.Handle || f.host.starts.Load() != 1 {
+			again, err := f.route.Dispatch(context.Background())
+			if err != nil || again != started || f.host.starts.Load() != 1 {
 				t.Fatal("retained outcome redispatched", err)
 			}
 		})

@@ -122,7 +122,7 @@ func TestConnectorProcessCancelOwnerChangeCannotRepairLostACK(t *testing.T) {
 			if out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-reconnected", start.OperationId, start.Handle); out != nil || err == nil || err.Error() != "PROCESS_CONTROL_LIFETIME_MISMATCH" || child.cancels != 1 {
 				t.Fatal("reconnected slot adopted uncertain control", out, err)
 			}
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processsvc.OutputCommand{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.reads != 0 {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationId, processWindow{Handle: start.Handle}); out != nil || !errors.As(err, &failure) || !failure.Unknown || child.reads != 0 {
 				t.Fatal("fresh admitted READ cleared lost cancellation ACK", out, err)
 			}
 			child.terminal = true

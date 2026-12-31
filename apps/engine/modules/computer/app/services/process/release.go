@@ -64,8 +64,9 @@ func (c *Connector) release(p *Attempt, operation, publication string, result pr
 // authority. The facts are the ones held, and the store gives only the chunks
 // this window needs, which must be the published ones: a store that cannot give
 // them back is an unknown outcome, never other or empty output.
-func (c *Connector) stored(ctx context.Context, lease *readLease, operation string, p *Attempt, kept released, facts processdomain.Completion,
-	workspace client.ObservationWorkspace, request OutputCommand) (*ReadResult, error) {
+func (c *Connector) stored(ctx context.Context, lease *readLease, p *Attempt, kept released, facts processdomain.Completion,
+	workspace client.ObservationWorkspace, query ReadQuery) (*ReadResult, error) {
+	operation := query.OperationID
 	if workspace == nil && !facts.Intent.Seal.Full {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
@@ -73,16 +74,16 @@ func (c *Connector) stored(ctx context.Context, lease *readLease, operation stri
 	if err := current.check(ctx); err != nil {
 		return nil, err
 	}
-	reader, err := newRetained(facts, kept.state, current, workspace, c.d.Clock)
+	reader, err := c.d.Engine.Retained(facts, kept.state, current, workspace)
 	if err != nil {
 		return nil, err
 	}
 	// A request that names no part of this result does not reach the store.
-	if err := reader.selects(request); err != nil {
+	window, err := reader.Select(query.Handle, query.Window)
+	if err != nil {
 		return nil, processdomain.Refused(err)
 	}
 	published := facts.Observation
-	window := request.window().Relative(published)
 	stdout := processdomain.WindowChunks("stdout", kept.stdout, published.StdoutBytes, window.StdoutOffset)
 	stderr := processdomain.WindowChunks("stderr", kept.stderr, published.StderrBytes, window.StderrOffset)
 	chosen := slices.Concat(stdout, stderr)
@@ -99,5 +100,5 @@ func (c *Connector) stored(ctx context.Context, lease *readLease, operation stri
 	if !outHeld || !errsHeld {
 		return nil, uncertain()
 	}
-	return observed(reader.answer(ctx, window, out, errs))
+	return observed(reader.Answer(ctx, window, out, errs))
 }

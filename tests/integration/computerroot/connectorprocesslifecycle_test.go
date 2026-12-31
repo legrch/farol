@@ -105,7 +105,7 @@ func TestConnectorProcessLifecycleRetainsAfterOriginalConnectorClosed(t *testing
 	if publisher.result.Scope != journal.scope || publisher.result.Intent != journal.intent || string(publisher.result.Observation.Stdout) != "saved" {
 		t.Fatal("original result changed")
 	}
-	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), originalSlot, start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("private retention restored old disclosure authority")
 	}
 	if s.Commands().DrainProcesses(context.Background()) != nil || s.mutations().freezeForRetirement() != nil {
@@ -119,7 +119,7 @@ func TestConnectorProcessLifecycleReadDoesNotTriggerPublication(t *testing.T) {
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, child)
 	child.terminal = true
-	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); err != nil || out.State != processdomain.Terminal {
+	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); err != nil || out.State != processdomain.Terminal {
 		t.Fatal("controlled terminal read failed", err)
 	}
 	if publisher.publishes != 0 || s.mutations().fixture().Records()[start.OperationID].Settled {
@@ -188,7 +188,7 @@ func TestConnectorProcessLifecycleUnknownNeverRetiresOrReplays(t *testing.T) {
 			published := publisher.publishes
 			child.completionErr, child.readErr, publisher.err, publisher.after = nil, nil, nil, nil
 			publisher.digest = strings.Repeat("a", 64)
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 				t.Fatal("fresh live read erased collection uncertainty")
 			}
 			if s.Commands().DrainProcesses(context.Background()) == nil || s.mutations().freezeForRetirement() == nil || publisher.publishes != published || child.spawns != 1 || journal.reserves != 1 {
@@ -308,7 +308,7 @@ func TestConnectorProcessLifecycleWaitsForOriginalCancelACK(t *testing.T) {
 				child.cancelErr = errors.New("lost original cancel ACK")
 			}
 			type cancelResult struct {
-				out *processsvc.StopResult
+				out *processsvc.CancelResult
 				err error
 			}
 			cancelled := make(chan cancelResult, 1)

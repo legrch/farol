@@ -6,15 +6,41 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-func identifier(v string) bool { return processdomain.Identifier(v) }
+// live is one command from its start to the capture of its end.
+type live struct {
+	lease                                                  capability.Execution
+	background                                             capability.Execution
+	prepared                                               client.Prepared
+	connector                                              processdomain.ConnectorScope
+	reservations                                           repo.ProcessReservation
+	gate                                                   Gate
+	clock                                                  port.Clock
+	intent                                                 processdomain.Intent
+	pending, started, uncertain, terminal, cancelAttempted bool
+	handle                                                 string
+	child                                                  client.Child
+	refusal                                                error
+	cancellation                                           *client.CancelReceipt
+	cancelFailure                                          error
+	completionAttempted, completionPending, completed      bool
+	completionOwner                                        *ownedSelection
+	completionFailure                                      error
+	// recorded: the journal held the operation before this engine reserved it,
+	// so the engine never had a child.
+	recorded bool
+}
+
+var _ capability.Process = (*live)(nil)
 
 // Only a handed-off child may outlive its starting slot. All checks up to
 // Spawn, and every response disclosure, still require that slot.
-func (s *Service) current(ctx context.Context) error {
+func (s *live) current(ctx context.Context) error {
 	s.gate.Lock()
 	lease := s.lease
 	if s.started && s.background != nil {
@@ -24,11 +50,11 @@ func (s *Service) current(ctx context.Context) error {
 	return s.check(ctx, lease, nil)
 }
 
-func (s *Service) withCurrent(ctx context.Context, disclose func() error) error {
+func (s *live) withCurrent(ctx context.Context, disclose func() error) error {
 	return s.check(ctx, s.lease, disclose)
 }
 
-func (s *Service) check(ctx context.Context, lease capability.Execution, disclose func() error) error {
+func (s *live) check(ctx context.Context, lease capability.Execution, disclose func() error) error {
 	if ctx == nil || ctx.Err() != nil {
 		return fail("PROCESS_CANCELLED", false)
 	}
@@ -55,7 +81,7 @@ func (s *Service) check(ctx context.Context, lease capability.Execution, disclos
 			return inspected
 		}
 		full := s.intent.Seal.Full
-		if full != (p.Grant.Commands == authority.FullCommands) || full && (s.connector == nil || p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork) {
+		if full != (p.Grant.Commands == authority.FullCommands) || full && (p.Grant.Network != authority.ApprovedNetwork || a.Network != authority.ApprovedNetwork) {
 			inspected = fail("PROCESS_UNAVAILABLE", false)
 			return inspected
 		}
@@ -103,13 +129,24 @@ func (s *Service) check(ctx context.Context, lease capability.Execution, disclos
 	return inspected
 }
 
-func boundary(err error) error {
-	var native *processdomain.NativeFailure
-	if errors.As(err, &native) && !native.Unknown {
-		if native.FilesystemUnsupported {
-			return fail("PROCESS_FILESYSTEM_UNSUPPORTED", false)
-		}
-		return &processdomain.Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: processdomain.ParseNativeRefusalReason(string(native.Reason))}
-	}
-	return fail("PROCESS_OUTCOME_UNKNOWN", true)
+// Handle is the child's handle, empty until it started.
+func (s *live) Handle() string {
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	return s.handle
+}
+
+// Started reports that the child was handed off.
+func (s *live) Started() bool {
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	return s.started
+}
+
+// Recorded reports that the journal held the operation before this command
+// reserved it.
+func (s *live) Recorded() bool {
+	s.gate.Lock()
+	defer s.gate.Unlock()
+	return s.recorded
 }

@@ -7,25 +7,19 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
-// captureOwnedTerminalCommand retains the one completed child's output.
-type captureOwnedTerminalCommand struct{}
-
-// captureOwnedTerminalResult is the complete bounded result.
-type captureOwnedTerminalResult struct{ Terminal processdomain.Completion }
-
-// captureOwnedTerminal is INTERNAL retention of an already-owned connector
+// Capture is INTERNAL retention of an already-owned connector
 // result, never a public read/disclosure API. Completion notification is required
 // before bounded reads of the SAME child. Expired/closed execution does not lose
 // result facts, including unverified cleanup after known supervisor exit, but no
 // admission, renewal, workspace probe or effect is allowed.
 // Root must serialize publication/cancel and retain its single publication attempt.
-func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTerminalCommand) (*captureOwnedTerminalResult, error) {
-	if s == nil || ctx == nil {
+func (s *live) Capture(ctx context.Context) (*processdomain.Completion, error) {
+	if ctx == nil {
 		return nil, fail("PROCESS_INPUT_INVALID", false)
 	}
 	s.gate.Lock()
 	selected := s.completionOwner
-	if s.connector == nil || selected == nil || selected.connector == nil {
+	if selected == nil {
 		s.gate.Unlock()
 		return nil, fail("PROCESS_COMPLETION_UNAVAILABLE", false)
 	}
@@ -76,7 +70,7 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 			captured.Stdout, captured.Stderr = stdout, stderr
 			captured.StdoutOffset, captured.StderrOffset = 0, 0
 			captured.StdoutNext, captured.StderrNext = uint64(len(stdout)), uint64(len(stderr))
-			result := processdomain.Completion{Scope: *selected.connector, Intent: selected.intent, Observation: *captured}
+			result := processdomain.Completion{Scope: selected.connector, Intent: selected.intent, Observation: *captured}
 			if !result.Valid() {
 				return nil, s.terminalCaptureUnknown()
 			}
@@ -89,7 +83,7 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 			if err != nil {
 				return nil, err
 			}
-			return &captureOwnedTerminalResult{Terminal: result}, nil
+			return &result, nil
 		}
 		if len(observed.Stdout) == 0 && len(observed.Stderr) == 0 {
 			return nil, s.terminalCaptureUnknown()
@@ -99,13 +93,13 @@ func (s *Service) captureOwnedTerminal(ctx context.Context, _ captureOwnedTermin
 	return nil, fail("PROCESS_RESULT_WINDOW_LIMIT", false)
 }
 
-func (s *Service) ownedCaptureCurrent(ctx context.Context, selected *ownedSelection) error {
+func (s *live) ownedCaptureCurrent(ctx context.Context, selected *ownedSelection) error {
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	return s.ownedCaptureCurrentLocked(ctx, selected)
 }
 
-func (s *Service) ownedCaptureCurrentLocked(ctx context.Context, selected *ownedSelection) error {
+func (s *live) ownedCaptureCurrentLocked(ctx context.Context, selected *ownedSelection) error {
 	if err := s.ownedCurrentLocked(selected); err != nil {
 		return err
 	}
@@ -124,9 +118,9 @@ func (s *Service) ownedCaptureCurrentLocked(ctx context.Context, selected *owned
 // Bound both retained bytes and calls. Normal retained children return full
 // windows; smaller valid windows remain readable, but cannot force an unbounded
 // terminal capture loop under a clock-controlled authority implementation.
-const maximumTerminalPages = 2*(MaximumOutput/windowBytes) + 2
+const maximumTerminalPages = 2*(processdomain.MaximumOutput/processdomain.WindowBytes) + 2
 
-func (s *Service) terminalCaptureUnknown() error {
+func (s *live) terminalCaptureUnknown() error {
 	s.gate.Lock()
 	s.uncertain = true
 	s.gate.Unlock()

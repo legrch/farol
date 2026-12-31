@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
+	processcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -428,6 +429,45 @@ func processServiceFixture(i processdomain.Intent, s processdomain.ConnectorScop
 		a: authority.Approval{OwnerID: s.OwnerID, ComputerID: s.ComputerID, Generation: s.ComputerGeneration, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: i.Seal.WorkspaceID, Root: i.Seal.Root, Access: authority.ReadAccess, RootIdentity: i.Seal.RootIdentity, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: policy.ExpiresAt}}
 	return e, &processTestSelected{seal: i.Seal, child: &processTestChild{}}, fake.Clock{At: i.Deadline.Add(-time.Second)}
 }
+
+// processCommand is the command of one selected operation over its own engine.
+func processCommand(operation string, scope processdomain.ConnectorScope, lease capability.Execution, prepared client.Prepared, reservations repo.ProcessReservation, clock port.Clock) (capability.Process, error) {
+	engine := processcap.New(processcap.Dependencies{Gate: func() processcap.Gate { return &sync.Mutex{} }, Clock: func() port.Clock { return clock }})
+	return engine.Open(capability.ProcessStart{OperationID: operation, Scope: scope, Lease: lease, Prepared: prepared, Reservations: reservations})
+}
+
+// processReader is the command's own lease with READ added to what it allows.
+// Its workspace observation is the sealed root: no physical root is looked at.
+type processReader struct {
+	*processTestLease
+	scope processdomain.ConnectorScope
+	seal  processdomain.Seal
+}
+
+func processRead(command capability.Process, scope processdomain.ConnectorScope, lease *processTestLease, seal processdomain.Seal, handle string) (*processdomain.Reading, error) {
+	reader := processReader{lease, scope, seal}
+	return command.Read(context.Background(), reader, reader, handle, processdomain.Window{})
+}
+
+func (r processReader) ConnectorScope() processdomain.ReadScope {
+	s := r.scope
+	connection := s.ConnectionID
+	if connection == "" {
+		connection = s.Host.ConnectionID()
+	}
+	return processdomain.ReadScope{ConnectionID: connection, Host: s.Host, OwnerID: s.OwnerID, ComputerID: s.ComputerID, ComputerGeneration: s.ComputerGeneration}
+}
+func (r processReader) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
+	return r.processTestLease.WithSnapshot(ctx, id, func(snapshot port.AccessSnapshot) error {
+		p, a := snapshot.Participant.Clone(), snapshot.Approval.Clone()
+		p.Grant.Capabilities = append(p.Grant.Capabilities, authority.Read)
+		a.Capabilities = append(a.Capabilities, authority.Read)
+		return inspect(port.AccessSnapshot{Participant: &p, Approval: &a})
+	})
+}
+func (r processReader) ObserveWorkspace(context.Context) (*client.ObservedWorkspace, error) {
+	return &client.ObservedWorkspace{WorkspaceID: r.seal.WorkspaceID, Root: r.seal.Root, RootIdentity: r.seal.RootIdentity}, nil
+}
 func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T) {
 	for _, mode := range []string{"started", "lost-spawn-ack", "lost-reserve-ack", "incomplete-cohort"} {
 		t.Run(mode, func(t *testing.T) {
@@ -440,27 +480,27 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 				m.createErr = errors.New("lost ack")
 				m.visibleBeforeError = true
 			}
-			service, err := processsvc.New(i.OperationID, e, p, processAdapter(t, r, s), &sync.Mutex{}, clock)
+			service, err := processCommand(i.OperationID, s, e, p, processAdapter(t, r, s), clock)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, first := service.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
+			out, first := service.Dispatch(context.Background())
 			if mode == "started" || mode == "incomplete-cohort" {
-				if first != nil || out == nil || out.Handle != "selected-child" || p.calls != 1 || p.deadline != i.Deadline {
+				if first != nil || out != "selected-child" || p.calls != 1 || p.deadline != i.Deadline {
 					t.Fatal("first start", out, first)
 				}
 				if mode == "incomplete-cohort" {
-					read, err := service.Output(context.Background(), processsvc.OutputCommand{Handle: "selected-child"})
+					read, err := processRead(service, s, e, i.Seal, "selected-child")
 					if err != nil || read == nil || read.State != processdomain.Unknown {
 						t.Fatal("reservation implied terminal", read, err)
 					}
 				}
 			} else {
 				var f *processdomain.Failure
-				if out != nil || !errors.As(first, &f) || !f.Unknown {
+				if out != "" || !errors.As(first, &f) || !f.Unknown {
 					t.Fatal("original uncertainty lost", first)
 				}
-				_, second := service.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
+				_, second := service.Dispatch(context.Background())
 				if second != first {
 					t.Fatal("original unknown forgotten")
 				}
@@ -470,13 +510,13 @@ func TestConnectorProcessServiceRetainedReservationCannotSpawnAgain(t *testing.T
 			successor := newRepository(m)
 			fresh := processAdapter(t, successor, s)
 			processReceipt(t, fresh, i, repo.Existing)
-			restarted, err := processsvc.New(i.OperationID, e, p, fresh, &sync.Mutex{}, clock)
+			restarted, err := processCommand(i.OperationID, s, e, p, fresh, clock)
 			if err != nil {
 				t.Fatal(err)
 			}
-			out, err = restarted.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: i.OperationID})
+			out, err = restarted.Dispatch(context.Background())
 			var f *processdomain.Failure
-			if out != nil || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
+			if out != "" || !errors.As(err, &f) || !f.Unknown || f.Code != "PROCESS_RESERVATION_UNKNOWN" {
 				t.Fatal("restart minted permission", out, err)
 			}
 			wantCalls := 1

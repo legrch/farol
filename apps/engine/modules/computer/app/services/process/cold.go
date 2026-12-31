@@ -13,9 +13,8 @@ import (
 // settle retirement, or reconstruct a child. The fixed original seal selects
 // the physical workspace; a request supplies no roots or callbacks.
 func (c *Connector) cold(ctx context.Context, lease *readLease, query ReadQuery) (*ReadResult, error) {
-	request := query.Request
 	if !c.ready() || lease == nil || ctx == nil || c.d.Observe == nil ||
-		!c.valid(query.OperationID) || !c.valid(request.Handle) || !request.window().Valid(true) {
+		!c.valid(query.OperationID) || !c.valid(query.Handle) || !query.Window.Valid(true) {
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	operation := query.OperationID
@@ -53,9 +52,9 @@ func (c *Connector) cold(ctx context.Context, lease *readLease, query ReadQuery)
 			return nil, refuse("PROCESS_UNAVAILABLE")
 		}
 	}
-	reader, err := newRetainedObserver(*result, current, workspace, c.d.Clock)
+	reader, err := c.d.Engine.Retained(*result, result.State(), current, workspace)
 	if err != nil {
 		return nil, err
 	}
-	return observed(reader.Read(ctx, request))
+	return observed(reader.Read(ctx, query.Handle, query.Window))
 }

@@ -31,7 +31,7 @@ func (r *rootRecords) Processes() (repo.Ledger[*Attempt], error) {
 
 func rootOver(h *connectorHarness, records *rootRecords) Root {
 	return Root{Writer: func() Writer { return WriterOf(records, h.d.Journal) }, Identity: func() client.ConnectorIdentity { return client.ConnectorIdentity{OwnerID: "owner"} },
-		Claim: h.d.Claim, Clock: func() port.Clock { return h.d.Clock }, Timers: h.d.Timers, Gate: h.d.Gate, Lifetime: h.d.Lifetime, Filter: h.d.Filter, Codec: h.d.Codec,
+		Claim: h.d.Claim, Clock: func() port.Clock { return h.d.Clock }, Timers: h.d.Timers, Engine: h.d.Engine, Lifetime: h.d.Lifetime, Filter: h.d.Filter, Codec: h.d.Codec,
 		Slots: h.d.Slots, Valid: h.d.Valid, Retirement: func() error { return errors.New("retired") }}
 }
 

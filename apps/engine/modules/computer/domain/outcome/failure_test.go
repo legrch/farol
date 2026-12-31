@@ -79,7 +79,7 @@ var written = []string{
 	"pkg/envelope", "pkg/server", "pkg/socket",
 	"apps/engine/modules/computer/inbound/rpc/{connector,mutation,process}", "apps/engine/modules/computer/inbound/peers/workspace",
 	"apps/engine/modules/computer/infra/connector",
-	"apps/engine/modules/computer/app/services/{authority,mutation,process,workspace}", "apps/engine/modules/computer/app/capabilities/{authority,browse,connector,dispatch,execution,mutation,registry,reservation}",
+	"apps/engine/modules/computer/app/services/{authority,mutation,process,workspace}", "apps/engine/modules/computer/app/capabilities/{authority,browse,connector,dispatch,execution,mutation,process,registry,reservation}",
 	"apps/engine/modules/computer/domain/{authority,browse,connector,fence,folder,mutation,process,workspace}",
 	"apps/engine/modules/task/inbound/rpc/selection", "apps/engine/modules/task/inbound/peers/{control,thread}",
 	"apps/engine/modules/task/domain/task", "apps/engine/modules/task/app/services/{handoff,profile}",

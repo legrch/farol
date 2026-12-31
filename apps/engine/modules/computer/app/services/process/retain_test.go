@@ -3,7 +3,6 @@ package process
 import (
 	"context"
 	"errors"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -30,7 +29,7 @@ func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDoubl
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, []byte("out"), nil, true)
 	completeOwned(t, f)
-	p := staged{Origin: *f.s.connector, Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{Origin: connectorScopeDouble(), Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	h.stage("operation", p, false)
 	publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
 	h.d.Journal = publisher
@@ -74,22 +73,6 @@ func TestRetainRefusesAReplacedOrUnreadyAttempt(t *testing.T) {
 	h.l.state.Frozen = true
 	if err := p.retain(context.Background(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || publisher.publishes != 0 {
 		t.Fatal("frozen ledger")
-	}
-}
-
-func TestCapturePortReturnsTheOwnedResultOrNone(t *testing.T) {
-	f := newOwnedFixture(t, []byte("port bytes"), nil, true)
-	if out, err := f.s.capture(context.Background()); out != nil || err == nil || err.Error() != "PROCESS_COMPLETION_UNAVAILABLE" {
-		t.Fatal("refusal returned a result", out, err)
-	}
-	completeOwned(t, f)
-	owned, err := f.s.captureOwnedTerminal(context.Background(), captureOwnedTerminalCommand{})
-	if err != nil || owned == nil {
-		t.Fatal(err)
-	}
-	out, err := f.s.capture(context.Background())
-	if err != nil || out == nil || string(out.Observation.Stdout) != "port bytes" || !reflect.DeepEqual(*out, owned.Terminal) {
-		t.Fatal("port lost the owned result", out, err)
 	}
 }
 

@@ -26,7 +26,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	if c.ready() {
 		t.Fatal("ready without a journal")
 	}
-	request := OutputCommand{Handle: "h"}
+	handle := "h"
 	selected := func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
@@ -40,11 +40,11 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"read": {func() error {
-			_, err := For(c, h.slot, nil).Read(ctx, ReadQuery{OperationID: "op", Request: request})
+			_, err := For(c, h.slot, nil).Read(ctx, ReadQuery{OperationID: "op", Handle: handle})
 			return err
 		}, "PROCESS_UNAVAILABLE"},
 		"cold": {func() error {
-			_, err := c.cold(ctx, lease, ReadQuery{OperationID: "op", Request: request})
+			_, err := c.cold(ctx, lease, ReadQuery{OperationID: "op", Handle: handle})
 			return err
 		}, "PROCESS_INPUT_INVALID"},
 		"cancel": {func() error {

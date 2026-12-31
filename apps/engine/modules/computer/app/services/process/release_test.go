@@ -31,12 +31,12 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		h := newConnectorHarness(t)
 		f := newOwnedFixture(t, []byte("out"), nil, true)
 		completeOwned(t, f)
-		p := staged{Origin: *f.s.connector, Service: f.s, Workspace: workspaceFixture(f.s, h.slot.lease.(*execution)), CollectionDone: make(chan struct{})}.Attempt()
+		p := staged{Origin: connectorScopeDouble(), Service: f.s, Workspace: workspaceFixture(f.launch.seal, h.slot.lease.(*execution)), CollectionDone: make(chan struct{})}.Attempt()
 		h.stage("operation", p, true)
 		journal := &storedOutputDouble{stored: []byte(tc.stored)}
 		h.d.Journal = journal
 		c := NewConnector(h.d)
-		result, err := f.s.capture(context.Background())
+		result, err := f.s.Capture(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,9 +45,9 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		if p.released == nil {
 			t.Fatal(name, "output was not released")
 		}
-		out, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}})
+		out, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "owned-child"})
 		if !tc.altered {
-			if err != nil || string(out.Response.Observation.Stdout) != "out" || journal.loads != 1 {
+			if err != nil || string(out.Reading.Observation.Stdout) != "out" || journal.loads != 1 {
 				t.Fatal(name, out, err, journal.loads)
 			}
 			continue

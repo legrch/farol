@@ -385,11 +385,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses AuditInput"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Connector.Audit"
     },
     {
@@ -411,26 +406,6 @@
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses NewConnector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses NewForConnector"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Preparation"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ProjectAuditCommand"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses ProjectAuditWithCommand"
     },
     {
       "code": "GO_INTERNAL_EXPORT",

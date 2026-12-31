@@ -11,7 +11,7 @@ func TestObservedMapsAnEmptyReadAsUnknown(t *testing.T) {
 		t.Fatal("empty read")
 	}
 	out, err := observed(&processdomain.Reading{State: processdomain.Running, Observation: processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}, nil)
-	if err != nil || out.Response.State != processdomain.Running {
+	if err != nil || out.Reading.State != processdomain.Running {
 		t.Fatal("read result lost")
 	}
 }

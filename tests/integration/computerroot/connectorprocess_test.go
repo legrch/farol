@@ -59,11 +59,15 @@ func connectorProcessUnknown() error {
 	return &process.Failure{Code: "PROCESS_OUTCOME_UNKNOWN", Unknown: true}
 }
 
-func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*processsvc.DispatchResult, error) {
+// startedProcess is one started command: the operation the test named and the
+// handle the start answered.
+type startedProcess struct{ OperationID, Handle string }
+
+func (s *computerConnector) startProcess(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection) (*startedProcess, error) {
 	return s.startProcessWithAudit(ctx, slot, operation, call, selectLaunch, outputdomain.CommandExcerpt{})
 }
 
-func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command outputdomain.CommandExcerpt) (*processsvc.DispatchResult, error) {
+func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *connectorSlot, operation, call string, selectLaunch connectorProcessSelection, command outputdomain.CommandExcerpt) (*startedProcess, error) {
 	var selected processsvc.Selection
 	if selectLaunch != nil {
 		selected = selectLaunch
@@ -72,7 +76,7 @@ func (s *computerConnector) startProcessWithAudit(ctx context.Context, slot *con
 	if err != nil {
 		return nil, err
 	}
-	return out.Response, nil
+	return &startedProcess{OperationID: operation, Handle: out.Handle}, nil
 }
 
 func (s *computerConnector) auditCommandProjection(ctx context.Context, value string) outputdomain.CommandExcerpt {
@@ -99,16 +103,28 @@ func (s *computerConnector) processObservation(ctx context.Context, slot *connec
 	return &connectorProcessObservation{Slot: route, lease: out}, nil
 }
 
-func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processsvc.OutputCommand,
+func (s *computerConnector) observeStoredProcess(ctx context.Context, selected *connectorProcessObservation, operation string, request processWindow,
 	selectWorkspace func(process.Seal) (client.ObservationWorkspace, error)) (*process.Reading, error) {
 	observing := *s.Connector
 	observing.Observe = selectWorkspace
 	on := processsvc.For(observing.Commands().Connector(), selected, nil)
-	out, err := on.Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: request})
+	out, err := on.Read(ctx, request.query(operation))
 	if err != nil {
 		return nil, err
 	}
-	return out.Response, nil
+	return out.Reading, nil
+}
+
+// processWindow names one window of one child's output.
+type processWindow struct {
+	Tail                       bool
+	Handle                     string
+	StdoutOffset, StderrOffset uint64
+}
+
+func (w processWindow) query(operation string) processsvc.ReadQuery {
+	return processsvc.ReadQuery{OperationID: operation, Handle: w.Handle,
+		Window: process.Window{Tail: w.Tail, StdoutOffset: w.StdoutOffset, StderrOffset: w.StderrOffset}}
 }
 
 func processReadWire(slot *connectorSlot, in wire.ComputerConnectorProcessRead, out *process.Reading) (*wire.ComputerConnectorProcessResult, error) {
@@ -392,7 +408,7 @@ func selectConnectorProcessSlot(t *testing.T, s *computerConnector, access *conn
 	connectorOpen(t, s, "open-"+suffix, input)
 }
 
-func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *processsvc.DispatchResult {
+func startConnectorProcessFixture(t *testing.T, s *computerConnector, n *connectorProcessNativeDouble) *startedProcess {
 	t.Helper()
 	out, err := s.startProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", "process-call", n.selectLaunch)
 	if err != nil || out == nil || out.Handle != n.Handle() {
@@ -425,14 +441,14 @@ func TestConnectorProcessRootReconnectKeepsOneOriginal(t *testing.T) {
 	input.RuntimeId = "new-runtime"
 	selectConnectorProcessSlot(t, s, access, input, "reconnected")
 	native.terminal = true
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 	if err != nil || out == nil || out.State != process.Terminal || string(out.Observation.Stdout) != "saved" || string(out.Observation.Stderr) != "err" || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 {
 		t.Fatal("retained observation refused", out, err)
 	}
 	if journal.intent != original || journal.scope != scope || journal.selections != 1 || journal.reserves != 1 || native.selects != 1 || native.spawns != 1 || native.probes != 2 {
 		t.Fatal("reconnect renewed intent or repeated an effect")
 	}
-	if out, err := s.observeProcess(context.Background(), firstSlot, start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), firstSlot, start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("old slot disclosed")
 	}
 	if s.mutations().freezeForRetirement() == nil {
@@ -477,7 +493,7 @@ func TestConnectorProcessRootFailsClosedAcrossCurrentBoundaries(t *testing.T) {
 				s.mutations().fixture().Put("file", &settingsMutationOperation{ConnectorScope: true, Settled: true})
 				start.OperationID = "file"
 			}
-			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle})
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 			if out != nil || err == nil || native.spawns != 1 || journal.reserves != 1 || journal.loads != 0 {
 				t.Fatal("current boundary disclosed or re-executed", out, err)
 			}
@@ -492,11 +508,11 @@ func TestConnectorProcessRootUnknownAndMutationOwnersStaySeparate(t *testing.T) 
 	s, _, journal, native, _ := connectorProcessFixture(t)
 	start := startConnectorProcessFixture(t, s, native)
 	native.readErr = &process.NativeFailure{Unknown: true}
-	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil {
+	if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil {
 		t.Fatal("unknown child became success")
 	}
 	native.readErr, native.terminal = nil, true
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle})
 	if err != nil {
 		var failure *process.Failure
 		if out != nil || !errors.As(err, &failure) || failure.Code != "PROCESS_OUTCOME_UNKNOWN" || !failure.Unknown {
@@ -559,7 +575,7 @@ func TestConnectorProcessRootRecordedOperationStaysObservable(t *testing.T) {
 			if disposition, err := s.mutations().Capability.RecoveryDisposition(context.Background(), false); err != nil || disposition != ledgerdomain.SettledLedger {
 				t.Fatal("an attempt that started nothing held a new connection", disposition, err)
 			}
-			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processsvc.OutputCommand{Handle: "original-handle"})
+			read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
 			if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
 				t.Fatal("the stored result was not looked up", read, err, stored.lookups)
 			}
@@ -603,7 +619,7 @@ func TestConnectorRefusedIDHidesNoStoredResult(t *testing.T) {
 		if out, err := s.mutate(context.Background(), connectorSlotHandle(t, s), "process-operation", "call", connectorWriteFixture()); out != nil || err == nil {
 			t.Fatal("a recorded operation was run again", out, err)
 		}
-		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processsvc.OutputCommand{Handle: "original-handle"})
+		read, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), "process-operation", processWindow{Handle: "original-handle"})
 		var refused *process.Failure
 		if read != nil || !errors.As(err, &refused) || refused.Code != "PROCESS_RESULT_UNAVAILABLE" || stored.lookups != 1 {
 			t.Fatal("the stored command result was not looked up", read, err, stored.lookups)
@@ -782,20 +798,20 @@ func TestConnectorFamilyClaimsOnceOutsideTheLedgerGate(t *testing.T) {
 
 // observeProcess and cancelProcess read and cancel one connector process
 // operation through the process service.
-func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processsvc.OutputCommand) (*process.Reading, error) {
-	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, processsvc.ReadQuery{OperationID: operation, Request: request})
+func (s *computerConnector) observeProcess(ctx context.Context, slot *connectorSlot, operation string, request processWindow) (*process.Reading, error) {
+	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Read(ctx, request.query(operation))
 	if err != nil {
 		return nil, err
 	}
-	return out.Response, nil
+	return out.Reading, nil
 }
 
-func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.StopResult, error) {
+func (s *computerConnector) cancelProcess(ctx context.Context, slot *connectorSlot, cancelOperation, operation, handle string) (*processsvc.CancelResult, error) {
 	out, err := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), nil).Cancel(ctx, processsvc.CancelCommand{CancelOperationID: cancelOperation, OperationID: operation, Handle: handle})
 	if err != nil {
 		return nil, err
 	}
-	return out.Response, nil
+	return out, nil
 }
 
 // connectorShellRequest is the shell input the composed tests select with.

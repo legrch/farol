@@ -16,7 +16,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
@@ -357,7 +356,7 @@ func TestWatchdogPreservesPreflightNativeReason(t *testing.T) {
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
 		return nil, &processdomain.NativeFailure{Reason: processdomain.RefusalRuntimeIntegrity}
 	}
-	_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
+	_, err := f.route.Dispatch(context.Background())
 	if err == nil || err.Error() != "PROCESS_NATIVE_REFUSED" {
 		t.Fatal(err)
 	}
@@ -374,7 +373,7 @@ func TestWatchdogKeepsGenericPreflightRefusalCode(t *testing.T) {
 	f.preparer.boundary.measure = func(context.Context, Command, *confinedLaunch) (launchMeasurement, error) {
 		return nil, &processdomain.NativeFailure{FilesystemUnsupported: true}
 	}
-	_, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
+	_, err := f.route.Dispatch(context.Background())
 	var failure *processdomain.Failure
 	if !errors.As(err, &failure) || failure.Code != "PROCESS_NATIVE_REFUSED" || failure.NativeRefusalReason != processdomain.RefusalFilesystemPolicy || failure.Unknown || f.host.calls.Load() != 0 {
 		t.Fatalf("preflight public semantics changed: %#v", failure)

@@ -19,11 +19,11 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	// suspected defect D1: refused before settlement, unknown after; not fixed (R8)
 	h := newConnectorHarness(t)
 	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: h.owned.s,
-		Workspace: workspaceFixture(h.owned.s, h.owned.lease.execution), CollectionDone: make(chan struct{})}.Attempt()
+		Workspace: workspaceFixture(h.owned.launch.seal, h.owned.lease.execution), CollectionDone: make(chan struct{})}.Attempt()
 	h.l.records["operation"] = &recordDouble{attempt: p, pending: true}
 	// The engine's Dispatch is entered and its reservation ACK is lost.
 	h.owned.r.err = errors.New("lost reservation ACK")
-	_, started := h.owned.s.Dispatch(context.Background(), DispatchCommand{OperationID: "operation"})
+	_, started := h.owned.s.Dispatch(context.Background())
 	if f := failureOf(t, started); f.Code != "PROCESS_RESERVATION_UNKNOWN" || !f.Unknown || h.owned.r.calls != 1 {
 		t.Fatal("start did not end uncertain", f)
 	}
@@ -34,7 +34,7 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	if r := h.l.records["operation"]; r.pending || r.settled || failureOf(t, r.failure).Code != "PROCESS_RESERVATION_UNKNOWN" {
 		t.Fatal("record was not finished with the uncertain start", r)
 	}
-	query := ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "owned-child"}}
+	query := ReadQuery{OperationID: "operation", Handle: "owned-child"}
 	_, err := For(h.c, h.slot, nil).Read(context.Background(), query)
 	if f := failureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
 		t.Fatal("read before settlement changed", f)
@@ -64,7 +64,7 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	} {
 		h := newConnectorHarness(t)
 		tc.stage(h)
-		_, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "h"}})
+		_, err := For(h.c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "h"})
 		if f := failureOf(t, err); f.Code != tc.code || f.Unknown != tc.unknown {
 			t.Fatal(name, f)
 		}
@@ -86,7 +86,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	h.d.Observe = func(processdomain.Seal) (client.ObservationWorkspace, error) { return nil, errors.New("unused") }
 	h.l.records["operation"] = &recordDouble{settled: true, rested: true}
 	c := NewConnector(h.d)
-	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Request: OutputCommand{Handle: "h"}})
+	_, err := For(c, h.slot, nil).Read(context.Background(), ReadQuery{OperationID: "operation", Handle: "h"})
 	if f := failureOf(t, err); f.Code != "PROCESS_RESULT_UNAVAILABLE" || len(stored.loads) != 1 {
 		t.Fatal("the journal was not asked", f, stored.loads)
 	}

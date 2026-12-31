@@ -3,13 +3,14 @@ package process
 import (
 	"context"
 	"errors"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -67,7 +68,7 @@ type Root struct {
 	Observe func(processdomain.Seal) (client.ObservationWorkspace, error)
 	Clock   func() port.Clock
 	Timers  client.Timers
-	Gate    func() Gate
+	Engine  capability.ProcessEngine
 	// Lifetime is the backend lifetime. No end is read after it.
 	Lifetime context.Context
 	Filter   output.Filter
@@ -111,7 +112,7 @@ func (r Root) dependencies(w Writer, view repo.Ledger[*Attempt]) ConnectorDepend
 	id := r.Identity()
 	return ConnectorDependencies{Ledger: view, Journal: w.Repository, Claim: r.Claim,
 		OwnerID: id.OwnerID, ComputerID: id.ComputerID, ProfileID: id.ProfileID,
-		Observe: r.Observe, Clock: r.Clock(), Timers: r.Timers, Gate: r.Gate,
+		Observe: r.Observe, Clock: r.Clock(), Timers: r.Timers, Engine: r.Engine,
 		Lifetime: r.Lifetime, Filter: r.Filter, Codec: r.Codec, Slots: r.Slots, Valid: r.Valid, Retirement: r.Retirement}
 }
 

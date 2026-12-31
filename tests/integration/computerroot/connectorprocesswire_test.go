@@ -364,12 +364,12 @@ func TestConnectorProcessWireRepeatedHostMetadataCannotRestoreControl(t *testing
 
 func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 	for _, change := range []func(*processdomain.Reading){
-		func(v *processdomain.Reading) { v.Observation.Handle = "other" }, func(v *processdomain.Reading) { v.Observation.StdoutNext++ }, func(v *processdomain.Reading) { v.Observation.Stdout = nil }, func(v *processdomain.Reading) { v.Observation.Stdout = append(v.Observation.Stdout, '\n') }, func(v *processdomain.Reading) { v.Observation.StdoutBytes = processsvc.MaximumOutput }, func(v *processdomain.Reading) { v.Observation.ExitSignal = 129 },
+		func(v *processdomain.Reading) { v.Observation.Handle = "other" }, func(v *processdomain.Reading) { v.Observation.StdoutNext++ }, func(v *processdomain.Reading) { v.Observation.Stdout = nil }, func(v *processdomain.Reading) { v.Observation.Stdout = append(v.Observation.Stdout, '\n') }, func(v *processdomain.Reading) { v.Observation.StdoutBytes = processdomain.MaximumOutput }, func(v *processdomain.Reading) { v.Observation.ExitSignal = 129 },
 	} {
 		s, _, n, _ := processWireFixture(t)
 		processWireStarted(t, s)
 		in := processWireRead(t, s)
-		out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), in.OperationId, processsvc.OutputCommand{Handle: n.Handle()})
+		out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), in.OperationId, processWindow{Handle: n.Handle()})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -380,7 +380,7 @@ func TestConnectorProcessWireRejectsCrossedReadData(t *testing.T) {
 	}
 	s, _, n, _ := processWireFixture(t)
 	processWireStarted(t, s)
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), processWireRead(t, s).OperationId, processsvc.OutputCommand{Handle: n.Handle()})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), processWireRead(t, s).OperationId, processWindow{Handle: n.Handle()})
 	if err != nil || !factsAllowState(*out) {
 		t.Fatal(out, err)
 	}

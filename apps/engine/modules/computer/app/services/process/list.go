@@ -72,11 +72,8 @@ func (on Slotted) fullAccess(ctx context.Context, inspect func() error) error {
 	if err != nil {
 		return err
 	}
-	scope, binding := lease.ConnectorScope(), lease.Binding()
-	if on.slot.Commands() != authority.FullCommands || binding.OwnerID != scope.OwnerID || !scope.Valid() ||
-		lease.Deadline().After(on.c.d.Clock.Now().Add(authority.OrdinaryExecutionLifetime)) {
+	if on.slot.Commands() != authority.FullCommands {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
-	guard := observationGuard{current: lease, binding: binding, deadline: lease.Deadline(), connector: &scope, clock: on.c.d.Clock}
-	return guard.withAuthority(ctx, processdomain.Seal{Full: true, Write: true}, inspect)
+	return on.c.d.Engine.Authorize(ctx, lease, inspect)
 }

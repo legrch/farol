@@ -199,7 +199,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				if snapshot.Publication != publisher.digest || publisher.publishes != 1 || native.reads != 1 {
 					t.Fatal("connector withdrawal interrupted owned retention")
 				}
-				if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil || native.reads != 1 {
+				if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil || native.reads != 1 {
 					t.Fatal("withdrawn read disclosed retained output", err)
 				}
 				return
@@ -208,7 +208,7 @@ func TestConnectorProcessTerminalLostAndLatePublicationRemainUnsettled(t *testin
 				t.Fatal("lost publication settled or original memory result lost", snapshot.CollectionErr)
 			}
 			publisher.err, publisher.after, publisher.digest = nil, nil, strings.Repeat("a", 64)
-			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processsvc.OutputCommand{Handle: start.Handle}); out != nil || err == nil || publisher.publishes != 1 {
+			if out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), start.OperationID, processWindow{Handle: start.Handle}); out != nil || err == nil || publisher.publishes != 1 {
 				t.Fatal("later valid-looking bytes retried publication", err)
 			}
 			if s.mutations().freezeForRetirement() == nil {
@@ -291,7 +291,7 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 		t.Fatal("process did not start", err)
 	}
 	read := func() (*processdomain.Reading, error) {
-		return s.observeProcess(ctx, connectorSlotHandle(t, s), "released", processsvc.OutputCommand{Handle: start.Handle})
+		return s.observeProcess(ctx, connectorSlotHandle(t, s), "released", processWindow{Handle: start.Handle})
 	}
 	child.terminal = true
 	before, err := read()
@@ -319,7 +319,7 @@ func TestConnectorProcessReleasesPublishedOutput(t *testing.T) {
 		t.Fatal("cancel of an exited command", out, err)
 	}
 	loads := store.loads
-	for name, request := range map[string]processsvc.OutputCommand{
+	for name, request := range map[string]processWindow{
 		"PROCESS_HANDLE_MISMATCH": {Handle: "another-child"},
 		"PROCESS_INPUT_INVALID":   {Handle: start.Handle, StdoutOffset: 100},
 	} {
@@ -483,7 +483,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	awaitProcessCollectionDone(t, done)
 	slot := connectorSlotHandle(t, s)
 	read := func(out, errs uint64) (*processdomain.Reading, error) {
-		window, err := s.observeProcess(ctx, slot, "journaled", processsvc.OutputCommand{Handle: start.Handle, StdoutOffset: out, StderrOffset: errs})
+		window, err := s.observeProcess(ctx, slot, "journaled", processWindow{Handle: start.Handle, StdoutOffset: out, StderrOffset: errs})
 		if window != nil {
 			// The wire spells an empty stream and an absent one alike.
 			window.Observation.Stdout = append([]byte(nil), window.Observation.Stdout...)

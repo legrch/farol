@@ -30,7 +30,7 @@ func TestCancelControlsOnlyTheOriginalSlot(t *testing.T) {
 		t.Fatal("a replacement slot adopted the control handle")
 	}
 	out, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd)
-	if err != nil || out.Response.Status != processdomain.CancelStatusRequested || len(h.l.claims) != 1 || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
+	if err != nil || out.Status != processdomain.CancelStatusRequested || len(h.l.claims) != 1 || p.cancelling || p.cancelUnknown || !h.l.records["operation"].settled {
 		t.Fatal("current cancel", out, err)
 	}
 }

@@ -39,16 +39,16 @@ func TestStartedProcessDisclosureFailureIsUnknownAndRetainsOriginal(t *testing.T
 					withdraw()
 				}
 				for attempt := 0; attempt < 2; attempt++ {
-					out, err := f.s.Dispatch(ctx, DispatchCommand{"operation"})
+					out, err := f.s.Dispatch(ctx)
 					unknown(t, err)
-					if out != nil || err.Error() != "PROCESS_OUTCOME_UNKNOWN" || f.launch.calls != 1 || f.r.calls != 1 ||
+					if out != "" || err.Error() != "PROCESS_OUTCOME_UNKNOWN" || f.launch.calls != 1 || f.r.calls != 1 ||
 						!f.s.started || f.s.child != f.child || f.s.handle != f.child.handle || f.s.uncertain {
 						t.Fatal("lost acknowledgement changed the original execution owner", out, err)
 					}
 				}
 				accesses := f.lease.accesses
 				completeOwned(t, f)
-				result, err := f.s.capture(context.Background())
+				result, err := f.s.Capture(context.Background())
 				if err != nil || result == nil || string(result.Observation.Stdout) != "retained output" ||
 					f.lease.accesses != accesses || f.child.waits.Load() != 1 || f.launch.calls != 1 || f.r.calls != 1 {
 					t.Fatal("acknowledgement loss blocked retention or repeated execution", err)
@@ -74,9 +74,9 @@ func TestProcessDisclosureRefusalBeforeDispatchStaysRefused(t *testing.T) {
 			case "owner-unavailable":
 				f.lease.rawError = errors.New("private owner unavailable")
 			}
-			out, err := f.s.Dispatch(ctx, DispatchCommand{"operation"})
+			out, err := f.s.Dispatch(ctx)
 			var failure *processdomain.Failure
-			if out != nil || err == nil || errors.As(err, &failure) && failure.Unknown || f.launch.calls != 0 || f.r.calls != 0 || f.s.started {
+			if out != "" || err == nil || errors.As(err, &failure) && failure.Unknown || f.launch.calls != 0 || f.r.calls != 0 || f.s.started {
 				t.Fatal("pre-dispatch refusal became an unknown execution", out, err)
 			}
 		})
@@ -86,17 +86,15 @@ func TestProcessDisclosureRefusalBeforeDispatchStaysRefused(t *testing.T) {
 func TestOneAttemptAndImmutableDeadline(t *testing.T) {
 	s, _, e, r, p := setup(t)
 	original := e.deadline
-	e.deadline = e.deadline.Add(time.Hour)
 	start(t, s)
+	e.deadline = e.deadline.Add(time.Hour)
+	if out, err := s.Dispatch(context.Background()); out != "" || err == nil {
+		t.Fatal("moved deadline disclosed", out)
+	}
+	e.deadline = original
 	start(t, s)
 	if p.calls != 1 || r.calls != 1 || !p.deadline.Equal(original) {
 		t.Fatalf("replayed/reset deadline: %d %d %v", p.calls, r.calls, p.deadline)
-	}
-	if _, err := s.Dispatch(context.Background(), DispatchCommand{"other"}); err == nil {
-		t.Fatal("crossed operation")
-	}
-	if p.calls != 1 {
-		t.Fatal("crossed operation executed")
 	}
 }
 
@@ -120,7 +118,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			case "filesystem-unknown":
 				p.err = &processdomain.NativeFailure{Unknown: true, FilesystemUnsupported: true}
 			}
-			_, first := s.Dispatch(context.Background(), DispatchCommand{"operation"})
+			_, first := s.Dispatch(context.Background())
 			if first == nil {
 				t.Fatal("accepted")
 			}
@@ -136,7 +134,7 @@ func TestPublicationUnknownExistingAndLostSpawnACKNeverReplay(t *testing.T) {
 			if mode == "filesystem-refused" && first.Error() != "PROCESS_FILESYSTEM_UNSUPPORTED" {
 				t.Fatal("filesystem refusal lost", first)
 			}
-			_, second := s.Dispatch(context.Background(), DispatchCommand{"operation"})
+			_, second := s.Dispatch(context.Background())
 			if second != first {
 				t.Fatal("forgot irreversible outcome")
 			}
@@ -151,11 +149,11 @@ func TestRestartObservesExistingReservationOnly(t *testing.T) {
 	s, c, e, r, p := setup(t)
 	start(t, s)
 	r.status = repo.Existing
-	restarted, err := New("operation", e, p, r, &sync.Mutex{}, c)
+	restarted, err := opened("operation", connectorScopeDouble(), e, p, r, &sync.Mutex{}, c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = restarted.Dispatch(context.Background(), DispatchCommand{"operation"})
+	_, err = restarted.Dispatch(context.Background())
 	unknown(t, err)
 	if p.calls != 1 {
 		t.Fatal("restart redispatched")
@@ -167,11 +165,11 @@ func TestCancellationOvertakesLaunchDuringReservation(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	journal.before = cancel
-	out, err := s.Dispatch(ctx, DispatchCommand{"operation"})
-	if out != nil || failureOf(t, err).Code != "PROCESS_CANCELLED" || journal.calls != 1 || launch.calls != 0 {
+	out, err := s.Dispatch(ctx)
+	if out != "" || failureOf(t, err).Code != "PROCESS_CANCELLED" || journal.calls != 1 || launch.calls != 0 {
 		t.Fatal("cancelled reservation reached launch", err)
 	}
-	if out, again := s.Dispatch(t.Context(), DispatchCommand{"operation"}); out != nil || again != err || journal.calls != 1 || launch.calls != 0 {
+	if out, again := s.Dispatch(t.Context()); out != "" || again != err || journal.calls != 1 || launch.calls != 0 {
 		t.Fatal("a fresh context repeated the reserved operation")
 	}
 }

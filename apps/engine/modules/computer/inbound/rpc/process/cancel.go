@@ -28,5 +28,5 @@ func (s *Server) Cancel(ctx context.Context, in *computerv1.ConnectorProcessCanc
 		return nil, err
 	}
 	return &computerv1.ConnectorProcessCancelled{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: in.GetOperationId(), Handle: in.GetHandle(),
-		CancelOperationId: operation, Status: string(out.Response.Status)}, nil
+		CancelOperationId: operation, Status: string(out.Status)}, nil
 }

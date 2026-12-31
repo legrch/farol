@@ -26,7 +26,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/fence"
 )
@@ -820,7 +819,7 @@ func (c *fencedChannel) Write(raw []byte) (int, error) {
 }
 
 // startFenced takes one command from its admission to its start.
-func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *processsvc.DispatchResult, string) {
+func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, string, string) {
 	t.Helper()
 	if !fence.Supported || os.Geteuid() == 0 {
 		t.Skip("NOT RUN: needs the fence of Linux, which refuses root")
@@ -852,7 +851,7 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *
 	invocation := sampleInvocation()
 	invocation.Arguments, invocation.Input = []string{"--noprofile", "--norc", "-c", script, "bash", outside}, input
 	f.prepareWith(t, invocation)
-	started, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
+	started, err := f.route.Dispatch(context.Background())
 	must(t, err)
 	if host.engine.Path != image || f.reservation.calls != 1 {
 		t.Fatal("not one reserved start of the engine's image", host.engine, f.reservation.calls)
@@ -868,7 +867,7 @@ func startFenced(t *testing.T, script string, input []byte) (*watchdogFixture, *
 
 func readFenced(t *testing.T, f *watchdogFixture, handle string) *processdomain.Reading {
 	t.Helper()
-	out, err := f.route.Output(context.Background(), processsvc.OutputCommand{Handle: handle})
+	out, err := f.read(handle)
 	must(t, err)
 	return out
 }
@@ -890,7 +889,7 @@ if cat "$1" 2>/dev/null; then exit 92; fi
 if echo changed 2>/dev/null > "$1"; then exit 93; fi
 printf out; printf err >&2; exit 7`, input)
 	settleFenced(t, f)
-	out := readFenced(t, f, started.Handle)
+	out := readFenced(t, f, started)
 	if out.State != processdomain.Exited || out.Observation.ExitCode == nil || *out.Observation.ExitCode != 7 || string(out.Observation.Stdout) != "out" || string(out.Observation.Stderr) != "err" ||
 		!out.Observation.Waited || !out.Observation.OutputDrained || out.Observation.GroupCleanup != processdomain.CleanupConfirmed || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatalf("%+v", out)
@@ -898,8 +897,8 @@ printf out; printf err >&2; exit 7`, input)
 	if made, err := os.ReadFile(filepath.Join(root, "made")); err != nil || !bytes.Equal(made, input) {
 		t.Fatalf("%d of %d bytes: %v", len(made), len(input), err)
 	}
-	again, err := f.route.Dispatch(context.Background(), processsvc.DispatchCommand{OperationID: "operation"})
-	if err != nil || again.Handle != started.Handle || f.reservation.calls != 1 {
+	again, err := f.route.Dispatch(context.Background())
+	if err != nil || again != started || f.reservation.calls != 1 {
 		t.Fatal("a second start", again, err)
 	}
 }
@@ -915,11 +914,11 @@ func TestWatchdogCancelsAFencedCommandForTheEngine(t *testing.T) {
 	}) {
 		t.Fatal("the command did not start")
 	}
-	if _, err := f.route.Stop(context.Background(), processsvc.StopCommand{Handle: started.Handle}); err != nil {
+	if _, err := f.route.Stop(context.Background(), started); err != nil {
 		t.Fatal(err)
 	}
 	settleFenced(t, f)
-	out := readFenced(t, f, started.Handle)
+	out := readFenced(t, f, started)
 	if out.Observation.ExitCode != nil || out.Observation.ExitSignal != int(syscall.SIGKILL) || !out.Observation.Waited || !out.Observation.OutputDrained ||
 		out.Observation.GroupCleanup != processdomain.CleanupConfirmed || out.Observation.DescendantCleanup != processdomain.CleanupUnverified {
 		t.Fatalf("%+v", out)

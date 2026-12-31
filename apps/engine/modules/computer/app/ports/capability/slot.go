@@ -34,6 +34,10 @@ type Slot interface {
 	// Admit admits one operation of kind on the slot's route. It is the
 	// slot's only execution admission and renews nothing.
 	Admit(context.Context, authority.Capability) (Execution, error)
+	// Background is what the child of an admitted full Shell operation runs
+	// under once the start handed it off; nil where the slot has none. External
+	// calls still enter the current slot and never use it for disclosure.
+	Background(Execution) Execution
 	// Current runs inspect once with whether the slot's host guard is still
 	// current, under that guard.
 	Current(ctx context.Context, inspect func(bool) error) error

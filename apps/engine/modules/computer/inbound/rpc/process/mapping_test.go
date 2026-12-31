@@ -4,10 +4,11 @@ import (
 	"encoding/json"
 	"testing"
 
-	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
-	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	computerv1 "github.com/legrch/farol/gen/computer/v1"
 )
 
 func TestOffsetIsCanonicalAndBounded(t *testing.T) {

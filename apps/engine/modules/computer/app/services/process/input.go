@@ -4,7 +4,7 @@ import (
 	"context"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
@@ -27,7 +27,7 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 		return nil, refuse("PROCESS_INPUT_INVALID")
 	}
 	var attempt *Attempt
-	var service *Service
+	var service capability.Process
 	var err error
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		p, _ := original(held, cmd.OperationID)
@@ -62,16 +62,11 @@ func (on Slotted) Input(ctx context.Context, cmd InputCommand) (*InputResult, er
 	if err := c.d.Claim(cmd.InputOperationID); err != nil {
 		return nil, uncertain()
 	}
-	// The original execution must still be authorized. A new approval can
-	// grant reads of a past result, never extend the original execution.
-	if err := service.current(ctx); err != nil {
+	child, err := service.Input(ctx, cmd.Handle)
+	if err != nil {
 		return nil, err
 	}
-	service.gate.Lock()
-	child, ok := service.child.(client.ChildInput)
-	ready := ok && service.started && service.handle == cmd.Handle && !service.cancelAttempted && !service.uncertain && !service.completed && !service.terminal
-	service.gate.Unlock()
-	if !ready || ctx.Err() != nil || current(ctx, on.slot, refuse("PROCESS_UNAVAILABLE")) != nil {
+	if ctx.Err() != nil || current(ctx, on.slot, refuse("PROCESS_UNAVAILABLE")) != nil {
 		return nil, refuse("PROCESS_UNAVAILABLE")
 	}
 	sent = true

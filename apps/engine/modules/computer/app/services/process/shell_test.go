@@ -39,7 +39,7 @@ func TestShellRefusesASealOutsideItsInput(t *testing.T) {
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "sub"}}
 	on := For(NewConnector(h.d), h.slot, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
+		return h.owned.launch, workspaceFixture(h.owned.launch.seal, h.owned.lease.execution), nil
 	}).ForShell(func(context.Context) error { return nil })
 	if _, err := on.Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_PREPARATION_SCOPE_REFUSED" {
 		t.Fatal("a seal outside the requested cwd was accepted", err)
@@ -52,14 +52,6 @@ func TestShellWithoutASelectionReachesNothing(t *testing.T) {
 	if _, err := For(h.c, h.slot, nil).ForShell(func(context.Context) error { t.Fatal("the slot was asked"); return nil }).Shell(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_INPUT_INVALID" || len(h.l.claims) != 0 {
 		t.Fatal("a shell ran without a selection", err)
 	}
-}
-
-func fullGrant(e *execution) {
-	e.p.MutationOwnership = authority.TaskOwnership
-	e.p.Grant.Commands, e.a.Commands = authority.FullCommands, authority.FullCommands
-	e.p.Grant.Network, e.a.Network = authority.ApprovedNetwork, authority.ApprovedNetwork
-	e.p.Grant.Capabilities, e.a.Capabilities = []authority.Capability{authority.Shell}, []authority.Capability{authority.Shell}
-	e.p.Grant.Workspaces, e.a.Workspaces = nil, nil
 }
 
 func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
@@ -121,30 +113,6 @@ func TestFullStartConsumesOneAttemptEvenWhenAnswerIsLost(t *testing.T) {
 	}
 }
 
-func TestFullRetainedReadAndAuditAfterWithdrawal(t *testing.T) {
-	result, current, e, _, clock := retainedFixture([]byte("private"), []byte("private"))
-	result.Intent.Seal = process.Seal{Digest: result.Intent.Seal.Digest, Full: true, Write: true, Cwd: "/outside"}
-	fullGrant(e)
-	result.Observation.Supervisor, result.Observation.DescendantCleanup = process.SupervisorExited, process.CleanupUnverified
-	o, err := newRetainedObserver(result, current, nil, clock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	query := OutputCommand{Handle: result.Observation.Handle}
-	if out, err := o.Read(t.Context(), query); err != nil || string(out.Observation.Stdout) != "private" {
-		t.Fatal("folderless read", err)
-	}
-	e.a.Commands = authority.WorkspaceCommands
-	if out, err := o.Read(t.Context(), query); err == nil || out != nil {
-		t.Fatal("read after withdrawal")
-	}
-	audit, ok := process.ProjectTerminalAudit(result)
-	details, found := output.Details(result, output.CommandExcerpt{}, func(string) (string, error) { t.Fatal("full output reached filter"); return "", nil }, measured{}.Size)
-	if !ok || !found || audit.Mode != "full" || details.Stdout.Text != "" || details.Stderr.Text != "" {
-		t.Fatal("unsafe audit")
-	}
-}
-
 func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 	h := newConnectorHarness(t)
 	f := h.owned
@@ -165,7 +133,7 @@ func TestConcurrentShellKeepsOneSelectionAndOneChild(t *testing.T) {
 		case <-ctx.Done():
 			return nil, nil, ctx.Err()
 		}
-		return f.launch, workspaceFixture(f.s, f.lease.execution), nil
+		return f.launch, workspaceFixture(f.launch.seal, f.lease.execution), nil
 	}).ForShell(func(context.Context) error { return nil })
 	cmd := ShellCommand{OperationID: "operation", CallID: "call", Input: process.ShellInput{WorkspaceID: "code", RelativeCwd: "."}}
 	done := make(chan error, 1)

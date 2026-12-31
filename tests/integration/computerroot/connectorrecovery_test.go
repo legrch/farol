@@ -165,7 +165,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 		t.Fatal(opened.err)
 	}
 	connectorEndpointOf(t, s).keep(t, s, in, opened.out)
-	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processsvc.OutputCommand{Handle: started.Handle})
+	out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processWindow{Handle: started.Handle})
 	if err != nil || out == nil || out.State != processdomain.Terminal || string(out.Observation.Stdout) != "saved" ||
 		s.mutations().fixture().Records()[started.OperationId] != record || record.Process != original || publisher.publishes != 1 || journal.reserves != 1 || child.spawns != 1 || child.cancels != 0 {
 		t.Fatal("recovery changed original process result/control", out, err)
@@ -447,7 +447,7 @@ func TestConnectorRecoveryRunningAndCancelUnknownOriginalOwners(t *testing.T) {
 			}
 			in.RecoveryFrom = nil
 			connectorOpen(t, s, "manual", in)
-			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processsvc.OutputCommand{Handle: started.Handle})
+			out, err := s.observeProcess(context.Background(), connectorSlotHandle(t, s), started.OperationId, processWindow{Handle: started.Handle})
 			if unknownCancel && (out != nil || err == nil) || !unknownCancel && (err != nil || out == nil || out.State != processdomain.Running) {
 				t.Fatal("manual rejoin lost original observation classification", out, err)
 			}

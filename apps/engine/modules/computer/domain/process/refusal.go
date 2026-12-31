@@ -1,7 +1,6 @@
 package process
 
 import (
-	"context"
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -66,8 +65,9 @@ func (e *Failure) Error() string { return e.Code }
 // underlying message, command, path or source: only these closed facts cross
 // the selection wrappers. Uncertain outcomes stay uncertain, and no
 // classification grants permission to retry. Classifying twice changes
-// nothing.
-func Preparation(err error) error {
+// nothing. deadline and cancelled are the errors of an ended context, which the
+// caller names.
+func Preparation(err, deadline, cancelled error) error {
 	code, unsure := "PROCESS_PREPARATION_UNAVAILABLE", false
 	var reason NativeRefusalReason
 	var service *Failure
@@ -86,9 +86,9 @@ func Preparation(err error) error {
 		if unsure {
 			code = "PROCESS_OUTCOME_UNKNOWN"
 		}
-	case errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(err, deadline):
 		code = "PROCESS_PREPARATION_DEADLINE"
-	case errors.Is(err, context.Canceled):
+	case errors.Is(err, cancelled):
 		code = "PROCESS_CANCELLED"
 	}
 	switch code {

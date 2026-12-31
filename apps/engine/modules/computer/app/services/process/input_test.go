@@ -30,10 +30,10 @@ func (p *pipeDouble) Input(context.Context, string, bool) error {
 func liveFull(t *testing.T) (*connectorHarness, *Attempt, *pipeDouble) {
 	t.Helper()
 	h := newConnectorHarness(t)
+	fullGrant(h.owned.lease.execution)
+	h.owned.launch.seal = processdomain.Seal{Digest: h.owned.launch.seal.Digest, Full: true, Write: true, Cwd: "/outside"}
+	h.owned.open(t)
 	f := h.owned
-	fullGrant(f.lease.execution)
-	f.launch.seal = processdomain.Seal{Digest: f.launch.seal.Digest, Full: true, Write: true, Cwd: "/outside"}
-	f.s.intent.Seal = f.launch.seal
 	pipe := &pipeDouble{ownedCompletionDouble: f.child}
 	f.launch.child = pipe
 	start(t, f.s)

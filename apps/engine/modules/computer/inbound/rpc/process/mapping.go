@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"strconv"
 
+	"google.golang.org/protobuf/encoding/protojson"
+
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
-	"google.golang.org/protobuf/encoding/protojson"
 )
 
 func execution(in *computerv1.ConnectorExecution) connectorwire.Execution {

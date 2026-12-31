@@ -28,7 +28,8 @@ const private = "fixture-private-content"
 
 type slotStub struct{}
 
-func (slotStub) Host() domain.Host { return domain.Host{} }
+func (slotStub) Background(capability.Execution) capability.Execution { return nil }
+func (slotStub) Host() domain.Host                                    { return domain.Host{} }
 func (slotStub) Publication() connectorwire.Publication {
 	return connectorwire.Publication{Generation: "3"}
 }

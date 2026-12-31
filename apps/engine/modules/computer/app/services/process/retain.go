@@ -3,6 +3,7 @@ package process
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -15,7 +16,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 	if !c.ready() {
 		return refuse("PROCESS_UNAVAILABLE")
 	}
-	var service *Service
+	var service capability.Process
 	for {
 		var err error
 		var done <-chan struct{}
@@ -53,7 +54,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 			return uncertain()
 		}
 	}
-	result, err := service.capture(ctx)
+	result, err := service.Capture(ctx)
 	c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
 		switch {
@@ -100,7 +101,7 @@ func (original *Attempt) retain(ctx context.Context, c *Connector, operation str
 // another Wait. The backend lifetime survives a request timeout and connector
 // replacement. No external READ, authority renewal, polling or automatic
 // cancellation occurs.
-func (c *Connector) collect(p *Attempt, service *Service, operation string) {
+func (c *Connector) collect(p *Attempt, service capability.Process, operation string) {
 	var err error
 	defer c.d.Ledger.With(func(held repo.LedgerHeld[*Attempt]) {
 		current, _ := held.Attempt(operation)
@@ -113,19 +114,10 @@ func (c *Connector) collect(p *Attempt, service *Service, operation string) {
 		close(p.collectionDone)
 	})
 	// The engine is passed in: a publication by another owner releases it.
-	if _, err = service.WaitForCompletion(c.d.Lifetime, WaitForCompletionCommand{}); err != nil {
+	if err = service.Wait(c.d.Lifetime); err != nil {
 		return
 	}
 	// Claiming capture waits an original in-flight cancel ACK under the same
 	// ledger transition; there is no gap in which a new cancel can slip past it.
 	err = p.retain(c.d.Lifetime, c, operation)
-}
-
-// capture returns the original child's complete result only on success.
-func (s *Service) capture(ctx context.Context) (*processdomain.Completion, error) {
-	out, err := s.captureOwnedTerminal(ctx, captureOwnedTerminalCommand{})
-	if err != nil {
-		return nil, err
-	}
-	return &out.Terminal, nil
 }

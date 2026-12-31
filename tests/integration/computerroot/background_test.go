@@ -82,7 +82,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle := out.Response.Handle
+	handle := out.Handle
 	done := processCollectionDone(s, "job")
 	connectorClose(t, s)
 	in.RuntimeId = "resume"
@@ -101,7 +101,7 @@ func TestConfiguredSessionOwnsOnlyItsCommands(t *testing.T) {
 	if list, err := on.List(ctx, processsvc.ListQuery{}); err != nil || len(list.Jobs) != 0 {
 		t.Fatal("foreign list", list, err)
 	}
-	if _, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Request: processsvc.OutputCommand{Handle: handle}}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
+	if _, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Handle: handle}); err == nil || err.Error() != "PROCESS_RESULT_UNAVAILABLE" {
 		t.Fatal("foreign read", err)
 	}
 	if _, err := on.Input(ctx, processsvc.InputCommand{OperationID: "job", InputOperationID: "write", Handle: handle, Text: "foreign"}); err == nil {
@@ -155,7 +155,7 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 	connectorOpen(t, s, "resume", in)
 	next := s.SlotPort(connectorSlotHandle(t, s))
 	on := processsvc.For(s.Runs(), next, nil)
-	handle := out.Response.Handle
+	handle := out.Handle
 	list, err := on.List(ctx, processsvc.ListQuery{})
 	if err != nil || len(list.Jobs) != 1 || list.Jobs[0].Handle != handle || list.Jobs[0].State != process.Running || first.Execution().ParticipantID != next.Execution().ParticipantID || j.scope.ConnectionID != next.ConnectionID() {
 		t.Fatal("resume", list, err)
@@ -164,11 +164,11 @@ func TestFullSessionKeepsNativeCommandAcrossCleanClose(t *testing.T) {
 		t.Fatal("input", err)
 	}
 	for {
-		result, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Request: processsvc.OutputCommand{Handle: handle}})
+		result, err := on.Read(ctx, processsvc.ReadQuery{OperationID: "job", Handle: handle})
 		if err != nil {
 			t.Fatal("read", err)
 		}
-		if string(result.Response.Observation.Stdout) == "hello\n" {
+		if string(result.Reading.Observation.Stdout) == "hello\n" {
 			break
 		}
 		select {

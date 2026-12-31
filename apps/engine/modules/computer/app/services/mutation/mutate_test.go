@@ -101,6 +101,8 @@ type mutationSlot struct {
 	denied error
 }
 
+func (*mutationSlot) Background(capability.Execution) capability.Execution { return nil }
+
 func (s *mutationSlot) Host() connector.Host {
 	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }

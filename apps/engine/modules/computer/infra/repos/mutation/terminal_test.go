@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -48,8 +47,8 @@ func terminalInvalidChanges() map[string]func(*processdomain.Completion) {
 		"overflow":            func(v *processdomain.Completion) { v.Observation.StdoutBytes = ^uint64(0) },
 		"window-only":         func(v *processdomain.Completion) { v.Observation.Stdout = v.Observation.Stdout[:1] },
 		"combined-oversize": func(v *processdomain.Completion) {
-			v.Observation.Stdout = make([]byte, processsvc.MaximumOutput)
-			v.Observation.StdoutBytes, v.Observation.StdoutNext = processsvc.MaximumOutput, processsvc.MaximumOutput
+			v.Observation.Stdout = make([]byte, processdomain.MaximumOutput)
+			v.Observation.StdoutBytes, v.Observation.StdoutNext = processdomain.MaximumOutput, processdomain.MaximumOutput
 		},
 		"bad-scope":        func(v *processdomain.Completion) { v.Scope.Host.LaunchDigest = "bad" },
 		"scope-owner":      func(v *processdomain.Completion) { v.Scope.OwnerID = "other" },
@@ -161,7 +160,7 @@ func TestProcessTerminalManifestStrictCorruption(t *testing.T) {
 		"large-chunk":      func(e *processTerminalEnvelope) { e.Record.Stdout[0].Bytes++ },
 		"zero-chunk":       func(e *processTerminalEnvelope) { e.Record.Stdout[0].Bytes = 0 },
 		"invalid-hash":     func(e *processTerminalEnvelope) { e.Record.Stdout[0].SHA256 = strings.Repeat("A", 64) },
-		"oversize":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = processsvc.MaximumOutput + 1 },
+		"oversize":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = processdomain.MaximumOutput + 1 },
 		"overflow":         func(e *processTerminalEnvelope) { e.Record.Observation.StdoutBytes = ^uint64(0) },
 		"not-terminal":     func(e *processTerminalEnvelope) { e.Record.Observation.GroupCleanup = processdomain.CleanupUnverified },
 		"wrong-next":       func(e *processTerminalEnvelope) { e.Record.Observation.StderrNext++ },

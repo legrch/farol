@@ -40,8 +40,8 @@ func (s *Server) Start(ctx context.Context, in *computerv1.ConnectorProcessStart
 	if err != nil {
 		return nil, err
 	}
-	if out == nil || out.Response == nil || out.Response.OperationID != operation || !envelope.ValidID(out.Response.Handle) {
+	if out == nil || !envelope.ValidID(out.Handle) {
 		return nil, unknown()
 	}
-	return &computerv1.ConnectorProcessStarted{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: operation, Handle: out.Response.Handle}, nil
+	return &computerv1.ConnectorProcessStarted{Execution: executionMessage(s.slot.Execution()), CallId: in.GetCallId(), OperationId: operation, Handle: out.Handle}, nil
 }

@@ -70,16 +70,16 @@ func TestPreparationKeepsOnlyClosedFactsOnce(t *testing.T) {
 		"secret-code":    {&Failure{Code: "SECRET_TOKEN"}, "PROCESS_PREPARATION_UNAVAILABLE", false},
 		"secret-unknown": {&Failure{Code: "SECRET_TOKEN", Unknown: true}, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
-		once := Preparation(tc.err)
+		once := Preparation(tc.err, context.DeadlineExceeded, context.Canceled)
 		f := refused(t, once)
 		if f.Code != tc.code || f.Unknown != tc.unknown {
 			t.Fatal(name, f)
 		}
-		if twice := refused(t, Preparation(once)); *twice != *f {
+		if twice := refused(t, Preparation(once, context.DeadlineExceeded, context.Canceled)); *twice != *f {
 			t.Fatal(name, "classifying twice changed the failure")
 		}
 	}
-	reason := refused(t, Preparation(&Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}))
+	reason := refused(t, Preparation(&Failure{Code: "PROCESS_NATIVE_REFUSED", NativeRefusalReason: "cwd_fence"}, context.DeadlineExceeded, context.Canceled))
 	if reason.NativeRefusalReason != "cwd_fence" {
 		t.Fatal("native refusal reason lost")
 	}

@@ -77,7 +77,7 @@ func TestStartRefusesWhenTheLedgerFreezesDuringSelection(t *testing.T) {
 	h.d.Journal = &journalDouble{reservation: h.owned.r}
 	frozen := func(context.Context, capability.Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { held.State().Reserved = true })
-		return h.owned.launch, workspaceFixture(h.owned.s, h.owned.lease.execution), nil
+		return h.owned.launch, workspaceFixture(h.owned.launch.seal, h.owned.lease.execution), nil
 	}
 	_, err := For(NewConnector(h.d), h.slot, nil).ForStart(frozen).Start(context.Background(), StartCommand{OperationID: "operation", CallID: "call"})
 	if failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || h.l.records["operation"].attempt.service == nil || !h.l.records["operation"].settled {

@@ -134,7 +134,7 @@ type shellTestFactory struct{ seam shellinfra.Fixture }
 func (f *shellTestFactory) selectShell(ctx context.Context, lease computercapability.Execution, request connectorShellRequest) (client.Prepared, client.ObservationWorkspace, error) {
 	prepared, workspace, err := f.seam.Factory().Select(ctx, lease, request)
 	if err != nil {
-		return nil, nil, processdomain.Preparation(err)
+		return nil, nil, processdomain.Preparation(err, context.DeadlineExceeded, context.Canceled)
 	}
 	return prepared, workspace, nil
 }
@@ -349,7 +349,7 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 		t.Fatal("missing producer caused an effect")
 	}
 	result, err := s.startQualifiedShell(context.Background(), connectorSlotHandle(t, s), current, "foreground-process", "foreground-call", request, native.selectShell)
-	if err != nil || result == nil || result.OperationID != "foreground-process" || result.Handle != native.Handle() {
+	if err != nil || result == nil || result.Handle != native.Handle() {
 		t.Fatalf("unexpected foreground result: %#v %v", result, err)
 	}
 	if native.spawns != 1 || journal.reserves != 1 || len(native.requests) != 1 {
@@ -364,12 +364,12 @@ func TestForegroundShellUsesCurrentConnectorOnce(t *testing.T) {
 }
 
 // startQualifiedShell starts one shell process on slot for current.
-func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectorwire.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processsvc.DispatchResult, error) {
+func (s *computerConnector) startQualifiedShell(ctx context.Context, slot *connectorSlot, current connectorwire.Execution, operation, call string, request connectorShellRequest, selectLaunch computercapability.ShellSelection) (*processsvc.ShellResult, error) {
 	on := processsvc.For(s.Commands().Connector(), s.SlotPort(slot), selectLaunch)
 	shell := on.ForShell(func(ctx context.Context) error { return s.Confirm(slot)(ctx, current) })
 	out, err := shell.Shell(ctx, processsvc.ShellCommand{OperationID: operation, CallID: call, Input: request})
 	if err != nil {
 		return nil, err
 	}
-	return out.Response, nil
+	return out, nil
 }

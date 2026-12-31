@@ -16,7 +16,7 @@ type CancelCommand struct {
 }
 
 // CancelResult is the cancellation acknowledgement.
-type CancelResult struct{ Response *StopResult }
+type CancelResult struct{ Status processdomain.CancelStatus }
 
 // Cancel is cleanup of the SAME live owner, not a fresh execution admission.
 // A different connector lifetime may observe, but cannot recover a control
@@ -110,14 +110,14 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	// No owner or ledger lock spans a child call. Stop may remain necessary
 	// after the original execution lease expires; it never renews or
 	// dispatches work.
-	out, err := p.service.Stop(ctx, StopCommand{Handle: handle})
+	out, err := p.service.Stop(ctx, handle)
 	if err != nil {
 		if failure, ok := processdomain.Refused(err).(*processdomain.Failure); ok && !failure.Unknown {
 			finish(false)
 			return nil, failure
 		}
 	}
-	unknown := err != nil || out == nil || out.Status == processdomain.CancelStatusUnknown || ctx.Err() != nil
+	unknown := err != nil || out == processdomain.CancelStatusUnknown || ctx.Err() != nil
 	if !unknown {
 		// A late withdrawal cannot disclose an ACK as a current success. The
 		// attempted cleanup stays consumed; another current read cannot reset
@@ -128,7 +128,7 @@ func (on Slotted) Cancel(ctx context.Context, cmd CancelCommand) (*CancelResult,
 	if unknown {
 		return nil, uncertain()
 	}
-	return &CancelResult{Response: out}, nil
+	return &CancelResult{Status: out}, nil
 }
 
 // current refuses with stale unless the slot's host guard is still current.

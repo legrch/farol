@@ -8,27 +8,18 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 )
 
-type DispatchCommand struct{ OperationID string }
-
-type DispatchResult struct{ OperationID, Handle string }
-
-func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*DispatchResult, error) {
-	if s == nil || ctx == nil || request.OperationID != s.intent.OperationID {
-		return nil, fail("PROCESS_OPERATION_MISMATCH", false)
-	}
+// Dispatch reserves and spawns the one child and answers its handle. A second
+// call answers what the first one did and never spawns again.
+func (s *live) Dispatch(ctx context.Context) (string, error) {
 	s.gate.Lock()
 	if s.refusal != nil {
 		err := s.refusal
 		s.gate.Unlock()
-		return nil, err
+		return "", err
 	}
 	if s.pending {
 		s.gate.Unlock()
-		return nil, fail("PROCESS_START_PENDING", false)
-	}
-	if s.prepared == nil {
-		s.gate.Unlock()
-		return nil, fail("PROCESS_NOT_PREPARED", false)
+		return "", fail("PROCESS_START_PENDING", false)
 	}
 	if s.started {
 		child, handle, uncertain := s.child, s.handle, s.uncertain
@@ -37,23 +28,23 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 			s.gate.Lock()
 			s.uncertain = true
 			s.gate.Unlock()
-			return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
+			return "", fail("PROCESS_OUTCOME_UNKNOWN", true)
 		}
-		var response *DispatchResult
-		err := s.withCurrent(ctx, func() error { response = &DispatchResult{s.intent.OperationID, handle}; return nil })
+		var response string
+		err := s.withCurrent(ctx, func() error { response = handle; return nil })
 		if err != nil {
-			return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
+			return "", fail("PROCESS_OUTCOME_UNKNOWN", true)
 		}
 		return response, nil
 	}
 	s.pending = true
 	s.gate.Unlock()
-	finish := func(err error) (*DispatchResult, error) {
+	finish := func(err error) (string, error) {
 		s.gate.Lock()
 		s.pending = false
 		s.refusal = err
 		s.gate.Unlock()
-		return nil, err
+		return "", err
 	}
 	if err := s.current(ctx); err != nil {
 		return finish(err)
@@ -72,9 +63,6 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 	}
 	// The producer performs the same guard after native preparation. Neither
 	// Reserve nor Spawn runs under an app/Computer/Task/Chat inspect gate.
-	s.gate.Lock()
-	s.spawning = true
-	s.gate.Unlock()
 	child, err := s.prepared.Spawn(ctx, client.Spawn{Deadline: s.intent.Deadline, Check: s.current})
 	if err != nil {
 		return finish(boundary(err))
@@ -94,10 +82,10 @@ func (s *Service) Dispatch(ctx context.Context, request DispatchCommand) (*Dispa
 	s.gate.Unlock()
 	// Lost disclosure cannot classify an already dispatched effect as refused.
 	// Keep the exact owning child for collection without replaying its start.
-	var response *DispatchResult
-	err = s.withCurrent(ctx, func() error { response = &DispatchResult{s.intent.OperationID, handle}; return nil })
+	var response string
+	err = s.withCurrent(ctx, func() error { response = handle; return nil })
 	if err != nil {
-		return nil, fail("PROCESS_OUTCOME_UNKNOWN", true)
+		return "", fail("PROCESS_OUTCOME_UNKNOWN", true)
 	}
 	return response, nil
 }
