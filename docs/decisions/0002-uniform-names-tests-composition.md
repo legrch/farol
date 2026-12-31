@@ -433,6 +433,8 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                    |
 | `GO_INFRA_SHAPE`          | A folder below a module's `infra` other than `clients/<name>`, `peers/<name>` or `repos/<name>`.                                                           |
+| `GO_IMPORT_NAME`          | A package of a module imported under another name than the one below.                                                                                      |
+| `GO_IMPORT_HIDDEN`        | A receiver, parameter, named result, `:=` or `var` with the name of a package that its file imports.                                                       |
 
 No function is written on one line (`GO_ONE_LINE`): put its body on lines of its
 own. Two forms stay on one line: an empty body `{}`, and a simple getter, which
@@ -497,6 +499,50 @@ amounts to the measured value, while new findings stay failing.
 raises amounts; use it only for a reviewed reason (for example a move that
 carries an existing finding to a new path), where the added rows are visible
 in the diff.
+
+### Names of imported packages
+
+A package of a module has its plain name in an import, without an alias. Only
+when two packages of one file share a name does the one further from the domain
+yield and add its layer (`GO_IMPORT_NAME`; the rule of the owner's sister
+project, adopted 2026-12-31). The layers below `apps/engine/modules/<module>/`,
+from the heart outwards, with the name a package takes when it yields:
+
+| Layer                     | Yields as      |
+| ------------------------- | -------------- |
+| `domain/<name>`           | never yields   |
+| `app/services/<name>`     | `<name>svc`    |
+| `app/capabilities/<name>` | `<name>cap`    |
+| `app/ports/<name>`        | `<module>port` |
+| `inbound/rpc/<name>`      | `<name>rpc`    |
+| `inbound/cli/<name>`      | `<name>cli`    |
+| `inbound/peers/<name>`    | `<name>api`    |
+| `infra/repos/<name>`      | `<name>repo`   |
+| `infra/clients/<name>`    | `<name>client` |
+| `infra/peers/<name>`      | `<name>peer`   |
+
+- Two packages of one layer take their module in front. The one its module is
+  named after stays plain. Ports say that they are ports: `taskport`, and
+  `taskrepoport` when the file imports a second port package of the module.
+- A nested package (`inbound/rpc/<a>/<name>`), `infra/root` and every other
+  folder that is in no layer yields after all layers, as `<module><name>`.
+- A package from outside the modules (the standard library, `gen`, `pkg`, the
+  kernel, `boot`, `tests/support`) gives way to the domain and the services.
+  The other layers give way to it.
+- When two collisions of one file would end in the same name, its author
+  chooses.
+- A variable never hides an imported package (`GO_IMPORT_HIDDEN`): rename the
+  variable.
+
+Both rules read every `.go` file of the repository outside `testdata/`, tests
+too. They have no baseline rows: until a scope is listed under `migrated`, the
+count table gives their findings by scope and `--rule <code>` lists them.
+`go run ./tests/tooling/rename-imports . <list>` applies the list of
+`GO_IMPORT_NAME`, and skips a file in which a new name is already taken.
+`GO_IMPORT_HIDDEN` reads tokens, not types: it does not see a local constant,
+type or type parameter, it takes the last element of the path for the name of a
+package from outside the repository that has no alias, and it names a variable
+whether or not the package is used where the variable lives.
 
 ### Migrating a module
 

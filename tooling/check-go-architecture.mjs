@@ -302,7 +302,13 @@ const migrationCodes = [
   "GO_ONE_LINE",
   // ADR-0002: infra of a module is the mirror of app/ports.
   "GO_INFRA_SHAPE",
+  // ADR-0002: an imported package of a module has its plain name.
+  "GO_IMPORT_NAME",
+  "GO_IMPORT_HIDDEN",
 ];
+// These two are too many for a row each: they report counts by scope until a
+// scope is migrated, and `--rule` lists them.
+const countedCodes = ["GO_IMPORT_NAME", "GO_IMPORT_HIDDEN"];
 // The folders below a module's infra, each one level deep. The exceptions are
 // named one by one and may only shrink.
 const infraKinds = new Set(["clients", "peers", "repos"]);
@@ -320,6 +326,7 @@ const scopes = [
   "pkg",
   "release",
   "task",
+  "tests",
   "transport",
 ];
 // The kits that move bytes between a peer and a module's adapter: the envelope of
@@ -415,6 +422,7 @@ const enforcement = enforcementSwitch({
   prefix: "GO",
   label: "Go",
   command: "node tooling/check-go-architecture.mjs",
+  counted: countedCodes,
 });
 const enforce = enforcement.enforce;
 
@@ -2359,7 +2367,8 @@ function resultNames(tokens, [start, end]) {
       /^[\p{L}_]/u.test(first) &&
       !goKeywords.has(first) &&
       next !== undefined &&
-      next !== "." &&
+      // `x ...T` names a variadic parameter, `pkg.T` names nothing.
+      (next !== "." || inner === ".") &&
       (next !== "[" || inner === "]" || rest.at(-1) !== "]"),
   );
   return new Set(named ? groups.map(([first]) => first) : []);
@@ -2512,7 +2521,11 @@ function imports(tokens) {
         specifier.split("/").some((part) => ["", ".", ".."].includes(part))
       )
         throw new Error("Invalid Go import path");
-      result.push({ specifier, alias: alias ?? specifier.split("/").at(-1) });
+      result.push({
+        specifier,
+        alias: alias ?? specifier.split("/").at(-1),
+        aliased: alias !== undefined,
+      });
     } while (grouped && i < tokens.length);
     if (grouped && tokens[i]?.value !== ")")
       throw new Error("Unterminated Go import block");
@@ -3297,6 +3310,270 @@ const infraFolder = (held, below) => {
 const infraShape =
   "infra holds only clients/<name>, peers/<name> and repos/<name>";
 
+// ADR-0002: an imported package of a module has its plain name. Only when two
+// packages of one file share a name does the one further from the domain yield
+// and add its layer. The layers go from the heart of a module outwards.
+const importLayers = [
+  ["domain", ""],
+  ["app/services", "svc"],
+  ["app/capabilities", "cap"],
+  ["app/ports", "port"],
+  ["inbound/rpc", "rpc"],
+  ["inbound/cli", "cli"],
+  ["inbound/peers", "api"],
+  ["infra/repos", "repo"],
+  ["infra/clients", "client"],
+  ["infra/peers", "peer"],
+];
+// A package from outside the modules yields to the layers up to this one,
+// app/services, and keeps its name before the others.
+const lastApplicationLayer = 1;
+const portsFolder = "app/ports";
+const importedModules = `${modulePath}/${engineRoot}/modules/`;
+
+// A folder that is a layer itself, and a nested package, come after all layers.
+function importLayer({ inside }) {
+  const at = importLayers.findIndex(
+    ([folder]) => folder === path.posix.dirname(inside),
+  );
+  return at < 0 ? importLayers.length : at;
+}
+
+// The name of each package of a module that one file imports.
+function importNames(imported, outside) {
+  const names = new Map();
+  const byName = new Map();
+  const group = (map, key, value) =>
+    map.set(key, [...(map.get(key) ?? []), value]);
+  for (const each of imported) {
+    const name = path.posix.basename(each.inside);
+    names.set(each, name);
+    group(byName, name, each);
+  }
+  // The module goes in front of packages that still share a name, but the one a
+  // module is named after keeps it. A port says that it is one.
+  const addModules = (same) => {
+    if (same.length < 2) return;
+    for (const each of same) {
+      const name = path.posix.basename(each.inside);
+      if (path.posix.dirname(each.inside) === portsFolder) {
+        const second = imported.some(
+          (other) =>
+            other !== each &&
+            other.module === each.module &&
+            path.posix.dirname(other.inside) === portsFolder,
+        );
+        names.set(each, `${each.module}${second ? name : ""}port`);
+      } else if (each.module !== name && names.get(each) !== each.module + name)
+        names.set(each, each.module + names.get(each));
+    }
+  };
+  const yielded = new Map();
+  for (const [name, same] of byName) {
+    const first = Math.min(...same.map(importLayer));
+    const taken = outside.has(name) && first > lastApplicationLayer;
+    const kept = [];
+    for (const each of same) {
+      const layer = importLayer(each);
+      if (!taken && layer === first) {
+        kept.push(each);
+        continue;
+      }
+      const suffix = importLayers[layer]?.[1];
+      names.set(each, suffix ? name + suffix : each.module + name);
+      group(yielded, names.get(each), each);
+    }
+    addModules(kept);
+  }
+  for (const same of yielded.values()) addModules(same);
+  return names;
+}
+
+// The variables of a file that carry the name of a package it imports:
+// receivers, parameters, named results, `:=` and `var`.
+function hiddenReports(file, tokens, imported, report) {
+  const row = numbered("GO_IMPORT_HIDDEN", file, report);
+  const hides = (kind, name) => {
+    if (imported.has(name))
+      row(`${kind} ${name} hides the imported package ${imported.get(name)}`);
+  };
+  const signatureNames = (params, results) => {
+    for (const [kind, range] of [
+      ["parameter", params],
+      ["result", results],
+    ])
+      if (range)
+        for (const name of resultNames(tokens, range)) hides(kind, name);
+  };
+  // Where the signature of a declaration ends: a `func` before it is a type.
+  const headers = new Map();
+  for (const fn of declarations(tokens).functions) {
+    if (!fn.body) continue;
+    headers.set(fn.at, fn.body[0] - 1);
+    if (fn.receiver) {
+      const [from, to] = fn.receiver;
+      const next = tokens[from + 1];
+      if (
+        to - from > 1 &&
+        (next.kind === "identifier" || ["*", "("].includes(next.value))
+      )
+        hides("receiver", tokens[from].value);
+    }
+    signatureNames([fn.params[0] - 1, fn.params[1] + 1], fn.results);
+  }
+  for (let i = 0; i < tokens.length; i++) {
+    const { value, kind } = tokens[i];
+    if (value === ":" && tokens[i + 1]?.value === "=") {
+      let k = i - 1;
+      while (tokens[k]?.kind === "identifier") {
+        hides("variable", tokens[k].value);
+        if (tokens[k - 1]?.value !== ",") break;
+        k -= 2;
+      }
+    }
+    if (kind !== "identifier") continue;
+    if (headers.has(i)) {
+      i = headers.get(i);
+      continue;
+    }
+    if (value === "func" && tokens[i + 1]?.value === "(") {
+      const close = closing(tokens, i + 1);
+      const sig = signature(tokens, close + 1);
+      // A function type binds no name.
+      if (sig.body !== -1) {
+        signatureNames([i + 1, close + 1], [close + 1, sig.body]);
+        // What the signature holds are types too.
+        i = sig.body;
+      }
+    }
+    if (value !== "var") continue;
+    const block = tokens[i + 1]?.value === "(";
+    const end = block ? closing(tokens, i + 1) : tokens.length;
+    const starts = block
+      ? statements(tokens, i + 2, end).map(([start]) => start)
+      : [i + 1];
+    for (let k of starts) {
+      hides("variable", tokens[k].value);
+      while (tokens[k + 1]?.value === ",")
+        hides("variable", tokens[(k += 2)].value);
+    }
+  }
+}
+
+// Both rules of import names, over every Go file of the repository, tests too.
+function importReports(root, childWorktrees, report) {
+  const files = [];
+  const walk = (relative) => {
+    for (const entry of fs
+      .readdirSync(path.join(root, relative), { withFileTypes: true })
+      .sort((a, b) => a.name.localeCompare(b.name))) {
+      const name = relative ? `${relative}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (
+          ![".git", "node_modules", "_output", "dist"].includes(name) &&
+          entry.name !== "testdata" &&
+          !childWorktrees.has(name)
+        )
+          walk(name);
+      } else if (entry.isFile() && name.endsWith(".go")) files.push(name);
+    }
+  };
+  walk("");
+  const read = (file) => {
+    try {
+      const { tokens } = lex(fs.readFileSync(path.join(root, file), "utf8"));
+      return { tokens, dependencies: imports(tokens) };
+    } catch {
+      // Production Go that does not lex is GO_PARSE; a test is the compiler's.
+      return null;
+    }
+  };
+  const clauses = new Map();
+  // The package clause of a folder of this repository, or the folder's name.
+  const clauseOf = (directory) => {
+    if (clauses.has(directory)) return clauses.get(directory);
+    let clause = path.posix.basename(directory);
+    const first = files.find(
+      (file) =>
+        path.posix.dirname(file) === directory && !file.endsWith("_test.go"),
+    );
+    const tokens = first && read(first)?.tokens;
+    const at = tokens?.findIndex(({ value }) => value === "package") ?? -1;
+    if (at >= 0) clause = tokens[at + 1]?.value ?? clause;
+    clauses.set(directory, clause);
+    return clause;
+  };
+  const localClause = (specifier) =>
+    specifier.startsWith(`${modulePath}/`)
+      ? clauseOf(specifier.slice(modulePath.length + 1))
+      : null;
+  for (const file of files) {
+    const parsed = read(file);
+    if (!parsed) continue;
+    const imported = [];
+    const outside = new Set();
+    const known = new Map();
+    const seen = new Set();
+    // A package imported twice is judged once, by its last alias.
+    const given = new Map(
+      parsed.dependencies
+        .filter(({ aliased }) => aliased)
+        .map(({ specifier, alias }) => [specifier, alias]),
+    );
+    for (const dependency of parsed.dependencies) {
+      const { specifier } = dependency;
+      if (seen.has(specifier)) continue;
+      seen.add(specifier);
+      const aliased = given.has(specifier);
+      const alias = given.get(specifier) ?? dependency.alias;
+      if (aliased && alias === "_") continue;
+      const own =
+        specifier.startsWith(importedModules) &&
+        specifier.slice(importedModules.length).split("/");
+      let found = aliased ? alias : localClause(specifier);
+      if (own && own.length > 1) {
+        const [module, ...rest] = own;
+        const inside = rest.join("/");
+        const clause = localClause(specifier);
+        imported.push({
+          module,
+          inside,
+          specifier,
+          found,
+          clause,
+          aliased,
+        });
+      } else {
+        found ??= /^v\d+$/u.test(alias) ? specifier.split("/").at(-2) : alias;
+        outside.add(found);
+      }
+      if (found !== ".") known.set(found, specifier);
+    }
+    const names = importNames(imported, outside);
+    const uses = new Map();
+    for (const name of names.values())
+      uses.set(name, (uses.get(name) ?? 0) + 1);
+    for (const each of imported) {
+      const name = names.get(each);
+      // Two collisions of one file ask for the same name: its author chooses.
+      if (uses.get(name) > 1) continue;
+      if (each.found !== name)
+        report(
+          "GO_IMPORT_NAME",
+          file,
+          `imports ${each.specifier} as ${each.found}; its name is ${name}`,
+        );
+      else if (each.aliased && name === each.clause)
+        report(
+          "GO_IMPORT_NAME",
+          file,
+          `imports ${each.specifier} with the alias ${each.found}; its name is ${name} without an alias`,
+        );
+    }
+    hiddenReports(file, parsed.tokens, known, report);
+  }
+}
+
 // The engine has one root. Its folders stand nowhere else, whatever file they
 // hold, it holds nothing but them, and no package of it is a transport.
 const engineFolders = ["boot", "cmd", "kernel", "modules"];
@@ -3750,6 +4027,7 @@ export function checkGoArchitecture(root, options = {}) {
   portValueReports(sources, report);
   inboundValueReports(sources, report);
   roleReports(sources, report);
+  importReports(root, childWorktrees, report);
   const notes = [];
   serviceReports(parsedFiles, report, (code, file, detail) =>
     notes.push({ code, file, detail, scope: scopeOf(file) }),
@@ -3774,9 +4052,12 @@ if (
     const args = process.argv.slice(2);
     let root = process.cwd();
     let only = null;
+    let rule = null;
     for (let i = 0; i < args.length; i++) {
       if (args[i] === "--root" && args[i + 1]) root = args[++i];
       else if (args[i] === "--scope" && args[i + 1]) only = args[++i];
+      else if (args[i] === "--rule" && countedCodes.includes(args[i + 1]))
+        rule = args[++i];
       else if (!["--json", "--write-baseline", "--admit-new"].includes(args[i]))
         throw new Error(`Unknown or incomplete option: ${args[i]}`);
     }
@@ -3790,7 +4071,10 @@ if (
     const result = checkGoArchitecture(root, {
       write: writing ? { admit: args.includes("--admit-new") } : null,
     });
-    const { report } = result;
+    const { listed, ...report } = result.report;
+    const full = rule ? listed.filter(({ code }) => code === rule) : null;
+    if (full) report.listed = full;
+    result.report = report;
     if (args.includes("--json"))
       process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
     else {
@@ -3798,7 +4082,7 @@ if (
         process.stdout.write(
           `${violation.code} ${violation.file}: ${violation.detail}\n`,
         );
-      for (const finding of report.findings)
+      for (const finding of [...report.findings, ...(full ?? [])])
         if (!only || finding.scope === only)
           process.stdout.write(
             `REPORT ${finding.code} ${finding.file}: ${finding.detail}${finding.amount === undefined ? "" : ` (${finding.amount})`}\n`,

@@ -297,7 +297,9 @@
       "release",
       "task",
       "transport"
-    ]
+    ],
+    "GO_IMPORT_NAME": [],
+    "GO_IMPORT_HIDDEN": []
   },
   "exceptions": [],
   "baseline": [
