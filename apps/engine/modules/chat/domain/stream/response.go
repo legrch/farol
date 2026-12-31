@@ -46,7 +46,7 @@ func (r Responses) Created(state output.State) error {
 // Delta publishes one piece of text. The first one, while published names no
 // reply yet, also opens the message and its part.
 func (r Responses) Delta(published, state output.State, delta string) error {
-	if published.ReplyID == "" {
+	if published.ReplyID() == "" {
 		item := message(state, "in_progress")
 		item.Text = ""
 		if err := r.append(Phase, ResponseEvent{Type: "response.output_item.added", Message: &item}); err != nil {
@@ -56,7 +56,7 @@ func (r Responses) Delta(published, state output.State, delta string) error {
 			return err
 		}
 	}
-	return r.append(Delta, ResponseEvent{Type: "response.output_text.delta", ItemID: state.ReplyID, Text: delta})
+	return r.append(Delta, ResponseEvent{Type: "response.output_text.delta", ItemID: state.ReplyID(), Text: delta})
 }
 
 // Completed closes the text, the message and the response.
@@ -76,7 +76,7 @@ func (r Responses) Failed(state output.State, code string) error {
 }
 
 func (r Responses) text(state output.State) error {
-	id, text := state.ReplyID, state.Text()
+	id, text := state.ReplyID(), state.Text()
 	if err := r.append(Phase, ResponseEvent{Type: "response.output_text.done", ItemID: id, Text: text}); err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (r Responses) append(kind Kind, event ResponseEvent) error {
 
 func (r Responses) snapshot(state output.State, status string) ResponseSnapshot {
 	response := ResponseSnapshot{ID: "resp-" + r.OperationID, Model: r.Model, Status: status}
-	if state.ReplyID != "" {
+	if state.ReplyID() != "" {
 		itemStatus := status
 		if status == "failed" {
 			itemStatus = "incomplete"
@@ -112,5 +112,5 @@ func (r Responses) snapshot(state output.State, status string) ResponseSnapshot 
 }
 
 func message(state output.State, status string) ResponseMessage {
-	return ResponseMessage{ID: state.ReplyID, Status: status, Text: state.Text()}
+	return ResponseMessage{ID: state.ReplyID(), Status: status, Text: state.Text()}
 }

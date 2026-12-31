@@ -26,7 +26,7 @@ func TestCancelClosesAdmissionWithoutClaimingProviderTermination(t *testing.T) {
 	}
 	requireAbsent(t, r, false)
 	snap, _ := j.Read(ctx, "task-1")
-	if snap.Task.Lifecycle != task.Running || snap.Task.Admission.State != task.AdmissionRevoked {
+	if snap.Task.Lifecycle() != task.Running || snap.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatalf("cancel treated as terminal: %+v", snap)
 	}
 }
@@ -84,7 +84,7 @@ func TestOwnedContinueExactRequiresFreshEpochAndKeepsProviderLineage(t *testing.
 		t.Fatal(out, err)
 	}
 	stored, _ := j.Read(ctx, "task-1")
-	if stored.Task.DispatchID != "third" || stored.Task.Binding != a.binding || stored.Task.Admission.Binding.TaskEpoch != 3 {
+	if stored.Task.DispatchID() != "third" || stored.Task.Binding() != a.binding || stored.Task.Admission().Binding.TaskEpoch != 3 {
 		t.Fatal(stored)
 	}
 }
@@ -203,7 +203,7 @@ func TestExactGuardRejectsSuccessorAfterConsumerRead(t *testing.T) {
 			}
 
 			before, _ := j.Read(ctx, "task-1")
-			_, err := guardedMutation(s, ctx, "stale-control", original.Task.DispatchID, original.Task.Reference)
+			_, err := guardedMutation(s, ctx, "stale-control", original.Task.DispatchID(), original.Task.Reference())
 			after, _ := j.Read(ctx, "task-1")
 			op, _ := j.Lookup(ctx, "stale-control")
 			if !errors.Is(err, domain.ErrIdentity) || *after != *before || op != nil || p.calls != 2 {
@@ -623,7 +623,7 @@ func TestContinuationMustKeepSessionAndChangeTurn(t *testing.T) {
 				t.Fatalf("%+v %v", r, err)
 			}
 			snapshot, _ := j.Read(ctx, "task-1")
-			if snapshot.Task.Reference != reference(p, "turn-2") || snapshot.Task.DispatchID != "follow-up" || snapshot.Task.Result != "" {
+			if snapshot.Task.Reference() != reference(p, "turn-2") || snapshot.Task.DispatchID() != "follow-up" || snapshot.Task.Result() != "" {
 				t.Fatal(snapshot)
 			}
 			// Repeat the earlier create/result receipt after a later turn: historical proof.
@@ -661,12 +661,12 @@ func TestCancelAcknowledgementIsNotTerminal(t *testing.T) {
 	f.observation.Lifecycle = task.Running
 	f.observation.Result = ""
 	status, err := observed(s)
-	if err != nil || status.Lifecycle != task.Running || !status.CancelRequested {
+	if err != nil || status.Lifecycle() != task.Running || !status.CancelRequested() {
 		t.Fatal(status, err)
 	}
 	f.observation.Lifecycle = task.Interrupted
 	result, err := observed(s)
-	if err != nil || result.Lifecycle != task.Interrupted || !result.Lifecycle.Terminal() {
+	if err != nil || result.Lifecycle() != task.Interrupted || !result.Lifecycle().Terminal() {
 		t.Fatal(result, err)
 	}
 }
@@ -819,7 +819,7 @@ func TestContinueExactSnapshotCASPreventsParentSubstitution(t *testing.T) {
 	}
 	after, _ := j.Read(ctx, "task-1")
 	op, _ := j.Lookup(ctx, "loser")
-	if blocked.calls != 0 || f.calls != 2 || op != nil || *after != *before || after.Task.DispatchID != "winner" {
+	if blocked.calls != 0 || f.calls != 2 || op != nil || *after != *before || after.Task.DispatchID() != "winner" {
 		t.Fatal("CAS substituted the later completed parent or sent an effect")
 	}
 }
@@ -995,7 +995,7 @@ func TestMessageExactBindsDispatchInKnownUnknownAndRefusedReplay(t *testing.T) {
 			}
 			snapshot, _ := j.Read(ctx, "task-1")
 			op, _ := j.Lookup(ctx, "steer")
-			if f.calls != 2 || f.reads != 0 || op.Intent.Action != task.Message || op.Intent.Expected != reference(task.Codex, "turn-1") || snapshot.Task.DispatchID != "create-1" || snapshot.Task.Reference != reference(task.Codex, "turn-1") || snapshot.Task.Lifecycle != task.Running {
+			if f.calls != 2 || f.reads != 0 || op.Intent.Action != task.Message || op.Intent.Expected != reference(task.Codex, "turn-1") || snapshot.Task.DispatchID() != "create-1" || snapshot.Task.Reference() != reference(task.Codex, "turn-1") || snapshot.Task.Lifecycle() != task.Running {
 				t.Fatal("message replaced running dispatch or repeated effect", op, snapshot)
 			}
 			if mode == "unknown" && (snapshot.Pending != "steer" || op.Settled) {
@@ -1029,7 +1029,7 @@ func TestMessageExactSnapshotCASBlocksCompletionAndNewDispatchWhileWaiting(t *te
 	}
 	after, _ := j.Read(ctx, "task-1")
 	op, _ := j.Lookup(ctx, "stale-steer")
-	if blocked.calls != 0 || op != nil || *before != *after || after.Task.DispatchID != "follow-up" {
+	if blocked.calls != 0 || op != nil || *before != *after || after.Task.DispatchID() != "follow-up" {
 		t.Fatal("steer substituted newly active turn", op, after)
 	}
 }

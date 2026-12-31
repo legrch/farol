@@ -18,7 +18,7 @@ func (c *Capability) Find(ctx context.Context, grant *capability.HandoffGrant, t
 	if err != nil {
 		return nil, domain.ErrUnknown
 	}
-	if found == nil || !c.visible(grant, found.Task.Binding, found.Task.Parent, found.Task.Admission.Binding) {
+	if found == nil || !c.visible(grant, found.Task.Binding(), found.Task.Parent(), found.Task.Admission().Binding) {
 		return nil, task.Absent(c.d.Journal.Fenced())
 	}
 	return found, nil

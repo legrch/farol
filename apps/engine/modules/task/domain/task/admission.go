@@ -49,6 +49,28 @@ func (s AdmissionState) Valid() bool {
 
 // CanAdvance is checked on selection and again under the route's write lock.
 func (t Task) CanAdvance(next AdmissionBinding, pending string) bool {
-	return pending == "" && t.Admission.State != AdmissionActive &&
-		next.Advances(t.Admission.Binding) && t.CanContinue()
+	return pending == "" && t.admission.State != AdmissionActive &&
+		next.Advances(t.admission.Binding) && t.run.CanContinue()
+}
+
+// Following is the task as it may follow the current one.
+func (t Task) Following(current Task) Task {
+	// A completion after durable revoke must retain the revoked admission even
+	// when its known provider receipt still reports a running task.
+	if current.admission.State == AdmissionRevoked || (current.admission.State == AdmissionClosed && t.admission.State == AdmissionActive) {
+		t.admission.State = current.admission.State
+	}
+	return t
+}
+
+// Revoked is the task with its admission withdrawn.
+func (t Task) Revoked() Task {
+	t.admission.State = AdmissionRevoked
+	return t
+}
+
+// AdmissionStands reports an admission that the run does not contradict: an
+// active one has neither ended, nor been refused, nor been asked to stop.
+func (t Task) AdmissionStands() bool {
+	return t.admission.State.Valid() && !(t.admission.State == AdmissionActive && (t.run.Lifecycle.Terminal() || t.run.Lifecycle == Refused || t.run.CancelRequested))
 }

@@ -43,7 +43,7 @@ func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
 				}
 				return reply, nil
 			}
-			if result, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline}); result != nil || err != Unsettled || len(e.calls) != 1 {
+			if result, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline}); result != nil || err != Unsettled || len(e.calls) != 1 {
 				t.Fatal("malformed observe accepted")
 			}
 		})
@@ -53,7 +53,7 @@ func TestObserveRejectsBoundsAndCopiesReturnedEvents(t *testing.T) {
 	e.hook = func(context.Context, browser.Command) (browser.Reply, error) {
 		return browser.ObserveResponse{Events: events}, nil
 	}
-	reply, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+	reply, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
 	if err != nil {
 		t.Fatal(err)
 	}

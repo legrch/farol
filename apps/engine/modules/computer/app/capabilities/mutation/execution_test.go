@@ -97,7 +97,7 @@ func TestMutationExecutionAdmissionDelayExpiryAndGenerationWin(t *testing.T) {
 
 func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 	f := newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		f.lease.a.Generation++
 		return nil, r.BeforePublish(ctx)
 	}
@@ -106,12 +106,12 @@ func TestMutationExecutionGuardBeforeEffectAndDisclosure(t *testing.T) {
 		t.Fatalf("guard bypass %#v %v", out, err)
 	}
 	f = newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		if err := r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
 		f.lease.a.Generation++
-		return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+		return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err = execute(context.Background(), f.service, f.request)
 	if out != nil || err == nil || f.store.record.Phase() != mutation.Completed || f.native.calls != 1 {
@@ -157,7 +157,7 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 	for _, name := range []string{"unknown", "malformed", "refused", "hash", "another text", "another size"} {
 		t.Run(name, func(t *testing.T) {
 			f := newExecutionFixture(t)
-			f.native.run = func(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
+			f.native.run = func(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
 				switch name {
 				case "unknown":
 					return nil, errors.New("lost receipt")
@@ -165,13 +165,13 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 					return nil, authority.Fail("WORKSPACE_MUTATION_CONFLICT", "native-workspace")
 				case "hash":
 					hash := strings.Repeat("d", 64)
-					return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", BeforeSHA256: &hash, AfterSHA256: hash}, nil
+					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", BeforeSHA256: &hash, AfterSHA256: hash}, nil
 				case "another text":
-					return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("d", 64)}, nil
+					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: strings.Repeat("d", 64)}, nil
 				case "another size":
-					return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 4, AfterSHA256: writtenHash}, nil
+					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 4, AfterSHA256: writtenHash}, nil
 				default:
-					return &client.MutationReceipt{Operation: "edit", RelativePath: "other.md", AfterSHA256: "invalid"}, nil
+					return &mutation.Receipt{Operation: "edit", RelativePath: "other.md", AfterSHA256: "invalid"}, nil
 				}
 			}
 			for i := 0; i < 2; i++ {
@@ -197,14 +197,14 @@ func TestMutationExecutionUnknownMalformedReceiptAndRefusalNoReplay(t *testing.T
 
 func TestMutationExecutionPendingAndCrossServicePrepared(t *testing.T) {
 	f := newExecutionFixture(t)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		_, err := execute(ctx, f.service, f.request)
 		requireCode(t, err, "COMPUTER_MUTATION_IN_PROGRESS")
 		out, err := execute(ctx, f.restart(t), f.request)
 		if err != nil || out.Phase != "outcome_unknown" || f.store.saves != 0 || f.store.record.Phase() != mutation.Prepared {
 			t.Fatalf("peer tampered active prepared %#v %v", out, err)
 		}
-		return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+		return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 	}
 	out, err := execute(context.Background(), f.service, f.request)
 	if err != nil || out.Phase != "completed" || f.native.calls != 1 {
@@ -284,7 +284,7 @@ func TestMutationExecutionCrossServiceDifferentPayloadConflicts(t *testing.T) {
 func TestFilePolicyMutationModeTransitionRefusesOldPublication(t *testing.T) {
 	for _, both := range []bool{false, true} {
 		f := newExecutionFixture(t)
-		f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+		f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 			f.lease.a.FilePolicy = authority.RootScopedFiles
 			if both {
 				f.lease.p.Grant.FilePolicy = authority.RootScopedFiles

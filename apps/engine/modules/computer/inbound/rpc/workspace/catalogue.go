@@ -91,7 +91,7 @@ func catalogueEntry(entry workspacesvc.CatalogueEntry) (*computerv1.CatalogueEnt
 
 // approvedRoot is root with its device and inode as numbers. A spelling the wire
 // does not know is no root.
-func approvedRoot(root workspacesvc.Root) (*computerv1.ApprovedRoot, error) {
+func approvedRoot(root workspace.Root) (*computerv1.ApprovedRoot, error) {
 	device, deviceErr := strconv.ParseUint(root.Device, 10, 64)
 	inode, inodeErr := strconv.ParseUint(root.Inode, 10, 64)
 	if deviceErr != nil || inodeErr != nil || desktopenvelope.Decimal(device) != root.Device || desktopenvelope.Decimal(inode) != root.Inode || !written(root.Path) {

@@ -166,13 +166,26 @@ func looseContent(t *testing.T, value any) session.Content {
 
 // What each write of the TypeScript store puts on disk, or why it refuses.
 func TestWritingRows(t *testing.T) {
+	refused, written := 0, 0
 	for i, row := range section(t, rows(t, "record"), "writes") {
 		value := parsed(t, row["value"])
+		input := str(row["value"])
+		name := str(row["kind"]) + " " + string(session.Encode(float64(i))) + " " + input[:min(len(input), 300)]
 		var data []byte
 		var err error
 		switch kind := str(row["kind"]); kind {
 		case "session":
-			data, err = EncodeSession(looseSession(value))
+			// No session holds a value that the record schema refuses.
+			held, ok := session.Read(value)
+			if !ok {
+				refused++
+				if str(row["code"]) == "" {
+					t.Errorf("%s: not read, and the row expects a record", name)
+				}
+				continue
+			}
+			written++
+			data, err = EncodeSession(held)
 		case "checkpoint":
 			data, err = EncodeCheckpoint(looseEnvelope(t, value), contentBudget)
 		case "retirement":
@@ -180,8 +193,10 @@ func TestWritingRows(t *testing.T) {
 		default:
 			t.Fatalf("no writer for %s", kind)
 		}
-		input := str(row["value"])
-		verdict(t, str(row["kind"])+" "+string(session.Encode(float64(i)))+" "+input[:min(len(input), 300)], row, data, err)
+		verdict(t, name, row, data, err)
+	}
+	if refused == 0 || written == 0 {
+		t.Errorf("session rows: %d refused, %d written", refused, written)
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -599,7 +600,7 @@ func TestOrdinaryOwnerAndFreshSessionExcludeEachOther(t *testing.T) {
 // slotBrowser gives every slot its own view, so two turns can be bound.
 type slotBrowser struct{ providerCodecBrowser }
 
-func (b *slotBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *slotBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	response, err := b.providerCodecBrowser.Prepare(r)
 	if response != nil {
 		response.Binding.Document.ViewID += "-" + r.Lease.Identity.OperationID

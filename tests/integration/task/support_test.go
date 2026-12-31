@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -76,7 +77,7 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
 
 // mutexHeld reports a hold. A probe that wins a lock releases it at once; it
 // never holds a lock the code under test waits for.
@@ -102,7 +103,7 @@ func (w *computerWorkspaceFixture) Search(_ context.Context, in client.SearchReq
 	if w.after != nil {
 		w.after()
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 
 // taskSelection is the Task selection a publication record carries.

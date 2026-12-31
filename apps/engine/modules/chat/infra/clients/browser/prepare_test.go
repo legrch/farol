@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -69,7 +68,7 @@ func TestVerificationAndPreparationRejectCrossedEvidence(t *testing.T) {
 				}
 				return reply, nil
 			}
-			r := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
+			r := browser.PrepareCommand{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}, DeadlineMillis: deadline}
 			if result, err := a.Prepare(r); result != nil || err != Unsettled {
 				t.Fatal("crossed preparation accepted")
 			}

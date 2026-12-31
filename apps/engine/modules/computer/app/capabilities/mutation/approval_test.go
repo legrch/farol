@@ -35,7 +35,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 				case "after admission":
 					f.store.admitHook = func() { change(&f) }
 				case "native guard", "disclosure":
-					f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+					f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 						if stage == "native guard" {
 							change(&f)
 						}
@@ -45,7 +45,7 @@ func TestOwnerMutationApprovalGuardsBeforeAdmissionAndPublication(t *testing.T) 
 						if stage == "disclosure" {
 							change(&f)
 						}
-						return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+						return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 					}
 				}
 				out, err := f.service.execute(context.Background(), f.request.WorkspaceID, f.request.Operation)

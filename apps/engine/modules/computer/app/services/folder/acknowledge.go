@@ -20,8 +20,8 @@ type AcknowledgeResult struct{ connector.Outcome }
 // Acknowledge clears the pending edit. An edit of the current owner is cleared
 // only over the outcome this process offered for it, and a historical one that
 // may have taken effect only while the Computer carries its mark.
-func (s *Service) Acknowledge(ctx context.Context, command AcknowledgeCommand) (*AcknowledgeResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), command.OperationID)
+func (s *Service) Acknowledge(ctx context.Context, cmd AcknowledgeCommand) (*AcknowledgeResult, error) {
+	held, code := s.undelivered(ctx, s.deps.Facts(), cmd.OperationID)
 	if code != "" {
 		return &AcknowledgeResult{connector.Declined(code)}, nil
 	}

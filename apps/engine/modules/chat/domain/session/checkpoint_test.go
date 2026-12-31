@@ -130,7 +130,7 @@ func TestNewEnvelopeOwnsWhatItKeeps(t *testing.T) {
 		UnknownOutcomes: []Unresolved{{"op", "f"}}, ArtifactRefs: []Reference{{"g", "available"}},
 		AttachmentRefs: []Reference{{"h", "available"}}, NextSafeStep: "n",
 	}
-	s := Session{Phase: Validated, Epoch: 1, Operation: &Operation{}}
+	s := Session{phase: Validated, epoch: 1, operation: &Operation{}}
 	envelope, err := NewEnvelope(s, content, Metadata{ParentCheckpointID: &parent})
 	if err != nil {
 		t.Fatal(err)

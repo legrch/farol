@@ -141,7 +141,7 @@ func (b browser) Inspect(context.Context, capability.FolderScope) (*capability.F
 	if b.a.reading != nil {
 		b.a.reading()
 	}
-	return &capability.FolderInspection{Root: capability.FolderRoot{
+	return &capability.FolderInspection{Root: workspace.Root{
 		Path: b.a.root, Device: b.a.measured.Device, Inode: b.a.measured.Inode}}, nil
 }
 

@@ -5,11 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -50,7 +48,7 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	s, _, tab = retiringOwner(t)
 	h = admit(t, s, "1")
 	b = prepared(t, s, h)
-	tab.sendHook = func(client.SendRequest) {
+	tab.sendHook = func(browser.SendCommand) {
 		if err := freezeOn(s, context.Background()); err != nil {
 			t.Fatal(err)
 		}

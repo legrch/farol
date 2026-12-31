@@ -16,6 +16,7 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -32,7 +33,7 @@ type recorder struct {
 	mutation *folder.Mutation
 	preview  *folder.Preview
 	entries  []string
-	matches  []folder.Match
+	matches  []workspace.Match
 	// fails is what every command fails with, lost what a read of the state does.
 	fails, lost error
 	reads       int

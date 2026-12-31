@@ -114,17 +114,17 @@ func adapterFixture(t *testing.T) (*Client, *exchangeFixture, *clockFixture) {
 const deadline = 1000000
 const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func verifyFixture() browser.VerifySendRequest {
-	return browser.VerifySendRequest{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
+func verifyFixture() browser.VerifySendCommand {
+	return browser.VerifySendCommand{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
 }
-func sendFixture() client.SendRequest {
+func sendFixture() browser.SendCommand {
 	r := verifyFixture()
-	return client.SendRequest{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
+	return browser.SendCommand{Binding: r.Binding, IntentDigest: digest, Prompt: "fixture\ninput", DeadlineMillis: deadline, Verification: browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: portFacts(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: digest, EvidenceID: "proof-operation"}}
 }
 func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.T) {
 	a, e, _ := adapterFixture(t)
 	chosen := selectionFixture()
-	prepare := client.PrepareRequest{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
+	prepare := browser.PrepareCommand{Lease: leaseFixture(), Target: conversation.Target{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", Selection: chosen, Resolution: selection.ModelResolution{RequestedAlias: "configured", RequestedExecutor: "farol", RequestedEffort: "", RequestedMode: "standard", Resolved: chosen, ConfigSHA256: digest, TranslationID: "default-to-low"}}, DeadlineMillis: deadline}
 	reply, err := a.Prepare(prepare)
 	if err != nil || reply.Binding.Reservation != prepare.Lease || !reply.Saved {
 		t.Fatalf("prepare=%+v %v", reply, err)
@@ -145,7 +145,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.Document.DocumentGeneration != 9007199254740999 || s.IntentDigest != digest {
 		t.Fatal("send mapping changed exact values")
 	}
-	observed, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+	observed, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
 	if err != nil || len(observed.Events) != 1 || observed.Events[0].Binding != bindingFixture() || observed.Events[0].Sequence != 1 {
 		t.Fatalf("observe=%+v %v", observed, err)
 	}
@@ -153,11 +153,11 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if o.Limit != browser.MaxObserveEvents || o.AfterSequence != 0 || o.DeadlineMillis != deadline {
 		t.Fatal("observe bound/default mapping lost")
 	}
-	cancelled, err := a.Cancel(client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+	cancelled, err := a.Cancel(browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
 	if err != nil || cancelled.Status != client.CancelRequested {
 		t.Fatal(err)
 	}
-	disposed, err := a.Dispose(client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+	disposed, err := a.Dispose(browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline})
 	if err != nil || !disposed.Confirmed || disposed.Lease != leaseFixture() {
 		t.Fatal(err)
 	}
@@ -174,25 +174,25 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 			return err
 		},
 		"backend": func(a *Client) error {
-			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
+			r := browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.BackendGeneration = "other"
 			_, err := a.Dispose(r)
 			return err
 		},
 		"ordinal": func(a *Client) error {
-			r := client.DisposeRequest{Lease: leaseFixture(), DeadlineMillis: deadline}
+			r := browser.DisposeCommand{Lease: leaseFixture(), DeadlineMillis: deadline}
 			r.Lease.Ordinal = 6
 			_, err := a.Dispose(r)
 			return err
 		},
 		"generation": func(a *Client) error {
-			r := client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline}
+			r := browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline}
 			r.Binding.Document.DocumentGeneration = 0
 			_, err := a.Cancel(r)
 			return err
 		},
 		"target": func(a *Client) error {
-			_, err := a.Prepare(client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline})
+			_, err := a.Prepare(browser.PrepareCommand{Lease: leaseFixture(), DeadlineMillis: deadline})
 			return err
 		},
 		"digest": func(a *Client) error {
@@ -226,11 +226,11 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 			return err
 		},
 		"limit": func(a *Client) error {
-			_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), Limit: 129, DeadlineMillis: deadline})
+			_, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), Limit: 129, DeadlineMillis: deadline})
 			return err
 		},
 		"sequence": func(a *Client) error {
-			_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), AfterSequence: math.MaxUint64, DeadlineMillis: deadline})
+			_, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), AfterSequence: math.MaxUint64, DeadlineMillis: deadline})
 			return err
 		},
 		"expired":       func(a *Client) error { r := sendFixture(); r.DeadlineMillis = 10; _, err := a.Send(r); return err },
@@ -329,7 +329,7 @@ type lateBrowser struct {
 	verified func()
 }
 
-func (b lateBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (b lateBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	proof, err := b.Client.VerifySend(r)
 	b.verified()
 	return proof, err
@@ -384,7 +384,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding
@@ -421,13 +421,13 @@ func TestAGonePagePassesThroughEveryWait(t *testing.T) {
 			want = client.ErrPageGone
 		}
 		verify, send := verifyFixture(), sendFixture()
-		prepare := client.PrepareRequest{Lease: leaseFixture(), DeadlineMillis: deadline, Target: conversation.Target{Required: verify.Required, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}}
+		prepare := browser.PrepareCommand{Lease: leaseFixture(), DeadlineMillis: deadline, Target: conversation.Target{Required: verify.Required, Mode: conversation.OwnedSaved, ConversationID: "conversation", PreviousUserTurnID: "u", PreviousReplyID: "r", Selection: selectionFixture()}}
 		for name, call := range map[string]func() error{
 			"prepare":     func() error { _, err := a.Prepare(prepare); return err },
 			"verify-send": func() error { _, err := a.VerifySend(verify); return err },
 			"send":        func() error { _, err := a.Send(send); return err },
 			"observe": func() error {
-				_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), Limit: 1, DeadlineMillis: send.DeadlineMillis})
+				_, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), Limit: 1, DeadlineMillis: send.DeadlineMillis})
 				return err
 			},
 		} {

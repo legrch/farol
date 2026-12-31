@@ -14,14 +14,14 @@ const (
 func askedOutcome() *Outcome {
 	before := strings.Repeat("a", 64)
 	return &Outcome{OperationID: askedOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: "completed", Publication: "durable",
-		Receipt: &EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: before}}
+		Receipt: &Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: before}}
 }
 
 func TestOutcomeRefusesACrossedAnswer(t *testing.T) {
 	asked := Asked{OperationID: askedOperation, WorkspaceID: "work", RelativePath: "note.md", ComputerGeneration: 3}
 	ended := func(phase, code, source string) func(*Outcome) {
 		return func(v *Outcome) {
-			v.Phase, v.Receipt, v.Failure = phase, nil, &OutcomeFailure{Code: code, Source: source}
+			v.Phase, v.Receipt, v.Failure = phase, nil, &Failure{Code: code, Source: source}
 		}
 	}
 	for name, change := range map[string]func(*Outcome){
@@ -53,7 +53,7 @@ func TestOutcomeRefusesACrossedAnswer(t *testing.T) {
 		"no receipt":        func(v *Outcome) { v.Receipt = nil },
 		"phase":             func(v *Outcome) { v.Phase = "prepared" },
 		"no phase":          func(v *Outcome) { v.Phase = "" },
-		"both":              func(v *Outcome) { v.Failure = &OutcomeFailure{} },
+		"both":              func(v *Outcome) { v.Failure = &Failure{} },
 		"publication":       func(v *Outcome) { v.Publication = "elsewhere" },
 		"unknown as failed": ended("failed", unknownCode, "operation-store"),
 		"failed as unknown": ended("outcome_unknown", "AUTHORITY_PATH_DENIED", "task-grant"),
@@ -63,7 +63,7 @@ func TestOutcomeRefusesACrossedAnswer(t *testing.T) {
 		"long code":         ended("failed", strings.Repeat("A", 257), "task-grant"),
 		"lines":             ended("failed", "AUTHORITY_PATH_DENIED", "task\ngrant"),
 		"failure and receipt": func(v *Outcome) {
-			v.Phase, v.Failure = "failed", &OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}
+			v.Phase, v.Failure = "failed", &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"}
 		},
 	} {
 		out := askedOutcome()
@@ -114,7 +114,7 @@ func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	told := func(phase, publication string, receipt *EffectReceipt, failure *OutcomeFailure) Outcome {
+	told := func(phase, publication string, receipt *Receipt, failure *Failure) Outcome {
 		return Outcome{OperationID: askedOperation, WorkspaceID: "work", ComputerGeneration: 3, Phase: phase, Publication: publication, Receipt: receipt, Failure: failure}
 	}
 	for name, tc := range map[string]struct {
@@ -122,9 +122,9 @@ func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
 		publication string
 		want        Outcome
 	}{
-		"completed": {completed, "durable", told("completed", "durable", &EffectReceipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil)},
-		"failed":    {failed, "memory_only", told("failed", "memory_only", nil, &OutcomeFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})},
-		"prepared":  {prepared, "durable", told("outcome_unknown", "durable", nil, &OutcomeFailure{Code: unknownCode, Source: "operation-store"})},
+		"completed": {completed, "durable", told("completed", "durable", &Receipt{Operation: "edit", RelativePath: "note.md", Bytes: 7, Replacements: 1, BeforeSHA256: &before, AfterSHA256: strings.Repeat("c", 64)}, nil)},
+		"failed":    {failed, "memory_only", told("failed", "memory_only", nil, &Failure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant"})},
+		"prepared":  {prepared, "durable", told("outcome_unknown", "durable", nil, &Failure{Code: unknownCode, Source: "operation-store"})},
 	} {
 		got := OutcomeOf(tc.record, tc.publication)
 		if !reflect.DeepEqual(*got, tc.want) {
@@ -142,7 +142,7 @@ func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
 func TestACloneOfAnOutcomeSharesNothing(t *testing.T) {
 	var none *Outcome
 	hash := "before"
-	o := &Outcome{OperationID: "op", Receipt: &EffectReceipt{RelativePath: "a", BeforeSHA256: &hash}, Failure: &OutcomeFailure{Code: "code"}}
+	o := &Outcome{OperationID: "op", Receipt: &Receipt{RelativePath: "a", BeforeSHA256: &hash}, Failure: &Failure{Code: "code"}}
 	c := o.Clone()
 	c.Receipt.RelativePath, *c.Receipt.BeforeSHA256, c.Failure.Code = "b", "other", "else"
 	if none.Clone() != nil || o.Receipt.RelativePath != "a" || hash != "before" || o.Failure.Code != "code" || c.OperationID != "op" {

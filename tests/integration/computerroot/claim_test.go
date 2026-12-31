@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -17,7 +18,7 @@ import (
 // performed the effect. A missing terminal save alone could leave a known result.
 type lostMutationReceipt struct{ *chatMutationNative }
 
-func (n lostMutationReceipt) Mutate(ctx context.Context, in client.MutationRequest) (*client.MutationReceipt, error) {
+func (n lostMutationReceipt) Mutate(ctx context.Context, in client.MutationRequest) (*mutation.Receipt, error) {
 	if _, err := n.chatMutationNative.Mutate(ctx, in); err != nil {
 		return nil, err
 	}

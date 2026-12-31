@@ -20,16 +20,15 @@ const Lifetime = 10 * time.Minute
 // nothing was sent.
 type Task struct {
 	question turn.Question
-	Kind     operation.Kind
-	// Workspace is the folder a read-only task was read from.
-	Workspace string
-	// Account and Generation are the verification and the Computer settings the
-	// preview was made under.
-	Account, Generation string
+	kind     operation.Kind
+	origin   Origin
 	// Only detached copies of the manifest leave the task.
 	files []File
-	Until time.Time
+	until time.Time
 }
+
+// Origin is the folder a read-only task was read from, and the verification and the Computer settings its preview was made under.
+type Origin struct{ Workspace, Account, Generation string }
 
 // New binds a preview to the owner before any private files are staged.
 func New(id string, kind operation.Kind) (Task, error) {
@@ -37,7 +36,17 @@ func New(id string, kind operation.Kind) (Task, error) {
 	if err != nil || kind != operation.Readonly && kind != operation.Attachment {
 		return Task{}, domain.ErrOperationValue
 	}
-	return Task{question: q, Kind: kind}, nil
+	return Task{question: q, kind: kind}, nil
+}
+
+func (t Task) Kind() operation.Kind { return t.kind }
+func (t Task) Origin() Origin       { return t.origin }
+func (t Task) Until() time.Time     { return t.until }
+
+// ReadFrom records what the preview is read from.
+func (t Task) ReadFrom(origin Origin) Task {
+	t.origin = origin
+	return t
 }
 
 func (t Task) ID() string {
@@ -51,7 +60,7 @@ func (t Task) Sent() bool {
 // Preview fixes the copies and the lifetime when staging finishes.
 func (t Task) Preview(files []File, at time.Time) Task {
 	t.files = slices.Clone(files)
-	t.Until = at.Add(Lifetime)
+	t.until = at.Add(Lifetime)
 	return t
 }
 
@@ -61,7 +70,7 @@ func (t Task) Files() []File {
 
 // Dispatch is a candidate until the ledger grants the one send.
 func (t Task) Dispatch(id string) (Task, error) {
-	if t.Kind != operation.Attachment || t.Until.IsZero() || len(t.files) == 0 {
+	if t.kind != operation.Attachment || t.until.IsZero() || len(t.files) == 0 {
 		return t, domain.ErrOperationTransition
 	}
 	next, err := t.question.Dispatch(turn.Human(id))
@@ -88,7 +97,7 @@ func (t Task) Answer(result operation.Result, removed bool) operation.Result {
 // Expired reports that the task can no longer be sent: its time has passed on
 // the monotonic clock or on the wall clock.
 func (t Task) Expired(at time.Time) bool {
-	return passed(t.Until.Sub(at), t.Until.Round(0).Sub(at.Round(0)))
+	return passed(t.until.Sub(at), t.until.Round(0).Sub(at.Round(0)))
 }
 
 // passed judges what is left on each clock. The monotonic one stands still while

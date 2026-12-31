@@ -42,10 +42,10 @@ func readOperation(value any) (*Operation, bool) {
 	return &o, valid == [5]bool{true, true, true, true, true}
 }
 
-// operation replaces the open operation with a changed copy.
-func (s Session) operation(change func(*Operation)) Session {
-	o := *s.Operation
+// amend replaces the open operation with a changed copy.
+func (s Session) amend(change func(*Operation)) Session {
+	o := *s.operation
 	change(&o)
-	s.Operation = &o
+	s.operation = &o
 	return s
 }

@@ -255,11 +255,11 @@ func TestConnectorRemoveOriginalOperationIsNotReplayed(t *testing.T) {
 		t.Fatal(err)
 	}
 	hash := strings.Repeat("a", 64)
-	f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 		if err := r.BeforePublish(ctx); err != nil {
 			return nil, err
 		}
-		return &client.MutationReceipt{Operation: "remove", RelativePath: r.Operation.Path(), BeforeSHA256: &hash}, nil
+		return &mutation.Receipt{Operation: "remove", RelativePath: r.Operation.Path(), BeforeSHA256: &hash}, nil
 	}
 	request := command{WorkspaceID: "work", Operation: mutation.Remove{RelativePath: "note.md", ExpectedSHA256: hash}}
 	for i := 0; i < 2; i++ {
@@ -281,7 +281,7 @@ func TestConnectorRemoveUnknownNeverRepeats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.native.run = func(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
+	f.native.run = func(context.Context, client.MutationRequest) (*mutation.Receipt, error) {
 		return nil, authority.Fail("WORKSPACE_MUTATION_OUTCOME_UNKNOWN", "native-workspace")
 	}
 	request := command{WorkspaceID: "work", Operation: mutation.Remove{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("a", 64)}}
@@ -344,7 +344,7 @@ func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *
 				case "after-admission":
 					f.store.admitHook = func() { change(f.lease) }
 				default:
-					f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+					f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 						if stage == "publication" {
 							change(f.lease)
 						}
@@ -354,7 +354,7 @@ func TestConnectorMutationComputerGuardsBeforeAdmissionPublicationDisclosure(t *
 						if stage == "disclosure" {
 							change(f.lease)
 						}
-						return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+						return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 					}
 				}
 				out, err := execute(context.Background(), f.connector, f.request)
@@ -527,7 +527,7 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 			}
 			switch mode {
 			case "pending":
-				f.native.run = func(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+				f.native.run = func(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 					f.store.record = connectorCompletedRecord(t, f)
 					out, err := observer.Observe(ctx, "work", "note.md")
 					if out != nil {
@@ -540,7 +540,7 @@ func TestConnectorObservationRetainedFencesBeatDisk(t *testing.T) {
 					if err := r.BeforePublish(ctx); err != nil {
 						return nil, err
 					}
-					return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
+					return &mutation.Receipt{Operation: "write", RelativePath: "note.md", Bytes: 3, AfterSHA256: writtenHash}, nil
 				}
 			case "lost-admit":
 				f.store.admitErr = errors.New("lost admission ACK")

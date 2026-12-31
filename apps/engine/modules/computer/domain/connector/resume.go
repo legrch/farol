@@ -3,6 +3,8 @@ package connector
 import (
 	"slices"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // Launch is what the desktop knows about the run that is starting.
@@ -31,9 +33,9 @@ type Restorable struct {
 	// TaskRoute: a Codex task route is selected.
 	TaskRoute bool `json:"taskRoute"`
 	// PendingEdit: a workspace edit is not yet delivered.
-	PendingEdit       bool         `json:"pendingEdit"`
-	ComputerReachable Reachability `json:"computerReachable"`
-	ComputerUnknown   bool         `json:"computerUnknown"`
+	PendingEdit       bool                  `json:"pendingEdit"`
+	ComputerReachable snapshot.Reachability `json:"computerReachable"`
+	ComputerUnknown   bool                  `json:"computerUnknown"`
 }
 
 // ShouldResume admits one resume of a Computer-only route that was ready, or
@@ -51,7 +53,7 @@ func ShouldResume(launch Launch, saved Restorable) bool {
 		return true
 	}
 	verified := computer.Verification
-	return saved.ComputerReachable == Reachable && verified != nil &&
+	return saved.ComputerReachable == snapshot.Reachable && verified != nil &&
 		verified.ConfigRevision == computer.Generation && verified.WorkspaceID != nil &&
 		slices.ContainsFunc(computer.Workspaces, func(w Workspace) bool {
 			return w.RootIdentity != nil && w.WorkspaceID == *verified.WorkspaceID

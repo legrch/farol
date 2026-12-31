@@ -21,8 +21,8 @@ type ResolveResult struct {
 // ordering. Raw wire limits include whitespace and are intentionally narrower
 // than an already-parsed JavaScript value. Inputs must not be mutated during
 // this call; outputs retain no mutable input or decoder-owned pointers.
-func (s *Service) Resolve(_ context.Context, query ResolveQuery) (*ResolveResult, error) {
-	configJSON, requestJSON := query.Config, query.Selection
+func (s *Service) Resolve(_ context.Context, q ResolveQuery) (*ResolveResult, error) {
+	configJSON, requestJSON := q.Config, q.Selection
 	if s == nil || s.decoder == nil {
 		return &ResolveResult{Status: Unavailable}, nil
 	}

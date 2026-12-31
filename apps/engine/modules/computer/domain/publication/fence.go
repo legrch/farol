@@ -21,8 +21,20 @@ func (f *Fence) Withdraw() (uint64, bool) {
 	return f.Revision, true
 }
 
+// Activate admits work at the revision, unless a withdrawal is under way.
+func (f *Fence) Activate() {
+	if !f.Withdrawing {
+		f.Active = true
+	}
+}
+
+// Stands reports the revision that nothing has withdrawn or withdraws.
+func (f Fence) Stands(revision uint64) bool {
+	return !f.Exhausted && !f.Withdrawing && f.Revision == revision
+}
+
 func (f Fence) Current(revision uint64) bool {
-	return f.Active && !f.Exhausted && !f.Withdrawing && f.Revision == revision
+	return f.Active && f.Stands(revision)
 }
 
 func (f Fence) Inactive(revision uint64) bool {

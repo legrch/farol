@@ -17,16 +17,16 @@ type AuthorizeReadDiagnosticResult struct{ Binding string }
 
 // AuthorizeReadDiagnostic checks the current read grant without opening a file.
 // The second snapshot rechecks revocation and descriptor changes before return.
-func (s leased) AuthorizeReadDiagnostic(ctx context.Context, request AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
-	if request.Range != nil {
+func (s leased) AuthorizeReadDiagnostic(ctx context.Context, q AuthorizeReadDiagnosticQuery) (*AuthorizeReadDiagnosticResult, error) {
+	if q.Range != nil {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
-	caller := s.caller(request.WorkspaceID, request.RelativePath)
+	caller := s.caller(q.WorkspaceID, q.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.Read)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.workspace.AuthorizeReadDiagnostic(ctx, client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath}); err != nil {
+	if err := s.workspace.AuthorizeReadDiagnostic(ctx, client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath}); err != nil {
 		return nil, nativeFailure(err)
 	}
 	var binding string

@@ -233,7 +233,7 @@ type chatMutationNative struct {
 	seen  client.MutationRequest
 }
 
-func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*client.MutationReceipt, error) {
+func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*mutation.Receipt, error) {
 	n.calls++
 	n.seen = input
 	if input.BeforePublish == nil {
@@ -242,7 +242,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input client.MutationRe
 	if err := input.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	receipt := &client.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
+	receipt := &mutation.Receipt{Operation: input.Operation.Kind(), RelativePath: input.Operation.Path()}
 	var text string
 	switch value := input.Operation.(type) {
 	case mutation.Write:

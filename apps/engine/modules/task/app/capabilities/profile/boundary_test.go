@@ -139,12 +139,18 @@ func TestRecheckDispatchOfAParentlessTaskRefuses(t *testing.T) {
 		"foreign-parent": {domain.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) {
 			i.Parent = task.Parent{ThreadID: "a", TurnID: "b"}
 		}},
-		"not-pending":    {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Pending = "other" }},
-		"ended":          {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.Lifecycle = task.Completed }},
-		"other-turn":     {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.Reference.TurnID = "other" }},
-		"other-dispatch": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.DispatchID = "other" }},
+		"not-pending": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Pending = "other" }},
+		"ended": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.Lifecycle = task.Completed })
+		}},
+		"other-turn": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.Reference.TurnID = "other" })
+		}},
+		"other-dispatch": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.DispatchID = "other" })
+		}},
 		"still-active": {domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
-			r.state.Task.Admission.State = task.AdmissionActive
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionActive })
 		}},
 		"unsendable": {broken, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.errs["sendable"] = broken }},
 	} {
@@ -196,16 +202,24 @@ func TestRecheckDispatchOfAParentlessTaskStopsAtTheFirstRefusal(t *testing.T) {
 		{"read", controls, "read", 1, broken, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.errs["read"] = broken }},
 		{"no-state", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state = nil }},
 		{"pending", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Pending = "other" }},
-		{"completed", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.Lifecycle = task.Completed }},
-		{"cancelling", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.CancelRequested = true }},
-		{"reference", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.Reference.TurnID = "other" }},
+		{"completed", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.Lifecycle = task.Completed })
+		}},
+		{"cancelling", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.CancelRequested = true })
+		}},
+		{"reference", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.Reference.TurnID = "other" })
+		}},
 		{"admission-state", controls, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, i *task.Intent) {
-			r.state.Task.Admission.State = task.AdmissionRevoked
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 			if i.Action == task.Cancel {
-				r.state.Task.Admission.State = task.AdmissionActive
+				r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Admission.State = task.AdmissionActive })
 			}
 		}},
-		{"other-dispatch", []task.Action{task.Cancel}, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.DispatchID = "other" }},
+		{"other-dispatch", []task.Action{task.Cancel}, "read", 1, domain.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
+			r.state.Task = revised(t, r.state.Task, func(v *task.Stored) { v.Run.DispatchID = "other" })
+		}},
 		{"authority", every, "recheck", 1, broken, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) { f.authority.recheck = broken }},
 		{"caller", every, "caller", 1, broken, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) { f.caller = broken }},
 		{"caller-missing", every, "recheck", 1, domain.ErrUnavailable, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) {

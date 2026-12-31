@@ -34,8 +34,8 @@ type StopResult struct {
 // cannot be stopped.
 //
 // It is bounded by its deadline; nothing else of it can end.
-func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
-	ctx, cancel, err := s.d.Budget.Effect(ctx, c.DeadlineMillis)
+func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
+	ctx, cancel, err := s.d.Budget.Effect(ctx, cmd.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}
@@ -45,39 +45,39 @@ func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) 
 		return nil, err
 	}
 	defer leave()
-	if !task.ID(c.OperationID) || !task.ID(c.TaskID) || !task.ID(c.DispatchID) {
+	if !task.ID(cmd.OperationID) || !task.ID(cmd.TaskID) || !task.ID(cmd.DispatchID) {
 		return nil, domain.ErrInvalid
 	}
-	found, err := parts.Journal.Read(ctx, c.TaskID)
+	found, err := parts.Journal.Read(ctx, cmd.TaskID)
 	if err != nil {
 		return nil, domain.ErrUnknown
 	}
 	if found == nil || !owns(parts, found.Task) {
 		return nil, domain.ErrNotFound
 	}
-	out, err := stop(ctx, parts, c, way{s.d.Ways.Owner, found.Task.Binding})
+	out, err := stop(ctx, parts, cmd, way{s.d.Ways.Owner, found.Task.Binding()})
 	if unproven(err) && ctx.Err() == nil {
 		// The journal is asked first again, so what was stored is only told.
-		again, failed := stop(ctx, parts, c, way{s.reaching(ctx, found.Task.Binding), found.Task.Binding})
+		again, failed := stop(ctx, parts, cmd, way{s.reaching(ctx, found.Task.Binding()), found.Task.Binding()})
 		if failed == nil || errors.Is(failed, capability.ErrHandoffHeld) {
 			// Held: between the two ways another call took this very stop, and may send it.
 			out, err = again, failed
 		}
 	}
-	if err != nil && !errors.Is(err, domain.ErrConflict) && !errors.Is(err, capability.ErrHandoffHeld) && stored(ctx, parts, c) {
+	if err != nil && !errors.Is(err, domain.ErrConflict) && !errors.Is(err, capability.ErrHandoffHeld) && stored(ctx, parts, cmd) {
 		// An earlier call stored this stop, and it may have been sent.
 		return nil, domain.ErrUnknown
 	}
 	return out, err
 }
 
-func stop(ctx context.Context, parts *capability.HandoffParts, c StopCommand, over way) (*StopResult, error) {
+func stop(ctx context.Context, parts *capability.HandoffParts, cmd StopCommand, over way) (*StopResult, error) {
 	by := capability.HandoffParty{Caller: owner, Project: over.project, Grants: over, OwnWay: true}
-	stopped, err := parts.Effects.Stop(ctx, by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+	stopped, err := parts.Effects.Stop(ctx, by, capability.HandoffEffect{Action: task.Cancel, OperationID: cmd.OperationID, TaskID: cmd.TaskID, DispatchID: cmd.DispatchID})
 	if err != nil {
 		return nil, err
 	}
-	return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
+	return &StopResult{TaskID: cmd.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
 }
 
 // unproven says that a stop may have failed for what its way proves beyond Codex
@@ -96,9 +96,9 @@ func unproven(err error) bool {
 }
 
 // stored says that the journal has this stop, or cannot say that it has not.
-func stored(ctx context.Context, parts *capability.HandoffParts, c StopCommand) bool {
-	op, err := parts.Journal.Lookup(context.WithoutCancel(ctx), c.OperationID)
-	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == c.TaskID
+func stored(ctx context.Context, parts *capability.HandoffParts, cmd StopCommand) bool {
+	op, err := parts.Journal.Lookup(context.WithoutCancel(ctx), cmd.OperationID)
+	return err != nil || op != nil && op.Intent.Action == task.Cancel && op.Intent.TaskID == cmd.TaskID
 }
 
 // reaching asks for the way that only stops once, before the stop, for that ask

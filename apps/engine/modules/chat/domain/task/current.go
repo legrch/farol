@@ -28,7 +28,7 @@ func Refused(why *failure.Error, drop bool) Verdict {
 // Current compares the facts with what was held when the preview was made. The
 // copies of an attachment task are judged apart, where they are read.
 func (t Task) Current(facts Facts, at time.Time) Verdict {
-	readonly := t.Kind == operation.Readonly
+	readonly := t.kind == operation.Readonly
 	if t.Expired(at) {
 		if readonly {
 			return Refused(domain.ErrReadExpired, true)
@@ -39,8 +39,8 @@ func (t Task) Current(facts Facts, at time.Time) Verdict {
 	if settings == nil {
 		return Refused(domain.ErrSettings, false)
 	}
-	account := settings.Account == t.Account
-	stands := account && (!readonly || settings.Generation == t.Generation)
+	account := settings.Account == t.origin.Account
+	stands := account && (!readonly || settings.Generation == t.origin.Generation)
 	verdict := Verdict{Stands: stands, Confirmable: settings.AccountBuild == facts.Build}
 	switch {
 	case settings.ReviewRequired:
@@ -48,7 +48,7 @@ func (t Task) Current(facts Facts, at time.Time) Verdict {
 		verdict.Code, verdict.Drop = domain.ErrTaskReview.Code(), readonly
 	case !account:
 		verdict.Code, verdict.Drop = domain.ErrAccountUnverified.Code(), true
-	case readonly && (settings.Generation != t.Generation || !settings.verified(t.Workspace)):
+	case readonly && (settings.Generation != t.origin.Generation || !settings.verified(t.origin.Workspace)):
 		verdict.Code, verdict.Drop = domain.ErrWorkspaceUnidentified.Code(), true
 	}
 	if verdict.Code != "" {

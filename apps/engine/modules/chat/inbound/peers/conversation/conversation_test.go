@@ -28,7 +28,7 @@ import (
 // ports. No external Responses endpoint is claimed.
 type runningBrowser struct{ tab }
 
-func (*runningBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (*runningBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:

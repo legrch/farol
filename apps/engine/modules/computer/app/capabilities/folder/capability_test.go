@@ -18,6 +18,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 const (
@@ -63,7 +64,7 @@ type world struct {
 	taken   bool
 	holding int
 	writing func()
-	found   capability.FolderRoot
+	found   workspace.Root
 }
 
 // opened is one saved document of the recorded rows: ready, write, twin,
@@ -206,8 +207,8 @@ func (w *world) Reachable(root string) error {
 func (w *world) Running() bool { return w.running }
 
 // root is what a read finds: the disk's own answer unless the test says other.
-func (w *world) root(workspaceID string) capability.FolderRoot {
-	if w.found != (capability.FolderRoot{}) {
+func (w *world) root(workspaceID string) workspace.Root {
+	if w.found != (workspace.Root{}) {
 		return w.found
 	}
 	state, err := settings.Read(w.doc)
@@ -216,7 +217,7 @@ func (w *world) root(workspaceID string) capability.FolderRoot {
 	}
 	saved := state.Folder(workspaceID)
 	identity := w.disk[saved.Root]
-	return capability.FolderRoot{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
+	return workspace.Root{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
 }
 
 func (w *world) read(ctx context.Context, kind string) error {
@@ -250,7 +251,7 @@ func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capabili
 	if err := w.read(ctx, "search"); err != nil {
 		return nil, err
 	}
-	return &capability.FolderMatches{Root: root, Matches: []folder.Match{{Path: "a.txt", Line: 3}}}, nil
+	return &capability.FolderMatches{Root: root, Matches: []workspace.Match{{Path: "a.txt", Line: 3}}}, nil
 }
 
 func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {

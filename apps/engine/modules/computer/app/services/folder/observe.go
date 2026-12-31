@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -24,8 +25,8 @@ type ObserveResult struct {
 }
 
 // Observe asks the owner of the original edit and sends nothing.
-func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
-	held, code := s.undelivered(ctx, s.deps.Facts(), query.OperationID)
+func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
+	held, code := s.undelivered(ctx, s.deps.Facts(), q.OperationID)
 	if code != "" {
 		return &ObserveResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -46,7 +47,7 @@ func (s *Service) Observe(ctx context.Context, query ObserveQuery) (*ObserveResu
 // historical answers from the desktop's own journal. A record that is only
 // prepared or unknown is offered once the Computer carries the mark of an edit
 // that may have taken effect.
-func (s *Service) historical(ctx context.Context, held folder.Pending) *ObserveResult {
+func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveResult {
 	answer := func(outcome connector.Outcome) *ObserveResult {
 		return &ObserveResult{Outcome: outcome, Historical: true}
 	}
@@ -62,7 +63,7 @@ func (s *Service) historical(ctx context.Context, held folder.Pending) *ObserveR
 		return answer(connector.Outcome{Status: connector.RecordDone, Code: folder.CodeNotAdmitted})
 	case found.Phase == "completed" && found.Written != nil:
 		result := answer(connector.Succeeded())
-		result.Mutation = &folder.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Written: *found.Written,
+		result.Mutation = &folder.Mutation{OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Receipt: *found.Written,
 			ResultRetention: "durable", Redelivered: true}
 		return result
 	case found.Phase == "failed":

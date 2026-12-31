@@ -12,11 +12,10 @@ import (
 	"testing"
 	"unicode/utf8"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -31,9 +30,9 @@ import (
 type conversationBrowser struct {
 	verifyHook func(*browser.SendVerification)
 	browserFixture
-	prepares                    []client.PrepareRequest
-	verifies                    []browser.VerifySendRequest
-	sent                        []client.SendRequest
+	prepares                    []browser.PrepareCommand
+	verifies                    []browser.VerifySendCommand
+	sent                        []browser.SendCommand
 	events                      []browser.Observation
 	verifyFault, sendReplyFault string
 	observeFault                string
@@ -44,10 +43,10 @@ type conversationBrowser struct {
 	gone string
 	// unsent names the one command that no desktop is given.
 	unsent      string
-	observeHook func(browser.ObserveRequest)
+	observeHook func(browser.ObserveCommand)
 }
 
-func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b.prepares = append(b.prepares, r)
 	if b.unsent == "prepare" {
 		return nil, client.ErrNotHandedOut
@@ -77,7 +76,7 @@ func (b *conversationBrowser) Prepare(r client.PrepareRequest) (*client.PrepareR
 	}
 	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: state, ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 }
-func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (b *conversationBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
 	if b.unsent == "verify-send" {
 		return nil, client.ErrNotHandedOut
@@ -123,7 +122,7 @@ func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.
 	}
 	return v, nil
 }
-func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *conversationBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sent = append(b.sent, r)
 	if b.unsent == "send" {
 		return nil, client.ErrNotHandedOut
@@ -144,7 +143,7 @@ func (b *conversationBrowser) Send(r client.SendRequest) (*client.SendResponse, 
 	}
 	return reply, nil
 }
-func (b *conversationBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (b *conversationBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	if b.unsent == "observe" {
 		return nil, client.ErrNotHandedOut
 	}
@@ -267,7 +266,7 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 	if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		if _, err := retired(s, context.Background()); err != domain.ErrLifecycleBusy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
@@ -374,7 +373,7 @@ func conversationBytePrefix(t *testing.T, s *Capability, tab *conversationBrowse
 	ctx := context.Background()
 	c, _ := createPrepared(t, s)
 	observed := new(int)
-	tab.observeHook = func(r browser.ObserveRequest) {
+	tab.observeHook = func(r browser.ObserveCommand) {
 		*observed++
 		if r.Limit != 1 || r.AfterSequence != uint64(*observed-1) {
 			t.Fatalf("unexpected observation request: %+v", r)
@@ -560,7 +559,7 @@ func conversationByteOverflow(t *testing.T, s *Capability, c *liveConversation, 
 	// already committed candidate to exclude hidden terminal/truncated publication.
 	after, err := s.queue.Snapshot(c.handle.fixed.Identity())
 	stored, frameErr := c.handle.frames.After(stream.ScopeOf(c.handle.fixed), 0)
-	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
+	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete() || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
 		t.Fatalf("overflow changed committed state: snapshot=%v frames=%v", err, frameErr)
 	}
 	if records.count() != writes || retained.calls != 0 || len(retained.payload) != 0 || len(tab.prepares) != 1 || len(tab.verifies) != 1 || len(tab.sent) != 1 || *observed != 3 {

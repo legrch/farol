@@ -65,12 +65,12 @@ func (image *filesystemImage) finish(id string, receipt task.Receipt, next task.
 	if err := filesystemSettle(image, id, receipt, next); err != nil {
 		return false, err
 	}
-	snapshot := image.Tasks[next.ID]
+	snapshot := image.Tasks[next.ID()]
 	if snapshot.Revision == ^uint64(0) {
 		return false, domain.ErrUnavailable
 	}
 	snapshot.Revision++
-	image.Tasks[next.ID] = snapshot
+	image.Tasks[next.ID()] = snapshot
 	return true, nil
 }
 
@@ -78,20 +78,20 @@ func (j *Filesystem) Observe(ctx context.Context, p repo.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		current, found := image.Tasks[p.Snapshot.Task.ID]
+		current, found := image.Tasks[p.Snapshot.Task.ID()]
 		if !found || current != p.Snapshot {
 			return false, domain.ErrConflict
 		}
 		if current.Pending != "" {
 			return false, domain.ErrUnknown
 		}
-		if current.Task.Lifecycle != task.Running {
+		if current.Task.Lifecycle() != task.Running {
 			return false, domain.ErrState
 		}
-		if !p.Task.Lifecycle.Valid() || p.Task.Lifecycle == task.Unknown || p.Task.Lifecycle == task.Refused || !filesystemText(p.Task.Result) {
+		if !p.Task.Lifecycle().Valid() || p.Task.Lifecycle() == task.Unknown || p.Task.Lifecycle() == task.Refused || !filesystemText(p.Task.Result()) {
 			return false, domain.ErrInvalid
 		}
-		expected, err := current.Task.Observe(p.Task.Reference, p.Task.Lifecycle, p.Task.Result)
+		expected, err := current.Task.Observe(p.Task.Reference(), p.Task.Lifecycle(), p.Task.Result())
 		if err != nil {
 			return false, err
 		}
@@ -102,11 +102,11 @@ func (j *Filesystem) Observe(ctx context.Context, p repo.ObserveParams) error {
 			return false, domain.ErrUnavailable
 		}
 		current.Task, current.Revision = p.Task, current.Revision+1
-		image.Tasks[p.Task.ID] = current
-		if p.Task.Lifecycle.Terminal() {
-			op := image.Operations[p.Task.DispatchID]
-			op.Receipt.Lifecycle, op.Receipt.Result = p.Task.Lifecycle, p.Task.Result
-			image.Operations[p.Task.DispatchID] = op
+		image.Tasks[p.Task.ID()] = current
+		if p.Task.Lifecycle().Terminal() {
+			op := image.Operations[p.Task.DispatchID()]
+			op.Receipt.Lifecycle, op.Receipt.Result = p.Task.Lifecycle(), p.Task.Result()
+			image.Operations[p.Task.DispatchID()] = op
 		}
 		return true, nil
 	})
@@ -115,19 +115,19 @@ func (j *Filesystem) Invalidate(ctx context.Context, before repo.Snapshot) error
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.update(ctx, func(image *filesystemImage) (bool, error) {
-		current, found := image.Tasks[before.Task.ID]
+		current, found := image.Tasks[before.Task.ID()]
 		if !found || current != before {
 			return false, domain.ErrConflict
 		}
-		if !current.Task.Admission.Binding.Valid() {
+		if !current.Task.Admission().Binding.Valid() {
 			return false, domain.ErrIdentity
 		}
 		if current.Revision == ^uint64(0) {
 			return false, domain.ErrUnavailable
 		}
-		current.Task.Admission.State = task.AdmissionRevoked
+		current.Task = current.Task.Revoked()
 		current.Revision++
-		image.Tasks[before.Task.ID] = current
+		image.Tasks[before.Task.ID()] = current
 		return true, nil
 	})
 }

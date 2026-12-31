@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // Refresh is one folder check the resume itself asked for, as the documents
@@ -29,7 +31,7 @@ func (r Refresh) Own() bool {
 	verified := after.Computer.Verification
 	if after.Revision != before.Revision+1 || delta != 0 && delta != 1 ||
 		r.After.TaskRoute || r.After.PendingEdit || after.Uncertain() ||
-		r.After.ComputerUnknown || r.After.ComputerReachable != Reachable ||
+		r.After.ComputerUnknown || r.After.ComputerReachable != snapshot.Reachable ||
 		verified == nil || verified.WorkspaceID == nil || *verified.WorkspaceID != r.WorkspaceID ||
 		verified.BuildID != r.BuildID || verified.ConfigRevision != after.Computer.Generation ||
 		!checked(after.Computer, r.WorkspaceID, r.BuildID) ||
@@ -55,7 +57,7 @@ func (r Refresh) Own() bool {
 		return current.Generation == prior.Generation && same(current.Runtime, &owed) && sameReadiness(connect, before.Connect)
 	}
 	return current.Generation == prior.Generation+moved && current.Runtime == nil && connect.Configured &&
-		connect.Reachable == ReachabilityUnknown && connect.Unavailable == nil
+		connect.Reachable == snapshot.ReachUnknown && connect.Unavailable == nil
 }
 
 // checked reports that the folder carries this build's check of the identity

@@ -1,6 +1,7 @@
 package publication
 
 import (
+	"math"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -42,6 +43,21 @@ func TestCloneSharesOnlyTheSelection(t *testing.T) {
 	if copied == known || copied.Current == known.Current || copied.Task != known.Task ||
 		known.Approval.Capabilities[0] != authority.List || known.Current.Capabilities[0] != authority.List {
 		t.Fatal("copied", copied)
+	}
+}
+
+func TestARenewalIsCountedAndKeepsItsOwnApproval(t *testing.T) {
+	renewed := authority.Approval{Generation: 2, Capabilities: []authority.Capability{authority.List}}
+	known := &Known{Approval: authority.Approval{Generation: 1}}
+	if !known.Renewed(renewed) || known.RefreshCount != 1 || known.Current.Generation != 2 || known.Approval.Generation != 1 {
+		t.Fatal(known)
+	}
+	if renewed.Capabilities[0] = authority.Write; known.Current.Capabilities[0] != authority.List {
+		t.Fatal("shared", known.Current)
+	}
+	full := &Known{RefreshCount: math.MaxUint64}
+	if full.Renewed(renewed) || full.Current != nil || full.RefreshCount != math.MaxUint64 {
+		t.Fatal("wrapped", full)
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Pure owner/current/native doubles only. No filesystem or interpreter is used.
@@ -37,7 +38,7 @@ func ownerSearchOutput(_ context.Context, r client.SearchRequest) (*client.Searc
 	if r.RelativePath != "." {
 		path = r.RelativePath
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: path, Line: 2, Text: "known 🌊\ttext", Truncated: true}}, ResultLimited: true}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: r.Workspace.Root, RelativePath: r.RelativePath, ApprovedRoot: r.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: path, Line: 2, Text: "known 🌊\ttext", Truncated: true}}, ResultLimited: true}, nil
 }
 
 // ownerSearch is what one search is asked with.
@@ -63,7 +64,7 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 			ctx := context.WithValue(context.Background(), struct{}{}, "original")
 			var raw *client.SearchResponse
 			n.search = func(got context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
-				if got != ctx || r.Pattern != "known" || r.RelativePath != "." || r.Workspace.FilePolicy != policy || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"private"}) || r.Workspace.ExactFilePaths != nil {
+				if got != ctx || r.Pattern != "known" || r.RelativePath != "." || r.Workspace.FilePolicy != policy || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (workspace.Root{Path: "/work", Device: "12", Inode: "34"}) || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"private"}) || r.Workspace.ExactFilePaths != nil {
 					t.Fatalf("lost binding: %+v", r)
 				}
 				r.Workspace.DeniedPaths[0] = "modified-request"
@@ -80,7 +81,7 @@ func TestOwnerSearchBindingAndIndependentValues(t *testing.T) {
 				return err
 			}
 			out, err := f.service.search(ctx, "work", ".", "known")
-			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (searchMatch{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
+			if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != "." || out.pattern != "known" || out.root != (workspace.Root{Path: "/work", Device: "12", Inode: "34"}) || len(out.matches) != 1 || out.matches[0] != (workspace.Match{Path: "nested/note.md", Line: 2, Text: "known 🌊\ttext", Truncated: true}) || !out.resultLimited || out.scanLimited {
 				t.Fatalf("%+v %v", out, err)
 			}
 			if n.calls != 1 || f.native.calls != 0 || f.currentCalls != 2 || f.approval.ExcludedPaths[0].Path != "/work/private" {
@@ -250,7 +251,7 @@ func TestOwnerSearchMalformedOutputAndScope(t *testing.T) {
 		{"crossed approved root", "WORKSPACE_ROOT_CHANGED", func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Path = "/other" }},
 		{"crossed inode", "WORKSPACE_ROOT_CHANGED", func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Inode = "35" }},
 		{"crossed device", "WORKSPACE_ROOT_CHANGED", func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Device = "13" }},
-		{"too many", "WORKSPACE_HELPER_FAILED", func(o *client.SearchResponse) { o.Matches = make([]client.SearchMatch, 101) }},
+		{"too many", "WORKSPACE_HELPER_FAILED", func(o *client.SearchResponse) { o.Matches = make([]workspace.Match, 101) }},
 		{"zero line", "WORKSPACE_HELPER_FAILED", func(o *client.SearchResponse) { o.Matches[0].Line = 0 }},
 		{"unsafe line", "WORKSPACE_HELPER_FAILED", func(o *client.SearchResponse) { o.Matches[0].Line = 9007199254740992 }},
 		{"invalid text", "WORKSPACE_HELPER_FAILED", func(o *client.SearchResponse) { o.Matches[0].Text = "\xff" }},
@@ -305,7 +306,7 @@ func TestOwnerSearchPartialBounds(t *testing.T) {
 				out, err := ownerSearchOutput(ctx, r)
 				out.Matches = nil
 				for i := 0; i < size; i++ {
-					out.Matches = append(out.Matches, client.SearchMatch{Path: "note.md", Line: 9007199254740991, Text: strings.Repeat("🌊", 500), Truncated: i%2 == 0})
+					out.Matches = append(out.Matches, workspace.Match{Path: "note.md", Line: 9007199254740991, Text: strings.Repeat("🌊", 500), Truncated: i%2 == 0})
 				}
 				out.ResultLimited, out.ScanLimited = flags[0], flags[1]
 				return out, err

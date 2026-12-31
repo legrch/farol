@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type CatalogueQuery struct{}
@@ -93,7 +94,7 @@ func (r CatalogueRefusal) Refused() bool {
 // WritableByOthers is meaningful only for a verified entry.
 type CatalogueEntry struct {
 	WorkspaceID, Root string
-	ApprovedRoot      Root
+	ApprovedRoot      workspace.Root
 	WritableByOthers  bool
 	Refusal           CatalogueRefusal
 }

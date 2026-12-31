@@ -21,7 +21,7 @@ func swept(t *testing.T) (*Repo, map[string]session.Binding) {
 		bound[task] = otherBinding(task)
 		check(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(bound[task]), Grant: nil}))
 	}
-	got, err := s.Admit(ctx, repo.AdmitParams{Binding: bound["held"], SourceEpoch: 1, Request: asked})
+	got, err := s.Admit(ctx, session.Admission{Binding: bound["held"], SourceEpoch: 1, Request: asked})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatal(got)

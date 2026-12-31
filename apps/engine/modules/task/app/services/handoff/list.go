@@ -50,15 +50,15 @@ func (s *Service) List(ctx context.Context, q ListQuery) (*ListResult, error) {
 		var told []*capability.HandoffGrant
 		for _, found := range stored {
 			t := found.Snapshot.Task
-			if t.ID <= q.Cursor || !one.own(t.Binding, t.Parent, t.Admission.Binding) {
+			if t.ID() <= q.Cursor || !one.own(t.Binding(), t.Parent(), t.Admission().Binding) {
 				continue
 			}
-			reader, known := readers[t.Binding]
+			reader, known := readers[t.Binding()]
 			if !known {
-				if reader, err = one.listing(ctx, t.Binding); err != nil {
+				if reader, err = one.listing(ctx, t.Binding()); err != nil {
 					return nil, err
 				}
-				readers[t.Binding] = reader
+				readers[t.Binding()] = reader
 			}
 			if reader == nil {
 				continue

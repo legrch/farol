@@ -28,19 +28,23 @@ export const shellNativeArgs = Object.freeze([
 /**
  * The names that passed. A tag or a name that no longer matches leaves an empty
  * and green run, and a skipped test is green too, so each has to say it passed.
+ * A test passes although a part of it was skipped, so a skipped part fails too.
  */
 export function shellNativePassed(output) {
-  const passed = new Set(
-    output
-      .split("\n")
-      .filter(Boolean)
-      .map((line) => JSON.parse(line))
-      .filter((event) => event.Action === "pass" && event.Test)
-      .map((event) => event.Test),
-  );
+  const events = output
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
+  const named = (action) =>
+    events
+      .filter((event) => event.Action === action && event.Test)
+      .map((event) => event.Test);
+  const passed = new Set(named("pass"));
   const missing = shellNativeTests.filter((name) => !passed.has(name));
   if (missing.length)
     throw Error("SHELL_NATIVE_NOT_PASSED:" + missing.join(","));
+  const skipped = named("skip");
+  if (skipped.length) throw Error("SHELL_NATIVE_SKIPPED:" + skipped.join(","));
   return [...shellNativeTests];
 }
 

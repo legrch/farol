@@ -9,13 +9,12 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
@@ -392,7 +391,7 @@ func TestCompletedHandoffUsesActualOneBasedWorkerOrdinals(t *testing.T) {
 // host-drain fixtures. This is not native/provider/restart qualification.
 type completedBrowser struct{ sends int }
 
-func (*completedBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (*completedBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
@@ -401,16 +400,16 @@ func (*completedBrowser) Prepare(r client.PrepareRequest) (*client.PrepareRespon
 	return &client.PrepareResponse{Binding: b, Readiness: client.Ready, Saved: saved}, nil
 }
 
-func (*completedBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (*completedBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, EvidenceID: "verify-" + r.Binding.Reservation.Identity.OperationID, Observed: selection.Facts{Model: selection.ControlFact{Value: r.Requested.ModelID, Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}}, nil
 }
 
-func (b *completedBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *completedBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
 
-func (*completedBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (*completedBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
@@ -430,11 +429,11 @@ func (*completedBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResp
 	return &browser.ObserveResponse{Events: []browser.Observation{e}}, nil
 }
 
-func (*completedBrowser) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
+func (*completedBrowser) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {
 	panic("unexpected cancellation")
 }
 
-func (*completedBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) {
+func (*completedBrowser) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) {
 	panic("unexpected disposal")
 }
 

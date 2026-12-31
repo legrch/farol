@@ -17,7 +17,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -61,7 +63,7 @@ var _ capability.FolderJournal = Repo{}
 // Read answers the record of one edit, nil where there is none: the desktop
 // wrote a record before it ran an edit, so no record means the edit was never
 // admitted. Whatever cannot be read safely is an error.
-func (j Repo) Read(ctx context.Context, held folder.Pending) (*capability.FolderRecorded, error) {
+func (j Repo) Read(ctx context.Context, held delivery.Pending) (*capability.FolderRecorded, error) {
 	if ctx.Err() != nil || !filepath.IsAbs(j.Root) || !folder.Identifier(held.OperationID) || held.ComputerGeneration == 0 {
 		return nil, unreadable
 	}
@@ -263,7 +265,7 @@ var (
 
 // decode reads one record as strictly as the desktop did and checks that it is
 // of this edit.
-func decode(raw []byte, held folder.Pending) (*capability.FolderRecorded, error) {
+func decode(raw []byte, held delivery.Pending) (*capability.FolderRecorded, error) {
 	envelope, ok := object(raw, "schemaVersion", "kind", "record")
 	if !ok {
 		return nil, unreadable
@@ -322,7 +324,7 @@ func decode(raw []byte, held folder.Pending) (*capability.FolderRecorded, error)
 }
 
 // receipt is what a completed record says it wrote.
-func receipt(raw json.RawMessage) (*folder.Written, bool) {
+func receipt(raw json.RawMessage) (*mutation.Receipt, bool) {
 	outcome, ok := object(raw, "receipt")
 	if !ok {
 		return nil, false
@@ -348,6 +350,6 @@ func receipt(raw json.RawMessage) (*folder.Written, bool) {
 	if !kinded || !operated || !placed || !sized || !replaced || !digested {
 		return nil, false
 	}
-	return &folder.Written{RelativePath: relative, Operation: operation, Bytes: size, Replacements: uint32(replacements),
+	return &mutation.Receipt{RelativePath: relative, Operation: mutation.Kind(operation), Bytes: size, Replacements: uint32(replacements),
 		BeforeSHA256: before, AfterSHA256: after}, true
 }

@@ -23,7 +23,7 @@ func TestTypedRelevantShapes(t *testing.T) {
 	if identity(map[string]any{"device": "1", "inode": "123456789012345678901"}, false) {
 		t.Fatal("overlong identity")
 	}
-	if source(map[string]any{"hostGeneration": json.Number("1"), "localVerification": nil, "evidence": nil}) {
+	if taskSource(map[string]any{"hostGeneration": json.Number("1"), "localVerification": nil, "evidence": nil}) {
 		t.Fatal("malformed provenance")
 	}
 }

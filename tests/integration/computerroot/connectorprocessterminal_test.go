@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/command"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -472,7 +471,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 	// filter sees the smaller one.
 	stdout, stderr := numbered("alpha", 150_000), numbered("omega", 60_000)
 	child.terminal = true
-	child.paged = func(window client.Window) (*process.Observation, error) {
+	child.paged = func(window process.Window) (*process.Observation, error) {
 		page := func(data []byte, from uint64) ([]byte, uint64) {
 			from = min(from, uint64(len(data)))
 			to := min(from+process.WindowBytes, uint64(len(data)))

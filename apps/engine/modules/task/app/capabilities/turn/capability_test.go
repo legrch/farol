@@ -78,7 +78,12 @@ func (j *fakeJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admiss
 	if !exists {
 		snapshot.Task = p.Prepared
 	}
-	snapshot.Task.Admission = p.Prepared.Admission
+	stored := task.Stored{Admission: p.Prepared.Admission(), ID: snapshot.Task.ID(), Binding: snapshot.Task.Binding(), Parent: snapshot.Task.Parent(), Run: snapshot.Task.Run()}
+	changed, err := task.Restore(stored)
+	if err != nil {
+		return nil, err
+	}
+	snapshot.Task = changed
 	snapshot.Pending = p.Intent.OperationID
 	snapshot.Revision++
 	op := repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
@@ -124,7 +129,7 @@ func (j *fakeJournal) Finish(_ context.Context, p repo.FinishParams) error {
 	s.Pending = ""
 	s.Revision++
 	j.ops[p.OperationID] = op
-	j.tasks[p.Task.ID] = s
+	j.tasks[p.Task.ID()] = s
 	if j.failFinish {
 		return errors.New("lost finish acknowledgement")
 	}
@@ -134,17 +139,17 @@ func (j *fakeJournal) Finish(_ context.Context, p repo.FinishParams) error {
 func (j *fakeJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	s := j.tasks[p.Task.ID]
-	if j.failObserve || s.Revision != p.Snapshot.Revision || s.Pending != "" || s.Task.Reference != p.Task.Reference {
+	s := j.tasks[p.Task.ID()]
+	if j.failObserve || s.Revision != p.Snapshot.Revision || s.Pending != "" || s.Task.Reference() != p.Task.Reference() {
 		return domain.ErrConflict
 	}
 	s.Task = p.Task
 	s.Revision++
-	j.tasks[p.Task.ID] = s
-	if p.Task.Lifecycle.Terminal() {
-		op := j.ops[p.Task.DispatchID]
-		op.Receipt.Lifecycle, op.Receipt.Result = p.Task.Lifecycle, p.Task.Result
-		j.ops[p.Task.DispatchID] = op
+	j.tasks[p.Task.ID()] = s
+	if p.Task.Lifecycle().Terminal() {
+		op := j.ops[p.Task.DispatchID()]
+		op.Receipt.Lifecycle, op.Receipt.Result = p.Task.Lifecycle(), p.Task.Result()
+		j.ops[p.Task.DispatchID()] = op
 	}
 	return nil
 }
@@ -248,7 +253,7 @@ func observed(s driven) (task.Task, error) {
 		return task.Task{}, err
 	}
 	current := before.Task
-	seen, err := s.provider.Observe(ctx, current.Binding, current.Reference)
+	seen, err := s.provider.Observe(ctx, current.Binding(), current.Reference())
 	if err != nil {
 		return task.Task{}, err
 	}
@@ -263,7 +268,7 @@ func observed(s driven) (task.Task, error) {
 func complete(t *testing.T, s driven) {
 	t.Helper()
 	got, err := observed(s)
-	if err != nil || !got.Lifecycle.Terminal() || got.Result != "final" {
+	if err != nil || !got.Lifecycle().Terminal() || got.Result() != "final" {
 		t.Fatalf("complete: %+v %v", got, err)
 	}
 }
@@ -271,7 +276,7 @@ func complete(t *testing.T, s driven) {
 func TestConcurrentClaimHasOneWinner(t *testing.T) {
 	j := journal()
 	intent := task.Intent{OperationID: "op", TaskID: "task", Digest: "digest", Action: task.Create, Binding: binding(task.Codex)}
-	initial := task.Task{ID: "task"}
+	initial := restored(t, task.Stored{ID: "task", Binding: binding(task.Codex), Run: task.Run{Lifecycle: task.Unknown}})
 	wins := 0
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -375,7 +380,7 @@ func (s driven) legacy(t *testing.T, c command) (task.Receipt, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	intent := task.Intent{OperationID: c.OperationID, TaskID: c.TaskID, Action: c.Action, Binding: before.Task.Binding, Expected: before.Task.Reference}
+	intent := task.Intent{OperationID: c.OperationID, TaskID: c.TaskID, Action: c.Action, Binding: before.Task.Binding(), Expected: before.Task.Reference()}
 	return s.execute(ctx, c.Message, intent, *before, "")
 }
 
@@ -495,13 +500,13 @@ func (*fakeJournal) Unreadable() bool { return false }
 func (j *fakeJournal) Invalidate(_ context.Context, before repo.Snapshot) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	current, ok := j.tasks[before.Task.ID]
-	if !ok || current.Revision != before.Revision || current.Task.Admission.Binding != before.Task.Admission.Binding {
+	current, ok := j.tasks[before.Task.ID()]
+	if !ok || current.Revision != before.Revision || current.Task.Admission().Binding != before.Task.Admission().Binding {
 		return domain.ErrConflict
 	}
-	current.Task.Admission.State = task.AdmissionRevoked
+	current.Task = current.Task.Revoked()
 	current.Revision++
-	j.tasks[before.Task.ID] = current
+	j.tasks[before.Task.ID()] = current
 	if j.failFinish {
 		return errors.New("lost revoke acknowledgement")
 	}
@@ -723,4 +728,21 @@ func (j *blockedJournal) Invalidate(c context.Context, before repo.Snapshot) err
 		<-j.revokeRelease
 	}
 	return j.fakeJournal.Invalidate(c, before)
+}
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revised is the task with some of its parts stored differently.
+func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
+	t.Helper()
+	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	change(&s)
+	return restored(t, s)
 }

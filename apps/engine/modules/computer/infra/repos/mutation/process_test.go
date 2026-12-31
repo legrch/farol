@@ -414,7 +414,7 @@ func (p *processTestSelected) Spawn(ctx context.Context, req client.Spawn) (clie
 type processTestChild struct{ reads int }
 
 func (c *processTestChild) Handle() string { return "selected-child" }
-func (c *processTestChild) Read(context.Context, client.Window) (*process.Observation, error) {
+func (c *processTestChild) Read(context.Context, process.Window) (*process.Observation, error) {
 	c.reads++
 	// Root wait without cohort proof is deliberately insufficient for terminal.
 	exitCode := 0

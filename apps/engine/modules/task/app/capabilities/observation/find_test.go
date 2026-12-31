@@ -31,11 +31,37 @@ func TestATaskOfAChatIsNotShown(t *testing.T) {
 		"a Chat task":  {task.Parent{ThreadID: "chat", TurnID: "turn"}, task.AdmissionBinding{OwnerID: "owner"}, false},
 		"of no owner":  {task.Parent{}, task.AdmissionBinding{}, false},
 	} {
-		row := repo.Snapshot{Task: task.Task{ID: "task", Binding: granted.Selection.Binding(), Parent: c.parent, Admission: task.ExecutionAdmission{Binding: c.admission}}}
+		var admission task.ExecutionAdmission
+		if owner := c.admission.OwnerID; owner != "" {
+			admission = admissionOf(owner, "task")
+		}
+		row := repo.Snapshot{Task: restored(t, task.Stored{ID: "task", Binding: granted.Selection.Binding(), Parent: c.parent, Admission: admission, Run: task.Run{Lifecycle: task.Unknown}})}
 		e.Records.ProfileJournal = one{journal, row}
 		found, err := e.Observation.Find(context.Background(), &granted, "task")
 		if c.shown && (found == nil || err != nil) || !c.shown && (found != nil || err != domain.ErrNotFound) {
 			t.Fatal(name, found, err)
 		}
 	}
+}
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revised is the task with some of its parts stored differently.
+func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
+	t.Helper()
+	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	change(&s)
+	return restored(t, s)
+}
+
+// admissionOf is a closed admission of the owner.
+func admissionOf(ownerID, taskID string) task.ExecutionAdmission {
+	return task.ExecutionAdmission{Binding: task.AdmissionBinding{OwnerID: ownerID, SessionID: "session", TaskID: taskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, State: task.AdmissionClosed}
 }

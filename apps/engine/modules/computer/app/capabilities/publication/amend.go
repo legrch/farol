@@ -35,7 +35,7 @@ func (s *Capability) Amend(ctx context.Context, publication identity.Publication
 	defer s.fence.Unlock()
 	s.state.Lock()
 	defer s.state.Unlock()
-	if s.unknown || s.activation.Exhausted || s.activation.Withdrawing || s.activation.Revision != fence || s.known == nil || s.known.Publication != publication {
+	if s.unknown || !s.activation.Stands(fence) || s.known == nil || s.known.Publication != publication {
 		return false, nil
 	}
 	s.known.Task = selected

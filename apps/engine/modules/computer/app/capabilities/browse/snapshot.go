@@ -14,18 +14,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // The bound of the bytes on the wire the desktop reads through.
 const snapshotBytes = 262144
-
-// content identifies the raw bytes of one file.
-type content struct {
-	workspaceID, relativePath string
-	root                      client.Root
-	bytes                     uint64
-	sha256                    string
-}
 
 // Snapshot identifies the raw bytes of one file and returns none of them.
 func (c *Capability) Snapshot(ctx context.Context, scope capability.FolderScope) (*capability.FolderContent, error) {
@@ -37,18 +30,17 @@ func (c *Capability) Snapshot(ctx context.Context, scope capability.FolderScope)
 	if err != nil || found == nil {
 		return nil, unread(err)
 	}
-	if !asked(scope, found.workspaceID, found.relativePath) || found.bytes > snapshotBytes {
+	if !asked(scope, found.WorkspaceID, found.RelativePath) || found.Bytes > snapshotBytes {
 		return nil, crossed
 	}
-	return &capability.FolderContent{Root: root(found.root), WorkspaceID: found.workspaceID, RelativePath: found.relativePath,
-		Bytes: found.bytes, SHA256: found.sha256}, nil
+	return found, nil
 }
 
 // snapshot reads one approved file for metadata; it changes no state. It
 // discloses metadata for one full native read under current owner read approval
 // and a fixed lease. The native adapter owns physical root/path checks and the
 // raw-byte digest; response validation is not independent native proof.
-func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string) (*content, error) {
+func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string) (*capability.FolderContent, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, browse.Unavailable()
 	}
@@ -84,7 +76,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
@@ -109,7 +101,7 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 	}
 	// Capture values before the final authority callback; never disclose text.
 	bytes, digest := checked.Bytes, checked.SHA256
-	var result *content
+	var result *capability.FolderContent
 	err = s.withCurrent(ctx, func(current authority.Approval) error {
 		now := s.clock.Now()
 		if err := liveLease(ctx, now, deadline); err != nil {
@@ -121,8 +113,8 @@ func (s *reading) snapshot(ctx context.Context, workspaceID, relativePath string
 		if err := authority.AuthorizeOwnerRead(current, workspaceID, target, now); err != nil {
 			return err
 		}
-		result = &content{workspaceID: workspaceID, relativePath: relativePath,
-			root: descriptor.ApprovedRoot, bytes: bytes, sha256: digest}
+		result = &capability.FolderContent{WorkspaceID: workspaceID, RelativePath: relativePath,
+			Root: descriptor.ApprovedRoot, Bytes: bytes, SHA256: digest}
 		return nil
 	})
 	if err != nil {

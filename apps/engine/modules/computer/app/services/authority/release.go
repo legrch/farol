@@ -13,7 +13,7 @@ type ReleaseCommand struct {
 type ReleaseResult struct{}
 
 // Release ends the hold of that name, once.
-func (s *Service) Release(_ context.Context, command ReleaseCommand) (*ReleaseResult, error) {
-	s.end(command.ID, command.Connection.Done())
+func (s *Service) Release(_ context.Context, cmd ReleaseCommand) (*ReleaseResult, error) {
+	s.end(cmd.ID, cmd.Connection.Done())
 	return &ReleaseResult{}, nil
 }

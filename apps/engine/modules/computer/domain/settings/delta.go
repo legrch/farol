@@ -4,7 +4,6 @@ import (
 	"slices"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
@@ -220,7 +219,7 @@ func Spell(d Delta) map[string]any {
 	if v := d.Step.Verified; v != nil {
 		step["verified"] = nil
 		if v.Value != nil {
-			step["verified"] = connector.Verification(*v.Value)
+			step["verified"] = *v.Value
 		}
 	}
 	if v := d.Step.NeedsAction; v != nil {

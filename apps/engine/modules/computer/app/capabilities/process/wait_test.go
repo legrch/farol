@@ -46,7 +46,7 @@ func (c *ownedCompletionDouble) WaitForCompletion(ctx context.Context) error {
 	return nil
 }
 
-func (c *ownedCompletionDouble) Read(ctx context.Context, w client.Window) (*process.Observation, error) {
+func (c *ownedCompletionDouble) Read(ctx context.Context, w process.Window) (*process.Observation, error) {
 	c.outsideGate()
 	if c.beforeRead != nil {
 		c.beforeRead()
@@ -180,7 +180,7 @@ func (c *terminalChildDouble) Cancel(context.Context) (*client.CancelReceipt, er
 	return nil, &process.NativeFailure{Unknown: true}
 }
 
-func (c *terminalChildDouble) Read(_ context.Context, w client.Window) (*process.Observation, error) {
+func (c *terminalChildDouble) Read(_ context.Context, w process.Window) (*process.Observation, error) {
 	c.reads++
 	limit := c.pageBytes
 	if limit == 0 {

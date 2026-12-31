@@ -44,10 +44,10 @@ func (t Run) CanObserve(pending string) bool {
 }
 
 func (t Task) Observe(ref Reference, state Lifecycle, result string) (Task, error) {
-	if t.Lifecycle != Running || ref != t.Reference || !state.Valid() || state == Unknown || state == Refused || !validResult(result) {
+	if t.run.Lifecycle != Running || ref != t.run.Reference || !state.Valid() || state == Unknown || state == Refused || !validResult(result) {
 		return t, domain.ErrIdentity
 	}
-	t.Lifecycle, t.Result = state, result
+	t.run.Lifecycle, t.run.Result = state, result
 	return t.closed(), nil
 }
 

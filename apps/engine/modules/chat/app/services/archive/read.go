@@ -18,22 +18,22 @@ type ReadResult struct {
 	Text        string
 }
 
-func (s *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error) {
-	if !digest.Valid(query.Key) || query.Digest == ([32]byte{}) {
+func (s *Service) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
+	if !digest.Valid(q.Key) || q.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	lease, scope, err := s.admit(ctx)
 	if err != nil {
 		return nil, err
 	}
-	reply, err := s.deps.Store.ReadStoredReply(ctx, repo.ArchiveReadSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, Key: query.Key, Digest: query.Digest})
+	reply, err := s.deps.Store.ReadStoredReply(ctx, repo.ArchiveReadSelection{ProfileID: scope.ProfileID, OwnerID: scope.OwnerID, Key: q.Key, Digest: q.Digest})
 	if err != nil {
 		return nil, Unavailable
 	}
 	if recheck(ctx, lease, scope) != nil {
 		return nil, Refused
 	}
-	if reply == nil || !validSummary(reply.Summary) || reply.Summary.ProfileID != scope.ProfileID || reply.Summary.OwnerID != scope.OwnerID || reply.Summary.Key != query.Key || reply.Summary.Digest != query.Digest || !utf8.ValidString(reply.Text) || len(reply.Text) != reply.Summary.Bytes {
+	if reply == nil || !validSummary(reply.Summary) || reply.Summary.ProfileID != scope.ProfileID || reply.Summary.OwnerID != scope.OwnerID || reply.Summary.Key != q.Key || reply.Summary.Digest != q.Digest || !utf8.ValidString(reply.Text) || len(reply.Text) != reply.Summary.Bytes {
 		return nil, Refused
 	}
 	out := &ReadResult{Observation: Observation, Summary: summarize(reply.Summary), Text: reply.Text}

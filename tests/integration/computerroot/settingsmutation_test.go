@@ -77,18 +77,18 @@ func (s *SettingsMutationIngress) edit(ctx context.Context, operation string, in
 	for i, v := range in.Edits {
 		edits[i] = mutation.TextEdit{OldText: v.OldText, NewText: v.NewText}
 	}
-	return s.owned().Edits().Execute(ctx, capability.EditSelection{OperationID: operation}, capability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
+	return s.owned().Edits().Execute(ctx, mutation.SettingsSelection{OperationID: operation}, capability.EditInput{WorkspaceID: in.WorkspaceId, Authority: mapping.PublicationFromWire(in.Publication),
 		Operation: mutation.Edit{RelativePath: in.RelativePath, ExpectedSHA256: in.ExpectedSHA256, Edits: edits}})
 }
 
 // settingsReading names one original edit as its delivery reads it.
 type settingsReading struct {
-	capability.EditSelection
+	mutation.SettingsSelection
 	capability.EditObservation
 }
 
 func (s *SettingsMutationIngress) observe(ctx context.Context, in settingsReading) (*mutation.Outcome, error) {
-	return s.owned().Edits().Observe(ctx, in.EditSelection, in.EditObservation)
+	return s.owned().Edits().Observe(ctx, in.SettingsSelection, in.EditObservation)
 }
 
 func (s *SettingsMutationIngress) freezeForRetirement() error { return s.owned().Retire() }
@@ -115,7 +115,7 @@ func settingsEditFixture(t *testing.T) (*SettingsMutationIngress, *settingsStore
 
 func settingsRead(operation string, in wire.ComputerSettingsEditRequest) settingsReading {
 	generation, _ := strconv.ParseUint(in.Publication.Generation, 10, 64)
-	return settingsReading{capability.EditSelection{OperationID: operation, ComputerGeneration: generation}, capability.EditObservation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
+	return settingsReading{mutation.SettingsSelection{OperationID: operation, ComputerGeneration: generation}, capability.EditObservation{WorkspaceID: in.WorkspaceId, RelativePath: in.RelativePath}}
 }
 
 func TestSettingsMutationExactOwnerOneAttemptAndReadOnlyRejoin(t *testing.T) {
@@ -275,7 +275,7 @@ type settingsHeldMutation struct {
 	effects          int
 }
 
-func (n *settingsHeldMutation) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
+func (n *settingsHeldMutation) Mutate(ctx context.Context, r client.MutationRequest) (*mutation.Receipt, error) {
 	close(n.entered)
 	select {
 	case <-ctx.Done():

@@ -4,7 +4,7 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 
 // Unknown is the outcome of a pending edit that nobody can tell.
 func (p Pending) Unknown() *mutation.Outcome {
-	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &mutation.OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
+	return &mutation.Outcome{OperationID: p.OperationID, WorkspaceID: p.WorkspaceID, ComputerGeneration: p.ComputerGeneration, Phase: "outcome_unknown", Publication: "memory_only", Failure: &mutation.Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}}
 }
 
 // Answered reports that r is an outcome of exactly this pending edit, made for

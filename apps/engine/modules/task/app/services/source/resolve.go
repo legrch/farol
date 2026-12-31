@@ -22,8 +22,8 @@ type ResolveResult struct {
 
 // Resolve consumes one immutable caller snapshot and explicit sampled clock.
 // Saved metadata is not a physical recheck, publication or Task admission.
-func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResult, error) {
-	raw, nowMillis := query.Settings, query.NowMillis
+func (s *Service) Resolve(ctx context.Context, q ResolveQuery) (*ResolveResult, error) {
+	raw, nowMillis := q.Settings, q.NowMillis
 	if s == nil || s.decoder == nil || s.resolver == nil || ctx == nil || ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -67,7 +67,7 @@ func (s *Service) Resolve(ctx context.Context, query ResolveQuery) (*ResolveResu
 	default:
 		return fail(Unavailable)
 	}
-	derived := source.Derive(saved, nowMillis, resolution.Selection, query.JournalOnly)
+	derived := source.Derive(saved, nowMillis, resolution.Selection, q.JournalOnly)
 	if ctx.Err() != nil {
 		return fail(Unavailable)
 	}
@@ -91,13 +91,9 @@ func (f *Failure) Error() string { return f.Code }
 
 // savedFacts hands the decoded facts of the source to its rules.
 func savedFacts(f client.TaskCurrentSettingsFacts) source.Saved {
-	workspaces := make([]source.Workspace, len(f.Computer.Workspaces))
-	for i, w := range f.Computer.Workspaces {
-		workspaces[i] = source.Workspace(w)
-	}
 	return source.Saved{
 		HostGeneration: f.NativeHosts.Generation, Route: f.NativeHosts.Route, Host: f.NativeHosts.Host,
-		ComputerGeneration: f.Computer.Generation, Workspaces: workspaces,
+		ComputerGeneration: f.Computer.Generation, Workspaces: f.Computer.Workspaces,
 		Verified: f.Setup.Verified,
 	}
 }

@@ -41,7 +41,7 @@ type LaunchResult struct {
 // first is under way. Only a settled withdrawal lets a connector start. It is
 // refused, and not spent, while the desktop has not pushed its facts or closed
 // admission, also where that began during the withdrawal.
-func (s *Capability) Launch(ctx context.Context, command LaunchCommand) (*LaunchResult, error) {
+func (s *Capability) Launch(ctx context.Context, cmd LaunchCommand) (*LaunchResult, error) {
 	if s.deps.Desktop.Facts().Closed {
 		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority)}, nil
 	}
@@ -60,10 +60,10 @@ func (s *Capability) Launch(ctx context.Context, command LaunchCommand) (*Launch
 	if closed {
 		return &LaunchResult{Outcome: connection.Refused(domain.ErrConnectorAuthority), Folders: &folders}, nil
 	}
-	s.deps.Starts.Inherit(command.Restarts, command.Successor)
+	s.deps.Starts.Inherit(cmd.Restarts, cmd.Successor)
 	// Nothing is started for a caller that left meanwhile.
-	run, err := s.deps.Resume.Launch(ctx, capability.ConnectionLaunch{Environment: command.Environment, BuildEnvironment: command.BuildEnvironment,
-		PreviousRunClean: command.PreviousRunClean, Successor: command.Successor, Settled: command.MayStart && folders.Settled && ctx.Err() == nil})
+	run, err := s.deps.Resume.Launch(ctx, capability.ConnectionLaunch{Environment: cmd.Environment, BuildEnvironment: cmd.BuildEnvironment,
+		PreviousRunClean: cmd.PreviousRunClean, Successor: cmd.Successor, Settled: cmd.MayStart && folders.Settled && ctx.Err() == nil})
 	if err != nil {
 		return nil, err
 	}

@@ -68,7 +68,7 @@ func TestFilesystemNativeRetainedRoundtripAndExclusiveLease(t *testing.T) {
 		t.Fatalf("snapshot: %+v %v", snap, err)
 	}
 	op, err := reopened.Lookup(filesystemCtx, "create")
-	if err != nil || op.Receipt.Result != final.Result {
+	if err != nil || op.Receipt.Result != final.Result() {
 		t.Fatalf("receipt: %+v %v", op, err)
 	}
 	wrong := root
@@ -226,11 +226,12 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 	if got := Unfinished(root); got {
 		t.Fatal("a journal that is not there holds a task", got)
 	}
-	publish := func(change func(*task.Task), parent task.Parent) {
+	publish := func(change func(*task.Stored), parent task.Parent) {
 		t.Helper()
 		j, m := filesystemFixture(t)
-		i, prepared := filesystemCreate(task.Codex)
-		i.Parent, prepared.Parent = parent, parent
+		i, prepared := filesystemCreate(t, task.Codex)
+		i.Parent = parent
+		prepared = revised(t, prepared, func(v *task.Stored) { v.Parent = parent })
 		if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: prepared}); err != nil {
 			t.Fatal(err)
 		}
@@ -239,9 +240,11 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 			if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: ref}); err != nil {
 				t.Fatal(err)
 			}
-			prepared.Reference, prepared.Lifecycle, prepared.DispatchID = ref, task.Running, i.OperationID
-			change(&prepared)
-			if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: prepared.Lifecycle}, Task: prepared}); err != nil {
+			prepared = revised(t, prepared, func(v *task.Stored) {
+				v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = ref, task.Running, i.OperationID
+			})
+			prepared = revised(t, prepared, change)
+			if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: prepared.Lifecycle()}, Task: prepared}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -249,19 +252,19 @@ func TestUnfinishedTellsOfAHandedOffTaskNotSeenAtItsEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ended := func(as task.Lifecycle) func(*task.Task) {
-		return func(t *task.Task) { t.Lifecycle, t.Admission.State = as, task.AdmissionClosed }
+	ended := func(as task.Lifecycle) func(*task.Stored) {
+		return func(v *task.Stored) { v.Run.Lifecycle, v.Admission.State = as, task.AdmissionClosed }
 	}
 	for name, tc := range map[string]struct {
-		change     func(*task.Task)
+		change     func(*task.Stored)
 		parent     task.Parent
 		unfinished bool
 	}{
 		"its start pending":      {unfinished: true},
-		"running":                {change: func(*task.Task) {}, unfinished: true},
+		"running":                {change: func(*task.Stored) {}, unfinished: true},
 		"completed":              {change: ended(task.Completed)},
 		"a Chat's start pending": {parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
-		"a Chat's, running":      {change: func(*task.Task) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
+		"a Chat's, running":      {change: func(*task.Stored) {}, parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"}},
 	} {
 		publish(tc.change, tc.parent)
 		if got := Unfinished(root); got != tc.unfinished {

@@ -127,24 +127,55 @@ func (c Capabilities) Granted(control bool) Capabilities {
 
 // Task is the journal record. An Operation takes a checked copy before applying an effect.
 type Task struct {
+	admission ExecutionAdmission
+	id        string
+	binding   Binding
+	parent    Parent
+	run       Run
+}
+
+// Stored is a task as its repository keeps it.
+type Stored struct {
 	Admission ExecutionAdmission
 	ID        string
 	Binding   Binding
 	Parent    Parent
-	Run
+	Run       Run
 }
 
+// Restore is only for a repository that reads a task it has kept.
+func Restore(s Stored) (Task, error) {
+	t := Task{admission: s.Admission, id: s.ID, binding: s.Binding, parent: s.Parent, run: s.Run}
+	if !t.valid() {
+		return Task{}, domain.ErrInvalid
+	}
+	return t, nil
+}
+
+func (t Task) ID() string                    { return t.id }
+func (t Task) Admission() ExecutionAdmission { return t.admission }
+func (t Task) Binding() Binding              { return t.binding }
+func (t Task) Parent() Parent                { return t.parent }
+func (t Task) Run() Run                      { return t.run }
+
+func (t Task) Reference() Reference       { return t.run.Reference }
+func (t Task) Lifecycle() Lifecycle       { return t.run.Lifecycle }
+func (t Task) Result() string             { return t.run.Result }
+func (t Task) DispatchID() string         { return t.run.DispatchID }
+func (t Task) CancelRequested() bool      { return t.run.CancelRequested }
+func (t Task) DeliveryDispatchID() string { return t.run.DeliveryDispatchID }
+
 func (t Task) Allows(a Action, c Capabilities) bool {
-	if !c.Supports(a) || !t.Reference.Complete(t.Binding.Provider) {
+	if !c.Supports(a) || !t.run.Reference.Complete(t.binding.Provider) {
 		return false
 	}
 	switch a {
 	case Continue:
-		return t.Binding.Provider == Codex && t.CanContinue()
+		return t.binding.Provider == Codex && t.run.CanContinue()
 	case Resume:
-		return t.Binding.Provider == Claude && t.CanContinue()
+		return t.binding.Provider == Claude && t.run.CanContinue()
 	case Message, Cancel:
-		return t.Lifecycle == Running && !t.CancelRequested
+		return t.run.Lifecycle == Running && !t.run.CancelRequested
 	}
 	return false
 }
@@ -153,16 +184,16 @@ func (t Task) Allows(a Action, c Capabilities) bool {
 // or an operation is pending without an owner release. A worker writes
 // below its folder too, so a folder inside another is occupied with it.
 func (t Task) Occupies(folder Root, pending string, released bool) bool {
-	if released && pending != "" && t.Lifecycle != Running {
+	if released && pending != "" && t.run.Lifecycle != Running {
 		return false
 	}
-	return overlap(t.Binding.Writer.Path, folder.Path) && (pending != "" || t.Lifecycle == Running || t.Lifecycle == Unknown)
+	return overlap(t.binding.Writer.Path, folder.Path) && (pending != "" || t.run.Lifecycle == Running || t.run.Lifecycle == Unknown)
 }
 
 // Unsettled is a task that Codex may still have something to say about. pending is
 // the operation of it whose outcome is not known.
 func (t Task) Unsettled(pending string) bool {
-	return pending != "" || t.Lifecycle == Running
+	return pending != "" || t.run.Lifecycle == Running
 }
 
 // Owned reports a task of this owner that no Chat turn started.
@@ -197,19 +228,19 @@ func New(id string, binding Binding, parent Parent) (Task, error) {
 	if !ID(id) || !binding.Valid() || !parent.Valid() {
 		return Task{}, domain.ErrInvalid
 	}
-	return Task{ID: id, Binding: binding, Parent: parent, Run: Run{Lifecycle: Unknown}}, nil
+	return Task{id: id, binding: binding, parent: parent, run: Run{Lifecycle: Unknown}}, nil
 }
 
 // The journal checks links to other records and the canonical encoding.
 func (t Task) valid() bool {
-	if !ID(t.ID) || !t.Binding.Valid() || !t.Parent.Valid() || !t.Lifecycle.Valid() || !validResult(t.Result) {
+	if !ID(t.id) || !t.binding.Valid() || !t.parent.Valid() || !t.run.Lifecycle.Valid() || !validResult(t.run.Result) {
 		return false
 	}
-	if a := t.Admission; a != (ExecutionAdmission{}) && (!a.Binding.Valid() || a.Binding.TaskID != t.ID || !a.State.Valid()) {
+	if a := t.admission; a != (ExecutionAdmission{}) && (!a.Binding.Valid() || a.Binding.TaskID != t.id || !a.State.Valid()) {
 		return false
 	}
-	if t.Lifecycle == Unknown || t.Lifecycle == Refused {
-		return t.Reference == (Reference{}) && t.DispatchID == "" && t.Result == "" && !t.CancelRequested && t.DeliveryDispatchID == ""
+	if t.run.Lifecycle == Unknown || t.run.Lifecycle == Refused {
+		return t.run.Reference == (Reference{}) && t.run.DispatchID == "" && t.run.Result == "" && !t.run.CancelRequested && t.run.DeliveryDispatchID == ""
 	}
-	return ID(t.DispatchID) && t.Reference.Complete(t.Binding.Provider) && (t.DeliveryDispatchID == "" || t.DeliveryDispatchID == t.DispatchID && t.Lifecycle.Terminal())
+	return ID(t.run.DispatchID) && t.run.Reference.Complete(t.binding.Provider) && (t.run.DeliveryDispatchID == "" || t.run.DeliveryDispatchID == t.run.DispatchID && t.run.Lifecycle.Terminal())
 }

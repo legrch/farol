@@ -109,7 +109,7 @@ func TestPublishedReadUsesNativeBytesAndPreservesLosslessCorrelation(t *testing.
 	if out.Text != "# Native 🌊" || out.Bytes != 13 || len(out.SHA256) != 64 {
 		t.Fatalf("wrong native result %+v", out)
 	}
-	request.Range = &workspacesvc.Range{Offset: 0, Length: 4}
+	request.Range = &workspace.Range{Offset: 0, Length: 4}
 	ranged, err := reads.Read(context.Background(), request)
 	if err != nil {
 		t.Fatal(err)

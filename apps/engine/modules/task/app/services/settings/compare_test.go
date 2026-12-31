@@ -13,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	policyclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/policy"
 	settingsclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -399,7 +400,7 @@ func TestUnencodableSavedValuesAreInvalid(t *testing.T) {
 	identity := &policyResult{identity: capability.TaskSettingsPolicyIdentity{Kind: capability.TaskSettingsPolicyMissing}}
 	selected := client.TaskCurrentSettingsFacts{Status: "parsed",
 		NativeHosts: client.TaskCurrentNativeHosts{Route: map[string]any{"workspaceId": "writer"}},
-		Computer:    client.TaskCurrentComputer{Workspaces: []client.TaskCurrentWorkspace{{WorkspaceID: "writer", RootIdentity: broken}}}}
+		Computer:    client.TaskCurrentComputer{Workspaces: []source.Workspace{{WorkspaceID: "writer", RootIdentity: broken}}}}
 	outer := client.TaskCurrentSettingsFacts{Status: "parsed", Setup: client.TaskCurrentSetup{Verified: broken}}
 	for name, facts := range map[string]client.TaskCurrentSettingsFacts{"workspace": selected, "comparison": outer} {
 		changed, err := compared(settings.New(&factsDecoder{facts: facts}, identity, settingsclient.JSONComparator{}), context.Background(), nil, nil)

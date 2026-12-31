@@ -1,6 +1,9 @@
 package connector
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
+)
 
 // Configured reports that the connector has everything a start needs.
 func (c Connector) Configured() bool {
@@ -53,7 +56,7 @@ func pendingReadiness(previous Readiness, connector Connector, needsAction strin
 		}
 	}
 	previous.Configured = connector.Configured()
-	previous.Reachable = ReachabilityUnknown
+	previous.Reachable = snapshot.ReachUnknown
 	previous.NeedsAction = &needsAction
 	previous.Unavailable = nil
 	return previous
@@ -79,12 +82,12 @@ func ObserveRuntime(settings Settings, observed RuntimeObservation, now string) 
 		RuntimeObservation: observed, ConnectorGeneration: connector.Generation, ObservedAt: now,
 	}
 
-	reachable, action := Unreachable, "Run connector repair, then check readiness again."
+	reachable, action := snapshot.Unreachable, "Run connector repair, then check readiness again."
 	switch observed.State {
 	case RuntimeReady:
-		reachable, action = Reachable, "Test the app in ChatGPT."
+		reachable, action = snapshot.Reachable, "Test the app in ChatGPT."
 	case RuntimeUnknown:
-		reachable, action = ReachabilityUnknown, "Inspect the connector before deliberately starting it again."
+		reachable, action = snapshot.ReachUnknown, "Inspect the connector before deliberately starting it again."
 	}
 	next.Connect.Visited, next.Connect.Skipped, next.Connect.Configured = true, false, true
 	next.Connect.Reachable = reachable

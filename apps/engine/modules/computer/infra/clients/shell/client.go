@@ -20,6 +20,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
 	"github.com/legrch/farol/pkg/profile"
@@ -58,7 +59,7 @@ type Client struct {
 	prepare        func(context.Context, processclient.Command, processclient.SeatbeltSelection, process.Invocation) (client.Selected, error)
 }
 
-func validProtectedState(state client.Root) bool {
+func validProtectedState(state workspace.Root) bool {
 	if !profile.ValidPath(state.Path) {
 		return false
 	}
@@ -73,7 +74,7 @@ func validProtectedState(state client.Root) bool {
 
 // New checks the trusted support and returns its Factory. valid accepts an
 // operation-style identifier, as the desktop wire does.
-func New(ctx context.Context, config Config, now clock.Clock, state client.Root, valid func(string) bool) (*Client, error) {
+func New(ctx context.Context, config Config, now clock.Clock, state workspace.Root, valid func(string) bool) (*Client, error) {
 	if ctx == nil || ctx.Err() != nil || now == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
 		!profile.ValidPath(config.Home) || !validProtectedState(state) || config.Support.ProtectedBundle == nil || config.Support.Architecture != "arm64" {
 		return nil, ErrUnavailable
@@ -104,7 +105,7 @@ func New(ctx context.Context, config Config, now clock.Clock, state client.Root,
 // Selection is the shell selection of one launch, nil for none. A launch without
 // trusted shell metadata, and unsupported or changed native support, withhold
 // only the shell: the file Computer keeps its own independently valid route.
-func Selection(ctx context.Context, config *Config, now clock.Clock, state client.Root, valid func(string) bool) (capability.ShellSelection, process.NativeRefusalReason) {
+func Selection(ctx context.Context, config *Config, now clock.Clock, state workspace.Root, valid func(string) bool) (capability.ShellSelection, process.NativeRefusalReason) {
 	if config == nil {
 		return nil, process.RefusalConfinementPolicy
 	}
@@ -169,7 +170,7 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	stopLifetime := context.AfterFunc(f.lifetime, cancel)
 	defer stopLifetime()
 	var snapshot authority.Snapshot
-	var workspace authority.ApprovedWorkspace
+	var folder authority.ApprovedWorkspace
 	var cwd string
 	err := lease.WithSnapshot(preparation, lease.Binding().ParticipantID, func(current authority.Snapshot) error {
 		if current.Participant == nil || current.Approval == nil {
@@ -194,7 +195,7 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 		participant, approval := *current.Participant, current.Approval.Clone()
 		participant.Grant = participant.Grant.Clone()
 		snapshot = authority.Snapshot{Participant: &participant, Approval: &approval}
-		workspace = approved
+		folder = approved
 		return nil
 	})
 	if err != nil {
@@ -227,11 +228,11 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 	}
 	// Path-bound approval: the saved pair is diagnostic; the command carries
 	// the live witness measured now, which every later native check binds to.
-	rootIdentity, err := f.rootIdentity(workspace.Root)
+	rootIdentity, err := f.rootIdentity(folder.Root)
 	if err != nil {
 		return refuse(err)
 	}
-	command := processclient.Command{WorkspaceID: workspace.WorkspaceID, Root: workspace.Root, Cwd: cwd,
+	command := processclient.Command{WorkspaceID: folder.WorkspaceID, Root: folder.Root, Cwd: cwd,
 		RootIdentity: rootIdentity, Executable: pin.Path, ExecutableSHA256: pin.SHA256, Write: request.Write}
 	var hostRuntime *processclient.HostRuntimePlan
 	var login processclient.Login
@@ -247,11 +248,11 @@ func (f *Client) Select(ctx context.Context, lease capability.Execution, request
 		login = owner.workspaceLogin("/", hostRuntime.GitBin())
 	}
 	policy := processclient.SeatbeltSelection{Login: login, FilePolicy: authority.RootScopedFiles, Snapshot: snapshot, RuntimeID: f.config.RuntimeID,
-		WorkspaceID: workspace.WorkspaceID, Home: f.config.Home, Scratch: scratch.Path, ScratchIdentity: scratch.Identity,
+		WorkspaceID: folder.WorkspaceID, Home: f.config.Home, Scratch: scratch.Path, ScratchIdentity: scratch.Identity,
 		MechanismSHA256: f.config.Support.Mechanism.SHA256, Executables: slices.Clone(f.config.Support.Executables),
 		ProtectedImages:     []processclient.ExecutablePin{f.config.Support.Backend},
 		GitRuntimeResources: f.config.Support.GitRuntimeResources, ProtectedBundle: f.config.Support.ProtectedBundle, Network: authority.NoNetwork, Git: processclient.RootScopedGit,
-		UserGitSettings: workspace.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
+		UserGitSettings: folder.GitHistoryApproved, HostRuntime: hostRuntime, ProtectedState: f.protectedState}
 	invocation := process.Invocation{RuntimeID: f.config.RuntimeID, SessionID: lease.Binding().SessionID, ModelID: "chatgpt",
 		AdmissionID: snapshot.Participant.Grant.AuthorityID, Arguments: []string{"--noprofile", "--norc", "-c", request.Command}, Input: []byte(request.Stdin)}
 	selected, err := f.prepare(preparation, command, policy, invocation)

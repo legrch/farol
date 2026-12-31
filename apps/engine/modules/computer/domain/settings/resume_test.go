@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -71,7 +70,7 @@ func TestRestorableReadsWhatAResumeAsks(t *testing.T) {
 		"setup":{"computer":{"reachable":"reachable","outcomeUnknown":false,"verified":null},"connect":{}},
 		"connectors":{"secureMcp":{"generation":3}}}`))
 	if err != nil || saved.TaskRoute || saved.PendingEdit || saved.ComputerUnknown ||
-		saved.ComputerReachable != connector.Reachable || saved.Settings.Revision != 4 ||
+		saved.ComputerReachable != snapshot.Reachable || saved.Settings.Revision != 4 ||
 		saved.Settings.Computer.Generation != 2 || saved.Settings.Connector.Generation != 3 {
 		t.Fatalf("%+v %v", saved, err)
 	}

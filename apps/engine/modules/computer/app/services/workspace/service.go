@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Deps are what every read of one route shares.
@@ -52,8 +53,6 @@ func For(service *Service, lease capability.ExecutionAccessRepository) (leased, 
 	}
 	return leased{Service: service, access: lease, selected: binding}, nil
 }
-
-type Root struct{ Path, Device, Inode string }
 
 type caller struct {
 	identity                  authority.Identity
@@ -120,7 +119,7 @@ func descriptor(scope authority.Scope, p authority.Participant, a authority.Appr
 		return client.Descriptor{}, err
 	}
 	approved, _ := authority.FindApproved(a, scope.WorkspaceID)
-	return client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: client.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
+	return client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: scope.WorkspaceID, Root: scope.Root, ApprovedRoot: workspace.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode},
 		DeniedPaths: denied, ExactFilePaths: exact}, nil
 }
 
@@ -304,19 +303,19 @@ func (s leased) discloseDiscovery(ctx context.Context, seal discoverySeal, publi
 // alone.
 type directory struct {
 	Root         string
-	ApprovedRoot Root
+	ApprovedRoot workspace.Root
 	Scope        string
 	// Physical is the live root measured for this inspection; internal to
 	// the service so one operation's phases stay on one directory.
-	Physical Root
+	Physical workspace.Root
 	// ApprovedPhysical is the approved ancestor's live identity (internal).
-	ApprovedPhysical Root
+	ApprovedPhysical workspace.Root
 	// WritableByOthers marks a root that other local users can write to.
 	WritableByOthers bool
 }
 
 func (d *directory) valid(relativePath string) bool {
-	return d != nil && d.Scope == "subtree" && validContextBinding(client.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: client.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
+	return d != nil && d.Scope == "subtree" && validContextBinding(client.DirectoryBinding{RelativePath: relativePath, Root: d.Root, ApprovedRoot: workspace.Root{Path: d.ApprovedRoot.Path, Device: d.ApprovedRoot.Device, Inode: d.ApprovedRoot.Inode}})
 }
 
 // directoryContext keeps native failures coarse unless the caller is the
@@ -351,9 +350,9 @@ func (s leased) directoryContext(ctx context.Context, workspaceID, relativePath 
 	}
 	var response *directory
 	err = s.disclose(ctx, caller, *admitted, func() {
-		response = &directory{Root: binding.Root, ApprovedRoot: Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedRoot.Device, Inode: binding.ApprovedRoot.Inode}, Scope: "subtree",
-			Physical:         Root{Path: binding.Physical.Path, Device: binding.Physical.Device, Inode: binding.Physical.Inode},
-			ApprovedPhysical: Root{Path: binding.ApprovedPhysical.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode},
+		response = &directory{Root: binding.Root, ApprovedRoot: workspace.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedRoot.Device, Inode: binding.ApprovedRoot.Inode}, Scope: "subtree",
+			Physical:         workspace.Root{Path: binding.Physical.Path, Device: binding.Physical.Device, Inode: binding.Physical.Inode},
+			ApprovedPhysical: workspace.Root{Path: binding.ApprovedPhysical.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode},
 			WritableByOthers: binding.WritableByOthers}
 	})
 	if err != nil {

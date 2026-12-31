@@ -45,7 +45,7 @@ func TestCollectKeepsUnprovedLaunchPending(t *testing.T) {
 		}
 	}
 	row, err := e.Store.Read(ctx, out.TaskID)
-	if err != nil || row.Pending != "op" || row.Task.Lifecycle != task.Unknown || e.Codex.Sent() != 1 {
+	if err != nil || row.Pending != "op" || row.Task.Lifecycle() != task.Unknown || e.Codex.Sent() != 1 {
 		t.Fatal(row, err, e.Codex.Sent())
 	}
 }
@@ -132,7 +132,7 @@ func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
 		if out := looked(t, e, "", nil); out.Last != ids[1] {
 			t.Fatal(out)
 		}
-		if found, err := e.Store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle != task.Completed {
+		if found, err := e.Store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle() != task.Completed {
 			t.Fatal("the next task did not settle", found, err)
 		}
 	}

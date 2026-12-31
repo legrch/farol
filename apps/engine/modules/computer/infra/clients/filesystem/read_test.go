@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
 )
 
@@ -32,7 +33,7 @@ func fixture(t *testing.T) client.Descriptor {
 	if err := unix.Lstat(root, &info); err != nil {
 		t.Fatal(err)
 	}
-	return client.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: client.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+	return client.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: workspace.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
 }
 func put(t *testing.T, d client.Descriptor, name string, raw []byte) {
 	t.Helper()
@@ -69,7 +70,7 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	var built strings.Builder
 	offset := uint64(0)
 	for calls := 0; calls < 10; calls++ {
-		out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: offset, Length: 4}})
+		out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: offset, Length: 4}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,14 +89,14 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	if built.String() != text {
 		t.Fatalf("got %q", built.String())
 	}
-	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: 2, Length: 4}})
+	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: 2, Length: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Text != "b" || out.Page.Offset != 5 || out.Bytes != 1 {
 		t.Fatalf("unaligned result %+v", out)
 	}
-	out, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: 100, Length: 4}})
+	out, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: 100, Length: 4}})
 	if err != nil || out.Page.NextOffset != nil || out.Text != "" {
 		t.Fatalf("EOF: %+v %v", out, err)
 	}
@@ -120,7 +121,7 @@ func TestReadRangeRejectsChangedSnapshot(t *testing.T) {
 			w := New(d.Root + "-home")
 			w.afterRead = func() { put(t, d, "note.md", []byte(change.text)) }
 			out, err := w.Read(context.Background(), client.ReadRequest{
-				Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: 2, Length: 4},
+				Workspace: d, RelativePath: "note.md", Range: &workspace.Range{Offset: 2, Length: 4},
 			})
 			if out != nil {
 				t.Fatalf("range disclosed a changed snapshot: %+v", out)
@@ -219,7 +220,7 @@ func TestReadRangeOfALargeFile(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
 	read := func(name string, offset uint64, length uint32) (*client.ReadResponse, error) {
-		return w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name, Range: &client.Range{Offset: offset, Length: length}})
+		return w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name, Range: &workspace.Range{Offset: offset, Length: length}})
 	}
 	text := strings.Repeat("line \u03bb \u2713 \U0001f600 status\n", 12000)
 	put(t, d, "large.txt", []byte(text))
@@ -317,7 +318,7 @@ func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 	const want = `{"WorkspaceID":"work","RelativePath":"a\u003cb\u003e\u0026c\u2028ж","AuthorityID":"grant","ComputerID":"computer","Identity":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":4},"ParticipantID":"critic","ComputerGeneration":3,"Mode":"subtree","Descriptor":{"FilePolicy":"","WorkspaceID":"work","Root":"/work","ApprovedRoot":{"Path":"/work","Device":"1","Inode":"2"},"DeniedPaths":null,"ExactFilePaths":null}}`
 	value := client.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "a<b>&c\u2028ж", AuthorityID: "grant", ComputerID: "computer",
 		Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, ParticipantID: "critic", ComputerGeneration: 3, Mode: authority.Subtree,
-		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}}
+		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}}
 	binds := func(value client.ReadDiagnosticSnapshot, want string) {
 		t.Helper()
 		sum := sha256.Sum256([]byte(want))
@@ -329,7 +330,7 @@ func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 	// Every field has its own value, so a dropped or exchanged one shows.
 	binds(client.ReadDiagnosticSnapshot{WorkspaceID: "1", RelativePath: "2", AuthorityID: "3", ComputerID: "4",
 		Identity: authority.Identity{OwnerID: "5", SessionID: "6", TaskID: "7", TaskEpoch: 8}, ParticipantID: "9", ComputerGeneration: 10, Mode: "11",
-		Descriptor: client.Descriptor{FilePolicy: "12", WorkspaceID: "13", Root: "14", ApprovedRoot: client.Root{Path: "15", Device: "16", Inode: "17"}, DeniedPaths: []string{"18"}, ExactFilePaths: []string{}}},
+		Descriptor: client.Descriptor{FilePolicy: "12", WorkspaceID: "13", Root: "14", ApprovedRoot: workspace.Root{Path: "15", Device: "16", Inode: "17"}, DeniedPaths: []string{"18"}, ExactFilePaths: []string{}}},
 		`{"WorkspaceID":"1","RelativePath":"2","AuthorityID":"3","ComputerID":"4","Identity":{"OwnerID":"5","SessionID":"6","TaskID":"7","TaskEpoch":8},"ParticipantID":"9","ComputerGeneration":10,"Mode":"11","Descriptor":{"FilePolicy":"12","WorkspaceID":"13","Root":"14","ApprovedRoot":{"Path":"15","Device":"16","Inode":"17"},"DeniedPaths":["18"],"ExactFilePaths":[]}}`)
 	// No field is left out for being empty.
 	binds(client.ReadDiagnosticSnapshot{}, `{"WorkspaceID":"","RelativePath":"","AuthorityID":"","ComputerID":"","Identity":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0},"ParticipantID":"","ComputerGeneration":0,"Mode":"","Descriptor":{"FilePolicy":"","WorkspaceID":"","Root":"","ApprovedRoot":{"Path":"","Device":"","Inode":""},"DeniedPaths":null,"ExactFilePaths":null}}`)

@@ -19,13 +19,13 @@ type ListResult struct {
 	Unshown   folder.Unshown
 }
 
-func (s leased) List(ctx context.Context, request ListQuery) (*ListResult, error) {
-	caller := s.caller(request.WorkspaceID, request.RelativePath)
+func (s leased) List(ctx context.Context, q ListQuery) (*ListResult, error) {
+	caller := s.caller(q.WorkspaceID, q.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.List)
 	if err != nil {
 		return nil, err
 	}
-	result, err := s.workspace.List(ctx, client.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: request.RelativePath})
+	result, err := s.workspace.List(ctx, client.ListRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath})
 	if err != nil {
 		return nil, nativeFailure(err)
 	}

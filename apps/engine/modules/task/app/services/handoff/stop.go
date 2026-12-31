@@ -27,12 +27,12 @@ type StopResult struct {
 // Stop asks Codex once to interrupt the named turn, then looks whether it ended.
 //
 // Stop ends work, so it may still be sent while the run retires.
-func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) {
-	return changed(ctx, s, c.DeadlineMillis, task.Cancel, func(ctx context.Context, one call) (*StopResult, error) {
-		stopped, err := one.Effects.Stop(ctx, one.by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
+func (s *Service) Stop(ctx context.Context, cmd StopCommand) (*StopResult, error) {
+	return changed(ctx, s, cmd.DeadlineMillis, task.Cancel, func(ctx context.Context, one call) (*StopResult, error) {
+		stopped, err := one.Effects.Stop(ctx, one.by, capability.HandoffEffect{Action: task.Cancel, OperationID: cmd.OperationID, TaskID: cmd.TaskID, DispatchID: cmd.DispatchID})
 		if err != nil {
 			return nil, err
 		}
-		return &StopResult{TaskID: c.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
+		return &StopResult{TaskID: cmd.TaskID, Requested: true, Ended: stopped.Ended, Receipt: stopped.Receipt}, nil
 	})
 }

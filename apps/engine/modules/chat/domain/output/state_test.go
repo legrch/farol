@@ -20,7 +20,7 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 	if err != nil || duplicate {
 		t.Fatal(err)
 	}
-	if original.Accepted || accepted.Text() != "" {
+	if original.accepted || accepted.Text() != "" {
 		t.Fatal("candidate changed earlier state")
 	}
 	redraw, duplicate, err := one.Block("user", "reply", "segment", "same")
@@ -43,7 +43,7 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 		}
 	}
 	complete, err := two.Finish("user", "reply")
-	if err != nil || !complete.Complete {
+	if err != nil || !complete.complete {
 		t.Fatal(err)
 	}
 	if _, dup, err := complete.Block("user", "reply", "segment-2", "same"); err != nil || !dup {
@@ -55,9 +55,9 @@ func TestStableLogicalIdentityAndBoundedPrivateCandidate(t *testing.T) {
 }
 
 func TestStateCorrelatesAnEventWithTheHeldTurn(t *testing.T) {
-	accepted := State{UserID: "user", Accepted: true}
-	replying := State{UserID: "user", ReplyID: "reply", Accepted: true}
-	complete := State{UserID: "user", ReplyID: "reply", Accepted: true, Complete: true}
+	accepted := State{userID: "user", accepted: true}
+	replying := State{userID: "user", replyID: "reply", accepted: true}
+	complete := State{userID: "user", replyID: "reply", accepted: true, complete: true}
 	for name, c := range map[string]struct {
 		state                State
 		user, reply          string

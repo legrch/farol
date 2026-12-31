@@ -87,7 +87,7 @@ func requestedSession(t *testing.T, from session.Session, request session.Reques
 func envelope(t *testing.T, requested session.Session, id string, at float64) session.Envelope {
 	t.Helper()
 	out, err := session.NewEnvelope(requested, content("goal of "+id), session.Metadata{
-		CheckpointID: id, ProviderOperationID: "provider-" + id, ParentCheckpointID: requested.LastCheckpointID,
+		CheckpointID: id, ProviderOperationID: "provider-" + id, ParentCheckpointID: requested.LastCheckpointID(),
 		SourceCursor: "cursor-" + id, CreatedAt: at,
 	})
 	check(t, err)
@@ -128,7 +128,7 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	if !found {
 		current = session.New(binding)
 	}
-	got, err := s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: current.Epoch, Request: request})
+	got, err := s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: current.Epoch(), Request: request})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("not admitted: %+v", got)
@@ -229,7 +229,7 @@ func TestSurvivesANewStoreWithExactBindingAndPrivateModes(t *testing.T) {
 	check(t, first.Save(ctx, repo.ContextSaveParams{Next: saved, Grant: nil}))
 	stored := loose(t, binding, "checkpoint-1", 1000)
 	check(t, first.PutCheckpoint(ctx, stored))
-	got, err := first.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: asked})
+	got, err := first.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
 	check(t, err)
 	check(t, first.Release(ctx, *got.Grant))
 
@@ -340,7 +340,7 @@ func TestACanceledCallChangesNothing(t *testing.T) {
 		func() error { _, _, err := s.Load(canceled, binding); return err },
 		func() error { return s.Save(canceled, repo.ContextSaveParams{Next: session.New(binding), Grant: nil}) },
 		func() error {
-			_, err := s.Admit(canceled, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: asked})
+			_, err := s.Admit(canceled, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
 			return err
 		},
 		func() error { return s.Release(canceled, session.Grant{}) },

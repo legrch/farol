@@ -1341,7 +1341,7 @@ func TestChildSupervisorWaitRequiresCompleteUnfencedEvidence(t *testing.T) {
 			}
 			root.result <- result
 			c.wait()
-			out, err := c.Read(context.Background(), client.Window{})
+			out, err := c.Read(context.Background(), process.Window{})
 			want := process.SupervisorUnknown
 			if name == "known" || name == "stop-attempted" {
 				want = process.SupervisorExited
@@ -1357,7 +1357,7 @@ func TestChildSupervisorWaitRequiresCompleteUnfencedEvidence(t *testing.T) {
 				if err != nil || ack.Status != process.CancelStatusAlreadyTerminal || root.killCount() != 0 {
 					t.Fatal("reaped helper cancellation attempted a signal", ack, err)
 				}
-				after, err := c.Read(context.Background(), client.Window{})
+				after, err := c.Read(context.Background(), process.Window{})
 				if err != nil || after.Supervisor != process.SupervisorExited || after.GroupCleanup != process.CleanupUnverified || after.DescendantCleanup != process.CleanupUnverified {
 					t.Fatal("no-effect cancellation lost helper Wait or invented cohort proof", after, err)
 				}
@@ -1429,9 +1429,9 @@ func TestCurrentWatchPreservesOriginalDeadlineStopReason(t *testing.T) {
 				t.Error("stop acknowledgement supplied the original Wait")
 			default:
 			}
-			pending, pendingErr := child.Read(context.Background(), client.Window{})
+			pending, pendingErr := child.Read(context.Background(), process.Window{})
 			finish(t, child, boundary, true)
-			out, err := child.Read(context.Background(), client.Window{})
+			out, err := child.Read(context.Background(), process.Window{})
 			if pendingErr != nil || pending == nil || pending.Root != process.RootRunning || pending.Waited || pending.OutputDrained ||
 				pending.GroupCleanup != process.CleanupPending || pending.DescendantCleanup != process.CleanupPending {
 				t.Fatal("stop request invented root completion or cleanup", pending, pendingErr)

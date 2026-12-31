@@ -194,11 +194,11 @@ func (m *memory) Save(_ context.Context, p repo.ContextSaveParams) error {
 	if err := m.enter("save"); err != nil {
 		return err
 	}
-	if m.leased[p.Next.Binding.TaskID] && p.Grant == nil {
+	if m.leased[p.Next.Binding().TaskID] && p.Grant == nil {
 		return failed
 	}
-	m.sessions[p.Next.Binding] = p.Next
-	m.saved = append(m.saved, p.Next.Phase)
+	m.sessions[p.Next.Binding()] = p.Next
+	m.saved = append(m.saved, p.Next.Phase())
 	return nil
 }
 
@@ -212,7 +212,7 @@ func (m *memory) DeleteCheckpoint(_ context.Context, p repo.DeleteCheckpointPara
 	return nil
 }
 
-func (m *memory) Admit(_ context.Context, p repo.AdmitParams) (session.Admitted, error) {
+func (m *memory) Admit(_ context.Context, p session.Admission) (session.Admitted, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.enter("admit"); err != nil {

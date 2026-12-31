@@ -1431,7 +1431,7 @@ type serialMutationNative struct {
 	*chatMutationNative
 }
 
-func (n *serialMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*client.MutationReceipt, error) {
+func (n *serialMutationNative) Mutate(ctx context.Context, input client.MutationRequest) (*mutation.Receipt, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	return n.chatMutationNative.Mutate(ctx, input)

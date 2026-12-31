@@ -27,13 +27,13 @@ type StopResult struct {
 
 // Stop takes a Stop at once: nothing is started after it began, by the owner or
 // by Farol, until it ends.
-func (s *Capability) Stop(ctx context.Context, command StopCommand) *StopResult {
-	return s.stop(ctx, command, nil, nil)
+func (s *Capability) Stop(ctx context.Context, cmd StopCommand) *StopResult {
+	return s.stop(ctx, cmd, nil, nil)
 }
 
 // A replacement ends its own runtime without withdrawing the enclosing Connect.
 // Every later Stop still finds that Connect in starts.
-func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun, revision *uint64) *StopResult {
+func (s *Capability) stop(ctx context.Context, cmd StopCommand, keep *begun, revision *uint64) *StopResult {
 	kept := context.WithoutCancel(ctx)
 	// Looked at before anything is signalled or withdrawn.
 	live := s.live(kept)
@@ -47,14 +47,14 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	s.stopping++
 	// This Stop speaks for itself, whatever an earlier answer still owed; only
 	// what the owner's Stop is owed stays his under Quit.
-	owners := command.By == connection.Owner || command.By == connection.Renewed || s.owed != nil && s.owed.owner
+	owners := cmd.By == connection.Owner || cmd.By == connection.Renewed || s.owed != nil && s.owed.owner
 	if owners {
 		s.ownerStops++
 	}
 	stopNumber := s.ownerStops
 	s.owed = nil
 	var pending *verdict
-	if command.By == connection.Owner || command.By == connection.Renewed || command.By == connection.Change {
+	if cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change {
 		pending = &verdict{done: make(chan struct{}), until: ctx.Done(), started: started}
 		for start := range s.starts {
 			if start != keep {
@@ -81,7 +81,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	}
 	// What its waiting came to does not hold the Stop back: the start under way
 	// is cancelled, and the halt waits for it again within its own bound.
-	if command.By == connection.Quit {
+	if cmd.By == connection.Quit {
 		_ = s.deps.Resume.Close(ctx)
 		s.deps.Starts.Signal(kept, capability.ConnectionClosed)
 	} else {
@@ -89,13 +89,13 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 		defer func() { s.deps.Resume.Stopped(saved) }()
 		s.deps.Starts.Signal(kept, capability.ConnectionStopping)
 	}
-	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: command.By == connection.Owner || command.By == connection.Renewed || command.By == connection.Change,
-		Renewed: command.By == connection.Renewed, Change: command.By == connection.Change})
+	halted := s.deps.Starts.Stop(ctx, capability.ConnectionStop{Owner: cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change,
+		Renewed: cmd.By == connection.Renewed, Change: cmd.By == connection.Change})
 	result := &StopResult{Outcome: answered(halted.ConnectionAnswer), StopNumber: stopNumber}
 	if owners && halted.Status != Refused {
 		saved = connector.StopUnsaved
 	}
-	if command.By == connection.Change && halted.Status == Done {
+	if cmd.By == connection.Change && halted.Status == Done {
 		s.deps.Resume.Ended(live)
 	}
 	if halted.Left && owners {
@@ -106,7 +106,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 			saved = connector.StopSaved
 		}
 	}
-	if command.By == connection.Owner || command.By == connection.Renewed || command.By == connection.Change {
+	if cmd.By == connection.Owner || cmd.By == connection.Renewed || cmd.By == connection.Change {
 		s.mu.lock()
 		switch {
 		case halted.Code == client.TunnelEarlierClient:
@@ -119,7 +119,7 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 	}
 	// Quit records only the owner's Stop that was still owed: its own halt has
 	// now found the client gone.
-	if halted.Status != Done || command.By == connection.Quit && !owners {
+	if halted.Status != Done || cmd.By == connection.Quit && !owners {
 		return result
 	}
 	// The Stop is confirmed: a record that fails is no refusal any more.

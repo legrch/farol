@@ -8,21 +8,9 @@ type Outcome struct {
 	OperationID, WorkspaceID string
 	ComputerGeneration       uint64
 	Phase, Publication       string
-	Receipt                  *EffectReceipt
-	Failure                  *OutcomeFailure
+	Receipt                  *Receipt
+	Failure                  *Failure
 }
-
-// EffectReceipt is the effect of a completed edit.
-type EffectReceipt struct {
-	Operation, RelativePath string
-	Bytes                   uint64
-	Replacements            uint32
-	BeforeSHA256            *string
-	AfterSHA256             string
-}
-
-// OutcomeFailure is why an edit failed or its outcome is unknown.
-type OutcomeFailure struct{ Code, Source string }
 
 // ConnectorOutcome is what one connector mutation answers: the outcome, the
 // file it names and the original execution it came from.
@@ -39,14 +27,14 @@ func OutcomeOf(record *State, publication string) *Outcome {
 	out := &Outcome{OperationID: binding.Identity.OperationID, WorkspaceID: binding.WorkspaceID, ComputerGeneration: binding.ComputerGeneration,
 		Phase: string(record.Phase()), Publication: publication}
 	if receipt := record.Receipt(); receipt != nil {
-		out.Receipt = &EffectReceipt{Operation: string(receipt.Operation), RelativePath: receipt.RelativePath, Bytes: receipt.Bytes, Replacements: receipt.Replacements, BeforeSHA256: cloneHash(receipt.BeforeSHA256), AfterSHA256: receipt.AfterSHA256}
+		out.Receipt = new(receipt.Clone())
 	}
 	if failure := record.Failure(); failure != nil {
-		out.Failure = &OutcomeFailure{Code: failure.Code, Source: failure.Source}
+		out.Failure = &Failure{Code: failure.Code, Source: failure.Source}
 	}
 	if record.Phase() == Prepared {
 		out.Phase = string(OutcomeUnknown)
-		out.Failure = &OutcomeFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
+		out.Failure = &Failure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store"}
 	}
 	return out
 }
@@ -86,7 +74,7 @@ func (o *Outcome) Answers(asked Asked) bool {
 	switch Phase(o.Phase) {
 	case Completed:
 		v := o.Receipt
-		return v != nil && o.Failure == nil && v.Operation == string(EditKind) && v.RelativePath == asked.RelativePath && v.Bytes <= MaxBytes &&
+		return v != nil && o.Failure == nil && v.Operation == EditKind && v.RelativePath == asked.RelativePath && v.Bytes <= MaxBytes &&
 			v.Replacements >= 1 && v.Replacements <= MaxEdits && v.BeforeSHA256 != nil && SHA256(*v.BeforeSHA256) && SHA256(v.AfterSHA256)
 	case Failed, OutcomeUnknown:
 		v := o.Failure

@@ -57,7 +57,7 @@ func waitFull(t *testing.T, child client.Child) *process.Observation {
 	if err := child.(client.ChildCompletion).WaitForCompletion(ctx); err != nil {
 		t.Fatal(err)
 	}
-	observed, err := child.Read(ctx, client.Window{})
+	observed, err := child.Read(ctx, process.Window{})
 	if err != nil || !observed.Waited || observed.Supervisor != process.SupervisorExited || observed.DescendantCleanup != process.CleanupUnverified {
 		t.Fatal("missing or overstated supervision", err)
 	}
@@ -181,7 +181,7 @@ func TestFullOutputOverLimitStillExitsWithTail(t *testing.T) {
 	child, err := launch.Spawn(t.Context(), client.Spawn{Deadline: time.Now().Add(20 * time.Second), Check: func(context.Context) error { return nil }})
 	must(t, err)
 	observation := waitFull(t, child)
-	tail, err := child.Read(t.Context(), client.Window{Tail: true})
+	tail, err := child.Read(t.Context(), process.Window{Tail: true})
 	if err != nil || observation.ExitCode == nil || *observation.ExitCode != 0 || tail.StdoutDropped != 33*65536+3 || !strings.HasSuffix(string(tail.Stdout), "end") || tail.OutputLimitReached {
 		t.Fatal("missing bounded end", err)
 	}

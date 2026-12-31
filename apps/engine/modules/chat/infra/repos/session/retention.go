@@ -44,10 +44,10 @@ func (s *Repo) prune(binding session.Binding, written string) error {
 		return err
 	}
 	if found {
-		if id := current.LastCheckpointID; id != nil {
+		if id := current.LastCheckpointID(); id != nil {
 			protected[*id] = true
 		}
-		if o := current.Operation; o != nil && o.CheckpointID != nil {
+		if o := current.Operation(); o != nil && o.CheckpointID != nil {
 			protected[*o.CheckpointID] = true
 		}
 	}

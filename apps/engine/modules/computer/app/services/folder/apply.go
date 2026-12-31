@@ -28,7 +28,7 @@ type ApplyResult struct {
 //
 // Apply consumes the preview before the edit is sent. The edit is sent once: an
 // answer that was lost is unknown and nothing is sent again.
-func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult, error) {
+func (s *Service) Apply(ctx context.Context, cmd ApplyCommand) (*ApplyResult, error) {
 	if !s.claim() {
 		return &ApplyResult{Outcome: connector.Declined(folder.CodeInProgress)}, nil
 	}
@@ -37,12 +37,12 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 		defer s.mu.unlock()
 		s.entered = false
 	}()
-	leave, entered := s.deps.Enter(command.OperationID)
+	leave, entered := s.deps.Enter(cmd.OperationID)
 	if !entered {
 		return &ApplyResult{Outcome: connector.Declined(folder.CodeInProgress)}, nil
 	}
 	defer leave()
-	waiting, code := s.consume(ctx, s.deps.Facts(), command.OperationID)
+	waiting, code := s.consume(ctx, s.deps.Facts(), cmd.OperationID)
 	if code != "" {
 		return &ApplyResult{Outcome: connector.Declined(code)}, nil
 	}
@@ -61,7 +61,7 @@ func (s *Service) Apply(ctx context.Context, command ApplyCommand) (*ApplyResult
 	// The edit goes under the caller's request: one that has ended sends nothing.
 	offer, err := s.deps.Edits.Apply(ctx, capability.FolderEdit{OperationID: waiting.OperationID, Generation: waiting.generation,
 		WorkspaceID: waiting.WorkspaceID, RelativePath: waiting.RelativePath, BeforeSHA256: waiting.BeforeSHA256,
-		OldText: command.OldText, NewText: command.NewText})
+		OldText: cmd.OldText, NewText: cmd.NewText})
 	switch {
 	case errors.Is(err, capability.EditUnsent):
 		return &ApplyResult{Outcome: connector.Declined(folder.CodeMutationFailed)}, nil

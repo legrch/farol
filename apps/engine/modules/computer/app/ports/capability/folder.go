@@ -6,8 +6,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // FolderRecords is the settings document's owner as the folder commands use it.
@@ -78,34 +80,31 @@ type FolderScope struct {
 	Pattern                   string
 }
 
-// FolderRoot is the root a read found, as it measured it.
-type FolderRoot struct{ Path, Device, Inode string }
-
 // FolderInspection is the physical access of an approved root. Git is nil where
 // there is nothing to approve.
 type FolderInspection struct {
-	Root             FolderRoot
+	Root             workspace.Root
 	WritableByOthers bool
 	Git              *authority.GitMetadata
 }
 
 // FolderListing is one bounded directory listing.
 type FolderListing struct {
-	Root      FolderRoot
+	Root      workspace.Root
 	Entries   []string
 	Truncated bool
 }
 
 // FolderMatches are the bounded matches of one search.
 type FolderMatches struct {
-	Root                       FolderRoot
-	Matches                    []folder.Match
+	Root                       workspace.Root
+	Matches                    []workspace.Match
 	ResultLimited, ScanLimited bool
 }
 
 // FolderContent identifies the raw bytes of one file and carries none.
 type FolderContent struct {
-	Root                      FolderRoot
+	Root                      workspace.Root
 	WorkspaceID, RelativePath string
 	Bytes                     uint64
 	SHA256                    string
@@ -122,7 +121,7 @@ type FolderEdits interface {
 	// Ready reports an owner that can take an edit.
 	Ready(context.Context) error
 	Apply(context.Context, FolderEdit) (*FolderOffer, error)
-	Observe(context.Context, folder.Pending) (*FolderOffer, error)
+	Observe(context.Context, delivery.Pending) (*FolderOffer, error)
 	Acknowledge(context.Context, FolderReceipt) error
 }
 
@@ -140,7 +139,7 @@ type FolderEdit struct {
 type FolderJournal interface {
 	// Read answers nil where the journal proves it never admitted the edit, and
 	// an error where it cannot say.
-	Read(context.Context, folder.Pending) (*FolderRecorded, error)
+	Read(context.Context, delivery.Pending) (*FolderRecorded, error)
 }
 
 // FolderRecorded is one record of that journal. Phase is prepared, completed,
@@ -149,13 +148,13 @@ type FolderJournal interface {
 type FolderRecorded struct {
 	Phase   string
 	Failure string
-	Written *folder.Written
+	Written *mutation.Receipt
 }
 
 // FolderReceipt names one offered outcome for its acknowledgement.
 type FolderReceipt struct {
 	ID      string
-	Pending folder.Pending
+	Pending delivery.Pending
 }
 
 // FolderOffer is an outcome offered for delivery. An empty Phase is an edit
@@ -167,7 +166,7 @@ type FolderOffer struct {
 	WorkspaceID string
 	Phase       string
 	Failure     string
-	Written     *folder.Written
+	Written     *mutation.Receipt
 	// Retention is durable or memory_only.
 	Retention string
 }

@@ -7,8 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestRejectsAPreviousOwnerAfterTheLeaseChanges(t *testing.T) {
@@ -20,8 +22,9 @@ func TestRejectsAPreviousOwnerAfterTheLeaseChanges(t *testing.T) {
 	second := granted(t, current)
 	requested := requestedSession(t, session.New(binding), asked)
 	refusal(t, current.Save(ctx, repo.ContextSaveParams{Next: requested, Grant: nil}), "CONTEXT_ADMISSION_LEASE_REQUIRED")
-	foreign := requested
-	foreign.Binding.SessionID = "session-foreign"
+	other := requested.Binding()
+	other.SessionID = "session-foreign"
+	foreign := retained.Stored(requested, codec.Member{Name: "binding", Value: other.Value()})
 	refusal(t, current.Save(ctx, repo.ContextSaveParams{Next: foreign, Grant: &second}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
 	check(t, current.Save(ctx, repo.ContextSaveParams{Next: requested, Grant: &second}))
 	refusal(t, stale.Save(ctx, repo.ContextSaveParams{Next: session.New(binding), Grant: &first}), "CONTEXT_ADMISSION_LEASE_MISMATCH")
@@ -35,7 +38,9 @@ func TestKeepsTheSessionBindingImmutable(t *testing.T) {
 	changed := binding
 	changed.ModelID = "model-2"
 	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.New(changed), Grant: nil}), "CONTEXT_STATE_BINDING_MISMATCH")
-	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: session.Session{Binding: binding}, Grant: nil}), "CONTEXT_STATE_INVALID")
+	overlong, err := requestedSession(t, session.New(binding), numbered(1)).BlockContext(strings.Repeat("b", 1000))
+	check(t, err)
+	refusal(t, s.Save(ctx, repo.ContextSaveParams{Next: overlong, Grant: nil}), "CONTEXT_STATE_INVALID")
 }
 
 func TestKeepsThePreviousSessionWhenReplacementIsInterrupted(t *testing.T) {
@@ -129,8 +134,8 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 			s.disk.around = nil
 			loaded, _, err := s.Load(ctx, binding)
 			check(t, err)
-			if loaded.Epoch != 2 {
-				t.Errorf("epoch %d", loaded.Epoch)
+			if loaded.Epoch() != 2 {
+				t.Errorf("epoch %d", loaded.Epoch())
 			}
 		})
 	}

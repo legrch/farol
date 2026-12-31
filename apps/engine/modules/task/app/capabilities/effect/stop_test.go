@@ -73,7 +73,7 @@ func TestTheEndOfAStoppedTurnMayComeBeforeItsReceiptIsStored(t *testing.T) {
 		t.Fatal(out)
 	}
 	snapshot, err := e.Store.Read(context.Background(), id)
-	if err != nil || snapshot.Task.Lifecycle != task.Interrupted || snapshot.Task.Admission.State != task.AdmissionRevoked {
+	if err != nil || snapshot.Task.Lifecycle() != task.Interrupted || snapshot.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal(snapshot, err)
 	}
 	if next, err := e.call(handofffixture.Allowed).Continue(context.Background(), following(id, "op", "next")); err != nil || next.Receipt.State != task.Known {

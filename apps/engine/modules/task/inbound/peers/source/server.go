@@ -5,6 +5,7 @@ import (
 
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 type Request struct {
@@ -60,7 +61,7 @@ func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	}
 	return response, nil
 }
-func mapRoot(in source.Root) Root {
+func mapRoot(in task.Root) Root {
 	return Root{Path: in.Path, Device: in.Device, Inode: in.Inode, GitCommonDirectory: in.GitCommonDirectory}
 }
 func mapSource(in *source.CodexSource) *CodexSource {

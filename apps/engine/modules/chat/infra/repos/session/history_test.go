@@ -75,7 +75,7 @@ func TestASecondWriterCannotRollEvidenceBack(t *testing.T) {
 		dir := root(t)
 		var admitted session.Admitted
 		one, two := raced(t, dir, func(s *Repo) (err error) {
-			admitted, err = s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: 1, Request: asked})
+			admitted, err = s.Admit(ctx, session.Admission{Binding: binding, SourceEpoch: 1, Request: asked})
 			return err
 		}, func(s *Repo) error { return s.DeleteTask(ctx, binding) })
 		check(t, one)

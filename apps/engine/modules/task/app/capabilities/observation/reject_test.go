@@ -14,7 +14,7 @@ import (
 func TestACreateOfAnotherOwnerIsNotRejected(t *testing.T) {
 	e := handofffixture.Start(t)
 	before := repo.Snapshot{Pending: "operation"}
-	before.Task.Admission.Binding.OwnerID = "another"
+	before.Task = restored(t, task.Stored{Admission: admissionOf("another", "task"), ID: "task", Binding: e.Grant.Selection.Binding(), Run: task.Run{Lifecycle: task.Unknown}})
 	if err := e.Observation.Reject(context.Background(), before); err != domain.ErrNotFound {
 		t.Fatal(err)
 	}

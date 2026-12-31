@@ -36,16 +36,11 @@ type Source struct {
 	GrantHostGeneration, GrantComputerGeneration                    string
 	VerifiedWorkspaceID, VerifiedComputerGeneration, Access         string
 	ProjectBoundCreateStatus                                        bool
-	Followup                                                        *Followup
+	Followup                                                        *Control
 	// Measured says that this run of the desktop read this executable's schema and
 	// found no message proof. Without it a missing one is not known to be lacking.
 	Measured           bool
 	Message, Interrupt *Control
-}
-
-// Followup is the independent follow-up schema witness.
-type Followup struct {
-	Kind, Protocol, BaseSchemaSHA256, SchemaSHA256 string
 }
 
 // With is the source with what was measured of its own executable. A measurement

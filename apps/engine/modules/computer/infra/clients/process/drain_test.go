@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -116,7 +115,7 @@ func nativeDrainLeaf(t *testing.T, mode string) {
 				t.Errorf("exact owned Wait unresolved; retain %s; no retry", base)
 				return
 			}
-			observation, readErr := child.Read(context.Background(), client.Window{})
+			observation, readErr := child.Read(context.Background(), process.Window{})
 			child.mutex.Lock()
 			stopUnknown := child.signalUnknown
 			child.mutex.Unlock()
@@ -177,7 +176,7 @@ func nativeDrainLeaf(t *testing.T, mode string) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("original Wait/drain unknown; stop route")
 	}
-	observed, err := child.Read(context.Background(), client.Window{})
+	observed, err := child.Read(context.Background(), process.Window{})
 	if err != nil || !observed.Waited || !observed.OutputDrained || cmd.Process != retained || cmd.ProcessState == nil || owner.waits.Load() != 1 {
 		t.Fatal("original Wait and independent EOF facts unavailable", observed, err)
 	}

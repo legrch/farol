@@ -23,7 +23,7 @@ func TestCancelPreservesUnknownAndRefusesACrossedReply(t *testing.T) {
 				}
 				return reply, nil
 			}
-			reply, err := a.Cancel(client.CancelRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+			reply, err := a.Cancel(browser.CancelCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
 			if fault == "unknown" {
 				if err != nil || reply.Status != client.CancelUnknown {
 					t.Fatal("cancel unknown fabricated terminal")

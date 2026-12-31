@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -89,7 +90,7 @@ func (s *Capability) prepareNext(ctx context.Context, deadlineMillis uint64) (*p
 	if frozen {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
-	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: reservation, DeadlineMillis: deadlineMillis})
+	reply, err := s.deps.Browser.Prepare(browser.PrepareCommand{Target: h.target, Lease: reservation, DeadlineMillis: deadlineMillis})
 	if errors.Is(err, client.ErrNotHandedOut) {
 		return s.withdrawPrepare(ctx, m, queued)
 	}

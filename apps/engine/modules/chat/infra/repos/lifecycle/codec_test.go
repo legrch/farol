@@ -10,12 +10,11 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -34,7 +33,7 @@ type providerCodecBrowser struct {
 	sends int
 }
 
-func (*providerCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	b := turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "fixture-view", ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation}}
 	saved := r.Target.Mode == conversation.OwnedSaved
 	if saved {
@@ -42,18 +41,18 @@ func (*providerCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareRe
 	}
 	return &client.PrepareResponse{Binding: b, Saved: saved, Readiness: client.Ready}, nil
 }
-func (*providerCodecBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (*providerCodecBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
 		ObservedAtMillis: 42,
 		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
 		Effort:           selection.ControlFact{Value: "low", Literal: "Low", Source: selection.FactPublicControl},
 	}}, nil
 }
-func (b *providerCodecBrowser) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *providerCodecBrowser) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (*providerCodecBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:
@@ -596,7 +595,7 @@ type unsentCodecBrowser struct {
 	unsent bool
 }
 
-func (b *unsentCodecBrowser) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *unsentCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	if b.unsent {
 		return nil, client.ErrNotHandedOut
 	}

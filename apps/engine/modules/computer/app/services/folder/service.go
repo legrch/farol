@@ -22,6 +22,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -123,25 +124,25 @@ func (s *Service) busy(facts folder.Facts) bool {
 }
 
 // pending is the undelivered edit of the document, false without one.
-func (s *Service) pending(ctx context.Context) (folder.Pending, bool) {
-	return folder.PendingOf(s.deps.Records.Current(ctx))
+func (s *Service) pending(ctx context.Context) (delivery.Pending, bool) {
+	return delivery.PendingOf(s.deps.Records.Current(ctx))
 }
 
 // undelivered is the pending edit an operation names, with the refusal where it
 // may not be asked about.
-func (s *Service) undelivered(ctx context.Context, facts folder.Facts, operationID string) (folder.Pending, string) {
+func (s *Service) undelivered(ctx context.Context, facts folder.Facts, operationID string) (delivery.Pending, string) {
 	s.mu.lock()
 	busy := s.busy(facts)
 	s.mu.unlock()
 	if busy {
-		return folder.Pending{}, folder.CodeInProgress
+		return delivery.Pending{}, folder.CodeInProgress
 	}
 	if _, shown := s.state(ctx); !shown {
-		return folder.Pending{}, folder.CodeUnavailable
+		return delivery.Pending{}, folder.CodeUnavailable
 	}
 	held, found := s.pending(ctx)
 	if !found || held.OperationID != operationID {
-		return folder.Pending{}, folder.CodeNotPending
+		return delivery.Pending{}, folder.CodeNotPending
 	}
 	return held, ""
 }
@@ -169,7 +170,7 @@ func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (con
 	}
 	switch {
 	case offer.Phase == "completed" && offer.Written != nil:
-		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
+		return connector.Succeeded(), &folder.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Receipt: *offer.Written,
 			ResultRetention: offer.Retention, Redelivered: redelivered}
 	case offer.Phase == "completed":
 		return connector.Uncertain(folder.CodeMutationUnknown), nil

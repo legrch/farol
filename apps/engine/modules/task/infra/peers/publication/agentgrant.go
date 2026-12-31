@@ -143,7 +143,7 @@ func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, 
 		Message: control(codex.MessageKind, program.Message), Interrupt: control(codex.InterruptKind, program.Interrupt),
 	}
 	if program.Followup.Supported() {
-		composed.Followup = &publication.Followup{Kind: codex.FollowupKind, Protocol: program.Protocol,
+		composed.Followup = &publication.Control{Kind: codex.FollowupKind, Protocol: program.Protocol,
 			BaseSchemaSHA256: program.Followup.BaseSchemaSHA256, SchemaSHA256: program.Followup.SchemaSHA256}
 	}
 	return codexclient.Published(composed).WithRoute(g.HostID, scratch.Path).

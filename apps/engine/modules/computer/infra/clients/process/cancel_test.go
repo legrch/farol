@@ -40,7 +40,7 @@ func TestCancelReapedRootWaitsForOriginalPublication(t *testing.T) {
 			if got.err != nil || got.receipt == nil || got.receipt.Status != process.CancelStatusAlreadyTerminal {
 				t.Fatal("reaped root poisoned by no-effect Kill", got)
 			}
-			out, err := child.Read(context.Background(), client.Window{})
+			out, err := child.Read(context.Background(), process.Window{})
 			if err != nil || out.Supervisor != process.SupervisorExited || out.GroupCleanup != process.CleanupConfirmed || out.DescendantCleanup != process.CleanupUnverified {
 				t.Fatal("wait/group facts lost or descendants promoted", out, err)
 			}
@@ -76,7 +76,7 @@ func TestCancelReapedSignalCannotRepairUnknownWaitOrPriorControl(t *testing.T) {
 			if got.err != nil || got.receipt == nil || got.receipt.Status != process.CancelStatusUnknown {
 				t.Fatal("no-effect stop repaired missing/prior-unknown facts", got)
 			}
-			out, err := child.Read(context.Background(), client.Window{})
+			out, err := child.Read(context.Background(), process.Window{})
 			if err != nil || out.Supervisor != process.SupervisorUnknown || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified {
 				t.Fatal("uncertain original evidence promoted", out, err)
 			}
@@ -141,7 +141,7 @@ func TestCancelPublishedRootWaitsForWatchdogGroupPublication(t *testing.T) {
 				}
 			}
 			settlementReceive(t, child.done)
-			out, err := child.Read(context.Background(), client.Window{})
+			out, err := child.Read(context.Background(), process.Window{})
 			if err != nil || out.Supervisor != process.SupervisorExited || (out.GroupCleanup == process.CleanupConfirmed) != helper.gone || out.DescendantCleanup != process.CleanupUnverified {
 				t.Fatal("observer poisoned late cleanup or invented group proof", out, err)
 			}
@@ -223,7 +223,7 @@ func settlementRootWait(t *testing.T, c *Child, root *settlementOwner) {
 	root.waitResult <- waited{result: exit{Code: &code, Waited: true, Drained: true, supervisorExited: true}}
 	deadline := time.After(time.Second)
 	for {
-		out, err := c.Read(context.Background(), client.Window{})
+		out, err := c.Read(context.Background(), process.Window{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -244,7 +244,7 @@ func settlementRootWait(t *testing.T, c *Child, root *settlementOwner) {
 func requireSettlement(t *testing.T, c *Child, root *settlementOwner, want process.SupervisorState) {
 	t.Helper()
 	settlementReceive(t, c.done)
-	out, err := c.Read(context.Background(), client.Window{})
+	out, err := c.Read(context.Background(), process.Window{})
 	if err != nil || out == nil || out.Supervisor != want || out.Root != process.RootExited || !out.Waited || !out.OutputDrained ||
 		!out.CancelRequested || out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified ||
 		root.waits.Load() != 1 || root.kills.Load() != 1 {
@@ -348,7 +348,7 @@ func TestChildCancellationSettlementConcurrentRequests(t *testing.T) {
 					}
 				}
 				requireSettlement(t, c, root, supervisor)
-				out, _ := c.Read(context.Background(), client.Window{})
+				out, _ := c.Read(context.Background(), process.Window{})
 				if out.TimedOut != (origin == "deadline") {
 					t.Fatal("joining cancellation changed the original timeout", out)
 				}
@@ -422,7 +422,7 @@ func TestChildCancellationSettlementAcknowledgementAloneIsNotCompletion(t *testi
 		t.Fatal("stop acknowledgement supplied original Wait")
 	default:
 	}
-	out, err := c.Read(context.Background(), client.Window{})
+	out, err := c.Read(context.Background(), process.Window{})
 	if err != nil || out.Supervisor != process.SupervisorRunning || out.Waited || out.OutputDrained || out.Root != process.RootRunning ||
 		out.GroupCleanup != process.CleanupPending || out.DescendantCleanup != process.CleanupPending {
 		t.Fatal("stop intent invented completion or cleanup", out, err)
@@ -472,7 +472,7 @@ func TestChildCancellationSettlementAcknowledgementCannotRepairIncompleteWait(t 
 			}
 			root.waitResult <- result
 			settlementReceive(t, c.done)
-			out, err := c.Read(context.Background(), client.Window{})
+			out, err := c.Read(context.Background(), process.Window{})
 			if err != nil || out == nil || out.Supervisor != process.SupervisorUnknown ||
 				out.GroupCleanup != process.CleanupUnverified || out.DescendantCleanup != process.CleanupUnverified ||
 				root.waits.Load() != 1 || root.kills.Load() != 1 {

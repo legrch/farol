@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -78,11 +77,11 @@ func (s deliveryRoot) apply(ctx context.Context, operation string, in wire.Compu
 		RelativePath: in.RelativePath, BeforeSHA256: in.ExpectedSHA256, OldText: in.Edits[0].OldText, NewText: in.Edits[0].NewText}))
 }
 
-func (s deliveryRoot) observe(ctx context.Context, pending folder.Pending) (capability.FolderOffer, error) {
+func (s deliveryRoot) observe(ctx context.Context, pending delivery.Pending) (capability.FolderOffer, error) {
 	return offerOf(s.owner.Observe(ctx, pending))
 }
 
-func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending folder.Pending) error {
+func (s deliveryRoot) acknowledge(ctx context.Context, receipt string, pending delivery.Pending) error {
 	return s.owner.Acknowledge(ctx, capability.FolderReceipt{ID: receipt, Pending: pending})
 }
 
@@ -95,8 +94,8 @@ func offerOf(offer *capability.FolderOffer, err error) (capability.FolderOffer, 
 }
 
 // pendingOf is a stored pending edit as the folder commands name it.
-func pendingOf(p delivery.Pending) folder.Pending {
-	return folder.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
+func pendingOf(p delivery.Pending) delivery.Pending {
+	return delivery.Pending{Backend: p.Backend, OperationID: p.OperationID, ProfileID: p.ProfileID, WorkspaceID: p.WorkspaceID,
 		RelativePath: p.RelativePath, BeforeSHA256: p.BeforeSHA256, SubmittedAt: p.SubmittedAt, ComputerGeneration: p.ComputerGeneration}
 }
 

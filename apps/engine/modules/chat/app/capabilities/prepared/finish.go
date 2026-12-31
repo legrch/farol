@@ -35,7 +35,7 @@ func (c *Capability) Finish(ctx context.Context, cmd capability.PreparedEnd) (*c
 	switch {
 	case err != nil:
 		result.RecordErr = err
-	case !record.Keeps(held.ID(), held.Kind, ended):
+	case !record.Keeps(held.ID(), held.Kind(), ended):
 		result.RecordErr = errUnconfirmed
 	default:
 		result.Record = record

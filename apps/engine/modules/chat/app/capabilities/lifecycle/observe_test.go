@@ -30,7 +30,7 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 	if err := c.Send(context.Background(), 100); err != nil {
 		t.Fatal(err)
 	}
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		if _, err := cancelOn(s, context.Background(), c.handle, c.handle.fixed.OperationID); err != domain.ErrLifecycleUnsettled {
 			t.Fatalf("cancel=%v", err)
 		}
@@ -38,7 +38,7 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 	if err := c.Observe(context.Background(), 100); err != domain.ErrLifecycleUnsettled {
 		t.Fatal("late observation published")
 	}
-	if c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 || len(b.sent) != 1 {
+	if c.handle.output.Accepted() || c.handle.frames.Snapshot().LastSequence != 0 || len(b.sent) != 1 {
 		t.Fatal("late observation reopened")
 	}
 }
@@ -48,18 +48,18 @@ func TestCancelledObservationLeavesAnotherWriterAndCursorAlone(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	w := newOtherWriter(t, s, j)
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		w.start()
 		cancel()
 	}
 	err := c.Observe(ctx, 100)
 	w.finish()
-	if err != domain.ErrLifecycleCancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || c.handle.frames.Snapshot().LastSequence != 0 {
+	if err != domain.ErrLifecycleCancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted() || c.handle.frames.Snapshot().LastSequence != 0 {
 		t.Fatalf("Observe=%v unknown=%v cursor=%d", err, s.unknown, c.handle.sourceSequence)
 	}
 	b.observeHook = nil
 	observeOK(t, c)
-	if c.handle.sourceSequence != 1 || !c.handle.output.Accepted {
+	if c.handle.sourceSequence != 1 || !c.handle.output.Accepted() {
 		t.Fatal("the cancelled read consumed the first event")
 	}
 }
@@ -176,7 +176,7 @@ func TestObservationDuringAnotherWriteTakesTheEventOnce(t *testing.T) {
 				var asked []uint64
 				written := j.count()
 				gate := s.deps.Gate
-				b.observeHook = func(r browser.ObserveRequest) {
+				b.observeHook = func(r browser.ObserveCommand) {
 					asked = append(asked, r.AfterSequence)
 					switch moment {
 					case "answered":
@@ -204,7 +204,7 @@ func TestObservationDuringAnotherWriteTakesTheEventOnce(t *testing.T) {
 				}
 				w.finish()
 				s.deps.Gate = gate
-				b.observeHook = func(r browser.ObserveRequest) { asked = append(asked, r.AfterSequence) }
+				b.observeHook = func(r browser.ObserveCommand) { asked = append(asked, r.AfterSequence) }
 				for range 4 - int(taken) {
 					observeOK(t, c)
 				}
@@ -268,7 +268,7 @@ func TestObservationRepeatsOnlyTheReleaseThatFoundTheJournalBusy(t *testing.T) {
 // from that answer.
 func TestObservationOfAMovedTurnIsBusyAndTakesNothing(t *testing.T) {
 	s, c, b, j := sentConversation(t)
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
 		view, err := s.queue.Snapshot(c.handle.fixed.Identity())
@@ -285,7 +285,7 @@ func TestObservationOfAMovedTurnIsBusyAndTakesNothing(t *testing.T) {
 	if err := c.Observe(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleBusy) {
 		t.Fatalf("Observe of a moved turn = %v", err)
 	}
-	if s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted || j.count() != writes {
+	if s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted() || j.count() != writes {
 		t.Fatal("a moved turn took the answer")
 	}
 }
@@ -359,7 +359,7 @@ func TestAPageThatIsGoneDuringAReadKeepsWhatIsKnown(t *testing.T) {
 func observationCannotPublishToAReplacementHandle(t *testing.T) {
 	s, c, b, j := sentConversation(t)
 	writes := j.count()
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		replacement := *c.handle
 		s.handles[replacement.fixed.OperationID] = &replacement
 	}
@@ -490,7 +490,7 @@ func TestUsefulModelConsumerDeltaBeforeBarrierReleasesTerminal(t *testing.T) {
 	observeOK(t, c)
 	observeOK(t, c)
 	entered, release := make(chan struct{}), make(chan struct{})
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		close(entered)
 		<-release
 	}
@@ -543,7 +543,7 @@ func TestATurnThatIsOverHasNothingMoreToShow(t *testing.T) {
 	if c.handle.releasedRevision == 0 {
 		t.Fatal("the turn was not released")
 	}
-	b.observeHook = func(browser.ObserveRequest) { t.Error("the page was asked") }
+	b.observeHook = func(browser.ObserveCommand) { t.Error("the page was asked") }
 	if err := live.Observe(ctx, 100); err != nil || s.unknown {
 		t.Fatal(err, s.unknown)
 	}

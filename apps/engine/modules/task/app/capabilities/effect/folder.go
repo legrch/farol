@@ -28,7 +28,7 @@ func (c *Capability) idle(ctx context.Context, grant *capability.HandoffGrant) e
 			}
 			continue
 		}
-		if !c.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
+		if !c.visible(grant, t.Binding(), t.Parent(), t.Admission().Binding) {
 			return domain.ErrBusy
 		}
 		// It may have ended since anybody looked.

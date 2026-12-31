@@ -41,7 +41,7 @@ func TestAdmitWithholdsALaunchWhoseRouteClosedDuringItsWrite(t *testing.T) {
 	j, m := filesystemFixture(t)
 	o, _ := New(m, "task", &atomic.Pointer[task.Standing]{})
 	r, _ := o.Select(ownerSelection())
-	i, next := filesystemCreate(task.Codex)
+	i, next := filesystemCreate(t, task.Codex)
 	m.publishing = r.Fence
 	if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); out != nil || !errors.Is(err, domain.ErrUnknown) {
 		t.Fatal("launch admitted over a closed route", out, err)
@@ -81,7 +81,7 @@ func TestALaunchRefusedForItsFolderSpendsNoEpoch(t *testing.T) {
 			if fenced {
 				store.meanwhile = r.Fence
 			}
-			i, next := filesystemCreate(task.Codex)
+			i, next := filesystemCreate(t, task.Codex)
 			if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); out != nil || !errors.Is(err, domain.ErrBusy) || m.writes.Load() != 0 {
 				t.Fatal(out, err)
 			}
@@ -106,27 +106,29 @@ func TestAContinueRefusedForItsFolderCanBeAskedAgain(t *testing.T) {
 	launched := filesystemLaunch(t, j, task.Codex)
 	prepared := filesystemComplete(t, j)
 	store := &busyJournal{AdmissionJournal: j, busy: true}
-	o, _ := New(store, launched.ID, &atomic.Pointer[task.Standing]{})
+	o, _ := New(store, launched.ID(), &atomic.Pointer[task.Standing]{})
 	scope := ownerSelection()
 	scope.TaskEpoch, scope.TurnID = 2, "next-turn"
 	r, err := o.Select(scope)
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := r.Read(filesystemCtx, launched.ID)
+	before, err := r.Read(filesystemCtx, launched.ID())
 	if err != nil {
 		t.Fatal(err)
 	}
-	i, _ := filesystemCreate(task.Codex)
-	i.OperationID, i.Action, i.Expected = "next", task.Continue, launched.Reference
+	i, _ := filesystemCreate(t, task.Codex)
+	i.OperationID, i.Action, i.Expected = "next", task.Continue, launched.Reference()
 	i.Admission.TaskEpoch, i.Admission.TurnID = 2, "next-turn"
-	prepared.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+	prepared = revised(t, prepared, func(v *task.Stored) {
+		v.Admission = task.ExecutionAdmission{Binding: i.Admission, State: task.AdmissionActive}
+	})
 	for range 2 {
 		if out, err := r.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: prepared}); out != nil || !errors.Is(err, domain.ErrBusy) {
 			t.Fatal(out, err)
 		}
 		reservationCurrent(t, r, false)
-		if o.binding != launched.Admission.Binding {
+		if o.binding != launched.Admission().Binding {
 			t.Fatal("the turn before was given up", o.binding)
 		}
 	}
@@ -175,7 +177,7 @@ func TestAMessageRefusedAsFullLeavesTheRouteAsItWas(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			message := task.Intent{OperationID: "message", TaskID: "task", Action: task.Message, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding, Parent: before.Task.Parent, Expected: before.Task.Reference, Admission: before.Task.Admission.Binding}
+			message := task.Intent{OperationID: "message", TaskID: "task", Action: task.Message, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding(), Parent: before.Task.Parent(), Expected: before.Task.Reference(), Admission: before.Task.Admission().Binding}
 			full.refusal = tc.refusal
 			if tc.fenced {
 				full.meanwhile = route.Fence
@@ -333,7 +335,7 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 				t.Fatal(op, err)
 			}
 			before, err := j.Read(filesystemCtx, "task")
-			if err != nil || (before.Pending == "") != tc.settled || (before.Task.Lifecycle == task.Refused) != tc.settled {
+			if err != nil || (before.Pending == "") != tc.settled || (before.Task.Lifecycle() == task.Refused) != tc.settled {
 				t.Fatal(before, err)
 			}
 			reservationCurrent(t, r, false)
@@ -341,9 +343,9 @@ func TestAnEffectWithoutAParentThatIsNotSentIsSettled(t *testing.T) {
 				return
 			}
 			// The folder is free for the next one.
-			i, next := filesystemCreate(task.Codex)
+			i, next := filesystemCreate(t, task.Codex)
 			i.OperationID, i.TaskID, i.Admission.TaskID, i.Parent = "second", "second", "second", task.Parent{}
-			next.ID, next.Admission.Binding, next.Parent = i.TaskID, i.Admission, i.Parent
+			next = revised(t, next, func(v *task.Stored) { v.ID, v.Admission.Binding, v.Parent = i.TaskID, i.Admission, i.Parent })
 			if admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil || !admitted.Claimed {
 				t.Fatal("the folder is held", err)
 			}
@@ -401,7 +403,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 					return s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Message, OperationID: operation, TaskID: "task", Message: "steer", DispatchID: "create"})
 				}
 			case task.Continue:
-				if seen, err := observed(filesystemCtx, r, provider, "task"); err != nil || seen.Lifecycle != task.Completed {
+				if seen, err := observed(filesystemCtx, r, provider, "task"); err != nil || seen.Lifecycle() != task.Completed {
 					t.Fatal(seen, err)
 				}
 				r, s = open(2)
@@ -417,7 +419,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 				t.Fatal(op, err)
 			}
 			now, err := j.Read(filesystemCtx, "task")
-			if err != nil || now.Pending != "" || now.Task.Lifecycle != after {
+			if err != nil || now.Pending != "" || now.Task.Lifecycle() != after {
 				t.Fatal(now, err)
 			}
 			reservationCurrent(t, r, false)
@@ -428,7 +430,7 @@ func TestAnEffectWithoutAParentWhoseRouteClosedDuringItsWriteIsSettled(t *testin
 			if out, err := s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Message, OperationID: "again", TaskID: "task", Message: "steer", DispatchID: "create"}); err == nil || sent != want {
 				t.Fatal("a message over a closed route", out, sent)
 			}
-			out, err := s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task", DispatchID: "create", Expected: now.Task.Reference})
+			out, err := s.Apply(filesystemCtx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task", DispatchID: "create", Expected: now.Task.Reference()})
 			if err != nil || out.State != task.Known || !out.CancelRequested {
 				t.Fatal("the turn cannot be stopped", out, err)
 			}

@@ -21,7 +21,7 @@ type Publication struct {
 	GrantHostGeneration, GrantComputerGeneration                    uint64
 	VerifiedComputerGeneration                                      uint64
 	VerifiedWorkspaceID, Access                                     string
-	Followup                                                        *Followup
+	Followup                                                        *Control
 	// Measured is that of the source.
 	Measured           bool
 	Message, Interrupt *Control

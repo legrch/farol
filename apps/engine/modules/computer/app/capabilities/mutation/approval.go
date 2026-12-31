@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type ownerAuthority struct {
@@ -63,7 +64,7 @@ func (s *ownerAuthority) current(ctx context.Context, workspaceID, path string, 
 		if err := authority.AuthorizeOwnerWrite(a, workspaceID, w.Root+"/"+path, s.clock.Now()); err != nil {
 			return err
 		}
-		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: w.Root, ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: w.Root, ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, ex := range a.ExcludedPaths {
 			if ex.WorkspaceID == workspaceID && authority.Within(w.Root, ex.Path) && ex.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(ex.Path, w.Root+"/"))

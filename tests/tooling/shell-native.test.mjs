@@ -47,5 +47,10 @@ describe("the Shell tests under Seatbelt", () => {
     expect(() =>
       shellNativePassed(lines(rest) + lines([first], "skip")),
     ).toThrow("SHELL_NATIVE_NOT_PASSED:" + first);
+    expect(() =>
+      shellNativePassed(
+        lines([`${first}/signal`], "skip") + lines(shellNativeTests),
+      ),
+    ).toThrow(`SHELL_NATIVE_SKIPPED:${first}/signal`);
   });
 });

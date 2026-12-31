@@ -27,36 +27,36 @@ func (before Task) Prepare(intent Intent, selected AdmissionBinding) (Operation,
 	if !before.valid() {
 		return Operation{}, domain.ErrInvalid
 	}
-	if before.ID != intent.TaskID || before.Binding != intent.Binding || before.Parent != intent.Parent || before.Reference != intent.Expected {
+	if before.id != intent.TaskID || before.binding != intent.Binding || before.parent != intent.Parent || before.run.Reference != intent.Expected {
 		return Operation{}, domain.ErrIdentity
 	}
 	if selected == (AdmissionBinding{}) {
 		return Operation{before, intent}, nil
 	}
-	if before.ID != selected.TaskID || intent.TaskID != selected.TaskID {
+	if before.id != selected.TaskID || intent.TaskID != selected.TaskID {
 		return Operation{}, domain.ErrIdentity
 	}
 	intent.Admission = selected
 	switch intent.Action {
 	case Create:
-		if before.Admission != (ExecutionAdmission{}) {
+		if before.admission != (ExecutionAdmission{}) {
 			return Operation{}, domain.ErrState
 		}
-		before.Admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
+		before.admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
 	case Continue, Resume:
 		if !before.CanAdvance(selected, "") {
 			return Operation{}, domain.ErrState
 		}
-		before.Admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
+		before.admission = ExecutionAdmission{Binding: selected, State: AdmissionActive}
 	default:
-		if before.Admission.Binding != selected {
+		if before.admission.Binding != selected {
 			return Operation{}, domain.ErrIdentity
 		}
-		if intent.Action == Message && before.Admission.State != AdmissionActive {
+		if intent.Action == Message && before.admission.State != AdmissionActive {
 			return Operation{}, domain.ErrState
 		}
 		if intent.Action == Cancel {
-			before.Admission.State = AdmissionRevoked
+			before.admission.State = AdmissionRevoked
 		}
 	}
 	return Operation{before, intent}, nil
@@ -90,12 +90,12 @@ func (t Operation) CheckReceipt(lineage Reference, r Receipt) error {
 
 func (t Operation) Apply(r Receipt) (Task, error) {
 	before, intent := t.prepared, t.intent
-	if before.ID == "" {
+	if before.id == "" {
 		return before, domain.ErrInvalid
 	}
 	if intent.Action == Deliver {
-		if r.State == Known && r.Reference == before.Reference || r.State == Rejected && ID(r.Code) {
-			before.DeliveryDispatchID = before.DispatchID
+		if r.State == Known && r.Reference == before.run.Reference || r.State == Rejected && ID(r.Code) {
+			before.run.DeliveryDispatchID = before.run.DispatchID
 			return before, nil
 		}
 		return before, domain.ErrIdentity
@@ -106,7 +106,7 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 			return before, domain.ErrInvalid
 		}
 		if intent.Action == Create {
-			next.Lifecycle = Refused
+			next.run.Lifecycle = Refused
 		}
 		return next.closed(), nil
 	}
@@ -119,7 +119,7 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 		if err != nil {
 			return before, err
 		}
-		next.Run = run
+		next.run = run
 	case Message:
 		if r.Reference != intent.Expected || r.Lifecycle != Running || r.Result != "" || r.CancelRequested {
 			return before, domain.ErrIdentity
@@ -129,7 +129,7 @@ func (t Operation) Apply(r Receipt) (Task, error) {
 			return before, domain.ErrIdentity
 		}
 		// Cancellation acknowledgement is only requested, never terminal proof.
-		next.CancelRequested = true
+		next.run.CancelRequested = true
 	default:
 		return before, domain.ErrInvalid
 	}
@@ -141,11 +141,11 @@ func validResult(text string) bool {
 }
 
 func (next Task) closed() Task {
-	if next.Admission.Binding == (AdmissionBinding{}) {
+	if next.admission.Binding == (AdmissionBinding{}) {
 		return next
 	}
-	if next.Admission.State != AdmissionRevoked && (next.Lifecycle.Terminal() || next.Lifecycle == Refused) {
-		next.Admission.State = AdmissionClosed
+	if next.admission.State != AdmissionRevoked && (next.run.Lifecycle.Terminal() || next.run.Lifecycle == Refused) {
+		next.admission.State = AdmissionClosed
 	}
 	return next
 }

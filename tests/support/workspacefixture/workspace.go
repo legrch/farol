@@ -10,11 +10,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
 // Witness is the one physical directory these workspaces report.
-var Witness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var Witness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
 
 type Workspace struct {
 	files.Unasked
@@ -52,7 +53,7 @@ func (w *Workspace) Search(_ context.Context, in client.SearchRequest) (*client.
 	if w.After != nil {
 		w.After()
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 
 type Settings struct {
@@ -75,7 +76,7 @@ func (n *Settings) List(_ context.Context, request client.ListRequest) (*client.
 }
 
 // The inspection of a root also reads its Git layout; this folder has none.
-func (n *Settings) GitMetadata(context.Context, client.Root, bool) (*authority.GitMetadata, error) {
+func (n *Settings) GitMetadata(context.Context, workspace.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 
@@ -92,5 +93,5 @@ func (w *Settings) Search(_ context.Context, in client.SearchRequest) (*client.S
 	if w.After != nil {
 		w.After()
 	}
-	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []client.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &client.SearchResponse{Binding: &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []workspace.Match{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }

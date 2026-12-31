@@ -568,4 +568,4 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}

@@ -28,8 +28,8 @@ type DescribeResult struct {
 // Every harness in the policy is validated by the same validator as Resolve.
 // It neither resolves a selection nor activates a harness. Inputs must remain
 // unchanged during this call; outputs retain no input or decoder-owned aliases.
-func (s *Service) Describe(_ context.Context, query DescribeQuery) (*DescribeResult, error) {
-	configJSON, harness, catalogueJSON := query.Config, query.Harness, query.Catalogue
+func (s *Service) Describe(_ context.Context, q DescribeQuery) (*DescribeResult, error) {
+	configJSON, harness, catalogueJSON := q.Config, q.Harness, q.Catalogue
 	if s == nil || s.decoder == nil || s.catalogue == nil {
 		return nil, &CatalogueFailure{Code: CatalogueUnavailable}
 	}

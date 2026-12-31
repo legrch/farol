@@ -17,10 +17,10 @@ const (
 // accepted reads the same proof when saving a transition and when recovering it.
 func (s *Repo) accepted(current session.Session) (session.Envelope, bool, error) {
 	done, ok := current.Completed()
-	if !ok || current.LastCheckpointID == nil {
+	if !ok || current.LastCheckpointID() == nil {
 		return session.Envelope{}, false, nil
 	}
-	head, found, err := s.checkpoint(current.Binding, *current.LastCheckpointID)
+	head, found, err := s.checkpoint(current.Binding(), *current.LastCheckpointID())
 	if err != nil || !found || head.Admission() != done {
 		return session.Envelope{}, false, err
 	}
@@ -58,7 +58,7 @@ func (s *Repo) confirmed(binding session.Binding, operationID string) (bool, err
 	if err != nil {
 		return false, err
 	}
-	if !found || current.Binding != binding {
+	if !found || current.Binding() != binding {
 		return false, nil
 	}
 	head, found, err := s.accepted(current)
@@ -105,13 +105,13 @@ func (s *Repo) operations(binding session.Binding, closing bool) (map[string]boo
 		return nil, err
 	}
 	if stored {
-		if current.Binding != binding {
+		if current.Binding() != binding {
 			return nil, refused(publicationBinding)
 		}
-		if current.Operation != nil {
-			ids[current.Operation.OperationID] = true
+		if current.Operation() != nil {
+			ids[current.Operation().OperationID] = true
 		}
-		if id := current.LastCompletedOperationID; id != nil {
+		if id := current.LastCompletedOperationID(); id != nil {
 			ids[*id] = true
 		}
 	}

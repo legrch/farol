@@ -15,7 +15,7 @@ func Restorable(d *document.Object) (connector.Restorable, error) {
 		Settings:          held,
 		TaskRoute:         relying(d),
 		PendingEdit:       d.Get("computer.pendingEdit") != nil,
-		ComputerReachable: connector.Reachability(d.Text("setup.computer.reachable")),
+		ComputerReachable: snapshot.Reachability(d.Text("setup.computer.reachable")),
 		ComputerUnknown:   d.Flag("setup.computer.outcomeUnknown"),
 	}, err
 }

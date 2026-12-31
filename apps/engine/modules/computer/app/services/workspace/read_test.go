@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 func TestFilePolicyReadDescriptorPreservesExactScopeAndRestrictions(t *testing.T) {
@@ -108,9 +109,9 @@ func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 	p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/src/private", RestrictionSource: authority.OwnerRestrictionSource}}
 	a.a.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/src/cache"}}
 	r.RelativePath = "readme"
-	r.Range = &Range{Offset: 2, Length: 4}
+	r.Range = &workspace.Range{Offset: 2, Length: 4}
 	next := uint64(6)
-	n.read = &client.ReadResponse{Text: "text", Bytes: 4, Page: &client.Page{Offset: 2, Size: 8, NextOffset: &next}}
+	n.read = &client.ReadResponse{Text: "text", Bytes: 4, Page: &workspace.Page{Offset: 2, Size: 8, NextOffset: &next}}
 	ctx := context.Background()
 	result, err := s.Read(ctx, r)
 	if err != nil {

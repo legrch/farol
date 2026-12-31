@@ -8,6 +8,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 const maxDate int64 = 8640000000000000
@@ -128,13 +130,13 @@ func Derive(f Saved, now int64, model *Selection, journalOnly bool) *CodexSource
 	if text(hc["version"]) != text(h["version"]) || text(hc["protocol"]) != text(h["protocol"]) || !yes(hc["projectBoundCreateStatus"]) || text(hc["schemaSha256"]) == text(h["schemaSha256"]) {
 		return nil
 	}
-	var follow *Followup
+	var follow *publication.Control
 	if text(followup["status"]) == "supported" {
 		fc := obj(followup["contract"])
 		if text(fc["baseSchemaSha256"]) != text(hc["schemaSha256"]) || text(fc["schemaSha256"]) == text(hc["schemaSha256"]) || text(fc["schemaSha256"]) == text(h["schemaSha256"]) {
 			return nil
 		}
-		follow = &Followup{Kind: text(fc["kind"]), Protocol: text(fc["protocol"]), BaseSchemaSHA256: text(fc["baseSchemaSha256"]), SchemaSHA256: text(fc["schemaSha256"])}
+		follow = &publication.Control{Kind: text(fc["kind"]), Protocol: text(fc["protocol"]), BaseSchemaSHA256: text(fc["baseSchemaSha256"]), SchemaSHA256: text(fc["schemaSha256"])}
 	} else if text(followup["code"]) == "CODEX_HOST_TASK_SOURCE_CHANGED" {
 		return nil
 	}
@@ -170,8 +172,8 @@ func Derive(f Saved, now int64, model *Selection, journalOnly bool) *CodexSource
 	out := &CodexSource{
 		ProjectID:                  text(r["projectId"]),
 		WorkspaceID:                text(r["workspaceId"]),
-		Project:                    Root{Path: text(r["projectRoot"]), Device: text(projectIdentity["device"]), Inode: text(projectIdentity["inode"]), GitCommonDirectory: text(r["gitCommonDirectory"])},
-		Writer:                     Root{Path: w.Root, Device: text(writerIdentity["device"]), Inode: text(writerIdentity["inode"]), GitCommonDirectory: text(git["commonDirectory"])},
+		Project:                    task.Root{Path: text(r["projectRoot"]), Device: text(projectIdentity["device"]), Inode: text(projectIdentity["inode"]), GitCommonDirectory: text(r["gitCommonDirectory"])},
+		Writer:                     task.Root{Path: w.Root, Device: text(writerIdentity["device"]), Inode: text(writerIdentity["inode"]), GitCommonDirectory: text(git["commonDirectory"])},
 		ModelAlias:                 model.ModelAlias,
 		Model:                      model.Model,
 		ConfigDigest:               model.ConfigSHA256,

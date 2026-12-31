@@ -21,8 +21,8 @@ type RecoverResult struct {
 }
 
 // Recover reads what the start shows. It is asked after the ledger recovered.
-func (s *Service) Recover(ctx context.Context, command RecoverCommand) (*RecoverResult, error) {
-	got, err := s.parts.Saved.Recover(ctx, command.FixtureOrigin)
+func (s *Service) Recover(ctx context.Context, cmd RecoverCommand) (*RecoverResult, error) {
+	got, err := s.parts.Saved.Recover(ctx, cmd.FixtureOrigin)
 	if err != nil {
 		return nil, err
 	}

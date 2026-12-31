@@ -5,11 +5,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
-func (a *Client) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (a *Client) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	if !a.validBinding(r.Binding) || !r.Requested.Valid() || !r.Required.Valid(r.Requested) || !kerneldigest.Valid(r.IntentDigest) || !validPrevious(r.PreviousUserTurnID, r.PreviousReplyID) {
 		return nil, Invalid
 	}
-	raw, err := a.call(browser.VerifySendCommand{Required: r.Required, Binding: r.Binding, Requested: r.Requested, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(r, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}

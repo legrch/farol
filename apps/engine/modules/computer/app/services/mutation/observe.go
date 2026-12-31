@@ -27,9 +27,9 @@ type ObserveResult struct{ Response *mutation.ConnectorOutcome }
 // outside all gates, so it is reconciled under that authority before
 // disclosure. At most one cold read and one retained observation occur; no
 // lease is renewed.
-func (on Slotted) Observe(ctx context.Context, query ObserveQuery) (*ObserveResult, error) {
+func (on Slotted) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, error) {
 	c := on.c
-	request, operation := query.Request, query.OperationID
+	request, operation := q.Request, q.OperationID
 	engines, ready := c.ready()
 	if !ready || ctx == nil || ctx.Err() != nil || !c.d.Valid(operation) || !c.d.Valid(request.WorkspaceID) || !mutation.RelativePath(request.RelativePath) {
 		return nil, mutation.InvalidRequest()

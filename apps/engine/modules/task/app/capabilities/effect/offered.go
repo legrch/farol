@@ -15,14 +15,14 @@ import (
 // started with. A turn whose end was reported takes no stop, although Codex may
 // still list it as running.
 func (c *Capability) Offered(ctx context.Context, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
-	if !grant.Control || found.Task.Binding != grant.Selection.Binding() {
+	if !grant.Control || found.Task.Binding() != grant.Selection.Binding() {
 		return task.Capabilities{}
 	}
 	granted, settled := grant.Capabilities.Granted(grant.Control), found.Pending == ""
 	return task.Capabilities{
 		Continue: settled && found.Task.Allows(task.Continue, granted),
-		Message:  settled && found.Task.Allows(task.Message, granted) && c.d.Lifetime.Standing(ctx, found.Task.Admission.Binding.Current()),
-		Cancel:   found.Task.Allows(task.Cancel, granted) && !c.reported(ctx, found.Task.DispatchID),
+		Message:  settled && found.Task.Allows(task.Message, granted) && c.d.Lifetime.Standing(ctx, found.Task.Admission().Binding.Current()),
+		Cancel:   found.Task.Allows(task.Cancel, granted) && !c.reported(ctx, found.Task.DispatchID()),
 	}
 }
 

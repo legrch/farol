@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/confinement"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/fence"
@@ -28,7 +29,7 @@ func Host(packaged *Config, launch Launch) *Config {
 
 // newFenced measures the host and returns its Factory. Whether the running
 // kernel can enforce the fence is decided by every start, which refuses.
-func newFenced(ctx context.Context, config Config, now clock.Clock, state client.Root, valid func(string) bool) (*Client, error) {
+func newFenced(ctx context.Context, config Config, now clock.Clock, state workspace.Root, valid func(string) bool) (*Client, error) {
 	if ctx == nil || ctx.Err() != nil || now == nil || valid == nil || !valid(config.RuntimeID) || strings.Contains(config.RuntimeID, "/") ||
 		!profile.ValidPath(config.Home) || !validProtectedState(state) {
 		return nil, ErrUnavailable
@@ -40,7 +41,7 @@ func newFenced(ctx context.Context, config Config, now clock.Clock, state client
 	return fencedFactory(ctx, config, now, state, valid, system), nil
 }
 
-func fencedFactory(ctx context.Context, config Config, now clock.Clock, state client.Root, valid func(string) bool, system fence.System) *Client {
+func fencedFactory(ctx context.Context, config Config, now clock.Clock, state workspace.Root, valid func(string) bool, system fence.System) *Client {
 	engine := processclient.ExecutablePin(system.Engine)
 	// The engine is its own backend, supervisor and mechanism here.
 	config.Support = processclient.RootScopedPlatformSupport{Backend: engine, Mechanism: engine}

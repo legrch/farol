@@ -62,8 +62,60 @@ func (o filesystemOperation) operation() repo.Operation {
 	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt.Told(), Settled: o.Settled}
 }
 
+// filesystemRecord is filesystemImage as it is written: encoding/json cannot see
+// the fields of a task.
+type filesystemRecord struct {
+	ProfileID  string
+	Version    uint8
+	Revision   uint64
+	Tasks      map[string]filesystemTask
+	Operations map[string]filesystemOperation
+}
+
+// filesystemTask is repo.Snapshot as the record stores it.
+type filesystemTask struct {
+	Task     filesystemRun
+	Revision uint64
+	Pending  string
+}
+
+// filesystemRun is task.Stored with its run written inline.
+type filesystemRun struct {
+	Admission task.ExecutionAdmission
+	ID        string
+	Binding   task.Binding
+	Parent    task.Parent
+	task.Run
+}
+
+func filesystemWritten(image *filesystemImage) filesystemRecord {
+	tasks := make(map[string]filesystemTask, len(image.Tasks))
+	for id, s := range image.Tasks {
+		t := s.Task
+		tasks[id] = filesystemTask{filesystemRun{t.Admission(), t.ID(), t.Binding(), t.Parent(), t.Run()}, s.Revision, s.Pending}
+	}
+	return filesystemRecord{image.ProfileID, image.Version, image.Revision, tasks, image.Operations}
+}
+
+// image refuses a record without its tasks, which the image made here would not
+// show, and a task that Restore refuses.
+func (r filesystemRecord) image() (*filesystemImage, error) {
+	if r.Tasks == nil {
+		return nil, domain.ErrUnknown
+	}
+	tasks := make(map[string]repo.Snapshot, len(r.Tasks))
+	for id, s := range r.Tasks {
+		t, err := task.Restore(task.Stored{Admission: s.Task.Admission, ID: s.Task.ID, Binding: s.Task.Binding, Parent: s.Task.Parent, Run: s.Task.Run})
+		if err != nil {
+			return nil, domain.ErrUnknown
+		}
+		tasks[id] = repo.Snapshot{Task: t, Revision: s.Revision, Pending: s.Pending}
+	}
+	return &filesystemImage{ProfileID: r.ProfileID, Version: r.Version, Revision: r.Revision, Tasks: tasks, Operations: r.Operations}, nil
+}
+
 type filesystemEnvelope struct {
-	Image  filesystemImage
+	Image  filesystemRecord
 	SHA256 string
 }
 
@@ -74,11 +126,12 @@ func filesystemEncode(image *filesystemImage) ([]byte, error) {
 	if !filesystemImageValid(image) {
 		return nil, domain.ErrInvalid
 	}
-	body, err := json.Marshal(image)
+	record := filesystemWritten(image)
+	body, err := json.Marshal(record)
 	if err != nil {
 		return nil, domain.ErrInvalid
 	}
-	out, err := json.Marshal(filesystemEnvelope{*image, digest.Of(body)})
+	out, err := json.Marshal(filesystemEnvelope{record, digest.Of(body)})
 	if err != nil {
 		return nil, domain.ErrInvalid
 	}
@@ -98,13 +151,17 @@ func filesystemDecode(data []byte) (*filesystemImage, error) {
 	if decoder.Decode(&envelope) != nil || !digest.Valid(envelope.SHA256) {
 		return nil, domain.ErrUnknown
 	}
-	canonical, err := filesystemEncode(&envelope.Image)
+	image, err := envelope.Image.image()
+	if err != nil {
+		return nil, err
+	}
+	canonical, err := filesystemEncode(image)
 	// Exact canonical bytes reject duplicate/case-aliased fields, null/missing
 	// collections, trailing JSON, invalid escape rewrites and unsupported format.
 	if err != nil || !bytes.Equal(canonical, data) {
 		return nil, domain.ErrUnknown
 	}
-	return &envelope.Image, nil
+	return image, nil
 }
 
 func filesystemText(s string) bool {
@@ -181,7 +238,7 @@ func filesystemImageValid(image *filesystemImage) bool {
 	for id, op := range image.Operations {
 		i := op.Intent
 		snapshot, found := image.Tasks[i.TaskID]
-		if !found || id != i.OperationID || !filesystemIntent(i) || i.Binding.ProfileID != image.ProfileID || i.Binding != snapshot.Task.Binding || i.Parent != snapshot.Task.Parent {
+		if !found || id != i.OperationID || !filesystemIntent(i) || i.Binding.ProfileID != image.ProfileID || i.Binding != snapshot.Task.Binding() || i.Parent != snapshot.Task.Parent() {
 			return false
 		}
 		if i.ExactDispatchID != "" {
@@ -191,11 +248,11 @@ func filesystemImageValid(image *filesystemImage) bool {
 			}
 		}
 		if i.Admission == (task.AdmissionBinding{}) {
-			if snapshot.Task.Admission != (task.ExecutionAdmission{}) {
+			if snapshot.Task.Admission() != (task.ExecutionAdmission{}) {
 				return false
 			}
 		} else {
-			a := snapshot.Task.Admission.Binding
+			a := snapshot.Task.Admission().Binding
 			if i.Admission.OwnerID != a.OwnerID || i.Admission.SessionID != a.SessionID || i.Admission.ParticipantID != a.ParticipantID || i.Admission.TaskEpoch > a.TaskEpoch {
 				return false
 			}
@@ -244,45 +301,45 @@ func filesystemImageValid(image *filesystemImage) bool {
 	}
 	for id, snapshot := range image.Tasks {
 		t := snapshot.Task
-		if !task.ID(id) || id != t.ID || creates[id] != 1 || snapshot.Revision == 0 || snapshot.Revision > image.Revision || !t.Binding.Valid() || !t.Parent.Valid() || !t.Lifecycle.Valid() || !filesystemText(t.Result) || !filesystemAdmission(t.Admission, id) {
+		if !task.ID(id) || id != t.ID() || creates[id] != 1 || snapshot.Revision == 0 || snapshot.Revision > image.Revision || !t.Binding().Valid() || !t.Parent().Valid() || !t.Lifecycle().Valid() || !filesystemText(t.Result()) || !filesystemAdmission(t.Admission(), id) {
 			return false
 		}
 		if snapshot.Pending != "" {
 			op, found := image.Operations[snapshot.Pending]
-			if !found || op.Settled || op.Intent.TaskID != id || op.Intent.Admission != t.Admission.Binding {
+			if !found || op.Settled || op.Intent.TaskID != id || op.Intent.Admission != t.Admission().Binding {
 				return false
 			}
 		}
-		if t.Lifecycle == task.Unknown || t.Lifecycle == task.Refused {
-			if t.Reference != (task.Reference{}) || t.DispatchID != "" || t.Result != "" || t.CancelRequested || t.DeliveryDispatchID != "" {
+		if t.Lifecycle() == task.Unknown || t.Lifecycle() == task.Refused {
+			if t.Reference() != (task.Reference{}) || t.DispatchID() != "" || t.Result() != "" || t.CancelRequested() || t.DeliveryDispatchID() != "" {
 				return false
 			}
-			if t.Lifecycle == task.Unknown && (snapshot.Pending == "" || image.Operations[snapshot.Pending].Intent.Action != task.Create) {
+			if t.Lifecycle() == task.Unknown && (snapshot.Pending == "" || image.Operations[snapshot.Pending].Intent.Action != task.Create) {
 				return false
 			}
 		} else {
-			op, found := image.Operations[t.DispatchID]
+			op, found := image.Operations[t.DispatchID()]
 			run, err := op.Intent.Launch(op.Receipt)
-			if !found || !op.Settled || op.Intent.TaskID != id || err != nil || run.DispatchID != t.DispatchID || run.Reference != t.Reference || run.Lifecycle != t.Lifecycle {
+			if !found || !op.Settled || op.Intent.TaskID != id || err != nil || run.DispatchID != t.DispatchID() || run.Reference != t.Reference() || run.Lifecycle != t.Lifecycle() {
 				return false
 			}
-			if t.Lifecycle.Terminal() && run.Result != t.Result {
+			if t.Lifecycle().Terminal() && run.Result != t.Result() {
 				return false
 			}
 		}
-		if snapshot.Pending == "" && t.Admission.State == task.AdmissionActive && (t.Lifecycle.Terminal() || t.Lifecycle == task.Refused) {
+		if snapshot.Pending == "" && t.Admission().State == task.AdmissionActive && (t.Lifecycle().Terminal() || t.Lifecycle() == task.Refused) {
 			return false
 		}
-		if t.Lifecycle == task.Refused && (snapshot.Pending != "" || !creation[id].Settled || creation[id].Receipt.State != task.Rejected) {
+		if t.Lifecycle() == task.Refused && (snapshot.Pending != "" || !creation[id].Settled || creation[id].Receipt.State != task.Rejected) {
 			return false
 		}
-		if t.DeliveryDispatchID != "" {
-			if t.DeliveryDispatchID != t.DispatchID || !t.Lifecycle.Terminal() {
+		if t.DeliveryDispatchID() != "" {
+			if t.DeliveryDispatchID() != t.DispatchID() || !t.Lifecycle().Terminal() {
 				return false
 			}
 			found := false
 			for _, op := range image.Operations {
-				if op.Intent.TaskID == id && op.Intent.Action == task.Deliver && op.Intent.Expected == t.Reference && op.Settled {
+				if op.Intent.TaskID == id && op.Intent.Action == task.Deliver && op.Intent.Expected == t.Reference() && op.Settled {
 					found = true
 				}
 			}

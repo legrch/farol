@@ -42,22 +42,22 @@ func (t *turn) control(ctx context.Context, req capability.HandoffEffect) (none 
 	if before == nil {
 		return none, domain.ErrNotFound
 	}
-	if expectedDispatchID != "" && before.Task.DispatchID != expectedDispatchID {
+	if expectedDispatchID != "" && before.Task.DispatchID() != expectedDispatchID {
 		return none, domain.ErrIdentity
 	}
-	if expectedReference != nil && before.Task.Reference != *expectedReference {
+	if expectedReference != nil && before.Task.Reference() != *expectedReference {
 		return none, domain.ErrIdentity
 	}
 	if before.Pending != replaces {
 		return none, domain.ErrUnknown
 	}
-	if err := t.permitted(ctx, req.Action, before.Task.Binding); err != nil {
+	if err := t.permitted(ctx, req.Action, before.Task.Binding()); err != nil {
 		return none, err
 	}
-	if before.Task.Binding.Provider != task.Codex {
+	if before.Task.Binding().Provider != task.Codex {
 		return none, domain.ErrUnavailable
 	}
-	caps, err := t.provider.Supports(ctx, before.Task.Binding)
+	caps, err := t.provider.Supports(ctx, before.Task.Binding())
 	if err != nil {
 		return none, err
 	}
@@ -67,7 +67,7 @@ func (t *turn) control(ctx context.Context, req capability.HandoffEffect) (none 
 	if !before.Task.Allows(req.Action, caps) {
 		return none, domain.ErrState
 	}
-	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: req.Action, Binding: before.Task.Binding, Parent: before.Task.Parent, Expected: before.Task.Reference}
+	intent := task.Intent{OperationID: req.OperationID, TaskID: req.TaskID, Action: req.Action, Binding: before.Task.Binding(), Parent: before.Task.Parent(), Expected: before.Task.Reference()}
 	if expectedReference != nil {
 		intent.ExactDispatchID = expectedDispatchID
 	}

@@ -93,7 +93,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 	switch out.Phase {
 	case "completed":
 		v := out.Receipt
-		if v == nil || out.Failure != nil || v.Operation != string(o.Operation) || v.RelativePath != path || v.Bytes > 8*1024*1024 || v.Replacements > 256 ||
+		if v == nil || out.Failure != nil || v.Operation != o.Operation || v.RelativePath != path || v.Bytes > 8*1024*1024 || v.Replacements > 256 ||
 			(v.Operation == "write" && v.Replacements != 0) || (v.Operation == "edit" && (v.Replacements == 0 || v.BeforeSHA256 == nil)) {
 			return invalid()
 		}
@@ -106,7 +106,7 @@ func MutationResult(slot capability.Slot, call, operation, workspace, path strin
 			}
 			result.RemoveReceipt = &computerv1.RemoveReceipt{Operation: "remove", RelativePath: v.RelativePath, BeforeSha256: text(*v.BeforeSHA256)}
 		} else {
-			result.Receipt = &computerv1.MutationReceipt{Operation: text(v.Operation), RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, AfterSha256: text(v.AfterSHA256)}
+			result.Receipt = &computerv1.MutationReceipt{Operation: text(string(v.Operation)), RelativePath: v.RelativePath, Bytes: v.Bytes, Replacements: v.Replacements, AfterSha256: text(v.AfterSHA256)}
 			if v.BeforeSHA256 != nil {
 				hash := text(*v.BeforeSHA256)
 				result.Receipt.BeforeSha256 = &hash

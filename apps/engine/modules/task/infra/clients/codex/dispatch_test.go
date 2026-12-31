@@ -59,7 +59,7 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 				}
 				receipt, code = stopped, "CODEX_ACTIVE_TURN_REQUIRED"
 			case task.Continue:
-				if seen, err := observed(ctx, route, c, "task-exact"); err != nil || seen.Lifecycle != task.Completed {
+				if seen, err := observed(ctx, route, c, "task-exact"); err != nil || seen.Lifecycle() != task.Completed {
 					t.Fatal(seen, err)
 				}
 				status = "inProgress"
@@ -79,7 +79,7 @@ func TestSourceOnlyRefusalBeforeWriteSettlesInJournal(t *testing.T) {
 				t.Fatal("refused operation left pending", snapshot, err)
 			}
 			seen, err := observed(ctx, route, c, "task-exact")
-			if err != nil || seen.Lifecycle != ended {
+			if err != nil || seen.Lifecycle() != ended {
 				t.Fatal("end of the task hidden", seen, err)
 			}
 			if len(f.seen("thread/start"))+len(f.seen("turn/start"))+len(f.seen("turn/steer"))+len(f.seen("turn/interrupt")) != mutations {

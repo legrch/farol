@@ -3,6 +3,11 @@
 // authority, IO, ambient clock or execution.
 package source
 
+import (
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+)
+
 // MaxSafe bounds every clock and generation of saved evidence.
 const MaxSafe int64 = 9007199254740991
 
@@ -23,25 +28,11 @@ type Workspace struct {
 	GitHistoryApproved        *bool
 }
 
-type Root struct {
-	Path               string
-	Device             string
-	Inode              string
-	GitCommonDirectory string
-}
-
-type Followup struct {
-	Kind             string
-	Protocol         string
-	BaseSchemaSHA256 string
-	SchemaSHA256     string
-}
-
 type CodexSource struct {
 	ProjectID                  string
 	WorkspaceID                string
-	Project                    Root
-	Writer                     Root
+	Project                    task.Root
+	Writer                     task.Root
 	ModelAlias                 string
 	Model                      string
 	Effort                     *string
@@ -51,7 +42,7 @@ type CodexSource struct {
 	Protocol                   string
 	BaseSchemaSHA256           string
 	HandoffSchemaSHA256        string
-	Followup                   *Followup
+	Followup                   *publication.Control
 	SocketPath                 string
 	ExpectedCodexHome          string
 	Sandbox                    string

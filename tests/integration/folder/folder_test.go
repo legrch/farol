@@ -30,10 +30,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 )
@@ -305,7 +308,7 @@ func (d *desktop) answer(event, name string, into any) error {
 }
 
 type reply struct {
-	Root                                  capability.FolderRoot
+	Root                                  workspace.Root
 	WritableByOthers                      bool
 	GitMetadata                           *authority.GitMetadata
 	Entries                               []string
@@ -347,7 +350,7 @@ func (d *desktop) Search(_ context.Context, scope capability.FolderScope) (*capa
 	for _, match := range found.Matches {
 		line, err := strconv.ParseUint(match.Line, 10, 64)
 		must(d.t, err)
-		out.Matches = append(out.Matches, folder.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
+		out.Matches = append(out.Matches, workspace.Match{Path: match.Path, Line: line, Text: match.Text, Truncated: match.Truncated})
 	}
 	return out, nil
 }
@@ -387,7 +390,7 @@ type offered struct {
 	}
 }
 
-func (d *desktop) offer(event, name string, held folder.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) offer(event, name string, held delivery.Pending) (*capability.FolderOffer, error) {
 	var found offered
 	if err := d.answer(event, name, &found); err != nil {
 		return nil, err
@@ -405,7 +408,7 @@ func (d *desktop) offer(event, name string, held folder.Pending) (*capability.Fo
 	if r := found.Result.Receipt; r != nil {
 		size, err := strconv.ParseUint(r.Bytes, 10, 64)
 		must(d.t, err)
-		out.Written = &folder.Written{RelativePath: r.RelativePath, Operation: r.Operation, Bytes: size,
+		out.Written = &mutation.Receipt{RelativePath: r.RelativePath, Operation: mutation.Kind(r.Operation), Bytes: size,
 			Replacements: r.Replacements, BeforeSHA256: r.BeforeSHA256, AfterSHA256: r.AfterSHA256}
 	}
 	return out, nil
@@ -413,10 +416,10 @@ func (d *desktop) offer(event, name string, held folder.Pending) (*capability.Fo
 
 func (d *desktop) Apply(_ context.Context, e capability.FolderEdit) (*capability.FolderOffer, error) {
 	event := fmt.Sprintf("edit:%s|%d|%s|%s|%s|%s|%s", e.OperationID, e.Generation, e.WorkspaceID, e.RelativePath, e.BeforeSHA256, e.OldText, e.NewText)
-	return d.offer(event, "edit", folder.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
+	return d.offer(event, "edit", delivery.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
 }
 
-func (d *desktop) Observe(_ context.Context, held folder.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) Observe(_ context.Context, held delivery.Pending) (*capability.FolderOffer, error) {
 	return d.offer("observe:"+held.OperationID, "observe", held)
 }
 

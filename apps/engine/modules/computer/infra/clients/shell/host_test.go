@@ -10,9 +10,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fence"
 )
 
@@ -37,7 +37,7 @@ func TestHostKeepsPackagedSupportAndNeedsTheJournal(t *testing.T) {
 }
 
 func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
-	root := client.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := workspace.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}
 	config := Config{RuntimeID: "child", Home: "/home/owner", fenced: true}
 	system := fence.System{Engine: fence.Pin{Path: "/opt/farol", SHA256: "e"}, Tools: []fence.Pin{{Path: fence.Shell, SHA256: "a"}, {Path: "/usr/bin/git", SHA256: "b"}}}
 	f := fencedFactory(context.Background(), config, fixedClock{}, root, validID, system)
@@ -50,10 +50,10 @@ func TestFencedFactoryPinsTheMeasuredHost(t *testing.T) {
 			t.Fatal("a platform without a fence has a shell", err)
 		}
 	}
-	for name, change := range map[string]func(*Config, *client.Root){
-		"runtime": func(c *Config, _ *client.Root) { c.RuntimeID = "a/b" },
-		"home":    func(c *Config, _ *client.Root) { c.Home = "home" },
-		"state":   func(_ *Config, r *client.Root) { r.Inode = "0" },
+	for name, change := range map[string]func(*Config, *workspace.Root){
+		"runtime": func(c *Config, _ *workspace.Root) { c.RuntimeID = "a/b" },
+		"home":    func(c *Config, _ *workspace.Root) { c.Home = "home" },
+		"state":   func(_ *Config, r *workspace.Root) { r.Inode = "0" },
 	} {
 		c, r := config, root
 		change(&c, &r)
@@ -116,7 +116,7 @@ func TestARefusedFencedSelectionKeepsNoDirectory(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "farol-shell-1")
 		system := fence.System{Tools: []fence.Pin{{Path: fence.Shell}}}
 		f := fencedFactory(context.Background(), Config{RuntimeID: "child", Home: "/home/owner", fenced: fenced}, fixedClock{now: now},
-			client.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}, validID, system)
+			workspace.Root{Path: "/home/owner/.farol/computer", Device: "1", Inode: "9"}, validID, system)
 		f.scratch = func(context.Context) (Scratch, error) { return Scratch{Path: path}, os.Mkdir(path, 0o700) }
 		gone := errors.New("the root is gone")
 		f.rootIdentity = func(string) (authority.RootIdentity, error) { return authority.RootIdentity{}, gone }

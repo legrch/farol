@@ -20,8 +20,8 @@ type RetainCommand struct {
 type RetainResult struct{ conversation.Known }
 
 // Retain keeps of a finished task what its outcome asks for.
-func (s *Service) Retain(ctx context.Context, command RetainCommand) (*RetainResult, error) {
-	known, err := s.parts.Saved.Retain(ctx, command.OperationID, command.Outcome, conversation.Shown{Routed: command.Routed, Address: command.Address})
+func (s *Service) Retain(ctx context.Context, cmd RetainCommand) (*RetainResult, error) {
+	known, err := s.parts.Saved.Retain(ctx, cmd.OperationID, cmd.Outcome, conversation.Shown{Routed: cmd.Routed, Address: cmd.Address})
 	if err != nil {
 		return nil, err
 	}

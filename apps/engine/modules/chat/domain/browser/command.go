@@ -32,6 +32,9 @@ type VerifySendCommand struct {
 	DeadlineMillis                                    uint64
 }
 
+// SendCommand carries the prompt only for its Send: it is never an Activity or
+// journal field. The desktop checks the exact binding and the inserted bytes
+// before its one Send.
 type SendCommand struct {
 	Binding              turn.Binding
 	Verification         SendVerification
@@ -40,8 +43,9 @@ type SendCommand struct {
 }
 
 type ObserveCommand struct {
-	Binding        turn.Binding
-	AfterSequence  uint64
+	Binding       turn.Binding
+	AfterSequence uint64
+	// Limit zero selects MaxObserveEvents; a page can never exceed that cap.
 	Limit          int
 	DeadlineMillis uint64
 }
@@ -51,6 +55,7 @@ type CancelCommand struct {
 	DeadlineMillis uint64
 }
 
+// DisposeCommand is tied to the lease even when no document was bound.
 type DisposeCommand struct {
 	Lease          turn.Reservation
 	DeadlineMillis uint64

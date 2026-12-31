@@ -140,7 +140,6 @@
         "Leaf",
         "Mutation",
         "Name",
-        "Phase",
         "RunID",
         "Scratch",
         "Steps",
@@ -190,6 +189,10 @@
         "wall",
         "workspace.selftest.scratch"
       ]
+    },
+    {
+      "why": "The answer about one edit (the phase, how it was published and its receipt) uses the receipt and the failure of the record itself, so the reader of the source follows it from the record. It is told to the caller and never stored: the codec writes the record alone, under the keys it always had.",
+      "added": ["Publication", "durable", "memory_only"]
     }
   ],
   "computer-access": [
@@ -1240,7 +1243,6 @@
         "Attempt",
         "Availability",
         "Binding",
-        "BlockedCode",
         "CHECKPOINT_CONTENT_INVALID",
         "CHECKPOINT_CONTENT_OVERSIZED",
         "CHECKPOINT_ENVELOPE_INVALID",
@@ -1278,9 +1280,6 @@
         "HostThreadID",
         "Key",
         "KeyDecisions",
-        "LastCheckpointID",
-        "LastCompletedOperationID",
-        "LastCompletedRequest",
         "LatestCorrections",
         "Limits",
         "Loaded",
@@ -1291,7 +1290,6 @@
         "NextSafeStep",
         "ObservedEffort",
         "ObservedModel",
-        "Operation",
         "OperationID",
         "OperationRef",
         "Original",
@@ -1456,6 +1454,10 @@
         "TASK_FULL_ACCESS_REQUIRED",
         "TASK_REVISION_CHANGED"
       ]
+    },
+    {
+      "why": "A member of the in-memory value a repository hands to task.Restore. The stored record writes the run inline, and its bytes are pinned by a test.",
+      "added": ["Run"]
     }
   ],
   "quit-receipt": [

@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	processclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -26,7 +27,7 @@ func (c fixedClock) Now() time.Time { return c.now }
 func validID(id string) bool { return id != "" && !strings.ContainsAny(id, "/ ") }
 
 func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
-	root := client.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := workspace.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
 	for name, test := range map[string]struct {
 		ctx   context.Context
 		clock clock.Clock
@@ -43,7 +44,7 @@ func TestNewDoesNotReplaceMissingSupport(t *testing.T) {
 }
 
 func TestProtectedStateNeedsCanonicalNumericIdentity(t *testing.T) {
-	for state, want := range map[client.Root]bool{
+	for state, want := range map[workspace.Root]bool{
 		{Path: "/Users/owner/.farol", Device: "1", Inode: "9"}:  true,
 		{Path: "relative", Device: "1", Inode: "9"}:             false,
 		{Path: "/Users/owner/.farol", Device: "01", Inode: "9"}: false,
@@ -93,7 +94,7 @@ func TestSelectRefusesBeforeAnyStepWithoutItsParts(t *testing.T) {
 // Neither an absent nor a refused selection composes a shell. A qualified one
 // needs real pinned support, which no unit test supplies.
 func TestSelectionIsNoneWithoutQualifiedSupport(t *testing.T) {
-	root := client.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
+	root := workspace.Root{Path: "/Users/owner/.farol/computer", Device: "1", Inode: "9"}
 	for name, config := range map[string]*Config{"absent": nil, "unsupported": {RuntimeID: "runtime", Home: "/Users/owner"}} {
 		if selected, reason := Selection(context.Background(), config, fixedClock{}, root, validID); selected != nil || reason != process.RefusalConfinementPolicy {
 			t.Fatal(name, "composed a shell")
@@ -108,7 +109,7 @@ func TestNewKeepsTheNativeRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	config.Support.Compiler = "unsupported"
-	state := client.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
+	state := workspace.Root{Path: "/Users/fixture/state", Device: "1", Inode: "9"}
 	_, err = New(t.Context(), *config, fixedClock{}, state, validID)
 	var failure *process.NativeFailure
 	if !errors.Is(err, ErrUnavailable) || !errors.As(err, &failure) || failure.Reason != process.RefusalConfinementPolicy {
@@ -254,11 +255,11 @@ func newSelectingWithApproval(t *testing.T, configure func(*authority.Approval))
 
 // selectShell classifies a refused preparation exactly as the process owner does.
 func (s *selecting) selectShell(ctx context.Context, request process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {
-	prepared, workspace, err := s.factory.Select(ctx, s.lease, request)
+	prepared, observed, err := s.factory.Select(ctx, s.lease, request)
 	if err != nil {
 		return nil, nil, process.Preparation(err, context.DeadlineExceeded, context.Canceled)
 	}
-	return prepared, workspace, nil
+	return prepared, observed, nil
 }
 
 func shellFactoryRequest() process.ShellInput {
@@ -377,7 +378,7 @@ func TestConnectorShellFactoryRefusesExpiredRevokedOrCancelledSelection(t *testi
 }
 
 func TestConnectorShellFactoryDoesNotReplaceMissingSupport(t *testing.T) {
-	if f, err := New(context.Background(), Config{}, &movedClock{}, client.Root{}, envelope.ValidID); err == nil || f != nil {
+	if f, err := New(context.Background(), Config{}, &movedClock{}, workspace.Root{}, envelope.ValidID); err == nil || f != nil {
 		t.Fatal("missing support enabled Shell")
 	}
 }

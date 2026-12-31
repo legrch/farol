@@ -387,7 +387,11 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 		route := f.routes[len(f.routes)-1]
 		op, current := repo.Operation{Intent: intent}, b
 		route.op, route.current = &op, &current
-		route.state = &repo.Snapshot{Pending: intent.OperationID, Task: task.Task{ID: intent.TaskID, Binding: intent.Binding, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: state}, Run: task.Run{DispatchID: "dispatch", Reference: intent.Expected, Lifecycle: task.Running}}}
+		reference := intent.Expected
+		if reference == (task.Reference{}) {
+			reference = task.Reference{ThreadID: "thread", TurnID: "provider-turn"}
+		}
+		route.state = &repo.Snapshot{Pending: intent.OperationID, Task: restored(t, task.Stored{ID: intent.TaskID, Binding: intent.Binding, Admission: task.ExecutionAdmission{Binding: intent.Admission, State: state}, Run: task.Run{DispatchID: "dispatch", Reference: reference, Lifecycle: task.Running}})}
 		if change != nil {
 			change(route, &intent)
 		}
@@ -411,4 +415,21 @@ func TestNewRefusesALifetimeWithoutTurnsOrFlags(t *testing.T) {
 			t.Fatal(name, made, err)
 		}
 	}
+}
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revised is the task with some of its parts stored differently.
+func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
+	t.Helper()
+	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	change(&s)
+	return restored(t, s)
 }

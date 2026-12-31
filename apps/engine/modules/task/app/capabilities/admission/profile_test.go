@@ -75,7 +75,7 @@ func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	if op, err := profile.Lookup(filesystemCtx, "create"); err != nil || op == nil || op.Intent.TaskID != "task" {
 		t.Fatal(op, err)
 	}
-	if v, err := profile.Read(filesystemCtx, "task"); err != nil || v == nil || v.Task.ID != "task" {
+	if v, err := profile.Read(filesystemCtx, "task"); err != nil || v == nil || v.Task.ID() != "task" {
 		t.Fatal(v, err)
 	}
 }

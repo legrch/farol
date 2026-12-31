@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Deps are the publication the folder commands read under and the parts
@@ -105,12 +106,8 @@ func unread(err error) error {
 // crossed is a reply that does not answer the asked read.
 var crossed = &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
 
-func measured(l *capability.DirectoryRead) capability.FolderRoot {
-	return capability.FolderRoot{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
-}
-
-func root(found client.Root) capability.FolderRoot {
-	return capability.FolderRoot{Path: found.Path, Device: found.Device, Inode: found.Inode}
+func measured(l *capability.DirectoryRead) workspace.Root {
+	return workspace.Root{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
 }
 
 func asked(scope capability.FolderScope, workspaceID, relativePath string) bool {
@@ -124,14 +121,14 @@ func asked(scope capability.FolderScope, workspaceID, relativePath string) bool 
 // native execution retains the caller's cancellation context. With inspectOnly it
 // checks the directory and returns its physical access, without collecting child
 // entries. It changes no state.
-func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOnly bool) (*capability.DirectoryRead, error) {
+func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly bool) (*capability.DirectoryRead, error) {
 	if s == nil || s.current == nil || s.native == nil || s.clock == nil {
 		return nil, browse.Unavailable()
 	}
 	if err := active(ctx, s.clock.Now()); err != nil {
 		return nil, err
 	}
-	if !authority.OwnerIdentifier(query.WorkspaceID, 120) || !browse.Relative(query.RelativePath) {
+	if !authority.OwnerIdentifier(q.WorkspaceID, 120) || !browse.Relative(q.RelativePath) {
 		return nil, authority.Fail("COMPUTER_INVALID_REQUEST", "contract")
 	}
 	var initial authority.Approval
@@ -144,12 +141,12 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 		if err := active(ctx, now); err != nil {
 			return err
 		}
-		w, found := authority.FindApproved(a, query.WorkspaceID)
+		w, found := authority.FindApproved(a, q.WorkspaceID)
 		if !found {
 			return authority.Fail("AUTHORITY_PATH_DENIED", "computer-approval")
 		}
-		target = browse.Join(w.Root, query.RelativePath)
-		if err := authority.AuthorizeOwnerList(a, query.WorkspaceID, target, now); err != nil {
+		target = browse.Join(w.Root, q.RelativePath)
+		if err := authority.AuthorizeOwnerList(a, q.WorkspaceID, target, now); err != nil {
 			return err
 		}
 		initial = a.Clone()
@@ -162,7 +159,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
@@ -176,7 +173,7 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 	if err := liveLease(ctx, s.clock.Now(), deadline); err != nil {
 		return nil, err
 	}
-	nativeRequest := client.ListRequest{Workspace: descriptor, RelativePath: query.RelativePath}
+	nativeRequest := client.ListRequest{Workspace: descriptor, RelativePath: q.RelativePath}
 	nativeRequest.Workspace.DeniedPaths = slices.Clone(descriptor.DeniedPaths)
 	var checked *client.ListResponse
 	if inspectOnly {
@@ -196,14 +193,14 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 	// Keep empty listings representable as a JSON array at the wire boundary.
 	entries := append([]string{}, checked.Entries...)
 	truncated := checked.Truncated
-	if binding.RelativePath != query.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
+	if binding.RelativePath != q.RelativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
 	}
 	root := witnessedRoot(binding)
 	var metadata *authority.GitMetadata
-	if inspectOnly && query.RelativePath == "." {
+	if inspectOnly && q.RelativePath == "." {
 		// The Git layout is a second read, so it is admitted like the first.
-		if err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, nil); err != nil {
+		if err = s.stillAdmitted(ctx, initial, q.WorkspaceID, target, deadline, nil); err != nil {
 			return nil, err
 		}
 		if metadata, err = s.discover(ctx, root, historyApproved); err != nil {
@@ -217,13 +214,13 @@ func (s *reading) directory(ctx context.Context, query directoryQuery, inspectOn
 			return nil, malformed()
 		}
 		seen[name] = true
-		if err := authority.AuthorizeOwnerList(initial, query.WorkspaceID, target+"/"+name, s.clock.Now()); err != nil {
+		if err := authority.AuthorizeOwnerList(initial, q.WorkspaceID, target+"/"+name, s.clock.Now()); err != nil {
 			return nil, err
 		}
 	}
 	var result *capability.DirectoryRead
-	err = s.stillAdmitted(ctx, initial, query.WorkspaceID, target, deadline, func() {
-		result = &capability.DirectoryRead{WorkspaceID: query.WorkspaceID, RelativePath: query.RelativePath,
+	err = s.stillAdmitted(ctx, initial, q.WorkspaceID, target, deadline, func() {
+		result = &capability.DirectoryRead{WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath,
 			Root: root.Path, RootIdentity: authority.RootIdentity{Device: root.Device, Inode: root.Inode},
 			WritableByOthers: binding.WritableByOthers, Entries: slices.Clone(entries), Truncated: truncated,
 			GitMetadata: metadata}
@@ -263,7 +260,7 @@ func (s *reading) stillAdmitted(ctx context.Context, initial authority.Approval,
 // discover reads the Git layout of the inspected root. A layout that is not
 // followed grants nothing and the folder still passes. A path that no longer
 // names the inspected folder publishes nothing.
-func (s *reading) discover(ctx context.Context, root client.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (s *reading) discover(ctx context.Context, root workspace.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	found, err := s.native.GitMetadata(ctx, root, historyApproved)
 	var refused *domain.AuthorityFailure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
@@ -275,11 +272,11 @@ func (s *reading) discover(ctx context.Context, root client.Root, historyApprove
 // witnessedRoot reports the approved root's path with the identity this
 // operation measured natively (path-bound approval: the saved pair is only
 // the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding client.DirectoryBinding) client.Root {
+func witnessedRoot(binding client.DirectoryBinding) workspace.Root {
 	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
 		return binding.ApprovedRoot
 	}
-	return client.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
+	return workspace.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
 }
 
 // Preserve callback failures even if a broken port swallows them. A skipped,

@@ -180,9 +180,7 @@ type told struct {
 func (o *told) List(context.Context) ([]repo.ProfileTask, error) { return o.rows, o.err }
 
 func (o *told) Read(context.Context, string) (*repo.Snapshot, error) {
-	found := &repo.Snapshot{Task: task.Task{ID: named}}
-	found.Task.Admission.Binding.OwnerID = "owner"
-	return found, nil
+	return &repo.Snapshot{Task: o.rows[0].Snapshot.Task}, nil
 }
 
 func (o *told) Lookup(context.Context, string) (*repo.Operation, error) { return nil, nil }
@@ -195,13 +193,12 @@ func (o *told) Stop(ctx context.Context, _ capability.HandoffParty, c capability
 
 func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
 	e := start(t)
-	found := repo.ProfileTask{Snapshot: repo.Snapshot{Task: task.Task{ID: named, Binding: e.Grant.Selection.Binding()}}}
-	found.Snapshot.Task.Admission.Binding.OwnerID = "owner"
+	found := repo.ProfileTask{Snapshot: repo.Snapshot{Task: restored(t, task.Stored{Admission: owners(named), ID: named, Binding: e.Grant.Selection.Binding(), Run: task.Run{Lifecycle: task.Unknown}})}}
 	op := &told{rows: []repo.ProfileTask{found}, stopped: capability.HandoffStopped{Receipt: task.Receipt{State: task.Uncertain}}}
 	parts := e.parts
 	parts.Journal, parts.Effects = op, op
 	s := serving(e, &parts, &handofffixture.OwnerWay{E: e.Engine})
-	if rows, err := rowsOf(context.Background(), s); err != nil || len(rows) != 1 || rows[0].Folder != found.Snapshot.Task.Binding.Writer.Path {
+	if rows, err := rowsOf(context.Background(), s); err != nil || len(rows) != 1 || rows[0].Folder != found.Snapshot.Task.Binding().Writer.Path {
 		t.Fatal(rows, err)
 	}
 	asked := press()
@@ -291,3 +288,25 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffO
 
 // idle is a step of an owner that has nothing to end.
 func idle(context.Context) error { return nil }
+
+func restored(t *testing.T, s task.Stored) task.Task {
+	t.Helper()
+	v, err := task.Restore(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// revised is the task with some of its parts stored differently.
+func revised(t *testing.T, v task.Task, change func(*task.Stored)) task.Task {
+	t.Helper()
+	s := task.Stored{Admission: v.Admission(), ID: v.ID(), Binding: v.Binding(), Parent: v.Parent(), Run: v.Run()}
+	change(&s)
+	return restored(t, s)
+}
+
+// owners is a closed admission of the owner of these tests.
+func owners(taskID string) task.ExecutionAdmission {
+	return task.ExecutionAdmission{Binding: task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: taskID, TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"}, State: task.AdmissionClosed}
+}

@@ -8,36 +8,62 @@ package retained
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
+// Stored is s as its record reads back with members in place of its own.
+func Stored(s session.Session, members ...codec.Member) session.Session {
+	value := s.Value()
+	for _, member := range members {
+		at := slices.IndexFunc(value, func(held codec.Member) bool { return held.Name == member.Name })
+		value[at] = member
+	}
+	read, ok := session.Read(value)
+	if !ok {
+		panic("retained: the record does not read back: " + string(session.Encode(value)))
+	}
+	return read
+}
+
+func compaction(o session.Operation) codec.Member {
+	optional := func(s *string) any {
+		if s == nil {
+			return nil
+		}
+		return *s
+	}
+	return codec.Member{Name: "operation", Value: append(o.Request.Value(),
+		codec.Member{Name: "sourceEpoch", Value: float64(o.SourceEpoch)}, codec.Member{Name: "summaryDispatch", Value: string(o.SummaryDispatch)},
+		codec.Member{Name: "checkpointId", Value: optional(o.CheckpointID)}, codec.Member{Name: "hostContextRef", Value: optional(o.HostContextRef)})}
+}
+
+func phase(p session.Phase) codec.Member {
+	return codec.Member{Name: "phase", Value: string(p)}
+}
+
 // Begun is s with the compaction of request just opened.
 func Begun(s session.Session, request session.Request) session.Session {
-	s.Phase = session.Quiescing
-	s.Operation = &session.Operation{Request: request, SourceEpoch: s.Epoch, SummaryDispatch: session.NotObserved}
-	return s
+	return Stored(s, phase(session.Quiescing), compaction(session.Operation{Request: request, SourceEpoch: s.Epoch(), SummaryDispatch: session.NotObserved}))
 }
 
 // Offered is s with its stored checkpoint offered to the host.
 func Offered(s session.Session) session.Session {
-	s.Phase = session.HandoffOffered
-	return s
+	return Stored(s, phase(session.HandoffOffered))
 }
 
 // Confirmed is s with its checkpoint confirmed by the host as reference.
 func Confirmed(s session.Session, reference string) session.Session {
-	operation := *s.Operation
+	operation := *s.Operation()
 	operation.HostContextRef = &reference
-	s.Phase, s.Operation = session.HostContextConfirmed, &operation
-	return s
+	return Stored(s, phase(session.HostContextConfirmed), compaction(operation))
 }
 
 // Unknown is s stopped by code with the outcome of its compaction not known.
 func Unknown(s session.Session, code string) session.Session {
-	s.Phase, s.BlockedCode = session.OutcomeUnknown, &code
-	return s
+	return Stored(s, phase(session.OutcomeUnknown), codec.Member{Name: "blockedCode", Value: code})
 }
 
 // Attempt is the record of how far a summary request came.

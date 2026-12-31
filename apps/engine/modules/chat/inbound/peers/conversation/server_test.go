@@ -7,11 +7,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -65,18 +64,18 @@ func (*results) Fence(context.Context) error { panic("unused fixture capability"
 
 type tab struct{ sends, verifies int }
 
-func (b *tab) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (b *tab) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}}, nil
 }
-func (b *tab) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (b *tab) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	b.verifies++
 	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
 }
-func (b *tab) Send(r client.SendRequest) (*client.SendResponse, error) {
+func (b *tab) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (b *tab) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (b *tab) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:
@@ -95,8 +94,8 @@ func (b *tab) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error
 	}
 	return &browser.ObserveResponse{Events: []browser.Observation{event}}, nil
 }
-func (*tab) Cancel(client.CancelRequest) (*client.CancelResponse, error)    { panic("unused") }
-func (*tab) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) { panic("unused") }
+func (*tab) Cancel(browser.CancelCommand) (*client.CancelResponse, error)   { panic("unused") }
+func (*tab) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) { panic("unused") }
 func fixture(t *testing.T) (*conversation.Server, *tab, conversation.Input) {
 	t.Helper()
 	b := &tab{}

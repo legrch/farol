@@ -88,7 +88,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 		t.Fatal("read projection performed provider IO")
 	}
 	result, err := observed(context.Background(), j, c, req.TaskID)
-	if err != nil || !result.Lifecycle.Terminal() || result.Result != "source-only final" {
+	if err != nil || !result.Lifecycle().Terminal() || result.Result() != "source-only final" {
 		t.Fatal(result, err)
 	}
 	final, err := page(task.EventCursor{}, 32)
@@ -403,7 +403,7 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 		t.Fatal("first dispatch setup", created, err)
 	}
 	final, err := observed(context.Background(), old, c, req.TaskID)
-	if err != nil || !final.Lifecycle.Terminal() || final.Result != "source-only final" {
+	if err != nil || !final.Lifecycle().Terminal() || final.Result() != "source-only final" {
 		t.Fatal("first retained result setup", final, err)
 	}
 	d := followupDispatch(c.selection, "observed-followup")

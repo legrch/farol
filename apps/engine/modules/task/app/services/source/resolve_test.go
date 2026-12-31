@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourceapi "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
@@ -118,11 +119,11 @@ func TestEntireSourceShapeAndIndependentContract(t *testing.T) {
 		t.Fatal(e)
 	}
 	want := &sourcesvc.ResolveResult{Status: sourcesvc.Available, Source: &source.CodexSource{
-		ProjectID: projectID, WorkspaceID: workspaceID, Project: source.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
-		Writer:     source.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
+		ProjectID: projectID, WorkspaceID: workspaceID, Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "100", GitCommonDirectory: "/fixture/project/.git"},
+		Writer:     task.Root{Path: "/fixture/writer", Device: "18446744073709551615", Inode: "9007199254740993", GitCommonDirectory: "/fixture/project/.git"},
 		ModelAlias: "preferred", Model: "fixture-model-v4", Effort: model.Selection.Effort, ConfigDigest: model.Selection.ConfigSHA256,
 		ExecutablePath: "/fixture/bin/codex", ExecutableSHA256: sha("a"), Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("b"), HandoffSchemaSHA256: sha("c"),
-		Followup:   &source.Followup{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("c"), SchemaSHA256: sha("d")},
+		Followup:   &publication.Control{Kind: "codex-followup-schema/v1", Protocol: "codex-app-server/v2", BaseSchemaSHA256: sha("c"), SchemaSHA256: sha("d")},
 		SocketPath: "/fixture/proxy.sock", ExpectedCodexHome: "/fixture/codex-home", Sandbox: "workspace-write", ApprovalPolicy: "on-request", GrantedAt: "2026-10-04T09:50:00.000Z", ExpiresAt: "2026-10-04T10:50:00.000Z",
 		HostGeneration: "7", ComputerGeneration: "11", GrantHostGeneration: "7", GrantComputerGeneration: "11", VerifiedWorkspaceID: workspaceID, VerifiedComputerGeneration: "11", Access: "write", ProjectBoundCreateStatus: true}}
 	if !reflect.DeepEqual(out, want) {

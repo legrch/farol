@@ -25,7 +25,7 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 	o := r.owner
 	o.write.lock()
 	defer o.write.unlock()
-	if intent.TaskID != o.taskID || intent.Admission != r.binding || prepared.ID != o.taskID || prepared.Admission.Binding != r.binding {
+	if intent.TaskID != o.taskID || intent.Admission != r.binding || prepared.ID() != o.taskID || prepared.Admission().Binding != r.binding {
 		return nil, domain.ErrIdentity
 	}
 	if op, err := r.operation(ctx, intent.OperationID); err != nil {
@@ -51,7 +51,7 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 	}
 	launch := intent.Action == task.Create || intent.Action == task.Continue || intent.Action == task.Resume
 	if launch {
-		if prepared.Admission.State != task.AdmissionActive {
+		if prepared.Admission().State != task.AdmissionActive {
 			return nil, domain.ErrState
 		}
 		if intent.Action == task.Create {
@@ -61,7 +61,7 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 		} else if before == nil || !before.Task.CanAdvance(r.binding, before.Pending) {
 			return nil, domain.ErrState
 		}
-	} else if before == nil || before.Task.Admission.Binding != r.binding {
+	} else if before == nil || before.Task.Admission().Binding != r.binding {
 		return nil, domain.ErrIdentity
 	}
 	version, err := r.begin(launch, intent.Action == task.Cancel, intent.Action == task.Message)
@@ -80,7 +80,7 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 		// is free.
 		was := task.AdmissionBinding{}
 		if before != nil {
-			was = before.Task.Admission.Binding
+			was = before.Task.Admission().Binding
 		}
 		r.unbegun(version, was)
 		return nil, err
@@ -89,8 +89,8 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 		r.Fence()
 		return nil, err
 	}
-	if admitted == nil || admitted.Operation.Intent != intent || admitted.Snapshot.Task.ID != o.taskID ||
-		admitted.Snapshot.Task.Admission != prepared.Admission || (admitted.Claimed &&
+	if admitted == nil || admitted.Operation.Intent != intent || admitted.Snapshot.Task.ID() != o.taskID ||
+		admitted.Snapshot.Task.Admission() != prepared.Admission() || (admitted.Claimed &&
 		(admitted.Snapshot.Task != prepared || admitted.Snapshot.Pending != intent.OperationID ||
 			admitted.Snapshot.Revision <= revision || admitted.Operation.Settled)) {
 		r.Fence()
@@ -101,7 +101,7 @@ func (r *Route) admit(ctx context.Context, p repo.AdmitParams, store func(contex
 	// stay pending while the provider keeps running. An effect without a parent is
 	// claimed too: Sendable refuses it over this route, and its service then settles it
 	// as not sent, where the pending intent of a Chat keeps its fence.
-	if admitted.Claimed && !r.published(version, prepared.Admission.State, launch) && intent.Action != task.Cancel && intent.Parent != (task.Parent{}) {
+	if admitted.Claimed && !r.published(version, prepared.Admission().State, launch) && intent.Action != task.Cancel && intent.Parent != (task.Parent{}) {
 		return nil, domain.ErrUnknown
 	}
 	return admitted, nil

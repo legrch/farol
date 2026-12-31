@@ -9,8 +9,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-func request() ObserveRequest {
-	return ObserveRequest{Binding: turn.Binding{Reservation: turn.Reservation{Identity: turn.Identity{ProfileID: "fixture-profile", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TurnID: "fixture-turn", OperationID: "fixture-operation", Generation: 7}, BackendGeneration: "fixture-backend", Ordinal: 1, Generation: 2}, Document: turn.Document{ViewID: "fixture-view", ViewGeneration: 3, DocumentGeneration: 4, ConversationID: "fixture-conversation"}}, AfterSequence: 8, DeadlineMillis: 1000}
+func request() ObserveCommand {
+	return ObserveCommand{Binding: turn.Binding{Reservation: turn.Reservation{Identity: turn.Identity{ProfileID: "fixture-profile", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TurnID: "fixture-turn", OperationID: "fixture-operation", Generation: 7}, BackendGeneration: "fixture-backend", Ordinal: 1, Generation: 2}, Document: turn.Document{ViewID: "fixture-view", ViewGeneration: 3, DocumentGeneration: 4, ConversationID: "fixture-conversation"}}, AfterSequence: 8, DeadlineMillis: 1000}
 }
 
 func response(count int, text string) *ObserveResponse {
@@ -104,7 +104,7 @@ func TestObservationCodesAreClassifiedMetadata(t *testing.T) {
 
 func TestHomeAcceptedCIDIsSeparateFromImmutablePhysicalEcho(t *testing.T) {
 	binding := turn.Binding{Document: turn.Document{ProviderState: turn.ProviderHome, ConversationID: ""}}
-	request := ObserveRequest{Binding: binding, Limit: 1}
+	request := ObserveCommand{Binding: binding, Limit: 1}
 	event := Observation{Binding: binding, Kind: Accepted, Sequence: 1, UserTurnID: "user", ProviderConversationID: "real-cid"}
 	if err := ValidateObserveResponse(request, &ObserveResponse{Events: []Observation{event}}); err != nil {
 		t.Fatal(err)

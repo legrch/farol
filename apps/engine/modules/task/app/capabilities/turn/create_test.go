@@ -128,7 +128,7 @@ func TestSelectionAcrossDispatchBarrierRetainsModelOrBlocksBeforeEffect(t *testi
 				t.Fatal("settings re-resolved after wait")
 			}
 			snapshot, _ := base.Read(ctx, "task-1")
-			if snapshot.Task.Binding.Model != "fixture-model-a" {
+			if snapshot.Task.Binding().Model != "fixture-model-a" {
 				t.Fatal("historical binding rewritten")
 			}
 		})
@@ -238,7 +238,7 @@ func TestCreateRetainsExactBindingAndReplaysWithoutProvider(t *testing.T) {
 			a.binding.Model = "different-current-model"
 			create(t, s, p)
 			snapshot, _ := j.Read(ctx, "task-1")
-			if f.calls != 1 || snapshot.Task.Binding.Model != "installed-model" {
+			if f.calls != 1 || snapshot.Task.Binding().Model != "installed-model" {
 				t.Fatal("binding/replay changed")
 			}
 			req := request(p)

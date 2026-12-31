@@ -14,14 +14,14 @@ const (
 // The checkpoint itself must still be read and matched after saving the session.
 func (s Session) RetiredBy(next Session) bool {
 	done, ok := next.Completed()
-	if !ok || !s.in(OldEpochRetired) || done.Binding != s.Binding || done.SourceEpoch != s.Epoch {
+	if !ok || !s.in(OldEpochRetired) || done.Binding != s.binding || done.SourceEpoch != s.epoch {
 		return false
 	}
-	o := s.Operation
-	if o.SummaryDispatch != ResultReceived || o.HostContextRef == nil || o.SourceEpoch != s.Epoch || o.Request != done.Request {
+	o := s.operation
+	if o.SummaryDispatch != ResultReceived || o.HostContextRef == nil || o.SourceEpoch != s.epoch || o.Request != done.Request {
 		return false
 	}
-	a, b := o.CheckpointID, next.LastCheckpointID
+	a, b := o.CheckpointID, next.lastCheckpointID
 	return a == b || a != nil && b != nil && *a == *b
 }
 
@@ -30,27 +30,27 @@ func (s Session) MarkOldEpochRetired() (Session, error) {
 }
 
 func (s Session) ActivateNextEpoch() (Session, error) {
-	if !s.in(OldEpochRetired) || s.Operation.CheckpointID == nil || s.Operation.HostContextRef == nil {
+	if !s.in(OldEpochRetired) || s.operation.CheckpointID == nil || s.operation.HostContextRef == nil {
 		return Session{}, domain.ErrContextTransition
 	}
-	done := s.Operation
-	s.Epoch++
-	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
-	s.LastCheckpointID, s.LastCompletedOperationID = done.CheckpointID, &done.OperationID
-	s.LastCompletedRequest = &done.Request
+	done := s.operation
+	s.epoch++
+	s.phase, s.operation, s.blockedCode = Active, nil, nil
+	s.lastCheckpointID, s.lastCompletedOperationID = done.CheckpointID, &done.OperationID
+	s.lastCompletedRequest = &done.Request
 	return s, nil
 }
 
 // ResumeSourceRetirementCleanup returns to the confirmed handoff, and only
 // from a stop that happened while retiring the old source.
 func (s Session) ResumeSourceRetirementCleanup() (Session, error) {
-	if (s.Phase != Blocked && s.Phase != OutcomeUnknown) || s.Operation == nil ||
-		s.Operation.CheckpointID == nil || s.Operation.HostContextRef == nil || s.BlockedCode == nil {
+	if (s.phase != Blocked && s.phase != OutcomeUnknown) || s.operation == nil ||
+		s.operation.CheckpointID == nil || s.operation.HostContextRef == nil || s.blockedCode == nil {
 		return Session{}, domain.ErrContextTransition
 	}
-	switch *s.BlockedCode {
+	switch *s.blockedCode {
 	case retirementUnknown, retirementSuperseded, cleanupFailed, retirementStore:
-		s.Phase, s.BlockedCode = HostContextConfirmed, nil
+		s.phase, s.blockedCode = HostContextConfirmed, nil
 		return s, nil
 	}
 	return Session{}, domain.ErrContextTransition

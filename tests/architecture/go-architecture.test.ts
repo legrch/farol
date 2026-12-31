@@ -3931,6 +3931,51 @@ type Before struct{ Rename func(a, b string) }
     ]);
   });
 
+  it("GO_DOMAIN_ENTITY keeps the fields of an entity private", () => {
+    const entity = "apps/engine/modules/task/domain/task/task.go";
+    const found = check({
+      [entity]: `package task
+import "time"
+type Task struct {
+\tID, name string
+\trun struct{ Phase string }
+\tuntil time.Time; Until time.Time
+\t*Owner
+\tclock.Clock
+\t*fence.Fence
+}
+type Owner struct{ Name string }
+type Stored struct{ ID string }
+type Label struct{ Text string }
+func New(id string) (Task, error) { return Task{}, nil }
+func Restore(s Stored) (*Task, error) { return nil, nil }
+func NewLabel(text string) Label { return Label{} }
+func (o Owner) New() Label { return Label{} }
+`,
+      "apps/engine/modules/task/domain/page/page.go": `package page
+type Page[T any] struct{ Items []T }
+func New[T any](items []T) *Page[T] { return nil }
+`,
+      "apps/engine/modules/task/app/services/task/service.go": `package task
+type Deps struct{ Name string }
+type Service struct{ Deps Deps }
+func New(d Deps) *Service { return nil }
+`,
+    }).report.violations.filter(({ code }) => code === "GO_DOMAIN_ENTITY");
+    const open = (name: string, file = entity) => [
+      file,
+      `${name} is an open field of an entity: make it private and give a getter or a method`,
+    ];
+    expect(found.map(({ file, detail }) => [file, detail])).toEqual([
+      open("Page.Items", "apps/engine/modules/task/domain/page/page.go"),
+      open("Task.ID"),
+      open("Task.Until"),
+      open("Task.Owner"),
+      open("Task.Clock"),
+      open("Task.Fence"),
+    ]);
+  });
+
   it("GO_DOMAIN_ERROR keeps the errors of a domain in its one file", () => {
     const at = "apps/engine/modules/chat/domain";
     const files = {
@@ -4072,6 +4117,10 @@ func (s *Service) Approve(ctx context.Context, id string, revision uint64) error
 }
 func (s Service) Read(ctx context.Context, q ReadQuery) (ReadResult, error) { return ReadResult{}, nil }
 func (s *Service) Write(ctx context.Context, cmd SaveCommand) (*SaveResult, error) { return nil, nil }
+func (s *Service) Close(ctx context.Context, command CloseCommand) (*CloseResult, error) { return nil, nil }
+func (s *Service) List(ctx context.Context, cmd ListQuery) (*ListResult, error) { return nil, nil }
+func (s *Service) Stop(context.Context, StopCommand) (*StopResult, error) { return nil, nil }
+func (s *Service) Look(_ context.Context, _ LookQuery) (*LookResult, error) { return nil, nil }
 `;
     expect(
       reportsOf(
@@ -4085,6 +4134,8 @@ func (s *Service) Write(ctx context.Context, cmd SaveCommand) (*SaveResult, erro
     ).toEqual([
       "Application type ApproveRequest uses a wire suffix; use Command, Query or Result",
       "Service.Approve must take (context.Context, ApproveCommand or ApproveQuery) and return (*ApproveResult, error)",
+      "Service.Close names its input command; write cmd",
+      "Service.List names its input cmd; write q",
       "Service.Read must take (context.Context, ReadCommand or ReadQuery) and return (*ReadResult, error)",
       "Service.Write must take (context.Context, WriteCommand or WriteQuery) and return (*WriteResult, error)",
       "Contract type CreateCommand uses an application suffix; use Request or Response",

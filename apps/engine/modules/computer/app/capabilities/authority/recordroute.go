@@ -18,15 +18,15 @@ type RecordRouteResult struct {
 }
 
 // RecordRoute saves an approved Task route once, as a change of the owner.
-func (s *Capability) RecordRoute(ctx context.Context, command RecordRouteCommand) (*RecordRouteResult, error) {
-	route, err := document.Input("codexRoute", command.Route.Document())
+func (s *Capability) RecordRoute(ctx context.Context, cmd RecordRouteCommand) (*RecordRouteResult, error) {
+	route, err := document.Input("codexRoute", cmd.Route.Document())
 	if err != nil {
 		return &RecordRouteResult{Status: Refused, Code: codeInput}, nil
 	}
 	asked := document.New(document.Pair{Key: "kind", Value: "host.configure-codex-tasks"},
-		document.Pair{Key: "workspaceId", Value: command.Route.WorkspaceID})
+		document.Pair{Key: "workspaceId", Value: cmd.Route.WorkspaceID})
 	made, err := s.route(ctx, asked, route, func(ctx context.Context) (connector.Recorded, error) {
-		return s.deps.Records.SaveRoute(ctx, route, command.Route.Revision, route.Text("approvedAt")), nil
+		return s.deps.Records.SaveRoute(ctx, route, cmd.Route.Revision, route.Text("approvedAt")), nil
 	})
 	if err != nil {
 		return nil, err

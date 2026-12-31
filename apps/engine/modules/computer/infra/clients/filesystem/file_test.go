@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 func TestSearchPureLinesUTF8AndExcerpt(t *testing.T) {
@@ -153,11 +154,11 @@ func TestSearchPureFileAndTotalByteBounds(t *testing.T) {
 		}
 	}
 	// HTML characters do not consume six bytes each in Python ensure_ascii JSON.
-	ascii := searchMatchBytes(client.SearchMatch{Path: "note.md", Line: 1, Text: "abc"})
-	if got := searchMatchBytes(client.SearchMatch{Path: "note.md", Line: 1, Text: "<>&"}); got != ascii {
+	ascii := searchMatchBytes(workspace.Match{Path: "note.md", Line: 1, Text: "abc"})
+	if got := searchMatchBytes(workspace.Match{Path: "note.md", Line: 1, Text: "<>&"}); got != ascii {
 		t.Fatal("HTML escaping altered output budget")
 	}
-	if got := searchMatchBytes(client.SearchMatch{Path: "note.md", Line: 1, Text: "\u2028"}); got-ascii != 3 {
+	if got := searchMatchBytes(workspace.Match{Path: "note.md", Line: 1, Text: "\u2028"}); got-ascii != 3 {
 		t.Fatal("U+2028 was charged twice")
 	}
 }

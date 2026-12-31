@@ -38,6 +38,8 @@ type Binding struct {
 	RelativePath               string
 	Connector                  ConnectorOrigin
 }
+
+// Receipt is what a completed edit did.
 type Receipt struct {
 	Operation    Kind
 	RelativePath string
@@ -52,6 +54,7 @@ func (r Receipt) Clone() Receipt {
 	return r
 }
 
+// Failure is why an edit failed or its outcome is unknown.
 type Failure struct {
 	Code, Source string
 }

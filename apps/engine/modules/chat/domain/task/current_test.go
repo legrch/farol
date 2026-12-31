@@ -33,7 +33,7 @@ func TestTheHeldTaskIsComparedWithTheFactsOfNow(t *testing.T) {
 		facts := ready()
 		row.change(&facts)
 		for kind, want := range map[operation.Kind]Verdict{operation.Readonly: row.read, operation.Attachment: row.attach} {
-			held := Task{Kind: kind, Workspace: "w", Account: "digest", Generation: "3", Until: made.Add(Lifetime)}
+			held := Task{kind: kind, origin: Origin{Workspace: "w", Account: "digest", Generation: "3"}, until: made.Add(Lifetime)}
 			if got := held.Current(facts, made); got != want {
 				t.Error(row.name, kind, got)
 			}
@@ -45,7 +45,7 @@ func TestExpiryComesBeforeEveryOtherReason(t *testing.T) {
 	for kind, code := range map[operation.Kind]string{
 		operation.Readonly: "CHATGPT_TASK_PREVIEW_EXPIRED", operation.Attachment: "CHATGPT_ATTACHMENT_PREVIEW_EXPIRED",
 	} {
-		held := Task{Kind: kind, Until: made}
+		held := Task{kind: kind, until: made}
 		if got := held.Current(Facts{}, made); got != (Verdict{Code: code, Drop: true}) {
 			t.Error(kind, got)
 		}

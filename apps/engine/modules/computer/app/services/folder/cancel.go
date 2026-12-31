@@ -14,10 +14,10 @@ type CancelCommand struct{ OperationID string }
 type CancelResult struct{ connector.Outcome }
 
 // Cancel drops exactly the named preview.
-func (s *Service) Cancel(_ context.Context, command CancelCommand) (*CancelResult, error) {
+func (s *Service) Cancel(_ context.Context, cmd CancelCommand) (*CancelResult, error) {
 	s.mu.lock()
 	defer s.mu.unlock()
-	if s.preview == nil || s.preview.OperationID != command.OperationID {
+	if s.preview == nil || s.preview.OperationID != cmd.OperationID {
 		return &CancelResult{connector.Declined(folder.CodePreviewNotFound)}, nil
 	}
 	s.preview = nil

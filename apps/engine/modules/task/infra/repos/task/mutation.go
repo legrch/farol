@@ -7,12 +7,13 @@ import (
 )
 
 func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i task.Intent) error {
-	if i.ExactDispatchID != "" && i.ExactDispatchID != before.DispatchID {
+	if i.ExactDispatchID != "" && i.ExactDispatchID != before.DispatchID() {
 		return domain.ErrIdentity
 	}
-	expected := before
-	expected.Admission = prepared.Admission
-	if prepared != expected || i.Binding != before.Binding || i.Parent != before.Parent || i.Expected != before.Reference || !filesystemAdmission(prepared.Admission, before.ID) {
+	stored := filesystemStoredTask(before)
+	stored.Admission = prepared.Admission()
+	expected, err := task.Restore(stored)
+	if err != nil || prepared != expected || i.Binding != before.Binding() || i.Parent != before.Parent() || i.Expected != before.Reference() || !filesystemAdmission(prepared.Admission(), before.ID()) {
 		return domain.ErrIdentity
 	}
 	owned := i.Admission != (task.AdmissionBinding{})
@@ -21,29 +22,29 @@ func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i tas
 		if !before.Allows(i.Action, task.Capabilities{Continue: true, Resume: true}) {
 			return domain.ErrState
 		}
-		if owned && (prepared.Admission.State != task.AdmissionActive || !before.CanAdvance(i.Admission, image.Tasks[i.TaskID].Pending)) {
+		if owned && (prepared.Admission().State != task.AdmissionActive || !before.CanAdvance(i.Admission, image.Tasks[i.TaskID].Pending)) {
 			return domain.ErrState
 		}
 	case task.Message, task.Cancel:
 		if !before.Allows(i.Action, task.Capabilities{Message: true, Cancel: true}) {
 			return domain.ErrState
 		}
-		if prepared.Admission.Binding != before.Admission.Binding {
+		if prepared.Admission().Binding != before.Admission().Binding {
 			return domain.ErrIdentity
 		}
 		if owned {
-			state := before.Admission.State
+			state := before.Admission().State
 			if i.Action == task.Cancel {
 				state = task.AdmissionRevoked
 			} else if state != task.AdmissionActive {
 				return domain.ErrState
 			}
-			if prepared.Admission.State != state {
+			if prepared.Admission().State != state {
 				return domain.ErrIdentity
 			}
 		}
 	case task.Deliver:
-		if !before.Lifecycle.Terminal() || !before.Reference.Complete(before.Binding.Provider) || before.Parent.ThreadID == "" || before.DispatchID == "" || before.DeliveryDispatchID == before.DispatchID || prepared.Admission != before.Admission {
+		if !before.Lifecycle().Terminal() || !before.Reference().Complete(before.Binding().Provider) || before.Parent().ThreadID == "" || before.DispatchID() == "" || before.DeliveryDispatchID() == before.DispatchID() || prepared.Admission() != before.Admission() {
 			return domain.ErrState
 		}
 		for _, op := range image.Operations {
@@ -56,14 +57,20 @@ func filesystemPrepare(image *filesystemImage, before, prepared task.Task, i tas
 	}
 	return nil
 }
+
+// filesystemStoredTask is a task as it stands, from which the next one is spelled out.
+func filesystemStoredTask(t task.Task) task.Stored {
+	return task.Stored{Admission: t.Admission(), ID: t.ID(), Binding: t.Binding(), Parent: t.Parent(), Run: t.Run()}
+}
+
 func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task.Task) error {
-	expected := before
+	expected := filesystemStoredTask(before)
 	if r.State == task.Rejected {
 		if i.Action == task.Create {
-			expected.Lifecycle = task.Refused
+			expected.Run.Lifecycle = task.Refused
 		}
 		if i.Action == task.Deliver {
-			expected.DeliveryDispatchID = before.DispatchID
+			expected.Run.DeliveryDispatchID = before.DispatchID()
 		}
 	} else {
 		switch i.Action {
@@ -75,17 +82,18 @@ func filesystemFinish(before task.Task, i task.Intent, r task.Receipt, next task
 			expected.Run = run
 		case task.Message:
 		case task.Cancel:
-			expected.CancelRequested = true
+			expected.Run.CancelRequested = true
 		case task.Deliver:
-			expected.DeliveryDispatchID = before.DispatchID
+			expected.Run.DeliveryDispatchID = before.DispatchID()
 		default:
 			return domain.ErrInvalid
 		}
 	}
-	if expected.Admission.Binding != (task.AdmissionBinding{}) && expected.Admission.State != task.AdmissionRevoked && (expected.Lifecycle.Terminal() || expected.Lifecycle == task.Refused) {
+	if expected.Admission.Binding != (task.AdmissionBinding{}) && expected.Admission.State != task.AdmissionRevoked && (expected.Run.Lifecycle.Terminal() || expected.Run.Lifecycle == task.Refused) {
 		expected.Admission.State = task.AdmissionClosed
 	}
-	if next != expected {
+	restored, err := task.Restore(expected)
+	if err != nil || next != restored {
 		return domain.ErrIdentity
 	}
 	return nil
@@ -123,7 +131,7 @@ func filesystemSettle(image *filesystemImage, id string, receipt task.Receipt, n
 	}
 	op.Receipt, op.Settled = receipt, true
 	snapshot.Task, snapshot.Pending = next, ""
-	image.Operations[id], image.Tasks[next.ID] = op, snapshot
+	image.Operations[id], image.Tasks[next.ID()] = op, snapshot
 	return nil
 }
 

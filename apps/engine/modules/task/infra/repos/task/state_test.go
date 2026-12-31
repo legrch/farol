@@ -48,10 +48,10 @@ func TestExactGuardPreservesLegacyCanonicalImageAndReader(t *testing.T) {
 		ProfileID  string
 		Version    uint8
 		Revision   uint64
-		Tasks      map[string]repo.Snapshot
+		Tasks      map[string]filesystemTask
 		Operations map[string]oldOperation
 	}
-	old := oldImage{image.ProfileID, image.Version, image.Revision, image.Tasks, map[string]oldOperation{}}
+	old := oldImage{image.ProfileID, image.Version, image.Revision, filesystemWritten(image).Tasks, map[string]oldOperation{}}
 	for id, op := range image.Operations {
 		i := op.Intent
 		old.Operations[id] = oldOperation{op.Reservation, op.Events, preExactIntent{i.Admission, i.OperationID, i.TaskID, i.Digest, i.Action, i.Binding, i.Parent, i.Expected}, op.Lineage, op.Receipt, op.Settled}
@@ -84,9 +84,9 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				}
 				before, _ := j.Read(filesystemCtx, "task")
 				next := before.Task
-				i := task.Intent{Admission: next.Admission.Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: action, Binding: next.Binding, Parent: next.Parent, Expected: next.Reference, ExactDispatchID: next.DispatchID}
+				i := task.Intent{Admission: next.Admission().Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: action, Binding: next.Binding(), Parent: next.Parent(), Expected: next.Reference(), ExactDispatchID: next.DispatchID()}
 				if action == task.Cancel {
-					next.Admission.State = task.AdmissionRevoked
+					next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 				}
 				if out, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); err != nil || !out.Claimed {
 					t.Fatal(out, err)
@@ -100,14 +100,14 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 						if action == task.Cancel {
 							r.Lifecycle = task.Running
 							r.CancelRequested = true
-							next.CancelRequested = true
+							next = revised(t, next, func(v *task.Stored) { v.Run.CancelRequested = true })
 							if err := j.Progress(filesystemCtx, repo.ProgressParams{OperationID: i.OperationID, Lineage: i.Expected}); err != nil {
 								t.Fatal(err)
 							}
 						}
 					}
 					if action == task.Deliver {
-						next.DeliveryDispatchID = next.DispatchID
+						next = revised(t, next, func(v *task.Stored) { v.Run.DeliveryDispatchID = next.DispatchID() })
 					}
 					if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: i.OperationID, Receipt: r, Task: next}); err != nil {
 						t.Fatal(err)
@@ -162,8 +162,8 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 			filesystemLaunch(t, j, task.Codex)
 			before, _ := j.Read(filesystemCtx, "task")
 			next := before.Task
-			next.Admission.State = task.AdmissionRevoked
-			i := task.Intent{Admission: next.Admission.Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding, Parent: next.Parent, Expected: next.Reference, ExactDispatchID: next.DispatchID}
+			next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
+			i := task.Intent{Admission: next.Admission().Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding(), Parent: next.Parent(), Expected: next.Reference(), ExactDispatchID: next.DispatchID()}
 			if out, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: before.Revision, Prepared: next}); err != nil || !out.Claimed {
 				t.Fatal(out, err)
 			}
@@ -198,8 +198,8 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 			filesystemLaunch(t, j, task.Codex)
 			before, _ := j.Read(filesystemCtx, "task")
 			next := before.Task
-			next.Admission.State = task.AdmissionRevoked
-			i := task.Intent{Admission: next.Admission.Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding, Parent: next.Parent, Expected: next.Reference, ExactDispatchID: next.DispatchID}
+			next = revised(t, next, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
+			i := task.Intent{Admission: next.Admission().Binding, OperationID: "guarded", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: next.Binding(), Parent: next.Parent(), Expected: next.Reference(), ExactDispatchID: next.DispatchID()}
 			if change == "dispatch" {
 				i.ExactDispatchID = "foreign"
 			} else {
@@ -239,8 +239,8 @@ func goldenImage(t *testing.T) *filesystemImage {
 	event := task.ExecutionEvent{RunID: "task", DispatchID: "create", EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 1, Sequence: 1, TimestampMillis: 9007199254740991, Kind: task.ProviderStarted, Source: task.RuntimeEvidence, Reference: ref}
 	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
 		Tasks: map[string]repo.Snapshot{
-			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: bound, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}}},
-			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Run: task.Run{Lifecycle: task.Unknown}}},
+			"task": {Revision: 9007199254740993, Pending: "cancel", Task: restored(t, task.Stored{Admission: task.ExecutionAdmission{Binding: bound, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}})},
+			"bare": {Revision: 1, Pending: "bare-create", Task: restored(t, task.Stored{ID: "bare", Binding: bare, Run: task.Run{Lifecycle: task.Unknown}})},
 		},
 		Operations: map[string]filesystemOperation{
 			"create": {
@@ -277,6 +277,35 @@ func TestFilesystemImageGoldenBytes(t *testing.T) {
 	}
 }
 
+// A task with every field set and one that has not run keep their stored form.
+func TestFilesystemImageKeepsTheBytesOfATask(t *testing.T) {
+	image := goldenImage(t)
+	create := image.Operations["create"]
+	binding, parent, bound, ref := create.Intent.Binding, create.Intent.Parent, create.Intent.Admission, create.Lineage
+	binding.Effort = "high"
+	full := image.Tasks["task"]
+	full.Task = restored(t, storedTask{Admission: task.ExecutionAdmission{Binding: bound, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: create.Receipt.Result, DispatchID: "create", CancelRequested: true, DeliveryDispatchID: "create"}})
+	image.Tasks["task"] = full
+	for id, op := range image.Operations {
+		if op.Intent.TaskID == "task" {
+			op.Intent.Binding = binding
+			image.Operations[id] = op
+		}
+	}
+	deliver := image.Operations["cancel"].Intent
+	deliver.OperationID, deliver.Action, deliver.Digest = "deliver", task.Deliver, strings.Repeat("e", 64)
+	image.Operations["deliver"] = filesystemOperation{Intent: deliver, Settled: true, Receipt: task.Receipt{State: task.Known, Reference: ref}}
+	const want = `{"Image":{"ProfileID":"dev","Version":1,"Revision":18446744073709551615,"Tasks":{"bare":{"Task":{"Admission":{"Binding":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0,"ParticipantID":"","TurnID":""},"State":""},"ID":"bare","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"outcome_unknown","Result":"","DispatchID":"","CancelRequested":false,"DeliveryDispatchID":""},"Revision":1,"Pending":"bare-create"},"task":{"Task":{"Admission":{"Binding":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"State":"closed"},"ID":"task","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","DispatchID":"create","CancelRequested":true,"DeliveryDispatchID":"create"},"Revision":9007199254740993,"Pending":"cancel"}},"Operations":{"bare-create":{"Intent":{"OperationID":"bare-create","TaskID":"bare","Digest":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","Action":"create","Binding":{"Provider":"claude","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"","TurnID":""},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"cancel":{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"cancel","TaskID":"task","Digest":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","Action":"cancel","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"create"},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"outcome_unknown","Code":"","Reference":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":false},"create":{"Reservation":{"OperationID":"create","Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"Seal":{"Digest":"dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd","WorkspaceID":"writer","Root":"/fixture/writer","Cwd":"/fixture/writer/sub","RootIdentity":{"Device":"1","Inode":"3"},"Write":true},"DeadlineUnixNano":9223372036854775807},"Events":{"StreamID":"stream","Generation":1,"LastSource":1,"LastSequence":1,"SourceGap":false,"Events":[{"RunID":"task","DispatchID":"create","EventID":"event","StreamID":"stream","Generation":1,"SourceSequence":1,"Sequence":1,"TimestampMillis":9007199254740991,"Kind":"provider_started","ReportedLifecycle":"","Source":"provider_runtime","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ItemID":"","HasExitCode":false,"ExitCode":0,"PlanSteps":0,"CompletedSteps":0}]},"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"create","TaskID":"task","Digest":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Action":"create","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""}},"Lineage":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Receipt":{"State":"known","Code":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"completed","Result":"a\u003cb\u003e\u0026c\u2028ж","CancelRequested":false},"Settled":true},"deliver":{"Intent":{"Admission":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"farol-turn"},"OperationID":"deliver","TaskID":"task","Digest":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","Action":"deliver","Binding":{"Provider":"codex","ProfileID":"dev","HostID":"host","ProjectID":"project","WorkspaceID":"writer","Project":{"Path":"/fixture/a\u003cb\u003e\u0026c\u2028ж","Device":"1","Inode":"18446744073709551615","GitCommonDirectory":"/fixture/git"},"Writer":{"Path":"/fixture/writer","Device":"1","Inode":"3","GitCommonDirectory":"/fixture/git"},"ModelAlias":"selected","Model":"model","Effort":"high","ConfigDigest":"config"},"Parent":{"ThreadID":"parent","TurnID":"parent-turn"},"Expected":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"ExactDispatchID":"create"},"Lineage":{"SessionID":"","ThreadID":"","TurnID":"","InvocationID":""},"Receipt":{"State":"known","Code":"","Reference":{"SessionID":"","ThreadID":"thread","TurnID":"turn","InvocationID":""},"Lifecycle":"","Result":"","CancelRequested":false},"Settled":true}}},"SHA256":"734e2cdfe28a6a1cb3181f98dc7a58410036928532fd36694709b90dee17b3c6"}`
+	got, err := filesystemEncode(image)
+	if err != nil || string(got) != want+"\n" {
+		t.Fatalf("changed bytes: %s %v", got, err)
+	}
+	read, err := filesystemDecode(got)
+	if err != nil || !reflect.DeepEqual(read, image) {
+		t.Fatal("the record no longer reads", err)
+	}
+}
+
 // Admission stores an operation with most fields zero, so only a full value
 // proves that neither direction of the record drops one.
 func TestFilesystemOperationMapsEveryField(t *testing.T) {
@@ -299,9 +328,9 @@ func TestFilesystemOperationMapsEveryField(t *testing.T) {
 // A journal that holds a native reservation is still read, and a partial or
 // crossed one is refused.
 func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testing.T) {
-	i, next := filesystemCreate(task.Claude)
+	i, next := filesystemCreate(t, task.Claude)
 	image := filesystemEmpty("dev")
-	image.Revision, next.Reference = 1, task.Reference{}
+	image.Revision = 1
 	image.Tasks[i.TaskID] = repo.Snapshot{Task: next, Revision: 1, Pending: i.OperationID}
 	proof := task.NativeReservation{OperationID: i.OperationID, Admission: i.Admission,
 		Seal:             task.NativeSeal{Digest: strings.Repeat("c", 64), WorkspaceID: i.Binding.WorkspaceID, Root: i.Binding.Writer.Path, Cwd: i.Binding.Writer.Path + "/subdir", RootIdentity: task.NativeRootIdentity{Device: i.Binding.Writer.Device, Inode: i.Binding.Writer.Inode}, Write: true},
@@ -327,8 +356,9 @@ func TestNativeReservationSerializationRejectsPartialAndCrossedRecords(t *testin
 			op := image.Operations[i.OperationID]
 			mutate(&op.Reservation)
 			image.Operations[i.OperationID] = op
-			body, _ := json.Marshal(image)
-			data, _ := json.Marshal(filesystemEnvelope{*image, digest.Of(body)})
+			record := filesystemWritten(image)
+			body, _ := json.Marshal(record)
+			data, _ := json.Marshal(filesystemEnvelope{record, digest.Of(body)})
 			if _, err := filesystemDecode(append(data, '\n')); !errors.Is(err, domain.ErrUnknown) {
 				t.Fatal("malformed proof decoded", err)
 			}

@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -101,7 +102,7 @@ func TestCatalogueReportsRefusedWorkspaceBesideUsableOne(t *testing.T) {
 		t.Fatalf("refused workspace hid the catalogue: %+v %v", out, err)
 	}
 	refused, usable := out.Workspaces[0], out.Workspaces[1]
-	if refused.WorkspaceID != "second" || refused.Refusal != (CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}) || refused.Root != "" || refused.ApprovedRoot != (Root{}) || refused.WritableByOthers {
+	if refused.WorkspaceID != "second" || refused.Refusal != (CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}) || refused.Root != "" || refused.ApprovedRoot != (workspace.Root{}) || refused.WritableByOthers {
 		t.Fatalf("wrong refused entry: %+v", refused)
 	}
 	if usable.WorkspaceID != "work" || usable.Refusal.Refused() || usable.Root != "/work" || !usable.WritableByOthers {
@@ -338,4 +339,4 @@ func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}

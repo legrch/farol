@@ -68,7 +68,7 @@ func (d *Capability) send(ctx context.Context, edit capability.FolderEdit, publi
 	// silently repaired by another payload with the same operation identity.
 	d.publications[edit.OperationID] = publication
 	named := d.dependencies.Identity
-	selection := capability.EditSelection{OperationID: edit.OperationID, ProfileID: named.ProfileID, OwnerID: named.OwnerID, ComputerID: named.ComputerID, ComputerGeneration: generation}
+	selection := mutation.SettingsSelection{OperationID: edit.OperationID, ProfileID: named.ProfileID, OwnerID: named.OwnerID, ComputerID: named.ComputerID, ComputerGeneration: generation}
 	permit, err := d.owner.begin(ctx, selection, capability.EditInput{WorkspaceID: edit.WorkspaceID, Operation: mutation.Edit{RelativePath: edit.RelativePath,
 		ExpectedSHA256: edit.BeforeSHA256, Edits: []mutation.TextEdit{{OldText: edit.OldText, NewText: edit.NewText}}}})
 	if err != nil {

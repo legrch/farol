@@ -6,10 +6,9 @@ import (
 	"math"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -17,7 +16,7 @@ func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T
 	s, j, b, _ := holder(t)
 	h := admit(t, s, "1")
 	applyOK(t, s, h, enqueue())
-	b.prepareHook = func(r client.PrepareRequest) {
+	b.prepareHook = func(r browser.PrepareCommand) {
 		expectUnavailable(t, h)
 		if j.count() != 3 || j.writes[2].Entry.Effect != "prepare" || j.writes[2].Entry.After.Reservation != s.pending.entry.After.Reservation {
 			t.Fatal("prepare before durable intent")
@@ -30,7 +29,7 @@ func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T
 		t.Fatal(err)
 	}
 	expectCurrent(t, h, true)
-	b.sendHook = func(r client.SendRequest) {
+	b.sendHook = func(r browser.SendCommand) {
 		expectUnavailable(t, h)
 		last := j.writes[len(j.writes)-1]
 		if last.Entry.Effect != "send" || !last.Entry.After.SendIntent || r.IntentDigest != intentDigest || r.Prompt != "fixture private prompt" {
@@ -119,10 +118,10 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 			switch operation {
 			case "prepare":
 				applyOK(t, s, h, enqueue())
-				b.prepareHook = func(client.PrepareRequest) { j.fault = "error" }
+				b.prepareHook = func(browser.PrepareCommand) { j.fault = "error" }
 			case "send":
 				binding = prepared(t, s, h)
-				b.sendHook = func(client.SendRequest) { j.fault = "error" }
+				b.sendHook = func(browser.SendCommand) { j.fault = "error" }
 			case "finish":
 				binding = running(t, s, h)
 				r.hook = func(repo.RetainRequest) { j.fault = "error" }

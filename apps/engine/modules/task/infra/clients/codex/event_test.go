@@ -45,7 +45,7 @@ func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.Operation, er
 func (j *eventJournal) Read(_ context.Context, id string) (*repo.Snapshot, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if j.snapshot == nil || j.snapshot.Task.ID != id {
+	if j.snapshot == nil || j.snapshot.Task.ID() != id {
 		return nil, nil
 	}
 	out := *j.snapshot
@@ -89,14 +89,14 @@ func (j *eventJournal) Finish(_ context.Context, p repo.FinishParams) error {
 func (j *eventJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	if p.Snapshot.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || p.Task.Reference != j.snapshot.Task.Reference {
+	if p.Snapshot.Revision != j.snapshot.Revision || j.snapshot.Pending != "" || p.Task.Reference() != j.snapshot.Task.Reference() {
 		return domain.ErrState
 	}
 	j.snapshot.Task = p.Task
 	j.snapshot.Revision++
-	if p.Task.Lifecycle.Terminal() {
-		j.op.Receipt.Lifecycle = p.Task.Lifecycle
-		j.op.Receipt.Result = p.Task.Result
+	if p.Task.Lifecycle().Terminal() {
+		j.op.Receipt.Lifecycle = p.Task.Lifecycle()
+		j.op.Receipt.Result = p.Task.Result()
 	}
 	return nil
 }

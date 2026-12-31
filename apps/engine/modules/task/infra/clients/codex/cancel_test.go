@@ -546,7 +546,7 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 		t.Fatal("end of the stopped turn not recorded", op, err)
 	}
 	ending, err := observed(ctx, route, c, "task-exact")
-	if err != nil || ending.Lifecycle != task.Interrupted || !ending.CancelRequested {
+	if err != nil || ending.Lifecycle() != task.Interrupted || !ending.CancelRequested() {
 		t.Fatal(ending, err)
 	}
 }
@@ -575,12 +575,12 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 		t.Fatal(stopped, err)
 	}
 	snapshot, err := route.Read(ctx, "task-exact")
-	if err != nil || snapshot.Pending != "" || snapshot.Task.Lifecycle != task.Running || !snapshot.Task.CancelRequested || snapshot.Task.Admission.State != task.AdmissionRevoked {
+	if err != nil || snapshot.Pending != "" || snapshot.Task.Lifecycle() != task.Running || !snapshot.Task.CancelRequested() || snapshot.Task.Admission().State != task.AdmissionRevoked {
 		t.Fatal("acknowledgement taken as the end, or control kept", snapshot, err)
 	}
 	status = "interrupted"
 	ending, err := observed(ctx, route, c, "task-exact")
-	if err != nil || ending.Lifecycle != task.Interrupted || !ending.CancelRequested || ending.Admission.State != task.AdmissionRevoked {
+	if err != nil || ending.Lifecycle() != task.Interrupted || !ending.CancelRequested() || ending.Admission().State != task.AdmissionRevoked {
 		t.Fatal(ending, err)
 	}
 	repeated, err := service.Apply(ctx, stop)

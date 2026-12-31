@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // SearchQuery searches a verified folder.
@@ -14,20 +15,20 @@ type SearchQuery struct{ WorkspaceID, RelativePath, Pattern string }
 // SearchResult is the bounded matches.
 type SearchResult struct {
 	connector.Outcome
-	Matches                    []folder.Match
+	Matches                    []workspace.Match
 	ResultLimited, ScanLimited bool
 }
 
 // Search is bound by path and generation, as List is.
-func (s *Service) Search(ctx context.Context, query SearchQuery) (*SearchResult, error) {
+func (s *Service) Search(ctx context.Context, q SearchQuery) (*SearchResult, error) {
 	refuse := func(code string) (*SearchResult, error) { return &SearchResult{Outcome: connector.Declined(code)}, nil }
-	w, state, code := s.verified(ctx, query.WorkspaceID)
+	w, state, code := s.verified(ctx, q.WorkspaceID)
 	if code != "" {
 		return refuse(code)
 	}
 	generation := state.Computer.Generation
 	scope := capability.FolderScope{Generation: generation, WorkspaceID: w.WorkspaceID,
-		RelativePath: query.RelativePath, Pattern: query.Pattern}
+		RelativePath: q.RelativePath, Pattern: q.Pattern}
 	waiting, stop := s.readBound(ctx)
 	defer stop()
 	var found *capability.FolderMatches

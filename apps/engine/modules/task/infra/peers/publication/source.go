@@ -61,7 +61,7 @@ func published(x *source.CodexSource) *publication.Source {
 		out.Effort = *x.Effort
 	}
 	if x.Followup != nil {
-		followup := publication.Followup(*x.Followup)
+		followup := publication.Control(*x.Followup)
 		out.Followup = &followup
 	}
 	return out

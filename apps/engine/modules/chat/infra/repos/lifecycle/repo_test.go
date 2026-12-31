@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -251,10 +252,10 @@ func TestCheapConstructorValidationPerformsNoNativeIO(t *testing.T) {
 // Browser/retention fixtures provide exact values only; no DOM/native IO occurs.
 type exactBrowser struct{}
 
-func (exactBrowser) Cancel(client.CancelRequest) (*client.CancelResponse, error) {
+func (exactBrowser) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {
 	panic("unused fixture")
 }
-func (exactBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) {
+func (exactBrowser) Dispose(browser.DisposeCommand) (*browser.DisposedReply, error) {
 	panic("unused fixture")
 }
 
@@ -385,7 +386,7 @@ type pages struct {
 	last turn.Binding
 }
 
-func (p *pages) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (p *pages) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	reply, err := p.Browser.Prepare(r)
 	if reply != nil {
 		p.last = reply.Binding

@@ -7,11 +7,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
-func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
+func (a *Client) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	if !a.validLease(r.Lease) || !r.Target.Valid() {
 		return nil, Invalid
 	}
-	raw, err := a.call(browser.PrepareCommand{Target: r.Target, Lease: r.Lease, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
+	raw, err := a.call(r, r.DeadlineMillis)
 	if err != nil {
 		return nil, err
 	}

@@ -148,6 +148,6 @@ func (s *owner) writable(ctx context.Context) error {
 	return live(ctx)
 }
 
-func (s *owner) selection(p delivery.Pending) capability.EditSelection {
-	return capability.EditSelection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
+func (s *owner) selection(p delivery.Pending) mutation.SettingsSelection {
+	return mutation.SettingsSelection{OperationID: p.OperationID, ProfileID: p.ProfileID, OwnerID: s.identity.OwnerID, ComputerID: s.identity.ComputerID, ComputerGeneration: p.ComputerGeneration}
 }

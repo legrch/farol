@@ -18,7 +18,7 @@ func filesystemFolderBusy(image *filesystemImage, i task.Intent) bool {
 	}
 	chat := i.Parent != (task.Parent{})
 	for id, other := range image.Tasks {
-		if chat && other.Task.Parent != (task.Parent{}) {
+		if chat && other.Task.Parent() != (task.Parent{}) {
 			continue
 		}
 		if id != i.TaskID && other.Task.Occupies(i.Binding.Writer, other.Pending, image.Operations[other.Pending].waivedAt() != 0) {
@@ -52,7 +52,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 	var admitted *repo.Admission
 	size, operations := filesystemBounds(i.Action)
 	err = j.updateWithin(ctx, size, func(image *filesystemImage) (bool, error) {
-		if !filesystemIntent(i) || prepared.ID != i.TaskID || prepared.Binding != i.Binding || prepared.Parent != i.Parent || prepared.Admission.Binding != i.Admission {
+		if !filesystemIntent(i) || prepared.ID() != i.TaskID || prepared.Binding() != i.Binding || prepared.Parent() != i.Parent || prepared.Admission().Binding != i.Admission {
 			return false, domain.ErrInvalid
 		}
 		if op, found := image.Operations[i.OperationID]; found {
@@ -88,7 +88,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 			if len(image.Tasks) >= filesystemMaxTasks {
 				return false, domain.ErrFull
 			}
-			if revision != 0 || prepared.Reference != (task.Reference{}) || prepared.Lifecycle != task.Unknown || prepared.Result != "" || prepared.DispatchID != "" || prepared.CancelRequested || prepared.DeliveryDispatchID != "" || !filesystemAdmission(prepared.Admission, i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission.State != task.AdmissionActive) {
+			if revision != 0 || prepared.Reference() != (task.Reference{}) || prepared.Lifecycle() != task.Unknown || prepared.Result() != "" || prepared.DispatchID() != "" || prepared.CancelRequested() || prepared.DeliveryDispatchID() != "" || !filesystemAdmission(prepared.Admission(), i.TaskID) || (i.Admission != (task.AdmissionBinding{}) && prepared.Admission().State != task.AdmissionActive) {
 				return false, domain.ErrInvalid
 			}
 		} else {

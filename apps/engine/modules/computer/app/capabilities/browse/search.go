@@ -12,25 +12,17 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // The bound of the matches on the wire the desktop reads through.
 const searchMatches = 100
 
-type searchMatch struct {
-	Path      string
-	Line      uint64
-	Text      string
-	Truncated bool
-}
-
 // hits are the bounded matches of one search.
 type hits struct {
 	workspaceID, relativePath, pattern string
-	root                               client.Root
-	matches                            []searchMatch
+	root                               workspace.Root
+	matches                            []workspace.Match
 	resultLimited, scanLimited         bool
 }
 
@@ -47,12 +39,8 @@ func (c *Capability) Search(ctx context.Context, scope capability.FolderScope) (
 	if !asked(scope, found.workspaceID, found.relativePath) || found.pattern != scope.Pattern || len(found.matches) > searchMatches {
 		return nil, crossed
 	}
-	matches := &capability.FolderMatches{Root: root(found.root), ResultLimited: found.resultLimited, ScanLimited: found.scanLimited,
-		Matches: make([]folder.Match, len(found.matches))}
-	for i, match := range found.matches {
-		matches.Matches[i] = folder.Match{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
-	}
-	return matches, nil
+	return &capability.FolderMatches{Root: found.root, ResultLimited: found.resultLimited, ScanLimited: found.scanLimited,
+		Matches: found.matches}, nil
 }
 
 // search searches one approved scope; it changes no state. It uses the same
@@ -98,7 +86,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
@@ -124,7 +112,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 	// Capture every native value before another current-authority callback.
 	// Neither the producer nor a callback can replace validated output afterward.
 	binding := *checked.Binding
-	matches := append([]client.SearchMatch{}, checked.Matches...)
+	matches := append([]workspace.Match{}, checked.Matches...)
 	resultLimited, scanLimited := checked.ResultLimited, checked.ScanLimited
 	if binding.RelativePath != relativePath || binding.Root != descriptor.Root || binding.ApprovedRoot != descriptor.ApprovedRoot {
 		return nil, authority.Fail("WORKSPACE_ROOT_CHANGED", "native-workspace")
@@ -149,12 +137,8 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 		if err := authority.AuthorizeOwnerSearch(current, workspaceID, target, now); err != nil {
 			return err
 		}
-		out := make([]searchMatch, len(matches))
-		for i, match := range matches {
-			out[i] = searchMatch{Path: match.Path, Line: match.Line, Text: match.Text, Truncated: match.Truncated}
-		}
 		result = &hits{workspaceID: workspaceID, relativePath: relativePath, pattern: pattern,
-			root: witnessedRoot(binding), matches: out, resultLimited: resultLimited, scanLimited: scanLimited}
+			root: witnessedRoot(binding), matches: matches, resultLimited: resultLimited, scanLimited: scanLimited}
 		return nil
 	})
 	if err != nil {

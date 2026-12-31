@@ -20,7 +20,7 @@ type ContextStore interface {
 	// source boundary. An answer with neither a grant nor a conflict means
 	// that the lease is busy: this process holds it already, or another stayed
 	// at work on a lease too long.
-	Admit(context.Context, AdmitParams) (session.Admitted, error)
+	Admit(context.Context, session.Admission) (session.Admitted, error)
 	Release(ctx context.Context, grant session.Grant) error
 	// PutCheckpoint succeeds only once the checkpoint is durable. A repeat of
 	// one already there proves that again.
@@ -34,12 +34,6 @@ type ContextStore interface {
 type ContextSaveParams struct {
 	Next  session.Session
 	Grant *session.Grant
-}
-
-type AdmitParams struct {
-	Binding     session.Binding
-	SourceEpoch int64
-	Request     session.Request
 }
 
 type DeleteCheckpointParams struct {

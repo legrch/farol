@@ -8,7 +8,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -20,12 +19,6 @@ var ErrPageGone = errors.New("the page the desktop drives is gone")
 // given any more, so it had no effect. An error that also is ErrPageGone is
 // proven by this one.
 var ErrNotHandedOut = errors.New("the command was not handed to a desktop")
-
-type PrepareRequest struct {
-	Target         conversation.Target
-	Lease          turn.Reservation
-	DeadlineMillis uint64
-}
 
 type Readiness string
 
@@ -43,16 +36,6 @@ type PrepareResponse struct {
 	Code      string
 }
 
-// Prompt is transient Send input, never an Activity or journal field.
-// Desktop checks the exact binding and inserted bytes before its one Send.
-type SendRequest struct {
-	Verification   browser.SendVerification
-	Binding        turn.Binding
-	IntentDigest   string
-	Prompt         string
-	DeadlineMillis uint64
-}
-
 type SendStatus string
 
 const (
@@ -66,11 +49,6 @@ type SendResponse struct {
 	Binding        turn.Binding
 	Status         SendStatus
 	Code           string
-}
-
-type CancelRequest struct {
-	Binding        turn.Binding
-	DeadlineMillis uint64
 }
 
 type CancelStatus string
@@ -88,29 +66,17 @@ type CancelResponse struct {
 	Code    string
 }
 
-// Prepared cleanup is tied to the lease even when no document was bound.
-type DisposeRequest struct {
-	Lease          turn.Reservation
-	DeadlineMillis uint64
-}
-
-type DisposeResponse struct {
-	Lease     turn.Reservation
-	Confirmed bool
-	Code      string
-}
-
 // Browser is implemented by Desktop through Core's generated bridge after K0.
 // It has no arbitrary script, eval, URL navigation, cookie or storage capability.
 // Every successful call returns a nonnil response; every error a nil response.
 // Observe is bounded/read-only. Lost Send replies are never permission to resend.
 // The adapter must enforce size, sequence, exact binding and deadline bounds at IO.
 type Browser interface {
-	Prepare(PrepareRequest) (*PrepareResponse, error)
+	Prepare(browser.PrepareCommand) (*PrepareResponse, error)
 	// VerifySend proves the page, selection and intent that one Send is bound to.
-	VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error)
-	Send(SendRequest) (*SendResponse, error)
-	Observe(browser.ObserveRequest) (*browser.ObserveResponse, error)
-	Cancel(CancelRequest) (*CancelResponse, error)
-	Dispose(DisposeRequest) (*DisposeResponse, error)
+	VerifySend(browser.VerifySendCommand) (*browser.SendVerification, error)
+	Send(browser.SendCommand) (*SendResponse, error)
+	Observe(browser.ObserveCommand) (*browser.ObserveResponse, error)
+	Cancel(browser.CancelCommand) (*CancelResponse, error)
+	Dispose(browser.DisposeCommand) (*browser.DisposedReply, error)
 }

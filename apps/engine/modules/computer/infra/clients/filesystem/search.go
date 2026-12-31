@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -56,7 +57,7 @@ func (w *Client) Search(ctx context.Context, request client.SearchRequest) (*cli
 	if !end.IsZero() && end.Before(deadline) {
 		deadline = end
 	}
-	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &client.SearchResponse{Binding: binding, Matches: make([]client.SearchMatch, 0)}}
+	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &client.SearchResponse{Binding: binding, Matches: make([]workspace.Match, 0)}}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")

@@ -39,13 +39,13 @@ var transitions = map[string]func(Session, any) (Session, error){
 func rowSession(value any) Session {
 	f := members(value)
 	s := Session{
-		Binding: rowBinding(f["binding"]), Epoch: int64(f["epoch"].(float64)), Phase: Phase(str(f["phase"])),
-		LastCheckpointID: optional(f["lastCheckpointId"]), LastCompletedOperationID: optional(f["lastCompletedOperationId"]),
-		BlockedCode: optional(f["blockedCode"]),
+		binding: rowBinding(f["binding"]), epoch: int64(f["epoch"].(float64)), phase: Phase(str(f["phase"])),
+		lastCheckpointID: optional(f["lastCheckpointId"]), lastCompletedOperationID: optional(f["lastCompletedOperationId"]),
+		blockedCode: optional(f["blockedCode"]),
 	}
 	if f["operation"] != nil {
 		o := members(f["operation"])
-		s.Operation = &Operation{
+		s.operation = &Operation{
 			Request: rowRequest(f["operation"]), SourceEpoch: int64(o["sourceEpoch"].(float64)),
 			SummaryDispatch: Dispatch(str(o["summaryDispatch"])),
 			CheckpointID:    optional(o["checkpointId"]), HostContextRef: optional(o["hostContextRef"]),
@@ -53,7 +53,7 @@ func rowSession(value any) Session {
 	}
 	if f["lastCompletedRequest"] != nil {
 		r := rowRequest(f["lastCompletedRequest"])
-		s.LastCompletedRequest = &r
+		s.lastCompletedRequest = &r
 	}
 	return s
 }
@@ -125,9 +125,9 @@ func TestRowsCoverTheModel(t *testing.T) {
 	phases, dispatches := map[string]bool{}, map[string]bool{}
 	for _, state := range elements(t, document["states"]) {
 		s := rowSession(state)
-		phases[string(s.Phase)] = true
-		if s.Operation != nil {
-			dispatches[string(s.Operation.SummaryDispatch)] = true
+		phases[string(s.phase)] = true
+		if s.operation != nil {
+			dispatches[string(s.operation.SummaryDispatch)] = true
 		}
 		// The record schema reads every state back as it is.
 		if read, ok := Read(s.Value()); !ok || !bytes.Equal(Encode(read.Value()), Encode(s.Value())) {
@@ -169,13 +169,37 @@ func TestRowsCoverTheModel(t *testing.T) {
 // No transition takes an unresolved operation back to where a summary could be sent again.
 func TestAnUnknownOperationIsNeverResubmitted(t *testing.T) {
 	request := Request{"operation-1", RetainedAgent, "boundary-1"}
-	s := Session{Epoch: 1, Phase: OutcomeUnknown, Operation: &Operation{Request: request, SourceEpoch: 1, SummaryDispatch: Observed}}
+	s := Session{epoch: 1, phase: OutcomeUnknown, operation: &Operation{Request: request, SourceEpoch: 1, SummaryDispatch: Observed}}
 	// Every argument the rows try, against this unresolved session.
 	for _, raw := range elements(t, rows(t, "session")["runs"]) {
 		run := members(raw)
 		name := str(run["transition"])
-		if got, err := transitions[name](s, run["argument"]); err == nil && got.Phase != OutcomeUnknown && name != "blockContext" {
-			t.Errorf("%s reopened it as %s", name, got.Phase)
+		if got, err := transitions[name](s, run["argument"]); err == nil && got.phase != OutcomeUnknown && name != "blockContext" {
+			t.Errorf("%s reopened it as %s", name, got.phase)
 		}
+	}
+}
+
+func TestWhatASessionGivesOutDoesNotChangeIt(t *testing.T) {
+	text := func() *string { return new("kept") }
+	held := func() Session {
+		return Session{binding: ThreadBinding("owner", "profile", "thread", "model"), epoch: 2, phase: Blocked,
+			operation:        &Operation{Request: Request{OperationID: "kept"}, CheckpointID: text(), HostContextRef: text()},
+			lastCheckpointID: text(), lastCompletedOperationID: text(), lastCompletedRequest: &Request{OperationID: "kept"},
+			blockedCode: text()}
+	}
+	s := held()
+	operation := s.Operation()
+	for _, given := range []*string{operation.CheckpointID, operation.HostContextRef, &operation.OperationID,
+		s.LastCheckpointID(), s.LastCompletedOperationID(), &s.LastCompletedRequest().OperationID, s.BlockedCode()} {
+		*given = "changed"
+	}
+	if !reflect.DeepEqual(s, held()) {
+		t.Fatal(Encode(s.Value()))
+	}
+	empty := New(s.binding)
+	if empty.Operation() != nil || empty.LastCheckpointID() != nil || empty.LastCompletedOperationID() != nil ||
+		empty.LastCompletedRequest() != nil || empty.BlockedCode() != nil {
+		t.Fatal("made up a value")
 	}
 }

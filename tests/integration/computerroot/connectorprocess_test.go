@@ -235,7 +235,7 @@ type connectorProcessNativeDouble struct {
 	stderrData  []byte
 	// paged, when set, is the whole Read: a child that answers in windows and
 	// may be read while the root is busy.
-	paged func(client.Window) (*process.Observation, error)
+	paged func(process.Window) (*process.Observation, error)
 }
 
 func (n *connectorProcessNativeDouble) WaitForCompletion(ctx context.Context) error {
@@ -299,7 +299,7 @@ func (n *connectorProcessNativeDouble) ObserveWorkspace(context.Context) (*clien
 	return &client.ObservedWorkspace{WorkspaceID: n.seal.WorkspaceID, Root: n.seal.Root, RootIdentity: n.seal.RootIdentity}, nil
 }
 
-func (n *connectorProcessNativeDouble) Read(_ context.Context, window client.Window) (*process.Observation, error) {
+func (n *connectorProcessNativeDouble) Read(_ context.Context, window process.Window) (*process.Observation, error) {
 	if n.paged != nil {
 		return n.paged(window)
 	}

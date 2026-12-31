@@ -37,14 +37,14 @@ func (p Phase) Valid() bool {
 // Session is the stored state of one context. A transition returns a new value
 // and leaves its receiver unchanged.
 type Session struct {
-	Binding                  Binding
-	Epoch                    int64
-	Phase                    Phase
-	Operation                *Operation
-	LastCheckpointID         *string
-	LastCompletedOperationID *string
-	LastCompletedRequest     *Request
-	BlockedCode              *string
+	binding                  Binding
+	epoch                    int64
+	phase                    Phase
+	operation                *Operation
+	lastCheckpointID         *string
+	lastCompletedOperationID *string
+	lastCompletedRequest     *Request
+	blockedCode              *string
 }
 
 // ThreadBinding preserves the stored convention: one task is both the host
@@ -69,56 +69,90 @@ func (live Inventory) Closed(task TaskBinding, bindingFor func(string) Binding) 
 
 // New is the first epoch of a binding.
 func New(binding Binding) Session {
-	return Session{Binding: binding, Epoch: 1, Phase: Active}
+	return Session{binding: binding, epoch: 1, phase: Active}
+}
+
+// What a getter points to is a copy, so that a session changes only by a move.
+func (s Session) Binding() Binding { return s.binding }
+func (s Session) Epoch() int64     { return s.epoch }
+func (s Session) Phase() Phase     { return s.phase }
+
+func (s Session) LastCheckpointID() *string {
+	return owned(s.lastCheckpointID)
+}
+
+func (s Session) LastCompletedOperationID() *string {
+	return owned(s.lastCompletedOperationID)
+}
+
+func (s Session) BlockedCode() *string {
+	return owned(s.blockedCode)
+}
+
+func (s Session) Operation() *Operation {
+	if s.operation == nil {
+		return nil
+	}
+	copy := *s.operation
+	copy.CheckpointID, copy.HostContextRef = owned(copy.CheckpointID), owned(copy.HostContextRef)
+	return &copy
+}
+
+func (s Session) LastCompletedRequest() *Request {
+	if s.lastCompletedRequest == nil {
+		return nil
+	}
+	copy := *s.lastCompletedRequest
+	return &copy
 }
 
 // SummaryAsk identifies the open summary, including its original boundary.
 func (s Session) SummaryAsk() (SummaryAsk, bool) {
-	if s.Operation == nil {
+	if s.operation == nil {
 		return SummaryAsk{}, false
 	}
-	return SummaryAsk{Binding: s.Binding, Request: s.Operation.Request}, true
+	return SummaryAsk{Binding: s.binding, Request: s.operation.Request}, true
 }
 
 // SourceEpoch is the epoch the admission must still hold.
 func (s Session) SourceEpoch() int64 {
-	if s.Operation != nil {
-		return s.Operation.SourceEpoch
+	if s.operation != nil {
+		return s.operation.SourceEpoch
 	}
-	return s.Epoch
+	return s.epoch
 }
 
 // Completed identifies the summary accepted for this active epoch. An open
 // offer or an older record without the completed request cannot prove it.
 func (s Session) Completed() (Admission, bool) {
-	done := s.LastCompletedRequest
-	if s.Phase != Active || s.Operation != nil || done == nil ||
-		s.LastCompletedOperationID == nil || *s.LastCompletedOperationID != done.OperationID {
+	done := s.lastCompletedRequest
+	if s.phase != Active || s.operation != nil || done == nil ||
+		s.lastCompletedOperationID == nil || *s.lastCompletedOperationID != done.OperationID {
 		return Admission{}, false
 	}
-	return Admission{Binding: s.Binding, SourceEpoch: s.Epoch - 1, Request: *done}, true
+	return Admission{Binding: s.binding, SourceEpoch: s.epoch - 1, Request: *done}, true
 }
 
 // in reports whether the session holds an operation in the given phase.
 func (s Session) in(phase Phase) bool {
-	return s.Phase == phase && s.Operation != nil
+	return s.phase == phase && s.operation != nil
 }
 
 func (s Session) move(from, to Phase) (Session, error) {
 	if !s.in(from) {
 		return Session{}, domain.ErrContextTransition
 	}
-	s.Phase = to
+	s.phase = to
 	return s, nil
 }
 
 // RestoreActiveBeforeSummaryDispatch abandons a compaction whose summary was
 // never seen to leave.
 func (s Session) RestoreActiveBeforeSummaryDispatch() (Session, error) {
-	if !s.in(CheckpointRequested) || s.Operation.SummaryDispatch != NotObserved {
+	if !s.in(CheckpointRequested) || s.operation.SummaryDispatch != NotObserved {
 		return Session{}, domain.ErrContextTransition
 	}
-	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	s.phase, s.operation, s.blockedCode = Active, nil, nil
 	return s, nil
 }
 
@@ -126,10 +160,10 @@ func (s Session) RestoreActiveBeforeSummaryDispatch() (Session, error) {
 // left. An answer short of a result may be recorded already, and the proof
 // outweighs it. A received result is never taken back.
 func (s Session) WithdrawUnsent() (Session, error) {
-	if !s.in(CheckpointRequested) || s.Operation.SummaryDispatch == ResultReceived {
+	if !s.in(CheckpointRequested) || s.operation.SummaryDispatch == ResultReceived {
 		return Session{}, domain.ErrContextTransition
 	}
-	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	s.phase, s.operation, s.blockedCode = Active, nil, nil
 	return s, nil
 }
 
@@ -137,11 +171,11 @@ func (s Session) MarkSummaryDispatchObserved() (Session, error) {
 	if !s.in(CheckpointRequested) {
 		return Session{}, domain.ErrContextTransition
 	}
-	switch s.Operation.SummaryDispatch {
+	switch s.operation.SummaryDispatch {
 	case Observed:
 		return s, nil
 	case NotObserved:
-		return s.operation(func(o *Operation) { o.SummaryDispatch = Observed }), nil
+		return s.amend(func(o *Operation) { o.SummaryDispatch = Observed }), nil
 	}
 	return Session{}, domain.ErrContextTransition
 }
@@ -167,16 +201,16 @@ func (s Session) GiveUpUnconfirmed() (Session, error) {
 	if !s.Unconfirmed() {
 		return Session{}, domain.ErrContextTransition
 	}
-	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
+	s.phase, s.operation, s.blockedCode = Active, nil, nil
 	return s, nil
 }
 
 // BlockContext stops an open compaction. The code is bounded when stored, not
 // here.
 func (s Session) BlockContext(code string) (Session, error) {
-	if s.Phase == Active || s.Operation == nil || code == "" {
+	if s.phase == Active || s.operation == nil || code == "" {
 		return Session{}, domain.ErrContextTransition
 	}
-	s.Phase, s.BlockedCode = Blocked, &code
+	s.phase, s.blockedCode = Blocked, &code
 	return s, nil
 }

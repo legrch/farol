@@ -8,18 +8,19 @@ import (
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
 func TestObserveAsksUnderItsDeadline(t *testing.T) {
-	mutation := &folder.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
-		Written: folder.Written{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
+	written := &folder.Mutation{OperationID: "operation", WorkspaceID: "workspace", ResultRetention: "durable", Redelivered: true,
+		Receipt: mutation.Receipt{RelativePath: "a.txt", Operation: "edit", Bytes: 7, Replacements: 1, AfterSHA256: strings.Repeat("a", 64)}}
 	digest := strings.Repeat("b", 64)
-	mutation.BeforeSHA256 = &digest
-	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, mutation: mutation}
+	written.BeforeSHA256 = &digest
+	owner := &recorder{outcome: connector.Outcome{Status: connector.RecordDone}, mutation: written}
 	methods := served(t, owner)
 	answers(t, call(t, methods, "computer.folder.observe", "one", bodies()["computer.folder.observe"]), `{"status":"done",`+shownState+
 		`,"mutation":{"operationId":"operation","workspaceId":"workspace","relativePath":"a.txt","operation":"edit","bytes":"7","replacements":1,`+
-		`"beforeSHA256":"`+digest+`",`+`"afterSHA256":"`+mutation.AfterSHA256+`","resultRetention":"durable","redelivered":true}}`)
+		`"beforeSHA256":"`+digest+`",`+`"afterSHA256":"`+written.AfterSHA256+`","resultRetention":"durable","redelivered":true}}`)
 	owner.mutation = nil
 	answers(t, call(t, methods, "computer.folder.observe", "two", bodies()["computer.folder.observe"]), `{"status":"done",`+shownState+`}`)
 	want := foldersvc.ObserveQuery{OperationID: "operation"}

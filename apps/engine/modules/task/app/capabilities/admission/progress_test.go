@@ -20,10 +20,10 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pending := task.Intent{OperationID: "pending", TaskID: "task", Action: action, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding, Parent: before.Task.Parent, Expected: before.Task.Reference, Admission: before.Task.Admission.Binding}
+			pending := task.Intent{OperationID: "pending", TaskID: "task", Action: action, Digest: strings.Repeat("b", 64), Binding: before.Task.Binding(), Parent: before.Task.Parent(), Expected: before.Task.Reference(), Admission: before.Task.Admission().Binding}
 			prepared := before.Task
 			if action == task.Cancel {
-				prepared.Admission.State = task.AdmissionRevoked
+				prepared = revised(t, prepared, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 			}
 			if admitted, err := route.Admit(filesystemCtx, repo.AdmitParams{Intent: pending, Revision: before.Revision, Prepared: prepared}); err != nil || !admitted.Claimed {
 				t.Fatal(admitted, err)
@@ -33,7 +33,7 @@ func TestProgressKeepsAnEndedAdmissionClosed(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := route.Progress(filesystemCtx, repo.ProgressParams{OperationID: "pending", Lineage: before.Task.Reference}); err != nil {
+			if err := route.Progress(filesystemCtx, repo.ProgressParams{OperationID: "pending", Lineage: before.Task.Reference()}); err != nil {
 				t.Fatal(err)
 			}
 			if err := route.WithCurrent(filesystemCtx, func(current *task.CurrentBinding) error {

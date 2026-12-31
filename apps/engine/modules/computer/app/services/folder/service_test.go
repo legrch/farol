@@ -16,10 +16,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 const (
@@ -79,7 +82,7 @@ type world struct {
 	taken   bool
 	holding int
 	writing func()
-	found   capability.FolderRoot
+	found   workspace.Root
 	// timeout is the context function of both owners.
 	timeout   func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 	offered   *capability.FolderOffer
@@ -223,7 +226,7 @@ func (w *world) Record(_ context.Context, change request.Change) connector.Recor
 	return w.write(named(change), change.Applied)
 }
 
-func (w *world) Read(context.Context, folder.Pending) (*capability.FolderRecorded, error) {
+func (w *world) Read(context.Context, delivery.Pending) (*capability.FolderRecorded, error) {
 	w.note("journal")
 	if w.reading != nil {
 		w.reading()
@@ -265,8 +268,8 @@ func (w *world) Reachable(root string) error {
 func (w *world) Running() bool { return w.running }
 
 // root is what a read finds: the disk's own answer unless the test says other.
-func (w *world) root(workspaceID string) capability.FolderRoot {
-	if w.found != (capability.FolderRoot{}) {
+func (w *world) root(workspaceID string) workspace.Root {
+	if w.found != (workspace.Root{}) {
 		return w.found
 	}
 	state, err := settings.Read(w.doc)
@@ -275,7 +278,7 @@ func (w *world) root(workspaceID string) capability.FolderRoot {
 	}
 	saved := state.Folder(workspaceID)
 	identity := w.disk[saved.Root]
-	return capability.FolderRoot{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
+	return workspace.Root{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
 }
 
 func (w *world) read(ctx context.Context, kind string) error {
@@ -309,7 +312,7 @@ func (w *world) Search(ctx context.Context, s capability.FolderScope) (*capabili
 	if err := w.read(ctx, "search"); err != nil {
 		return nil, err
 	}
-	return &capability.FolderMatches{Root: root, Matches: []folder.Match{{Path: "a.txt", Line: 3}}}, nil
+	return &capability.FolderMatches{Root: root, Matches: []workspace.Match{{Path: "a.txt", Line: 3}}}, nil
 }
 
 func (w *world) Snapshot(ctx context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
@@ -336,7 +339,7 @@ func (w *world) Apply(context.Context, capability.FolderEdit) (*capability.Folde
 	return w.offer("edit")
 }
 
-func (w *world) Observe(context.Context, folder.Pending) (*capability.FolderOffer, error) {
+func (w *world) Observe(context.Context, delivery.Pending) (*capability.FolderOffer, error) {
 	return w.offer("observe")
 }
 
@@ -347,7 +350,7 @@ func (w *world) Acknowledge(context.Context, capability.FolderReceipt) error {
 
 // completed is an edit that wrote.
 var completed = &capability.FolderOffer{Receipt: capability.FolderReceipt{ID: "1"}, OperationID: pendedA, WorkspaceID: folderA,
-	Phase: "completed", Written: &folder.Written{RelativePath: "a.txt"}, Retention: "durable"}
+	Phase: "completed", Written: &mutation.Receipt{RelativePath: "a.txt"}, Retention: "durable"}
 
 func must[T any](t *testing.T) func(T, error) T {
 	return func(value T, err error) T {

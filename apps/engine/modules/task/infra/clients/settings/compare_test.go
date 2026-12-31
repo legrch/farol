@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -12,7 +13,7 @@ func TestCanonicalFormIgnoresMapOrderAndKeepsAbsence(t *testing.T) {
 	compare := JSONComparator{}
 	projected := func(route map[string]any, excluded []string) capability.TaskSettingsProjection {
 		return capability.TaskSettingsProjection{Status: "parsed", NativeHosts: client.TaskCurrentNativeHosts{Route: route},
-			Workspaces: []client.TaskCurrentWorkspace{{WorkspaceID: "writer", ExcludedPaths: excluded}}}
+			Workspaces: []source.Workspace{{WorkspaceID: "writer", ExcludedPaths: excluded}}}
 	}
 	route := map[string]any{"a": task.SettingsNumber("1"), "b": "text"}
 	for name, tc := range map[string]struct {
@@ -40,11 +41,11 @@ func TestCanonicalFormRefusesAnUnencodableValueOnEitherSide(t *testing.T) {
 			t.Fatal(equal, err)
 		}
 	}
-	if key, err := compare.WorkspaceKey(client.TaskCurrentWorkspace{RootIdentity: task.SettingsNumber("x")}); key != "" || err == nil {
+	if key, err := compare.WorkspaceKey(source.Workspace{RootIdentity: task.SettingsNumber("x")}); key != "" || err == nil {
 		t.Fatal(key, err)
 	}
-	first, err := compare.WorkspaceKey(client.TaskCurrentWorkspace{WorkspaceID: "a"})
-	second, otherErr := compare.WorkspaceKey(client.TaskCurrentWorkspace{WorkspaceID: "b"})
+	first, err := compare.WorkspaceKey(source.Workspace{WorkspaceID: "a"})
+	second, otherErr := compare.WorkspaceKey(source.Workspace{WorkspaceID: "b"})
 	if err != nil || otherErr != nil || first >= second {
 		t.Fatal(first, second, err, otherErr)
 	}

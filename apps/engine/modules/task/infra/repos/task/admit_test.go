@@ -15,7 +15,7 @@ import (
 
 func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 	j, m := filesystemFixture(t)
-	i, next := filesystemCreate(task.Codex)
+	i, next := filesystemCreate(t, task.Codex)
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	claims := 0
@@ -57,7 +57,7 @@ func TestFilesystemLogicIntentionClaimsAndReplay(t *testing.T) {
 
 func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	j, m := filesystemFixture(t)
-	i, next := filesystemCreate(task.Codex)
+	i, next := filesystemCreate(t, task.Codex)
 	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: i, Revision: 0, Prepared: next}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,13 +65,13 @@ func TestFilesystemLogicGlobalOperationBindingAndProfile(t *testing.T) {
 	other.TaskID = "other-task"
 	other.Admission.TaskID = "other-task"
 	otherNext := next
-	otherNext.ID, otherNext.Admission.Binding = other.TaskID, other.Admission
+	otherNext = revised(t, otherNext, func(v *task.Stored) { v.ID, v.Admission.Binding = other.TaskID, other.Admission })
 	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: otherNext}); !errors.Is(err, domain.ErrConflict) {
 		t.Fatal(err)
 	}
 	other.OperationID = "other-create"
 	other.Binding.ProfileID = "other-profile"
-	otherNext.Binding = other.Binding
+	otherNext = revised(t, otherNext, func(v *task.Stored) { v.Binding = other.Binding })
 	if _, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: other, Revision: 0, Prepared: otherNext}); err == nil {
 		t.Fatal("journal profile changed")
 	}
@@ -87,10 +87,10 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	pending := func(t *testing.T, action task.Action) (*Filesystem, *filesystemMemory, *repo.Admission, task.Intent, task.Task) {
 		j, m := filesystemFixture(t)
 		running := filesystemLaunch(t, j, task.Codex)
-		first, _ := filesystemCreate(task.Codex)
-		first.OperationID, first.Action, first.Expected = "first", action, running.Reference
+		first, _ := filesystemCreate(t, task.Codex)
+		first.OperationID, first.Action, first.Expected = "first", action, running.Reference()
 		if action == task.Cancel {
-			running.Admission.State = task.AdmissionRevoked
+			running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 		}
 		before, _ := j.Read(filesystemCtx, "task")
 		admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: first, Revision: before.Revision, Prepared: running})
@@ -99,7 +99,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 		}
 		stop := first
 		stop.OperationID, stop.Action = "stop", task.Cancel
-		running.Admission.State = task.AdmissionRevoked
+		running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 		return j, m, admitted, stop, running
 	}
 	for _, action := range []task.Action{task.Message, task.Cancel} {
@@ -129,7 +129,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 			},
 			"an unprepared task": func() error {
 				active := prepared
-				active.Admission.State = task.AdmissionActive
+				active = revised(t, active, func(v *task.Stored) { v.Admission.State = task.AdmissionActive })
 				_, err := j.AdmitStop(filesystemCtx, repo.AdmitStopParams{Intent: stop, Revision: before.Snapshot.Revision, Prepared: active, Replaced: "first"})
 				return err
 			},
@@ -162,7 +162,7 @@ func TestFilesystemLogicAStopReplacesAnUnknownControlInOneUpdate(t *testing.T) {
 	}
 	// No turn is known yet, so there is nothing to stop.
 	j, _ = filesystemFixture(t)
-	create, unknown := filesystemCreate(task.Codex)
+	create, unknown := filesystemCreate(t, task.Codex)
 	admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: create, Revision: 0, Prepared: unknown})
 	if err != nil {
 		t.Fatal(err)
@@ -177,14 +177,14 @@ func TestFilesystemLogicACreateBeyondTheLastTaskIsRefusedAsFull(t *testing.T) {
 	image := filesystemEmpty("dev")
 	image.Revision = 1
 	add := func(id string) (task.Intent, task.Task) {
-		i, next := filesystemCreate(task.Codex)
+		i, next := filesystemCreate(t, task.Codex)
 		i.OperationID, i.TaskID, i.Admission.TaskID = id, id, id
-		next.ID, next.Admission.Binding = id, i.Admission
+		next = revised(t, next, func(v *task.Stored) { v.ID, v.Admission.Binding = id, i.Admission })
 		return i, next
 	}
 	for n := range filesystemMaxTasks - 1 {
 		i, refused := add("task-" + strconv.Itoa(n))
-		refused.Lifecycle, refused.Admission.State = task.Refused, task.AdmissionClosed
+		refused = revised(t, refused, func(v *task.Stored) { v.Run.Lifecycle, v.Admission.State = task.Refused, task.AdmissionClosed })
 		image.Tasks[i.TaskID] = repo.Snapshot{Task: refused, Revision: 1}
 		image.Operations[i.OperationID] = filesystemOperation{Intent: i, Receipt: task.Receipt{State: task.Rejected, Code: "REFUSED"}, Settled: true}
 	}
@@ -216,12 +216,14 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			image := filesystemEmpty("dev")
-			create, running := filesystemCreate(task.Codex)
+			create, running := filesystemCreate(t, task.Codex)
 			path := "/" + strings.Repeat("p", full.path-1)
 			create.Binding.Project.Path, create.Binding.Project.GitCommonDirectory = path, path
 			create.Binding.Writer.Path, create.Binding.Writer.GitCommonDirectory = path, path
 			ref := filesystemReference(task.Codex, "create")
-			running.Binding, running.Reference, running.Lifecycle, running.DispatchID = create.Binding, ref, task.Running, "create"
+			running = revised(t, running, func(v *task.Stored) {
+				v.Binding, v.Run.Reference, v.Run.Lifecycle, v.Run.DispatchID = create.Binding, ref, task.Running, "create"
+			})
 			image.Revision = 1
 			image.Tasks["task"] = repo.Snapshot{Task: running, Revision: 1}
 			image.Operations["create"] = filesystemOperation{Intent: create, Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running}, Settled: true}
@@ -246,13 +248,13 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 			}
 			stop := message
 			stop.OperationID, stop.Action = "stop", task.Cancel
-			running.Admission.State = task.AdmissionRevoked
+			running = revised(t, running, func(v *task.Stored) { v.Admission.State = task.AdmissionRevoked })
 			admitted, err := j.Admit(filesystemCtx, repo.AdmitParams{Intent: stop, Revision: 1, Prepared: running})
 			if err != nil || !admitted.Claimed {
 				t.Fatal("the running turn could not be stopped", err)
 			}
 			stopped := running
-			stopped.CancelRequested = true
+			stopped = revised(t, stopped, func(v *task.Stored) { v.Run.CancelRequested = true })
 			if err := j.Finish(filesystemCtx, repo.FinishParams{OperationID: "stop", Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Running, CancelRequested: true}, Task: stopped}); err != nil {
 				t.Fatal(err)
 			}
@@ -261,7 +263,7 @@ func TestFilesystemLogicAFullJournalStillStopsWhatRuns(t *testing.T) {
 				t.Fatal(err)
 			}
 			ended := before.Task
-			ended.Lifecycle, ended.Result = task.Interrupted, strings.Repeat("r", 65536)
+			ended = revised(t, ended, func(v *task.Stored) { v.Run.Lifecycle, v.Run.Result = task.Interrupted, strings.Repeat("r", 65536) })
 			if err := j.Observe(filesystemCtx, repo.ObserveParams{Snapshot: *before, Task: ended}); err != nil {
 				t.Fatal("the end could not be stored", err)
 			}
