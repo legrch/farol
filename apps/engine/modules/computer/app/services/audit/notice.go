@@ -51,3 +51,8 @@ func (s *Service) Notice(ctx context.Context, _ NoticeCommand) (*NoticeResult, e
 	}
 	return result, nil
 }
+
+// Notice is that of the log.
+func (l *Lifetime) Notice(ctx context.Context, command NoticeCommand) (*NoticeResult, error) {
+	return writing(ctx, l.calls, func(ctx context.Context, _ func() bool) (*NoticeResult, error) { return l.Log.Notice(ctx, command) })
+}

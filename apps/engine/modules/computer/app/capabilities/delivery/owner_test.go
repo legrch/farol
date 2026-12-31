@@ -425,7 +425,7 @@ func TestOfferAndACKExactReceipt(t *testing.T) {
 	if store.snapshot.Pending == nil || store.saves != 1 {
 		t.Fatal("offer/forged receipt cleared pending")
 	}
-	if r.ID() == "" || r.Retention() != Durable || r.Binding() != p.Binding() {
+	if r.ID() == "" || r.Retention() != durable || r.Binding() != p.Binding() {
 		t.Fatal("receipt correlation lost")
 	}
 	// Caller edits to the projected result never change offered receipt authority.
@@ -1161,7 +1161,7 @@ func TestAlreadyInvalidatedWarningDoesNotSaveAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if store.saves != 1 || r.Retention() != MemoryOnly {
+	if store.saves != 1 || r.Retention() != memoryOnly {
 		t.Fatal("already confirmed invalidation saved again")
 	}
 	if err = s.ack(context.Background(), r); err != nil {
@@ -1205,7 +1205,7 @@ func TestLateCancelledExecutionRequiresInvalidationBeforeDelivery(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !store.snapshot.VerificationInvalidated || r.Outcome().Phase != "completed" || r.Retention() != Durable {
+	if !store.snapshot.VerificationInvalidated || r.Outcome().Phase != "completed" || r.Retention() != durable {
 		t.Fatal("late cancellation lost exact result or required invalidation")
 	}
 	if err = s.ack(context.Background(), r); err != nil {

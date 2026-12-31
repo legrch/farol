@@ -25,6 +25,45 @@ func awaitProcessCollection(t *testing.T, s *computerConnector, operation string
 	awaitProcessCollectionDone(t, processCollectionDone(s, operation))
 }
 
+// ownerBound is how long a test waits for a held owner: to reach its hold and,
+// once released, to end.
+const ownerBound = 30 * time.Second
+
+// beside runs the original owner of an attempt beside the test. The channel
+// holds its outcome and is closed behind it, so a second wait ends at once.
+func beside(owner func() error) <-chan error {
+	ended := make(chan error, 1)
+	go func() {
+		ended <- owner()
+		close(ended)
+	}()
+	return ended
+}
+
+// awaitHeld waits until the owner entered its hold, and fails where it ended
+// before that or did neither in time.
+func awaitHeld(t *testing.T, entered <-chan struct{}, ended <-chan error) {
+	t.Helper()
+	select {
+	case <-entered:
+	case err := <-ended:
+		t.Fatal("the owner ended before it was held", err)
+	case <-time.After(ownerBound):
+		t.Fatal("the owner did not reach its hold")
+	}
+}
+
+// awaitEnded is the outcome of a released owner.
+func awaitEnded(t *testing.T, ended <-chan error) (err error) {
+	t.Helper()
+	select {
+	case err = <-ended:
+	case <-time.After(ownerBound):
+		t.Error("the released owner did not end")
+	}
+	return err
+}
+
 // Snapshot before releasing a controlled child so the wait cannot contend with
 // the publisher's out-of-gate checks after completion or an original cancel ACK.
 func processCollectionDone(s *computerConnector, operation string) <-chan struct{} {
@@ -367,8 +406,8 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 				want.Code = "PROCESS_UNAVAILABLE"
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
-			record, snapshot := processSnapshot(s, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || snapshot.Cancelling || snapshot.CancelUnknown || !record.Settled || publisher.publishes != 1 {
+			record, _ := processSnapshot(s, "wire-process")
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || record.Process.CancelUnknown() || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})

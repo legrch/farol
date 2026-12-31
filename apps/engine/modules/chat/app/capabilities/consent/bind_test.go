@@ -273,7 +273,7 @@ func TestConversationsKeepTheirOwnCapture(t *testing.T) {
 // carries a real capture inside it.
 type foreign struct{}
 
-type wrapped struct{ *Model }
+type wrapped struct{ *capturedModel }
 
 // Only no value at all means that there is no model to recheck.
 func TestBindRefusesACaptureItDidNotMake(t *testing.T) {
@@ -283,11 +283,11 @@ func TestBindRefusesACaptureItDidNotMake(t *testing.T) {
 	by := New(m)
 	real := capture(t, by, &trace, &clock{now: 1})
 	for name, model := range map[string]capability.CapturedModel{
-		"typed nil": (*Model)(nil),
+		"typed nil": (*capturedModel)(nil),
 		"foreign":   foreign{},
 		"pointer":   &foreign{},
 		"wrapped":   wrapped{real},
-		"value":     Model{},
+		"value":     capturedModel{},
 		"text":      "model",
 	} {
 		if guard, err := bind(by, account, original, "principal", model); guard != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {
@@ -313,9 +313,9 @@ func TestBindRefusesACaptureAnotherCapabilityMade(t *testing.T) {
 		model capability.CapturedModel
 	}{
 		"another instance":             {other, taken},
-		"zero capture":                 {mine, &Model{}},
+		"zero capture":                 {mine, &capturedModel{}},
 		"nil capability":               {nil, nil},
-		"nil capability, zero capture": {nil, &Model{}},
+		"nil capability, zero capture": {nil, &capturedModel{}},
 		"nil capability, capture":      {nil, taken},
 	} {
 		if guard, err := bind(c.by, account, original, "principal", c.model); guard != nil || err == nil || err.Error() != "chat_account_authorization_invalid" {

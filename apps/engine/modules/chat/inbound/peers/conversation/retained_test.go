@@ -264,13 +264,17 @@ func newRetainedFixtureAfter(t *testing.T, configured bool, after afterTurn) *re
 		t.Fatal(err)
 	}
 	zero := 0
-	_, err = observed(h, ctx, domainhandoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: domainhandoff.NormalExit, StopMode: domainhandoff.GracefulStop, ExitCode: &zero})
+	err = observed(store, ctx, domainhandoff.Terminal{Publication: *p, KnownACKDigest: ack, Kind: domainhandoff.NormalExit, StopMode: domainhandoff.GracefulStop, ExitCode: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
 	bound.BackendGeneration, bound.HostLifetimeID, bound.ChildLaunchID = "backend", "host", "child"
 	scope := domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
-	next, err := consumeOnce(h, ctx, *p, domainhandoff.Consumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: bound, AttemptID: "attempt"})
+	// The recorder moved the head on; the successor is a new owner of the store.
+	if h, err = handoff.New(store); err != nil {
+		t.Fatal(err)
+	}
+	next, err := consumeOnce(h, ctx, domainhandoff.Consumption{PreviousHostDrainConfirmed: true, Next: scope, NextBinding: bound, AttemptID: "attempt"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -720,23 +724,45 @@ func acked(s *handoff.Service, ctx context.Context, ack domainhandoff.ACK) ([32]
 	return out.Digest, nil
 }
 
-func observed(s *handoff.Service, ctx context.Context, terminal domainhandoff.Terminal) (*handoff.ObserveTerminalResult, error) {
-	out, err := handoff.For(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, handoff.ObserveTerminalCommand{Terminal: terminal})
-	if (out == nil) == (err == nil) {
-		panic("observation result disagrees with its refusal")
+// observed records the terminal as the inspection service does, through the
+// handoff owner's recorder.
+func observed(store repo.HandoffStore, ctx context.Context, terminal domainhandoff.Terminal) error {
+	recorder, err := handoff.Recorder{}.Open(store)
+	if err != nil {
+		return err
+	}
+	return recorder.ObserveTerminal(ctx, terminal, func(context.Context) error { return nil })
+}
+
+// consumption is what one successful open over the handoff leaves its journal.
+type consumption struct {
+	repo.CleanRetirement
+	scope   domainjournal.Scope
+	History *handoff.HistoryOrigin
+}
+
+func (c *consumption) Scope() domainjournal.Scope { return c.scope }
+
+func (c *consumption) Create(context.Context) error { panic("a consumption creates no journal") }
+
+func (c *consumption) Succeed(_ context.Context, scope domainjournal.Scope, proof repo.CleanRetirement) error {
+	c.scope, c.CleanRetirement = scope, proof
+	return nil
+}
+
+// consumeOnce opens the successor of the terminated handoff.
+func consumeOnce(s *handoff.Service, ctx context.Context, next domainhandoff.Consumption) (*consumption, error) {
+	out := &consumption{}
+	opened, err := handoff.OpenWith(s, out, func() (string, error) { return next.AttemptID, nil }).Open(ctx,
+		handoff.OpenCommand{Mode: domainhandoff.StoreOpen, Binding: next.NextBinding, PreviousHostDrainConfirmed: next.PreviousHostDrainConfirmed})
+	if (opened == nil) == (err == nil) {
+		panic("consumption result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
+	out.History = opened.History
 	return out, nil
-}
-
-func consumeOnce(s *handoff.Service, ctx context.Context, publication domainhandoff.Publication, consumption domainhandoff.Consumption) (*handoff.Successor, error) {
-	out, err := handoff.Consume(ctx, s, publication, consumption)
-	if (out == nil) == (err == nil) {
-		panic("consumption result disagrees with its refusal")
-	}
-	return out, err
 }
 
 // The retained admission keeps its handle when the queue is full too.

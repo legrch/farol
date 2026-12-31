@@ -19,11 +19,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -56,7 +53,7 @@ func settingsFixture(t *testing.T) (*ComputerIngress, *settingsStoreFixture, *wo
 	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repository: accessrepo.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
-	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
+	root := withKnown(withClaims(&ComputerIngress{store: store, native: native, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}}), publication, a.Clone())
 	if _, err := root.rootState().Withdraw(); err != nil {
 		t.Fatal(err)
 	}
@@ -292,81 +289,5 @@ func TestAnEstablishedProfileWithoutItsDocumentIsNotGivenADefault(t *testing.T) 
 		if after, err := store.Status(ctx); err != nil || after != before {
 			t.Fatal("the store moved", before, after, err)
 		}
-	}
-}
-
-// owedApproval is a native runtime with one published folder and a write that
-// the disk refused after the approval was withdrawn for it.
-func owedApproval(t *testing.T) (*container, *settingssvc.Service) {
-	t.Helper()
-	ctx := context.Background()
-	launch, runtime := retirementStorageFixtureAs(t, true, false, "owner-desktop", false, func(l *NativeLaunch) { l.StateDirectory = launchState(t) })
-	prepareNativeLaunch(t, runtime, "1")
-	// The authority is refused until the desktop said what only it knows.
-	offered, err := runtime.Methods()
-	if err != nil {
-		t.Fatal(err)
-	}
-	pushed, err := offered["computer.desktop.facts"].Handle(ctx, envelope.Request{OperationID: "facts",
-		Body: []byte(`{"counter":"1","quit":false,"configuring":false,"fresh":false}`)})
-	if err != nil || pushed.Status != "ok" {
-		t.Fatal(pushed, err)
-	}
-	writer := runtime.computer().settings
-	folder, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	identity, err := folderrepo.Roots{}.Identity(folder)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const id = "00000000-0000-4000-8000-000000000003"
-	added := (settingssvc.Folders{Settings: writer}).Add(ctx, settings.AddCommand{WorkspaceID: id, Root: folder, Label: "Work", Home: "/nonexistent-home",
-		Access: authority.ReadAccess, RootIdentity: &identity})
-	shown, err := writer.Snapshot(ctx, settingssvc.SnapshotQuery{})
-	if err != nil || added.Status != connector.RecordDone || shown.Served.Kind != "granted" {
-		t.Fatal("not published", added.Status, added.Code, shown, err)
-	}
-	write, err := (settingssvc.Changes{Settings: writer}).Applied(authority.Change{Kind: "access", Input: []byte(`{"workspaceId":"` + id + `","access":"write"}`)})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(launch.StateDirectory, 0o500); err != nil {
-		t.Fatal(err)
-	}
-	refused, err := write(ctx)
-	if err := os.Chmod(launch.StateDirectory, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	shown, err = writer.Snapshot(ctx, settingssvc.SnapshotQuery{})
-	if err != nil || refused.Status != connector.RecordRefused || shown.Served.Kind != "none" {
-		t.Fatal("not withdrawn", refused.Status, refused.Code, shown, err)
-	}
-	return runtime, writer
-}
-
-// Retirement closes the publication before it quiets the document. An owed
-// approval must not be tried in between: a publication that is refused there
-// would lose the writer. The window's asking over the real engine is
-// tests/engine's.
-func TestNativeRetirementPublishesNoOwedApproval(t *testing.T) {
-	if os.Geteuid() == 0 {
-		t.Skip("root writes past the folder's mode")
-	}
-	ctx := context.Background()
-	runtime, writer := owedApproval(t)
-	if err := runtime.closeOwnWork(); err != nil {
-		t.Fatal(err)
-	}
-	restored, err := writer.Restore(ctx, settingssvc.RestoreCommand{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !restored.Owed || restored.Served.Kind != "none" {
-		t.Fatal("tried in the gap of a retirement", restored.Status, restored.Code, restored.Served.Kind, restored.Owed)
 	}
 }

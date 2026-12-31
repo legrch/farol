@@ -35,12 +35,17 @@ import (
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	mutationstate "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	auditrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/audit"
+	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
+	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
+	selectionrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/selection"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/pkg/socket"
 	"github.com/legrch/farol/tests/support/mapping"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
@@ -126,6 +131,77 @@ func (s *computerConnector) Methods() map[string]envelope.Method {
 	methods := s.Connector.Methods()
 	maps.Copy(methods, typed)
 	return methods
+}
+
+// publishedMethods is what a connector's socket may serve, name for name, each
+// with the names it requires beside it.
+func publishedMethods() socket.Published {
+	process := []string{"computer.process.start", "computer.process.read", "computer.process.cancel", "computer.process.list", "computer.process.input"}
+	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.status", "task.handoff.result", "task.handoff.operation"}
+	return socket.Published{
+		"computer.workspace.search":        nil,
+		"computer.workspace.read":          nil,
+		"computer.workspace.list":          nil,
+		"computer.workspace.catalogue":     nil,
+		"computer.workspace.bootstrap":     nil,
+		"computer.workspace.write":         nil,
+		"computer.workspace.edit":          nil,
+		"computer.workspace.remove":        nil,
+		"computer.workspace.mutation.read": nil,
+		"computer.connector.verification":  nil,
+		"computer.process.start":           process,
+		"computer.process.read":            process,
+		"computer.process.list":            process,
+		"computer.process.input":           process,
+		"computer.process.cancel":          process,
+		"operation.log.append":             nil,
+		"operation.log.labels":             nil,
+		"operation.log.lookup":             nil,
+		"operation.log.flush":              nil,
+		"task.codex.selected.read":         nil,
+		"task.handoff.catalogue":           nil,
+		"task.handoff.list":                nil,
+		"task.handoff.status":              nil,
+		"task.handoff.result":              nil,
+		"task.handoff.operation":           nil,
+		"task.handoff.create":              reads,
+		"task.handoff.message":             reads,
+		"task.handoff.continue":            reads,
+		"task.handoff.stop":                reads,
+	}
+}
+
+// Which shared methods a connector's socket may serve: the modules' lists add up
+// to exactly these and require exactly these. A connection's own
+// computer.member.join, leave and observe stand on no list.
+func TestTheSocketServesExactlyThesePublishedMethods(t *testing.T) {
+	want := publishedMethods()
+	got, err := socket.Publish(connectorrpc.Published(), auditrpc.Published(), selectionrpc.Published(), handoffrpc.Published())
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("published methods = %v, %v", got, err)
+	}
+	for name, required := range want {
+		for _, served := range append([]string{name}, required...) {
+			if !slices.Contains(wire.MethodNames(), served) {
+				t.Error("published beside the contract", served)
+			}
+		}
+	}
+	// The socket serves what a slot has of the connector's session, and no more.
+	slot, err := bind.SlotConnector[*container.ConnectorParts](nil, nil)
+	if err != nil || len(slot) != 1 {
+		t.Fatal(slot, err)
+	}
+	for name := range slot {
+		if _, ok := got[name]; !ok {
+			t.Error("a slot's method is not published", name)
+		}
+	}
+	for name := range got {
+		if !wire.KnownMethod(name) {
+			t.Error("not a method of the wire", name)
+		}
+	}
 }
 
 // mutations is the root's mutation owner as the connector reads it now.

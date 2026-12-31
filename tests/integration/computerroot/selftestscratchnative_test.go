@@ -210,7 +210,7 @@ func TestNativeScratchRetainsWholeRunFenceAfterPublication(t *testing.T) {
 	if err != nil || result == nil || result.Phase != string(state.Completed) || result.Publication != "durable" {
 		t.Fatal("bound native scratch failed", result, err)
 	}
-	if err := selftestsvc.AbandonFixture(run); err == nil {
+	if err := runtime.mutations.abandonSelfTestRun(run); err == nil {
 		t.Fatal("published scratch was released without cleanup")
 	}
 	if runtime.mutations.staging().Run() != run || runtime.mutations.staging().StagePending() {

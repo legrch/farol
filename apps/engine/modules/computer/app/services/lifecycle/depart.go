@@ -25,7 +25,7 @@ func (c *Connection) Depart(ctx context.Context, cmd DepartCommand) (*DepartResu
 		return nil, domain.ErrBusy
 	}
 	c.left = true
-	if _, err := ForMember(c.owner, c.member).Leave(ctx, LeaveCommand{EffectsUnresolved: cmd.EffectsUnresolved}); err != nil {
+	if _, err := forMember(c.owner, c.member).Leave(ctx, LeaveCommand{EffectsUnresolved: cmd.EffectsUnresolved}); err != nil {
 		return nil, err
 	}
 	return &DepartResult{}, nil

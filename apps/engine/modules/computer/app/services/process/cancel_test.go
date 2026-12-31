@@ -13,7 +13,7 @@ func cancelFixture(t *testing.T) (*connectorHarness, *Attempt, CancelCommand) {
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, nil, nil, true)
 	done := make(chan struct{})
-	p := Fixture{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: done}.Attempt()
+	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: done}.Attempt()
 	h.stage("operation", p, true)
 	return h, p, CancelCommand{CancelOperationID: "cancel", OperationID: "operation", Handle: "owned-child"}
 }
@@ -43,7 +43,7 @@ func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 	}
 	stale := true
 	h.slot.stale = &stale
-	Edit(p, func(f *Fixture) { f.Owner = h.slot })
+	editAttempt(p, func(f *staged) { f.Owner = h.slot })
 	if _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" || p.cancelling {
 		t.Fatal("withdrawn slot reached the child")
 	}
@@ -56,13 +56,20 @@ func TestCancelRefusalsConsumeNoControl(t *testing.T) {
 func TestCancelRefusesAnAcknowledgedExit(t *testing.T) {
 	h, p, cmd := cancelFixture(t)
 	result := TerminalResult{Scope: connectorScopeDouble(), Intent: processdomain.Intent{OperationID: "operation"}}
-	Edit(p, func(f *Fixture) { f.Result, f.Publication = &result, "digest" })
+	editAttempt(p, func(f *staged) { f.Result, f.Publication = &result, "digest" })
 	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 {
 		t.Fatal("an invalid retained result was controlled", f)
 	}
-	Edit(p, func(f *Fixture) { f.Publication, f.PublishAttempted = "", true })
+	editAttempt(p, func(f *staged) { f.Publication, f.PublishAttempted = "", true })
 	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 		t.Fatal("lost publication was controlled", f)
+	}
+	// An unknown cancel is answered before the published exit: without the
+	// flag this released result would say that the child already exited.
+	result.Observation.Handle, p.released = cmd.Handle, &released{}
+	editAttempt(p, func(f *staged) { f.Publication, f.CancelUnknown = "digest", true })
+	if f := failureOf(t, func() error { _, err := For(h.c, h.slot, nil).Cancel(context.Background(), cmd); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(h.l.claims) != 0 || !p.cancelUnknown {
+		t.Fatal("an unknown cancel was settled by a published exit", f)
 	}
 }
 

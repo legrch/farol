@@ -213,19 +213,19 @@ func (s *ids) NewID() (string, error) {
 	return fmt.Sprintf("%08x-0000-4000-9000-%012x", s.next, s.next), nil
 }
 
-// clock moves only when somebody waits.
-type clock struct {
+// paced is a clock that moves only when somebody waits.
+type paced struct {
 	mu  sync.Mutex
 	now time.Time
 }
 
-func (c *clock) Now() time.Time {
+func (c *paced) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.now
 }
 
-func (c *clock) Timer(wait time.Duration) (<-chan time.Time, func() bool) {
+func (c *paced) Timer(wait time.Duration) (<-chan time.Time, func() bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.now = c.now.Add(wait)
@@ -234,7 +234,7 @@ func (c *clock) Timer(wait time.Duration) (<-chan time.Time, func() bool) {
 	return tick, func() bool { return false }
 }
 
-func (c *clock) Ticker(time.Duration) (<-chan time.Time, func()) { panic("no ticker here") }
+func (c *paced) Ticker(time.Duration) (<-chan time.Time, func()) { panic("no ticker here") }
 
 // journal answers from a recording.
 type journal struct {
@@ -346,7 +346,7 @@ func (*gate) named(work capability.ToolWork) string { return work.(*attempt).too
 type session struct {
 	*connection
 	engine *engine
-	clock  *clock
+	clock  *paced
 	labels map[string]string
 	gate   *gate
 	log    *log
@@ -372,7 +372,7 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	if slices.Contains(capabilities, "task.codex.selected.read") {
 		launch.Opened.CodexRead = selected()
 	}
-	s := session{engine: e, clock: &clock{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
+	s := session{engine: e, clock: &paced{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
 		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}
 	registry, settle, err := New(Dependencies{Shapes: shapes.Shapes{}, IDs: &ids{}, Timers: s.clock, Clock: s.clock,
 		Journals: journal{e, s.labels, s.log}}).Open(context.Background(), capability.ToolSession{Launch: launch, Member: e, Gate: s.gate})

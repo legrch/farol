@@ -36,11 +36,11 @@ func TestStagingRequiresDescendantEvidenceForPriorWritableProcess(t *testing.T) 
 	if !ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("fully confirmed process was refused")
 	}
-	processsvc.Edit(prior.Process, func(f *processsvc.Fixture) { f.Publication = "" })
+	prior.Process = processsvc.Fixture{Result: terminal}.Attempt()
 	if ledgerdomain.StagingEligible(prior.Entry()) {
 		t.Fatal("unconfirmed terminal publication authorized staging")
 	}
-	processsvc.Edit(prior.Process, func(f *processsvc.Fixture) { f.Publication = "durable" })
+	prior.Process = processsvc.Fixture{Result: terminal, Publication: "durable"}.Attempt()
 	terminal.Observation.DescendantCleanup = processdomain.CleanupUnverified
 	terminal.Intent.Seal.Write = false
 	if !ledgerdomain.StagingEligible(prior.Entry()) {

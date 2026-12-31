@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -584,9 +585,23 @@ func (o otherConsent) Capture(context.Context, capability.CaptureModelCommand) (
 	return o.captured, nil
 }
 
+// nilConsent answers the typed nil of the consent's own capture.
+type nilConsent struct{ turnsvc.Consent }
+
+func (n nilConsent) Capture(ctx context.Context, cmd capability.CaptureModelCommand) (capability.CapturedModel, error) {
+	captured, err := n.Consent.Capture(ctx, cmd)
+	if err != nil {
+		return nil, err
+	}
+	return reflect.Zero(reflect.TypeOf(captured)).Interface(), nil
+}
+
 func TestChatStartRefusesACaptureItsConsentDidNotMake(t *testing.T) {
-	for name, captured := range map[string]capability.CapturedModel{"foreign": "another capability", "typed nil": (*consent.Model)(nil)} {
-		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Consent = otherConsent{d.Consent, captured} })
+	for name, other := range map[string]func(turnsvc.Consent) turnsvc.Consent{
+		"foreign":   func(c turnsvc.Consent) turnsvc.Consent { return otherConsent{c, "another capability"} },
+		"typed nil": func(c turnsvc.Consent) turnsvc.Consent { return nilConsent{c} },
+	} {
+		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Consent = other(d.Consent) })
 		out, err := f.start(context.Background(), "other-capture", chatStartInput())
 		if out != nil || err == nil || err.Error() != "chat_account_authorization_invalid" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {
 			t.Fatal(name, out, err)

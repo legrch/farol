@@ -153,9 +153,8 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	// A separate repository lifetime represents recorder persistence; the child
 	// terminal below is an explicit FIXTURE, not an observed real process event.
 	recorder := openRepo(t, roots)
-	service, _ = policy.New(recorder)
 	zero := 0
-	_, err = observed(service, ctx, handoff.Terminal{Publication: *publication, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
+	err = observed(recorder, ctx, handoff.Terminal{Publication: *publication, KnownACKDigest: ack, Kind: handoff.NormalExit, StopMode: handoff.GracefulStop, ExitCode: &zero})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +171,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	next.HostLifetimeID = "host-2"
 	next.ChildLaunchID = "child-2"
 	nextScope := domainjournal.Scope{ProfileID: roots.ProfileID, BackendGeneration: next.BackendGeneration}
-	successor, err := consumeOnce(service, ctx, *publication, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
+	successor, err := consumeOnce(service, ctx, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,7 +179,7 @@ func nativeActualRetireSuccessor(t *testing.T, withdrawRead, crossBuild bool) {
 	if err != nil || consumed.Record.Publication != *publication || consumed.Record.Consumption.NextBinding != next {
 		t.Fatal("native cross-build provenance changed", err)
 	}
-	if _, err = consumeOnce(service, ctx, *publication, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
+	if _, err = consumeOnce(service, ctx, handoff.Consumption{PreviousHostDrainConfirmed: true, Next: nextScope, NextBinding: next, AttemptID: "attempt-2"}); err == nil {
 		t.Fatal("consumed successor replayed")
 	}
 	reopened, err := lifecyclerepo.NewAfterRetirement(ctx, chatRoot, successor.Scope(), limits, successor)

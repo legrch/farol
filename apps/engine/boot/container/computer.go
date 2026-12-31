@@ -125,7 +125,6 @@ type ComputerIngress struct {
 	stopOwner           *stop.Capability
 	intents             *intentsvc.Service // read intents over the root's gates
 	native              computerstore.Files
-	clock               computerport.Clock
 	peer                wire.Context
 	ownerID, computerID string
 	operations          *claimcap.Capability // claim set of this lifetime over the state lock
@@ -261,7 +260,7 @@ func newComputerIngress(store *accessrepo.Store, chat *chatlifecycle.Service, na
 func (s *ComputerIngress) compose() (err error) {
 	s.held = rootinfra.Root{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
 		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
-		Clock: s.publicationClock, Identity: s.publicationIdentity, Claim: s.claim}
+		Clock: func() computerport.Clock { return accessrepo.Clock{} }, Identity: s.publicationIdentity, Claim: s.claim}
 	s.root, s.operations, err = ComputerPublication(s.held)
 	if err != nil {
 		return err
@@ -308,12 +307,6 @@ func (s *ComputerIngress) claim(operation string) error {
 // publicationIdentity is the root identity a publication belongs to.
 func (s *ComputerIngress) publicationIdentity() authority.PublicationIdentity {
 	return authority.PublicationIdentity{ProfileID: s.peer.ProfileId, BackendGeneration: s.peer.BackendGeneration, OwnerID: s.ownerID, ComputerID: s.computerID}
-}
-
-// publicationClock is the root's clock, or the Store's when none was
-// selected.
-func (s *ComputerIngress) publicationClock() computerport.Clock {
-	return rootinfra.PublicationClock(s.clock)
 }
 
 // freezeForRetirement joins the original publication/admission work under

@@ -13,7 +13,7 @@ func TestDetailsAreUnavailableWithoutAWorker(t *testing.T) {
 	h := newConnectorHarness(t)
 	scope := connectorScopeDouble()
 	result := TerminalResult{Scope: scope, Intent: processdomain.Intent{OperationID: "operation"}}
-	p := Fixture{Origin: scope, Result: &result, Publication: "digest"}.Attempt()
+	p := staged{Origin: scope, Result: &result, Publication: "digest"}.Attempt()
 	h.stage("operation", p, true)
 	h.d.Slots = make(chan struct{})
 	query := AuditQuery{OperationID: "operation", BuildID: scope.Host.BuildID, RuntimeID: scope.Host.RuntimeID}

@@ -133,7 +133,7 @@ func TestSettingsDeliveryRootApplyThenExactACK(t *testing.T) {
 		}
 	}
 	out, err := s.apply(ctx, deliveryOperation, in)
-	if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Retention != delivery.Durable {
+	if err != nil || !offered(out) || out.Outcome.Phase != "completed" || out.Retention != delivery.Retention(1) {
 		t.Fatalf("apply %+v result=%+v err=%v native=%d engine=%+v", out, out.Outcome, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
 	}
 	if store.saves != 1 || store.value.Pending == nil || n.calls != 1 || j.admits != 1 || j.saves != 1 {
@@ -234,7 +234,7 @@ func TestSettingsDeliveryRootPublicationAndEffectUnknownStayFenced(t *testing.T)
 				if err != nil || !offered(out) {
 					t.Fatalf("apply %+v err=%v native=%d engine=%+v", out, err, n.calls, s.mutations.fixture().Records()[deliveryOperation])
 				}
-				if stage == "result" && (!store.value.VerificationInvalidated || out.Retention != delivery.MemoryOnly) {
+				if stage == "result" && (!store.value.VerificationInvalidated || out.Retention != delivery.Retention(2)) {
 					t.Fatal("unknown offered without invalidation")
 				}
 				if stage == "ack" {

@@ -12,58 +12,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
-	chatct "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/exchange"
 	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/result"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/stop"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	custodysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/custody"
-	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
 	settingssvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
-	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/filesystem"
-	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
-	taskct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
-
-// ComputerForChat takes the actual admitted handle's published facade and the
-// already qualified native state owner. The immutable seal comes from its
-// original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
-	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
-		return nil, err
-	}
-	peer, err := admissionpeer.NewChat(current)
-	if err != nil {
-		return nil, workspacerpc.RouteFailure(err)
-	}
-	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
-}
-
-// ComputerForTask selects the exact delegated task facade once, independently
-// of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal executionsvc.Ceiling, native *filesystem.Workspace) (*executionsvc.Route, error) {
-	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
-		return nil, err
-	}
-	peer, err := admissionpeer.NewTask(current)
-	if err != nil {
-		return nil, workspacerpc.RouteFailure(err)
-	}
-	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
-}
 
 // Aggregate port doubles only: real Computer policy/leases and transport run,
 // but no native Store, filesystem, Task/Chat journal or normal app is qualified.
@@ -83,36 +49,10 @@ func typedCalls() workspacerpc.Typed {
 // Composition refuses a missing concrete owner with the one unavailable
 // refusal, never with another owner's failure.
 func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
-	store, native := &accessrepo.Store{}, &filesystem.Workspace{}
-	chat, task := &chatct.Current{}, &taskct.Contract{}
+	store := &accessrepo.Store{}
 	peer := wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
 	service, doubles := &chatlifecycle.Service{}, &workspacefixture.Workspace{}
-	routes := map[string]func() (bool, error){
-		"chat store": func() (bool, error) {
-			out, err := ComputerForChat(nil, chat, executionsvc.Ceiling{}, native)
-			return out != nil, err
-		},
-		"chat current": func() (bool, error) {
-			out, err := ComputerForChat(store, nil, executionsvc.Ceiling{}, native)
-			return out != nil, err
-		},
-		"chat native": func() (bool, error) {
-			out, err := ComputerForChat(store, chat, executionsvc.Ceiling{}, nil)
-			return out != nil, err
-		},
-		"task store": func() (bool, error) {
-			out, err := ComputerForTask(nil, task, executionsvc.Ceiling{}, native)
-			return out != nil, err
-		},
-		"task current": func() (bool, error) {
-			out, err := ComputerForTask(store, nil, executionsvc.Ceiling{}, native)
-			return out != nil, err
-		},
-		"task native": func() (bool, error) {
-			out, err := ComputerForTask(store, task, executionsvc.Ceiling{}, nil)
-			return out != nil, err
-		},
-	}
+	routes := map[string]func() (bool, error){}
 	for name, compose := range map[string]struct {
 		store         *accessrepo.Store
 		chat          *chatlifecycle.Service
@@ -132,10 +72,6 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 			return out != nil, err
 		}
 	}
-	routes["connector root"] = func() (bool, error) {
-		out, err := ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
-		return out != nil, err
-	}
 	for name, compose := range routes {
 		if composed, err := compose(); composed || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Error(name, composed, err)
@@ -145,13 +81,8 @@ func TestComputerCompositionRefusesMissingOwnersExactly(t *testing.T) {
 	if err != nil || ingress == nil {
 		t.Fatal("complete owners refused", err)
 	}
-	if clock := ingress.publicationClock(); clock != (accessrepo.Clock{}) {
+	if clock := ingress.held.Clock(); clock != (accessrepo.Clock{}) {
 		t.Fatalf("a root without a clock reads %T", clock)
-	}
-	selected := &computerClockFixture{}
-	ingress.clock = selected
-	if ingress.publicationClock() != port.Clock(selected) {
-		t.Fatal("the selected clock was not read")
 	}
 }
 

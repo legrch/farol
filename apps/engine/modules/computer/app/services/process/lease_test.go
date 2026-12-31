@@ -28,7 +28,7 @@ func TestConnectorWithoutAJournalRefusesEveryOperation(t *testing.T) {
 	selected := func(context.Context, Execution) (client.Prepared, client.ObservationWorkspace, error) {
 		return nil, nil, nil
 	}
-	p := Fixture{CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{CollectionDone: make(chan struct{})}.Attempt()
 	for name, tc := range map[string]struct {
 		call func() error
 		code string

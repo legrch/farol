@@ -17,7 +17,7 @@ import (
 func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	// suspected defect D1: refused before settlement, unknown after; not fixed (R8)
 	h := newConnectorHarness(t)
-	p := Fixture{Owner: h.slot, Origin: connectorScopeDouble(), Service: h.owned.s,
+	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: h.owned.s,
 		Workspace: workspaceFixture(h.owned.s, h.owned.lease.execution), CollectionDone: make(chan struct{})}.Attempt()
 	h.l.records["operation"] = &recordDouble{attempt: p, pending: true}
 	// The engine's Dispatch is entered and its reservation ACK is lost.
@@ -38,7 +38,7 @@ func TestReadBeforeAndAfterCollectorSettlesAFailedStart(t *testing.T) {
 	if f := failureOf(t, err); f.Code != "PROCESS_HANDLE_MISMATCH" || f.Unknown {
 		t.Fatal("read before settlement changed", f)
 	}
-	h.l.With(func(repo.LedgerHeld[*Attempt]) { Edit(p, func(f *Fixture) { f.CollectionErr = uncertain() }) })
+	h.l.With(func(repo.LedgerHeld[*Attempt]) { editAttempt(p, func(f *staged) { f.CollectionErr = uncertain() }) })
 	_, err = For(h.c, h.slot, nil).Read(context.Background(), query)
 	if f := failureOf(t, err); f.Code != "PROCESS_OUTCOME_UNKNOWN" || !f.Unknown {
 		t.Fatal("read after settlement changed", f)
@@ -53,13 +53,13 @@ func TestReadRefusesBeforeReachingTheEngine(t *testing.T) {
 	}{
 		"other-kind": {func(h *connectorHarness) { h.stage("operation", nil, true) }, "PROCESS_HANDLE_MISMATCH", false},
 		"pending": {func(h *connectorHarness) {
-			h.stage("operation", Fixture{}.Attempt(), false)
+			h.stage("operation", staged{}.Attempt(), false)
 			h.l.records["operation"].pending = true
 		}, "PROCESS_OUTCOME_UNKNOWN", true},
 		"no-engine": {func(h *connectorHarness) {
-			h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), true)
+			h.stage("operation", staged{CollectionDone: make(chan struct{})}.Attempt(), true)
 		}, "PROCESS_UNAVAILABLE", false},
-		"cancel-lost": {func(h *connectorHarness) { h.stage("operation", Fixture{CancelUnknown: true}.Attempt(), true) }, "PROCESS_OUTCOME_UNKNOWN", true},
+		"cancel-lost": {func(h *connectorHarness) { h.stage("operation", staged{CancelUnknown: true}.Attempt(), true) }, "PROCESS_OUTCOME_UNKNOWN", true},
 	} {
 		h := newConnectorHarness(t)
 		tc.stage(h)
@@ -91,7 +91,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	}
 	// A read that held the original while its record left memory stays good;
 	// another owner in its place does not.
-	read := &guard{c: c, operation: "operation", original: Fixture{}.Attempt()}
+	read := &guard{c: c, operation: "operation", original: staged{}.Attempt()}
 	current := func() (err error) {
 		h.l.With(func(held repo.LedgerHeld[*Attempt]) { _, err = read.current(held) })
 		return err
@@ -99,7 +99,7 @@ func TestARestedRecordIsReadFromTheJournal(t *testing.T) {
 	if err := current(); err != nil {
 		t.Fatal("resting broke a read", err)
 	}
-	h.stage("operation", Fixture{}.Attempt(), true)
+	h.stage("operation", staged{}.Attempt(), true)
 	if f := failureOf(t, current()); f.Code != "PROCESS_OUTCOME_UNKNOWN" {
 		t.Fatal("another owner passed", f)
 	}

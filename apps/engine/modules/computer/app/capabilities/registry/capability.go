@@ -11,20 +11,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
-// Clock is the time that deadlines and waits are measured by.
-type Clock interface{ Now() time.Time }
+// clock is the time that deadlines and waits are measured by.
+type clock interface{ Now() time.Time }
 
 // Dependencies are the registry's ports, all of them required.
 type Dependencies struct {
 	Shapes   client.Shapes
 	IDs      client.IDs
 	Timers   client.Timers
-	Clock    Clock
+	Clock    clock
 	Journals client.JournalEntry
 }
 
-// Entry opens a registry for each connection.
-type Entry struct{ dependencies Dependencies }
+// Capability opens a registry for each connection.
+type Capability struct{ dependencies Dependencies }
 
 // New returns the entry over its dependencies.
-func New(dependencies Dependencies) *Entry { return &Entry{dependencies: dependencies} }
+func New(dependencies Dependencies) *Capability { return &Capability{dependencies: dependencies} }

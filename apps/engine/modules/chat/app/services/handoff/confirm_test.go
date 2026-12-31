@@ -48,7 +48,7 @@ func TestUncertainPublicationAtEveryStepIsSticky(t *testing.T) {
 				case "terminal":
 					err = observe(ctx, s, terminal(p, d))
 				case "consume":
-					var proof *Successor
+					var proof *successor
 					proof, err = consumeOnce(s, ctx, p, consumption())
 					if proof != nil {
 						t.Fatal("unknown consumption minted proof")

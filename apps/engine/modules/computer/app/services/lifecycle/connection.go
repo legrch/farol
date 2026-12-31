@@ -69,7 +69,7 @@ func (c *Connection) End() {
 	}
 	c.left = true
 	// There is no caller left to tell.
-	_, _ = ForMember(c.owner, c.member).Drop(context.Background(), DropCommand{})
+	_, _ = forMember(c.owner, c.member).Drop(context.Background(), DropCommand{})
 }
 
 const (

@@ -3,28 +3,61 @@ package computerroot_test
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing.T) {
 	for _, busy := range []string{"capture", "cancel"} {
 		t.Run(busy, func(t *testing.T) {
-			s, _, child, _ := processWireFixture(t)
+			s, journal, child, _ := processWireFixture(t)
+			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			s.mutations().dependencies.Repository = publisher
 			start := processWireStarted(t, s)
-			s.mutations().fixture().Gate().Lock()
 			p := s.mutations().fixture().Records()[start.OperationId].Process
-			processsvc.Edit(p, func(f *processsvc.Fixture) { f.Capturing, f.Cancelling = busy == "capture", busy == "cancel" })
-			s.mutations().fixture().Gate().Unlock()
-			out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-busy", start.OperationId, start.Handle)
+			entered, proceed := make(chan struct{}), make(chan struct{})
+			release := sync.OnceFunc(func() { close(proceed) })
+			held := func() { close(entered); <-proceed }
+			slot := connectorSlotHandle(t, s)
+			// finished is the outcome of the original owner of the attempt.
+			var finished <-chan error
+			signals := 0
+			if busy == "capture" {
+				// The first terminal read is held before it returns, so no
+				// publication has been attempted yet.
+				child.afterRead = sync.OnceFunc(held)
+				child.terminal = true
+				done := processCollectionDone(s, start.OperationId)
+				close(child.completed)
+				finished = beside(func() error { <-done; return p.CollectionErr() })
+			} else {
+				child.cancelIO, signals = held, 1
+				finished = beside(func() error {
+					_, err := s.cancelProcess(context.Background(), slot, "cancel-held", start.OperationId, start.Handle)
+					return err
+				})
+			}
+			t.Cleanup(func() {
+				release()
+				awaitEnded(t, finished)
+			})
+			awaitHeld(t, entered, finished)
+			out, err := s.cancelProcess(context.Background(), slot, "cancel-busy", start.OperationId, start.Handle)
 			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != 0 {
-				t.Fatal("unadmitted control became unknown or reached the child", out, err)
+			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != signals {
+				t.Error("unadmitted control became unknown or reached the child", out, err)
+			}
+			if operationClaimed(s.root, "cancel-busy") {
+				t.Error("a refused control took a claim")
+			}
+			release()
+			if err := awaitEnded(t, finished); err != nil {
+				t.Fatal("busy refusal disturbed the original owner", err)
 			}
 			s.mutations().fixture().Gate().Lock()
-			processsvc.Edit(p, func(f *processsvc.Fixture) { f.Capturing, f.Cancelling = false, false })
 			unknown := p.CancelUnknown()
 			s.mutations().fixture().Gate().Unlock()
 			if unknown {

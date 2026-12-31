@@ -17,11 +17,11 @@ func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
 	c := NewConnector(h.d)
 	done := make(chan struct{})
 	close(done)
-	h.stage("settled", Fixture{CollectionDone: done}.Attempt(), true)
+	h.stage("settled", staged{CollectionDone: done}.Attempt(), true)
 	if _, err := c.Drain(context.Background(), DrainCommand{}); err != nil || !h.l.state.Draining || h.l.state.Frozen {
 		t.Fatal("settled processes did not drain", err)
 	}
-	h.stage("unsettled", Fixture{CollectionDone: done}.Attempt(), false)
+	h.stage("unsettled", staged{CollectionDone: done}.Attempt(), false)
 	if _, err := c.Drain(context.Background(), DrainCommand{}); !errors.Is(err, retired) || !h.l.state.Frozen {
 		t.Fatal("unsettled process passed retirement", err)
 	}
@@ -33,7 +33,7 @@ func TestDrainFencesUnsettledProcessesOnce(t *testing.T) {
 
 func TestDrainFencesAProcessWithoutACollector(t *testing.T) {
 	h := newConnectorHarness(t)
-	h.stage("operation", Fixture{}.Attempt(), true)
+	h.stage("operation", staged{}.Attempt(), true)
 	if _, err := h.c.Drain(context.Background(), DrainCommand{}); failureOf(t, err).Code != "PROCESS_OUTCOME_UNKNOWN" || h.l.state.Retired == nil {
 		t.Fatal("collector-less process passed retirement", err)
 	}
@@ -41,7 +41,7 @@ func TestDrainFencesAProcessWithoutACollector(t *testing.T) {
 
 func TestDrainFencesWhenItsContextEnds(t *testing.T) {
 	h := newConnectorHarness(t)
-	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), true)
+	h.stage("operation", staged{CollectionDone: make(chan struct{})}.Attempt(), true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if _, err := h.c.Drain(ctx, DrainCommand{}); err == nil || !h.l.state.Frozen {
@@ -59,7 +59,7 @@ func TestDrainStopsOriginalChildrenBeforeWaitingForSettlement(t *testing.T) {
 	defer cancel()
 	for id, f := range map[string]ownedFixture{"first": first, "second": second} {
 		f.child.beforeCancel = func() { requested <- struct{}{}; <-release }
-		p := Fixture{Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
+		p := staged{Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 		h.stage(id, p, false)
 	}
 	drained := make(chan error, 1)
@@ -94,7 +94,7 @@ func TestDrainNeverRepeatsAnUnknownStop(t *testing.T) {
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, nil, nil, true)
 	f.child.cancelStatus = processdomain.CancelStatusUnknown
-	p := Fixture{Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	h.stage("operation", p, false)
 	h.c.stopForDrain(t.Context(), p)
 	close(p.collectionDone)

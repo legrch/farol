@@ -238,7 +238,7 @@ func serve(root string, leave bool) int {
 	}
 	if leave {
 		faulty.unmark = errDisk
-		if _, err := ForMember(s, joined.Member).Leave(ctx, LeaveCommand{}); err == nil {
+		if _, err := forMember(s, joined.Member).Leave(ctx, LeaveCommand{}); err == nil {
 			return 5
 		}
 	}

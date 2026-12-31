@@ -174,7 +174,7 @@ func (s *historyResults) Read(_ context.Context, q storeport.ResultRead) (*store
 	return &v, nil
 }
 
-func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *Successor) {
+func historyFixture(t *testing.T) (*HistoryReader, *historyStore, *historyAuthority, *historyResults, *successor) {
 	t.Helper()
 	ctx := context.Background()
 	b := binding()

@@ -12,7 +12,7 @@ import (
 
 // Open opens the log of a connection that has joined, then its tools. It refuses
 // an engine that serves an unusable part of a set of methods.
-func (e *Entry) Open(ctx context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
+func (e *Capability) Open(ctx context.Context, session capability.ToolSession) (capability.ToolRegistry, func(context.Context), error) {
 	offer, err := catalogue.Eligible(session.Member.Capabilities(), session.Launch.Opened)
 	if err != nil {
 		return nil, nil, err

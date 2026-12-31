@@ -44,8 +44,8 @@ func (p *permit) Binding() Pending {
 type Retention uint8
 
 const (
-	Durable Retention = iota + 1
-	MemoryOnly
+	durable Retention = iota + 1
+	memoryOnly
 )
 
 // receipt binds the original pending, exact offered result and retention.
@@ -254,9 +254,9 @@ func (s *owner) offer(ctx context.Context, pending Pending) (*receipt, error) {
 		}
 	}
 	if a.receipt == nil {
-		retention := MemoryOnly
+		retention := memoryOnly
 		if a.result.Publication == "durable" {
-			retention = Durable
+			retention = durable
 		}
 		s.nextReceipt++
 		a.receipt = &receipt{id: s.nextReceipt, pending: a.binding, result: *cloneResult(a.result), retention: retention}

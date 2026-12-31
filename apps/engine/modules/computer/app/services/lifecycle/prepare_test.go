@@ -111,7 +111,7 @@ func TestAStopWinsOverAWaitingPreparation(t *testing.T) {
 	go func() { done <- prepare(s, b) }()
 	time.Sleep(60 * time.Millisecond)
 	stop(t, s)
-	if _, err := ForMember(s, member).Leave(ctx, LeaveCommand{}); err != nil {
+	if _, err := forMember(s, member).Leave(ctx, LeaveCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; !errors.Is(err, domain.ErrStopped) {

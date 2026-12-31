@@ -602,7 +602,7 @@ func TestRepositoryCrossBuildRefusesNonemptyAncestorBeforeAppendAndOnRead(t *tes
 			next := nextBuildRecord(t, *head.Record, 3, "new-build")
 			calls, count, digest := d.calls, len(d.records), head.Digest
 			service, _ := policy.New(repo)
-			if got, err := consumeOnce(service, ctx, head.Record.Publication, *next.Consumption); got != nil || !errors.Is(err, policy.Refused) || d.calls != calls || d.fenced {
+			if got, err := consumeOnce(service, ctx, *next.Consumption); got != nil || !errors.Is(err, policy.Refused) || d.calls != calls || d.fenced {
 				t.Fatal("nonempty ancestor reached consume publication", err)
 			}
 			// Direct append has to enforce the same rule without the service.
@@ -920,23 +920,45 @@ func acked(s *policy.Service, ctx context.Context, ack handoff.ACK) ([32]byte, e
 	return out.Digest, nil
 }
 
-func observed(s *policy.Service, ctx context.Context, terminal handoff.Terminal) (*policy.ObserveTerminalResult, error) {
-	out, err := policy.For(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, policy.ObserveTerminalCommand{Terminal: terminal})
-	if (out == nil) == (err == nil) {
-		panic("observation result disagrees with its refusal")
+// observed records the terminal as the inspection service does, through the
+// handoff owner's recorder.
+func observed(store repoport.HandoffStore, ctx context.Context, terminal handoff.Terminal) error {
+	recorder, err := policy.Recorder{}.Open(store)
+	if err != nil {
+		return err
+	}
+	return recorder.ObserveTerminal(ctx, terminal, func(context.Context) error { return nil })
+}
+
+// consumption is what one successful open over the handoff leaves its journal.
+type consumption struct {
+	repoport.CleanRetirement
+	scope   journal.Scope
+	History *policy.HistoryOrigin
+}
+
+func (c *consumption) Scope() journal.Scope { return c.scope }
+
+func (c *consumption) Create(context.Context) error { panic("a consumption creates no journal") }
+
+func (c *consumption) Succeed(_ context.Context, scope journal.Scope, proof repoport.CleanRetirement) error {
+	c.scope, c.CleanRetirement = scope, proof
+	return nil
+}
+
+// consumeOnce opens the successor of the terminated handoff.
+func consumeOnce(s *policy.Service, ctx context.Context, next handoff.Consumption) (*consumption, error) {
+	out := &consumption{}
+	opened, err := policy.OpenWith(s, out, func() (string, error) { return next.AttemptID, nil }).Open(ctx,
+		policy.OpenCommand{Mode: handoff.StoreOpen, Binding: next.NextBinding, PreviousHostDrainConfirmed: next.PreviousHostDrainConfirmed})
+	if (opened == nil) == (err == nil) {
+		panic("consumption result disagrees with its refusal")
 	}
 	if err != nil {
 		return nil, err
 	}
+	out.History = opened.History
 	return out, nil
-}
-
-func consumeOnce(s *policy.Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*policy.Successor, error) {
-	out, err := policy.Consume(ctx, s, publication, consumption)
-	if (out == nil) == (err == nil) {
-		panic("consumption result disagrees with its refusal")
-	}
-	return out, err
 }
 
 // retired returns the original proof only on success.

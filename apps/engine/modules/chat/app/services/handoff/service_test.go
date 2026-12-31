@@ -362,7 +362,7 @@ func acked(s *Service, ctx context.Context, ack handoff.ACK) ([32]byte, error) {
 }
 
 func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (*ObserveTerminalResult, error) {
-	out, err := For(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
+	out, err := observerFor(s, func(context.Context) error { return nil }).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal})
 	if (out == nil) == (err == nil) {
 		panic("observation result disagrees with its refusal")
 	}
@@ -372,8 +372,8 @@ func observed(s *Service, ctx context.Context, terminal handoff.Terminal) (*Obse
 	return out, nil
 }
 
-func consumeOnce(s *Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*Successor, error) {
-	out, err := Consume(ctx, s, publication, consumption)
+func consumeOnce(s *Service, ctx context.Context, publication handoff.Publication, consumption handoff.Consumption) (*successor, error) {
+	out, err := consume(ctx, s, publication, consumption)
 	if (out == nil) == (err == nil) {
 		panic("consumption result disagrees with its refusal")
 	}

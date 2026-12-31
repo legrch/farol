@@ -36,8 +36,17 @@ type connectorProcessPublisherDouble struct {
 	digest    string
 }
 
+// processState is what an attempt shows of its original result.
+type processState struct {
+	// Service and Released are the ledger facts of the engine and its output.
+	Service, Released bool
+	Publication       string
+	CollectionErr     error
+	Result            *processsvc.TerminalResult
+}
+
 // completeProcess signals the original child and waits for its single collector.
-func completeProcess(t *testing.T, s *computerConnector, child *connectorProcessNativeDouble, operation string) processsvc.Fixture {
+func completeProcess(t *testing.T, s *computerConnector, child *connectorProcessNativeDouble, operation string) processState {
 	t.Helper()
 	done := processCollectionDone(s, operation)
 	close(child.completed)
@@ -49,14 +58,15 @@ func completeProcess(t *testing.T, s *computerConnector, child *connectorProcess
 // processSnapshot takes operation's record and one snapshot of its process
 // attempt under the ledger gate. A live collector writes the attempt under
 // that gate, so a helper reads it only here and uses the copies after.
-func processSnapshot(s *computerConnector, operation string) (*settingsMutationOperation, processsvc.Fixture) {
+func processSnapshot(s *computerConnector, operation string) (*settingsMutationOperation, processState) {
 	s.mutations().fixture().Gate().Lock()
 	defer s.mutations().fixture().Gate().Unlock()
 	record := s.mutations().fixture().Records()[operation]
 	if record == nil || record.Process == nil {
-		return record, processsvc.Fixture{}
+		return record, processState{}
 	}
-	return record, processsvc.Inspect(record.Process)
+	p, facts := record.Process, record.Process.Process()
+	return record, processState{Service: facts.Service, Released: facts.Released, Publication: p.Publication(), CollectionErr: p.CollectionErr(), Result: p.Result()}
 }
 
 func (p *connectorProcessPublisherDouble) PublishProcessTerminal(_ context.Context, result processsvc.TerminalResult) (string, error) {
@@ -119,7 +129,7 @@ func TestConnectorProcessTerminalKnownPublicationSettlesOriginal(t *testing.T) {
 	publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
 	s.mutations().dependencies.Repository = publisher
 	start := startConnectorProcessFixture(t, s, native)
-	if _, snapshot := processSnapshot(s, start.OperationID); snapshot.PublishAttempted || publisher.publishes != 0 {
+	if _, snapshot := processSnapshot(s, start.OperationID); snapshot.Result != nil || publisher.publishes != 0 {
 		t.Fatal("running result published")
 	}
 	native.terminal = true
@@ -246,17 +256,23 @@ func connectorProcessStoreFixture(t *testing.T) (*computerConnector, *connectorP
 }
 
 // awaitProcessReleased waits for the attempt to leave its output to the store.
-func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) processsvc.Fixture {
+func awaitProcessReleased(t *testing.T, s *computerConnector, operation string) processState {
 	t.Helper()
 	// The release waits for the audit details to be projected from the output,
 	// which takes as long as the machine needs: seconds under -race with other
 	// packages beside it. So the test waits for that event, and only what is
 	// left after it, the chunk digests and one turn at the ledger, has a bound.
-	if _, snapshot := processSnapshot(s, operation); snapshot.Service != nil && snapshot.AuditDone != nil {
-		<-snapshot.AuditDone
+	s.mutations().fixture().Gate().Lock()
+	var projected chan struct{}
+	if p := s.mutations().fixture().Records()[operation].Process; !p.Process().Released {
+		projected = processsvc.Inspect(p).AuditDone
+	}
+	s.mutations().fixture().Gate().Unlock()
+	if projected != nil {
+		<-projected
 	}
 	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(time.Millisecond) {
-		if _, snapshot := processSnapshot(s, operation); snapshot.Service == nil {
+		if _, snapshot := processSnapshot(s, operation); snapshot.Released {
 			return snapshot
 		}
 		if time.Now().After(deadline) {
@@ -346,7 +362,7 @@ func TestConnectorProcessKeepsUnpublishedOutput(t *testing.T) {
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
 	_, kept := processSnapshot(s, "unpublished")
-	if kept.Service == nil || kept.Result == nil || string(kept.Result.Observation.Stdout) != "alpha-out" {
+	if !kept.Service || kept.Released || kept.Result == nil || string(kept.Result.Observation.Stdout) != "alpha-out" {
 		t.Fatal("unpublished output released", kept.Result)
 	}
 }
@@ -476,7 +492,7 @@ func TestConnectorProcessReleasedOutputFromTheJournal(t *testing.T) {
 			t.Fatal("read before release", at, err)
 		}
 	}
-	if _, snapshot := processSnapshot(s, "journaled"); snapshot.Service == nil {
+	if _, snapshot := processSnapshot(s, "journaled"); !snapshot.Service || snapshot.Released {
 		t.Fatal("the release was not held")
 	}
 	compare := func(stage string) {

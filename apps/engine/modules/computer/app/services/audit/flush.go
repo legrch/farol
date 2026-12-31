@@ -27,3 +27,8 @@ func (s *Service) Flush(ctx context.Context, command FlushCommand) (*FlushResult
 	published := s.publish()
 	return &FlushResult{Saved: kept && published}, nil
 }
+
+// Flush is that of the log. The background work goes on.
+func (l *Lifetime) Flush(ctx context.Context, command FlushCommand) (*FlushResult, error) {
+	return writing(ctx, l.calls, func(ctx context.Context, _ func() bool) (*FlushResult, error) { return l.Log.Flush(ctx, command) })
+}

@@ -85,11 +85,11 @@ func TestAStateIsSpelledWithItsExit(t *testing.T) {
 func TestTheNextItemIsSpelled(t *testing.T) {
 	code := 7
 	for want, seen := range map[string]service.ObserveResult{
-		`"done":{"job":"1","status":"ok","canonicalPath":"/client","sha256":"digest","version":"1.0.0"}`: {Done: &service.Done{Job: 1, End: service.EndOK,
+		`"done":{"job":"1","status":"ok","canonicalPath":"/client","sha256":"digest","version":"1.0.0"}`: {Done: &service.Done{Job: 1, End: "ok",
 			Probed: tunnel.Probed{Executable: tunnel.Executable{Path: "/client", SHA256: "digest"}, Version: "1.0.0"}}},
-		`"done":{"job":"2","status":"refused","code":"CONNECTOR_STOP_REQUIRED"}`: {Done: &service.Done{Job: 2, End: service.EndRefused, Code: "CONNECTOR_STOP_REQUIRED"}},
-		`"done":{"job":"3","status":"failed","code":"CONNECTOR_DOCTOR_FAILED"}`:  {Done: &service.Done{Job: 3, End: service.EndFailed, Code: "CONNECTOR_DOCTOR_FAILED"}},
-		`"done":{"job":"4","status":"unknown"}`:                                  {Done: &service.Done{Job: 4, End: service.EndUnknown}},
+		`"done":{"job":"2","status":"refused","code":"CONNECTOR_STOP_REQUIRED"}`: {Done: &service.Done{Job: 2, End: "refused", Code: "CONNECTOR_STOP_REQUIRED"}},
+		`"done":{"job":"3","status":"failed","code":"CONNECTOR_DOCTOR_FAILED"}`:  {Done: &service.Done{Job: 3, End: "failed", Code: "CONNECTOR_DOCTOR_FAILED"}},
+		`"done":{"job":"4","status":"unknown"}`:                                  {Done: &service.Done{Job: 4, End: "unknown"}},
 		`"report":{"source":"connector-tunnel","event":"exit","code":"CONNECTOR_TUNNEL_EXIT","state":"observed","phase":"active","runtimeGeneration":"generation","exitCode":7,"forced":false}`: {
 			Report: &tunnel.Report{Source: tunnel.ClientSource, Event: "exit", Code: "CONNECTOR_TUNNEL_EXIT", Phase: tunnel.Active, RuntimeGeneration: "generation", ExitCode: &code}},
 		`"report":{"source":"connector-anchor","event":"cleanup-unknown","code":"CONNECTOR_STOP_UNCONFIRMED","state":"outcome_unknown","phase":"closing","runtimeGeneration":"generation","signal":"SIGKILL","forced":true}`: {
@@ -102,6 +102,6 @@ func TestTheNextItemIsSpelled(t *testing.T) {
 // A message holds only valid text.
 func TestTextOfAProcessIsMadeValid(t *testing.T) {
 	bad := "a\xffb"
-	seen := service.ObserveResult{Done: &service.Done{Job: 1, End: service.EndOK, Probed: tunnel.Probed{Version: bad}}}
+	seen := service.ObserveResult{Done: &service.Done{Job: 1, End: "ok", Probed: tunnel.Probed{Version: bad}}}
 	answers(t, call(t, &recorder{observed: seen}, observe, `{"next":true}`), `{`+still+`,"done":{"job":"1","status":"ok","version":"a�b"}}`)
 }

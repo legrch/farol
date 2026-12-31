@@ -35,7 +35,7 @@ func (v *Service) BeginRun(ctx context.Context, cmd BeginRunCommand) (*BeginRunR
 		}
 		bounded, cancel := context.WithCancel(ctx)
 		stop := v.after(s.lifetime, cancel)
-		run = &Run{state: s, service: v, operation: cmd.OperationID, workspace: cmd.Workspace, ctx: bounded, cancel: cancel, stop: stop, released: make(chan struct{})}
+		run = &Run{state: s, operation: cmd.OperationID, workspace: cmd.Workspace, ctx: bounded, cancel: cancel, stop: stop, released: make(chan struct{})}
 		s.run = run
 		run.autoStop = v.after(bounded, func() { _, _ = ForRun(v, run).AbandonRun(context.Background(), AbandonRunCommand{}) })
 	})

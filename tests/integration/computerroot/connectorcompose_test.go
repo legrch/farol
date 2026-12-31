@@ -23,6 +23,7 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	mutationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/mutation"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
+	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
@@ -109,6 +110,11 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		if c, err := in.compose(); c != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
 			t.Fatal(name, "accepted", err)
 		}
+	}
+	// A composition with no owner at all gets the same refusal.
+	c, err := container.ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, nil, "", nil, nil, nil, nil, nil)
+	if c != nil || !reflect.DeepEqual(err, workspacect.StoreUnavailable()) {
+		t.Fatal("no owner accepted", err)
 	}
 }
 

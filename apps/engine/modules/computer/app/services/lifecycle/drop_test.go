@@ -35,7 +35,7 @@ func TestACutMemberMarkerHidesNoLivingMember(t *testing.T) {
 	if err := confirm(s, 50*time.Millisecond); !errors.Is(err, domain.ErrMember) {
 		t.Fatal(err)
 	}
-	if _, err := ForMember(s, member).Drop(ctx, DropCommand{}); err != nil {
+	if _, err := forMember(s, member).Drop(ctx, DropCommand{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := confirm(s, 0); err != nil {

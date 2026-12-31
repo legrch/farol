@@ -46,7 +46,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 	s, m, p, d := acknowledged(t)
 	event := terminal(p, d)
 	calls := 0
-	result, err := For(s, func(context.Context) error {
+	result, err := observerFor(s, func(context.Context) error {
 		calls++
 		if m.calls != 3 || m.head.Record.Stage != handoff.Acknowledged || m.finalized != 0 || m.fenced {
 			t.Fatal("terminal completed before confirmation")
@@ -76,7 +76,7 @@ func TestTerminalStaysProvisionalUntilFinalized(t *testing.T) {
 			ctx = context.WithValue(ctx, cancelKey{}, context.CancelFunc(cancel))
 			s, m, p, d := acknowledged(t)
 			m.fault = fault
-			step, err := For(s, func(context.Context) error {
+			step, err := observerFor(s, func(context.Context) error {
 				t.Fatal("lost preparation requested confirmation")
 				return nil
 			}).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal(p, d)})
@@ -139,7 +139,7 @@ func TestAbandonedTerminalIsNeverCompleted(t *testing.T) {
 						}
 					}()
 				}
-				result, err := For(s, confirm).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal(p, d)})
+				result, err := observerFor(s, confirm).ObserveTerminal(ctx, ObserveTerminalCommand{Terminal: terminal(p, d)})
 				if result != nil || !errors.Is(err, Unknown) || !errors.Is(err, want) {
 					t.Fatal("lost confirmation", result, err)
 				}

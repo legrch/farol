@@ -17,7 +17,6 @@ import (
 type Run struct {
 	token                ledger.RunToken // its records keep its address
 	state                *state
-	service              *Service
 	operation, workspace string
 	ctx                  context.Context
 	cancel               context.CancelFunc

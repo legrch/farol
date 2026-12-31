@@ -105,7 +105,7 @@ Connector mutations have separate lower-layer evidence:
   mapping, duplicates, closed slots, current read authority and original retained
   provenance after reconnect.
 - The tests of `apps/engine/modules/computer/infra/connector`,
-  `app/services/dispatch` and `app/services/registry` check required effect IDs,
+  `app/services/dispatch` and `app/capabilities/registry` check required effect IDs,
   duplicate suppression, exact outcome correlation, unknown transport outcomes
   and content-free outcomes with fixtures.
 

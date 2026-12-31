@@ -74,7 +74,7 @@ func RunFixtureFor(ctx context.Context, v *Service, operation, workspace string,
 		inner := cancel
 		cancel = func() { onCancel(); inner() }
 	}
-	return &Run{state: v.s, service: v, operation: operation, workspace: workspace, ctx: bounded, cancel: cancel, stop: func() bool { return true }, released: make(chan struct{})}
+	return &Run{state: v.s, operation: operation, workspace: workspace, ctx: bounded, cancel: cancel, stop: func() bool { return true }, released: make(chan struct{})}
 }
 
 // StateFixture is a service's guarded state.
@@ -104,12 +104,6 @@ func (f StateFixture) SetPreflight(preflight chan struct{}) { f.s.preflight = pr
 
 // Baseline reports the confirmed staging baseline.
 func (f StateFixture) Baseline() bool { return f.s.baseline }
-
-// AbandonFixture abandons run through the service that began it.
-func AbandonFixture(run *Run) error {
-	_, err := ForRun(run.service, run).AbandonRun(context.Background(), AbandonRunCommand{})
-	return err
-}
 
 // FinishMarker lets a test hold publication inside the original parent gate.
 func (f StateFixture) FinishMarker(ctx context.Context, publish func()) bool {

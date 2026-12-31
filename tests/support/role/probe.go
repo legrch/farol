@@ -47,6 +47,8 @@ var steps = map[string]string{
 	// Only a retirement replaces a journal; no start reaches it.
 	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
 	"settings freeze":     "apps/engine/modules/computer/app/services/settings.(*Service).Read",
+	// A retired read asks its lease again after the store answered it.
+	"archive recheck": "apps/engine/modules/chat/app/services/archive.recheck",
 }
 
 // NewProbe watches the files below root. Those it already holds are left out of

@@ -57,10 +57,10 @@ type end string
 
 // The ends of a longer call.
 const (
-	EndOK      end = "ok"
-	EndRefused end = "refused"
-	EndFailed  end = "failed"
-	EndUnknown end = "unknown"
+	endOK      end = "ok"
+	endRefused end = "refused"
+	endFailed  end = "failed"
+	endUnknown end = "unknown"
 )
 
 // Done is the end of one job. Probed is set only of one that ended well.
@@ -118,9 +118,9 @@ func chosen(ctx context.Context, judge capability.TunnelJudge, probed bool) stri
 // ended classifies the end of a call. An unclassified failure is unknown.
 func ended(err error) Done {
 	if err == nil {
-		return Done{End: EndOK}
+		return Done{End: endOK}
 	}
-	done := Done{End: EndUnknown}
+	done := Done{End: endUnknown}
 	var classified *failure.Error
 	if !errors.As(err, &classified) {
 		return done
@@ -128,9 +128,9 @@ func ended(err error) Done {
 	done.Code = classified.Code()
 	switch classified.Kind() {
 	case failure.Refused, failure.Unavailable:
-		done.End = EndRefused
+		done.End = endRefused
 	case failure.Failed:
-		done.End = EndFailed
+		done.End = endFailed
 	}
 	return done
 }

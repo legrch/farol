@@ -5,6 +5,7 @@ package launch
 import (
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,12 +42,13 @@ func TestTheDesktopObservesTheLaunch(t *testing.T) {
 	digest := strings.Repeat("a", 64)
 	_, err := p.lifetime.Prepare(ctx, app.PrepareCommand{Digest: digest, Seen: seen()})
 	check(err)
-	member, err := p.lifetime.Join(ctx, app.JoinCommand{Digest: digest})
+	member := app.Connect(p.lifetime, app.ConnectionDependencies{Gate: &sync.Mutex{}})
+	_, err = member.Admit(ctx, app.AdmitCommand{Digest: digest})
 	check(err)
 	_, err = p.lifetime.Stop(ctx, app.StopCommand{})
 	check(err)
 	observed(`"stopRevision":"1","stopping":true,"unconfirmed":true,"interrupted":false,"fenced":false}`)
-	_, err = app.ForMember(p.lifetime, member.Member).Leave(ctx, app.LeaveCommand{})
+	_, err = member.Depart(ctx, app.DepartCommand{})
 	check(err)
 	// A wait proves nothing for good: the tunnel may still be running.
 	_, err = p.lifetime.Wait(ctx, app.WaitCommand{})
