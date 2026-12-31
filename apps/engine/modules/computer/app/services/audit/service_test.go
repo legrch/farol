@@ -160,7 +160,7 @@ func appended(t *testing.T, s *Service, entries ...[]byte) []string {
 	t.Helper()
 	command := AppendCommand{Writer: writer}
 	for _, each := range entries {
-		command.Items = append(command.Items, Item{Event: each})
+		command.Items = append(command.Items, audit.Item{Event: each})
 	}
 	result, err := s.Append(context.Background(), command)
 	if err != nil {
@@ -176,7 +176,7 @@ func TestALaunchWithoutADirectoryRefusesEveryCall(t *testing.T) {
 	_, b := s.Label(ctx, LabelCommand{})
 	_, c := s.Flush(ctx, FlushCommand{})
 	_, d := s.Snapshot(ctx, SnapshotQuery{})
-	_, e := s.lookup(ctx, LookupQuery{}, nil)
+	_, e := s.lookup(ctx, audit.LookupQuery{}, nil)
 	_, f := s.Observe(ctx, ObserveCommand{})
 	_, g := s.Stop(ctx, StopCommand{})
 	_, h := s.Stopped(ctx, StoppedCommand{})
@@ -192,7 +192,7 @@ func TestACanceledCallStartsNothing(t *testing.T) {
 	s, store, _ := composed(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := s.Append(ctx, AppendCommand{Items: []Item{{Event: entry(t, 1, nil)}}}); err == nil || store.appends != 0 {
+	if _, err := s.Append(ctx, AppendCommand{Items: []audit.Item{{Event: entry(t, 1, nil)}}}); err == nil || store.appends != 0 {
 		t.Fatal(err, store.appends)
 	}
 }

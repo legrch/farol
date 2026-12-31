@@ -2,20 +2,6 @@ package audit
 
 import "github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 
-// What became of one entry of an append.
-const (
-	kept    = "kept"
-	refused = "refused"
-	unknown = "unknown"
-)
-
-// Item is one event a writer recorded and the workspace identifier its caller
-// used, nil where the operation named none.
-type Item struct {
-	Event     []byte
-	Workspace *string
-}
-
 // publish stores the log's own counters where they are owed, and reports that
 // none are. Every later turn of the log's work asks again, so that a loss the
 // disk would not take for a moment is still there after a restart.

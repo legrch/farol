@@ -55,7 +55,7 @@ func expire(t *testing.T, timers *fake.Timers, bound time.Duration, n int) {
 }
 
 func row(t *testing.T) AppendCommand {
-	return AppendCommand{Writer: writer, Items: []Item{{Event: entry(t, 1, nil)}}}
+	return AppendCommand{Writer: writer, Items: []audit.Item{{Event: entry(t, 1, nil)}}}
 }
 
 func phases(store *memory) (found []string) {
@@ -89,7 +89,7 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 		"flush":    func() error { _, err := l.Flush(t.Context(), FlushCommand{}); return err },
 		"drain":    func() error { _, err := l.Drain(t.Context(), FlushCommand{}); return err },
 		"snapshot": func() error { _, err := l.Snapshot(t.Context(), SnapshotQuery{}); return err },
-		"lookup":   func() error { _, err := l.For(nil).Lookup(t.Context(), LookupQuery{}); return err },
+		"lookup":   func() error { _, err := l.For(nil).Lookup(t.Context(), audit.LookupQuery{}); return err },
 	} {
 		if err := call(); !errors.Is(err, errBusy) {
 			t.Error(name, err)
@@ -98,7 +98,7 @@ func TestWhileOneCallIsLateNoOtherBegins(t *testing.T) {
 	close(blocked.release)
 	l.calls.join(t.Context())
 	l.calls.closed = false
-	if got, err := l.Append(t.Context(), row(t)); err != nil || got.Entries[0] != kept || store.appends != 2 {
+	if got, err := l.Append(t.Context(), row(t)); err != nil || got.Entries[0] != audit.AppendKept || store.appends != 2 {
 		t.Fatal(got, err, store.appends)
 	}
 }

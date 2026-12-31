@@ -17,14 +17,14 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 	s.Gate.Lock()
 	defer s.Gate.Unlock()
 	if !audit.Admissible(reference, fact) {
-		return unavailable
+		return audit.Unavailable
 	}
 	key := audit.Named(fact.BuildID, fact.RuntimeID, fact.OperationID)
 	if s.unknown[key] {
-		return unknown
+		return audit.AppendUnknown
 	}
 	if len(s.unknown) >= unknownLimit {
-		return unavailable
+		return audit.Unavailable
 	}
 	read := s.read(s.current())
 	of := func(kind string) func(audit.Entry) bool {
@@ -34,24 +34,24 @@ func (s *Service) record(reference audit.Reference, fact audit.Fact) string {
 	if read.Incomplete || !slices.ContainsFunc(read.Entries, func(entry audit.Entry) bool {
 		return read.TrustedStart(entry) && audit.About(entry, fact)
 	}) {
-		return unavailable
+		return audit.Unavailable
 	}
 	if n := slices.IndexFunc(read.Entries, of("computer.process.terminal")); n >= 0 {
 		return audit.Repeat(read.Entries[n], fact)
 	}
 	entry, ok := audit.Terminal(s.Repository.NewID(), s.Clock.Now().UnixMilli(), reference, fact)
 	if !ok {
-		return unavailable
+		return audit.Unavailable
 	}
 	if s.add([]audit.Entry{entry}) != nil {
 		s.unknown[key] = true
 		s.failed(1)
-		return unknown
+		return audit.AppendUnknown
 	}
 	s.prune()
 	if !slices.ContainsFunc(s.read(s.current()).Entries, func(each audit.Entry) bool { return each.ID == entry.ID }) {
 		s.unknown[key] = true
-		return unknown
+		return audit.AppendUnknown
 	}
 	return "recorded"
 }

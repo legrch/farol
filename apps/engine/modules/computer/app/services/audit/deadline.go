@@ -103,7 +103,7 @@ func begin[T any](waiting, running context.Context, c *calls, own bool, serve wo
 }
 
 // lose counts a row that is not written.
-func (c *calls) lose(row Item) {
+func (c *calls) lose(row audit.Item) {
 	event, _ := audit.Observed(row.Event, row.Workspace, nil, "")
 	counted := audit.Counters{DroppedEntries: 1}
 	if event.Uncertain {

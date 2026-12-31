@@ -4,6 +4,8 @@ import (
 	"context"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 const request = "11111111-2222-4333-8444-555555555555"
@@ -16,19 +18,19 @@ func diagnosed(t *testing.T, s *Service, id int) {
 		"requestId": request, "diagnosticBinding": binding, "target": map[string]any{"relativePath": "a/b"},
 		"readDiagnostic": map[string]any{"stage": "target", "reason": "os_permission_denied"}})
 	workspace := "ws"
-	if result, err := s.Append(context.Background(), AppendCommand{Items: []Item{{Event: raw, Workspace: &workspace}}}); err != nil || result.Entries[0] != kept {
+	if result, err := s.Append(context.Background(), AppendCommand{Items: []audit.Item{{Event: raw, Workspace: &workspace}}}); err != nil || result.Entries[0] != audit.AppendKept {
 		t.Fatal(result, err)
 	}
 }
 
 type lookupCase struct {
-	LookupQuery
+	audit.LookupQuery
 	authorize func(context.Context) string
 }
 
 func looked(t *testing.T, s *Service, change func(*lookupCase)) LookupResult {
 	t.Helper()
-	query := lookupCase{LookupQuery: LookupQuery{Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b"},
+	query := lookupCase{LookupQuery: audit.LookupQuery{Writer: writer, RequestID: request, WorkspaceID: "ws", RelativePath: "a/b"},
 		authorize: func(context.Context) string { return binding }}
 	if change != nil {
 		change(&query)
@@ -45,24 +47,24 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 	if _, err := s.Label(context.Background(), LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := looked(t, s, nil); got.Status != notRetained {
+	if got := looked(t, s, nil); got.Status != audit.NotRetained {
 		t.Fatal(got)
 	}
 	diagnosed(t, s, 1)
-	if got := looked(t, s, nil); got != (LookupResult{Status: Found, Stage: "target", Reason: "os_permission_denied"}) {
+	if got := looked(t, s, nil); got != (LookupResult{Status: audit.Found, Stage: "target", Reason: "os_permission_denied"}) {
 		t.Fatal(got)
 	}
 	for name, c := range map[string]struct {
 		change func(*lookupCase)
 		want   string
 	}{
-		"bad request":       {func(q *lookupCase) { q.RequestID = "x" }, unavailable},
-		"no authority":      {func(q *lookupCase) { q.authorize = func(context.Context) string { return "" } }, unavailable},
-		"unknown workspace": {func(q *lookupCase) { q.WorkspaceID = "other" }, unavailable},
-		"a writer lost":     {func(q *lookupCase) { q.Counters = []byte(`{"writeFailures":0,"droppedEntries":1}`) }, Incomplete},
+		"bad request":       {func(q *lookupCase) { q.RequestID = "x" }, audit.Unavailable},
+		"no authority":      {func(q *lookupCase) { q.authorize = func(context.Context) string { return "" } }, audit.Unavailable},
+		"unknown workspace": {func(q *lookupCase) { q.WorkspaceID = "other" }, audit.Unavailable},
+		"a writer lost":     {func(q *lookupCase) { q.Counters = []byte(`{"writeFailures":0,"droppedEntries":1}`) }, audit.Incomplete},
 		"another authority": {func(q *lookupCase) {
 			q.authorize = func(context.Context) string { return strings.Repeat("b", 64) }
-		}, unavailable},
+		}, audit.Unavailable},
 		"authority withdrawn": {func(q *lookupCase) {
 			calls := 0
 			q.authorize = func(context.Context) string {
@@ -72,26 +74,26 @@ func TestOnlyOneRetainedRefusalUnderTheSameAuthorityIsFound(t *testing.T) {
 				}
 				return binding
 			}
-		}, unavailable},
+		}, audit.Unavailable},
 	} {
 		if got := looked(t, s, c.change); got.Status != c.want {
 			t.Error(name, got)
 		}
 	}
 	diagnosed(t, s, 2)
-	if got := looked(t, s, nil); got.Status != Incomplete {
+	if got := looked(t, s, nil); got.Status != audit.Incomplete {
 		t.Fatal("two matches", got)
 	}
 	store.entries = store.entries[:1]
 	for _, damage := range []func(){func() { store.corrupt = 1 }, func() { store.corrupt, store.incomplete = 0, true }} {
 		damage()
-		if got := looked(t, s, nil); got.Status != Incomplete {
+		if got := looked(t, s, nil); got.Status != audit.Incomplete {
 			t.Fatal("a damaged view proved something", got)
 		}
 	}
 	store.incomplete = false
 	s.Limits.Entries = 1
-	if got := looked(t, s, nil); got.Status != Incomplete {
+	if got := looked(t, s, nil); got.Status != audit.Incomplete {
 		t.Fatal("a cut view proved something", got)
 	}
 }
@@ -106,11 +108,11 @@ func TestTheCountsAWriterHasSavedStandWhereItSendsNone(t *testing.T) {
 	if _, err := s.Flush(ctx, FlushCommand{Writer: writer, Counters: []byte(`{"writeFailures":0,"droppedEntries":1}`)}); err != nil {
 		t.Fatal(err)
 	}
-	if got := looked(t, s, nil); got.Status != Incomplete {
+	if got := looked(t, s, nil); got.Status != audit.Incomplete {
 		t.Fatal("a stored loss was left out", got)
 	}
 	// What it sends replaces what is stored.
-	if got := looked(t, s, func(q *lookupCase) { q.Counters = []byte(`{"writeFailures":0}`) }); got.Status != Found {
+	if got := looked(t, s, func(q *lookupCase) { q.Counters = []byte(`{"writeFailures":0}`) }); got.Status != audit.Found {
 		t.Fatal(got)
 	}
 }

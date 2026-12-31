@@ -54,7 +54,7 @@ type Service struct {
 	// until a save succeeds.
 	unsaved bool
 	pruned  time.Time
-	held    []held
+	held    []audit.Held
 	// reads counts the revisions this backend has named.
 	reads    int
 	unknown  map[audit.Process]bool

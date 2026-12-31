@@ -25,13 +25,13 @@ func startedEntry(t *testing.T, id int) []byte {
 
 func TestAnEndIsRecordedOnceForAStartTheLogHolds(t *testing.T) {
 	s, store, _ := composed(t)
-	if got := s.record(process, ended()); got != unavailable {
+	if got := s.record(process, ended()); got != audit.Unavailable {
 		t.Fatal("without a start", got)
 	}
 	appended(t, s, startedEntry(t, 1))
 	for _, damage := range []func(){func() { store.corrupt = 1 }, func() { store.corrupt, store.incomplete = 0, true }} {
 		damage()
-		if got := s.record(process, ended()); got != unavailable {
+		if got := s.record(process, ended()); got != audit.Unavailable {
 			t.Fatal("over a damaged view", got)
 		}
 	}
@@ -49,7 +49,7 @@ func TestAnEndIsRecordedOnceForAStartTheLogHolds(t *testing.T) {
 	}
 	bad := ended()
 	bad.Facts.OutputDrained = false
-	if got := s.record(process, bad); got != unavailable || len(store.entries) != 2 {
+	if got := s.record(process, bad); got != audit.Unavailable || len(store.entries) != 2 {
 		t.Fatal(got, len(store.entries))
 	}
 }
@@ -63,12 +63,12 @@ func TestAnUncertainObservationIsNeverWrittenAgain(t *testing.T) {
 		s, store, _ := composed(t)
 		appended(t, s, startedEntry(t, 1))
 		damage(store)
-		if got := s.record(process, ended()); got != unknown {
+		if got := s.record(process, ended()); got != audit.AppendUnknown {
 			t.Fatal(name, got)
 		}
 		store.fail, store.lose, store.hide = false, false, false
 		writes := store.appends
-		if got := s.record(process, ended()); got != unknown || store.appends != writes {
+		if got := s.record(process, ended()); got != audit.AppendUnknown || store.appends != writes {
 			t.Fatal(name, "written again", got)
 		}
 	}
@@ -81,7 +81,7 @@ func TestPastTheUncertainBoundNothingMoreIsRecorded(t *testing.T) {
 		s.unknown[audit.Process{OperationID: string(rune(n + 1000))}] = true
 	}
 	writes := store.appends
-	if got := s.record(process, ended()); got != unavailable || store.appends != writes {
+	if got := s.record(process, ended()); got != audit.Unavailable || store.appends != writes {
 		t.Fatal(got)
 	}
 }

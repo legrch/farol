@@ -9,6 +9,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -20,7 +21,7 @@ import (
 type Log interface {
 	Append(context.Context, service.AppendCommand) (*service.AppendResult, error)
 	Label(context.Context, service.LabelCommand) (*service.LabelResult, error)
-	Snapshot(context.Context, service.SnapshotQuery) (*service.SnapshotResult, error)
+	Snapshot(context.Context, service.SnapshotQuery) (*audit.Page, error)
 	Notice(context.Context, service.NoticeCommand) (*service.NoticeResult, error)
 	Flush(context.Context, service.FlushCommand) (*service.FlushResult, error)
 	Drain(context.Context, service.FlushCommand) (*service.DrainResult, error)

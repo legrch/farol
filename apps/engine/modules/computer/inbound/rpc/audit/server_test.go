@@ -204,8 +204,8 @@ func (s settled) Drain(context.Context, service.FlushCommand) (*service.DrainRes
 	return &service.DrainResult{Saved: true, Drained: s.drained}, nil
 }
 func (s settled) For(func(context.Context) string) service.Reader { return s }
-func (settled) Lookup(context.Context, service.LookupQuery) (*service.LookupResult, error) {
-	return &service.LookupResult{Status: service.Found, Stage: "stage", Reason: "reason"}, nil
+func (settled) Lookup(context.Context, audit.LookupQuery) (*service.LookupResult, error) {
+	return &service.LookupResult{Status: audit.Found, Stage: "stage", Reason: "reason"}, nil
 }
 
 func TestEveryAnswerIsSpelledAsTheWireSpellsIt(t *testing.T) {

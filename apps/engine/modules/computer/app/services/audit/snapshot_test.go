@@ -103,7 +103,7 @@ func TestALogInTheStateOfAReadIsNotReadAgain(t *testing.T) {
 	ctx := context.Background()
 	store.state = "one"
 	appended(t, s, entry(t, 1, nil))
-	ask := func(by, known string) (*SnapshotResult, int) {
+	ask := func(by, known string) (*audit.Page, int) {
 		t.Helper()
 		before := store.reads
 		result, err := s.Snapshot(ctx, SnapshotQuery{Writer: by, Known: known})
@@ -260,7 +260,7 @@ func TestEveryAnswerTellsTheNamesItWasResolvedUnder(t *testing.T) {
 	s, store, _ := composed(t)
 	appended(t, s, entry(t, 1, nil))
 	ctx := context.Background()
-	ask := func(known string) *SnapshotResult {
+	ask := func(known string) *audit.Page {
 		result, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Known: known})
 		if err != nil {
 			t.Fatal(err)

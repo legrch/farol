@@ -9,7 +9,7 @@ import (
 // AppendCommand is a writer's batch and, when they changed, its counters.
 type AppendCommand struct {
 	Writer   string
-	Items    []Item
+	Items    []audit.Item
 	Counters []byte
 }
 
@@ -48,7 +48,7 @@ func (w batchWriter) Append(ctx context.Context, command AppendCommand) (*Append
 			counted.UnmappedCodes++
 		}
 		if !ok {
-			result.Entries[n] = refused
+			result.Entries[n] = audit.AppendRefused
 			counted.Add(audit.Unfit(event))
 			continue
 		}
@@ -57,10 +57,10 @@ func (w batchWriter) Append(ctx context.Context, command AppendCommand) (*Append
 		}
 		entries, admitted = append(entries, event.Row), append(admitted, n)
 	}
-	outcome := kept
+	outcome := audit.AppendKept
 	if len(entries) > 0 {
 		if s.add(entries) != nil {
-			outcome = unknown
+			outcome = audit.AppendUnknown
 			counted.WriteFailures++
 			counted.DroppedEntries += int64(len(entries))
 			counted.UnrecordedUncertainEntries += uncertain

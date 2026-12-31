@@ -5,6 +5,8 @@ import (
 	"cmp"
 	"encoding/json"
 	"slices"
+	"strconv"
+	"strings"
 )
 
 const (
@@ -191,4 +193,177 @@ func Completed(tail, fragment []byte, length int64) ([]byte, bool) {
 		return nil, false
 	}
 	return tail[:newline], true
+}
+
+// Held is one read of the log, kept so that its pages agree with each other.
+type Held struct {
+	Revision string
+	// Rows are the entries as read and Entries as they are sent. A row that
+	// reads as it did in the read before keeps the same bytes, by which it is
+	// known in a delta.
+	Rows       []Entry
+	Entries    [][]byte
+	Counters   []byte
+	Corrupt    int64
+	Incomplete bool
+	// Names is the digest of the workspace names the rows were resolved under.
+	Names string
+	// Mark is the state of the log this was read from, empty where the read
+	// stands for no later one. While the state is that one, from the time of
+	// the read until Until, the log reads the same.
+	Mark        string
+	From, Until int64
+	// Delta is what a reader of the revision Since lacked of this read when it
+	// was last answered so.
+	Since string
+	Delta [][]byte
+}
+
+// Page is one page of a snapshot: stored entries oldest first, what nobody could
+// record and, where more follow, the cursor of the next page. Where Since is
+// set, Entries are not the log but what the reader of that revision lacks of
+// it, in its order: `[from,count]` for a run of the entries it holds that
+// stand, and every other entry itself. Unchanged answers a reader that already
+// holds the revision.
+type Page struct {
+	Revision   string
+	Names      string
+	Unchanged  bool
+	Since      string
+	Entries    [][]byte
+	Next       string
+	Counters   []byte
+	Corrupt    int64
+	Incomplete bool
+}
+
+// Written is each row as it is sent: the very bytes last holds where the row
+// reads as it did.
+func Written(rows []Entry, last Held) [][]byte {
+	out := make([][]byte, len(rows))
+	// The row after the one found last is looked at first: most stand in order.
+	next := 0
+	var places map[string]int
+	for n, row := range rows {
+		at, found := next, next < len(last.Rows) && last.Rows[next].ID == row.ID
+		if !found && len(last.Rows) > 0 {
+			if places == nil {
+				places = make(map[string]int, len(last.Rows))
+				for place, was := range last.Rows {
+					places[was.ID] = place
+				}
+			}
+			at, found = places[row.ID]
+		}
+		if !found {
+			out[n] = Marshal(row)
+			continue
+		}
+		next = at + 1
+		// Equal in every field and pointer: a segment served from memory.
+		if last.Rows[at] == row {
+			out[n] = last.Entries[at]
+		} else if out[n] = Marshal(row); bytes.Equal(out[n], last.Entries[at]) {
+			out[n] = last.Entries[at]
+		}
+	}
+	return out
+}
+
+// identical reports the very same bytes: an entry is never empty.
+func identical(a, b []byte) bool { return &a[0] == &b[0] }
+
+// Alike reports that a reader of one read would be told nothing by the other.
+func Alike(a, b Held) bool {
+	return a.Corrupt == b.Corrupt && a.Incomplete == b.Incomplete && bytes.Equal(a.Counters, b.Counters) &&
+		slices.EqualFunc(a.Entries, b.Entries, identical)
+}
+
+// Lacking is the entries of read as a reader of base lacks them, nil where that
+// is no shorter than the entries themselves.
+func Lacking(base, read Held) [][]byte {
+	places := make(map[*byte]int, len(base.Entries))
+	for place, entry := range base.Entries {
+		places[&entry[0]] = place
+	}
+	out := [][]byte{}
+	from, count := 0, 0
+	flush := func() {
+		if count > 0 {
+			out = append(out, []byte("["+strconv.Itoa(from)+","+strconv.Itoa(count)+"]"))
+			count = 0
+		}
+	}
+	for _, entry := range read.Entries {
+		place, stands := places[&entry[0]]
+		switch {
+		case !stands:
+			flush()
+			out = append(out, entry)
+		case count > 0 && place == from+count:
+			count++
+		default:
+			flush()
+			from, count = place, 1
+		}
+	}
+	flush()
+	if len(out) >= len(read.Entries) {
+		return nil
+	}
+	return out
+}
+
+// pageRoom is what a page's entries leave for the rest of its answer.
+const pageRoom = PageBytes - 8192
+
+// sent is what one entry costs on the pipe: the answer is encoded again there,
+// which writes each of these characters as six bytes, and a separator follows.
+func sent(entry []byte) int {
+	size := len(entry) + 1
+	for _, character := range []string{"<", ">", "&"} {
+		size += 5 * bytes.Count(entry, []byte(character))
+	}
+	for _, separator := range []string{"\u2028", "\u2029"} {
+		size += 3 * bytes.Count(entry, []byte(separator))
+	}
+	return size
+}
+
+// Page is the part of read at offset: of its entries, or of its delta where the
+// reader holds since.
+func (read Held) Page(since string, offset int) *Page {
+	entries := read.Entries
+	if since != "" {
+		entries = read.Delta
+	}
+	result := &Page{Revision: read.Revision, Names: read.Names, Since: since, Counters: read.Counters, Corrupt: read.Corrupt, Incomplete: read.Incomplete}
+	size, end := 0, offset
+	for end < len(entries) && (end == offset || size+sent(entries[end]) <= pageRoom) {
+		size += sent(entries[end])
+		end++
+	}
+	result.Entries = entries[offset:end]
+	if end < len(entries) {
+		result.Next = read.Revision + ":" + strconv.Itoa(end) + ":" + since
+	}
+	return result
+}
+
+// Further is the page that cursor names of one of the held reads; false where
+// none of them holds it any more.
+func Further(reads []Held, cursor string) (*Page, bool) {
+	of, rest, _ := strings.Cut(cursor, ":")
+	at, since, _ := strings.Cut(rest, ":")
+	offset, err := strconv.Atoi(at)
+	for _, read := range reads {
+		of, size := read.Revision == of, len(read.Entries)
+		if since != "" {
+			of, size = of && read.Since == since, len(read.Delta)
+		}
+		if of && err == nil && offset > 0 && offset < size {
+			return read.Page(since, offset), true
+		}
+	}
+	return nil, false
 }

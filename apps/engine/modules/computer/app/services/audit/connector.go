@@ -33,14 +33,15 @@ func NewConnectors(log *Lifetime, gate Gate, newID func() string, now func() tim
 // Begin writes the pending row and answers what writes the observed one, once.
 func (c *Connectors) Begin(ctx context.Context, operation capability.ConnectorOperation) func(context.Context, capability.ConnectorEnd) {
 	id, begun := c.newID(), c.now()
-	c.write(ctx, operation.Source, operation.Kind, audit.OutcomePending, "", 0, &audit.Lifecycle{ID: id, Phase: "started"})
+	c.write(ctx, audit.Own{Source: operation.Source, Kind: operation.Kind, Outcome: audit.OutcomePending, Lifecycle: &audit.Lifecycle{ID: id, Phase: "started"}})
 	// Filled by the first end told; there is no second.
 	told := make(chan struct{}, 1)
 	return func(ctx context.Context, end capability.ConnectorEnd) {
 		select {
 		case told <- struct{}{}:
 			outcome, code := audit.Settled(end.Code, end.Lost)
-			c.write(ctx, operation.Source, operation.Kind, outcome, code, c.now().Sub(begun), &audit.Lifecycle{ID: id, Phase: "observed"})
+			c.write(ctx, audit.Own{Source: operation.Source, Kind: operation.Kind, Outcome: outcome, Code: code, Took: c.now().Sub(begun),
+				Lifecycle: &audit.Lifecycle{ID: id, Phase: "observed"}})
 		default:
 		}
 	}
@@ -69,5 +70,5 @@ func (c *Connectors) Sampled(ctx context.Context, sample capability.ConnectorSam
 	}
 	c.health = sample.State
 	outcome, recorded := audit.Settled(code, false)
-	c.write(ctx, capability.LogFarol, capability.LogHealth, outcome, recorded, sample.Took, nil)
+	c.write(ctx, audit.Own{Source: capability.LogFarol, Kind: capability.LogHealth, Outcome: outcome, Code: recorded, Took: sample.Took})
 }

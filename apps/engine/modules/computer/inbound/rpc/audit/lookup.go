@@ -3,7 +3,7 @@ package audit
 import (
 	"context"
 
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/audit"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -50,13 +50,13 @@ func authority(ctx context.Context, read *computerv1.ReadRequest) func(context.C
 // Lookup finds one retained read diagnostic. A call that carries no authority
 // finds nothing.
 func (s *Server) Lookup(ctx context.Context, in *computerv1.OperationLogLookupRequest) (*computerv1.OperationLogLookupResponse, error) {
-	result, err := s.log.For(authority(ctx, in.GetRead())).Lookup(ctx, service.LookupQuery{Writer: in.GetWriter(), Counters: in.GetDiagnostics(), RequestID: in.GetRequestId(),
+	result, err := s.log.For(authority(ctx, in.GetRead())).Lookup(ctx, audit.LookupQuery{Writer: in.GetWriter(), Counters: in.GetDiagnostics(), RequestID: in.GetRequestId(),
 		WorkspaceID: in.GetRead().GetWorkspaceId(), RelativePath: in.GetRead().GetRelativePath()})
 	if err != nil {
 		return nil, err
 	}
 	out := &computerv1.OperationLogLookupResponse{Status: result.Status}
-	if result.Status == service.Found {
+	if result.Status == audit.Found {
 		out.Stage, out.Reason = &result.Stage, &result.Reason
 	}
 	return out, nil

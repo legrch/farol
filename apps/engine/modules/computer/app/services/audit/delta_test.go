@@ -120,7 +120,7 @@ func TestAPagedDeltaOutlivesItsBaseAndNotItsOwnRead(t *testing.T) {
 	for n := range heldLimit - 1 {
 		another(n)
 	}
-	if slices.ContainsFunc(s.held, func(each held) bool { return each.revision == base.Revision }) {
+	if slices.ContainsFunc(s.held, func(each audit.Held) bool { return each.Revision == base.Revision }) {
 		t.Fatal("the base is still held")
 	}
 	next, err := s.Snapshot(ctx, SnapshotQuery{Writer: writer, Cursor: first.Next})

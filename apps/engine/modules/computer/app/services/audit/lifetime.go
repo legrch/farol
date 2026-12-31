@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 // ErrStalled answers a call whose work began and has not ended in time. Whether
@@ -59,10 +60,10 @@ func Open(ctx context.Context, d LifetimeDependencies) *Lifetime {
 // ends and goes on whatever became of it. The work goes on past that, and ended
 // says when it is over. A row that has no turn is lost and counted; none is
 // written twice. A closed log still takes it.
-func (l *Lifetime) record(ctx context.Context, row Item, ended func()) {
+func (l *Lifetime) record(ctx context.Context, row audit.Item, ended func()) {
 	_, err := begin(ctx, context.WithoutCancel(ctx), l.calls, true, func(ctx context.Context, _ func() bool) (*AppendResult, error) {
 		defer ended()
-		return l.Log.Append(ctx, AppendCommand{Items: []Item{row}})
+		return l.Log.Append(ctx, AppendCommand{Items: []audit.Item{row}})
 	})
 	if errors.Is(err, errBusy) {
 		ended()

@@ -49,7 +49,7 @@ func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
 			ctx := context.Background()
 			s, store, now := composed(t)
 			store.fail, store.failSave = true, true
-			if got := appended(t, s, entry(t, 1, map[string]any{"outcome": "pending"})); !slices.Equal(got, []string{unknown}) {
+			if got := appended(t, s, entry(t, 1, map[string]any{"outcome": "pending"})); !slices.Equal(got, []string{audit.AppendUnknown}) {
 				t.Fatal(got)
 			}
 			store.fail = false
@@ -72,7 +72,7 @@ func TestALossTheDiskWouldNotTakeStaysOwed(t *testing.T) {
 			if _, err := restarted.Label(ctx, LabelCommand{Set: true, Workspaces: []Workspace{{"ws", "Project"}}}); err != nil {
 				t.Fatal(err)
 			}
-			if got := looked(t, restarted, nil); got.Status != Incomplete {
+			if got := looked(t, restarted, nil); got.Status != audit.Incomplete {
 				t.Fatal(got)
 			}
 		})

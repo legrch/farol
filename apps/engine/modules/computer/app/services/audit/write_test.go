@@ -3,20 +3,22 @@ package audit
 import (
 	"slices"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 func TestEachEntryIsKeptRefusedOrUnknown(t *testing.T) {
 	s, store, _ := composed(t)
 	bad := entry(t, 2, map[string]any{"kind": "not.a.kind"})
-	if got := appended(t, s, entry(t, 1, nil), bad); !slices.Equal(got, []string{kept, refused}) || len(store.entries) != 1 || store.pruned != 1 {
+	if got := appended(t, s, entry(t, 1, nil), bad); !slices.Equal(got, []string{audit.AppendKept, audit.AppendRefused}) || len(store.entries) != 1 || store.pruned != 1 {
 		t.Fatal(got, len(store.entries), store.pruned)
 	}
 	store.lose = true
-	if got := appended(t, s, entry(t, 3, nil), bad); !slices.Equal(got, []string{unknown, refused}) || store.appends != 2 {
+	if got := appended(t, s, entry(t, 3, nil), bad); !slices.Equal(got, []string{audit.AppendUnknown, audit.AppendRefused}) || store.appends != 2 {
 		t.Fatal(got, store.appends)
 	}
 	store.lose = false
-	if got := appended(t, s, bad); !slices.Equal(got, []string{refused}) || store.appends != 2 {
+	if got := appended(t, s, bad); !slices.Equal(got, []string{audit.AppendRefused}) || store.appends != 2 {
 		t.Fatal("wrote a refused batch", got)
 	}
 }

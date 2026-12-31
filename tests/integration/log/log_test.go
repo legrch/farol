@@ -143,7 +143,7 @@ func TestTheDesktopsReportsMakeTheSameRows(t *testing.T) {
 			log, repository := opened(t, reportedAt)
 			command := app.AppendCommand{}
 			for _, report := range each.Reports {
-				command.Items = append(command.Items, app.Item{Event: report})
+				command.Items = append(command.Items, audit.Item{Event: report})
 			}
 			if _, err := log.Append(context.Background(), command); err != nil {
 				t.Fatal(err)
@@ -186,7 +186,7 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		event, err := json.Marshal(map[string]any{"at": now.UnixMilli(), "source": "You", "kind": "general.update",
 			"target": map[string]any{}, "durationMs": 1, "stated": map[string]any{"outcome": "done", "code": nil}})
 		must(err)
-		result, err := log.Append(ctx, app.AppendCommand{Items: []app.Item{{Event: event}}})
+		result, err := log.Append(ctx, app.AppendCommand{Items: []audit.Item{{Event: event}}})
 		must(err)
 		if result.Entries[0] != "kept" {
 			t.Fatal(result.Entries)
@@ -203,7 +203,7 @@ func TestEveryChangeOfTheLogChangesTheAnswer(t *testing.T) {
 		return found[n]
 	}
 	var revision string
-	ask := func() (*app.SnapshotResult, int) {
+	ask := func() (*audit.Page, int) {
 		t.Helper()
 		before := store.reads
 		result, err := log.Snapshot(ctx, app.SnapshotQuery{Known: revision})

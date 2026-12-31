@@ -25,14 +25,8 @@ func newRows(log *Lifetime, now func() time.Time) rows {
 }
 
 // write appends one row. It is written whatever became of ctx.
-func (r rows) write(ctx context.Context, source, kind, outcome, code string, took time.Duration, lifecycle *audit.Lifecycle) {
-	milliseconds := max(took.Round(time.Millisecond).Milliseconds(), 0)
-	event := audit.Event{At: r.now().UnixMilli(), DurationMs: milliseconds, Source: source, Kind: kind,
-		Stated: audit.Statement{Outcome: outcome}, Lifecycle: lifecycle}
-	if code != "" {
-		event.Stated.Code = &code
-	}
-	row := Item{Event: audit.Marshal(event)}
+func (r rows) write(ctx context.Context, own audit.Own) {
+	row := audit.Item{Event: audit.Marshal(own.Event(r.now()))}
 	ctx, cancel := within(context.WithoutCancel(ctx), r.log.Timers, rowBound)
 	defer cancel()
 	select {

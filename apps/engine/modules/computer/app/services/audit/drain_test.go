@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 )
 
 func TestDrainEndsTheWorkThenBeginsTheStopThenFlushes(t *testing.T) {
@@ -81,7 +83,7 @@ func TestCloseAndStoppedAreBoundedOverAStuckWrite(t *testing.T) {
 func TestACloseWithoutAFlushStoresWhatABatchLost(t *testing.T) {
 	s, store, _ := composed(t)
 	l, _ := lasting(s)
-	if out, err := l.Append(t.Context(), AppendCommand{Writer: writer, Items: []Item{{Event: []byte(`{}`)}}}); err != nil || out.Entries[0] != refused {
+	if out, err := l.Append(t.Context(), AppendCommand{Writer: writer, Items: []audit.Item{{Event: []byte(`{}`)}}}); err != nil || out.Entries[0] != audit.AppendRefused {
 		t.Fatal(out, err)
 	}
 	if store.counters[store.Writer()].DroppedEntries != 0 {
