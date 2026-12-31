@@ -6,8 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -60,7 +59,7 @@ func TestFilePolicyReadModeChangeDuringIOCannotDisclose(t *testing.T) {
 	}
 }
 
-func (c capturedBinding) BindReadDiagnostic(r store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
+func (c capturedBinding) BindReadDiagnostic(r client.ReadRequest, value client.ReadDiagnosticSnapshot) (string, error) {
 	*c.value = value
 	return c.native.BindReadDiagnostic(r, value)
 }
@@ -110,7 +109,7 @@ func TestReadBuildsNativeAuthorityAndIndependentResponse(t *testing.T) {
 	r.RelativePath = "readme"
 	r.Range = &Range{Offset: 2, Length: 4}
 	next := uint64(6)
-	n.read = &storeport.ReadResponse{Text: "text", Bytes: 4, Page: &storeport.Page{Offset: 2, Size: 8, NextOffset: &next}}
+	n.read = &client.ReadResponse{Text: "text", Bytes: 4, Page: &client.Page{Offset: 2, Size: 8, NextOffset: &next}}
 	ctx := context.Background()
 	result, err := s.Read(ctx, r)
 	if err != nil {

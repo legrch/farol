@@ -14,12 +14,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
+	"github.com/legrch/farol/pkg/profile"
 )
 
 // All tests in this file are cheap storage-protocol fixtures, NOT native FS,
@@ -326,17 +326,17 @@ func (exactBrowser) Dispose(client.DisposeRequest) (*client.DisposeResponse, err
 }
 
 type exactResults struct {
-	held map[string]store.RetainRequest
+	held map[string]repo.RetainRequest
 }
 
-func (e *exactResults) Retain(_ context.Context, r store.RetainRequest) (*store.RetainReceipt, error) {
+func (e *exactResults) Retain(_ context.Context, r repo.RetainRequest) (*repo.RetainReceipt, error) {
 	if e.held == nil {
-		e.held = map[string]store.RetainRequest{}
+		e.held = map[string]repo.RetainRequest{}
 	}
 	e.held[r.Binding.OperationID] = r
-	return &store.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: exactPublication()}, nil
+	return &repo.RetainReceipt{Binding: r.Binding, Result: r.Result, Bytes: len(r.Payload), Conversation: r.Conversation, Publication: exactPublication()}, nil
 }
-func (e *exactResults) Read(_ context.Context, r store.ResultRead) (*store.RetainRequest, error) {
+func (e *exactResults) Read(_ context.Context, r repo.ResultRead) (*repo.RetainRequest, error) {
 	held := e.held[r.Binding.OperationID]
 	return &held, nil
 }
@@ -516,4 +516,14 @@ func freezeOn(s *app.Capability, ctx context.Context) error {
 func acknowledgeOn(ctx context.Context, c capability.LiveConversation, resultID string) error {
 	binding, _ := c.Admission()
 	return c.AcknowledgeResult(ctx, binding, resultID)
+}
+
+func TestRootOfNamesEveryFieldAndDefaultsAreTheAcceptedBudgets(t *testing.T) {
+	root := RootOf(profile.Root{Path: "/chat", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501, Mode: 0o700})
+	if root != (Root{Path: "/chat", ProfileID: "profile", Device: 11, Inode: 23, OwnerUID: 501}) {
+		t.Fatalf("journal root = %+v", root)
+	}
+	if limits := Defaults(); limits != (Limits{Bytes: 1048576, Records: 4096}) {
+		t.Fatalf("journal limits = %+v", limits)
+	}
 }

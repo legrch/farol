@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -320,11 +319,11 @@ func TestMutatePinsVersionBeforeAdmission(t *testing.T) {
 	cmd := h.command("op")
 	cmd.Request.Operation = domain.Write{RelativePath: "note.md", Content: "new", ExpectedSHA256: &hash}
 	h.f.lease.hook = func(int) { hash = strings.Repeat("b", 64) }
-	h.f.native.run = func(_ context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+	h.f.native.run = func(_ context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 		if err := domain.CheckPrecondition(r.Operation, &before); err != nil {
 			t.Fatal(err)
 		}
-		return &store.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
+		return &client.MutationReceipt{Operation: "write", RelativePath: "note.md", Bytes: 3, BeforeSHA256: &before, AfterSHA256: writtenHash}, nil
 	}
 	out, err := For(h.c, h.slot).Mutate(context.Background(), cmd)
 	if err != nil || out.Response.Phase != "completed" || hash == before || h.f.native.calls != 1 || h.f.store.admissions != 1 {

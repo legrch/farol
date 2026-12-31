@@ -1,19 +1,19 @@
 package operation
 
 import (
+	"slices"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-func TestAcknowledgeAndDiscardEndAnOperation(t *testing.T) {
-	s := discardPreview(t)
-	must(t, prepare(s, other))
-	must(t, intent(s, other))
-	must(t, retain(s, other))
-	done, err := s.Acknowledge(background, AcknowledgeCommand{ID: other})
-	must(t, err)
-	if done.Record.Phase != operation.Acknowledged || !done.Record.HasResult {
-		t.Fatal(done.Record)
+func TestAcknowledgeHandsTheValuesOn(t *testing.T) {
+	held := &journal{granted: true}
+	s := over(t, held)
+	got, err := s.Acknowledge(background, AcknowledgeCommand{ID: "id"})
+	if err != nil || got.Record != stored || !slices.Equal(held.asked, []any{"id"}) {
+		t.Fatal(got, held.asked, err)
+	}
+	held.err = refused
+	if got, err := s.Acknowledge(background, AcknowledgeCommand{ID: "id"}); got != nil || err != refused {
+		t.Fatal(got, err)
 	}
 }

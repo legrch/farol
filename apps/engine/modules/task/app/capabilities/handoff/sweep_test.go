@@ -17,7 +17,7 @@ func collecting(t *testing.T, e *handofffixture.Engine, grants capability.Handof
 	t.Helper()
 	d := parts()
 	d.Rights.Create = true
-	d.Clock, d.WithDeadline, d.Retire = e, e.Compressed(collectionPause), e.Retire
+	d.Clock, d.WithDeadline, d.Lifetime = e, e.Compressed(collectionPause), e.Retire
 	d.Open = func(launched func()) (capability.HandoffParts, error) { return e.Ports(grants, launched), nil }
 	run := New(d)
 	t.Cleanup(func() {

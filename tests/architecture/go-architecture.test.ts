@@ -796,7 +796,7 @@ describe("the executable root Go architecture boundary", () => {
     for (const from of [
       "apps/engine/modules/computer/domain/authority",
       "apps/engine/modules/computer/app/services/workspace",
-      "apps/engine/modules/computer/app/ports/store",
+      "apps/engine/modules/computer/app/ports/client",
       "apps/engine/modules/computer/app/capabilities/fence",
       "apps/engine/modules/computer/inbound/peers/workspace",
       "apps/engine/modules/computer/infra/filesystem",
@@ -832,7 +832,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/computer/inbound/rpc/workspace",
       "apps/engine/modules/computer/domain/authority",
       "apps/engine/modules/computer/app/services/workspace",
-      "apps/engine/modules/computer/app/ports/store",
+      "apps/engine/modules/computer/app/ports/client",
       "apps/engine/modules/computer/inbound/peers/workspace",
       "apps/engine/modules/computer/infra/filesystem",
       "pkg/pipe",
@@ -1750,6 +1750,8 @@ const migrationCodes = [
   "GO_INTERNAL_EXPORT",
   "GO_ONE_LINE",
   "GO_INFRA_SHAPE",
+  "GO_IMPORT_NAME",
+  "GO_IMPORT_HIDDEN",
 ];
 // The migration switch only grows. When a module migrates a rule, add the
 // scope to the enforcement file AND here in the same pull request; removing a
@@ -3249,7 +3251,8 @@ describe("ADR-0002 migration rules", () => {
       {
         code: "GO_BOOT_TEST",
         file: "apps/engine/boot/boot_test.go",
-        detail: "Boot has no tests here; whole-graph tests live under tests/",
+        detail:
+          "Boot only configures and assembles, so it has no tests: a rule belongs to its module, whole-graph tests live under tests/",
       },
       {
         code: "GO_BOOT_TEST",
@@ -3366,47 +3369,24 @@ describe("ADR-0002 migration rules", () => {
     );
   });
 
-  it("GO_BOOT_TEST admits a container test only beside its file", () => {
-    const test = "package container\n";
-    const accepted = {
-      "apps/engine/boot/container/commands.go": test,
-      "apps/engine/boot/container/commands_test.go": test,
-      "apps/engine/boot/container/serve_darwin.go": test,
-      "apps/engine/boot/container/serve_darwin_test.go": test,
-      "apps/engine/boot/container/container_test.go": test,
+  it("GO_BOOT_TEST refuses a test of the container and of the bindings", () => {
+    const code = "package container\n";
+    const found = {
+      "apps/engine/boot/container/commands.go": code,
+      "apps/engine/boot/container/commands_test.go": code,
+      "apps/engine/boot/container/container_test.go": code,
+      "apps/engine/boot/bind/chat.go": "package bind\n",
+      "apps/engine/boot/bind/chat_test.go": "package bind\n",
+      "apps/engine/boot/container/testdata/source.json": "{}\n",
     };
-    expect(reportsOf(accepted, "GO_BOOT_TEST")).toEqual([]);
-    expect(reportsOf(accepted, "GO_TEST_MISSING")).toEqual([]);
-    const beside = (stem: string) =>
-      `No ${stem}.go beside this test; what several files share belongs in container_test.go, engine behavior under tests/`;
-    const outside =
-      "Boot has no tests here; whole-graph tests live under tests/";
-    expect(
-      reportsOf(
-        {
-          ...accepted,
-          "apps/engine/boot/container/close_test.go": test,
-          "apps/engine/boot/container/commands_linux_test.go": test,
-          "apps/engine/boot/container/testdata/source.json": "{}\n",
-          "apps/engine/boot/app.go": "package boot\n",
-          "apps/engine/boot/app_test.go": "package boot\n",
-          "apps/engine/boot/bind/chat.go": "package bind\n",
-          "apps/engine/boot/bind/chat_test.go": "package bind\n",
-        },
-        "GO_BOOT_TEST",
-      ).map(({ file, detail }) => [file, detail]),
-    ).toEqual([
-      ["apps/engine/boot/app_test.go", outside],
-      ["apps/engine/boot/bind/chat_test.go", outside],
-      ["apps/engine/boot/container/close_test.go", beside("close")],
-      [
-        "apps/engine/boot/container/commands_linux_test.go",
-        beside("commands_linux"),
-      ],
-      ["apps/engine/boot/container/testdata", "Boot has no test data"],
+    expect(reportsOf(found, "GO_BOOT_TEST").map(({ file }) => file)).toEqual([
+      "apps/engine/boot/bind/chat_test.go",
+      "apps/engine/boot/container/commands_test.go",
+      "apps/engine/boot/container/container_test.go",
+      "apps/engine/boot/container/testdata",
     ]);
+    expect(reportsOf(found, "GO_TEST_MISSING")).toEqual([]);
   });
-
   it("GO_BOOT_LOGIC gives a container the boot limits with unexported areas", () => {
     const found = (files: Record<string, string>) =>
       reportsOf(files, "GO_BOOT_LOGIC").map(
@@ -4242,8 +4222,6 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     const kinds = "apps/engine/modules/chat/app/ports";
     for (const [from, to] of [
       [repo, target],
-      [repo, `${kinds}/store`],
-      [`${kinds}/store`, target],
       [`${kinds}/peer`, target],
       [target, `${kinds}/peer`],
       [target, `${kinds}/capability`],
@@ -4252,13 +4230,20 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     for (const [from, to] of [
       [repo, flat],
       [repo, turn],
-      [`${kinds}/store`, repo],
       [target, repo],
       [`${kinds}/capability`, target],
       [flat, target],
       ["apps/engine/modules/chat/infra/repos/turn", target],
     ] as [string, string][])
       expect(reportsOf(files(from, to), "GO_PORT_IMPORT")).toEqual([]);
+  });
+
+  it("refuses a store folder under the ports, which is not a port kind", () => {
+    const report = check({
+      [["apps/engine/modules/chat/app/ports", "store", "clock.go"].join("/")]:
+        "package store\n",
+    }).report;
+    expect(report.violations).not.toEqual([]);
   });
 
   it("GO_CAPABILITY_IMPORT covers services and infrastructure, not inbound adapters or boot", () => {
@@ -4733,7 +4718,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   });
 
   it.each([
-    `${ports}/store`,
+    `${ports}/repo`,
     `${ports}/peer`,
     `${ports}/client`,
     `${ports}/capability`,
@@ -5054,6 +5039,26 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
       directory,
     );
   });
+  it("refuses a folder that holds no Go file", () => {
+    const directory = `${infra}/gate`;
+    denied(
+      check({ [`${directory}/policy.json`]: "{}", [enforcementFile]: scoped }),
+      "GO_INFRA_SHAPE",
+      directory,
+    );
+  });
+  it("admits what an adapter reads below its own folder", () => {
+    const result = check({
+      [`${infra}/clients/browser/frame.go`]: source(),
+      [`${infra}/clients/browser/testdata/old/frame.json`]: "{}",
+      [enforcementFile]: scoped,
+    });
+    expect(
+      result.report.report.findings.filter(
+        ({ code }) => code === "GO_INFRA_SHAPE",
+      ),
+    ).toEqual([]);
+  });
   it("refuses a folder that holds only a test", () => {
     const directory = `${infra}/gate`;
     denied(
@@ -5069,10 +5074,7 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     `${infra}/clients/browser`,
     `${infra}/peers/computer`,
     `${infra}/repos/session`,
-    `${infra}/codec`,
     "apps/engine/modules/computer/infra/clients/process",
-    "apps/engine/modules/computer/infra/root",
-    "apps/engine/modules/task/infra/launch",
   ])("admits %s", (directory) => {
     const result = check({
       [`${directory}/policy.go`]: source(),
@@ -5085,6 +5087,196 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     ).toEqual([]);
     expect(
       result.report.violations.filter(({ code }) => code === "GO_INFRA_SHAPE"),
+    ).toEqual([]);
+  });
+});
+
+describe("ADR-0002 names of imported packages", () => {
+  const module = "apps/engine/modules/";
+  const user = "apps/engine/boot/user.go";
+  const at = (inside: string) => `${prefix}${module}${inside}`;
+  // Each import is written as in Go, the path relative to the modules or, with
+  // a leading slash, outside them.
+  const importing = (...lines: [string, string?][]) =>
+    `package boot\n\nimport (\n${lines
+      .map(([inside, alias]) => {
+        const specifier = inside.startsWith("/") ? inside.slice(1) : at(inside);
+        return `\t${alias ? `${alias} ` : ""}"${specifier}"\n`;
+      })
+      .join("")})\n`;
+  const listed = (
+    code: string,
+    files: Record<string, string>,
+    enforced?: string,
+  ) => {
+    const result = run(
+      {
+        ...files,
+        ...(enforced ? { [enforcementFile]: enforced } : {}),
+      },
+      ["--json", "--rule", code],
+    );
+    expect(result.stderr).toBe("");
+    const report = JSON.parse(result.stdout) as Report & {
+      report: { listed: Scoped[] };
+    };
+    return {
+      violations: report.violations.filter((item) => item.code === code),
+      details: report.report.listed.map(({ detail }) =>
+        detail.replaceAll(`${prefix}${module}`, ""),
+      ),
+    };
+  };
+  const names = (...lines: [string, string?][]) =>
+    listed("GO_IMPORT_NAME", { [user]: importing(...lines) }).details;
+  const wanted = (inside: string, found: string, want: string) =>
+    `imports ${inside} as ${found}; its name is ${want}`;
+
+  it.each<[string, [string, string?][]]>([
+    ["a plain name", [["task/app/services/handoff"]]],
+    [
+      "a service beside its domain",
+      [
+        ["task/domain/handoff"],
+        ["task/app/services/handoff", "handoffsvc"],
+        ["task/infra/repos/handoff", "handoffrepo"],
+      ],
+    ],
+    [
+      "two modules in one layer, the module's own plain",
+      [["task/domain/task"], ["chat/domain/task", "chattask"]],
+    ],
+    [
+      "two ports, and a second port package of a module",
+      [
+        ["task/app/ports/repo", "taskrepoport"],
+        ["task/app/ports/client"],
+        ["chat/app/ports/repo", "chatport"],
+      ],
+    ],
+    [
+      "an outside package over a port",
+      [["/context"], ["task/app/ports/context", "contextport"]],
+    ],
+    [
+      "an outside package under a service",
+      [["/errors", "stderrors"], ["task/app/services/errors"]],
+    ],
+    [
+      "nested packages, which are in no layer",
+      [
+        ["computer/inbound/rpc/a/journal", "computerjournal"],
+        ["computer/inbound/rpc/b/root", "computerroot"],
+        ["/os/root"],
+        ["computer/domain/journal"],
+      ],
+    ],
+    [
+      "two collisions with one name",
+      [
+        ["task/infra/repos/a", "arepo"],
+        ["task/domain/a"],
+        ["task/domain/arepo"],
+      ],
+    ],
+    ["a blank import", [["task/domain/task", "_"]]],
+  ])("admits %s", (_name, lines) => {
+    expect(names(...lines)).toEqual([]);
+  });
+
+  it("asks for the name of each layer", () => {
+    const layers = [
+      ["app/services", "svc"],
+      ["app/capabilities", "cap"],
+      ["inbound/rpc", "rpc"],
+      ["inbound/cli", "cli"],
+      ["inbound/peers", "api"],
+      ["infra/repos", "repo"],
+      ["infra/clients", "client"],
+      ["infra/peers", "peer"],
+    ];
+    for (const [folder, suffix] of layers)
+      expect(
+        names(["task/domain/turn"], [`task/${folder}/turn`]),
+        folder,
+      ).toEqual([wanted(`task/${folder}/turn`, "turn", `turn${suffix}`)]);
+  });
+
+  it("refuses a needless alias and a wrong suffix", () => {
+    expect(
+      names(
+        ["task/domain/turn", "turndomain"],
+        ["task/domain/slot", "slot"],
+        ["task/app/ports/repo"],
+        ["chat/app/ports/repo"],
+      ),
+    ).toEqual(
+      [
+        wanted("chat/app/ports/repo", "repo", "chatport"),
+        wanted("task/app/ports/repo", "repo", "taskport"),
+        "imports task/domain/slot with the alias slot; its name is slot without an alias",
+        wanted("task/domain/turn", "turndomain", "turn"),
+      ].sort(),
+    );
+  });
+
+  it("reads the package clause and tests, but no testdata", () => {
+    const files = {
+      [`${module}task/domain/turn/turn.go`]: "package other\n",
+      "tests/integration/a_test.go": importing(["task/domain/turn", "x"]),
+      "tests/integration/testdata/b.go": importing(["task/domain/turn", "x"]),
+      "tests/integration/c.go.txt": importing(["task/domain/turn", "x"]),
+    };
+    expect(listed("GO_IMPORT_NAME", files).details).toEqual([
+      wanted("task/domain/turn", "x", "turn"),
+    ]);
+  });
+
+  it("only counts until a scope is migrated, then blocks", () => {
+    const files = {
+      [user]: importing(["task/domain/turn", "x"]),
+      [`${module}task/domain/turn/turn.go`]: "package turn\n",
+    };
+    const plainRun = run(files, []);
+    expect(plainRun.status).toBe(0);
+    expect(plainRun.stdout).not.toContain("REPORT GO_IMPORT_NAME");
+    expect(plainRun.stdout).toMatch(/^GO_IMPORT_NAME +1 .* 1$/mu);
+    expect(run(files, ["--rule", "GO_IMPORT_NAME"]).stdout).toContain(
+      `REPORT GO_IMPORT_NAME ${user}: imports ${at("task/domain/turn")} as x; its name is turn`,
+    );
+    const empty = enforcement({
+      migrated: migrate("GO_IMPORT_NAME"),
+      baseline: [],
+    });
+    expect(listed("GO_IMPORT_NAME", files, empty).violations).toEqual([]);
+    const blocking = enforcement({
+      migrated: migrate("GO_IMPORT_NAME", "boot"),
+      baseline: [],
+    });
+    expect(listed("GO_IMPORT_NAME", files, blocking).violations).toHaveLength(
+      1,
+    );
+  });
+
+  it("names a variable that hides an imported package", () => {
+    const hidden = (body: string) =>
+      listed("GO_IMPORT_HIDDEN", {
+        [user]: `${importing(["task/domain/turn"])}\n${body}\n`,
+      }).details.map((detail) => detail.split(" hides ")[0]);
+    expect(hidden("func a(turn int, x ...int) {}")).toEqual(["parameter turn"]);
+    expect(hidden("func a(turn ...int) {}")).toEqual(["parameter turn"]);
+    expect(hidden("func (turn *T) a() {}")).toEqual(["receiver turn"]);
+    expect(hidden("func a() (turn int) { return }")).toEqual(["result turn"]);
+    expect(hidden("func a() { x, turn := b() }")).toEqual(["variable turn"]);
+    expect(hidden("func a() { var x, turn int }")).toEqual(["variable turn"]);
+    expect(hidden("func a() {\n\tvar (\n\t\tturn = 1\n\t)\n}")).toEqual([
+      "variable turn",
+    ]);
+    expect(hidden("var a = func(turn int) {}")).toEqual(["parameter turn"]);
+    expect(
+      hidden(
+        "type F func(turn int)\n\nfunc a() func(turn int) {\n\treturn nil\n}\n\nfunc b(f func(turn turn.ID)) { c.turn = turn.New() }",
+      ),
     ).toEqual([]);
   });
 });

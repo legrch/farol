@@ -29,7 +29,8 @@ const baselineRow = (item) => ({
 // rules, `scopes` the admitted scope names, `scopeOf` maps a finding's file to
 // its scope, `prefix` names the blocking enforcement codes (GO, TS), `label`
 // the language in error messages and `command` the checker invocation quoted
-// in stale-row messages.
+// in stale-row messages. `counted` names the migration rules that keep no
+// baseline: in an unmigrated scope their findings are only counted and listed.
 export function enforcementSwitch({
   file: enforcementFile,
   version,
@@ -39,6 +40,7 @@ export function enforcementSwitch({
   prefix,
   label,
   command,
+  counted = [],
 }) {
   function read(root) {
     const file = path.join(root, enforcementFile);
@@ -124,6 +126,7 @@ export function enforcementSwitch({
       .map((item) => ({ ...item, scope: scopeOf(item.file) }));
     const reported = [];
     const excepted = [];
+    const listed = [];
     const counts = {};
     const used = new Set();
     const matched = new Map();
@@ -146,6 +149,10 @@ export function enforcementSwitch({
         (counts[item.code][item.scope] ?? 0) + (item.amount ?? 1);
       if (migrated) {
         if (!write) add(item.code, item.file, item.detail);
+        continue;
+      }
+      if (counted.includes(item.code)) {
+        listed.push(item);
         continue;
       }
       reported.push(item);
@@ -229,6 +236,7 @@ export function enforcementSwitch({
         ]),
       ),
       findings: reported,
+      listed,
       excepted,
       counts,
     };

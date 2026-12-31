@@ -11,6 +11,7 @@ package task
 
 import (
 	"connectrpc.com/connect/v2"
+	capability "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/prepared"
 	service "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -65,5 +66,5 @@ func Methods(opened map[string]rpc.Method) map[string]envelope.Method {
 // left is the refusal of a call that ended before the owner was asked: the
 // owner's own answer to a caller that left, and nothing was done.
 func left[Body any](*Body) error {
-	return service.ErrUnavailable
+	return capability.ErrUnavailable
 }

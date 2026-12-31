@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
 )
@@ -93,7 +94,7 @@ func (s *Service) fill(ctx context.Context, cmd PrepareCommand, next *capability
 		return nil, err
 	}
 	next.Prompt = prompt.Text
-	until, err := s.parts.Tasks.Prepare(ctx, cmd.ID, cmd.Shown, cmd.Workspace, cmd.Facts)
+	until, _, err := s.parts.Tasks.Prepare(ctx, cmd.ID, cmd.Shown, operation.Readonly, cmd.Workspace, cmd.Facts, nil)
 	if err != nil {
 		return nil, err
 	}

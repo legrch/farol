@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -30,16 +30,16 @@ func (a *authorityFixture) WithCurrent(ctx context.Context, inspect func(capabil
 }
 
 type storeFixture struct {
-	page                 *store.ArchivePage
-	reply                *store.ArchivedReply
+	page                 *repo.ArchivePage
+	reply                *repo.ArchivedReply
 	err                  error
 	listCalls, readCalls int
-	selectedList         store.ArchiveListSelection
-	selectedRead         store.ArchiveReadSelection
+	selectedList         repo.ArchiveListSelection
+	selectedRead         repo.ArchiveReadSelection
 	afterIO              func()
 }
 
-func (s *storeFixture) ListStoredReplies(_ context.Context, query store.ArchiveListSelection) (*store.ArchivePage, error) {
+func (s *storeFixture) ListStoredReplies(_ context.Context, query repo.ArchiveListSelection) (*repo.ArchivePage, error) {
 	s.listCalls++
 	s.selectedList = query
 	if s.afterIO != nil {
@@ -47,7 +47,7 @@ func (s *storeFixture) ListStoredReplies(_ context.Context, query store.ArchiveL
 	}
 	return s.page, s.err
 }
-func (s *storeFixture) ReadStoredReply(_ context.Context, query store.ArchiveReadSelection) (*store.ArchivedReply, error) {
+func (s *storeFixture) ReadStoredReply(_ context.Context, query repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
 	s.readCalls++
 	s.selectedRead = query
 	if s.afterIO != nil {
@@ -58,8 +58,8 @@ func (s *storeFixture) ReadStoredReply(_ context.Context, query store.ArchiveRea
 func fixture(t *testing.T) (*Service, *authorityFixture, *storeFixture) {
 	t.Helper()
 	a := &authorityFixture{scope: capability.HistoryReadScope{ProfileID: "profile", BackendGeneration: "current", OwnerID: "owner"}}
-	summary := store.ArchiveSummary{Key: strings.Repeat("a", 64), ProfileID: "profile", OwnerID: "owner", BackendGeneration: "old", OperationID: "operation", ResultID: "result", ConversationID: "conversation", RecordedOutcome: "completed", Bytes: 6, Digest: [32]byte{1}}
-	s := &storeFixture{page: &store.ArchivePage{Entries: []store.ArchiveSummary{summary}, Unresolved: true}, reply: &store.ArchivedReply{Summary: summary, Text: "stored"}}
+	summary := repo.ArchiveSummary{Key: strings.Repeat("a", 64), ProfileID: "profile", OwnerID: "owner", BackendGeneration: "old", OperationID: "operation", ResultID: "result", ConversationID: "conversation", RecordedOutcome: "completed", Bytes: 6, Digest: [32]byte{1}}
+	s := &storeFixture{page: &repo.ArchivePage{Entries: []repo.ArchiveSummary{summary}, Unresolved: true}, reply: &repo.ArchivedReply{Summary: summary, Text: "stored"}}
 	service, err := New(journal.Scope{ProfileID: "profile", BackendGeneration: "current"}, Dependencies{Authority: a, Store: s})
 	if err != nil {
 		t.Fatal(err)

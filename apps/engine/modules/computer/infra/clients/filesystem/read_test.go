@@ -14,12 +14,12 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"golang.org/x/sys/unix"
 )
 
-func fixture(t *testing.T) store.Descriptor {
+func fixture(t *testing.T) client.Descriptor {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -32,9 +32,9 @@ func fixture(t *testing.T) store.Descriptor {
 	if err := unix.Lstat(root, &info); err != nil {
 		t.Fatal(err)
 	}
-	return store.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: port.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+	return client.Descriptor{WorkspaceID: "fixture", Root: root, ApprovedRoot: port.Root{Path: root, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
 }
-func put(t *testing.T, d store.Descriptor, name string, raw []byte) {
+func put(t *testing.T, d client.Descriptor, name string, raw []byte) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(d.Root, name), raw, 0600); err != nil {
 		t.Fatal(err)
@@ -52,7 +52,7 @@ func TestReadRawDigestAndBOM(t *testing.T) {
 	d := fixture(t)
 	raw := append([]byte{0xef, 0xbb, 0xbf}, []byte("# Brain\nПривет 🌊\n")...)
 	put(t, d, "note.md", raw)
-	out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	var built strings.Builder
 	offset := uint64(0)
 	for calls := 0; calls < 10; calls++ {
-		out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: offset, Length: 4}})
+		out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: offset, Length: 4}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,14 +88,14 @@ func TestReadRangeWholeCharacters(t *testing.T) {
 	if built.String() != text {
 		t.Fatalf("got %q", built.String())
 	}
-	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: 2, Length: 4}})
+	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: 2, Length: 4}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Text != "b" || out.Page.Offset != 5 || out.Bytes != 1 {
 		t.Fatalf("unaligned result %+v", out)
 	}
-	out, err = w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: 100, Length: 4}})
+	out, err = w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: 100, Length: 4}})
 	if err != nil || out.Page.NextOffset != nil || out.Text != "" {
 		t.Fatalf("EOF: %+v %v", out, err)
 	}
@@ -119,8 +119,8 @@ func TestReadRangeRejectsChangedSnapshot(t *testing.T) {
 			}
 			w := New(d.Root + "-home")
 			w.afterRead = func() { put(t, d, "note.md", []byte(change.text)) }
-			out, err := w.Read(context.Background(), store.ReadRequest{
-				Workspace: d, RelativePath: "note.md", Range: &store.Range{Offset: 2, Length: 4},
+			out, err := w.Read(context.Background(), client.ReadRequest{
+				Workspace: d, RelativePath: "note.md", Range: &client.Range{Offset: 2, Length: 4},
 			})
 			if out != nil {
 				t.Fatalf("range disclosed a changed snapshot: %+v", out)
@@ -140,29 +140,29 @@ func TestReadRefusals(t *testing.T) {
 	}{{"invalid.md", []byte{0xff}, "WORKSPACE_NOT_TEXT"}, {"nul.md", []byte{'a', 0}, "WORKSPACE_NOT_TEXT"}, {"truncated.md", []byte{0xf0, 0x9f}, "WORKSPACE_NOT_TEXT"}, {"large.md", make([]byte, maxReadBytes+1), "WORKSPACE_FILE_TOO_LARGE"}}
 	for _, c := range cases {
 		put(t, d, c.name, c.raw)
-		out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: c.name})
+		out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: c.name})
 		if out != nil {
 			t.Fatal("failure disclosed response")
 		}
 		expectCode(t, err, c.code)
 	}
 	for _, path := range []string{"../escape", "/absolute", "a/../denied.md", "a\\b"} {
-		_, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: path})
+		_, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: path})
 		expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 	}
-	_, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "denied.md"})
+	_, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "denied.md"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
-	_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "missing.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "missing.md"})
 	expectCode(t, err, "WORKSPACE_NOT_FOUND")
 	d.ExactFilePaths = []string{}
-	_, err = New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "denied.md"})
+	_, err = New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "denied.md"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 
 func TestDiagnosticPolicyChecksScopeWithoutOpeningTarget(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	request := store.ReadRequest{Workspace: d, RelativePath: "missing.md"}
+	request := client.ReadRequest{Workspace: d, RelativePath: "missing.md"}
 	if err := w.AuthorizeReadDiagnostic(context.Background(), request); err != nil {
 		t.Fatalf("policy tried to open missing target: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("before"))
 	w := New(d.Root + "-home")
 	w.afterRead = func() { put(t, d, "note.md", []byte("changed")) }
-	out, err := w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	out, err := w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if out != nil {
 		t.Fatal("mixed snapshot disclosed")
 	}
@@ -196,7 +196,7 @@ func TestReadRootReplacementAndSnapshotRace(t *testing.T) {
 	put(t, d, "note.md", []byte("replacement"))
 	// Path-bound approval (owner decision 2026-11-22): the folder now at the
 	// approved path is the workspace; the stale saved pair no longer refuses.
-	replaced, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	replaced, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	if err != nil || replaced == nil || replaced.Text != "replacement" {
 		t.Fatalf("folder at the approved path not read: %v", err)
 	}
@@ -208,35 +208,35 @@ func TestReadCancellationAndNarrowedRoot(t *testing.T) {
 	}
 	d.Root = filepath.Join(d.Root, "sub")
 	put(t, d, "note.md", []byte("narrow"))
-	if _, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"}); err != nil {
+	if _, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, err := New(d.Root+"-home").Read(ctx, store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+	_, err := New(d.Root+"-home").Read(ctx, client.ReadRequest{Workspace: d, RelativePath: "note.md"})
 	expectCode(t, err, "WORKSPACE_REQUEST_CANCELLED")
 }
 
 func TestReadDiagnosticBindingInputBytes(t *testing.T) {
 	const want = `{"WorkspaceID":"work","RelativePath":"a\u003cb\u003e\u0026c\u2028ж","AuthorityID":"grant","ComputerID":"computer","Identity":{"OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":4},"ParticipantID":"critic","ComputerGeneration":3,"Mode":"subtree","Descriptor":{"FilePolicy":"","WorkspaceID":"work","Root":"/work","ApprovedRoot":{"Path":"/work","Device":"1","Inode":"2"},"DeniedPaths":null,"ExactFilePaths":null}}`
-	value := store.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "a<b>&c\u2028ж", AuthorityID: "grant", ComputerID: "computer",
+	value := client.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "a<b>&c\u2028ж", AuthorityID: "grant", ComputerID: "computer",
 		Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, ParticipantID: "critic", ComputerGeneration: 3, Mode: authority.Subtree,
-		Descriptor: store.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}}
-	binds := func(value store.ReadDiagnosticSnapshot, want string) {
+		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}}
+	binds := func(value client.ReadDiagnosticSnapshot, want string) {
 		t.Helper()
 		sum := sha256.Sum256([]byte(want))
-		if got, err := (&Workspace{}).BindReadDiagnostic(store.ReadRequest{}, value); err != nil || got != hex.EncodeToString(sum[:]) {
+		if got, err := (&Workspace{}).BindReadDiagnostic(client.ReadRequest{}, value); err != nil || got != hex.EncodeToString(sum[:]) {
 			t.Fatalf("binding %s %v is not the digest of %s", got, err, want)
 		}
 	}
 	binds(value, want)
 	// Every field has its own value, so a dropped or exchanged one shows.
-	binds(store.ReadDiagnosticSnapshot{WorkspaceID: "1", RelativePath: "2", AuthorityID: "3", ComputerID: "4",
+	binds(client.ReadDiagnosticSnapshot{WorkspaceID: "1", RelativePath: "2", AuthorityID: "3", ComputerID: "4",
 		Identity: authority.Identity{OwnerID: "5", SessionID: "6", TaskID: "7", TaskEpoch: 8}, ParticipantID: "9", ComputerGeneration: 10, Mode: "11",
-		Descriptor: store.Descriptor{FilePolicy: "12", WorkspaceID: "13", Root: "14", ApprovedRoot: port.Root{Path: "15", Device: "16", Inode: "17"}, DeniedPaths: []string{"18"}, ExactFilePaths: []string{}}},
+		Descriptor: client.Descriptor{FilePolicy: "12", WorkspaceID: "13", Root: "14", ApprovedRoot: port.Root{Path: "15", Device: "16", Inode: "17"}, DeniedPaths: []string{"18"}, ExactFilePaths: []string{}}},
 		`{"WorkspaceID":"1","RelativePath":"2","AuthorityID":"3","ComputerID":"4","Identity":{"OwnerID":"5","SessionID":"6","TaskID":"7","TaskEpoch":8},"ParticipantID":"9","ComputerGeneration":10,"Mode":"11","Descriptor":{"FilePolicy":"12","WorkspaceID":"13","Root":"14","ApprovedRoot":{"Path":"15","Device":"16","Inode":"17"},"DeniedPaths":["18"],"ExactFilePaths":[]}}`)
 	// No field is left out for being empty.
-	binds(store.ReadDiagnosticSnapshot{}, `{"WorkspaceID":"","RelativePath":"","AuthorityID":"","ComputerID":"","Identity":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0},"ParticipantID":"","ComputerGeneration":0,"Mode":"","Descriptor":{"FilePolicy":"","WorkspaceID":"","Root":"","ApprovedRoot":{"Path":"","Device":"","Inode":""},"DeniedPaths":null,"ExactFilePaths":null}}`)
+	binds(client.ReadDiagnosticSnapshot{}, `{"WorkspaceID":"","RelativePath":"","AuthorityID":"","ComputerID":"","Identity":{"OwnerID":"","SessionID":"","TaskID":"","TaskEpoch":0},"ParticipantID":"","ComputerGeneration":0,"Mode":"","Descriptor":{"FilePolicy":"","WorkspaceID":"","Root":"","ApprovedRoot":{"Path":"","Device":"","Inode":""},"DeniedPaths":null,"ExactFilePaths":null}}`)
 }
 
 func TestReadDigestCoversEveryByte(t *testing.T) {
@@ -244,7 +244,7 @@ func TestReadDigestCoversEveryByte(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			d := fixture(t)
 			put(t, d, "note.md", []byte(raw))
-			out, err := New(d.Root+"-home").Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: "note.md"})
+			out, err := New(d.Root+"-home").Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "note.md"})
 			if err != nil || out.Text != strings.TrimPrefix(raw, "\ufeff") || out.Bytes != uint64(len(raw)) || out.SHA256 != digest.Of([]byte(raw)) {
 				t.Fatalf("%d bytes, digest %q, %v", len(raw), out.SHA256, err)
 			}
@@ -256,8 +256,8 @@ func TestReadDigestCoversEveryByte(t *testing.T) {
 func TestReadRangeOfALargeFile(t *testing.T) {
 	d := fixture(t)
 	w := New(d.Root + "-home")
-	read := func(name string, offset uint64, length uint32) (*store.ReadResponse, error) {
-		return w.Read(context.Background(), store.ReadRequest{Workspace: d, RelativePath: name, Range: &store.Range{Offset: offset, Length: length}})
+	read := func(name string, offset uint64, length uint32) (*client.ReadResponse, error) {
+		return w.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: name, Range: &client.Range{Offset: offset, Length: length}})
 	}
 	text := strings.Repeat("line \u03bb \u2713 \U0001f600 status\n", 12000)
 	put(t, d, "large.txt", []byte(text))

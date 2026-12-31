@@ -11,7 +11,7 @@ import (
 
 	claimcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
@@ -34,24 +34,24 @@ type computerWorkspaceFixture struct {
 	after func()
 }
 
-func (w *computerWorkspaceFixture) Read(context.Context, computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
+func (w *computerWorkspaceFixture) Read(context.Context, computerclient.ReadRequest) (*computerclient.ReadResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &computerstore.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+	return &computerclient.ReadResponse{Text: "test", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 }
 
-func (w *computerWorkspaceFixture) List(_ context.Context, in computerstore.ListRequest) (*computerstore.ListResponse, error) {
+func (w *computerWorkspaceFixture) List(_ context.Context, in computerclient.ListRequest) (*computerclient.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &computerstore.ListResponse{Binding: &computerstore.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
+	return &computerclient.ListResponse{Binding: &computerclient.DirectoryBinding{RelativePath: in.RelativePath, Root: in.Workspace.Root, ApprovedRoot: in.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}}, nil
 }
 
 // Preserve the same injected authority-change hook for discovery inspection.
-func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerstore.ListRequest) (*computerstore.DirectoryBinding, error) {
+func (w *computerWorkspaceFixture) Inspect(ctx context.Context, r computerclient.ListRequest) (*computerclient.DirectoryBinding, error) {
 	out, err := w.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -98,12 +98,12 @@ func writeHeld(m *sync.RWMutex) bool {
 	return true
 }
 
-func (w *computerWorkspaceFixture) Search(_ context.Context, in computerstore.SearchRequest) (*computerstore.SearchResponse, error) {
+func (w *computerWorkspaceFixture) Search(_ context.Context, in computerclient.SearchRequest) (*computerclient.SearchResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
 	}
-	return &computerstore.SearchResponse{Binding: &computerstore.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerstore.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
+	return &computerclient.SearchResponse{Binding: &computerclient.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}, Matches: []computerclient.SearchMatch{{Path: "note.md", Line: 1, Text: "match"}}}, nil
 }
 
 // taskSelection is the Task selection a publication record carries.

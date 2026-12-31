@@ -333,7 +333,8 @@ func hosted(t *testing.T) *host {
 			Access: may, Observation: looks, Projects: h, Effects: changes}, err
 	}
 	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: h, WithDeadline: context.WithDeadline,
-		Retire: func(ctx context.Context, join func(context.Context) bool) error {
+		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
+		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
 			err := lifetime.Close(ctx)
 			join(ctx)
 			return err
@@ -492,3 +493,6 @@ func move(t *testing.T, from, to string) {
 		t.Fatal(err)
 	}
 }
+
+// idle is a step of an owner that has nothing to end.
+func idle(context.Context) error { return nil }

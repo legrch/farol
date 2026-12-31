@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -59,7 +60,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 		// taking back of its intent failed.
 		return nil, rules.ErrReview
 	}
-	verdict, err := s.parts.Tasks.Judge(ctx, cmd.ID, cmd.Facts)
+	_, verdict, err := s.parts.Tasks.Current(ctx, operation.Readonly, "", cmd.ID, cmd.ID, cmd.Facts)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +88,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	if s.parts.Clock.NowMillis()-began > uint64(budget.Milliseconds()) {
 		return result, nil
 	}
-	err = s.parts.Sender.Send(ctx, started.Turn.HandleID)
+	_, err = s.parts.Sender.Send(ctx, started.Turn.HandleID)
 	// The message was not sent and its turn has ended, which the next question
 	// about the turn answers.
 	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {

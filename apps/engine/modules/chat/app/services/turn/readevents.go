@@ -15,11 +15,7 @@ type ReadEventsQuery struct {
 type ReadEventsResult struct{ Frames []stream.Frame }
 
 func (s *Service) ReadEvents(ctx context.Context, query ReadEventsQuery) (*ReadEventsResult, error) {
-	held, err := s.find(query.Handle)
-	if err != nil {
-		return nil, err
-	}
-	frames, err := held.live.Events(ctx, query.After)
+	frames, err := s.parts.Turns.ReadEvents(ctx, query.Handle, query.After)
 	if err != nil {
 		return nil, err
 	}

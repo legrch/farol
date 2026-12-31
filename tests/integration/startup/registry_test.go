@@ -68,7 +68,7 @@ func TestTheLiveTasksLiveInTheLaunchStateDirectory(t *testing.T) {
 			t.Fatal(opened.Status, opened.Code)
 		}
 		// The end of the run gives the live tasks up to the next one.
-		repository, err := registryrepo.New(filepath.Join(state, "live-tasks"))
+		repository, err := registryrepo.New(state)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -13,7 +13,7 @@ import (
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -25,9 +25,9 @@ type directory struct {
 	err   error
 }
 
-func (d *directory) Open(context.Context) (store.Scratch, error) {
+func (d *directory) Open(context.Context) (repo.Scratch, error) {
 	d.opens++
-	return store.Scratch{Path: "/private/scratch", Device: 3, Inode: 4}, d.err
+	return repo.Scratch{Path: "/private/scratch", Device: 3, Inode: 4}, d.err
 }
 
 type verified struct{ err error }

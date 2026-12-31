@@ -42,7 +42,7 @@ proves mechanics and never creates ownership. Root wire mapping remains separate
 
 ## Source checkpoint bounds
 
-`app/services/turn` retains one admitted turn per opaque handle. A follow-up names
+`app/capabilities/turn` retains one admitted turn per opaque handle. A follow-up names
 the latest settled handle in the same owned lineage; older results remain independently
 readable. NewSaved rejects an already-owned provider conversation. Prepare's
 consumer Binding is the original authoritative caller binding, including epoch
@@ -85,8 +85,8 @@ Requested/resolved/admitted/observed are independent immutable values.
 Normal root attachment proposal (owned by Lead): existing `farol serve` composition
 injects the bridge-backed Browser implementing Prepare, VerifySend, Send, Observe,
 Cancel and Dispose, plus the existing journal/result ports and the kernel digest of the turn intent.
-The same lifecycle.Service stands behind `app/services/turn` and
-`inbound/peers/conversation.New`. Root maps its current caller/config DTOs to the
+The same lifecycle.Capability stands behind `app/capabilities/turn`, which
+`app/services/turn` answers over, and `inbound/peers/conversation.New`. Root maps its current caller/config DTOs to the
 turn service's Create command, keeps the opaque handle it answers, drives Send and
 Observe there and reads Events. The published contract admits read intents and
 retains their turns.

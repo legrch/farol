@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -46,7 +46,7 @@ func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy,
 	return &Mutable{home: trustedHome, filePolicy: selected, fs: nativeMutationFS(), protected: protected}, nil
 }
 
-var _ store.MutableWorkspace = (*Mutable)(nil)
+var _ client.MutableWorkspace = (*Mutable)(nil)
 
 type fileVersion struct {
 	dev, ino           uint64
@@ -96,7 +96,7 @@ type mutationFS interface {
 	name() (string, error)
 }
 
-func checkMutation(ctx context.Context, request store.MutationRequest, walk *mutationWalk) error {
+func checkMutation(ctx context.Context, request client.MutationRequest, walk *mutationWalk) error {
 	if ctx == nil || ctx.Err() != nil {
 		return refusal("WORKSPACE_MUTATION_CANCELLED")
 	}
@@ -123,9 +123,9 @@ func expectedHash(op mutation.Operation) *string {
 	}
 	return nil
 }
-func (m *Mutable) policy(d store.MutationDescriptor, path string) error {
+func (m *Mutable) policy(d client.MutationDescriptor, path string) error {
 	denied := append(append([]string{}, d.DeniedPaths...), d.WriteDeniedPaths...)
-	p, err := (&Workspace{homeDirectory: m.home, filePolicy: m.filePolicy}).parsePolicy(store.Descriptor{FilePolicy: d.FilePolicy, Root: d.Root, DeniedPaths: denied})
+	p, err := (&Workspace{homeDirectory: m.home, filePolicy: m.filePolicy}).parsePolicy(client.Descriptor{FilePolicy: d.FilePolicy, Root: d.Root, DeniedPaths: denied})
 	if err != nil {
 		return err
 	}

@@ -2,7 +2,6 @@ package operation
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
@@ -19,14 +18,7 @@ type RetainResult struct{ Record operation.Record }
 
 // Retain completes an admitted intent without taking another lease.
 func (s *Service) Retain(ctx context.Context, cmd RetainCommand) (*RetainResult, error) {
-	record, _, err := s.apply(ctx, cmd.ID, change{
-		rule: func(held operation.Record, found bool, at time.Time) (operation.Record, bool, error) {
-			if cmd.BeforeDispatch {
-				return operation.Refuse(held, found, cmd.ID, cmd.Result, at)
-			}
-			return operation.Retain(held, found, cmd.ID, cmd.Result, at)
-		},
-	})
+	record, err := s.parts.Ledger.Retain(ctx, cmd.ID, cmd.Result, cmd.BeforeDispatch)
 	if err != nil {
 		return nil, err
 	}

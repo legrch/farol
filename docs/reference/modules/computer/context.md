@@ -44,15 +44,15 @@ lease into `workspace.New` with the native workspace and clock. The owning
 `inbound/peers/workspace.Context` maps independent DTOs. Do not reissue between
 native IO and disclosure. The operation retains the 15-second fixed deadline.
 
-The selected order remains Computer snapshot before synchronous Task admission
-callback. Native qualification and workspace IO never run in the Task-held
-callback. Missing real Task/Chat projection cannot be replaced by request IDs,
+The selected order remains Computer snapshot before synchronous Chat admission
+callback. Native qualification and workspace IO never run in the Chat-held
+callback. Missing real Chat projection cannot be replaced by request IDs,
 provider status, launch decoding or cached settings. The issuer refuses a
 missing projection/admission; fixtures below are not that production adapter.
 
 Core owns future shared wire/registration and root lifetime glue. Existing
 exported Read/List DTOs contain no observed root metadata. Current settings and
-trusted Task/Chat contracts, R4, aggregate integration, packaging/install and
+trusted Chat contracts, R4, aggregate integration, packaging/install and
 live same-chat acceptance remain separate gates.
 
 ## Evidence and next checkpoint

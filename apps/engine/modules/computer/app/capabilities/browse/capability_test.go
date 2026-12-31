@@ -12,7 +12,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -33,14 +33,14 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 type nativeFixture struct {
 	files.Unasked
 	calls int
-	list  func(context.Context, store.ListRequest) (*store.ListResponse, error)
+	list  func(context.Context, client.ListRequest) (*client.ListResponse, error)
 }
 
-func (n *nativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+func (n *nativeFixture) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	panic("owner list must never read")
 }
 
-func (n *nativeFixture) List(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+func (n *nativeFixture) List(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
@@ -64,8 +64,8 @@ func newFixture() *fixture {
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: now.Add(time.Hour),
 	}}
-	f.native = &nativeFixture{list: func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
-		return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
+	f.native = &nativeFixture{list: func(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
+		return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
 	}}
 	f.service = &reading{current: currentFunc(func(_ context.Context, cb func(*authority.Approval) error) error {
 		f.currentCalls++
@@ -195,11 +195,11 @@ func TestLateCallbackCannotExecute(t *testing.T) {
 func TestBoundListAndIndependentCopies(t *testing.T) {
 	f := newFixture()
 	f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/secret"}}
-	var output *store.ListResponse
-	var sent store.ListRequest
-	f.native.list = func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	var output *client.ListResponse
+	var sent client.ListRequest
+	f.native.list = func(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		sent = r
-		output = &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt"}, Truncated: true}
+		output = &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt"}, Truncated: true}
 		r.Workspace.DeniedPaths[0] = "modified-native-request"
 		return output, nil
 	}
@@ -289,7 +289,7 @@ func TestFinalWithdrawalAndPolicyChanges(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture()
 			list := f.native.list
-			f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+			f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 				out, err := list(ctx, r)
 				tc.change(f)
 				return out, err
@@ -338,7 +338,7 @@ func TestFixedLifetimeAndExpiry(t *testing.T) {
 			start := f.clock.now
 			f.approval.ExpiresAt = start.Add(tc.expiry)
 			list := f.native.list
-			f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+			f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 				out, err := list(ctx, r)
 				f.clock.now = start.Add(tc.elapsed)
 				f.approval.ExpiresAt = start.Add(tc.finalExpiry)
@@ -382,28 +382,28 @@ func TestFixedLifetimeAndExpiry(t *testing.T) {
 func TestMalformedNativeOutput(t *testing.T) {
 	cases := []struct {
 		name, code string
-		change     func(*store.ListResponse)
+		change     func(*client.ListResponse)
 	}{
-		{"nil binding", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Binding = nil }},
-		{"crossed path", "WORKSPACE_ROOT_CHANGED", func(o *store.ListResponse) { o.Binding.RelativePath = "other" }},
-		{"crossed root", "WORKSPACE_ROOT_CHANGED", func(o *store.ListResponse) { o.Binding.Root = "/other" }},
-		{"crossed approved path", "WORKSPACE_ROOT_CHANGED", func(o *store.ListResponse) { o.Binding.ApprovedRoot.Path = "/other" }},
-		{"crossed device", "WORKSPACE_ROOT_CHANGED", func(o *store.ListResponse) { o.Binding.ApprovedRoot.Device = "13" }},
-		{"crossed inode", "WORKSPACE_ROOT_CHANGED", func(o *store.ListResponse) { o.Binding.ApprovedRoot.Inode = "35" }},
-		{"too many entries", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Entries = make([]string, 501) }},
-		{"traversal entry", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Entries = []string{"../secret"} }},
-		{"nested entry", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Entries = []string{"nested/file"} }},
-		{"empty entry", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Entries = []string{""} }},
-		{"duplicate entry", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Entries = []string{"same", "same/"} }},
-		{"double slash", "WORKSPACE_HELPER_FAILED", func(o *store.ListResponse) { o.Entries = []string{"folder//"} }},
-		{"excluded entry alias", "AUTHORITY_PATH_DENIED", func(o *store.ListResponse) { o.Entries = []string{"SECRET/"} }},
+		{"nil binding", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Binding = nil }},
+		{"crossed path", "WORKSPACE_ROOT_CHANGED", func(o *client.ListResponse) { o.Binding.RelativePath = "other" }},
+		{"crossed root", "WORKSPACE_ROOT_CHANGED", func(o *client.ListResponse) { o.Binding.Root = "/other" }},
+		{"crossed approved path", "WORKSPACE_ROOT_CHANGED", func(o *client.ListResponse) { o.Binding.ApprovedRoot.Path = "/other" }},
+		{"crossed device", "WORKSPACE_ROOT_CHANGED", func(o *client.ListResponse) { o.Binding.ApprovedRoot.Device = "13" }},
+		{"crossed inode", "WORKSPACE_ROOT_CHANGED", func(o *client.ListResponse) { o.Binding.ApprovedRoot.Inode = "35" }},
+		{"too many entries", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Entries = make([]string, 501) }},
+		{"traversal entry", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Entries = []string{"../secret"} }},
+		{"nested entry", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Entries = []string{"nested/file"} }},
+		{"empty entry", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Entries = []string{""} }},
+		{"duplicate entry", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Entries = []string{"same", "same/"} }},
+		{"double slash", "WORKSPACE_HELPER_FAILED", func(o *client.ListResponse) { o.Entries = []string{"folder//"} }},
+		{"excluded entry alias", "AUTHORITY_PATH_DENIED", func(o *client.ListResponse) { o.Entries = []string{"SECRET/"} }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture()
 			f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/secret"}}
 			list := f.native.list
-			f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+			f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 				out, err := list(ctx, r)
 				tc.change(out)
 				return out, err
@@ -414,7 +414,7 @@ func TestMalformedNativeOutput(t *testing.T) {
 	}
 	t.Run("nil output", func(t *testing.T) {
 		f := newFixture()
-		f.native.list = func(context.Context, store.ListRequest) (*store.ListResponse, error) { return nil, nil }
+		f.native.list = func(context.Context, client.ListRequest) (*client.ListResponse, error) { return nil, nil }
 		out, err := f.service.directory(context.Background(), request(), false)
 		assertFailure(t, out, err, "WORKSPACE_HELPER_FAILED")
 	})
@@ -452,7 +452,7 @@ func TestCallerDeadlineExact(t *testing.T) {
 		ctx := deadlineContext{context.Background(), d}
 		if during {
 			list := f.native.list
-			f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+			f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 				out, err := list(ctx, r)
 				f.clock.now = d
 				return out, err
@@ -474,7 +474,7 @@ func TestNativeBoundedCases(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%v", size, truncated), func(t *testing.T) {
 				f := newFixture()
 				list := f.native.list
-				f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+				f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 					out, err := list(ctx, r)
 					out.Entries = make([]string, size)
 					for i := range out.Entries {
@@ -495,7 +495,7 @@ func TestNativeBoundedCases(t *testing.T) {
 func TestNativeErrorWithOutputRefuses(t *testing.T) {
 	f := newFixture()
 	list := f.native.list
-	f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		out, _ := list(ctx, r)
 		return out, authority.Fail("WORKSPACE_PATH_REFUSED", "native-workspace")
 	}
@@ -520,7 +520,7 @@ func TestCancellationDuringIOAndAfterFinalCallback(t *testing.T) {
 			}
 		} else {
 			list := f.native.list
-			f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+			f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 				out, err := list(ctx, r)
 				cancel()
 				return out, err
@@ -535,7 +535,7 @@ func TestSelectedDirectoryBindingAndExclusions(t *testing.T) {
 	f := newFixture()
 	f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/selected/secret"}}
 	list := f.native.list
-	f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		if r.RelativePath != "selected" || r.Workspace.Root != "/work" || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"selected/secret"}) {
 			t.Fatalf("wrong descriptor: %+v", r)
 		}
@@ -550,7 +550,7 @@ func TestSelectedDirectoryBindingAndExclusions(t *testing.T) {
 func TestNilEntriesNormalizeToEmptyArray(t *testing.T) {
 	f := newFixture()
 	list := f.native.list
-	f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		out, err := list(ctx, r)
 		out.Entries = nil
 		return out, err
@@ -564,7 +564,7 @@ func TestNilEntriesNormalizeToEmptyArray(t *testing.T) {
 func TestEntryUTF8ByteBound(t *testing.T) {
 	f := newFixture()
 	list := f.native.list
-	f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		out, err := list(ctx, r)
 		out.Entries = []string{strings.Repeat("é", 513)}
 		return out, err
@@ -578,11 +578,11 @@ func TestFilePolicySettingsListAndVerificationSnapshotPropagation(t *testing.T) 
 		f := newFixture()
 		f.approval.FilePolicy = mode
 		f.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/private"}}
-		f.native.list = func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+		f.native.list = func(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
 			if r.Workspace.FilePolicy != mode || !slices.Equal(r.Workspace.DeniedPaths, []string{"private"}) || r.Workspace.ExactFilePaths != nil {
 				t.Fatalf("lost list policy: %+v", r.Workspace)
 			}
-			return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt"}}, nil
+			return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt"}}, nil
 		}
 		if _, err := f.service.directory(context.Background(), request(), false); err != nil {
 			t.Fatal(err)
@@ -590,7 +590,7 @@ func TestFilePolicySettingsListAndVerificationSnapshotPropagation(t *testing.T) 
 		snap := newSnapshotFixture()
 		snap.approval.FilePolicy = mode
 		snap.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/selected/private"}}
-		snap.reader.read = func(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
+		snap.reader.read = func(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
 			if r.Workspace.FilePolicy != mode || !slices.Equal(r.Workspace.DeniedPaths, []string{"selected/private"}) || r.Range != nil {
 				t.Fatalf("lost verification policy: %+v", r.Workspace)
 			}
@@ -605,7 +605,7 @@ func TestFilePolicySettingsListAndVerificationSnapshotPropagation(t *testing.T) 
 func TestFilePolicySettingsTransitionRefusesDisclosure(t *testing.T) {
 	f := newFixture()
 	list := f.native.list
-	f.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	f.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		f.approval.FilePolicy = authority.RootScopedFiles
 		return list(ctx, r)
 	}
@@ -615,7 +615,7 @@ func TestFilePolicySettingsTransitionRefusesDisclosure(t *testing.T) {
 		t.Fatal("list repeated")
 	}
 	snap := newSnapshotFixture()
-	snap.reader.read = func(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+	snap.reader.read = func(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 		snap.approval.FilePolicy = authority.RootScopedFiles
 		return snapshotOutput("hello", false), nil
 	}
@@ -652,27 +652,27 @@ type disk struct {
 	excluded string
 }
 
-func binding(r store.Descriptor, relativePath string) *store.DirectoryBinding {
-	return &store.DirectoryBinding{RelativePath: relativePath, Root: r.Root, ApprovedRoot: r.ApprovedRoot, WritableByOthers: true}
+func binding(r client.Descriptor, relativePath string) *client.DirectoryBinding {
+	return &client.DirectoryBinding{RelativePath: relativePath, Root: r.Root, ApprovedRoot: r.ApprovedRoot, WritableByOthers: true}
 }
-func (d disk) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
+func (d disk) Inspect(_ context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	return binding(r.Workspace, r.RelativePath), d.err
 }
 func (d disk) GitMetadata(context.Context, port.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
-func (d disk) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
-	return &store.ListResponse{Binding: binding(r.Workspace, r.RelativePath), Entries: []string{"a"}}, d.err
+func (d disk) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
+	return &client.ListResponse{Binding: binding(r.Workspace, r.RelativePath), Entries: []string{"a"}}, d.err
 }
-func (d disk) Search(_ context.Context, r store.SearchRequest) (*store.SearchResponse, error) {
-	found := make([]store.SearchMatch, d.matches)
+func (d disk) Search(_ context.Context, r client.SearchRequest) (*client.SearchResponse, error) {
+	found := make([]client.SearchMatch, d.matches)
 	for i := range found {
-		found[i] = store.SearchMatch{Path: "a", Line: 1}
+		found[i] = client.SearchMatch{Path: "a", Line: 1}
 	}
-	return &store.SearchResponse{Binding: binding(r.Workspace, r.RelativePath), Matches: found}, d.err
+	return &client.SearchResponse{Binding: binding(r.Workspace, r.RelativePath), Matches: found}, d.err
 }
-func (d disk) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
-	return &store.ReadResponse{Text: strings.Repeat("a", int(d.bytes)), Bytes: d.bytes, SHA256: strings.Repeat("ab", 32)}, d.err
+func (d disk) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
+	return &client.ReadResponse{Text: strings.Repeat("a", int(d.bytes)), Bytes: d.bytes, SHA256: strings.Repeat("ab", 32)}, d.err
 }
 
 // published is a publication that answers every look, renewal and lease, or
@@ -704,7 +704,7 @@ func (p published) Lease(context.Context, wire.Publication) (capability.CurrentO
 
 func composed(publication published, d disk) *Capability {
 	publication.excluded = d.excluded
-	return New(Dependencies{Publication: publication, Native: func() store.Folders { return d },
+	return New(Dependencies{Publication: publication, Native: func() client.Folders { return d },
 		Clock: func() port.Clock { return &testClock{now: time.UnixMilli(1800000000000)} }})
 }
 
@@ -789,5 +789,5 @@ func TestAReadDisclosesOnlyAllowlistedFailures(t *testing.T) {
 	failures(t, over(disk{excluded: "/root/a"}), inside, rules.CodePathExcluded, false)
 }
 
-func (f *fixture) parts() store.Folders { return f.native }
-func (f *fixture) ticking() port.Clock  { return f.clock }
+func (f *fixture) parts() client.Folders { return f.native }
+func (f *fixture) ticking() port.Clock   { return f.clock }

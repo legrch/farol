@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -125,10 +124,10 @@ func (j *testStore) Save(_ context.Context, r *state.State) error {
 type testNative struct {
 	lease *testLease
 	calls int
-	run   func(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error)
+	run   func(context.Context, client.MutationRequest) (*client.MutationReceipt, error)
 }
 
-func (n *testNative) Mutate(ctx context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+func (n *testNative) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 	if n.lease.inside {
 		panic("native inside owner gate")
 	}
@@ -139,7 +138,7 @@ func (n *testNative) Mutate(ctx context.Context, r storeport.MutationRequest) (*
 	if err := r.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	return &storeport.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
+	return &client.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: writtenHash}, nil
 }
 
 type executionFixture struct {

@@ -14,9 +14,9 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -219,10 +219,10 @@ type chatMutationNative struct {
 	files.Unasked
 	calls int
 	after func()
-	seen  computerstore.MutationRequest
+	seen  computerclient.MutationRequest
 }
 
-func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
+func (n *chatMutationNative) Mutate(ctx context.Context, input computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
 	n.calls++
 	n.seen = input
 	if input.BeforePublish == nil {
@@ -231,7 +231,7 @@ func (n *chatMutationNative) Mutate(ctx context.Context, input computerstore.Mut
 	if err := input.BeforePublish(ctx); err != nil {
 		return nil, err
 	}
-	receipt := &computerstore.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
+	receipt := &computerclient.MutationReceipt{Operation: string(input.Operation.Kind()), RelativePath: input.Operation.Path()}
 	var text string
 	switch value := input.Operation.(type) {
 	case mutation.Write:

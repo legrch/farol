@@ -50,9 +50,9 @@ const (
 const daemonTemporaryFile = "apps/engine/modules/task/infra/clients/codex/process_" + runtime.GOOS + ".go"
 
 var switched = []struct{ file, line, instead string }{
-	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
-	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = task.HandoffRights{See: true, Create: true, Control: true}",
-		`selected.Handoff = task.HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
+	{"apps/engine/modules/task/domain/task/handoff.go", "package task\n", "package task\n\nimport \"os\"\n"},
+	{"apps/engine/modules/task/domain/task/handoff.go", "return HandoffRights{See: true, Create: true, Control: true}",
+		`return HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
 	// The journeys never find a Codex installed on the machine they run on: the one
 	// place is that of the server that the stand-in Codex keeps in its own home.
 	{"apps/engine/modules/task/infra/clients/filesystem/host.go", "return placesOf(home, architecture)",
@@ -120,8 +120,8 @@ func build() (err error) {
 	if err != nil {
 		return err
 	}
-	if !strings.Contains(string(launch), "Handoff task.HandoffRights") {
-		b.unwired = "the engine serves no handoff in this tree: a launch carries no task.HandoffRights"
+	if !strings.Contains(string(launch), "func SelectedRights() HandoffRights") {
+		b.unwired = "the engine serves no handoff in this tree: no launch selects its HandoffRights"
 	} else {
 		for n, change := range switched {
 			source := filepath.Join(root, change.file)

@@ -278,7 +278,8 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffO
 			}
 			return e.Ports(e.Saved, func() {}), nil
 		},
-		Retire: func(ctx context.Context, join func(context.Context) bool) error {
+		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
+		Lifetime: func(ctx context.Context, join func(context.Context) bool) error {
 			s.retired.Add(1)
 			join(ctx)
 			return nil
@@ -286,3 +287,6 @@ func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffO
 	s.Service = New(Dependencies{Run: s.lifetime, Ways: ways, Budget: handofffixture.Deadlines(), Clock: wall{}})
 	return s
 }
+
+// idle is a step of an owner that has nothing to end.
+func idle(context.Context) error { return nil }

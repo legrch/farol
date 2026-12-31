@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -56,17 +56,17 @@ func (c *clock) Now() time.Time { return c.now }
 type native struct {
 	files.Unasked
 	reads, lists int
-	readRequest  storeport.ReadRequest
-	listRequest  storeport.ListRequest
+	readRequest  clientport.ReadRequest
+	listRequest  clientport.ListRequest
 	hook         func()
 	err          error
 	bindErr      error
-	read         *storeport.ReadResponse
-	list         *storeport.ListResponse
+	read         *clientport.ReadResponse
+	list         *clientport.ListResponse
 	ctx          context.Context
 }
 
-func (n *native) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
+func (n *native) Read(ctx context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	n.reads++
 	n.readRequest = r
 	n.ctx = ctx
@@ -76,16 +76,16 @@ func (n *native) Read(ctx context.Context, r storeport.ReadRequest) (*storeport.
 	return n.read, n.err
 }
 
-func (n *native) AuthorizeReadDiagnostic(context.Context, storeport.ReadRequest) error { return nil }
+func (n *native) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error { return nil }
 
-func (n *native) BindReadDiagnostic(_ storeport.ReadRequest, value storeport.ReadDiagnosticSnapshot) (string, error) {
+func (n *native) BindReadDiagnostic(_ clientport.ReadRequest, value clientport.ReadDiagnosticSnapshot) (string, error) {
 	if n.bindErr != nil {
 		return "", n.bindErr
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(fmt.Appendf(nil, "%#v", value))), nil
 }
 
-func (n *native) List(ctx context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
+func (n *native) List(ctx context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	n.lists++
 	n.listRequest = r
 	n.ctx = ctx
@@ -108,7 +108,7 @@ func fixture(t *testing.T) (leased, *authorities, *approvals, *native, *clock, R
 		t.Fatal(err)
 	}
 	repo := &authorities{p: p}
-	n := &native{read: &storeport.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &storeport.ListResponse{Entries: []string{"readme"}}}
+	n := &native{read: &clientport.ReadResponse{Text: "private text", Bytes: 12, SHA256: "digest"}, list: &clientport.ListResponse{Entries: []string{"readme"}}}
 	binding := authority.Binding{Identity: p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
 	s, err := For(New(Dependencies{Workspace: n, Clock: c}), selectedAccess{access: access{p: repo, a: a}, binding: binding})
 	if err != nil {
@@ -127,7 +127,7 @@ func expectFailure(t *testing.T, err error, code, source string) {
 
 type unbound struct{ *native }
 
-func (unbound) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDiagnosticSnapshot) (string, error) {
+func (unbound) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
 	return "not-a-digest", nil
 }
 

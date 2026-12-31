@@ -13,7 +13,6 @@ import (
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -255,7 +254,7 @@ type connectorRefusedReadFixture struct {
 	reads int
 }
 
-func (n *connectorRefusedReadFixture) Read(ctx context.Context, in computerstore.ReadRequest) (*computerstore.ReadResponse, error) {
+func (n *connectorRefusedReadFixture) Read(ctx context.Context, in computerclient.ReadRequest) (*computerclient.ReadResponse, error) {
 	n.reads++
 	return n.Settings.Read(ctx, in)
 }

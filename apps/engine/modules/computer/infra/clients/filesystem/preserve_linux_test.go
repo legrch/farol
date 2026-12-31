@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/pkg/descriptor"
@@ -20,13 +20,13 @@ import (
 )
 
 // editNote edits note.md of d from "old" to "new" with the native producer.
-func editNote(d store.Descriptor) error {
+func editNote(d client.Descriptor) error {
 	return mutateNote(d, mutation.Edit{RelativePath: "note.md", ExpectedSHA256: digest.Of([]byte("old")), Edits: []mutation.TextEdit{{OldText: "old", NewText: "new"}}})
 }
 
-func mutateNote(d store.Descriptor, operation mutation.Operation) error {
-	request := store.MutationRequest{
-		Workspace:     store.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
+func mutateNote(d client.Descriptor, operation mutation.Operation) error {
+	request := client.MutationRequest{
+		Workspace:     client.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot},
 		Operation:     operation,
 		BeforePublish: func(context.Context) error { return nil },
 		WithPublication: func(_ context.Context, publish func() error) error {
@@ -41,7 +41,7 @@ func mutateNote(d store.Descriptor, operation mutation.Operation) error {
 	return err
 }
 
-func noteFixture(t *testing.T) (store.Descriptor, string) {
+func noteFixture(t *testing.T) (client.Descriptor, string) {
 	t.Helper()
 	d := fixture(t)
 	put(t, d, "note.md", []byte("old"))

@@ -2,8 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
-	"path/filepath"
 	"runtime"
 	"sync"
 	"time"
@@ -30,6 +28,8 @@ import (
 	routesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
@@ -39,7 +39,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/probe"
 	settingsnative "github.com/legrch/farol/apps/engine/modules/task/infra/clients/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/signature"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
@@ -76,7 +75,7 @@ func ServeMethods(tunnel *tunnelcap.Capability, desktop *tunnelsvc.Service) (map
 // modelPolicy is a new policy of the models that Farol may ask Codex for. Each
 // caller keeps its own for as long as it lives.
 func modelPolicy() *modelapp.Service {
-	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	return modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, modelapp.Providers())
 }
 
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
@@ -102,7 +101,7 @@ type taskCodex struct {
 }
 
 func newTask(lifetime context.Context, owned *container) *taskArea {
-	return &taskArea{lifetime: lifetime, owned: owned}
+	return &taskArea{lifetime: lifetime, owned: owned, rights: task.SelectedRights()}
 }
 
 // taskArea wires the handoff of this backend.
@@ -114,6 +113,8 @@ type taskArea struct {
 	home, directory string
 	// read is the launch's selection; only a launch that made one asks for it.
 	read tasklaunch.Read
+	// rights are what the handoff of that launch serves.
+	rights task.HandoffRights
 
 	codex  assembly.Once[taskCodex]
 	shared assembly.Once[capability.Lifetime]
@@ -125,7 +126,7 @@ func (a *taskArea) compose(r *container, read tasklaunch.Read) {
 	r.task().handoff, r.computer().ingress.handoff, r.task().owner = a.handoff(documentpeer.Measured(r.computer().settings.Measured))
 	// Only a launch that may start tasks publishes the proofs that offer it.
 	// Without that the owner may still have to stop a task an earlier one made.
-	r.computer().settings.Measure(read.Handoff.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
+	r.computer().settings.Measure(a.rights.Starts(), taskchild.Owed(a.owned.profile, taskrepo.Unfinished))
 }
 
 func (a *taskArea) codexOf() taskCodex {
@@ -165,12 +166,10 @@ func TaskCarrier(profileID string, source publicationpeer.Resolver) documentpeer
 // its Codex, which the owner's stop asks in every launch.
 func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capability, handoffsvc.Dependencies, *ownersvc.Service) {
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
-	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
+	grants := taskPublication(current.published).Handoff(a.read.HostID, a.rights, shared.Scratch, a.codexOf().verifier, a.codexOf().now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
-	// The commands of the daemon and the checks and connections of Codex work in
-	// folders of their own: the scratch of the clients has to stay empty.
-	work, codexHome := filepath.Join(a.directory, "codex-agent"), filepath.Join(a.home, ".codex")
+	work, codexHome := codexclient.WorkFolder(a.directory), codexclient.Home(a.home)
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
 	discovery := codexDiscovery(probe.New(work))
 	// Both openings share one agent capability, which is inert until a read asks it.
@@ -183,8 +182,17 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 	})
 	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch,
 		Verifier: a.codexOf().verifier, Now: a.codexOf().now, Retained: grants.Retained}
-	run := handoffcap.New(handoffcap.Dependencies{Rights: a.read.Handoff, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
-		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+	run := handoffcap.New(handoffcap.Dependencies{Rights: a.rights, Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
+		WithTimeout: context.WithTimeout,
+		Agents: func(ctx context.Context) error {
+			agent, err := agents()
+			if err != nil {
+				// An agent capability that could not be made has nothing to end.
+				return nil
+			}
+			return agent.Close(ctx)
+		},
+		Daemon: daemon.Close, Discovery: discovery.Close, Lifetime: shared.Retire,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			p, err := shared.Open()
 			if err != nil {
@@ -210,7 +218,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 				Origin:  origin,
 				Journal: p.Journal(), Lifetime: p, Access: may, Observation: looks, Projects: agent, Effects: changes}, err
 		}})
-	served := handoffsvc.Dependencies{Rights: a.read.Handoff, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
+	served := handoffsvc.Dependencies{Rights: a.rights, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}
 	// The owner's stop reaches the same server where this run remembers no way.
 	owners := grants.Owners(measured)
@@ -218,31 +226,4 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 		return agents()
 	}, codexHome
 	return run, served, ownersvc.New(ownersvc.Dependencies{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
-}
-
-// agentDrain bounds the wait for the end of the agents' side: the handoff's
-// whole retirement has 9 seconds, of which changes may take 5.
-const agentDrain = 2 * time.Second
-
-// retireAgents ends the agents' side of the handoff before next ends the lifetime
-// and its clients: the preparation under way first, then the daemon's commands,
-// then the reads of the search for Codex, all within agentDrain. next runs under
-// ctx also where that end was not confirmed.
-func retireAgents(agents func() (*agentapp.Capability, error), daemon *codexclient.Daemon, discovery *discoverapp.Capability,
-	next func(context.Context, func(context.Context) bool) error) func(context.Context, func(context.Context) bool) error {
-	return func(ctx context.Context, join func(context.Context) bool) error {
-		bounded, cancel := context.WithTimeout(ctx, agentDrain)
-		defer cancel()
-		agent, err := agents()
-		if err != nil {
-			// An agent capability that could not be made has nothing to end.
-			stopped := daemon.Close(bounded)
-			drained := discovery.Close(bounded)
-			return errors.Join(stopped, drained, next(ctx, join))
-		}
-		closed := agent.Close(bounded)
-		stopped := daemon.Close(bounded)
-		drained := discovery.Close(bounded)
-		return errors.Join(closed, stopped, drained, next(ctx, join))
-	}
 }

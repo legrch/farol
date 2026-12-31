@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -18,8 +17,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
@@ -37,11 +36,10 @@ import (
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelconfig "github.com/legrch/farol/apps/engine/modules/task/domain/config"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	probect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/probe"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	configrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/config"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -53,10 +51,6 @@ import (
 	"github.com/legrch/farol/pkg/progress"
 )
 
-func (a *storageArea) mutationRoot() mutationrepo.Root {
-	return mutationrepo.Root{Path: a.computer.Path, Device: a.computer.Device, Inode: a.computer.Inode, OwnerUID: a.computer.OwnerUID}
-}
-
 // operationsLog is the log of this launch's state directory, with the reading
 // of process ends over it. A launch without one has a log that refuses every
 // call and runs nothing.
@@ -64,7 +58,7 @@ func (a *storageArea) operationsLog(lifetime context.Context, ends peer.ProcessE
 	parts := auditcap.Dependencies{Ends: ends, Clock: accessrepo.Clock{}, Limits: audit.Kept, Generation: a.generation, Gate: &sync.Mutex{},
 		Interrupted: func() map[string]time.Time { return a.owned.computer().mutationStore.UnsettledWrites() }}
 	_ = a.launch.State(func(directory string) error {
-		parts.Repository = auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)
+		parts.Repository = auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)
 		return nil
 	})
 	return operations.New(lifetime, operations.Dependencies{Log: auditcap.New(parts), Timers: systemclock.System{}, Gate: &sync.Mutex{}, Now: time.Now,
@@ -150,7 +144,7 @@ func (r *container) startDocument(ctx context.Context, area *settingsArea, direc
 // private beside the state directory, as the desktop laid it out; no request
 // names it. Nothing is read or written here.
 func (r *container) startCustody(area *settingsArea, directory string) error {
-	keys, err := custodyrepo.Open(filepath.Join(filepath.Dir(directory), "farol-private", "secure-mcp-connector"))
+	keys, err := custodyrepo.Open(custodyrepo.Folder(directory))
 	if err != nil {
 		return err
 	}
@@ -171,16 +165,16 @@ func (a *settingsArea) readShell() (computercapability.ShellSelection, process.N
 
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
-func SettingsReads(held rootinfra.Root, root *publication.Capability, browsing *browsecap.Capability) *browsesvc.Service {
+func SettingsReads(held accessrepo.Root, root *publication.Capability, browsing *browsecap.Capability) *browsesvc.Service {
 	return browsesvc.New(browsesvc.Dependencies{Folders: browsing, Renew: root.Refresh,
 		Lease: root.Approval})
 }
 
 // Browsing is the reading of approved folders over the parts a root holds when a
 // call reads them.
-func Browsing(held rootinfra.Root, root *publication.Capability) *browsecap.Capability {
+func Browsing(held accessrepo.Root, root *publication.Capability) *browsecap.Capability {
 	return browsecap.New(browsecap.Dependencies{Publication: root,
-		Native: func() computerstore.Folders { return held.Native() }, Clock: held.Clock})
+		Native: func() computerclient.Folders { return held.Native() }, Clock: held.Clock})
 }
 
 // startSettings is the Settings step of the start: the mutation journal, the
@@ -192,7 +186,7 @@ func (r *container) startSettings(ctx context.Context, settings *settingsArea) (
 	// for this start.
 	defer progress.Report(ctx)()
 	// open: the mutation journal.
-	r.computer().mutationStore, err = mutationrepo.New(ctx, settings.stores.mutationRoot())
+	r.computer().mutationStore, err = mutationrepo.New(ctx, mutationrepo.RootOf(settings.stores.computer))
 	if err != nil {
 		return err
 	}
@@ -264,7 +258,7 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 	owners.commands = foldersvc.New(foldersvc.Dependencies{
 		Records: records, Browser: browser, Edits: r.computer().settingsDelivery, Folders: owners.folders,
 		// The desktop's own journal of the edits it admitted before this core did.
-		Journal: folderrepo.Journal{Root: filepath.Join(directory, "workspace-mutations")},
+		Journal: folderrepo.New(directory),
 		Now:     time.Now, NewID: profile.NewID, WithTimeout: context.WithTimeout,
 	})
 	area.launch.Model(func(build, home string) {
@@ -277,14 +271,14 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 // SettingsDocuments serves the approval of the saved settings at a root, with
 // what one publication carries for Task over source. published is told of each
 // acknowledged publication.
-func SettingsDocuments(held rootinfra.Root, root *publication.Capability, source publicationpeer.Resolver, published func()) *documentcap.Capability {
+func SettingsDocuments(held accessrepo.Root, root *publication.Capability, source publicationpeer.Resolver, published func()) *documentcap.Capability {
 	return documentcap.New(documentcap.Dependencies{Root: root, Gate: new(sync.Mutex),
 		Tasks: TaskCarrier(held.Identity().ProfileID, source), Published: published, NewID: envelope.NewID, Now: time.Now})
 }
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
+func SettingsMutations(held accessrepo.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}

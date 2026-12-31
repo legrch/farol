@@ -25,8 +25,10 @@ import (
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/profile"
 	"github.com/legrch/farol/tests/support/role"
@@ -45,6 +47,8 @@ type taskProfileNativeFixture struct {
 	ancestors  map[string]os.FileInfo
 	known      map[string]taskProfileNativeEntry
 	deleteSafe bool
+	// built says that a profile constructed a client by itself.
+	built bool
 }
 
 type taskProfileNativeOwner struct {
@@ -129,7 +133,12 @@ func (f *taskProfileNativeFixture) checkPaths(t *testing.T) {
 }
 
 func (f *taskProfileNativeFixture) open(peer wire.Context, chat *container.ChatIngress) (*taskProfileNativeOwner, error) {
-	p, err := container.OpenProfile(f.qualified, peer, "owner", chat, codexclient.NewNative().Clients)
+	clients := codexclient.NewNative().Clients
+	clients.New = func(codexclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codexclient.Client, error) {
+		f.built = true
+		return nil, task.ErrUnavailable
+	}
+	p, err := container.OpenProfile(f.qualified, peer, "owner", chat, clients)
 	if p == nil {
 		return nil, err
 	}
@@ -291,12 +300,37 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 				t.Fatal("opening changed fixed directory identity")
 			}
 		}
+		profiled, ok := owned.profile.Journal().(*taskrepo.Profile)
+		if !ok || profiled.Retire == nil {
+			t.Fatal("original native journal composition missing")
+		}
+		held, ok := profiled.Journal.(*taskrepo.Filesystem)
+		if !ok {
+			t.Fatal("original native journal composition missing")
+		}
 		owned.close(t)
 		if t.Failed() {
 			return
 		}
 		if taskProfileOpen(t, f.root) {
 			t.Fatal("Close retained profile authority")
+		}
+		if f.built {
+			t.Fatal("the profile constructed a client by itself")
+		}
+		// The closed journal refuses reads, and mutations before any claim.
+		ctx := context.Background()
+		if _, err := held.Read(ctx, "unclaimed-task"); !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal("original journal remained readable after Close", err)
+		}
+		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal("original journal remained available after Close", err)
+		}
+		if admission, err := held.Admit(ctx, task.Intent{}, 0, task.Task{}); admission != nil || !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal("original closed journal accepted admission", err)
+		}
+		if err := held.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {
+			t.Fatal("original closed journal accepted invalidation", err)
 		}
 		if current, err := f.qualified.TaskRoot(); err != nil || current != root {
 			t.Fatal("the lifetime Close consumed/changed outer qualified owner", err)

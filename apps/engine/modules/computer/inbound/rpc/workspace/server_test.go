@@ -16,7 +16,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -197,13 +197,13 @@ func TestTheContractHasTheNamesOfTheWire(t *testing.T) {
 // that are doubles.
 type readWorkspace struct {
 	files.Unasked
-	result  store.ReadResponse
+	result  client.ReadResponse
 	err     error
 	calls   int
-	request store.ReadRequest
+	request client.ReadRequest
 }
 
-func (w *readWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
+func (w *readWorkspace) Read(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
 	w.calls++
 	w.request = r
 	if w.err != nil {
@@ -212,18 +212,20 @@ func (w *readWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.Rea
 	return &w.result, nil
 }
 
-func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, store.ReadRequest) error { return nil }
+func (w *readWorkspace) AuthorizeReadDiagnostic(context.Context, client.ReadRequest) error {
+	return nil
+}
 
-func (w *readWorkspace) BindReadDiagnostic(_ store.ReadRequest, value store.ReadDiagnosticSnapshot) (string, error) {
+func (w *readWorkspace) BindReadDiagnostic(_ client.ReadRequest, value client.ReadDiagnosticSnapshot) (string, error) {
 	raw, err := json.Marshal(value)
 	return fmt.Sprintf("%x", sha256.Sum256(raw)), err
 }
 
 // The service finds the policy at run time; a fixture that stops implementing it
 // must stop compiling.
-var _ store.Workspace = (*readWorkspace)(nil)
+var _ client.Workspace = (*readWorkspace)(nil)
 
-func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+func (w *readWorkspace) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
 	panic("not used")
 }
 
@@ -242,7 +244,7 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (works
 	access := accessrepo.New()
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
-	native := &readWorkspace{result: store.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
+	native := &readWorkspace{result: client.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
 	binding := authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}
 	for _, change := range lease {
 		change(&binding)
@@ -253,7 +255,7 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (works
 }
 
 // contracted is the module's own service under one lease.
-func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native store.Workspace, now time.Time) workspaces {
+func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native client.Workspace, now time.Time) workspaces {
 	t.Helper()
 	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: fake.Clock{At: now}}), lease)
 	if err != nil {

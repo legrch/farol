@@ -14,7 +14,6 @@ import (
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerrepo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -55,7 +54,9 @@ func complete(t *testing.T) inputs {
 			return nil, nil
 		},
 		Clock: func() port.Clock { return nil }, Fallback: clock{},
-		Writes: computercapability.MutationOwners{Repository: struct{ computerrepo.MutationJournal }{}, Native: struct{ computerstore.MutableWorkspace }{}, Digester: struct {
+		Writes: computercapability.MutationOwners{Repository: struct{ computerrepo.MutationJournal }{}, Native: struct {
+			computerclient.MutableWorkspace
+		}{}, Digester: struct {
 			computerclient.MutationDigester
 		}{}}},
 		Claim: func(string) error { return nil }, Claims: claims,

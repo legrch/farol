@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
@@ -63,7 +62,7 @@ func (h *handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 // both owners; no reload or compensating Retain can make the outcome known.
 func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload []byte, metadata conversation.Retained) error {
 	s := m.handle.owner
-	request := store.RetainRequest{Binding: m.handle.fixed, Result: result, Payload: append([]byte(nil), payload...), Conversation: metadata}
+	request := repo.RetainRequest{Binding: m.handle.fixed, Result: result, Payload: append([]byte(nil), payload...), Conversation: metadata}
 	receipt, err := s.deps.Results.Retain(ctx, request)
 	s.deps.Gate.Lock()
 	current := s.current(ctx, m)

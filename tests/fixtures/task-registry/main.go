@@ -122,7 +122,7 @@ func settingsDocument(ctx context.Context, directory, computer string) (map[stri
 // here whose end it could read.
 func operationsLog(ctx context.Context, directory, generation string) (auditrpc.Pipes, error) {
 	served := auditcap.New(auditcap.Dependencies{Clock: accessrepo.Clock{}, Limits: audit.Kept,
-		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(filepath.Join(directory, "operations"), audit.Kept, time.Now)})
+		Generation: generation, Gate: &sync.Mutex{}, Repository: auditrepo.New(auditrepo.Folder(directory), audit.Kept, time.Now)})
 	return bind.OperationsLog(operations.New(ctx, operations.Dependencies{Log: served, Timers: clock.System{}, Gate: &sync.Mutex{}, Now: time.Now, Stored: true}))
 }
 
@@ -153,7 +153,7 @@ func compose(ctx context.Context, profile, directory string, set settings, diagn
 		return build(directory)
 	}
 	err := state(func(directory string) (err error) {
-		files, err := repository.New(filepath.Join(directory, "live-tasks"))
+		files, err := repository.New(directory)
 		if err != nil {
 			return err
 		}

@@ -26,8 +26,8 @@ import (
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computerport "github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	computerpeer "github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	browsesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -35,7 +35,6 @@ import (
 	connectorrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
@@ -55,7 +54,7 @@ type ComputerIngress struct {
 	root                *publication.Capability
 	store               accessrepo.Held
 	intents             *intentsvc.Service // read intents over the root's gates
-	native              computerstore.Files
+	native              computerclient.Files
 	clock               computerport.Clock
 	approvals           computerpeer.IntentClock
 	peer                wire.Context
@@ -74,9 +73,9 @@ type ComputerIngress struct {
 }
 
 // shared is this root as its owners share it.
-func (s *ComputerIngress) shared() rootinfra.Root {
-	return rootinfra.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
-		Store: func() accessrepo.Held { return s.store }, Native: func() computerstore.Files { return s.native },
+func (s *ComputerIngress) shared() accessrepo.Root {
+	return accessrepo.Root{Effects: &s.effects, Fence: &s.guard.mu, State: &s.mu, Projection: &s.approvalProjection,
+		Store: func() accessrepo.Held { return s.store }, Native: func() computerclient.Files { return s.native },
 		Clock: s.publicationClock, Approvals: s.approvalClock, Identity: s.publicationIdentity, Claim: s.claim}
 }
 

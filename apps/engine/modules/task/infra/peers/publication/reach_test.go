@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -113,9 +113,9 @@ func onDisk(t *testing.T, s *stopping) (publication.Candidate, func(content stri
 }
 
 // at is a private directory of the machine the test runs on.
-func at(directory string) func(context.Context) (store.Scratch, error) {
-	return func(context.Context) (store.Scratch, error) {
-		return store.Scratch{Path: directory}, nil
+func at(directory string) func(context.Context) (repo.Scratch, error) {
+	return func(context.Context) (repo.Scratch, error) {
+		return repo.Scratch{Path: directory}, nil
 	}
 }
 
@@ -204,7 +204,7 @@ func TestAStopThatFindsNoCodexHasNoWay(t *testing.T) {
 	s, f := restarted(t)
 	opened := 0
 	scratch := s.way.Grants.Scratch
-	s.way.Grants.Scratch = func(ctx context.Context) (store.Scratch, error) {
+	s.way.Grants.Scratch = func(ctx context.Context) (repo.Scratch, error) {
 		opened++
 		return scratch(ctx)
 	}

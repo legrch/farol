@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
+	ledger "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/task"
@@ -127,21 +128,30 @@ func (w *world) Withdraw(_ context.Context, operation string, r peer.ReadReceipt
 }
 
 // held is the owner of the prepared task.
-type held struct{ *world }
+type held struct {
+	// The task's other methods are not the read-only operation's to ask.
+	capability.Prepared
+	*world
+}
 
-func (h held) Prepare(_ context.Context, named, shown, workspace string, facts task.Facts) (time.Time, error) {
-	if named != id || shown != h.shown || workspace != "w" || facts.Build != "then" {
-		h.t.Error(named, shown, workspace, facts)
+func (h held) Prepare(_ context.Context, named, shown string, kind ledger.Kind, workspace string, facts task.Facts, paths []string) (time.Time, []task.File, error) {
+	if named != id || shown != h.shown || kind != ledger.Readonly || workspace != "w" || facts.Build != "then" || paths != nil {
+		h.t.Error(named, shown, kind, workspace, facts, paths)
 	}
-	return until, h.say("hold")
+	return until, nil, h.say("hold")
 }
-func (h held) Judge(_ context.Context, named string, facts task.Facts) (task.Verdict, error) {
-	if named != id || facts.Build != "now" {
-		h.t.Error(named, facts)
+func (h held) Current(_ context.Context, kind ledger.Kind, workspace, named, shown string, facts task.Facts) (string, task.Verdict, error) {
+	if kind != ledger.Readonly || workspace != "" || named != id || shown != id || facts.Build != "now" {
+		h.t.Error(kind, workspace, named, shown, facts)
 	}
-	return h.over, h.say("judge")
+	return "", h.over, h.say("judge")
 }
-func (h held) Forget(context.Context, string) error { return h.say("forget") }
+func (h held) Cancel(_ context.Context, named string, keepRecord bool) (*capability.PreparedCancellation, error) {
+	if !keepRecord {
+		h.t.Error(named, keepRecord)
+	}
+	return nil, h.say("forget")
+}
 
 type models struct{ *world }
 
@@ -155,17 +165,18 @@ func (m models) Resolve(policy selection.TaskPolicy, _ selection.ModelRequest, _
 
 type sending struct{ *world }
 
-func (s sending) Send(_ context.Context, handle string) error {
+func (s sending) Send(_ context.Context, handle string) (bool, error) {
 	if handle != "handle" {
 		s.t.Error(handle)
 	}
-	return s.say("send")
+	err := s.say("send")
+	return err == nil, err
 }
 
 func (w *world) NowMillis() uint64 { return w.now }
 
 func (w *world) parts() Dependencies {
-	return Dependencies{Previews: &slot{}, Tasks: held{w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
+	return Dependencies{Previews: &slot{}, Tasks: held{world: w}, Intents: w, Models: models{w}, Sender: sending{w}, Clock: w,
 		NewID: func() (string, error) { w.ids++; return "id-" + strconv.Itoa(w.ids), w.fail["id"] }}
 }
 

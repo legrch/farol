@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -34,13 +34,20 @@ func TestOneLifetimeAndOneScratchServeBothUsers(t *testing.T) {
 	if opens != 1 || directory.opens != 1 || err != nil || again != nil || first != second || first.Path == "" {
 		t.Fatal(opens, directory.opens, err, again)
 	}
-	if err := shared.Retire(context.Background(), returned); err != nil || lifetime.closes != 1 {
+	// The calls are joined once the lifetime ended and before the scratch goes.
+	join := func(context.Context) bool {
+		if lifetime.closes != 1 || len(directory.closed) != 0 {
+			t.Error("joined out of order", lifetime.closes, directory.closed)
+		}
+		return true
+	}
+	if err := shared.Retire(context.Background(), join); err != nil || lifetime.closes != 1 {
 		t.Fatal(err, lifetime.closes)
 	}
 	if err := shared.Retire(context.Background(), returned); err != nil {
 		t.Fatal("asked again", err)
 	}
-	if clean := (store.ScratchJoins{ClientsExited: true, CallsReturned: true}); len(directory.closed) != 1 || directory.closed[0] != clean {
+	if clean := (repo.ScratchJoins{ClientsExited: true, CallsReturned: true}); len(directory.closed) != 1 || directory.closed[0] != clean {
 		t.Fatal("a clean end releases the scratch once", directory.closed)
 	}
 	if got, err := shared.Open(); got != nil || err != task.ErrUnavailable {

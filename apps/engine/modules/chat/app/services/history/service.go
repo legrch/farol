@@ -9,7 +9,6 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
@@ -22,7 +21,7 @@ type Dependencies struct {
 	Authority capability.HistoryReadAuthority
 	// Origin is the consumed predecessor.
 	Origin           capability.HandoffHistory
-	Results          store.DurableResults
+	Results          repo.DurableResults
 	ResultBytesLimit int
 }
 

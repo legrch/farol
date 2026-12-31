@@ -12,10 +12,3 @@ func TestRequireNamesTheFirstAbsentOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 }
-
-func TestOptionalPreservesOwnerIdentity(t *testing.T) {
-	owner := 17
-	if Optional(&owner) != &owner || *Optional[int](nil) != 0 {
-		t.Fatal("lost optional owner")
-	}
-}

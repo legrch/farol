@@ -4,14 +4,14 @@ import (
 	"context"
 	"strings"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
 // Inspect verifies the selected directory through no-follow descriptors. Child
 // churn does not change access. A replaced directory or root still refuses.
-func (w *Workspace) Inspect(ctx context.Context, request store.ListRequest) (*store.DirectoryBinding, error) {
+func (w *Workspace) Inspect(ctx context.Context, request client.ListRequest) (*client.DirectoryBinding, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}

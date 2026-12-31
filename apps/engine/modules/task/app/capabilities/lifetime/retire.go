@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -107,7 +107,7 @@ func (c *Capability) release() error {
 	go func() {
 		<-scratching
 		c.mu.lock()
-		joins := store.ScratchJoins{ClientsExited: !c.left, CallsReturned: !c.undrained}
+		joins := repo.ScratchJoins{ClientsExited: !c.left, CallsReturned: !c.undrained}
 		c.mu.unlock()
 		err := c.directory.Close(ctx, joins)
 		// The clock decides too: a late finish must not pass while the

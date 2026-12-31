@@ -280,7 +280,8 @@ func running(t *testing.T) *engine {
 			return e.lease, func(context.Context) error { return nil }, nil
 		}
 	}
-	e.run = handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Retire: e.shared.Retire,
+	e.run = handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Control: true}, Lifetime: e.shared.Retire,
+		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Clock: e.publication, WithDeadline: context.WithDeadline,
 		Open: func(launched func()) (none capability.HandoffParts, err error) {
 			lifetime, err := e.shared.Open()
@@ -559,3 +560,6 @@ func TestATaskIsCreatedAndReadThroughTheSharedLifetime(t *testing.T) {
 		t.Fatal("the lifetime reopened", err)
 	}
 }
+
+// idle is a step of an owner that has nothing to end.
+func idle(context.Context) error { return nil }

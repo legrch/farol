@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -65,6 +65,6 @@ func TestASearchWithoutAPlaceWaitsAsLongAsItsCallAndItsLease(t *testing.T) {
 func TestARefusedSearchTakesNoPlace(t *testing.T) {
 	gate := &searchGate{places: make(chan struct{}), lease: time.Hour}
 	workspace := &Workspace{homeDirectory: t.TempDir(), searches: gate}
-	_, err := workspace.Search(context.Background(), store.SearchRequest{Pattern: "(?<name>a)"})
+	_, err := workspace.Search(context.Background(), client.SearchRequest{Pattern: "(?<name>a)"})
 	expectCode(t, err, "WORKSPACE_INVALID_REQUEST")
 }

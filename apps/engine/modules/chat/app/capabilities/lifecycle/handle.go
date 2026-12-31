@@ -5,7 +5,7 @@ import (
 	"math"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
@@ -36,7 +36,7 @@ type handle struct {
 	readWithdrawal                                 bool // exact bare-read withdrawal intent, never a promoted turn
 	readPromoted                                   bool // known promotion receipt; ordinary Create is not promotion replay
 	sendAuthorization                              capability.SendAuthorization
-	retained                                       *store.RetainReceipt
+	retained                                       *repo.RetainReceipt
 	staged                                         *stagedConversation // protected by owner's gate
 	// Why an admitted conversation turn is not queued: Busy while its creator is
 	// still queueing it, then that creator's error. Unavailable again for a turn

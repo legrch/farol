@@ -16,11 +16,7 @@ type AcknowledgeFrameCommand struct {
 type AcknowledgeFrameResult struct{ Status stream.AckStatus }
 
 func (s *Service) AcknowledgeFrame(ctx context.Context, cmd AcknowledgeFrameCommand) (*AcknowledgeFrameResult, error) {
-	held, err := s.find(cmd.Handle)
-	if err != nil {
-		return nil, err
-	}
-	status, err := held.live.AcknowledgeFrame(ctx, cmd.Sequence)
+	status, err := s.parts.Turns.AcknowledgeFrame(ctx, cmd.Handle, cmd.Sequence)
 	if err != nil {
 		return nil, err
 	}

@@ -76,8 +76,12 @@ type Repository struct {
 
 var _ repo.Registry = (*Repository)(nil)
 
-// New takes the directory that holds the file.
-func New(directory string) (*Repository, error) {
+// folderName is the folder under the state directory that holds the file.
+const folderName = "live-tasks"
+
+// New takes the state directory; the file lives in its live-tasks folder.
+func New(state string) (*Repository, error) {
+	directory := filepath.Join(state, folderName)
 	if !filepath.IsAbs(directory) {
 		return nil, errDirectory
 	}

@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -29,7 +29,7 @@ const Observation = "stored_unconfirmed"
 
 type Dependencies struct {
 	Authority capability.HistoryReadAuthority
-	Store     store.StoredReplyArchive
+	Store     repo.StoredReplyArchive
 }
 
 type Service struct {
@@ -89,8 +89,8 @@ func recheck(ctx context.Context, lease capability.HistoryReadLease, scope capab
 	return nil
 }
 
-func validSummary(v store.ArchiveSummary) bool {
-	if !digest.Valid(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > store.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
+func validSummary(v repo.ArchiveSummary) bool {
+	if !digest.Valid(v.Key) || v.Digest == ([32]byte{}) || !opaque.Valid(v.ProfileID) || !opaque.Valid(v.OwnerID) || !opaque.Valid(v.BackendGeneration) || !opaque.Valid(v.OperationID) || !opaque.Valid(v.ResultID) || v.Bytes < 0 || v.Bytes > repo.ArchiveTextBytes || len(v.ConversationID) > 256 || !utf8.ValidString(v.ConversationID) {
 		return false
 	}
 	for _, r := range v.ConversationID {

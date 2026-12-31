@@ -11,7 +11,6 @@ import (
 	handoffcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
@@ -260,8 +259,8 @@ func (l *historyLease) WithCurrent(ctx context.Context, f func(capability.Histor
 }
 
 type historyResults struct {
-	want  storeport.ResultRead
-	value storeport.RetainRequest
+	want  repo.ResultRead
+	value repo.RetainRequest
 	reads int
 	hook  func()
 	fault string
@@ -297,13 +296,13 @@ func TestHistoryKnownFirstProvisioningHasOnlyAuthorizedEmptyCatalogue(t *testing
 	}
 }
 
-func (*historyResults) Retain(context.Context, storeport.RetainRequest) (*storeport.RetainReceipt, error) {
+func (*historyResults) Retain(context.Context, repo.RetainRequest) (*repo.RetainReceipt, error) {
 	panic("history cannot retain")
 }
 
 func (*historyResults) Fence(context.Context) error { panic("history cannot publish a result fence") }
 
-func (s *historyResults) Read(_ context.Context, q storeport.ResultRead) (*storeport.RetainRequest, error) {
+func (s *historyResults) Read(_ context.Context, q repo.ResultRead) (*repo.RetainRequest, error) {
 	s.reads++
 	if q != s.want {
 		return nil, handoff.Refused
@@ -334,7 +333,7 @@ func historyFixture(t *testing.T) (*Service, *historyStore, *historyAuthority, *
 	facts := (domainselection.Facts{Model: domainselection.ControlFact{Value: "model", Literal: "Model", Source: domainselection.FactPublicControl}, ObservedAtMillis: 1}).Projection()
 	metadata := conversation.Retained{ProviderConversationID: "provider-conversation", ProviderUserTurnID: "provider-user", ProviderReplyID: "provider-reply", Requested: selection, Observed: facts, Complete: true, Evidence: domainselection.Evidence{Requested: selection, Admitted: selection, Observed: facts, PinnedSource: "configured-pinned-scope", ResolutionSource: "unknown", AdmissionSource: "chat-policy", ObservationSource: "field-facts", EvidenceID: "verified"}}
 	v := store.match.Turn
-	results := &historyResults{want: storeport.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: storeport.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
+	results := &historyResults{want: repo.ResultRead{Binding: v.Binding, Result: v.Snapshot.Result, Publication: v.ResultPublication}, value: repo.RetainRequest{Binding: v.Binding, Result: v.Snapshot.Result, Conversation: metadata, Payload: []byte("Retained answer ☀")}}
 	r, err := New(Dependencies{Origin: next.origin, Authority: a, Results: results, ResultBytesLimit: 8192})
 	if err != nil {
 		t.Fatal(err)

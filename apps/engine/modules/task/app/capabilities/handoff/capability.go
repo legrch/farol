@@ -5,6 +5,7 @@ package handoff
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/app/port/clock"
@@ -19,7 +20,26 @@ const (
 	retireBudget = 9 * time.Second
 	// changeBudget is how long of that a change under way is waited for.
 	changeBudget = 5 * time.Second
+	// agentDrain bounds the wait for the end of the agents' side within the
+	// retirement.
+	agentDrain = 2 * time.Second
 )
+
+// errUnnamed is a step that was not given. Whether an owner exists is decided
+// inside its step, so a missing one is a mistake of composition, and passing over
+// it would report an owner ended that was not.
+var errUnnamed = errors.New("handoff: an owner has no step")
+
+// Step ends something of one owner within ctx. Every step is given, also for an
+// owner that this run never made: a nil step fails.
+type Step func(context.Context) error
+
+func (s Step) run(ctx context.Context) error {
+	if s == nil {
+		return errUnnamed
+	}
+	return s(ctx)
+}
 
 // Dependencies are what one engine run composes the handoff from.
 type Dependencies struct {
@@ -31,19 +51,27 @@ type Dependencies struct {
 	// WithDeadline is context.WithDeadline, injected because this layer may not
 	// reach it.
 	WithDeadline func(context.Context, time.Time) (context.Context, context.CancelFunc)
-	// Retire ends the lifetime that was opened, if one was, and then asks join
+	// WithTimeout is context.WithTimeout, injected for the same reason.
+	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+	// Agents ends the preparation and the reach under way, Daemon the commands
+	// of the daemon and Discovery the reads of the search for Codex.
+	Agents, Daemon, Discovery Step
+	// Lifetime ends the lifetime that was opened, if one was, and then asks join
 	// whether every call has returned.
-	Retire func(ctx context.Context, join func(context.Context) bool) error
+	Lifetime func(ctx context.Context, join func(context.Context) bool) error
 }
 
 // Capability serves the handoff calls of one engine run. Settle, Retire and Wake
 // of a nil one do nothing.
 type Capability struct {
-	rights task.HandoffRights
-	parts  func() (*capability.HandoffParts, error)
-	clock  clock.Clock
-	within func(context.Context, time.Time) (context.Context, context.CancelFunc)
-	retire func(context.Context, func(context.Context) bool) error
+	rights  task.HandoffRights
+	parts   func() (*capability.HandoffParts, error)
+	clock   clock.Clock
+	within  func(context.Context, time.Time) (context.Context, context.CancelFunc)
+	bounded func(context.Context, time.Duration) (context.Context, context.CancelFunc)
+
+	agents, daemon, discovery Step
+	lifetime                  func(context.Context, func(context.Context) bool) error
 
 	total, patience time.Duration
 
@@ -65,12 +93,14 @@ type Capability struct {
 	told   error // what the one end of the handoff told
 }
 
-// New is nil without what opens and ends the lifetime.
+// New is nil without what opens the lifetime and what bounds its end. The steps
+// of the end are asked for when it comes.
 func New(d Dependencies) *Capability {
-	if d.Open == nil || d.Clock == nil || d.WithDeadline == nil || d.Retire == nil {
+	if d.Open == nil || d.Clock == nil || d.WithDeadline == nil || d.WithTimeout == nil {
 		return nil
 	}
-	c := &Capability{rights: d.Rights, clock: d.Clock, within: d.WithDeadline, retire: d.Retire,
+	c := &Capability{rights: d.Rights, clock: d.Clock, within: d.WithDeadline,
+		bounded: d.WithTimeout, agents: d.Agents, daemon: d.Daemon, discovery: d.Discovery, lifetime: d.Lifetime,
 		total: retireBudget, patience: changeBudget, mu: make(gate, 1), settling: once{gate: make(gate, 1)}, ending: once{gate: make(gate, 1)}}
 	c.parts = opened(func() (*capability.HandoffParts, error) { return c.build(d.Open) })
 	return c

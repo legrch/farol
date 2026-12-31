@@ -20,7 +20,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	admissionpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/admission"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	taskct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/tests/support/workspacefixture"
@@ -37,19 +36,6 @@ func ComputerForChat(store *accessrepo.Store, current *chatct.Current, seal conn
 		return nil, err
 	}
 	peer, err := admissionpeer.NewChat(current)
-	if err != nil {
-		return nil, workspacerpc.RouteFailure(err)
-	}
-	return executionsvc.NewRoute(store, peer, seal, native, accessrepo.Clock{})
-}
-
-// ComputerForTask selects the exact delegated task facade once, independently
-// of every desktop request. Boot keeps this route for that owner's lifetime.
-func ComputerForTask(store *accessrepo.Store, current *taskct.Contract, seal connectordomain.ExecutionCeiling, native *filesystem.Workspace) (*executionsvc.Capability, error) {
-	if err := connectorrpc.Owned(store != nil, current != nil, native != nil); err != nil {
-		return nil, err
-	}
-	peer, err := admissionpeer.NewTask(current)
 	if err != nil {
 		return nil, workspacerpc.RouteFailure(err)
 	}
@@ -178,12 +164,9 @@ func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 	if _, err := ComputerForChat(nil, nil, connectordomain.ExecutionCeiling{}, nil); err == nil {
 		t.Fatal("missing Chat owner admitted")
 	}
-	if _, err := ComputerForTask(nil, nil, connectordomain.ExecutionCeiling{}, nil); err == nil {
-		t.Fatal("missing Task owner admitted")
-	}
 	// One missing owner beside complete ones is the unavailable refusal.
 	store, native := &accessrepo.Store{}, &filesystem.Workspace{}
-	chat, task := &chatct.Current{}, &taskct.Contract{}
+	chat := &chatct.Current{}
 	for name, compose := range map[string]func() (*executionsvc.Capability, error){
 		"chat store": func() (*executionsvc.Capability, error) {
 			return ComputerForChat(nil, chat, connectordomain.ExecutionCeiling{}, native)
@@ -193,15 +176,6 @@ func TestComputerRootRequiresConcreteNativeAndSelectedOwners(t *testing.T) {
 		},
 		"chat native": func() (*executionsvc.Capability, error) {
 			return ComputerForChat(store, chat, connectordomain.ExecutionCeiling{}, nil)
-		},
-		"task store": func() (*executionsvc.Capability, error) {
-			return ComputerForTask(nil, task, connectordomain.ExecutionCeiling{}, native)
-		},
-		"task current": func() (*executionsvc.Capability, error) {
-			return ComputerForTask(store, nil, connectordomain.ExecutionCeiling{}, native)
-		},
-		"task native": func() (*executionsvc.Capability, error) {
-			return ComputerForTask(store, task, connectordomain.ExecutionCeiling{}, nil)
 		},
 	} {
 		if route, err := compose(); route != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {

@@ -11,7 +11,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	admissioncontract "github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
@@ -99,7 +98,7 @@ func TestKnownCurrentEntryHasNoPortIOAndPreservesConsumerError(t *testing.T) {
 	h := admit(t, s, "1")
 	j.hook = func(repo.JournalWrite) { t.Fatal("journal IO in current gate") }
 	b.prepareHook = func(client.PrepareRequest) { t.Fatal("browser IO in current gate") }
-	r.hook = func(store.RetainRequest) { t.Fatal("retention IO in current gate") }
+	r.hook = func(repo.RetainRequest) { t.Fatal("retention IO in current gate") }
 	consumer := errors.New("consumer policy")
 	if err := h.WithCurrent(context.Background(), func(c *capability.CurrentTurn) error {
 		if c == nil {

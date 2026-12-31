@@ -1,4 +1,4 @@
-// Package admission maps selected published Chat/Task owners to Computer ports.
+// Package admission maps the selected published Chat owner to Computer ports.
 // It owns no admission, authority cache, lifecycle, journal or native operation.
 package admission
 

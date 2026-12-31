@@ -258,7 +258,8 @@ func collecting(t *testing.T, e *engine, slot *slotted) collected {
 	grants := handofffixture.Fixed{Grant: *grant}
 	run := handoffcap.New(handoffcap.Dependencies{Rights: task.HandoffRights{See: true, Create: true}, Clock: e,
 		// The pause is that of the reader.
-		WithDeadline: e.Compressed(10 * time.Second), Retire: e.Retire,
+		WithDeadline: e.Compressed(10 * time.Second), Lifetime: e.Retire,
+		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
 		Open: func(launched func()) (capability.HandoffParts, error) { return e.Ports(grants, launched), nil }})
 	t.Cleanup(func() {
 		if err := run.Retire(context.Background()); err != nil {
@@ -304,3 +305,6 @@ func TestCollectAfterCallerLeaves(t *testing.T) {
 		})
 	}
 }
+
+// idle is a step of an owner that has nothing to end.
+func idle(context.Context) error { return nil }

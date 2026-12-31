@@ -22,15 +22,14 @@ import (
 	mutationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/mutation"
 	writecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapability "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	repo "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	ledgerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -65,7 +64,7 @@ type SettingsMutationIngress struct {
 // owned is the owner under the view, the nil one for no view.
 func (s *SettingsMutationIngress) owned() writeOwner {
 	if s == nil {
-		absent, _ := container.SettingsMutations(rootinfra.Root{}, nil, nil, computercapability.MutationOwners{})
+		absent, _ := container.SettingsMutations(accessrepo.Root{}, nil, nil, computercapability.MutationOwners{})
 		return absent
 	}
 	return s.writeOwner
@@ -275,7 +274,7 @@ type settingsHeldMutation struct {
 	effects          int
 }
 
-func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerstore.MutationRequest) (*computerstore.MutationReceipt, error) {
+func (n *settingsHeldMutation) Mutate(ctx context.Context, r computerclient.MutationRequest) (*computerclient.MutationReceipt, error) {
 	close(n.entered)
 	select {
 	case <-ctx.Done():
@@ -509,14 +508,6 @@ func editLedgerState(s *SettingsMutationIngress, change func(*ledgerdomain.State
 // ledgerState is a copy of the ledger's admission state.
 func ledgerState(s *SettingsMutationIngress) (out ledgerdomain.State) {
 	editLedgerState(s, func(v *ledgerdomain.State) { out = *v })
-	return out
-}
-
-func ledgerDisposition(s *SettingsMutationIngress) ledgerdomain.Disposition {
-	out, err := s.RecoveryDisposition(context.Background(), false)
-	if err != nil {
-		panic(err)
-	}
 	return out
 }
 

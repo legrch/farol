@@ -1372,6 +1372,10 @@
         "SUMMARY_SOURCE_CURSOR_MISSING",
         "not_submitted"
       ]
+    },
+    {
+      "why": "The folder that holds the store, which the release named in the desktop's list of paths.",
+      "added": ["context-continuity"]
     }
   ],
   "task-journal": [

@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -18,7 +18,7 @@ import (
 	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	retained "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	"github.com/legrch/farol/tests/support/memoryresults"
 )
@@ -63,7 +63,7 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journ
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,14 +71,14 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journ
 }
 
 // runningHandle is a turn that has been sent and has its first delta.
-func runningHandle(t *testing.T) (*conversation.Handle, *turn.Service, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
+func runningHandle(t *testing.T) (*conversation.Handle, *served, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
 	t.Helper()
 	s, b, j, m, i := runningFacade(t)
 	f, service, turns := turnsOver(t, s)
 	ctx := context.Background()
 	h := mustPromote(t, f, i)
 	mustRetain(t, turns, "handle", i.Binding, h, nil)
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil {
+	if _, err := service.live.Send(ctx, "handle"); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
@@ -86,7 +86,7 @@ func runningHandle(t *testing.T) (*conversation.Handle, *turn.Service, *runningB
 	}
 	return h, service, b, j, m, i.Binding
 }
-func observeTurn(t *testing.T, service *turn.Service) {
+func observeTurn(t *testing.T, service *served) {
 	t.Helper()
 	if _, err := service.Observe(context.Background(), turn.ObserveCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
 		t.Fatal(err)
@@ -134,7 +134,7 @@ func TestARunningTurnAdmitsItsTaskAndRetainsItsExactAnswer(t *testing.T) {
 	if !result.Complete || result.Text != "Inspecting fixture; read result explained." || result.Binding != toRetainBinding(bound) || result.ProviderConversationID != "conversation" || result.ProviderUserTurnID != "user" || result.ProviderReplyID != "reply" {
 		t.Fatalf("result=%+v %v", result, err)
 	}
-	request := store.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: result.ResultID, Outcome: domain.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
+	request := repo.RetainRequest{Binding: toRetainBinding(bound), Result: domain.Result{ID: result.ResultID, Outcome: domain.Completed, Code: result.Code}, Payload: []byte("changed bytes")}
 	selection := result.Requested
 	observed := fixtureFacts(selection).Projection()
 	request.Conversation = domainconversation.Retained{ProviderConversationID: result.ProviderConversationID, ProviderUserTurnID: result.ProviderUserTurnID, ProviderReplyID: result.ProviderReplyID, Requested: selection, Observed: observed, Complete: true,

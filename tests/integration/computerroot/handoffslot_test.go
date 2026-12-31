@@ -1,0 +1,55 @@
+package computerroot_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+)
+
+// The slot a connector lends to the handoff: a read lease holds while the
+// approval does, and there is no write lease where nothing can write, whatever
+// the approval allows.
+func TestTheHandoffsSlotWritesOnlyWithAWriterAndReadsOnlyWhileApproved(t *testing.T) {
+	in := connectorComposition(t)
+	approval := in.store.approval.Clone()
+	approval.Capabilities = []authority.Capability{authority.List, authority.Read, authority.Write}
+	approval.Workspaces[0].Access = authority.WriteAccess
+	in.store.approval = approval
+	in.store.PutApproval(approval)
+	in.publish = in.held.approve(approval)
+	var slot capability.HandoffSlot
+	in.handoff = func(lent capability.HandoffSlot) *handoffsvc.Service {
+		slot = lent
+		return nil
+	}
+	s := &computerConnector{Connector: in.composed(t), root: in.held}
+	ctx := context.Background()
+	if _, err := s.Open(ctx, "connector-open", wire.ComputerConnectorOpen{Publication: in.publish, RuntimeId: "runtime", ConnectorGeneration: "1", LaunchDigest: strings.Repeat("b", 64)}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := s.Shutdown(); err != nil {
+			t.Error(err)
+		}
+	})
+	_, current, err := slot.Read(ctx)
+	if err != nil || current(ctx) != nil || slot.Published(ctx) != nil {
+		t.Fatal("an approved slot does not read", err)
+	}
+	if _, _, err := slot.Write(ctx); err == nil {
+		t.Fatal("a write lease without a writer")
+	}
+	revoked := approval.Clone()
+	revoked.Generation++
+	revoked.Commands = authority.NoCommands
+	in.store.approval = revoked
+	in.store.PutApproval(revoked)
+	if current(ctx) == nil {
+		t.Fatal("the read lease outlived the approval")
+	}
+}

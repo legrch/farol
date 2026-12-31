@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
@@ -235,7 +235,7 @@ type discoveryWorkspace struct {
 	reads, lists int
 }
 
-func (n *discoveryWorkspace) Inspect(ctx context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
+func (n *discoveryWorkspace) Inspect(ctx context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	out, err := n.List(ctx, r)
 	if err != nil {
 		return nil, err
@@ -243,15 +243,15 @@ func (n *discoveryWorkspace) Inspect(ctx context.Context, r store.ListRequest) (
 	return out.Binding, nil
 }
 
-func (n *discoveryWorkspace) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+func (n *discoveryWorkspace) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	n.lists++
-	return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}}, nil
+	return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot, Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}}, nil
 }
-func (n *discoveryWorkspace) Read(_ context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
+func (n *discoveryWorkspace) Read(_ context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
 	n.reads++
 	switch r.RelativePath {
 	case "AGENTS.md":
-		return &store.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}, nil
+		return &client.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64), Physical: discoveryWitness, ApprovedPhysical: discoveryWitness}, nil
 	case "a/AGENTS.md":
 		return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 	case "a/b/AGENTS.md":

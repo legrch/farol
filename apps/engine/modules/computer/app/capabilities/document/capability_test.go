@@ -99,6 +99,8 @@ func (r *root) claim(operation string) error {
 // documented is the capability over a real publication owner, and the owner of
 // the tasks that its publications ask.
 type documented struct {
+	// effects is the gate that an admission holds.
+	effects sync.Mutex
 	*root
 	*Capability
 	owner     *publication.Capability
@@ -140,7 +142,7 @@ func newDocumented(t *testing.T) *documented {
 	t.Helper()
 	d := &documented{root: &root{status: repo.ApprovalStatus{Revision: 7}}, at: time.UnixMilli(1000)}
 	d.identity = authority.PublicationIdentity{OwnerID: "owner-desktop", ComputerID: documentComputer}
-	owner, err := publication.New(publication.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
+	owner, err := publication.New(publication.Dependencies{Effects: &d.effects, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{},
 		State:  &sync.Mutex{},
 		Claims: func(publication.Gate, func() bool) (func(string) error, error) { return d.claim, nil },
 		Store:  d.root, Codec: d.root,

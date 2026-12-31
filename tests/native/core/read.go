@@ -16,7 +16,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -41,7 +41,7 @@ type observedWorkspace struct {
 	race   bool
 }
 
-func (w observedWorkspace) Read(ctx context.Context, r store.ReadRequest) (*store.ReadResponse, error) {
+func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
 	if w.race {
 		// Synthetic route-classification proof only; Computer owns real FS races.
 		return nil, &authority.Failure{Code: "WORKSPACE_RACE_DETECTED", Source: "native-workspace", Retry: "never"}

@@ -10,13 +10,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 )
 
 // Source-only facade/adapter fixture. There is no endpoint/browser/provider/native
@@ -51,13 +50,13 @@ func (*journal) Retire(context.Context, domainjournal.RetirementWrite) (*domainj
 
 type results struct{ text string }
 
-func (r *results) Retain(_ context.Context, w store.RetainRequest) (*store.RetainReceipt, error) {
+func (r *results) Retain(_ context.Context, w repo.RetainRequest) (*repo.RetainReceipt, error) {
 	r.text = string(w.Payload)
-	return &store.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation, Publication: published()}, nil
+	return &repo.RetainReceipt{Binding: w.Binding, Result: w.Result, Bytes: len(w.Payload), Conversation: w.Conversation, Publication: published()}, nil
 }
 
 // No case here reads a result back or fences the store.
-func (*results) Read(context.Context, store.ResultRead) (*store.RetainRequest, error) {
+func (*results) Read(context.Context, repo.ResultRead) (*repo.RetainRequest, error) {
 	panic("unused fixture capability")
 }
 func (*results) Fence(context.Context) error { panic("unused fixture capability") }
@@ -99,7 +98,7 @@ func (*browser) Dispose(client.DisposeRequest) (*client.DisposeResponse, error) 
 func fixture(t *testing.T) (*conversation.Facade, *browser, conversation.Input) {
 	t.Helper()
 	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}

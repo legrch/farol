@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -15,31 +15,31 @@ import (
 type Unasked struct{}
 
 var (
-	_ store.Files            = Unasked{}
-	_ store.MutableWorkspace = Unasked{}
+	_ client.Files            = Unasked{}
+	_ client.MutableWorkspace = Unasked{}
 )
 
 func refused() error { return authority.Fail("WORKSPACE_HELPER_FAILED", "native-workspace") }
 
-func (Unasked) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+func (Unasked) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	return nil, refused()
 }
 
-func (Unasked) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+func (Unasked) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
 	return nil, refused()
 }
 
-func (Unasked) Inspect(context.Context, store.ListRequest) (*store.DirectoryBinding, error) {
+func (Unasked) Inspect(context.Context, client.ListRequest) (*client.DirectoryBinding, error) {
 	return nil, refused()
 }
 
-func (Unasked) Search(context.Context, store.SearchRequest) (*store.SearchResponse, error) {
+func (Unasked) Search(context.Context, client.SearchRequest) (*client.SearchResponse, error) {
 	return nil, refused()
 }
 
-func (Unasked) AuthorizeReadDiagnostic(context.Context, store.ReadRequest) error { return refused() }
+func (Unasked) AuthorizeReadDiagnostic(context.Context, client.ReadRequest) error { return refused() }
 
-func (Unasked) BindReadDiagnostic(store.ReadRequest, store.ReadDiagnosticSnapshot) (string, error) {
+func (Unasked) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnosticSnapshot) (string, error) {
 	return "", refused()
 }
 
@@ -47,6 +47,6 @@ func (Unasked) GitMetadata(context.Context, port.Root, bool) (*authority.GitMeta
 	return nil, refused()
 }
 
-func (Unasked) Mutate(context.Context, store.MutationRequest) (*store.MutationReceipt, error) {
+func (Unasked) Mutate(context.Context, client.MutationRequest) (*client.MutationReceipt, error) {
 	return nil, refused()
 }

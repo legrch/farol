@@ -7,7 +7,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 )
 
@@ -26,12 +26,12 @@ func TestUnsupportedPlatformNeverRetainsInspectsOrReads(t *testing.T) {
 	refused("qualified", native == nil, err, Unavailable)
 	native, err = NewNative(ctx, ctx, Root{}, scope, limits, "create")
 	refused("unqualified", native == nil, err, Invalid)
-	page, err := new(RetiredArchive).ListStoredReplies(ctx, store.ArchiveListSelection{})
+	page, err := new(RetiredArchive).ListStoredReplies(ctx, repo.ArchiveListSelection{})
 	refused("retired list", page == nil, err, Unavailable)
-	reply, err := new(RetiredArchive).ReadStoredReply(ctx, store.ArchiveReadSelection{})
+	reply, err := new(RetiredArchive).ReadStoredReply(ctx, repo.ArchiveReadSelection{})
 	refused("retired read", reply == nil, err, Unavailable)
 	unresolved, err := new(Archive).observeArchive(ctx, "owner", nil)
 	refused("observe", !unresolved, err, Unavailable)
-	reply, err = new(Archive).readArchive(ctx, store.ArchiveReadSelection{})
+	reply, err = new(Archive).readArchive(ctx, repo.ArchiveReadSelection{})
 	refused("read", reply == nil, err, Unavailable)
 }

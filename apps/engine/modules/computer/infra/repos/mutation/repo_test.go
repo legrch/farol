@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -447,7 +447,7 @@ type cpuNative struct {
 	calls int
 }
 
-func (n *cpuNative) Mutate(ctx context.Context, r store.MutationRequest) (*store.MutationReceipt, error) {
+func (n *cpuNative) Mutate(ctx context.Context, r client.MutationRequest) (*client.MutationReceipt, error) {
 	if n.lease.inside {
 		panic("native receipt fixture inside owner callback")
 	}
@@ -456,7 +456,7 @@ func (n *cpuNative) Mutate(ctx context.Context, r store.MutationRequest) (*store
 		return nil, err
 	}
 	// The hash is that of the text "new", which the tests write.
-	return &store.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
+	return &client.MutationReceipt{Operation: "write", RelativePath: r.Operation.Path(), Bytes: 3, AfterSHA256: "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"}, nil
 }
 func appFixture(t *testing.T) (func() (*domain.ConnectorOutcome, error), func() func() (*domain.ConnectorOutcome, error), *Repository, *memory, *cpuNative) {
 	t.Helper()

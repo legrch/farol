@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/profile"
@@ -51,7 +51,7 @@ func nativeResultOwner(t *testing.T, root Root, scope journal.Scope, limits Limi
 	return n
 }
 
-func nativeResultRetain(t *testing.T, n *Native, q store.RetainRequest) *store.RetainReceipt {
+func nativeResultRetain(t *testing.T, n *Native, q repo.RetainRequest) *repo.RetainReceipt {
 	t.Helper()
 	r, err := n.Retain(context.Background(), q)
 	if err != nil {

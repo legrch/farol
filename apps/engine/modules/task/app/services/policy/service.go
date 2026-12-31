@@ -44,6 +44,12 @@ type Service struct {
 	catalogue client.TaskModelCatalogueDecoder
 }
 
+// Providers are the harnesses that Farol may ask a model of, as New takes them.
+// Every call answers a list of its own.
+func Providers() []string {
+	return []string{string(task.Codex)}
+}
+
 // New receives trusted, concurrency-safe adapters; their interface values must
 // not contain nil concrete pointers. An absent interface fails unavailable.
 func New(decoder client.TaskModelPolicyDecoder, digester client.TaskModelPolicyDigester, supportedHarnesses []string) *Service {

@@ -1,0 +1,141 @@
+//go:build unix
+
+package startup_test
+
+import (
+	"context"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/boot/bind"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	systemclock "github.com/legrch/farol/pkg/clock"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/farol/tests/support/role"
+)
+
+var ownerMethods = []string{"task.owner.list", "task.owner.release", "task.owner.stop"}
+
+// selected is a launch with a Codex host slot.
+func selected(t *testing.T, launch nativeLaunch) nativeLaunch {
+	t.Helper()
+	temporary := filepath.Join(launch.Profile.Root, "tmp")
+	if err := os.Mkdir(temporary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launch.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: temporary}
+	return launch
+}
+
+// A launch that selected a Codex host slot adds the owner's methods to the host
+// pipe and no method of the connector.
+func TestACodexSlotAddsTheOwnersMethodsAndNoneOfTheConnector(t *testing.T) {
+	want := slices.Sorted(slices.Values(slices.Concat(retiringMethods, ownerMethods)))
+	launch := stateful(t, launchFixture(t, true))
+	launch.HostLifetimeID, launch.ChildLaunchID, launch.SettingsMutations = "host-1", "child-1", true
+	if got, _ := registeredMethods(t, selected(t, launch)); !slices.Equal(got, want) {
+		t.Fatal("registered", got)
+	}
+}
+
+// Composing the handoff of a launch starts and writes nothing: the account's
+// home, the scratch parent and the agents' work folder stay as they were.
+func TestComposingTheHandoffStartsNothing(t *testing.T) {
+	launch := stateful(t, launchFixture(t, false))
+	launch.Home = filepath.Join(launch.Profile.Root, "account")
+	if err := os.Mkdir(launch.Home, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launch = selected(t, launch)
+	if names, _ := registeredMethods(t, launch); !slices.Contains(names, "task.owner.list") {
+		t.Fatal("no handoff was composed")
+	}
+	for _, folder := range []string{launch.Home, launch.CodexRead.TrustedTemp} {
+		if entries, err := os.ReadDir(folder); err != nil || len(entries) != 0 {
+			t.Fatal(folder, entries, err)
+		}
+	}
+	if _, err := os.Lstat(filepath.Join(launch.StateDirectory, "codex-agent")); !os.IsNotExist(err) {
+		t.Fatal("the agents' work folder", err)
+	}
+}
+
+// The owner lists and stops on the host pipe in a launch that granted the
+// connector nothing, and a retirement ends what only the owner opened.
+func TestTheOwnersCallsNeedNoRightAndEndWithTheRun(t *testing.T) {
+	launch := role.First(t)
+	temporary := filepath.Join(launch.Profile.Root, "tmp")
+	if err := os.Mkdir(temporary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	launch.CodexRead = &tasklaunch.Read{HostID: "codex", TrustedTemp: temporary}
+	runtime := role.Start(t, launch, role.Generation)
+	if out := runtime.Call(t, "task.owner.list", "", struct{}{}); out.Status != "ok" || string(out.Data) != `{"rows":[]}` {
+		t.Fatal("list", out.Status, out.Code, string(out.Data))
+	}
+	press := wire.TaskHandoffStop{TaskId: "t-000000000000000000000000", DispatchId: "dispatch", DeadlineMillis: strconv.FormatInt(time.Now().Add(15*time.Second).UnixMilli(), 10)}
+	if out := runtime.Call(t, "task.owner.stop", "press", press); out.Status != "refused" || out.Code != task.ErrNotFound.Error() {
+		t.Fatal("stop", out.Status, out.Code)
+	}
+	prepared := role.Data[wire.CoreRetirementPrepared](t, runtime.Prepare(t, "handoff-1"))
+	if out := runtime.Call(t, "task.owner.list", "", struct{}{}); out.Status != "unavailable" {
+		t.Fatal("answered after the end", out.Status, out.Code)
+	}
+	role.Data[wire.CoreRetirementAcknowledged](t, runtime.Acknowledge(t, prepared.HandoffId, prepared.ReceiptDigest))
+}
+
+// The rights of a connector's slot decide which methods it has: sight alone only
+// reads, and control adds the changes.
+func TestTheRightsOfASlotDecideItsHandoffMethods(t *testing.T) {
+	reads := []string{"task.handoff.catalogue", "task.handoff.list", "task.handoff.operation", "task.handoff.result", "task.handoff.status"}
+	for name, c := range map[string]struct {
+		rights task.HandoffRights
+		want   []string
+	}{
+		"off":           {},
+		"create alone":  {rights: task.HandoffRights{Create: true}},
+		"control alone": {rights: task.HandoffRights{Control: true}},
+		"see":           {task.HandoffRights{See: true}, reads},
+		"start":         {task.HandoffRights{See: true, Create: true}, append([]string{"task.handoff.create"}, reads...)},
+		"control":       {task.HandoffRights{See: true, Control: true}, append([]string{"task.handoff.create", "task.handoff.message", "task.handoff.continue", "task.handoff.stop"}, reads...)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			methods, err := invocation.Open(bind.Handoff(handoffsvc.New(unasked(c.rights))))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := slices.Sorted(maps.Keys(methods)); !slices.Equal(got, slices.Sorted(slices.Values(c.want))) {
+				t.Fatal("served", got)
+			}
+		})
+	}
+}
+
+// unasked is a whole composition of the handoff's service that nothing is asked
+// of: its methods are registered and never called.
+func unasked(rights task.HandoffRights) handoffsvc.Dependencies {
+	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
+		return time.Time{}, nil, task.ErrUnavailable
+	}
+	return handoffsvc.Dependencies{Rights: rights,
+		Run:       struct{ capability.HandoffRun }{},
+		Grants:    struct{ capability.HandoffGrants }{},
+		Budget:    struct{ capability.Budget }{},
+		Revisions: struct{ clientport.Revisions }{},
+		Clock:     systemclock.System{}, WithDeadline: context.WithDeadline,
+		Slot: capability.HandoffSlot{Read: lease, Write: lease,
+			Project:   func(context.Context, projectdomain.AgentProject) (bool, error) { return false, task.ErrUnavailable },
+			Published: func(context.Context) error { return nil },
+			Stopped:   func(context.Context) func(context.Context) bool { return nil }}}
+}

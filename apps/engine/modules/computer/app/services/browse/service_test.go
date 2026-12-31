@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/tests/support/files"
 )
@@ -25,10 +25,10 @@ func (f currentFunc) WithCurrent(ctx context.Context, cb func(*authority.Approva
 type nativeFixture struct {
 	files.Unasked
 	calls int
-	list  func(context.Context, store.ListRequest) (*store.ListResponse, error)
+	list  func(context.Context, client.ListRequest) (*client.ListResponse, error)
 }
 
-func (n *nativeFixture) List(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+func (n *nativeFixture) List(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	n.calls++
 	return n.list(ctx, r)
 }
@@ -47,8 +47,8 @@ func newFixture() *fixture {
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands,
 		ExpiresAt: now.Add(time.Hour)}
 	return &fixture{clock: &testClock{now: now},
-		native: &nativeFixture{list: func(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
-			return &store.ListResponse{Binding: &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
+		native: &nativeFixture{list: func(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
+			return &client.ListResponse{Binding: &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot}, Entries: []string{"file.txt", "folder/"}}, nil
 		}},
 		current: func(_ context.Context, cb func(*authority.Approval) error) error {
 			snapshot := approval.Clone()

@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -23,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 )
 
@@ -37,8 +36,8 @@ func bindingFixture() turn.TurnBinding {
 	return turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 11, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 9007199254740993}
 }
 
-func requestFixture() store.RetainRequest {
-	return store.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
+func requestFixture() repo.RetainRequest {
+	return repo.RetainRequest{Binding: bindingFixture(), Result: turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, Payload: []byte("real retained bytes")}
 }
 
 func memoryFixture(t *testing.T, limits result.Limits) (*Store, context.CancelFunc) {
@@ -83,18 +82,18 @@ func TestReceiptAttestsRealIndependentBytesAndKnownDuplicateAtCapacity(t *testin
 }
 
 func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
-	cases := map[string]func(*store.RetainRequest){
-		"owner":       func(r *store.RetainRequest) { r.Binding.OwnerID = "other" },
-		"session":     func(r *store.RetainRequest) { r.Binding.SessionID = "other" },
-		"task":        func(r *store.RetainRequest) { r.Binding.TaskID = "other" },
-		"epoch":       func(r *store.RetainRequest) { r.Binding.TaskEpoch++ },
-		"participant": func(r *store.RetainRequest) { r.Binding.ParticipantID = "other" },
-		"turn":        func(r *store.RetainRequest) { r.Binding.TurnID = "other" },
-		"generation":  func(r *store.RetainRequest) { r.Binding.TurnGeneration++ },
-		"result-id":   func(r *store.RetainRequest) { r.Result.ID = "other" },
-		"outcome":     func(r *store.RetainRequest) { r.Result.Outcome = turn.UnknownOutcome },
-		"code":        func(r *store.RetainRequest) { r.Result.Code = "UNKNOWN" },
-		"bytes":       func(r *store.RetainRequest) { r.Payload = []byte("REAL retained bytes") },
+	cases := map[string]func(*repo.RetainRequest){
+		"owner":       func(r *repo.RetainRequest) { r.Binding.OwnerID = "other" },
+		"session":     func(r *repo.RetainRequest) { r.Binding.SessionID = "other" },
+		"task":        func(r *repo.RetainRequest) { r.Binding.TaskID = "other" },
+		"epoch":       func(r *repo.RetainRequest) { r.Binding.TaskEpoch++ },
+		"participant": func(r *repo.RetainRequest) { r.Binding.ParticipantID = "other" },
+		"turn":        func(r *repo.RetainRequest) { r.Binding.TurnID = "other" },
+		"generation":  func(r *repo.RetainRequest) { r.Binding.TurnGeneration++ },
+		"result-id":   func(r *repo.RetainRequest) { r.Result.ID = "other" },
+		"outcome":     func(r *repo.RetainRequest) { r.Result.Outcome = turn.UnknownOutcome },
+		"code":        func(r *repo.RetainRequest) { r.Result.Code = "UNKNOWN" },
+		"bytes":       func(r *repo.RetainRequest) { r.Payload = []byte("REAL retained bytes") },
 	}
 	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -118,23 +117,23 @@ func TestConflictingFullBindingMetadataAndBytesNeverOverwrite(t *testing.T) {
 
 func TestInvalidRequestsAndScopeRefuseWithoutStorage(t *testing.T) {
 	cases := map[string]struct {
-		change func(*store.RetainRequest)
+		change func(*repo.RetainRequest)
 		want   error
 	}{
-		"profile":       {func(r *store.RetainRequest) { r.Binding.ProfileID = "other" }, result.Mismatch},
-		"backend":       {func(r *store.RetainRequest) { r.Binding.BackendGeneration = "other" }, result.Mismatch},
-		"empty-owner":   {func(r *store.RetainRequest) { r.Binding.OwnerID = "" }, result.Invalid},
-		"space-id":      {func(r *store.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, result.Invalid},
-		"long-id":       {func(r *store.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, result.Invalid},
-		"bad-utf8-id":   {func(r *store.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, result.Invalid},
-		"epoch":         {func(r *store.RetainRequest) { r.Binding.TaskEpoch = 0 }, result.Invalid},
-		"generation":    {func(r *store.RetainRequest) { r.Binding.TurnGeneration = 0 }, result.Invalid},
-		"result-id":     {func(r *store.RetainRequest) { r.Result.ID = "" }, result.Invalid},
-		"outcome":       {func(r *store.RetainRequest) { r.Result.Outcome = "raw" }, result.Invalid},
-		"empty-code":    {func(r *store.RetainRequest) { r.Result.Code = "" }, result.Invalid},
-		"raw-code":      {func(r *store.RetainRequest) { r.Result.Code = "private error message" }, result.Invalid},
-		"prefix-code":   {func(r *store.RetainRequest) { r.Result.Code = "_UNKNOWN" }, result.Invalid},
-		"large-payload": {func(r *store.RetainRequest) { r.Payload = make([]byte, result.MaxResultBytes+1) }, result.Invalid},
+		"profile":       {func(r *repo.RetainRequest) { r.Binding.ProfileID = "other" }, result.Mismatch},
+		"backend":       {func(r *repo.RetainRequest) { r.Binding.BackendGeneration = "other" }, result.Mismatch},
+		"empty-owner":   {func(r *repo.RetainRequest) { r.Binding.OwnerID = "" }, result.Invalid},
+		"space-id":      {func(r *repo.RetainRequest) { r.Binding.ParticipantID = "raw prompt" }, result.Invalid},
+		"long-id":       {func(r *repo.RetainRequest) { r.Binding.TurnID = strings.Repeat("x", 121) }, result.Invalid},
+		"bad-utf8-id":   {func(r *repo.RetainRequest) { r.Binding.OperationID = string([]byte{255}) }, result.Invalid},
+		"epoch":         {func(r *repo.RetainRequest) { r.Binding.TaskEpoch = 0 }, result.Invalid},
+		"generation":    {func(r *repo.RetainRequest) { r.Binding.TurnGeneration = 0 }, result.Invalid},
+		"result-id":     {func(r *repo.RetainRequest) { r.Result.ID = "" }, result.Invalid},
+		"outcome":       {func(r *repo.RetainRequest) { r.Result.Outcome = "raw" }, result.Invalid},
+		"empty-code":    {func(r *repo.RetainRequest) { r.Result.Code = "" }, result.Invalid},
+		"raw-code":      {func(r *repo.RetainRequest) { r.Result.Code = "private error message" }, result.Invalid},
+		"prefix-code":   {func(r *repo.RetainRequest) { r.Result.Code = "_UNKNOWN" }, result.Invalid},
+		"large-payload": {func(r *repo.RetainRequest) { r.Payload = make([]byte, result.MaxResultBytes+1) }, result.Invalid},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -275,7 +274,7 @@ func TestMemoryReadsItsExactPublicationUntilItIsFenced(t *testing.T) {
 	if err != nil || !receipt.Publication.Valid() || receipt.Publication.Root != rootFixture() {
 		t.Fatal("receipt without a publication", receipt, err)
 	}
-	exact := store.ResultRead{Binding: request.Binding, Result: request.Result, Publication: receipt.Publication}
+	exact := repo.ResultRead{Binding: request.Binding, Result: request.Result, Publication: receipt.Publication}
 	read, err := m.Read(ctx, exact)
 	if err != nil || read.Binding != request.Binding || read.Result != request.Result || !bytes.Equal(read.Payload, request.Payload) {
 		t.Fatal("retained result differs", read, err)
@@ -427,7 +426,7 @@ func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Capability, 
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: adapter}
-	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -613,10 +612,10 @@ func TestMemoryRetainsAndComparesCompleteConversationMetadata(t *testing.T) {
 	if err != nil || again.Conversation != r.Conversation {
 		t.Fatal("returned receipt aliases store", err)
 	}
-	for _, mutate := range []func(*store.RetainRequest){
-		func(x *store.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
-		func(x *store.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
-		func(x *store.RetainRequest) { x.Conversation = conversation.Retained{} },
+	for _, mutate := range []func(*repo.RetainRequest){
+		func(x *repo.RetainRequest) { x.Conversation.ProviderReplyID = "changed-reply" },
+		func(x *repo.RetainRequest) { x.Conversation.Evidence.EvidenceID = "changed-evidence" },
+		func(x *repo.RetainRequest) { x.Conversation = conversation.Retained{} },
 	} {
 		changed := r
 		mutate(&changed)

@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"runtime"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	lifetimecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -40,7 +42,7 @@ func TestRetireWaitsForAChangeUnderWayAndTakesNoMore(t *testing.T) {
 func TestRetireEndsTheLifetimeUnderAReadAndThenJoinsIt(t *testing.T) {
 	s := served(task.HandoffRights{See: true})
 	ending := make(chan struct{})
-	s.retire = func(ctx context.Context, join func(context.Context) bool) error {
+	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		close(ending)
 		if !join(ctx) {
 			return task.ErrState
@@ -67,7 +69,7 @@ func TestRetireThatOutlastsAChangeStaysUnknown(t *testing.T) {
 	s := served(controlling)
 	s.patience = 20 * time.Millisecond
 	release := held(t, s.Capability, true)
-	s.retire = func(ctx context.Context, join func(context.Context) bool) error {
+	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		release()
 		if !join(ctx) {
 			return task.ErrState
@@ -96,7 +98,7 @@ func TestAnEndWithNothingUnderWayIsKnownWhateverTheContextSays(t *testing.T) {
 			}
 			s.total = 0
 			joined := false
-			s.retire = func(ctx context.Context, join func(context.Context) bool) error {
+			s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 				joined = ctx.Err() != nil && join(ctx)
 				return nil
 			}
@@ -118,7 +120,7 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	ran := false
-	s.retire = func(ctx context.Context, join func(context.Context) bool) error {
+	s.lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		ran = ctx.Err() == nil && !join(ctx)
 		return task.ErrState
 	}
@@ -129,13 +131,13 @@ func TestRetireThatCannotJoinAReadTellsWhatItsEndSaidAndStillEndsTheLifetime(t *
 }
 
 // working is a scratch that shows how it was released.
-type working struct{ closed []store.ScratchJoins }
+type working struct{ closed []repo.ScratchJoins }
 
-func (w *working) Open(context.Context) (store.Scratch, error) {
-	return store.Scratch{}, nil
+func (w *working) Open(context.Context) (repo.Scratch, error) {
+	return repo.Scratch{}, nil
 }
 
-func (w *working) Close(_ context.Context, joins store.ScratchJoins) error {
+func (w *working) Close(_ context.Context, joins repo.ScratchJoins) error {
 	w.closed = append(w.closed, joins)
 	return nil
 }
@@ -161,7 +163,7 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 		_, err := shared.Scratch(context.Background())
 		return &capability.HandoffParts{}, err
 	}
-	s.retire, s.total = shared.Retire, 50*time.Millisecond
+	s.lifetime, s.total = shared.Retire, 50*time.Millisecond
 	held(t, s.Capability, false)
 	if _, err := s.Open(); err != nil {
 		t.Fatal(err)
@@ -178,5 +180,101 @@ func TestTheScratchOfACallThatWasNotJoinedIsNotCalledJoined(t *testing.T) {
 	}
 	if len(directory.closed) != 1 || directory.closed[0].CallsReturned {
 		t.Fatal("the scratch of a call still under way was called joined", directory.closed)
+	}
+}
+
+// drained is the context that the bound of the agents' side made.
+type drained struct{}
+
+// ordered is a run whose steps record their order, the context of each and fail
+// each with its own error.
+type ordered struct {
+	Dependencies
+	seen      []string
+	bound     time.Duration
+	cancelled bool
+	lost      map[string]error
+}
+
+func ordering() *ordered {
+	o := &ordered{Dependencies: parts(), lost: map[string]error{}}
+	o.WithTimeout = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		o.bound = d
+		return context.WithValue(ctx, drained{}, true), func() { o.cancelled = true }
+	}
+	step := func(name string) Step {
+		o.lost[name] = errors.New(name)
+		return func(ctx context.Context) error {
+			if ctx.Value(drained{}) == nil {
+				name += " unbounded"
+			}
+			o.seen = append(o.seen, name)
+			return o.lost[strings.Fields(name)[0]]
+		}
+	}
+	o.Agents, o.Daemon, o.Discovery = step("agents"), step("daemon"), step("discovery")
+	lifetime := step("lifetime")
+	o.Lifetime = func(ctx context.Context, join func(context.Context) bool) error {
+		if ctx.Value(drained{}) == nil {
+			ctx = context.WithValue(ctx, drained{}, true)
+		} else {
+			o.seen = append(o.seen, "lifetime under the drain")
+		}
+		join(ctx)
+		return lifetime(ctx)
+	}
+	return o
+}
+
+// The agents' side ends before the lifetime, each step within the one bound of 2
+// seconds, and every failure is told while the next step still runs.
+func TestRetireEndsTheAgentsInOrderWithinTheirBoundAndThenTheLifetime(t *testing.T) {
+	o := ordering()
+	err := New(o.Dependencies).Retire(context.Background())
+	if want := []string{"agents", "daemon", "discovery", "lifetime"}; !slices.Equal(o.seen, want) {
+		t.Fatal("order", o.seen)
+	}
+	if o.bound != 2*time.Second || !o.cancelled {
+		t.Fatal("bound", o.bound, o.cancelled)
+	}
+	for name, lost := range o.lost {
+		if !errors.Is(err, lost) {
+			t.Fatal("not told", name, err)
+		}
+	}
+}
+
+func TestRetireFailsAtAStepThatWasNotGivenAndRunsTheOthers(t *testing.T) {
+	for name, without := range map[string]func(*Dependencies){
+		"agents": func(d *Dependencies) { d.Agents = nil }, "daemon": func(d *Dependencies) { d.Daemon = nil },
+		"discovery": func(d *Dependencies) { d.Discovery = nil }, "lifetime": func(d *Dependencies) { d.Lifetime = nil },
+	} {
+		o := ordering()
+		without(&o.Dependencies)
+		err := New(o.Dependencies).Retire(context.Background())
+		if !errors.Is(err, errUnnamed) || len(o.seen) != 3 {
+			t.Fatal(name, err, o.seen)
+		}
+	}
+}
+
+// Steps that outlast the bound are given up, and the lifetime is still ended under
+// a context that has not run out.
+func TestRetireGivesUpTheAgentsAtTheirBoundAndStillEndsTheLifetime(t *testing.T) {
+	d := parts()
+	d.WithTimeout = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+		return context.WithTimeout(ctx, 20*time.Millisecond)
+	}
+	d.Discovery = func(ctx context.Context) error {
+		<-ctx.Done()
+		return task.ErrUnknown
+	}
+	ran := false
+	d.Lifetime = func(ctx context.Context, _ func(context.Context) bool) error {
+		ran = ctx.Err() == nil
+		return nil
+	}
+	if err := New(d).Retire(context.Background()); !errors.Is(err, task.ErrUnknown) || !ran {
+		t.Fatal(err, ran)
 	}
 }

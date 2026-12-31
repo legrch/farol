@@ -1,0 +1,24 @@
+package repo
+
+import (
+	"context"
+)
+
+// Scratch is the qualified private directory the clients of one lifetime work
+// in. Device and Inode let the client boundary refuse a directory swapped in
+// later.
+type Scratch struct {
+	Path          string
+	Device, Inode uint64
+}
+
+// ScratchJoins are the two original facts a scratch release requires. Neither is
+// inferred from cancellation or from a close request.
+type ScratchJoins struct{ ClientsExited, CallsReturned bool }
+
+// ScratchDirectory holds the scratch of one lifetime. Open allocates at most
+// once; Close releases the original pins once.
+type ScratchDirectory interface {
+	Open(context.Context) (Scratch, error)
+	Close(context.Context, ScratchJoins) error
+}

@@ -20,8 +20,12 @@ func unopened(func()) (capability.HandoffParts, error) { return capability.Hando
 
 func parts() Dependencies {
 	return Dependencies{Rights: task.HandoffRights{See: true}, Open: unopened, Clock: wall{}, WithDeadline: context.WithDeadline,
-		Retire: func(context.Context, func(context.Context) bool) error { return nil }}
+		WithTimeout: context.WithTimeout, Agents: idle, Daemon: idle, Discovery: idle,
+		Lifetime: func(context.Context, func(context.Context) bool) error { return nil }}
 }
+
+// idle is a step of an owner that has nothing to end.
+func idle(context.Context) error { return nil }
 
 // serving is a run that counts the ends of its lifetime.
 type serving struct {
@@ -33,7 +37,7 @@ func served(rights task.HandoffRights) *serving {
 	s := &serving{}
 	d := parts()
 	d.Rights = rights
-	d.Retire = func(ctx context.Context, join func(context.Context) bool) error {
+	d.Lifetime = func(ctx context.Context, join func(context.Context) bool) error {
 		s.retired.Add(1)
 		join(ctx)
 		return nil

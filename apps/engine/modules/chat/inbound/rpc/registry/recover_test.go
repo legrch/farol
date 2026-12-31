@@ -3,7 +3,6 @@ package registry
 import (
 	"context"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 
@@ -34,7 +33,7 @@ func (c *contexts) Delete(context.Context, string) error { return c.err }
 func keeping(t *testing.T, kept *contexts) host {
 	t.Helper()
 	directory := private(t)
-	repository, err := registryrepo.New(filepath.Join(directory, "live-tasks"))
+	repository, err := registryrepo.New(directory)
 	if err != nil {
 		t.Fatal(err)
 	}

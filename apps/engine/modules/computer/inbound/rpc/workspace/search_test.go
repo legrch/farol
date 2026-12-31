@@ -9,7 +9,7 @@ import (
 	"time"
 
 	executionsvc "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -132,20 +132,20 @@ func (s searchCurrentFixture) WithCurrent(_ context.Context, inspect func(*autho
 
 type searchNativeFixture struct {
 	files.Unasked
-	result store.SearchResponse
+	result client.SearchResponse
 	calls  int
 	after  func()
 }
 
-func (w *searchNativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+func (w *searchNativeFixture) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (w *searchNativeFixture) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+func (w *searchNativeFixture) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
 	panic("unexpected list")
 }
-func (w *searchNativeFixture) Search(_ context.Context, in store.SearchRequest) (*store.SearchResponse, error) {
+func (w *searchNativeFixture) Search(_ context.Context, in client.SearchRequest) (*client.SearchResponse, error) {
 	w.calls++
-	w.result.Binding = &store.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}
+	w.result.Binding = &client.DirectoryBinding{Root: in.Workspace.Root, RelativePath: in.RelativePath, ApprovedRoot: in.Workspace.ApprovedRoot}
 	if w.after != nil {
 		w.after()
 	}
@@ -166,7 +166,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	access := accessrepo.New()
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
-	native := &searchNativeFixture{result: store.SearchResponse{Matches: []store.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	native := &searchNativeFixture{result: client.SearchResponse{Matches: []client.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
 	issuer, err := executionsvc.New(access, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
@@ -206,12 +206,12 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 		t.Fatal("search lost identity/partial state")
 	}
 	// Nothing passed over: the answer carries no counts at all.
-	native.result = store.SearchResponse{}
+	native.result = client.SearchResponse{}
 	out = invokeRead(t, method, body)
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"matches":[]`) || !strings.Contains(string(out.Data), `"resultLimited":false`) || !strings.Contains(string(out.Data), `"scanLimited":false`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = store.SearchResponse{ScanLimited: true, Unshown: folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
+	native.result = client.SearchResponse{ScanLimited: true, Unshown: folder.Unshown{TooLarge: 2, NotText: 1, StoppedEarly: true}}
 	out = invokeRead(t, method, body)
 	result = wire.ComputerSearchResponse{}
 	if out.Status != "ok" || wire.Validate("ComputerSearchResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{TooLarge: 2, NotText: 1, StoppedEarly: true}) {
@@ -250,12 +250,12 @@ func TestSearchWireRejectsMalformedInputAndInvalidMatches(t *testing.T) {
 			t.Fatal("invalid body reached owner")
 		}
 	}
-	for _, match := range []store.SearchMatch{
+	for _, match := range []client.SearchMatch{
 		{Path: "../private", Line: 1}, {Path: ".", Line: 1}, {Path: "/outside", Line: 1}, {Path: "file", Line: 0}, {Path: "file", Line: 9007199254740992},
 		{Path: "file", Line: 1, Text: strings.Repeat("🌊", 501)}, {Path: "file", Line: 1, Text: "bad\nline"}, {Path: "file", Line: 1, Text: "\xff"},
 	} {
 		method, native, _, body, _ := searchFixture(t)
-		native.result.Matches = []store.SearchMatch{match}
+		native.result.Matches = []client.SearchMatch{match}
 		raw, _ := json.Marshal(body)
 		out, err := method.Handle(context.Background(), envelope.Request{RequestID: "r", Body: raw})
 		if err == nil && out != nil && out.Status == "ok" {
@@ -296,7 +296,7 @@ func TestSearchWireNeverResolvesAfterCancelOrFactoryUnknown(t *testing.T) {
 func TestSearchWireBoundsWholeEscapedResponse(t *testing.T) {
 	method, native, _, body, _ := searchFixture(t)
 	for i := 0; i < 100; i++ {
-		native.result.Matches = append(native.result.Matches, store.SearchMatch{Path: strings.Repeat("<", 4000), Line: uint64(i + 1), Text: strings.Repeat("<", 500)})
+		native.result.Matches = append(native.result.Matches, client.SearchMatch{Path: strings.Repeat("<", 4000), Line: uint64(i + 1), Text: strings.Repeat("<", 500)})
 	}
 	native.result.Matches = native.result.Matches[1:]
 	out := invokeRead(t, method, body)

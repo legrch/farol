@@ -20,3 +20,9 @@ func TestHandoffRightsSelectTheMethods(t *testing.T) {
 		}
 	}
 }
+
+func TestASelectedCodexServesEveryMethod(t *testing.T) {
+	if r := SelectedRights(); !r.See || !r.Creates() || !r.Controls() || !r.Starts() {
+		t.Fatal(r)
+	}
+}

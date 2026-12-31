@@ -8,13 +8,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
+	rootcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/pkg/envelope"
 	holding "github.com/legrch/farol/tests/support/admission"
 )
+
+// connectorParts are the parts of one slot as composition makes them.
+type connectorParts = rootcap.Parts[map[string]envelope.Method]
 
 // Real Root/execution/connector/Settings policy with deterministic Store/native
 // doubles. The separate native test must qualify durable Store semantics.
@@ -128,7 +132,7 @@ func claimConnector(t *testing.T, renewable bool) (*computerConnector, *renewalS
 	return s, store, wire.ComputerConnectorOpen{Publication: receipt, RuntimeId: "runtime", ConnectorGeneration: "9007199254740993", LaunchDigest: strings.Repeat("b", 64)}
 }
 
-func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *container.ConnectorParts {
+func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire.ComputerConnectorOpen) *connectorParts {
 	t.Helper()
 	if out, err := s.Open(context.Background(), operation, in); err != nil || out == nil {
 		t.Fatal("no Open result", err)
@@ -142,5 +146,5 @@ func openClaimSlot(t *testing.T, s *computerConnector, operation string, in wire
 	if current.IsNil() || current.Elem().FieldByName("closing").Bool() || current.Elem().FieldByName("startupUncertain").Bool() {
 		t.Fatal("no usable current slot")
 	}
-	return (*session.Slot[*container.ConnectorParts])(current.UnsafePointer()).Attachment()
+	return (*session.Slot[*connectorParts])(current.UnsafePointer()).Attachment()
 }

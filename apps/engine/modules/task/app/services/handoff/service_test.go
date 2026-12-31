@@ -159,9 +159,6 @@ func following(taskID, dispatchID, operation string) MessageCommand {
 	return MessageCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
 }
 
-// switchedOff takes everything from the connector: no right and no route.
-func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
-
 // owner is the service of the owner over the same run.
 func (e *engine) owner(ways capability.HandoffOwners) *ownersvc.Service {
 	return ownersvc.New(ownersvc.Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
@@ -778,5 +775,15 @@ func TestACallWithoutACallerReadsNothing(t *testing.T) {
 	}
 	if e.Reads != 0 || e.Codex.Sent() != 1 || !bytes.Equal(stored, e.Bytes()) {
 		t.Fatal("something was read, stored or sent", e.Reads)
+	}
+}
+
+func TestForServesTheSlotAndKeepsTheRest(t *testing.T) {
+	composed := Dependencies{Rights: task.HandoffRights{See: true}}
+	served := composed.For(capability.HandoffSlot{Read: func(context.Context) (time.Time, func(context.Context) error, error) {
+		return time.Time{}, nil, nil
+	}})
+	if served.Slot.Read == nil || served.Rights != composed.Rights || composed.Slot.Read != nil {
+		t.Fatal("slot of the handoff", served.Rights)
 	}
 }

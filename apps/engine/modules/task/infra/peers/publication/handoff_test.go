@@ -5,7 +5,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 )
 
 func TestOwnersDeferTheMeasurementUntilStop(t *testing.T) {
@@ -20,9 +19,8 @@ func TestOwnersDeferTheMeasurementUntilStop(t *testing.T) {
 }
 
 func TestHandoffGrantsAreLocalToTheirLaunch(t *testing.T) {
-	read := tasklaunch.Read{HostID: "host", Handoff: task.HandoffRights{See: true, Create: true}}
-	first := (Publication{}).Handoff(read, nil, nil, nil)
-	second := (Publication{}).Handoff(tasklaunch.Read{}, nil, nil, nil)
+	first := (Publication{}).Handoff("host", task.HandoffRights{See: true, Create: true}, nil, nil, nil)
+	second := (Publication{}).Handoff("", task.HandoffRights{}, nil, nil, nil)
 	if !first.See || !first.Create || first.Control || first.HostID != "host" || second.See || second.Create || second.Control || first.Retained == nil || first.Retained == second.Retained {
 		t.Fatal(first, second)
 	}

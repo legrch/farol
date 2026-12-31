@@ -6,7 +6,6 @@ import (
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 )
@@ -60,8 +59,8 @@ func (r *Service) Read(ctx context.Context, query ReadQuery) (*ReadResult, error
 
 // readRetained checks the stored result of a match. The caller has validated the
 // match and current lease after selection.
-func (r *Service) readRetained(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope, v repo.HistoryMatch) (*store.RetainRequest, error) {
-	read := store.ResultRead{Binding: v.Turn.Binding, Result: v.Turn.Snapshot.Result, Publication: v.Turn.ResultPublication}
+func (r *Service) readRetained(ctx context.Context, lease capability.HistoryReadLease, scope capability.HistoryReadScope, v repo.HistoryMatch) (*repo.RetainRequest, error) {
+	read := repo.ResultRead{Binding: v.Turn.Binding, Result: v.Turn.Snapshot.Result, Publication: v.Turn.ResultPublication}
 	retained, err := r.deps.Results.Read(ctx, read)
 	if err != nil {
 		return nil, err

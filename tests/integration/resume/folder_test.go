@@ -22,8 +22,8 @@ import (
 	slotcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	computerclient "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	ports "github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	computerstore "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -395,7 +395,7 @@ func expiring(t *testing.T, a *around, generation uint64) (*browsecap.Capability
 	}
 	native := filesystem.New(a.root)
 	return browsecap.New(browsecap.Dependencies{Publication: root,
-		Native: func() computerstore.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }}), store
+		Native: func() computerclient.Folders { return native }, Clock: func() port.Clock { return accessrepo.Clock{} }}), store
 }
 
 // counted is the folder check with what it answered.

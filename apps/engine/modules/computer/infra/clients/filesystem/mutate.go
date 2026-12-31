@@ -5,12 +5,12 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
 )
 
-func (m *Mutable) Mutate(ctx context.Context, request store.MutationRequest) (receipt *store.MutationReceipt, err error) {
+func (m *Mutable) Mutate(ctx context.Context, request client.MutationRequest) (receipt *client.MutationReceipt, err error) {
 	if m == nil || m.fs == nil {
 		return nil, refusal("WORKSPACE_PATH_REFUSED")
 	}
@@ -97,7 +97,7 @@ func (m *Mutable) Mutate(ctx context.Context, request store.MutationRequest) (re
 		if err = m.removeExact(ctx, request, walk, parent, leaf, *previous, before); err != nil {
 			return nil, err
 		}
-		return &store.MutationReceipt{Operation: string(mutation.RemoveKind), RelativePath: request.Operation.Path(), BeforeSHA256: before}, nil
+		return &client.MutationReceipt{Operation: string(mutation.RemoveKind), RelativePath: request.Operation.Path(), BeforeSHA256: before}, nil
 	}
 	var payload []byte
 	var replacements uint32
@@ -114,7 +114,7 @@ func (m *Mutable) Mutate(ctx context.Context, request store.MutationRequest) (re
 	if err = m.publish(ctx, request, walk, parent, leaf, payload, previous); err != nil {
 		return nil, err
 	}
-	return &store.MutationReceipt{Operation: string(request.Operation.Kind()), RelativePath: request.Operation.Path(), Bytes: uint64(len(payload)), Replacements: replacements, BeforeSHA256: before, AfterSHA256: digest.Of(payload)}, nil
+	return &client.MutationReceipt{Operation: string(request.Operation.Kind()), RelativePath: request.Operation.Path(), Bytes: uint64(len(payload)), Replacements: replacements, BeforeSHA256: before, AfterSHA256: digest.Of(payload)}, nil
 }
 func (m *Mutable) original(parent int, leaf string) (*fileVersion, []byte, error) {
 	listed, err := m.fs.lstat(parent, leaf)

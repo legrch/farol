@@ -15,7 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	clientport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/tests/support/files"
@@ -26,12 +26,12 @@ type searchFileOwnerDouble struct {
 	fileOwnerDouble
 	calls    int
 	ctx      context.Context
-	request  storeport.SearchRequest
-	response *storeport.SearchResponse
+	request  clientport.SearchRequest
+	response *clientport.SearchResponse
 	err      error
 }
 
-func (d *searchFileOwnerDouble) Search(ctx context.Context, request storeport.SearchRequest) (*storeport.SearchResponse, error) {
+func (d *searchFileOwnerDouble) Search(ctx context.Context, request clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	d.calls++
 	d.ctx, d.request = ctx, request
 	return d.response, d.err
@@ -48,8 +48,8 @@ func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			request := storeport.SearchRequest{Workspace: storeport.Descriptor{FilePolicy: policy, Root: "/synthetic/work", ApprovedRoot: port.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}, RelativePath: "selected", Pattern: "Farol"}
-			chosen.response = &storeport.SearchResponse{}
+			request := clientport.SearchRequest{Workspace: clientport.Descriptor{FilePolicy: policy, Root: "/synthetic/work", ApprovedRoot: port.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}, RelativePath: "selected", Pattern: "Farol"}
+			chosen.response = &clientport.SearchResponse{}
 			result, err := owners.Search(ctx, request)
 			if err != nil || result != chosen.response || chosen.calls != 1 || unused.calls != 0 || chosen.ctx != ctx || !reflect.DeepEqual(chosen.request, request) {
 				t.Fatal("search lost policy, request, context or result")
@@ -65,7 +65,7 @@ func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 func TestPoliciesSearchRefusesUnknownPolicy(t *testing.T) {
 	unused := &searchFileOwnerDouble{}
 	owners := &Policies{LegacyRead: unused, RootRead: unused}
-	if _, err := owners.Search(context.Background(), storeport.SearchRequest{Workspace: storeport.Descriptor{FilePolicy: "unknown"}}); err == nil || unused.calls != 0 {
+	if _, err := owners.Search(context.Background(), clientport.SearchRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil || unused.calls != 0 {
 		t.Fatal("unknown policy accepted", err, unused.calls)
 	}
 }
@@ -74,8 +74,8 @@ func TestPoliciesSearchRefusesUnknownPolicy(t *testing.T) {
 type fileOwnerDouble struct {
 	files.Unasked
 	reads, lists, mutations int
-	descriptor              storeport.Descriptor
-	mutation                storeport.MutationRequest
+	descriptor              clientport.Descriptor
+	mutation                clientport.MutationRequest
 }
 
 type diagnosticPolicyDouble struct {
@@ -85,11 +85,11 @@ type diagnosticPolicyDouble struct {
 	err   error
 }
 
-func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, storeport.ReadRequest) error {
+func (d *diagnosticPolicyDouble) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
 	d.calls++
 	return d.err
 }
-func (d *diagnosticPolicyDouble) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDiagnosticSnapshot) (string, error) {
+func (d *diagnosticPolicyDouble) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
 	d.binds++
 	return "test-binding", d.err
 }
@@ -97,45 +97,45 @@ func (d *diagnosticPolicyDouble) BindReadDiagnostic(storeport.ReadRequest, store
 func TestDiagnosticPolicyUsesOnlySelectedFileOwner(t *testing.T) {
 	legacy, root := &diagnosticPolicyDouble{}, &diagnosticPolicyDouble{}
 	owners := &Policies{LegacyRead: legacy, RootRead: root}
-	request := storeport.ReadRequest{Workspace: storeport.Descriptor{FilePolicy: authority.RootScopedFiles}, RelativePath: "note.md"}
+	request := clientport.ReadRequest{Workspace: clientport.Descriptor{FilePolicy: authority.RootScopedFiles}, RelativePath: "note.md"}
 	root.err = errors.New("refused")
 	if err := owners.AuthorizeReadDiagnostic(context.Background(), request); err != root.err || root.calls != 1 || legacy.calls != 0 || root.reads != 0 {
 		t.Fatal("wrong owner, fallback or file read")
 	}
-	if _, err := owners.BindReadDiagnostic(request, storeport.ReadDiagnosticSnapshot{AuthorityID: "grant"}); err != root.err || root.binds != 1 || legacy.binds != 0 || root.reads != 0 {
+	if _, err := owners.BindReadDiagnostic(request, clientport.ReadDiagnosticSnapshot{AuthorityID: "grant"}); err != root.err || root.binds != 1 || legacy.binds != 0 || root.reads != 0 {
 		t.Fatal("binding used the wrong owner, fallback or file read")
 	}
 }
 
-func (d *fileOwnerDouble) Read(_ context.Context, r storeport.ReadRequest) (*storeport.ReadResponse, error) {
+func (d *fileOwnerDouble) Read(_ context.Context, r clientport.ReadRequest) (*clientport.ReadResponse, error) {
 	d.reads++
 	d.descriptor = r.Workspace
-	return &storeport.ReadResponse{Text: "synthetic"}, nil
+	return &clientport.ReadResponse{Text: "synthetic"}, nil
 }
-func (d *fileOwnerDouble) List(_ context.Context, r storeport.ListRequest) (*storeport.ListResponse, error) {
+func (d *fileOwnerDouble) List(_ context.Context, r clientport.ListRequest) (*clientport.ListResponse, error) {
 	d.lists++
 	d.descriptor = r.Workspace
-	return &storeport.ListResponse{}, nil
+	return &clientport.ListResponse{}, nil
 }
-func (d *fileOwnerDouble) Mutate(_ context.Context, r storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+func (d *fileOwnerDouble) Mutate(_ context.Context, r clientport.MutationRequest) (*clientport.MutationReceipt, error) {
 	d.mutations++
 	d.mutation = r
-	return &storeport.MutationReceipt{}, nil
+	return &clientport.MutationReceipt{}, nil
 }
 
 func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T) {
 	for _, mode := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		legacy, root := &fileOwnerDouble{}, &fileOwnerDouble{}
 		owners := &Policies{LegacyRead: legacy, RootRead: root, LegacyMutation: legacy, RootMutation: root}
-		d := storeport.Descriptor{FilePolicy: mode, Root: "/synthetic/work", ApprovedRoot: port.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}
-		if _, err := owners.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: "selected"}); err != nil {
+		d := clientport.Descriptor{FilePolicy: mode, Root: "/synthetic/work", ApprovedRoot: port.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}
+		if _, err := owners.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: "selected"}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := owners.List(context.Background(), storeport.ListRequest{Workspace: d, RelativePath: "."}); err != nil {
+		if _, err := owners.List(context.Background(), clientport.ListRequest{Workspace: d, RelativePath: "."}); err != nil {
 			t.Fatal(err)
 		}
-		md := storeport.MutationDescriptor{FilePolicy: mode, Root: d.Root, ApprovedRoot: d.ApprovedRoot, DeniedPaths: d.DeniedPaths, WriteDeniedPaths: []string{"readonly"}}
-		r := storeport.MutationRequest{Workspace: md, Operation: mutation.Write{RelativePath: "selected", Content: "synthetic"}, BeforePublish: func(context.Context) error { return nil }}
+		md := clientport.MutationDescriptor{FilePolicy: mode, Root: d.Root, ApprovedRoot: d.ApprovedRoot, DeniedPaths: d.DeniedPaths, WriteDeniedPaths: []string{"readonly"}}
+		r := clientport.MutationRequest{Workspace: md, Operation: mutation.Write{RelativePath: "selected", Content: "synthetic"}, BeforePublish: func(context.Context) error { return nil }}
 		if _, err := owners.Mutate(context.Background(), r); err != nil {
 			t.Fatal(err)
 		}
@@ -152,13 +152,13 @@ func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T)
 func TestPoliciesUnknownPolicyNeverTouchesAProducer(t *testing.T) {
 	d := &fileOwnerDouble{}
 	owners := &Policies{LegacyRead: d, RootRead: d, LegacyMutation: d, RootMutation: d}
-	if _, err := owners.Read(context.Background(), storeport.ReadRequest{Workspace: storeport.Descriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.Read(context.Background(), clientport.ReadRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown read policy accepted")
 	}
-	if _, err := owners.List(context.Background(), storeport.ListRequest{Workspace: storeport.Descriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.List(context.Background(), clientport.ListRequest{Workspace: clientport.Descriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown list policy accepted")
 	}
-	if _, err := owners.Mutate(context.Background(), storeport.MutationRequest{Workspace: storeport.MutationDescriptor{FilePolicy: "unknown"}}); err == nil {
+	if _, err := owners.Mutate(context.Background(), clientport.MutationRequest{Workspace: clientport.MutationDescriptor{FilePolicy: "unknown"}}); err == nil {
 		t.Fatal("unknown mutation policy accepted")
 	}
 	if d.reads+d.lists+d.mutations != 0 {
@@ -175,24 +175,24 @@ type routedOwner struct {
 	ran []string
 }
 
-func (d *routedOwner) Inspect(context.Context, storeport.ListRequest) (*storeport.DirectoryBinding, error) {
+func (d *routedOwner) Inspect(context.Context, clientport.ListRequest) (*clientport.DirectoryBinding, error) {
 	d.ran = append(d.ran, "inspect")
 	return nil, nil
 }
-func (d *routedOwner) Search(context.Context, storeport.SearchRequest) (*storeport.SearchResponse, error) {
+func (d *routedOwner) Search(context.Context, clientport.SearchRequest) (*clientport.SearchResponse, error) {
 	d.ran = append(d.ran, "search")
 	return nil, nil
 }
-func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, storeport.ReadRequest) error {
+func (d *routedOwner) AuthorizeReadDiagnostic(context.Context, clientport.ReadRequest) error {
 	d.ran = append(d.ran, "authorize")
 	return nil
 }
-func (d *routedOwner) BindReadDiagnostic(storeport.ReadRequest, storeport.ReadDiagnosticSnapshot) (string, error) {
+func (d *routedOwner) BindReadDiagnostic(clientport.ReadRequest, clientport.ReadDiagnosticSnapshot) (string, error) {
 	d.ran = append(d.ran, "bind")
 	return "", nil
 }
 
-func (d *routedOwner) Mutate(context.Context, storeport.MutationRequest) (*storeport.MutationReceipt, error) {
+func (d *routedOwner) Mutate(context.Context, clientport.MutationRequest) (*clientport.MutationReceipt, error) {
 	d.ran = append(d.ran, "mutate")
 	return nil, nil
 }
@@ -201,17 +201,17 @@ func (d *routedOwner) Mutate(context.Context, storeport.MutationRequest) (*store
 // policy and an absent producer are refused and never reach the other producer.
 func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 	ctx := context.Background()
-	read := func(p authority.FilePolicy) storeport.ReadRequest {
-		return storeport.ReadRequest{Workspace: storeport.Descriptor{FilePolicy: p}}
+	read := func(p authority.FilePolicy) clientport.ReadRequest {
+		return clientport.ReadRequest{Workspace: clientport.Descriptor{FilePolicy: p}}
 	}
-	list := func(p authority.FilePolicy) storeport.ListRequest {
-		return storeport.ListRequest{Workspace: storeport.Descriptor{FilePolicy: p}}
+	list := func(p authority.FilePolicy) clientport.ListRequest {
+		return clientport.ListRequest{Workspace: clientport.Descriptor{FilePolicy: p}}
 	}
-	search := func(p authority.FilePolicy) storeport.SearchRequest {
-		return storeport.SearchRequest{Workspace: storeport.Descriptor{FilePolicy: p}}
+	search := func(p authority.FilePolicy) clientport.SearchRequest {
+		return clientport.SearchRequest{Workspace: clientport.Descriptor{FilePolicy: p}}
 	}
-	write := func(p authority.FilePolicy) storeport.MutationRequest {
-		return storeport.MutationRequest{Workspace: storeport.MutationDescriptor{FilePolicy: p}}
+	write := func(p authority.FilePolicy) clientport.MutationRequest {
+		return clientport.MutationRequest{Workspace: clientport.MutationDescriptor{FilePolicy: p}}
 	}
 	const request = "WORKSPACE_INVALID_REQUEST (file-policy)"
 	calls := map[string]func(*Policies, authority.FilePolicy) error{
@@ -227,7 +227,7 @@ func TestPoliciesRouteEveryCapabilityByPolicy(t *testing.T) {
 			return o.AuthorizeReadDiagnostic(ctx, read(p))
 		},
 		"bind": func(o *Policies, p authority.FilePolicy) error {
-			_, err := o.BindReadDiagnostic(read(p), storeport.ReadDiagnosticSnapshot{})
+			_, err := o.BindReadDiagnostic(read(p), clientport.ReadDiagnosticSnapshot{})
 			return err
 		},
 		"mutate": func(o *Policies, p authority.FilePolicy) error {
@@ -265,7 +265,7 @@ func TestAgentStoresFollowDescriptorPolicy(t *testing.T) {
 	for _, store := range []string{".codex", ".claude", ".Codex", ".CLAUDE"} {
 		t.Run(store, func(t *testing.T) {
 			for _, root := range []string{home, "/Users", home + "/" + store, home + "/" + store + "/worktrees/task/repo"} {
-				p, err := New(home).parsePolicy(storeport.Descriptor{Root: root})
+				p, err := New(home).parsePolicy(clientport.Descriptor{Root: root})
 				if err != nil {
 					t.Fatalf("approved root %s refused: %v", root, err)
 				}
@@ -288,7 +288,7 @@ func TestAgentStoreExplicitExclusionsAndExactFileScopesRemain(t *testing.T) {
 	const home = "/Users/example"
 	for _, store := range []string{".codex", ".claude"} {
 		t.Run(store, func(t *testing.T) {
-			d := storeport.Descriptor{Root: home, DeniedPaths: []string{store}}
+			d := clientport.Descriptor{Root: home, DeniedPaths: []string{store}}
 			p, err := New(home).parsePolicy(d)
 			if err != nil {
 				t.Fatal(err)
@@ -296,7 +296,7 @@ func TestAgentStoreExplicitExclusionsAndExactFileScopesRemain(t *testing.T) {
 			if !p.denies([]string{strings.ToUpper(store), "session.jsonl"}) {
 				t.Fatal("explicit normalized exclusion lost")
 			}
-			d = storeport.Descriptor{Root: home + "/" + store, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected.txt"}}
+			d = clientport.Descriptor{Root: home + "/" + store, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected.txt"}}
 			p, err = New(home).parsePolicy(d)
 			if err != nil {
 				t.Fatal(err)
@@ -316,7 +316,7 @@ func TestAgentStoreExplicitExclusionsAndExactFileScopesRemain(t *testing.T) {
 func TestAgentStoreChangePreservesOtherMandatoryStores(t *testing.T) {
 	const home = "/Users/example"
 	w := New(home)
-	p, err := w.parsePolicy(storeport.Descriptor{Root: home})
+	p, err := w.parsePolicy(clientport.Descriptor{Root: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +324,7 @@ func TestAgentStoreChangePreservesOtherMandatoryStores(t *testing.T) {
 		if !p.denies(strings.Split(store+"/value", "/")) {
 			t.Fatal("mandatory denial lost", store)
 		}
-		_, err := w.parsePolicy(storeport.Descriptor{Root: home + "/" + store + "/.codex"})
+		_, err := w.parsePolicy(clientport.Descriptor{Root: home + "/" + store + "/.codex"})
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	}
 }
@@ -334,7 +334,7 @@ func TestRepositoryConfigPureOrdinaryRoots(t *testing.T) {
 	const home = "/Users/example"
 	w := New(home)
 	for _, root := range []string{"/repo", home + "/code/repo", home + "/code/repo/.NPMRC", home + "/code/repo/.npmrc/child", home + "grown"} {
-		p, err := w.parsePolicy(storeport.Descriptor{Root: root})
+		p, err := w.parsePolicy(clientport.Descriptor{Root: root})
 		if err != nil {
 			t.Fatal(root, err)
 		}
@@ -358,7 +358,7 @@ func TestRepositoryConfigPureHomeAndExclusions(t *testing.T) {
 	const home = "/Users/example"
 	w := New(home)
 	for _, root := range []string{home, "/Users", "/USERS/EXAMPLE"} {
-		p, err := w.parsePolicy(storeport.Descriptor{Root: root})
+		p, err := w.parsePolicy(clientport.Descriptor{Root: root})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -371,11 +371,11 @@ func TestRepositoryConfigPureHomeAndExclusions(t *testing.T) {
 		}
 	}
 	for _, root := range []string{home + "/.npmrc", "/USERS/EXAMPLE/.NPMRC", home + "/.NPMRC/child/repo"} {
-		_, err := w.parsePolicy(storeport.Descriptor{Root: root})
+		_, err := w.parsePolicy(clientport.Descriptor{Root: root})
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	}
 	for _, exclusion := range []string{".npmrc", "nested/.NPMRC", "nested"} {
-		p, err := w.parsePolicy(storeport.Descriptor{Root: "/repo", DeniedPaths: []string{exclusion}, ExactFilePaths: []string{exclusion}})
+		p, err := w.parsePolicy(clientport.Descriptor{Root: "/repo", DeniedPaths: []string{exclusion}, ExactFilePaths: []string{exclusion}})
 		if err != nil || !p.denies(strings.Split(strings.ToUpper(exclusion), "/")) {
 			t.Fatal("exact-file scope bypassed exclusion", exclusion, err)
 		}
@@ -384,7 +384,7 @@ func TestRepositoryConfigPureHomeAndExclusions(t *testing.T) {
 
 func TestRepositoryConfigPureMutationPolicy(t *testing.T) {
 	m := &Mutable{home: "/Users/example"} // No syscall adapter selected.
-	d := storeport.MutationDescriptor{Root: "/Users/example/code/repo"}
+	d := clientport.MutationDescriptor{Root: "/Users/example/code/repo"}
 	for _, path := range []string{".npmrc", "nested/.NPMRC"} {
 		if err := m.policy(d, path); err != nil {
 			t.Fatal("repository mutation blanket-denied", err)
@@ -412,7 +412,7 @@ func TestRepositoryConfigPureMutationPolicy(t *testing.T) {
 // Native tests require a separate Lead grant. Pure runs use an anchored name
 // selection excluding every TestRepositoryConfigNative case. Fixtures use a
 // synthetic HOME under a disposable approved root, never owner HOME or profiles.
-func repositoryConfigNativeFixture(t *testing.T) (storeport.Descriptor, string, string) {
+func repositoryConfigNativeFixture(t *testing.T) (clientport.Descriptor, string, string) {
 	t.Helper()
 	d := fixture(t)
 	home := filepath.Join(d.Root, "home")
@@ -423,15 +423,15 @@ func repositoryConfigNativeFixture(t *testing.T) (storeport.Descriptor, string, 
 	return d, home, repo
 }
 
-func repositoryConfigNativeMutation(d storeport.Descriptor, op mutation.Operation) storeport.MutationRequest {
-	return storeport.MutationRequest{Workspace: storeport.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot, DeniedPaths: d.DeniedPaths},
+func repositoryConfigNativeMutation(d clientport.Descriptor, op mutation.Operation) clientport.MutationRequest {
+	return clientport.MutationRequest{Workspace: clientport.MutationDescriptor{WorkspaceID: d.WorkspaceID, Root: d.Root, ApprovedRoot: d.ApprovedRoot, DeniedPaths: d.DeniedPaths},
 		Operation: op, BeforePublish: func(context.Context) error { return nil }, WithPublication: func(_ context.Context, publish func() error) error { return publish() }} // Synthetic lease double, not admission proof.
 }
 
-func repositoryConfigNativeRefused(t *testing.T, home string, d storeport.Descriptor, path string) {
+func repositoryConfigNativeRefused(t *testing.T, home string, d clientport.Descriptor, path string) {
 	t.Helper()
 	w, m := New(home), newMutable(t, home)
-	read, err := w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: path})
+	read, err := w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: path})
 	if read != nil {
 		t.Fatal("refused config disclosed response")
 	}
@@ -459,19 +459,19 @@ func TestRepositoryConfigNativeHomeExclusionsAndAliases(t *testing.T) {
 			target.DeniedPaths = []string{".NPMRC"}
 		}
 		repositoryConfigNativeRefused(t, home, target, selected.path)
-		searched, err := New(home).Search(context.Background(), storeport.SearchRequest{Workspace: target, RelativePath: selected.path, Pattern: "synthetic-marker"})
+		searched, err := New(home).Search(context.Background(), clientport.SearchRequest{Workspace: target, RelativePath: selected.path, Pattern: "synthetic-marker"})
 		if searched != nil {
 			t.Fatal("refused config search disclosed response")
 		}
 		expectCode(t, err, "WORKSPACE_PATH_REFUSED")
-		listed, err := New(home).List(context.Background(), storeport.ListRequest{Workspace: target, RelativePath: "."})
+		listed, err := New(home).List(context.Background(), clientport.ListRequest{Workspace: target, RelativePath: "."})
 		if err != nil || slices.Contains(listed.Entries, ".npmrc") {
 			t.Fatal("protected/excluded file listed", err)
 		}
 	}
 	target := d
 	target.Root = filepath.Join(home, ".npmrc")
-	_, err := New(home).List(context.Background(), storeport.ListRequest{Workspace: target, RelativePath: "."})
+	_, err := New(home).List(context.Background(), clientport.ListRequest{Workspace: target, RelativePath: "."})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	if err := os.Remove(target.Root); err != nil {
 		t.Fatal(err)
@@ -514,7 +514,7 @@ func TestRepositoryConfigNativeLinksAndRootReplacement(t *testing.T) {
 	}
 	// The replacement directory at the approved path is the workspace now;
 	// it has no .npmrc, and the retained original is never reached.
-	_, err := New(home).Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: ".npmrc"})
+	_, err := New(home).Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: ".npmrc"})
 	expectCode(t, err, "WORKSPACE_NOT_FOUND")
 }
 
@@ -529,12 +529,12 @@ func TestRootFilePolicyReadsAndListsApprovedNames(t *testing.T) {
 	}
 	for _, name := range []string{".env", ".npmrc", ".git-credentials", ".netrc"} {
 		put(t, d, name, []byte("SYNTHETIC_OWNER_APPROVED\n"))
-		got, err := w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: name})
+		got, err := w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: name})
 		if err != nil || got.Text != "SYNTHETIC_OWNER_APPROVED\n" {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	listed, err := w.List(context.Background(), storeport.ListRequest{Workspace: d, RelativePath: "."})
+	listed, err := w.List(context.Background(), clientport.ListRequest{Workspace: d, RelativePath: "."})
 	if err != nil || listed.Truncated {
 		t.Fatal(err)
 	}
@@ -548,14 +548,14 @@ func TestRootFilePolicyReadsAndListsApprovedNames(t *testing.T) {
 			t.Fatal(err)
 		}
 		put(t, d, dir+"/fixture", []byte("SYNTHETIC\n"))
-		if _, err := w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: dir + "/fixture"}); err != nil {
+		if _, err := w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: dir + "/fixture"}); err != nil {
 			t.Fatal(dir, err)
 		}
 	}
 	// Existing persisted callers do not silently acquire the new semantics.
 	legacy := d
 	legacy.FilePolicy = authority.LegacyProtectedFiles
-	_, err = New(d.Root).Read(context.Background(), storeport.ReadRequest{Workspace: legacy, RelativePath: ".env"})
+	_, err = New(d.Root).Read(context.Background(), clientport.ReadRequest{Workspace: legacy, RelativePath: ".env"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 }
 
@@ -568,28 +568,28 @@ func TestRootFilePolicyStillEnforcesExplicitScopeAndPhysicalBoundary(t *testing.
 	}
 	put(t, d, ".env", []byte("SYNTHETIC\n"))
 	d.DeniedPaths = []string{".env"}
-	_, err = w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: ".env"})
+	_, err = w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: ".env"})
 	expectCode(t, err, "WORKSPACE_PATH_REFUSED")
 	d.DeniedPaths = nil
 	d.ExactFilePaths = []string{"other"}
-	if _, err = w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: ".env"}); err == nil {
+	if _, err = w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: ".env"}); err == nil {
 		t.Fatal("exact-file scope widened")
 	}
 	d.ExactFilePaths = nil
 	for _, name := range []string{"../outside", "/outside", "nested/../.env"} {
-		if _, err = w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: name}); err == nil {
+		if _, err = w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: name}); err == nil {
 			t.Fatalf("invalid path accepted: %s", name)
 		}
 	}
 	if err := os.Symlink(".env", filepath.Join(d.Root, "link")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: "link"}); err == nil {
+	if _, err = w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: "link"}); err == nil {
 		t.Fatal("unsandboxed File API followed a link")
 	}
 	// A stale saved pair is diagnostic only; links stay refused above.
 	d.ApprovedRoot.Inode = "0"
-	if _, err = w.Read(context.Background(), storeport.ReadRequest{Workspace: d, RelativePath: ".env"}); err != nil {
+	if _, err = w.Read(context.Background(), clientport.ReadRequest{Workspace: d, RelativePath: ".env"}); err != nil {
 		t.Fatalf("stale saved identity refused: %v", err)
 	}
 }
@@ -686,7 +686,7 @@ func TestRootFilePolicyParsesNamesWithoutImplicitExclusions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		p, err := w.parsePolicy(storeport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: root})
+		p, err := w.parsePolicy(clientport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: root})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -700,7 +700,7 @@ func TestRootFilePolicyParsesNamesWithoutImplicitExclusions(t *testing.T) {
 
 func TestRootFilePolicyParsesOnlyExplicitRestrictions(t *testing.T) {
 	w, _ := NewWithFilePolicy("/owner/home", authority.RootScopedFiles)
-	p, err := w.parsePolicy(storeport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: "/repo", DeniedPaths: []string{".env", "private", "private"}, ExactFilePaths: []string{".npmrc"}})
+	p, err := w.parsePolicy(clientport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: "/repo", DeniedPaths: []string{".env", "private", "private"}, ExactFilePaths: []string{".npmrc"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -708,7 +708,7 @@ func TestRootFilePolicyParsesOnlyExplicitRestrictions(t *testing.T) {
 		t.Fatal("explicit denial/exact scope was weakened or duplicated")
 	}
 	for _, bad := range []string{"../other", "/other", "./other"} {
-		if _, err := w.parsePolicy(storeport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: "/repo", DeniedPaths: []string{bad}}); err == nil {
+		if _, err := w.parsePolicy(clientport.Descriptor{FilePolicy: authority.RootScopedFiles, Root: "/repo", DeniedPaths: []string{bad}}); err == nil {
 			t.Fatal("bad policy path accepted")
 		}
 	}
@@ -721,7 +721,7 @@ func TestRootFilePolicyConstructorAndDescriptorMustMatch(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, descriptor := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles, "unknown"} {
-			_, err := w.parsePolicy(storeport.Descriptor{FilePolicy: descriptor, Root: "/repo"})
+			_, err := w.parsePolicy(clientport.Descriptor{FilePolicy: descriptor, Root: "/repo"})
 			if (err == nil) != (selected == descriptor) {
 				t.Fatal("constructor silently reinterpreted descriptor policy", selected, descriptor, err)
 			}

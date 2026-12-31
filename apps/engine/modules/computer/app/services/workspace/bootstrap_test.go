@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/fake"
@@ -62,7 +62,7 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_NOT_FOUND", "AUTHORITY_PATH_DENIED", "WORKSPACE_PATH_REFUSED", "WORKSPACE_FILE_TOO_LARGE", "WORKSPACE_NOT_A_FILE", "WORKSPACE_NOT_TEXT", "AUTHORITY_EXPIRED", "AUTHORITY_TASK_MISMATCH", "WORKSPACE_RACE_DETECTED", "WORKSPACE_HELPER_FAILED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
 		t.Run(code, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
-			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
+			n.read = func(client.ReadRequest) (*client.ReadResponse, error) {
 				return nil, authority.Fail(code, "native-workspace")
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
@@ -91,12 +91,12 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 	}
 }
 func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
-	for _, change := range []func(*store.ReadResponse){
-		func(r *store.ReadResponse) { r.Page = &store.Page{} }, func(r *store.ReadResponse) { r.SHA256 = "" }, func(r *store.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *store.ReadResponse) { r.Bytes = 7 }, func(r *store.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *store.ReadResponse) { r.Bytes = 256*1024 + 1 },
+	for _, change := range []func(*client.ReadResponse){
+		func(r *client.ReadResponse) { r.Page = &client.Page{} }, func(r *client.ReadResponse) { r.SHA256 = "" }, func(r *client.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *client.ReadResponse) { r.Bytes = 7 }, func(r *client.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *client.ReadResponse) { r.Bytes = 256*1024 + 1 },
 	} {
 		s, _, _, n, _, _ := discoveryFixture(t)
-		n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
-			out := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
+		n.read = func(client.ReadRequest) (*client.ReadResponse, error) {
+			out := &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 			change(out)
 			return out, nil
 		}
@@ -109,14 +109,14 @@ func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 }
 func TestBootstrapByteBudgetPerPassChargesRawBOMAndContinuesChain(t *testing.T) {
 	s, _, _, n, _, _ := discoveryFixture(t)
-	n.read = func(q store.ReadRequest) (*store.ReadResponse, error) {
+	n.read = func(q client.ReadRequest) (*client.ReadResponse, error) {
 		text := strings.Repeat("x", 65533)
 		bytes := uint64(65536)
 		if q.RelativePath != "AGENTS.md" {
 			text = ""
 			bytes = 3
 		}
-		return &store.ReadResponse{Text: text, Bytes: bytes, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+		return &client.ReadResponse{Text: text, Bytes: bytes, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 	}
 	out, err := s.Bootstrap(context.Background(), bootstrapRequest("a/b"))
 	if err != nil || out == nil || out.Complete || len(n.reads) != 6 {
@@ -136,8 +136,8 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	for _, kind := range []string{"text", "raw bytes", "missing", "unavailable"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
-			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
-				v := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
+			n.read = func(client.ReadRequest) (*client.ReadResponse, error) {
+				v := &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 				if len(n.reads) == 2 {
 					switch kind {
 					case "text":
@@ -161,12 +161,12 @@ func TestBootstrapProjectedChangeDiscardsEntireCollection(t *testing.T) {
 	}
 	// TS compares the projected instruction, not SHA256. Preserve that limit.
 	s, _, _, n, _, _ := discoveryFixture(t)
-	n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
+	n.read = func(client.ReadRequest) (*client.ReadResponse, error) {
 		digest := "a"
 		if len(n.reads) == 2 {
 			digest = "b"
 		}
-		return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat(digest, 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
+		return &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat(digest, 64), Physical: testWitness, ApprovedPhysical: testWitness}, nil
 	}
 	if out, err := s.Bootstrap(context.Background(), bootstrapRequest(".")); err != nil || out == nil {
 		t.Fatalf("invented digest comparison: %v", err)
@@ -240,8 +240,8 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 	for _, kind := range []string{"swapped-read", "missing-witness", "swapped-ancestor-read", "final-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
-			n.read = func(store.ReadRequest) (*store.ReadResponse, error) {
-				v := &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
+			n.read = func(client.ReadRequest) (*client.ReadResponse, error) {
+				v := &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: strings.Repeat("a", 64), Physical: testWitness, ApprovedPhysical: testWitness}
 				switch kind {
 				case "swapped-read":
 					v.Physical = other
@@ -253,12 +253,12 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 				return v, nil
 			}
 			if kind == "final-ancestor" {
-				n.list = func(q store.ListRequest) (*store.ListResponse, error) {
-					b := &store.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}
+				n.list = func(q client.ListRequest) (*client.ListResponse, error) {
+					b := &client.DirectoryBinding{RelativePath: q.RelativePath, Root: q.Workspace.Root, ApprovedRoot: q.Workspace.ApprovedRoot, Physical: testWitness, ApprovedPhysical: testWitness}
 					if len(n.lists) > 1 {
 						b.ApprovedPhysical = other
 					}
-					return &store.ListResponse{Binding: b}, nil
+					return &client.ListResponse{Binding: b}, nil
 				}
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
@@ -272,13 +272,13 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 
 // inspected is a discovery fixture whose native checks answer binding, which a
 // test changes before it asks.
-func inspected(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *store.DirectoryBinding) {
+func inspected(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *client.DirectoryBinding) {
 	t.Helper()
 	s, p, a, n, _, _ := discoveryFixture(t)
-	binding := &store.DirectoryBinding{Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
+	binding := &client.DirectoryBinding{Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
 	binding.RelativePath = "."
-	n.list = func(store.ListRequest) (*store.ListResponse, error) {
-		return &store.ListResponse{Binding: binding}, nil
+	n.list = func(client.ListRequest) (*client.ListResponse, error) {
+		return &client.ListResponse{Binding: binding}, nil
 	}
 	return s, p, a, n, binding
 }
@@ -288,10 +288,10 @@ func TestContextUsesCheckedDirectoryWithoutDisclosingItsEntries(t *testing.T) {
 	p.p.Grant.Workspaces[0].Root = "/work/src"
 	p.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/work/src/secret", RestrictionSource: authority.OwnerRestrictionSource}}
 	binding.Root, binding.RelativePath = "/work/src", "nested"
-	var asked store.ListRequest
-	n.list = func(q store.ListRequest) (*store.ListResponse, error) {
+	var asked client.ListRequest
+	n.list = func(q client.ListRequest) (*client.ListResponse, error) {
 		asked = q
-		return &store.ListResponse{Binding: binding, Entries: []string{"private-directory-entry"}, Truncated: true}, nil
+		return &client.ListResponse{Binding: binding, Entries: []string{"private-directory-entry"}, Truncated: true}, nil
 	}
 	out, err := s.Bootstrap(context.Background(), bootstrapRequest("nested"))
 	if err != nil || out == nil {
@@ -353,9 +353,9 @@ func TestContextDiscardsCheckedRootAfterAuthorityChanges(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, p, a, n, binding := inspected(t)
-			n.list = func(store.ListRequest) (*store.ListResponse, error) {
+			n.list = func(client.ListRequest) (*client.ListResponse, error) {
 				test.change(p, a)
-				return &store.ListResponse{Binding: binding}, nil
+				return &client.ListResponse{Binding: binding}, nil
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
 			if out != nil || len(n.lists) != 1 {
@@ -370,7 +370,7 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 	for _, code := range []string{"WORKSPACE_NOT_FOUND", "WORKSPACE_PATH_REFUSED", "WORKSPACE_RACE_DETECTED", "WORKSPACE_ROOT_CHANGED", "WORKSPACE_REQUEST_CANCELLED"} {
 		t.Run(code, func(t *testing.T) {
 			s, _, _, n, _ := inspected(t)
-			n.list = func(store.ListRequest) (*store.ListResponse, error) {
+			n.list = func(client.ListRequest) (*client.ListResponse, error) {
 				return nil, &authority.Failure{Code: code, Source: "private-native-setting", Retry: "never", Stage: "root", Reason: "unsafe_root"}
 			}
 			out, err := s.Bootstrap(context.Background(), bootstrapRequest("."))
@@ -387,9 +387,9 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 	}
 	s, _, _, n, binding := inspected(t)
 	ctx, cancel := context.WithCancel(context.Background())
-	n.list = func(store.ListRequest) (*store.ListResponse, error) {
+	n.list = func(client.ListRequest) (*client.ListResponse, error) {
 		cancel()
-		return &store.ListResponse{Binding: binding}, nil
+		return &client.ListResponse{Binding: binding}, nil
 	}
 	out, err := s.Bootstrap(ctx, bootstrapRequest("."))
 	if out != nil {
@@ -401,26 +401,26 @@ func TestContextPreservesNativeRefusalAndCancellation(t *testing.T) {
 func TestContextRequiresNativeBindingRatherThanPolicyMetadata(t *testing.T) {
 	for _, test := range []struct {
 		name, code string
-		change     func(*store.ListResponse)
+		change     func(*client.ListResponse)
 	}{
 		{"missing response", "WORKSPACE_HELPER_FAILED", nil},
-		{"missing native binding", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding = nil }},
-		{"missing selected directory", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.RelativePath = "" }},
-		{"different selected directory", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.RelativePath = "other" }},
-		{"malformed root", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.Root = "relative" }},
-		{"malformed inode", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Inode = "not-an-inode" }},
-		{"different root", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.Root = "/work/foreign" }},
-		{"different ancestor", "WORKSPACE_HELPER_FAILED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Path = "/" }},
-		{"different device", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Device = "9" }},
-		{"different inode", "WORKSPACE_ROOT_CHANGED", func(out *store.ListResponse) { out.Binding.ApprovedRoot.Inode = "9" }},
+		{"missing native binding", "WORKSPACE_HELPER_FAILED", func(out *client.ListResponse) { out.Binding = nil }},
+		{"missing selected directory", "WORKSPACE_HELPER_FAILED", func(out *client.ListResponse) { out.Binding.RelativePath = "" }},
+		{"different selected directory", "WORKSPACE_ROOT_CHANGED", func(out *client.ListResponse) { out.Binding.RelativePath = "other" }},
+		{"malformed root", "WORKSPACE_HELPER_FAILED", func(out *client.ListResponse) { out.Binding.Root = "relative" }},
+		{"malformed inode", "WORKSPACE_HELPER_FAILED", func(out *client.ListResponse) { out.Binding.ApprovedRoot.Inode = "not-an-inode" }},
+		{"different root", "WORKSPACE_ROOT_CHANGED", func(out *client.ListResponse) { out.Binding.Root = "/work/foreign" }},
+		{"different ancestor", "WORKSPACE_HELPER_FAILED", func(out *client.ListResponse) { out.Binding.ApprovedRoot.Path = "/" }},
+		{"different device", "WORKSPACE_ROOT_CHANGED", func(out *client.ListResponse) { out.Binding.ApprovedRoot.Device = "9" }},
+		{"different inode", "WORKSPACE_ROOT_CHANGED", func(out *client.ListResponse) { out.Binding.ApprovedRoot.Inode = "9" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			s, _, _, n, binding := inspected(t)
-			n.list = func(store.ListRequest) (*store.ListResponse, error) {
+			n.list = func(client.ListRequest) (*client.ListResponse, error) {
 				if test.change == nil {
 					return nil, nil
 				}
-				out := &store.ListResponse{Binding: binding}
+				out := &client.ListResponse{Binding: binding}
 				test.change(out)
 				return out, nil
 			}
@@ -451,24 +451,24 @@ type contextContractNative struct {
 	readErr            error
 }
 
-func contextContractBinding(relative string) *store.DirectoryBinding {
+func contextContractBinding(relative string) *client.DirectoryBinding {
 	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
-	return &store.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
+	return &client.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
 }
-func (n *contextContractNative) List(_ context.Context, r store.ListRequest) (*store.ListResponse, error) {
+func (n *contextContractNative) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	n.lists++
-	return &store.ListResponse{Binding: contextContractBinding(r.RelativePath)}, n.err
+	return &client.ListResponse{Binding: contextContractBinding(r.RelativePath)}, n.err
 }
-func (n *contextContractNative) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
+func (n *contextContractNative) Inspect(_ context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	n.inspections++
 	return contextContractBinding(r.RelativePath), n.err
 }
-func (n *contextContractNative) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+func (n *contextContractNative) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	if n.readErr != nil {
 		return nil, n.readErr
 	}
 	live := port.Root{Path: "/work", Device: "7", Inode: "8"}
-	return &store.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
+	return &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
 }
 
 func contextContractFixture(t *testing.T) (leased, *contextContractNative) {

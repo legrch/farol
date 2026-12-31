@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -18,7 +18,7 @@ type Grants struct {
 	HostID      string
 	// Scratch opens the private directory the clients of the lifetime work in.
 	// It answers the same one on every call.
-	Scratch func(context.Context) (store.Scratch, error)
+	Scratch func(context.Context) (repo.Scratch, error)
 	// Verifier makes the check of one sealed authority.
 	Verifier func() codexclient.SelectionVerifier
 	Now      func() time.Time

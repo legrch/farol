@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
@@ -110,15 +110,15 @@ func TestListAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 // CPU-only real policy and contract, with an injected filesystem boundary.
 type listNativeFixture struct {
 	files.Unasked
-	result store.ListResponse
+	result client.ListResponse
 	calls  int
 	after  func()
 }
 
-func (w *listNativeFixture) Read(context.Context, store.ReadRequest) (*store.ReadResponse, error) {
+func (w *listNativeFixture) Read(context.Context, client.ReadRequest) (*client.ReadResponse, error) {
 	panic("unexpected read")
 }
-func (w *listNativeFixture) List(context.Context, store.ListRequest) (*store.ListResponse, error) {
+func (w *listNativeFixture) List(context.Context, client.ListRequest) (*client.ListResponse, error) {
 	w.calls++
 	if w.after != nil {
 		w.after()
@@ -140,7 +140,7 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo
 	access := accessrepo.New()
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
-	native := &listNativeFixture{result: store.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
+	native := &listNativeFixture{result: client.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
 	contract := contracted(t, discoveryAccess{Repository: access, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
 	calls := new(int)
 	method := List(opened(t))(Route{take: func(_ context.Context, expected authority.Binding, _ authority.Capability) (workspaces, error) {
@@ -165,12 +165,12 @@ func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 		t.Fatal("list lost identity/partial state")
 	}
 	// Nothing left out: the answer carries no counts at all.
-	native.result = store.ListResponse{}
+	native.result = client.ListResponse{}
 	out = invokeRead(t, method, body)
 	if out.Status != "ok" || !strings.Contains(string(out.Data), `"entries":[]`) || strings.Contains(string(out.Data), `"truncated":true`) || strings.Contains(string(out.Data), `"unshown"`) {
 		t.Fatal("empty result not explicit")
 	}
-	native.result = store.ListResponse{Unshown: folder.Unshown{Links: 3, Special: 1}}
+	native.result = client.ListResponse{Unshown: folder.Unshown{Links: 3, Special: 1}}
 	out = invokeRead(t, method, body)
 	result = wire.ComputerListResponse{}
 	if out.Status != "ok" || wire.Validate("ComputerListResponse", out.Data) != nil || json.Unmarshal(out.Data, &result) != nil || result.Unshown == nil || *result.Unshown != (wire.ComputerUnshown{Links: 3, Special: 1}) {

@@ -24,7 +24,7 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -48,7 +48,7 @@ type connectorInputs struct {
 	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (computerclient.ConnectorTransport, error)
 
 	held     *ComputerIngress
-	shared   rootinfra.Root
+	shared   accessrepo.Root
 	store    *settingsStoreFixture
 	publish  wire.ComputerAuthorityPublication
 	endpoint *connectorEndpointFixture
@@ -113,7 +113,7 @@ func TestConnectorCompositionRefusesAnIncompleteOne(t *testing.T) {
 		}
 	}
 	// A composition with no owner at all gets the same refusal.
-	c, err := container.ComputerConnector(context.Background(), rootinfra.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
+	c, err := container.ComputerConnector(context.Background(), accessrepo.Root{}, nil, workspacerpc.Typed{}, nil, nil, nil, nil, "", nil, nil, nil, nil, nil, nil)
 	if c != nil || !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 		t.Fatal("no owner accepted", err)
 	}

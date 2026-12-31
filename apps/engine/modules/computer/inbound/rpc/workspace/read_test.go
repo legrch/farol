@@ -13,7 +13,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -264,7 +264,7 @@ func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
 	method, native, _, body := readFixture(t)
 	body.Range = &wire.ComputerReadRange{Offset: "18446744073709551615", Length: 4}
 	next := uint64(math.MaxUint64)
-	native.result = store.ReadResponse{Text: "🌊", Bytes: math.MaxUint64, Page: &store.Page{Offset: math.MaxUint64, Size: math.MaxUint64, NextOffset: &next}}
+	native.result = client.ReadResponse{Text: "🌊", Bytes: math.MaxUint64, Page: &client.Page{Offset: math.MaxUint64, Size: math.MaxUint64, NextOffset: &next}}
 	out := invokeRead(t, method, body)
 	if out.Status != "ok" || wire.Validate("ComputerReadResponse", out.Data) != nil {
 		t.Fatalf("wrong response %s", out.Data)

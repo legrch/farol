@@ -12,7 +12,7 @@ func (c *Capability) Select(ctx context.Context, expected authority.Binding, kin
 		return nil, unavailable()
 	}
 	// Exactly one immutable ordinary read lease for this entire parsed operation.
-	// Computer's snapshot gate encloses the existing Task/Chat no-IO owner gate.
+	// Computer's snapshot gate encloses the existing Chat no-IO owner gate.
 	lease, err := c.admitJoined(ctx, kind)
 	return expect(lease, err, expected)
 }

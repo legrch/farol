@@ -10,7 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -103,7 +103,7 @@ func TestOnlyTheRootInspectionReadsGit(t *testing.T) {
 // notes how many approval reads preceded each inspection and scripts the Git
 // discovery.
 type inspected struct {
-	store.Folders
+	client.Folders
 	approvals *int
 	at        []int
 	git       *authority.GitMetadata
@@ -122,12 +122,12 @@ func (n *inspected) GitMetadata(_ context.Context, root port.Root, history bool)
 	return n.git, n.gitErr
 }
 
-func (n *inspected) Inspect(_ context.Context, r store.ListRequest) (*store.DirectoryBinding, error) {
+func (n *inspected) Inspect(_ context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	n.at = append(n.at, *n.approvals)
 	if n.during != nil {
 		n.during()
 	}
-	return &store.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot,
+	return &client.DirectoryBinding{RelativePath: r.RelativePath, Root: r.Workspace.Root, ApprovedRoot: r.Workspace.ApprovedRoot,
 		ApprovedPhysical: port.Root{Path: r.Workspace.Root, Device: "56", Inode: "78"}}, nil
 }
 

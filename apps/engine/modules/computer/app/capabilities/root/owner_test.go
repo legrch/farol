@@ -1,0 +1,44 @@
+package root
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+)
+
+// launch is one admissible participant publication.
+func launch() repo.ConnectorLaunch {
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, FilePolicy: authority.RootScopedFiles,
+		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/w", Access: authority.ReadAccess}},
+		Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork,
+		Commands: authority.NoCommands, ExpiresAt: time.UnixMilli(1000).Add(time.Hour)}
+	policy, ownership := connector.LaunchPolicy(approval, false, false)
+	return repo.ConnectorLaunch{Approval: approval, TurnCorrelation: "turn",
+		Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 1, LaunchDigest: "digest"},
+		Admission: authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1},
+			AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 1, Policy: policy},
+		Participant: authority.ParticipantAdmission{ParticipantID: "participant", Role: authority.Main, MutationOwnership: ownership}}
+}
+
+func TestOwnerIsBuiltOverTheGuardOfTheSlot(t *testing.T) {
+	f := newFixture(t)
+	c := New(f.dependencies())
+	parts, _ := c.Guard(connector.Host{}, connectorwire.Publication{}, 1)
+	if owner, err := c.Owner(parts, repo.ConnectorLaunch{}); owner != nil || err == nil || parts.Owner != nil {
+		t.Fatal("a refused launch wrote an owner", owner, err, parts.Owner)
+	}
+	owner, err := c.Owner(parts, launch())
+	if err != nil || owner == nil || parts.Owner == nil || owner != any(parts.Owner) {
+		t.Fatal("owner of the slot", err)
+	}
+	// The gates made: the guard's, the refused owner's and the owner's.
+	guarded := f.gates[0]
+	if err := owner.Publish(context.Background()); guarded.locked == 0 {
+		t.Fatal("the owner did not ask the slot's guard", err)
+	}
+}

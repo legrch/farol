@@ -10,20 +10,22 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
+	codec "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
 
-func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversation.Turns, *browser, conversation.Input) {
+func sharedTurns(t *testing.T) (*conversation.Facade, *served, *conversation.Turns, *browser, conversation.Input) {
 	t.Helper()
 	_, _, input := fixture(t)
 	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Codec{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,14 +33,24 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 	return facade, service, turns, b, input
 }
 
+// served is the service of the live turns beside their owner, which sends them.
+type served struct {
+	*turn.Service
+	live *turncap.Capability
+}
+
 // turnsOver is the facade and the service of the live turns of one Chat owner.
-func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Facade, *turn.Service, *conversation.Turns) {
+func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Facade, *served, *conversation.Turns) {
 	t.Helper()
-	service, err := turn.New(turn.Dependencies{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{}})
+	live, err := turncap.New(turncap.Dependencies{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return conversation.New(s), service, conversation.NewTurns(turn.For(service))
+	service, err := turn.New(turn.Dependencies{Turns: live})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return conversation.New(s), &served{service, live}, conversation.NewTurns(live)
 }
 
 func mustPromote(t *testing.T, f *conversation.Facade, input conversation.Input) *conversation.Handle {
@@ -70,7 +82,7 @@ func TestARetainedTurnIsTheOneTheRegistrySends(t *testing.T) {
 	live := mustPromote(t, facade, input)
 	checked := 0
 	mustRetain(t, turns, "handle", input.Binding, live, func(context.Context) error { checked++; return nil })
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil || checked != 1 || b.sends != 1 {
+	if _, err := service.live.Send(ctx, "handle"); err != nil || checked != 1 || b.sends != 1 {
 		t.Fatal(err, checked, b.sends)
 	}
 }
@@ -82,10 +94,10 @@ func TestAnUnknownOrAbsentTurnIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, absent := range []*conversation.Handle{nil, {}} {
-		if err := turns.Retain(ctx, "absent", input.Binding, absent, nil); err != turn.ErrHandleRefused {
+		if err := turns.Retain(ctx, "absent", input.Binding, absent, nil); err != capability.ErrHandleRefused {
 			t.Fatal(err)
 		}
-		if _, err := service.State(ctx, turn.StateQuery{Handle: "absent"}); err != turn.ErrHandleRefused {
+		if _, err := service.State(ctx, turn.StateQuery{Handle: "absent"}); err != capability.ErrHandleRefused {
 			t.Fatal(err)
 		}
 	}
@@ -100,23 +112,23 @@ func TestCrossedConversationCannotPublishOrReplaceATurn(t *testing.T) {
 	a := mustPromote(t, facade, input)
 	mustRetain(t, turns, "original", input.Binding, a, nil)
 	for _, id := range []string{"original", "crossed"} {
-		if err := turns.Retain(ctx, id, input.Binding, b, nil); err != turn.ErrHandleRefused {
+		if err := turns.Retain(ctx, id, input.Binding, b, nil); err != capability.ErrHandleRefused {
 			t.Error("crossed registration succeeded", id)
 		}
 	}
 	if got, err := service.State(ctx, turn.StateQuery{Handle: "original"}); err != nil || got.State.Binding.TurnID != input.Binding.TurnID {
 		t.Error("original entry lost", got, err)
 	}
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "crossed"}); err == nil || browser.sends != 0 {
+	if _, err := service.live.Send(ctx, "crossed"); err == nil || browser.sends != 0 {
 		t.Error("send reached a conversation", err, browser.sends)
 	}
-	if frames, err := service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: "crossed"}); err != turn.ErrHandleRefused || frames != nil {
+	if frames, err := service.ReadEvents(ctx, turn.ReadEventsQuery{Handle: "crossed"}); err != capability.ErrHandleRefused || frames != nil {
 		t.Error("read reached a conversation", frames, err)
 	}
-	if _, err := service.AcknowledgeFrame(ctx, turn.AcknowledgeFrameCommand{Handle: "crossed", Sequence: 1}); err != turn.ErrHandleRefused {
+	if _, err := service.AcknowledgeFrame(ctx, turn.AcknowledgeFrameCommand{Handle: "crossed", Sequence: 1}); err != capability.ErrHandleRefused {
 		t.Error("frame acknowledgement reached a conversation", err)
 	}
-	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "crossed", ResultID: "result"}); err != turn.ErrHandleRefused {
+	if _, err := service.Acknowledge(ctx, turn.AcknowledgeCommand{Handle: "crossed", ResultID: "result"}); err != capability.ErrHandleRefused {
 		t.Error("result acknowledgement reached a conversation", err)
 	}
 }

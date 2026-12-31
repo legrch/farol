@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -14,11 +14,11 @@ import (
 // current validates under the selected owners and retains their locks through
 // the callback. Only one workspace-parent mkdir, final file publication or value
 // disclosure runs inside it; preparation/staging and journal IO stay outside. Exclusions bind.
-func (s *engine) current(ctx context.Context, workspaceID, path string, expected *store.MutationDescriptor, disclose func() error) (store.MutationDescriptor, error) {
+func (s *engine) current(ctx context.Context, workspaceID, path string, expected *client.MutationDescriptor, disclose func() error) (client.MutationDescriptor, error) {
 	if s.owner != nil {
 		return s.owner.current(ctx, workspaceID, path, expected, disclose)
 	}
-	var descriptor store.MutationDescriptor
+	var descriptor client.MutationDescriptor
 	if ctx == nil || ctx.Err() != nil {
 		return descriptor, authority.Fail("WORKSPACE_MUTATION_CANCELLED", "native-workspace")
 	}
@@ -51,7 +51,7 @@ func (s *engine) current(ctx context.Context, workspaceID, path string, expected
 		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
 			return reject(err)
 		}
-		descriptor = store.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
+		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: port.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
 		depth := len(strings.Split(strings.TrimPrefix(scope.Root, "/"), "/"))
 		if scope.Root == "/" {
 			depth = 0

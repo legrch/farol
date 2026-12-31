@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/tests/support/mapping"
@@ -34,7 +33,7 @@ func TestRootEffectsGateMembership(t *testing.T) {
 			return root.root.Refresh(ctx)
 		},
 		"hold": func() error {
-			return (publication.Session[*container.ConnectorParts]{Publications: root.root}).HoldPublication(func() error { return nil })
+			return (publication.Session[*connectorParts]{Publications: root.root}).HoldPublication(func() error { return nil })
 		},
 		"promote": func() error {
 			_, err := root.promoteRead(ctx, "gate-promote", readPromotion{})

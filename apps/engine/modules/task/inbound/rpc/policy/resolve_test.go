@@ -74,8 +74,6 @@ func policyRefused() *envelope.Outcome {
 	return &envelope.Outcome{Status: "refused", Code: "invalid_ingress_request"}
 }
 
-func policyBody(raw string) envelope.Request { return envelope.Request{Body: []byte(raw)} }
-
 func policyOK(data string) *envelope.Outcome {
 	return &envelope.Outcome{Status: "ok", Data: json.RawMessage(data)}
 }

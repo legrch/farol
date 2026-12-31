@@ -7,7 +7,7 @@ import (
 )
 
 // CurrentTaskAdmission is injected by trusted composition for this route's
-// current admitted execution correlation, for Task/Chat consumers as well.
+// current admitted execution correlation, for Chat consumers as well.
 // WithCurrent calls inspect exactly once
 // with an independent value, serialized against admission/revoke/binding
 // changes. nil means no current admission; errors mean unavailable, not absent.

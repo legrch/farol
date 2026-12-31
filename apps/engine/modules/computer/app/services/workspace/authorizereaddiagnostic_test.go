@@ -5,28 +5,28 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
 type capturedBinding struct {
 	*native
-	value *store.ReadDiagnosticSnapshot
+	value *client.ReadDiagnosticSnapshot
 }
 
 // The diagnostic is bound to the caller, the grant and the descriptor of the
 // admission.
 func TestReadDiagnosticBindsTheAdmission(t *testing.T) {
 	s, _, _, n, _, r := fixture(t)
-	var value store.ReadDiagnosticSnapshot
+	var value client.ReadDiagnosticSnapshot
 	r.RelativePath = "note.md"
 	s.workspace = capturedBinding{n, &value}
 	if _, err := diagnostic(s, r); err != nil {
 		t.Fatal(err)
 	}
-	want := store.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "note.md", AuthorityID: "grant", ComputerID: "computer",
+	want := client.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "note.md", AuthorityID: "grant", ComputerID: "computer",
 		Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, ParticipantID: "critic", ComputerGeneration: 3, Mode: authority.Subtree,
-		Descriptor: store.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}}
+		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}}
 	if !reflect.DeepEqual(value, want) {
 		t.Fatalf("bound another admission %#v", value)
 	}

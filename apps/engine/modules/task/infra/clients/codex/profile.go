@@ -10,9 +10,20 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
+// HomeName is the folder of an account's home in which its Codex keeps its
+// profile.
+const HomeName = ".codex"
+
 // Home is where the Codex of an account keeps its profile.
 func Home(accountHome string) string {
-	return filepath.Join(accountHome, ".codex")
+	return filepath.Join(accountHome, HomeName)
+}
+
+// WorkFolder is the folder below the state directory in which the commands of
+// the daemon and the checks and connections of Codex work. They have one of
+// their own: the scratch of the clients has to stay empty.
+func WorkFolder(state string) string {
+	return filepath.Join(state, "codex-agent")
 }
 
 // ProfileSelection is the comparable selection a profile lifetime seals.

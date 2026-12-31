@@ -3,7 +3,7 @@ package filesystem
 import (
 	"strconv"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"golang.org/x/sys/unix"
 )
 
@@ -63,7 +63,7 @@ func (w *mutationWalk) check() error {
 	}
 	return nil
 }
-func (m *Mutable) root(d store.MutationDescriptor) (*mutationWalk, int, error) {
+func (m *Mutable) root(d client.MutationDescriptor) (*mutationWalk, int, error) {
 	parts, err := components(d.Root, true, false)
 	if err != nil {
 		return nil, -1, err

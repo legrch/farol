@@ -46,6 +46,7 @@ var steps = map[string]string{
 	// Only a retirement replaces a journal; no start reaches it.
 	"journal replacement": "apps/engine/modules/chat/infra/repos/lifecycle.(*disk).replace",
 	"settings freeze":     "apps/engine/modules/computer/app/capabilities/settings.(*Capability).Read",
+	"process drain":       "apps/engine/modules/computer/app/capabilities/command.(*Capability).DrainProcesses",
 	// A retired read asks its lease again after the store answered it.
 	"archive recheck": "apps/engine/modules/chat/app/services/archive.recheck",
 }

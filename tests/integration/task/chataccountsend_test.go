@@ -129,7 +129,7 @@ func TestReadIntentAccountApprovalGuardsFinalDisclosure(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.prepare(t, h.HandleId)
-			actual := heldTurn{h.HandleId, f.ingress.Service}
+			actual := heldTurn{h.HandleId, f.ingress}
 			verified := false
 			f.physical.verifyHook = func() {
 				verified = true
@@ -182,7 +182,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.prepare(t, h.HandleId)
-			actual := heldTurn{h.HandleId, f.ingress.Service}
+			actual := heldTurn{h.HandleId, f.ingress}
 			if err = actual.Send(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -204,7 +204,7 @@ func TestReadIntentAccountApprovalIsRetainedOnExactFollowup(t *testing.T) {
 				t.Fatal("followup identity lost")
 			}
 			f.prepare(t, follow.HandleId)
-			second := heldTurn{follow.HandleId, f.ingress.Service}
+			second := heldTurn{follow.HandleId, f.ingress}
 			if state, err := second.State(ctx); err != nil || state.ProviderConversationID != result.ProviderConversationID {
 				t.Fatal("provider identity lost", state, err)
 			}

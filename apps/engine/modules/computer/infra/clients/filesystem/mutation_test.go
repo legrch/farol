@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"golang.org/x/sys/unix"
@@ -114,28 +114,28 @@ func TestMutationInjectedExclusionsRootParentAndGuard(t *testing.T) {
 func TestMutationInjectedRefusalsBeforeAnyEffect(t *testing.T) {
 	for _, c := range []struct {
 		name, code string
-		change     func(*store.MutationRequest) context.Context
+		change     func(*client.MutationRequest) context.Context
 	}{
-		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *store.MutationRequest) context.Context {
+		{"content that is not text", "WORKSPACE_INVALID_REQUEST", func(r *client.MutationRequest) context.Context {
 			r.Operation = mutation.Write{RelativePath: "nested/note.md", Content: "\xff"}
 			return context.Background()
 		}},
-		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*store.MutationRequest) context.Context {
+		{"cancelled already", "WORKSPACE_MUTATION_CANCELLED", func(*client.MutationRequest) context.Context {
 			ctx, cancel := context.WithCancel(context.Background())
 			cancel()
 			return ctx
 		}},
-		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *store.MutationRequest) context.Context {
+		{"more exclusions than are enforced", "WORKSPACE_POLICY_TOO_LARGE", func(r *client.MutationRequest) context.Context {
 			for i := range 64 {
 				r.Workspace.WriteDeniedPaths = append(r.Workspace.WriteDeniedPaths, fmt.Sprintf("excluded-%d", i))
 			}
 			return context.Background()
 		}},
-		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *store.MutationRequest) context.Context {
+		{"approved folder without its identity", "WORKSPACE_INVALID_REQUEST", func(r *client.MutationRequest) context.Context {
 			r.Workspace.ApprovedRoot.Inode = ""
 			return context.Background()
 		}},
-		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *store.MutationRequest) context.Context {
+		{"root outside the approved folder", "WORKSPACE_INVALID_REQUEST", func(r *client.MutationRequest) context.Context {
 			r.Workspace.ApprovedRoot.Path = "/other"
 			return context.Background()
 		}},

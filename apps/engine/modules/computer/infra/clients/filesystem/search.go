@@ -6,20 +6,20 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	folderdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
 
-var _ store.Files = (*Workspace)(nil)
+var _ client.Files = (*Workspace)(nil)
 
 // Search is descriptor-bound, with the active helper's file/scan/result bounds.
 // It searches LF-delimited UTF-8 lines and returns workspace-relative paths.
 // Result flags are independent: neither an empty nor a partial result proves
 // absence. Like List/Read, this is not an atomic snapshot of the whole tree.
-func (w *Workspace) Search(ctx context.Context, request store.SearchRequest) (*store.SearchResponse, error) {
+func (w *Workspace) Search(ctx context.Context, request client.SearchRequest) (*client.SearchResponse, error) {
 	if err := cancelled(ctx); err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func (w *Workspace) Search(ctx context.Context, request store.SearchRequest) (*s
 	if !end.IsZero() && end.Before(deadline) {
 		deadline = end
 	}
-	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &store.SearchResponse{Binding: binding, Matches: make([]store.SearchMatch, 0)}}
+	scan := searchScan{ctx: ctx, deadline: deadline, workspace: w, root: root, policy: p, expression: expression, result: &client.SearchResponse{Binding: binding, Matches: make([]client.SearchMatch, 0)}}
 	if len(parts) == 0 {
 		if p.exact != nil {
 			return nil, refusal("WORKSPACE_PATH_REFUSED")
@@ -129,7 +129,7 @@ type searchScan struct {
 	root                                int
 	policy                              policy
 	expression                          *regexp.Regexp
-	result                              *store.SearchResponse
+	result                              *client.SearchResponse
 	entries, directories, bytes, output int
 	stop                                bool
 	// stores are the repository directories to search last. What is passed over

@@ -2,27 +2,26 @@
 
 Status: Computer-owned source adapter only. This slice starts from pinned
 dependency-only UNACCEPTED 94c2beb1e81a08f7f36656d88fb4a59885ea5992; accepted
-integration remains acb131d9e7d483296d4edac262cf881cddfb91bb. Chat/Task
+integration remains acb131d9e7d483296d4edac262cf881cddfb91bb. Chat
 admission and Computer authority/lease/discovery dependencies are not production
 acceptance. There is no normal app registration, authority producer, real
-Chat/Task owner, persistence adapter, package or installed G1 qualification in
+Chat owner, persistence adapter, package or installed G1 qualification in
 this slice.
 
-## Published owners and consumer mapping
+## Published owner and consumer mapping
 
 infra/peers/admission.NewChat accepts only the concrete published
 apps/engine/modules/chat/inbound/peers/admission.Current for one ordinary model turn.
-NewTask accepts only apps/engine/modules/task/inbound/peers/admission.Contract for one
-delegated coding task. Both implement Computer's existing
-peer.CurrentTaskAdmission; their private interfaces support labelled injected
-contract doubles in tests, not additional production constructors.
+It implements Computer's existing
+peer.CurrentTaskAdmission; its private interface supports labelled injected
+contract doubles in tests, not additional production constructors. Computer
+admits no delegated coding task.
 
-Trusted assembly selects the appropriate successful owning admission before
-calling either constructor. Construction does not inspect, admit or prove current
+Trusted assembly selects the successful owning admission before
+calling the constructor. Construction does not inspect, admit or prove current
 membership. It cannot select a task from request IDs, provider lineage, status,
 a cached launch document, a restored Computer participant or an ambient latest
-task. An ordinary Chat failure never selects the delegated Task owner, or vice
-versa. Each call uses that same selected published owner again.
+task. Each call uses that same selected published owner again.
 
 Owner/session/task/TaskEpoch/participant/turn are explicitly copied into an
 independent Computer binding, without aliases or numeric narrowing. The peers
@@ -36,8 +35,8 @@ Only existing Computer error vocabulary crosses this peer:
 
 | Published owner fact                                                 | Computer failure                                       |
 | -------------------------------------------------------------------- | ------------------------------------------------------ |
-| Chat mismatch / Task identity mismatch                               | AUTHORITY_TASK_MISMATCH / task-grant                   |
-| Chat/Task cancelled or cancelled context                             | WORKSPACE_REQUEST_CANCELLED / native-workspace         |
+| Chat mismatch                                                        | AUTHORITY_TASK_MISMATCH / task-grant                   |
+| Chat cancelled or cancelled context                                  | WORKSPACE_REQUEST_CANCELLED / native-workspace         |
 | Invalid, unavailable, unsettled, unknown or unclassified owner error | COMPUTER_AUTHORITY_STORE_UNAVAILABLE / authority-store |
 
 Every mapped failure has retry=never. The authority-store label is the existing
@@ -50,7 +49,7 @@ No refusal/unknown operation is retried, reselected or reexecuted.
 Root assembly, owned by Core/Lead, needs these existing constructors. The values
 below are already trusted owner objects/values, not parsed request bodies:
 
-    current, err := peeradmission.NewChat(chatCurrent) // or NewTask(taskCurrent)
+    current, err := peeradmission.NewChat(chatCurrent)
     if err != nil {
         return err
     }
@@ -85,7 +84,7 @@ active owning call's turn/generation/CallID; a response echo matching request
 IDs is correlation, not owner proof. This slice introduces no competing wire.
 
 Order remains native Computer qualification -> Computer snapshot gate ->
-synchronous published Chat/Task owner gate -> pure inspection/disclosure.
+synchronous published Chat owner gate -> pure inspection/disclosure.
 The entire owner entry and callback perform no IO, journal work, mutation or
 reentrancy. Workspace IO runs after these gates return. No owner-held path may
 enter Computer. Completion/revoke invalidates under the owning lifecycle gate,
@@ -107,9 +106,8 @@ generation/lineage tombstones and unknown publication fences.
 
 The Chat application still needs its real BoundTurn owner and durable committed
 admission/persistence sequencing described by Chat's published admission proposal.
-Delegated Task needs its selected existing lifecycle owner and corresponding
-persistence fence. Provider status, restored metadata and in-memory stand-ins
-cannot replace either. Restart/reconnect requires independently current real
+Provider status, restored metadata and in-memory stand-ins
+cannot replace it. Restart/reconnect requires independently current real
 membership plus the original Computer ceiling; it cannot resurrect an unknown or
 revoked route. Backend incarnation, TaskEpoch, Computer generation, turn generation
 and CallID remain separate. No peer-owned journal or second authority is added.

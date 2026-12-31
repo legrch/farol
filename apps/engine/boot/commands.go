@@ -15,7 +15,7 @@ import (
 	tunnelinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/tunnel"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/release/inbound/cli/launcher"
-	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
+	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	fenceinfra "github.com/legrch/farol/pkg/fence"
 	"github.com/legrch/netgex/command"

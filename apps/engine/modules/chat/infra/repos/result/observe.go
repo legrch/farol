@@ -17,7 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -187,7 +187,7 @@ func archiveFile(ctx context.Context, d *resultDisk, name string, limit int) ([]
 	return raw, nil
 }
 
-func (a *archiveDisk) record(ctx context.Context, key string) (*store.ArchivedReply, string, error) {
+func (a *archiveDisk) record(ctx context.Context, key string) (*repo.ArchivedReply, string, error) {
 	raw, err := archiveFile(ctx, a.d, key+".attempt", journal.MaxResultRecordBytes)
 	if err != nil {
 		return nil, "", err
@@ -208,13 +208,13 @@ func (a *archiveDisk) record(ctx context.Context, key string) (*store.ArchivedRe
 	if !utf8.Valid(q.Payload) {
 		return nil, q.Binding.OwnerID, nil
 	}
-	return &store.ArchivedReply{Summary: store.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: digest}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
+	return &repo.ArchivedReply{Summary: repo.ArchiveSummary{Key: key, ProfileID: q.Binding.ProfileID, OwnerID: q.Binding.OwnerID, BackendGeneration: q.Binding.BackendGeneration, OperationID: q.Binding.OperationID, ResultID: q.Result.ID, ConversationID: q.Conversation.ProviderConversationID, RecordedOutcome: string(q.Result.Outcome), Bytes: len(q.Payload), Digest: digest}, Text: string(q.Payload)}, q.Binding.OwnerID, nil
 }
 
 // A visitor streams qualified metadata to the retired namespace projection.
 // It never escapes the original read-only claim or exposes unverified text.
 // The answer says whether the namespace holds anything it could not show.
-func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func(store.ArchiveSummary) error) (unresolved bool, err error) {
+func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func(repo.ArchiveSummary) error) (unresolved bool, err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)
@@ -301,7 +301,7 @@ func (a *Archive) observeArchive(ctx context.Context, ownerID string, visit func
 	return unresolved, nil
 }
 
-func (a *Archive) readArchive(ctx context.Context, selection store.ArchiveReadSelection) (result *store.ArchivedReply, err error) {
+func (a *Archive) readArchive(ctx context.Context, selection repo.ArchiveReadSelection) (result *repo.ArchivedReply, err error) {
 	ctx, cancel := context.WithTimeout(ctx, a.limit)
 	defer cancel()
 	disk, err := openArchiveDisk(ctx, a.root)

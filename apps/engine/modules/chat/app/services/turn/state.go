@@ -15,20 +15,11 @@ type StateResult struct {
 	State   domainconversation.State
 }
 
-// State reads the exact live owner. It is a projection, never a Send grant, a
-// delivery acknowledgement or a claim about the page.
+// State reads the live state of a retained turn.
 func (s *Service) State(ctx context.Context, query StateQuery) (*StateResult, error) {
-	held, err := s.find(query.Handle)
+	binding, state, err := s.parts.Turns.State(ctx, query.Handle)
 	if err != nil {
 		return nil, err
 	}
-	out := &StateResult{Binding: held.binding}
-	err = held.live.WithConversation(ctx, func(state domainconversation.State) error {
-		out.State = state
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
+	return &StateResult{Binding: binding, State: state}, nil
 }

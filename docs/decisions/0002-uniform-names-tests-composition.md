@@ -78,13 +78,11 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   exercised by the tests of the functions that use it.
 - The rule applies outside `boot/`, `cmd/` (thin entry points) and generated
   `gen/` code. Do not add empty test files for declaration-only files.
-- Amended 2026-12-31: `boot/container` holds tests of its own protocols: start,
-  close, freeze, the order of owners and private wiring that no public
-  operation shows. `x_test.go` stands beside `x.go`, and `container_test.go`
-  holds what several of them share. These tests catch faults of private wiring
-  that no public operation shows, and opening the composition for tests would
-  be worse. No file there needs a test, and `boot`, `boot/bind` and every
-  `testdata/` below `boot` hold none.
+- Decided by the owner on 2026-12-31: nothing below `boot` holds a test or a
+  `testdata/`, `boot/container` included. It only configures and assembles, so a
+  test there shows a rule in the wrong place: the rule moves to its module and
+  the test with it. The wiring is proved from outside, over the public commands
+  and pipes, under `tests/`.
 
 ### 3. Composition root
 
@@ -92,8 +90,7 @@ errors.New("missing")`, `var pattern = regexp.MustCompile(…)`) is not
   `server.go` (the server of serve). `boot/bind` holds the typed calls in
   `chat.go`, `computer.go` and `task.go`. The only subpackages are
   `boot/bind` and `boot/container`. Test data and tests of the engine's public
-  behavior belong under `tests/`; `boot/container` keeps the tests of its own
-  protocols (amended 2026-12-31, decision 2).
+  behavior belong under `tests/` (decision 2).
 - In `boot/container`, `container.go` records what every module shares,
   `shared.go` wires shared values, `serve.go` orders startup, `close.go` orders
   shutdown and `commands.go` holds the one-shot roots. Each module has its file,
@@ -281,20 +278,20 @@ reach, because classifying a type widens those sites.
 
 ## Relation to ADR-0001
 
-| ADR-0001 statement                                                                                                                                              | ADR-0002                                                                                                  |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Operation types table, effect classification, explicit mapping, no DTO aliases, operation files, services versus capabilities, domain privacy, wire-name freeze | Kept.                                                                                                     |
-| "Underscores appear only in `_test.go` and generated files."                                                                                                    | Superseded: also Go toolchain `_GOOS`/`_GOARCH` suffixes.                                                 |
-| "package and directory names need not match"                                                                                                                    | Superseded: the clause equals the directory.                                                              |
-| "Production file semantic word counts … remain manual review concerns; the existing lexical file-name guard remains unchanged."                                 | Superseded: file stems are checked against the package vocabulary.                                        |
-| Catch-all list `util` … `manager`                                                                                                                               | Extended with `info`, `record`, `base`, `impl`.                                                           |
-| "Facet suites (`native`, `race`, `fuzz`, `integration`, `composition`) are legitimate without a same-named production file."                                    | Superseded: no unpaired tests except `<package>_test.go`.                                                 |
-| "A test without a same-named subject is reviewed, not rejected."                                                                                                | Superseded: rejected.                                                                                     |
-| "Composition across services belongs in `boot` or integration tests."                                                                                           | Superseded: integration tests under `tests/`; `boot/container` tests only its own protocols (2026-12-31). |
-| "Tests sit next to their subject" and "Do not add empty test files for symmetry."                                                                               | Kept; every file with behavior now has its test.                                                          |
-| "Go file-naming rules do not apply to TypeScript."                                                                                                              | Superseded by decision 7.                                                                                 |
-| W0 report baseline `tooling/go-architecture-baseline.json` (exact rows; reports never change the exit status; no update command)                                | Superseded by the enforcement switch below; the baseline file is removed.                                 |
-| Session-style protocols keep role-style methods.                                                                                                                | Kept; exempt packages are listed by path.                                                                 |
+| ADR-0001 statement                                                                                                                                              | ADR-0002                                                                  |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Operation types table, effect classification, explicit mapping, no DTO aliases, operation files, services versus capabilities, domain privacy, wire-name freeze | Kept.                                                                     |
+| "Underscores appear only in `_test.go` and generated files."                                                                                                    | Superseded: also Go toolchain `_GOOS`/`_GOARCH` suffixes.                 |
+| "package and directory names need not match"                                                                                                                    | Superseded: the clause equals the directory.                              |
+| "Production file semantic word counts … remain manual review concerns; the existing lexical file-name guard remains unchanged."                                 | Superseded: file stems are checked against the package vocabulary.        |
+| Catch-all list `util` … `manager`                                                                                                                               | Extended with `info`, `record`, `base`, `impl`.                           |
+| "Facet suites (`native`, `race`, `fuzz`, `integration`, `composition`) are legitimate without a same-named production file."                                    | Superseded: no unpaired tests except `<package>_test.go`.                 |
+| "A test without a same-named subject is reviewed, not rejected."                                                                                                | Superseded: rejected.                                                     |
+| "Composition across services belongs in `boot` or integration tests."                                                                                           | Superseded: integration tests under `tests/` (2026-12-31).                |
+| "Tests sit next to their subject" and "Do not add empty test files for symmetry."                                                                               | Kept; every file with behavior now has its test.                          |
+| "Go file-naming rules do not apply to TypeScript."                                                                                                              | Superseded by decision 7.                                                 |
+| W0 report baseline `tooling/go-architecture-baseline.json` (exact rows; reports never change the exit status; no update command)                                | Superseded by the enforcement switch below; the baseline file is removed. |
+| Session-style protocols keep role-style methods.                                                                                                                | Kept; exempt packages are listed by path.                                 |
 
 ## Admitted words
 
@@ -418,7 +415,7 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_CATCH_ALL_NAME`       | Catch-all package or file stem.                                                                                                                            |
 | `GO_TEST_ORPHAN`          | Test without its same-named source (except `<package>_test.go`).                                                                                           |
 | `GO_TEST_MISSING`         | File with behavior without its test (outside `boot`, `cmd`, `gen`).                                                                                        |
-| `GO_BOOT_TEST`            | Test or `testdata/` under `boot/`, but a `boot/container` test beside its file or `container_test.go` (amended 2026-12-31).                                |
+| `GO_BOOT_TEST`            | Test or `testdata/` under `boot/`, `boot/container` included (decision 2).                                                                                 |
 | `GO_BOOT_FILE`            | `boot/` or `boot/container/` file outside its list, or another subpackage ([ADR-0005](0005-assembly-container.md)).                                        |
 | `GO_BOOT_LOGIC`           | Logic in `boot/` (decision 3): one row per kind and file with an amount.                                                                                   |
 | `GO_OPERATION_SHAPE`      | Service method, application type or contract type shape (decision 4).                                                                                      |
@@ -433,6 +430,8 @@ rules report everywhere and block only where a scope is migrated:
 | `GO_ROLE_FILE`            | No `capability.go` with `Capability` and `New`; no `server.go` with `Server`, `New` and `Register`; two public methods of one role in one file (ADR-0004). |
 | `GO_ONE_LINE`             | A function or method with a statement whose body stands on the line of its `func`, but a simple getter.                                                    |
 | `GO_INFRA_SHAPE`          | A folder below a module's `infra` other than `clients/<name>`, `peers/<name>` or `repos/<name>`.                                                           |
+| `GO_IMPORT_NAME`          | A package of a module imported under another name than the one below.                                                                                      |
+| `GO_IMPORT_HIDDEN`        | A receiver, parameter, named result, `:=` or `var` with the name of a package that its file imports.                                                       |
 
 No function is written on one line (`GO_ONE_LINE`): put its body on lines of its
 own. Two forms stay on one line: an empty body `{}`, and a simple getter, which
@@ -497,6 +496,50 @@ amounts to the measured value, while new findings stay failing.
 raises amounts; use it only for a reviewed reason (for example a move that
 carries an existing finding to a new path), where the added rows are visible
 in the diff.
+
+### Names of imported packages
+
+A package of a module has its plain name in an import, without an alias. Only
+when two packages of one file share a name does the one further from the domain
+yield and add its layer (`GO_IMPORT_NAME`; the rule of the owner's sister
+project, adopted 2026-12-31). The layers below `apps/engine/modules/<module>/`,
+from the heart outwards, with the name a package takes when it yields:
+
+| Layer                     | Yields as      |
+| ------------------------- | -------------- |
+| `domain/<name>`           | never yields   |
+| `app/services/<name>`     | `<name>svc`    |
+| `app/capabilities/<name>` | `<name>cap`    |
+| `app/ports/<name>`        | `<module>port` |
+| `inbound/rpc/<name>`      | `<name>rpc`    |
+| `inbound/cli/<name>`      | `<name>cli`    |
+| `inbound/peers/<name>`    | `<name>api`    |
+| `infra/repos/<name>`      | `<name>repo`   |
+| `infra/clients/<name>`    | `<name>client` |
+| `infra/peers/<name>`      | `<name>peer`   |
+
+- Two packages of one layer take their module in front. The one its module is
+  named after stays plain. Ports say that they are ports: `taskport`, and
+  `taskrepoport` when the file imports a second port package of the module.
+- A nested package (`inbound/rpc/<a>/<name>`) and every other
+  folder that is in no layer yields after all layers, as `<module><name>`.
+- A package from outside the modules (the standard library, `gen`, `pkg`, the
+  kernel, `boot`, `tests/support`) gives way to the domain and the services.
+  The other layers give way to it.
+- When two collisions of one file would end in the same name, its author
+  chooses.
+- A variable never hides an imported package (`GO_IMPORT_HIDDEN`): rename the
+  variable.
+
+Both rules read every `.go` file of the repository outside `testdata/`, tests
+too. They have no baseline rows: until a scope is listed under `migrated`, the
+count table gives their findings by scope and `--rule <code>` lists them.
+`go run ./tests/tooling/rename-imports . <list>` applies the list of
+`GO_IMPORT_NAME`, and skips a file in which a new name is already taken.
+`GO_IMPORT_HIDDEN` reads tokens, not types: it does not see a local constant,
+type or type parameter, it takes the last element of the path for the name of a
+package from outside the repository that has no alias, and it names a variable
+whether or not the package is used where the variable lives.
 
 ### Migrating a module
 

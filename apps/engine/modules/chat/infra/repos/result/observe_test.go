@@ -18,7 +18,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -26,7 +26,7 @@ import (
 
 // Disposable native files only. Direct fixture records model canonical stored
 // bytes WITHOUT a successful caller publication/terminal ACK; never live effects.
-func archiveFixture(t *testing.T) (Root, *Archive, store.RetainRequest, *store.RetainReceipt) {
+func archiveFixture(t *testing.T) (Root, *Archive, repo.RetainRequest, *repo.RetainReceipt) {
 	t.Helper()
 	root := nativeResultRoot(t)
 	n := nativeResultOwner(t, root, scopeFixture(), TextLimits(), "create")
@@ -37,7 +37,7 @@ func archiveFixture(t *testing.T) (Root, *Archive, store.RetainRequest, *store.R
 	}
 	return root, NewArchive(root, ArchiveOptions{}), q, receipt
 }
-func archiveSyntheticRecord(t *testing.T, root Root, q store.RetainRequest) string {
+func archiveSyntheticRecord(t *testing.T, root Root, q repo.RetainRequest) string {
 	t.Helper()
 	var meta unix.Stat_t
 	child := filepath.Join(root.Path, resultChild)
@@ -113,9 +113,9 @@ func archiveUnchanged(t *testing.T, root Root, before map[string]archiveState) {
 
 // observedReplies collects what one observation of a namespace shows, through
 // the reader the retired archive uses.
-func observedReplies(ctx context.Context, a *Archive, owner string) ([]store.ArchiveSummary, bool, error) {
-	var entries []store.ArchiveSummary
-	unresolved, err := a.observeArchive(ctx, owner, func(summary store.ArchiveSummary) error {
+func observedReplies(ctx context.Context, a *Archive, owner string) ([]repo.ArchiveSummary, bool, error) {
+	var entries []repo.ArchiveSummary
+	unresolved, err := a.observeArchive(ctx, owner, func(summary repo.ArchiveSummary) error {
 		entries = append(entries, summary)
 		return nil
 	})
@@ -145,7 +145,7 @@ func TestArchiveNativeReadsStoredBytesWithUnknownFenceWithoutRetiringThem(t *tes
 	if err != nil || !unresolved || len(entries) != 1 || entries[0].RecordedOutcome != "completed" {
 		t.Fatal("valid stored observation lost", entries, err)
 	}
-	reply, err := a.ReadStoredReply(context.Background(), store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: entries[0].Key, Digest: entries[0].Digest})
+	reply, err := a.ReadStoredReply(context.Background(), repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: entries[0].Key, Digest: entries[0].Digest})
 	if err != nil || reply.Text != string(q.Payload) || reply.Summary != entries[0] {
 		t.Fatal("stored bytes not preserved", reply, err)
 	}
@@ -161,7 +161,7 @@ func TestArchiveNativeConstructorAndBusyReadsNeverOpenAnotherOwner(t *testing.T)
 	if entries, _, err := observedReplies(context.Background(), a, "owner"); entries != nil || !errors.Is(err, Unavailable) {
 		t.Fatal("busy claim must be unavailable, not crossed or refused", err)
 	}
-	if reply, err := a.ReadStoredReply(context.Background(), store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: resultKey(requestFixture()), Digest: receipt.Publication.Digest}); reply != nil || err == nil {
+	if reply, err := a.ReadStoredReply(context.Background(), repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: resultKey(requestFixture()), Digest: receipt.Publication.Digest}); reply != nil || err == nil {
 		t.Fatal("live result writer read exposed", err)
 	}
 	archiveUnchanged(t, root, before)
@@ -208,7 +208,7 @@ func TestArchiveNativeRefusesCrossedChangedAndUnsafeRecordsWithoutWrites(t *test
 			root, a, q, receipt := archiveFixture(t)
 			child := filepath.Join(root.Path, resultChild)
 			key := resultKey(q)
-			selection := store.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: key, Digest: receipt.Publication.Digest}
+			selection := repo.ArchiveReadSelection{ProfileID: "profile", OwnerID: "owner", Key: key, Digest: receipt.Publication.Digest}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			switch kind {
@@ -325,7 +325,7 @@ func TestArchiveListEndsAtTheProductLimit(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				unresolved, err := NewArchive(root, ArchiveOptions{}).observeArchive(context.Background(), "owner", func(store.ArchiveSummary) error {
+				unresolved, err := NewArchive(root, ArchiveOptions{}).observeArchive(context.Background(), "owner", func(repo.ArchiveSummary) error {
 					time.Sleep(c.spent)
 					return nil
 				})

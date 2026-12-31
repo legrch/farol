@@ -3,12 +3,12 @@ package browse
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 )
 
 func TestReadyAsksTheRootForItsWorkspace(t *testing.T) {
-	var native store.Folders
-	c := New(Dependencies{Native: func() store.Folders { return native }})
+	var native client.Folders
+	c := New(Dependencies{Native: func() client.Folders { return native }})
 	if c.Ready() || New(Dependencies{}).Ready() {
 		t.Fatal("ready without a workspace")
 	}

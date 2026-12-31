@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
@@ -21,7 +21,7 @@ import (
 type retiredSelection struct {
 	name, original string
 	root           Root
-	summary        store.ArchiveSummary
+	summary        repo.ArchiveSummary
 }
 
 // scan holds the selected physical profile and streams directory entries. Each
@@ -82,7 +82,7 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 				return false, Refused
 			}
 			selected := Root{Path: filepath.Join(root.Path, name), ProfileID: root.ProfileID, Identity: journal.Root{Device: uint64(metadata.Dev), Inode: uint64(metadata.Ino), OwnerUID: metadata.Uid}}
-			hidden, err := NewArchive(selected, ArchiveOptions{}).observeArchive(ctx, owner, func(summary store.ArchiveSummary) error {
+			hidden, err := NewArchive(selected, ArchiveOptions{}).observeArchive(ctx, owner, func(summary repo.ArchiveSummary) error {
 				original := summary.Key
 				summary.Key = retiredKey(name, original)
 				return visit(retiredSelection{name: name, original: original, root: selected, summary: summary})
@@ -112,8 +112,8 @@ func (a *RetiredArchive) scan(ctx context.Context, owner string, visit func(reti
 	return unresolved, nil
 }
 
-func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selection retiredSelection) (*store.ArchivedReply, error) {
-	reply, err := NewArchive(selection.root, ArchiveOptions{}).ReadStoredReply(ctx, store.ArchiveReadSelection{ProfileID: a.profile.ProfileID, OwnerID: owner, Key: selection.original, Digest: selection.summary.Digest})
+func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selection retiredSelection) (*repo.ArchivedReply, error) {
+	reply, err := NewArchive(selection.root, ArchiveOptions{}).ReadStoredReply(ctx, repo.ArchiveReadSelection{ProfileID: a.profile.ProfileID, OwnerID: owner, Key: selection.original, Digest: selection.summary.Digest})
 	if err != nil {
 		return nil, err
 	}
@@ -124,14 +124,14 @@ func (a *RetiredArchive) readSelected(ctx context.Context, owner string, selecti
 	return reply, nil
 }
 
-func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection store.ArchiveListSelection) (*store.ArchivePage, error) {
+func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection repo.ArchiveListSelection) (*repo.ArchivePage, error) {
 	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || selection.After != "" && !digest.Valid(selection.After) {
 		return nil, Invalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	selected := make([]retiredSelection, 0, store.ArchivePageSize+1)
-	page := &store.ArchivePage{Entries: []store.ArchiveSummary{}}
+	selected := make([]retiredSelection, 0, repo.ArchivePageSize+1)
+	page := &repo.ArchivePage{Entries: []repo.ArchiveSummary{}}
 	unresolved, err := a.scan(ctx, selection.OwnerID, func(value retiredSelection) error {
 		if value.summary.Key <= selection.After {
 			return nil
@@ -143,13 +143,13 @@ func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection store.
 		}
 		selected = append(selected, value)
 		sort.Slice(selected, func(i, j int) bool { return selected[i].summary.Key < selected[j].summary.Key })
-		if len(selected) > store.ArchivePageSize+1 {
-			selected = selected[:store.ArchivePageSize+1]
+		if len(selected) > repo.ArchivePageSize+1 {
+			selected = selected[:repo.ArchivePageSize+1]
 		}
 		return nil
 	}, func() error {
-		if len(selected) > store.ArchivePageSize {
-			selected = selected[:store.ArchivePageSize]
+		if len(selected) > repo.ArchivePageSize {
+			selected = selected[:repo.ArchivePageSize]
 			page.Next = selected[len(selected)-1].summary.Key
 		}
 		for _, value := range selected {
@@ -171,14 +171,14 @@ func (a *RetiredArchive) ListStoredReplies(ctx context.Context, selection store.
 	return page, nil
 }
 
-func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection store.ArchiveReadSelection) (*store.ArchivedReply, error) {
+func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection repo.ArchiveReadSelection) (*repo.ArchivedReply, error) {
 	if !a.valid(ctx, selection.ProfileID, selection.OwnerID) || !digest.Valid(selection.Key) || selection.Digest == ([32]byte{}) {
 		return nil, Invalid
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	var selected *retiredSelection
-	var reply *store.ArchivedReply
+	var reply *repo.ArchivedReply
 	_, err := a.scan(ctx, selection.OwnerID, func(value retiredSelection) error {
 		if value.summary.Key != selection.Key {
 			return nil
@@ -202,4 +202,4 @@ func (a *RetiredArchive) ReadStoredReply(ctx context.Context, selection store.Ar
 	return reply, nil
 }
 
-var _ store.StoredReplyArchive = (*RetiredArchive)(nil)
+var _ repo.StoredReplyArchive = (*RetiredArchive)(nil)

@@ -9,7 +9,7 @@ import (
 	browsecap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 )
@@ -23,12 +23,12 @@ type settingsProbe struct {
 
 func (p *settingsProbe) settings() *Service {
 	list := p.native.list
-	p.native.list = func(ctx context.Context, r store.ListRequest) (*store.ListResponse, error) {
+	p.native.list = func(ctx context.Context, r client.ListRequest) (*client.ListResponse, error) {
 		p.calls = append(p.calls, "list")
 		return list(ctx, r)
 	}
 	folders := browsecap.New(browsecap.Dependencies{
-		Native: func() store.Folders {
+		Native: func() client.Folders {
 			if p.native.calls < 0 {
 				return nil
 			}
@@ -59,7 +59,7 @@ func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 		"lease":             {func(p *settingsProbe, _ *ListQuery) { p.lease = cause }, []string{"renew", "lease publish"}, "", cause},
 		"unapproved folder": {func(_ *settingsProbe, q *ListQuery) { q.WorkspaceID = "other" }, []string{"renew", "lease publish"}, "AUTHORITY_PATH_DENIED", nil},
 		"disk": {func(p *settingsProbe, _ *ListQuery) {
-			p.native.list = func(context.Context, store.ListRequest) (*store.ListResponse, error) {
+			p.native.list = func(context.Context, client.ListRequest) (*client.ListResponse, error) {
 				return nil, authority.Fail("WORKSPACE_NOT_FOUND", "native-workspace")
 			}
 		}, []string{"renew", "lease publish", "list"}, "WORKSPACE_NOT_FOUND", nil},

@@ -1,24 +1,19 @@
 package operation
 
 import (
+	"slices"
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
 )
 
-func TestDiscardEndsAPreview(t *testing.T) {
-	discardPreview(t)
-}
-
-func discardPreview(t *testing.T) *Service {
-	t.Helper()
-	d := profile(t)
-	s, _ := d.opened()
-	must(t, prepare(s, one))
-	discarded, err := s.Discard(background, DiscardCommand{ID: one})
-	must(t, err)
-	if discarded.Record.Phase != operation.Acknowledged || discarded.Record.HasResult {
-		t.Fatal(discarded.Record)
+func TestDiscardHandsTheValuesOn(t *testing.T) {
+	held := &journal{granted: true}
+	s := over(t, held)
+	got, err := s.Discard(background, DiscardCommand{ID: "id"})
+	if err != nil || got.Record != stored || !slices.Equal(held.asked, []any{"id"}) {
+		t.Fatal(got, held.asked, err)
 	}
-	return s
+	held.err = refused
+	if got, err := s.Discard(background, DiscardCommand{ID: "id"}); got != nil || err != refused {
+		t.Fatal(got, err)
+	}
 }

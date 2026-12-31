@@ -9,7 +9,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -22,7 +21,7 @@ type engine struct {
 	gate       gate.Gate
 	clock      port.Clock
 	repository repo.MutationRepository
-	native     store.MutableWorkspace
+	native     client.MutableWorkspace
 	digester   client.MutationDigester
 	selected   authority.Binding
 	deadline   time.Time
@@ -33,7 +32,7 @@ type engine struct {
 
 // New captures a trusted, already selected ordinary lease. It does
 // not mint authority, select an owner by request ID, or renew an existing lease.
-func newEngine(lease capability.Execution, repository repo.MutationRepository, native store.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*engine, error) {
+func newEngine(lease capability.Execution, repository repo.MutationRepository, native client.MutableWorkspace, digester client.MutationDigester, lock gate.Gate, clock port.Clock) (*engine, error) {
 	if lease == nil || repository == nil || native == nil || digester == nil || lock == nil || clock == nil {
 		return nil, invalid()
 	}
@@ -113,12 +112,12 @@ func (s *engine) executeBound(ctx context.Context, binding state.Binding, op sta
 	if admitted.Status != repo.MutationAdmitted || record.Phase() != state.Prepared {
 		return finish(nil, "", unknown("operation-store"))
 	}
-	var native *store.MutationReceipt
+	var native *client.MutationReceipt
 	errGuard := func(ctx context.Context) error {
 		_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, nil)
 		return err
 	}
-	request := store.MutationRequest{Workspace: descriptor, Operation: op.Clone(), BeforePublish: errGuard,
+	request := client.MutationRequest{Workspace: descriptor, Operation: op.Clone(), BeforePublish: errGuard,
 		WithPublication: func(ctx context.Context, publish func() error) error {
 			_, err := s.current(ctx, binding.WorkspaceID, op.Path(), &descriptor, publish)
 			return err
@@ -132,7 +131,7 @@ func (s *engine) executeBound(ctx context.Context, binding state.Binding, op sta
 
 // terminalNative translates native evidence and makes one terminal save.
 // It is called only after the native lifetime has finished.
-func (s *engine) terminalNative(ctx context.Context, op state.Operation, record state.State, native *store.MutationReceipt, err error) (*state.State, string, error) {
+func (s *engine) terminalNative(ctx context.Context, op state.Operation, record state.State, native *client.MutationReceipt, err error) (*state.State, string, error) {
 	var receipt *state.Receipt
 	if native != nil {
 		held := state.Receipt{Operation: state.Kind(native.Operation), RelativePath: native.RelativePath, Bytes: native.Bytes, Replacements: native.Replacements, BeforeSHA256: native.BeforeSHA256, AfterSHA256: native.AfterSHA256}.Clone()

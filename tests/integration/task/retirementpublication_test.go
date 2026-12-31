@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
@@ -141,7 +140,7 @@ func TestRetirementPublicationRefusesEveryEffectBeforeItsClaim(t *testing.T) {
 		t.Fatal("repeated freeze", err, p.ingress.rootState().Revision())
 	}
 	held := false
-	if err := (publication.Session[*container.ConnectorParts]{Publications: p.ingress.root}).HoldPublication(func() error { held = true; return nil }); err != nil || !held {
+	if err := (publication.Session[*connectorParts]{Publications: p.ingress.root}).HoldPublication(func() error { held = true; return nil }); err != nil || !held {
 		t.Fatal("connector publication IO after retirement", err)
 	}
 }

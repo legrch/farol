@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -23,7 +23,7 @@ type AgentGrants struct {
 	HostID string
 	// Home is the home of the Codex that works for an agent.
 	Home    string
-	Scratch func(context.Context) (store.Scratch, error)
+	Scratch func(context.Context) (repo.Scratch, error)
 	// Verifier makes the check of one sealed authority.
 	Verifier func() codexclient.SelectionVerifier
 	Now      func() time.Time
@@ -121,7 +121,7 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 
 // composed is the snapshot of the candidate over the window, with the server
 // that was proven for it.
-func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch store.Scratch) codexclient.AuthoritySnapshot {
+func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch repo.Scratch) codexclient.AuthoritySnapshot {
 	program := candidate.Program.Joined()
 	control := func(kind string, witness codex.Witness) *publication.Control {
 		return &publication.Control{Kind: kind, Protocol: program.Protocol, BaseSchemaSHA256: witness.BaseSchemaSHA256, SchemaSHA256: witness.SchemaSHA256}
