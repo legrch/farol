@@ -399,8 +399,8 @@ admission store, journal or fallback.
 
 At the historical GS1 base, `boot/nativeruntime.go` left `connector.processes`
 unset. The current normal producer above fills that seam for `RootScopedGit`,
-but does not select the closed GS1 views. `app/services/mutation` still
-requires both process and mutation producers before admitting Shell;
+but does not select the closed GS1 views. `app/capabilities/write` still
+composes Shell only with both a process producer and a mutation owner;
 `apps/engine/modules/computer/app/services/process` owns retained Start/Read/Cancel over the attempts of
 `app/capabilities/command`. Catalogue refresh
 cannot select the separate GS1 producer.
