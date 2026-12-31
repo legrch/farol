@@ -40,7 +40,9 @@ func TestASecondEngineIsRefusedByOneThatGoesOn(t *testing.T) {
 
 			began := time.Now()
 			said := fx.refusedBeside(t)
-			if took := time.Since(began); took < 4*time.Second || took > 10*time.Second {
+			// It waits about five seconds for a closing engine. The upper bound only
+			// tells that wait from an endless one: a busy machine adds seconds.
+			if took := time.Since(began); took < 4*time.Second || took > 25*time.Second {
 				t.Errorf("refused after %s", took)
 			}
 			if !strings.Contains(said, "another Farol") || strings.Contains(said, "deadline") {
