@@ -67,8 +67,7 @@ func (c *Capability) restore(ctx context.Context, tasks []string, loaded bool) (
 	shows := make(map[string]conversation.ContextSummary, len(tasks))
 	for _, task := range tasks {
 		if view, found := shown(ctx, c.deps.Store, session.StoredBinding(task)); found {
-			// A nonpositive epoch is invalid and must never wrap into a valid epoch.
-			shows[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: uint64(max(view.Epoch, 0)),
+			shows[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: uint64(view.Epoch),
 				Phase: conversation.ContextStage(view.Phase), Source: conversation.Source(view.Source), Code: view.Code}
 		}
 	}

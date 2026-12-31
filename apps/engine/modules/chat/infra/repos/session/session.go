@@ -34,26 +34,26 @@ func (s *Repo) Save(ctx context.Context, p repo.ContextSaveParams) error {
 	if err := begin(ctx); err != nil {
 		return err
 	}
-	defer s.owner(p.Next.Binding)()
+	defer s.owner(p.Next.Binding())()
 	data, err := EncodeSession(p.Next)
 	if err != nil {
 		return refused(err)
 	}
-	if err := s.assert(p.Next.Binding, p.Grant); err != nil {
+	if err := s.assert(p.Next.Binding(), p.Grant); err != nil {
 		return err
 	}
-	existing, found, err := s.load(p.Next.Binding)
+	existing, found, err := s.load(p.Next.Binding())
 	if err != nil {
 		return err
 	}
-	if found && existing.Binding != p.Next.Binding {
+	if found && existing.Binding() != p.Next.Binding() {
 		return refused(stateBindingMismatch)
 	}
-	if err := s.directory(s.layout.Task(p.Next.Binding)); err != nil {
+	if err := s.directory(s.layout.Task(p.Next.Binding())); err != nil {
 		return err
 	}
-	if err := s.disk.Replace(s.layout.Session(p.Next.Binding), s.limits.SessionClass(), data, func() error {
-		return s.assert(p.Next.Binding, p.Grant)
+	if err := s.disk.Replace(s.layout.Session(p.Next.Binding()), s.limits.SessionClass(), data, func() error {
+		return s.assert(p.Next.Binding(), p.Grant)
 	}); err != nil {
 		return err
 	}
@@ -83,14 +83,14 @@ func (s *Repo) complete(next session.Session, grant *session.Grant) error {
 	if err != nil {
 		return err
 	}
-	path := s.layout.Completion(next.Binding, checkpoint.OperationID)
+	path := s.layout.Completion(next.Binding(), checkpoint.OperationID)
 	created, err := s.create(path, s.limits.CompletionClass(), data, func() error {
-		return s.assert(next.Binding, grant)
+		return s.assert(next.Binding(), grant)
 	})
 	if err != nil || created {
 		return err
 	}
-	stored, found, err := s.completion(next.Binding, checkpoint.OperationID)
+	stored, found, err := s.completion(next.Binding(), checkpoint.OperationID)
 	if err != nil {
 		return err
 	}

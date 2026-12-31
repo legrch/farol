@@ -6,8 +6,10 @@ import (
 	"os"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func removeAll(path string) error { return os.RemoveAll(path) }
@@ -23,16 +25,26 @@ func TestRetiredEpochNamesOnlyTheExactStep(t *testing.T) {
 	}
 	other := "other"
 	for name, change := range map[string]func(existing, next *session.Session){
-		"binding":    func(_, n *session.Session) { n.Binding.ProviderProfileID = "another" },
-		"unaccepted": func(e, _ *session.Session) { e.Phase = session.HandoffOffered },
-		"phase":      func(e, _ *session.Session) { e.Phase = session.HostContextConfirmed },
-		"no op":      func(e, _ *session.Session) { e.Operation = nil },
-		"epoch":      func(_, n *session.Session) { n.Epoch = 3 },
-		"request":    func(_, n *session.Session) { n.LastCompletedRequest = &session.Request{} },
-		"no request": func(_, n *session.Session) { n.LastCompletedRequest = nil },
-		"operation":  func(_, n *session.Session) { n.LastCompletedOperationID = &other },
-		"checkpoint": func(_, n *session.Session) { n.LastCheckpointID = &other },
-		"still busy": func(e, n *session.Session) { n.Operation = e.Operation },
+		"binding": func(_, n *session.Session) {
+			b := n.Binding()
+			b.ProviderProfileID = "another"
+			*n = retained.Stored(*n, codec.Member{Name: "binding", Value: b.Value()})
+		},
+		"unaccepted": func(e, _ *session.Session) { *e = retained.Offered(*e) },
+		"phase": func(e, _ *session.Session) {
+			*e = retained.Stored(*e, codec.Member{Name: "phase", Value: string(session.HostContextConfirmed)})
+		},
+		"no op": func(e, _ *session.Session) { *e = retained.Stored(*e, codec.Member{Name: "operation", Value: nil}) },
+		"epoch": func(_, n *session.Session) { *n = retained.Stored(*n, codec.Member{Name: "epoch", Value: 3.0}) },
+		"no request": func(_, n *session.Session) {
+			*n = retained.Stored(*n, codec.Member{Name: "lastCompletedRequest", Value: nil})
+		},
+		"checkpoint": func(_, n *session.Session) {
+			*n = retained.Stored(*n, codec.Member{Name: "lastCheckpointId", Value: other})
+		},
+		"still busy": func(e, n *session.Session) {
+			*n = retained.Stored(*n, codec.Member{Name: "operation", Value: members(e.Value())["operation"]})
+		},
 	} {
 		existing, after := retired, next
 		change(&existing, &after)
@@ -76,14 +88,17 @@ func TestConfirmsOnlyProvenOperations(t *testing.T) {
 	// A stored checkpoint alone cannot stand in for the accepted request.
 	active, found, err := s.Load(ctx, binding)
 	check(t, err)
-	if !found || active.LastCompletedRequest == nil {
+	if !found || active.LastCompletedRequest() == nil {
 		t.Fatal("missing active session")
 	}
-	crossed := *active.LastCompletedRequest
+	crossed := *active.LastCompletedRequest()
 	crossed.SourceBoundary = "another"
 	for _, request := range []*session.Request{&crossed, nil} {
-		changed := active
-		changed.LastCompletedRequest = request
+		var value any
+		if request != nil {
+			value = request.Value()
+		}
+		changed := retained.Stored(active, codec.Member{Name: "lastCompletedRequest", Value: value})
 		check(t, s.Save(ctx, repo.ContextSaveParams{Next: changed, Grant: nil}))
 		want("operation-2", false)
 	}

@@ -183,8 +183,8 @@ func (s *Repo) owns(request Publication, grant session.Grant) error {
 	}
 	source := expected.Source
 	asked := session.Request{OperationID: source.OperationID, Source: source.Source, SourceBoundary: source.SourceBoundary}
-	o := current.Operation
-	if !found || current.Binding != binding || current.Epoch != expected.SourceEpoch || current.Phase != session.Validated ||
+	o := current.Operation()
+	if !found || current.Binding() != binding || current.Epoch() != expected.SourceEpoch || current.Phase() != session.Validated ||
 		o == nil || o.Request != asked || o.SourceEpoch != expected.SourceEpoch || o.CheckpointID == nil ||
 		*o.CheckpointID != checkpoint.CheckpointID || o.SummaryDispatch != session.ResultReceived {
 		return refused(sessionChanged)

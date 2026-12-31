@@ -75,12 +75,12 @@ func lay(t *testing.T, root string, row left) {
 	s := kept(t, root)
 	compact(t, root, s, session.New(binding), 1, left{phase: session.Active})
 	current, _, err := s.Load(ctx, binding)
-	if err != nil || current.Phase != session.Active || current.Epoch != 2 {
-		t.Fatal("the first compaction", current.Phase, current.Epoch, err)
+	if err != nil || current.Phase() != session.Active || current.Epoch() != 2 {
+		t.Fatal("the first compaction", current.Phase(), current.Epoch(), err)
 	}
 	compact(t, root, s, current, 2, row)
-	if current, _, err = s.Load(ctx, binding); err != nil || current.Phase != row.phase {
-		t.Fatal("the second compaction", current.Phase, err)
+	if current, _, err = s.Load(ctx, binding); err != nil || current.Phase() != row.phase {
+		t.Fatal("the second compaction", current.Phase(), err)
 	}
 }
 
@@ -99,8 +99,8 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 		t.Helper()
 		check(retained.Write(sessionrepo.Keyed(directory, request.OperationID), data))
 	}
-	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding), retained.Original(original(current.Binding, request)))
-	admitted, err := s.Admit(ctx, repo.AdmitParams{Binding: current.Binding, SourceEpoch: current.Epoch, Request: request})
+	lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding()), retained.Original(original(current.Binding(), request)))
+	admitted, err := s.Admit(ctx, repo.AdmitParams{Binding: current.Binding(), SourceEpoch: current.Epoch(), Request: request})
 	check(err)
 	if admitted.Grant == nil {
 		t.Fatal("not admitted", admitted.Conflict)
@@ -129,12 +129,12 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	}
 	save(current.RequestCheckpoint())
 	if row.attempt != "" {
-		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding), retained.Attempt(session.Attempt{OperationID: request.OperationID,
-			Binding: current.Binding, Source: request.Source, SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
+		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding()), retained.Attempt(session.Attempt{OperationID: request.OperationID,
+			Binding: current.Binding(), Source: request.Source, SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
 	}
 	if row.summary {
-		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding), retained.Summary(session.Summary{OperationID: request.OperationID,
-			Binding: current.Binding, ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
+		lay(sessionrepo.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding()), retained.Summary(session.Summary{OperationID: request.OperationID,
+			Binding: current.Binding(), ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
 	}
 	finishes := row.code == "SOURCE_RETIREMENT_UNKNOWN"
 	if row.phase == session.CheckpointRequested || row.code != "" && !finishes {
@@ -146,7 +146,7 @@ func compact(t *testing.T, root string, s *sessionrepo.Repo, current session.Ses
 	}
 	save(current.MarkSummaryDispatchObserved())
 	checkpoint, err := session.NewEnvelope(current, summary, session.Metadata{CheckpointID: "checkpoint-" + strconv.Itoa(number),
-		ProviderOperationID: provider, ParentCheckpointID: current.LastCheckpointID, SourceCursor: cursor, CreatedAt: 1_790_000_000_000})
+		ProviderOperationID: provider, ParentCheckpointID: current.LastCheckpointID(), SourceCursor: cursor, CreatedAt: 1_790_000_000_000})
 	check(err)
 	for _, step := range []struct {
 		phase session.Phase
@@ -214,8 +214,8 @@ func listed(t *testing.T, p *product) bool {
 func (row left) ended(t *testing.T, p *product) {
 	t.Helper()
 	current, found, err := p.Load(ctx, binding)
-	if err != nil || found != row.retained || found && current.Phase != row.phase {
-		t.Fatalf("after the close: found %v %s %v", found, current.Phase, err)
+	if err != nil || found != row.retained || found && current.Phase() != row.phase {
+		t.Fatalf("after the close: found %v %s %v", found, current.Phase(), err)
 	}
 }
 
@@ -243,8 +243,8 @@ func TestAStartBringsEveryLeftCompactionToWhereItCanStay(t *testing.T) {
 func (row left) stands(t *testing.T, p *product, result started, phase session.Phase) {
 	t.Helper()
 	current, found, err := p.Load(ctx, binding)
-	if err != nil || !found || current.Phase != phase {
-		t.Fatalf("a start left %s %v, want %s", current.Phase, err, phase)
+	if err != nil || !found || current.Phase() != phase {
+		t.Fatalf("a start left %s %v, want %s", current.Phase(), err, phase)
 	}
 	if len(result.Shown) != 1 || result.Shown[binding.TaskID].Phase != conversation.ContextStage(phase) {
 		t.Fatalf("a start shows %+v", result)
@@ -366,7 +366,7 @@ func TestAStartOrACloseThatEndsPartWayIsFinishedByTheNextOne(t *testing.T) {
 						result, phase := start(t, c, binding.TaskID), row.started
 						// The checkpoint is named before it is written: one
 						// that ended between the two stays named.
-						if current, _, _ := p.Load(ctx, binding); phase == session.DurablyStored && current.Phase == session.Validated {
+						if current, _, _ := p.Load(ctx, binding); phase == session.DurablyStored && current.Phase() == session.Validated {
 							phase = session.Validated
 						}
 						row.stands(t, p, result, phase)

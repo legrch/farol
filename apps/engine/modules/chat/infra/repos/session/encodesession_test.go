@@ -27,16 +27,3 @@ func TestTaskBindingRows(t *testing.T) {
 		}
 	}
 }
-
-func looseSession(value any) session.Session {
-	f := members(value)
-	o := members(f["operation"])
-	return session.Session{
-		Binding: looseBinding(f["binding"]), Epoch: number(f["epoch"]), Phase: session.Phase(str(f["phase"])),
-		Operation: &session.Operation{
-			Request:     session.Request{OperationID: str(o["operationId"]), Source: session.Source(str(o["source"])), SourceBoundary: str(o["sourceBoundary"])},
-			SourceEpoch: number(o["sourceEpoch"]), SummaryDispatch: session.Dispatch(str(o["summaryDispatch"])),
-		},
-		BlockedCode: optional(f["blockedCode"]),
-	}
-}

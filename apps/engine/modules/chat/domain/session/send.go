@@ -27,13 +27,13 @@ const (
 
 // SendEnd says how far the send of operation is over.
 func (s Session) SendEnd(operation string) SendEnd {
-	if s.Operation == nil || s.Operation.OperationID != operation {
+	if s.operation == nil || s.operation.OperationID != operation {
 		return SendOpen
 	}
-	if s.Phase == Blocked && s.BlockedCode != nil && TurnOver(*s.BlockedCode) {
+	if s.phase == Blocked && s.blockedCode != nil && TurnOver(*s.blockedCode) {
 		return SendToConclude
 	}
-	if s.Operation.SummaryDispatch == ResultReceived {
+	if s.operation.SummaryDispatch == ResultReceived {
 		return SendReceived
 	}
 	return SendOpen

@@ -5,10 +5,10 @@ import "testing"
 func TestViews(t *testing.T) {
 	code := "SUMMARY_SUBMISSION_UNRESOLVED"
 	s := New(Binding{})
-	s.Phase, s.BlockedCode = OutcomeUnknown, &code
-	s.LastCompletedRequest = &Request{Source: CanonicalHistory}
+	s.phase, s.blockedCode = OutcomeUnknown, &code
+	s.lastCompletedRequest = &Request{Source: CanonicalHistory}
 	open := s
-	open.Operation = &Operation{Request: Request{Source: RetainedAgent}}
+	open.operation = &Operation{Request: Request{Source: RetainedAgent}}
 	for name, c := range map[string]struct {
 		got, want View
 	}{
@@ -22,7 +22,7 @@ func TestViews(t *testing.T) {
 			t.Error(name, c.got)
 		}
 	}
-	s.Phase = Active
+	s.phase = Active
 	if view := s.View(); view.Code != "" {
 		t.Fatal("an active session shows no code", view)
 	}

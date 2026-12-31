@@ -87,7 +87,7 @@ func requestedSession(t *testing.T, from session.Session, request session.Reques
 func envelope(t *testing.T, requested session.Session, id string, at float64) session.Envelope {
 	t.Helper()
 	out, err := session.NewEnvelope(requested, content("goal of "+id), session.Metadata{
-		CheckpointID: id, ProviderOperationID: "provider-" + id, ParentCheckpointID: requested.LastCheckpointID,
+		CheckpointID: id, ProviderOperationID: "provider-" + id, ParentCheckpointID: requested.LastCheckpointID(),
 		SourceCursor: "cursor-" + id, CreatedAt: at,
 	})
 	check(t, err)
@@ -128,7 +128,7 @@ func admit(t *testing.T, s *Repo, request session.Request) *flight {
 	if !found {
 		current = session.New(binding)
 	}
-	got, err := s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: current.Epoch, Request: request})
+	got, err := s.Admit(ctx, repo.AdmitParams{Binding: binding, SourceEpoch: current.Epoch(), Request: request})
 	check(t, err)
 	if got.Grant == nil {
 		t.Fatalf("not admitted: %+v", got)

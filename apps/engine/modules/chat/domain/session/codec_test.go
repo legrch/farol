@@ -10,13 +10,13 @@ import (
 
 func TestReadRefusesWhatTheSchemaRefuses(t *testing.T) {
 	operation := &Operation{Request: Request{"o", RetainedAgent, "b"}, SourceEpoch: 1, SummaryDispatch: Observed}
-	base := Session{Binding: Binding{"a", "a", "a", "a", "a", "a", "a"}, Epoch: 1, Phase: Quiescing, Operation: operation}
+	base := Session{binding: Binding{"a", "a", "a", "a", "a", "a", "a"}, epoch: 1, phase: Quiescing, operation: operation}
 	if _, ok := Read(base.Value()); !ok {
 		t.Fatal("base")
 	}
 	// A record from before the completed request was kept has no such key.
 	legacy := slices.DeleteFunc(base.Value(), func(m codec.Member) bool { return m.Name == "lastCompletedRequest" })
-	if got, ok := Read(legacy); !ok || got.LastCompletedRequest != nil {
+	if got, ok := Read(legacy); !ok || got.lastCompletedRequest != nil {
 		t.Error("a legacy session reads")
 	}
 	set := func(value codec.Object, name string, to any) codec.Object {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestRecover(t *testing.T) {
@@ -69,9 +70,14 @@ func TestRecoverConcludes(t *testing.T) {
 	task := []session.TaskBinding{{Readable: true, Binding: binding}}
 	attempts := []session.Attempt{{OperationID: "sent", Binding: binding, Phase: session.PossibleSend}}
 	blocked := func(phase session.Phase, code, operation string) session.Session {
-		s := session.New(binding)
-		s.Phase, s.BlockedCode = phase, ptr(code)
-		s.Operation = &session.Operation{Request: session.Request{OperationID: operation}}
+		s := retained.Begun(session.New(binding), session.Request{OperationID: operation, Source: session.RetainedAgent, SourceBoundary: "boundary"})
+		if phase == session.OutcomeUnknown {
+			return retained.Unknown(s, code)
+		}
+		s, err := s.BlockContext(code)
+		if err != nil {
+			t.Fatal(err)
+		}
 		return s
 	}
 	for name, c := range map[string]struct {
@@ -88,7 +94,7 @@ func TestRecoverConcludes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, f := newMemory(), &fences{}
-			if c.stored.Phase != "" {
+			if c.stored.Phase() != "" {
 				store.sessions[binding] = c.stored
 			}
 			records := &traces{}
@@ -106,10 +112,11 @@ func TestRecoverConcludes(t *testing.T) {
 
 // Nothing is concluded or lowered until everything was read.
 func TestRecoverReadsEverythingFirst(t *testing.T) {
-	concludable := session.New(binding)
-	concluded := "CHECKPOINT_CONTENT_INVALID"
-	concludable.Phase, concludable.BlockedCode = session.Blocked, &concluded
-	concludable.Operation = &session.Operation{Request: session.Request{OperationID: "sent"}}
+	concludable, err := retained.Begun(session.New(binding), session.Request{OperationID: "sent", Source: session.RetainedAgent, SourceBoundary: "boundary"}).
+		BlockContext("CHECKPOINT_CONTENT_INVALID")
+	if err != nil {
+		t.Fatal(err)
+	}
 	attempts := []session.Attempt{{OperationID: "sent", Binding: binding, Phase: session.PossibleSend}}
 	store, f := newMemory(), &fences{}
 	store.sessions[binding] = concludable

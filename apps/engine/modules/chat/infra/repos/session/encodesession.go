@@ -29,7 +29,7 @@ func DecodeSession(value any, binding session.Binding) (session.Session, error) 
 	if !ok {
 		return session.Session{}, fault(value, sessionCode)
 	}
-	if !s.Binding.SameSession(binding) {
+	if !s.Binding().SameSession(binding) {
 		return session.Session{}, stateIdentityMismatch
 	}
 	return s, nil
@@ -46,8 +46,8 @@ func stored(value any) (session.Session, bool) {
 // DecodeTaskBinding lists the task directory named key by its session record.
 func DecodeTaskBinding(value any, key string) TaskBinding {
 	s, ok := stored(value)
-	if !ok || BindingKey(s.Binding) != key {
+	if !ok || BindingKey(s.Binding()) != key {
 		return TaskBinding{Key: key}
 	}
-	return TaskBinding{Readable: true, Binding: s.Binding}
+	return TaskBinding{Readable: true, Binding: s.Binding()}
 }

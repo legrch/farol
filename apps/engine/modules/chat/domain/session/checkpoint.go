@@ -323,15 +323,15 @@ type Metadata struct {
 // NewEnvelope binds validated content to the compaction the session asked it
 // for.
 func NewEnvelope(s Session, content Content, metadata Metadata) (Envelope, error) {
-	if (s.Phase != CheckpointRequested && s.Phase != Validated) || s.Operation == nil {
+	if (s.phase != CheckpointRequested && s.phase != Validated) || s.operation == nil {
 		return Envelope{}, domain.ErrCheckpointSessionIdle
 	}
 	return Envelope{
-		SchemaVersion: 1, CheckpointID: metadata.CheckpointID, OperationID: s.Operation.OperationID,
-		ProviderOperationID: metadata.ProviderOperationID, Binding: s.Binding, Epoch: s.Epoch,
-		Source: s.Operation.Source, SourceBoundary: s.Operation.SourceBoundary,
+		SchemaVersion: 1, CheckpointID: metadata.CheckpointID, OperationID: s.operation.OperationID,
+		ProviderOperationID: metadata.ProviderOperationID, Binding: s.binding, Epoch: s.epoch,
+		Source: s.operation.Source, SourceBoundary: s.operation.SourceBoundary,
 		SourceCursor: metadata.SourceCursor, ParentCheckpointID: owned(metadata.ParentCheckpointID),
-		Provider:  Provider{s.Binding.ProviderProfileID, s.Binding.ModelID, s.Binding.Mode},
+		Provider:  Provider{s.binding.ProviderProfileID, s.binding.ModelID, s.binding.Mode},
 		CreatedAt: metadata.CreatedAt, Content: content.owned(),
 	}, nil
 }
@@ -354,17 +354,17 @@ func (s Session) RecordValidatedCheckpoint(checkpoint CheckpointIdentity) (Sessi
 		return Session{}, domain.ErrContextTransition
 	}
 	switch {
-	case s.Binding != checkpoint.Binding:
+	case s.binding != checkpoint.Binding:
 		return Session{}, domain.ErrCheckpointBindingMismatch
-	case checkpoint.Epoch != s.Epoch:
+	case checkpoint.Epoch != s.epoch:
 		return Session{}, domain.ErrCheckpointStaleEpoch
-	case checkpoint.OperationID != s.Operation.OperationID:
+	case checkpoint.OperationID != s.operation.OperationID:
 		return Session{}, domain.ErrCheckpointOperationMismatch
-	case checkpoint.Source != s.Operation.Source || checkpoint.SourceBoundary != s.Operation.SourceBoundary:
+	case checkpoint.Source != s.operation.Source || checkpoint.SourceBoundary != s.operation.SourceBoundary:
 		return Session{}, domain.ErrCheckpointSourceMismatch
 	}
-	s.Phase = Validated
-	return s.operation(func(o *Operation) {
+	s.phase = Validated
+	return s.amend(func(o *Operation) {
 		o.SummaryDispatch, o.CheckpointID = ResultReceived, &checkpoint.CheckpointID
 	}), nil
 }

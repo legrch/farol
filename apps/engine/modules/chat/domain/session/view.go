@@ -12,15 +12,15 @@ type View struct {
 
 // View is the view of a session.
 func (s Session) View() View {
-	view := View{Epoch: s.Epoch, Phase: s.Phase}
+	view := View{Epoch: s.epoch, Phase: s.phase}
 	switch {
-	case s.Operation != nil:
-		view.Source = s.Operation.Source
-	case s.LastCompletedRequest != nil:
-		view.Source = s.LastCompletedRequest.Source
+	case s.operation != nil:
+		view.Source = s.operation.Source
+	case s.lastCompletedRequest != nil:
+		view.Source = s.lastCompletedRequest.Source
 	}
-	if (s.Phase == Blocked || s.Phase == OutcomeUnknown) && s.BlockedCode != nil {
-		view.Code = *s.BlockedCode
+	if (s.phase == Blocked || s.phase == OutcomeUnknown) && s.blockedCode != nil {
+		view.Code = *s.blockedCode
 	}
 	return view
 }

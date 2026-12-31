@@ -63,12 +63,12 @@ type compactCommand session.SummaryAsk
 // event to try.
 func (c *Capability) settle(ctx context.Context, cmd compactCommand) {
 	current, err := c.load(ctx, cmd.Binding)
-	if err != nil || (current.Phase != session.Quiescing && current.Phase != session.CheckpointRequested) {
+	if err != nil || (current.Phase() != session.Quiescing && current.Phase() != session.CheckpointRequested) {
 		return
 	}
 	_ = c.locked(ctx, cmd, func(current session.Session, grant session.Grant) error {
 		save := c.persist(ctx, &current, grant)
-		if current.Phase == session.Quiescing {
+		if current.Phase() == session.Quiescing {
 			// The ask is recorded before it is made: nothing was asked. Only
 			// the active session this ends in is stored.
 			requested, err := current.RequestCheckpoint()
@@ -77,7 +77,7 @@ func (c *Capability) settle(ctx context.Context, cmd compactCommand) {
 			}
 			return save(requested.RestoreActiveBeforeSummaryDispatch())
 		}
-		if current.Phase != session.CheckpointRequested {
+		if current.Phase() != session.CheckpointRequested {
 			return nil
 		}
 		receipt, known, err := c.known(ctx, session.SummaryAsk(cmd))
@@ -111,7 +111,7 @@ func (c *Capability) retired(ctx context.Context, cmd compactCommand) error {
 		if c.concludeSummary(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
 			return repositoryFailed
 		}
-		if current.Phase == session.HostContextConfirmed {
+		if current.Phase() == session.HostContextConfirmed {
 			if err := save(current.MarkOldEpochRetired()); err != nil {
 				return err
 			}
@@ -174,7 +174,7 @@ func (c *Capability) giveUp(ctx context.Context, cmd compactCommand) error {
 		if c.concludeSummary(context.WithoutCancel(ctx), session.SummaryAsk(cmd)) != nil {
 			return repositoryFailed
 		}
-		if id := current.Operation.CheckpointID; id != nil &&
+		if id := current.Operation().CheckpointID; id != nil &&
 			c.deps.Store.DeleteCheckpoint(context.WithoutCancel(ctx), repo.DeleteCheckpointParams{Binding: cmd.Binding, ID: *id}) != nil {
 			return storeFailed
 		}
@@ -210,7 +210,7 @@ func (c *Capability) persist(ctx context.Context, current *session.Session, gran
 // summarized stores the result of a complete summary as its checkpoint.
 func (c *Capability) summarized(ctx context.Context, current *session.Session, grant session.Grant, receipt session.SummaryReceipt) error {
 	save := c.persist(ctx, current, grant)
-	if current.Operation != nil && current.Operation.SummaryDispatch == session.NotObserved {
+	if current.Operation() != nil && current.Operation().SummaryDispatch == session.NotObserved {
 		if err := save(current.MarkSummaryDispatchObserved()); err != nil {
 			return err
 		}
@@ -224,7 +224,7 @@ func (c *Capability) summarized(ctx context.Context, current *session.Session, g
 		return storeFailed
 	}
 	checkpoint, err := session.NewEnvelope(*current, content, session.Metadata{
-		CheckpointID: id, ProviderOperationID: receipt.ProviderOperationID, ParentCheckpointID: current.LastCheckpointID,
+		CheckpointID: id, ProviderOperationID: receipt.ProviderOperationID, ParentCheckpointID: current.LastCheckpointID(),
 		SourceCursor: receipt.SourceCursor, CreatedAt: float64(c.deps.Clock.Now().UnixMilli()),
 	})
 	if err != nil {

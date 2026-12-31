@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/tests/support/retained"
@@ -76,7 +77,7 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 			}
 			current, _, err := s.Load(ctx, binding)
 			check(t, err)
-			current.Epoch++
+			current = retained.Stored(current, codec.Member{Name: "epoch", Value: float64(current.Epoch() + 1)})
 			check(t, s.Save(ctx, repo.ContextSaveParams{Next: current, Grant: nil}))
 		}, ""},
 		"admission changed": {func(t *testing.T, s *Repo) {

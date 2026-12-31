@@ -23,8 +23,8 @@ func TestOnlyACompletedTurnGivesItsCodes(t *testing.T) {
 func TestSendEnd(t *testing.T) {
 	stored := func(phase Phase, code string, dispatch Dispatch) Session {
 		s := New(Binding{})
-		s.Phase, s.BlockedCode = phase, &code
-		s.Operation = &Operation{Request: Request{OperationID: "sent"}, SummaryDispatch: dispatch}
+		s.phase, s.blockedCode = phase, &code
+		s.operation = &Operation{Request: Request{OperationID: "sent"}, SummaryDispatch: dispatch}
 		return s
 	}
 	for name, c := range map[string]struct {

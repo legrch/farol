@@ -9,10 +9,12 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
@@ -81,16 +83,18 @@ func TestARecoveryCutOffWhileTheRecordsAreListedConcludesNothing(t *testing.T) {
 func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	store, code := newMemory(), "D"
 	recovered, odd := session.StoredBinding("task"), session.StoredBinding("odd")
-	store.sessions[recovered] = session.Session{Binding: recovered, Epoch: 2, Phase: session.Blocked, BlockedCode: &code,
-		LastCompletedRequest: &session.Request{Source: session.RetainedAgent}}
-	store.sessions[odd] = session.Session{Binding: odd, Epoch: -1, Phase: session.Active}
+	done := session.Request{OperationID: "done", Source: session.RetainedAgent, SourceBoundary: "boundary"}
+	store.sessions[recovered] = retained.Stored(session.New(recovered),
+		codec.Member{Name: "epoch", Value: 2.0}, codec.Member{Name: "phase", Value: string(session.Blocked)}, codec.Member{Name: "blockedCode", Value: code},
+		codec.Member{Name: "lastCompletedOperationId", Value: done.OperationID}, codec.Member{Name: "lastCompletedRequest", Value: done.Value()})
+	store.sessions[odd] = session.New(odd)
 	var swept []session.Inventory
 	var deleted []string
 	tabs := launch(Deps{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
 	got, err := tabs.Recover(context.Background(), []string{"task", "odd"}, true)
 	want := map[string]conversation.ContextSummary{
 		"task": {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
-		"odd":  {Presence: conversation.Reported, Phase: conversation.ContextActive},
+		"odd":  {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive},
 	}
 	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(swept) != 1 || !swept[0].Loaded || !reflect.DeepEqual(swept[0].Tasks, []string{"task", "odd"}) {
 		t.Fatal(got, swept, err)
@@ -324,9 +328,11 @@ func TestRestoreAfterARestartAtAnyStep(t *testing.T) {
 					raised:      maps.Clone(raised),
 					after:       func(string) {},
 				}}
-				current := session.New(binding)
-				current.Phase, current.BlockedCode = session.Blocked, &concluded
-				current.Operation = &session.Operation{Request: session.Request{OperationID: "sent"}}
+				current, err := retained.Begun(session.New(binding), session.Request{OperationID: "sent", Source: session.RetainedAgent, SourceBoundary: "boundary"}).
+					BlockContext(concluded)
+				if err != nil {
+					t.Fatal(err)
+				}
 				w.store.sessions[binding] = current
 				// restore is one process; ended says it did not return.
 				restore := func() (fence session.Fence, ended bool) {

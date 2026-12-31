@@ -61,8 +61,8 @@ func (h *harness) at(phase session.Phase) session.Session {
 	h.t.Helper()
 	must := step(h.t)
 	s := retained.Begun(session.New(binding), request)
-	for s.Phase != phase {
-		switch s.Phase {
+	for s.Phase() != phase {
+		switch s.Phase() {
 		case session.Quiescing:
 			s = must(s.RequestCheckpoint())
 		case session.CheckpointRequested:
@@ -77,7 +77,7 @@ func (h *harness) at(phase session.Phase) session.Session {
 		case session.HostContextConfirmed:
 			s = must(s.MarkOldEpochRetired())
 		default:
-			h.t.Fatal("no way from " + s.Phase)
+			h.t.Fatal("no way from " + s.Phase())
 		}
 	}
 	h.store.sessions[binding] = s
@@ -104,11 +104,11 @@ func (h *harness) envelope(s session.Session) session.Envelope {
 func (h *harness) stands(phase session.Phase, code string) {
 	h.t.Helper()
 	s, got := h.store.sessions[binding], ""
-	if s.BlockedCode != nil {
-		got = *s.BlockedCode
+	if s.BlockedCode() != nil {
+		got = *s.BlockedCode()
 	}
-	if s.Phase != phase || got != code || len(h.store.leased) != 0 {
-		h.t.Errorf("%s %q %v want %s %q", s.Phase, got, h.store.leased, phase, code)
+	if s.Phase() != phase || got != code || len(h.store.leased) != 0 {
+		h.t.Errorf("%s %q %v want %s %q", s.Phase(), got, h.store.leased, phase, code)
 	}
 }
 
@@ -196,7 +196,7 @@ func TestASettledSummaryIsStoredStepByStep(t *testing.T) {
 		kept.OperationID != request.OperationID || kept.CreatedAt != 1000 {
 		t.Fatal(h.store.saved, kept)
 	}
-	if o := h.store.sessions[binding].Operation; o.SummaryDispatch != session.ResultReceived || *o.CheckpointID != "checkpoint-1" {
+	if o := h.store.sessions[binding].Operation(); o.SummaryDispatch != session.ResultReceived || *o.CheckpointID != "checkpoint-1" {
 		t.Fatalf("%+v", o)
 	}
 }
@@ -261,7 +261,7 @@ func TestRetired(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.stands(session.Active, "")
-			if s := h.store.sessions[binding]; s.Epoch != 2 || *s.LastCheckpointID != "checkpoint-1" ||
+			if s := h.store.sessions[binding]; s.Epoch() != 2 || *s.LastCheckpointID() != "checkpoint-1" ||
 				!slices.Equal(h.effects(), []string{"conclude"}) {
 				t.Errorf("%+v %v", s, h.effects())
 			}

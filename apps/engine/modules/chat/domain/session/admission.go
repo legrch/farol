@@ -33,7 +33,7 @@ func (a Admission) Conflict(asked Admission) Conflict {
 // active again at the epoch it was admitted for, so its summary never left and
 // no later call takes it up.
 func (s Session) Abandoned(a Admission) bool {
-	return s.Phase == Active && s.Operation == nil && s.Binding == a.Binding && s.Epoch == a.SourceEpoch
+	return s.phase == Active && s.operation == nil && s.binding == a.Binding && s.epoch == a.SourceEpoch
 }
 
 // Grant is the hold on the admission of one session.

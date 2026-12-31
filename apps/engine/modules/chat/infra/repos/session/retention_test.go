@@ -6,8 +6,10 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestExpiredKeepsTheProtectedAndTheNewest(t *testing.T) {
@@ -52,9 +54,8 @@ func holds(t *testing.T, s *Repo, b session.Binding, id string, want bool) {
 func TestPinsTheLastGoodAndTheNewlyWrittenAcrossClockRollback(t *testing.T) {
 	s := opened(t, root(t), func(l *Limits) { l.Retention = 2 })
 	head, request := "checkpoint-1", session.Request{OperationID: "operation-checkpoint-1", Source: session.RetainedAgent, SourceBoundary: "message-checkpoint-1"}
-	current := session.New(binding)
-	current.Epoch, current.LastCheckpointID, current.LastCompletedRequest = 2, &head, &request
-	current.LastCompletedOperationID = &request.OperationID
+	current := retained.Stored(session.New(binding), codec.Member{Name: "epoch", Value: 2.0}, codec.Member{Name: "lastCheckpointId", Value: head},
+		codec.Member{Name: "lastCompletedRequest", Value: request.Value()}, codec.Member{Name: "lastCompletedOperationId", Value: request.OperationID})
 	check(t, s.Save(ctx, repo.ContextSaveParams{Next: current, Grant: nil}))
 	for i, id := range []string{"checkpoint-1", "checkpoint-2", "checkpoint-3"} {
 		check(t, s.PutCheckpoint(ctx, loose(t, binding, id, float64(3000-i*1000))))
