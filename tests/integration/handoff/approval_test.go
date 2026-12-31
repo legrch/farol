@@ -117,7 +117,7 @@ func (m *machine) placeCodex(directory, proxy string) {
 cd '` + directory + `' || exit 70
 case "$*" in
 --version) echo checked >> checked; [ -d answers ] || exit 64; cat version ;;
-"app-server generate-json-schema --experimental --out "*) while [ -e held ]; do sleep 0.02; done; cp -R answers "$5" ;;
+"app-server generate-json-schema --experimental --out "*) n=0; while [ -e held ] && [ $n -lt 3000 ]; do sleep 0.02; n=$((n+1)); done; cp -R answers "$5" ;;
 *) exec '` + proxy + `' "$@" ;;
 esac
 `

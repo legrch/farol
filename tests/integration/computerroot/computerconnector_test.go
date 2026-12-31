@@ -363,20 +363,40 @@ func connectorKeptGuard(s *computerConnector) *publication.Guard {
 // connectorGuardFree reports whether s's kept host guard, if any, is not held.
 func connectorGuardFree(s *computerConnector) bool {
 	guard := connectorKeptGuard(s)
-	if guard == nil {
-		return true
-	}
-	gate := connectorGuardGate(s, guard)
-	if !gate.TryLock() {
-		return false
-	}
-	gate.Unlock()
-	return true
+	return guard == nil || guardFree(guard, 2*time.Second)
 }
 
-// connectorGuardGate is the slot's own gate of guard.
-func connectorGuardGate(s *computerConnector, guard *publication.Guard) *sync.Mutex {
-	return s.root.rootState().GuardGate(guard).(*sync.Mutex)
+// guardFree reports whether a check of guard passes its gate within the given time.
+func guardFree(guard *publication.Guard, within time.Duration) bool {
+	passed := make(chan struct{})
+	go func() {
+		_ = guard.WithConnectorCurrent(context.Background(), connector.Host{}, func(bool) error { return nil })
+		close(passed)
+	}()
+	select {
+	case <-passed:
+		return true
+	case <-time.After(within):
+		return false
+	}
+}
+
+// guardWaits waits until a call of the named method of a guard is parked on the
+// guard's gate.
+func guardWaits(t *testing.T, method string) {
+	t.Helper()
+	stacks := make([]byte, 1<<20)
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		for _, stack := range strings.Split(string(stacks[:runtime.Stack(stacks, true)]), "\n\n") {
+			state, frames, _ := strings.Cut(stack, "\n")
+			if strings.Contains(state, "[sync.Mutex.Lock") && strings.Contains(frames, "publication.(*Guard)."+method+"(") {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s never waited for the guard", method)
+		}
+	}
 }
 
 // connectorEndpoints maps each fixture connector to its endpoint double, so
@@ -775,21 +795,28 @@ func TestComputerConnectorSurvivesACancelledGuardWait(t *testing.T) {
 			body := wire.ComputerListRequest{OwnerId: e.OwnerId, SessionId: e.SessionId, TaskId: e.TaskId, TaskEpoch: e.TaskEpoch, ParticipantId: e.ParticipantId, TurnId: e.TurnId, Generation: e.Generation, CallId: "cancelled", WorkspaceId: "work", RelativePath: "."}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			gate := connectorGuardGate(s, connectorKeptGuard(s))
-			gate.Lock()
-			done := connectorGateCall(ctx, endpoint.methods["computer.workspace.list"], "", body)
-			stacks := make([]byte, 1<<20)
-			for deadline := time.Now().Add(10 * time.Second); !strings.Contains(string(stacks[:runtime.Stack(stacks, true)]), "publication.(*Guard).WithConnectorCurrent"); time.Sleep(time.Millisecond) {
-				if time.Now().After(deadline) {
-					gate.Unlock()
-					t.Fatal("the list never waited for the guard")
-				}
-			}
-			cancel()
+			// A check of its own holds the guard until the test lets it go.
+			guard, release := connectorKeptGuard(s), make(chan struct{})
+			letGo := sync.OnceFunc(func() { close(release) })
+			defer letGo()
+			held := make(chan struct{})
+			go func() {
+				_ = guard.WithConnectorCurrent(context.Background(), connector.Host{}, func(bool) error {
+					close(held)
+					<-release
+					return nil
+				})
+			}()
+			<-held
 			if lost {
-				s.root.rootState().Withdraw()
+				// It waits before the list does, so the list finds the slot closed.
+				go guard.Close()
+				guardWaits(t, "Close")
 			}
-			gate.Unlock()
+			done := connectorGateCall(ctx, endpoint.methods["computer.workspace.list"], "", body)
+			guardWaits(t, "WithConnectorCurrent")
+			cancel()
+			letGo()
 			got := connectorGateResultOf(t, "cancelled list", done)
 			if got.err != nil || got.out == nil || got.out.Status != "refused" || (got.out.Code == "WORKSPACE_REQUEST_CANCELLED") == lost || native.Calls != 0 {
 				t.Fatal("cancelled list", got.out, got.err, native.Calls)

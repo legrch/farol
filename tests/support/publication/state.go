@@ -15,12 +15,11 @@ import (
 
 // State is one root as its public operations show it and move it.
 type State struct {
-	publicationcap.Fixture
 	root *publicationcap.Capability
 }
 
 func Of(root *publicationcap.Capability) State {
-	return State{Fixture: publicationcap.FixtureOf(root), root: root}
+	return State{root: root}
 }
 
 // current is the root's state as a currentness check reads it, under the fence

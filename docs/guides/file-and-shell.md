@@ -26,6 +26,8 @@ Review **Commands** in **Setup → Workspaces** before asking ChatGPT to run any
 - **Workspace only** runs restricted commands in checked workspaces without network access. Selecting it approves Git history, hooks and user Git settings across the workspaces. History and linked Git metadata can reveal excluded content. The restricted shell and its executable and interpreter resources require qualification.
 - **Full access** runs your login shell without a sandbox. Commands can use the network and change files outside approved folders with your account's permissions. Folder exclusions and read-only settings still apply to file tools but cannot limit Full commands.
 
+Every connection lists the same tools, whatever you choose here. A tool that your choice does not allow does nothing and tells ChatGPT which setting it needs. After a change of **Commands**, a Mac that was connected checks its folders and connects again by itself, and the conversation can go on. If a check fails, choose **Connect** when the folder is in order.
+
 For an authorized repository, begin by asking ChatGPT to run `git status` through Farol. Before a commit, inspect staging again, identify the exact intended paths, and retain the normal hooks and configuration. A hook rejection is a real failure to correct, not permission to bypass the hook. A successful selected Python hook does not authorize arbitrary interpreters or every project's toolchain.
 
 Workspace only cannot fetch, pull or push over the network. Full permits network access, but a permission choice alone does not qualify Git SSH or any particular transport on an installed build.
