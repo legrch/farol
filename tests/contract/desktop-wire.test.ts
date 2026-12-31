@@ -237,8 +237,12 @@ describe("K0 real inherited-pipe process", () => {
       await client.close();
     }
   });
-  it("carries a stale context refusal from the real backend", async () => {
+  it("carries a stale context refusal from the real backend, which writes no diagnostics", async () => {
     const child = spawn(executable, ["serve", "--profile", "test"]);
+    let diagnostics = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      diagnostics += chunk.toString();
+    });
     const decoder = new Decoder();
     const responses: unknown[] = [];
     child.stdout.on("data", (chunk: Buffer) =>
@@ -278,6 +282,7 @@ describe("K0 real inherited-pipe process", () => {
       id: wireId(2),
       error: { code: -32002 },
     });
+    expect(diagnostics).toBe("");
   });
 });
 

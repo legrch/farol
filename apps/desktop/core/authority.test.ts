@@ -92,6 +92,18 @@ describe("Go Computer host authority mapping", () => {
     expect(f.admit).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a Settings listing by itself while nothing is served", async () => {
+    const f = await fixture();
+    const list = () =>
+      f.bridge.listSettings(computer.generation, folder.workspaceId, ".");
+    const refused = { code: "computer_publication_unavailable" };
+    await expect(list()).rejects.toMatchObject(refused);
+    f.serve();
+    f.serve("none");
+    await expect(list()).rejects.toMatchObject(refused);
+    expect(f.request).not.toHaveBeenCalled();
+  });
+
   it.each(["publication", "workspace", "backend", "operation", "shape"])(
     "fences a crossed Settings %s result without another physical request",
     async (fault) => {

@@ -32,10 +32,11 @@ function production(file: string): boolean {
   );
 }
 
-// Strings are matched too, so that a `//` or `/*` inside one opens nothing.
+// Strings and regular expressions are matched too, so that a quote, a `//` or a
+// `/*` inside one opens nothing. A template inside a template is not followed.
 function withoutComments(text: string): string {
   return text.replace(
-    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<!\\)\/\*[\s\S]*?\*\/|(?<!\\)\/\/.*/gu,
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`|(?<=(?:^|[(,=:[!&|?{};]|\breturn)\s*)\/(?![/*])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[dgimsuvy]*)|\/\*[\s\S]*?\*\/|\/\/.*/gmu,
     (_, quoted: string | undefined) => quoted ?? "",
   );
 }
@@ -147,6 +148,16 @@ describe("desktop names", () => {
       text: '// alpha\nconst glob = "src/*";\nbox.getBeta(); /* alpha */\nglob;\n',
     };
     expect(withoutProductionUser([declaring, comments], {})).toEqual([
+      only("alpha"),
+    ]);
+  });
+
+  it("reads past a quote in a regular expression", () => {
+    const regex = {
+      path: "apps/desktop/b.ts",
+      text: 'const quote = /["`/]/u; // alpha\nquote;\nbox.getBeta(); // `\n',
+    };
+    expect(withoutProductionUser([declaring, regex], {})).toEqual([
       only("alpha"),
     ]);
   });
