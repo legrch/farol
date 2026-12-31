@@ -32,8 +32,7 @@ type Reservation struct {
 	BackendGeneration string
 }
 
-// Document names the exact Desktop-owned surface and navigation observation.
-// ConversationID is a validated opaque provider handle, never a caller URL.
+// ProviderState says whether the surface is bound to a conversation of the provider.
 type ProviderState string
 
 const (
@@ -41,6 +40,8 @@ const (
 	ProviderBound ProviderState = "bound"
 )
 
+// Document names the exact Desktop-owned surface and navigation observation.
+// ConversationID is a validated opaque provider handle, never a caller URL.
 type Document struct {
 	ProviderState      ProviderState
 	ViewID             string
