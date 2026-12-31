@@ -3036,13 +3036,25 @@ describe("ADR-0002 migration rules", () => {
       { file: file("turn"), detail: `${type} stands in ${stem}.go` },
     ]);
     expect(found("turn", `type ${type}[A any] struct{}`)).toHaveLength(1);
-    for (const admitted of [
-      stem,
-      `${stem}_darwin`,
-      "unsupported",
-      "unsupported_linux",
-    ])
+    for (const admitted of [stem, `${stem}_darwin`])
       expect(found(admitted), admitted).toEqual([]);
+    // The fallback of the other systems is the only other place.
+    const fallback = (name: string, line: string) =>
+      check({
+        [file(name)]: `${line}package turn\n\ntype ${type} struct{}\n`,
+      }).report.violations.filter(
+        (violation: { code: string }) => violation.code === "GO_ROLE_FILE",
+      );
+    for (const line of ["!darwin", "!darwin && !linux", "unix && !darwin"])
+      expect(fallback("unsupported", `//go:build ${line}\n\n`)).toEqual([]);
+    for (const [name, line] of [
+      ["unsupported", ""],
+      ["unsupported", "//go:build linux\n\n"],
+      ["unsupported", "//go:build !darwin || cgo\n\n"],
+      ["unsupported_linux", "//go:build !darwin\n\n"],
+      ["turn", "//go:build !darwin\n\n"],
+    ] as const)
+      expect(fallback(name, line), `${name} ${line}`).toHaveLength(1);
     expect(found("turn", `type ${type}Rows struct{}`)).toEqual([]);
   });
 

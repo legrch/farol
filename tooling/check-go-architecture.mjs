@@ -459,6 +459,15 @@ function buildLine(source) {
   return undefined;
 }
 
+// The one fallback of a package is unsupported.go, and no build for macOS reads it.
+function fallback(file, source) {
+  return (
+    path.posix.basename(file) === "unsupported.go" &&
+    /(?:^|&&\s*)!darwin\b/u.test(buildLine(source) ?? "") &&
+    !buildLine(source).includes("||")
+  );
+}
+
 // Whether the build of the package for one target reads this file: its name and
 // its //go:build line, as go/build decides it. The tags are those of
 // tooling/go-backend-build.mjs, which builds without cgo and for the oldest level
@@ -3798,7 +3807,8 @@ export function checkGoArchitecture(root, options = {}) {
     const layer = layerTypes.find(([folder]) => folder.test(directory));
     if (
       layer &&
-      ![layer[1].toLowerCase(), "unsupported"].includes(name?.stem) &&
+      name?.stem !== layer[1].toLowerCase() &&
+      !fallback(file, source) &&
       typeSpecs(tokens).some((spec) => spec.name === layer[1])
     )
       add(
