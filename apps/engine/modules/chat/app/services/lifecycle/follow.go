@@ -59,5 +59,5 @@ func (c *Conversation) followable() bool {
 // exact known successor replay; only a new admission requires a followable
 // handle.
 func followSettled(h *Handle, view turn.Snapshot) bool {
-	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == "" && h.unresolvedCallID == ""
+	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == ""
 }

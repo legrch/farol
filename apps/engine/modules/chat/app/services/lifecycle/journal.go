@@ -78,12 +78,12 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	if err != nil {
 		return nil, err
 	}
-	if h.replaced && entry.Kind == string(actionEnqueue) {
+	if h.replaced && entry.Kind == "enqueue" {
 		return nil, turn.Transition
 	}
 	if s.frozen {
 		switch entry.Kind {
-		case "cancel", "finish", "accept", "delta", "await-owner", "acknowledge", "settle", "settle-prepared", "release", "resolve-computer":
+		case "cancel", "finish", "accept", "delta", "await-owner", "acknowledge", "settle", "release":
 		default:
 			return nil, errFrozen
 		}
@@ -170,7 +170,7 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 	}
 	if publish {
 		switch m.entry.Kind {
-		case string(actionEnqueue):
+		case "enqueue":
 			m.handle.unqueued = nil
 		case "finish", "send-settled":
 			if m.retained != nil {
@@ -210,10 +210,6 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 					s.providerOwners[cid] = m.handle.fixed
 				}
 			}
-		case "request-computer":
-			m.handle.unresolvedCallID = m.entry.CallID
-		case "resolve-computer":
-			m.handle.unresolvedCallID = ""
 		case "acknowledge":
 			if m.handle.ackRevision == 0 {
 				m.handle.ackRevision = write.Revision
@@ -221,10 +217,6 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		case "settle":
 			if m.handle.settledRevision == 0 {
 				m.handle.quiescence, m.handle.settledRevision = m.entry.Quiescence, write.Revision
-			}
-		case "settle-prepared":
-			if m.handle.settledRevision == 0 {
-				m.handle.disposal, m.handle.settledRevision = m.entry.Disposal, write.Revision
 			}
 		case "release":
 			m.handle.releasedRevision = write.Revision

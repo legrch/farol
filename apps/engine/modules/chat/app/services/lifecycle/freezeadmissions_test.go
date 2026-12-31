@@ -38,9 +38,9 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	if _, err := cancelOn(s, context.Background(), h, "cancel"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, change{Action: actionAcknowledge, ResultID: "cancel"})
-	applyOK(t, s, h, change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: b, ResultID: "cancel", Sequence: 14, Confirmed: true}})
-	applyOK(t, s, h, change{Action: actionRelease, Reservation: b.Reservation})
+	applyOK(t, s, h, acknowledge("cancel"))
+	applyOK(t, s, h, settle(turn.QuiescenceEvidence{Binding: b, ResultID: "cancel", Sequence: 14, Confirmed: true}))
+	applyOK(t, s, h, release(b.Reservation))
 	if _, err := retired(s, context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -56,11 +56,8 @@ func TestFreezeRefusesNewEffectsButAllowsOriginalReplyAndCleanup(t *testing.T) {
 	if _, err := sendOn(s, context.Background(), h, "fixture prompt", 1000, "result"); err != nil {
 		t.Fatal("original Send settlement blocked", err)
 	}
-	applyOK(t, s, h, change{Action: actionAccept, Binding: b})
-	applyOK(t, s, h, change{Action: actionDelta, Binding: b, Sequence: 1})
-	if err := historical(context.Background(), h, RequestComputer, b, "new-call"); !errors.Is(err, errFrozen) {
-		t.Fatal("new Computer effect after freeze", err)
-	}
+	applyOK(t, s, h, accept(b))
+	applyOK(t, s, h, delta(b, 1))
 }
 
 // Pure service regression: a committed intent is not evidence of physical Send.

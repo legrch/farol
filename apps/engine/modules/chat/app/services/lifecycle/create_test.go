@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -112,7 +111,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 	refuseEnqueue := func(j *journalFixture) {
 		j.hook = func(w repo.JournalWrite) {
-			if w.Entry.Kind == string(actionEnqueue) {
+			if w.Entry.Kind == "enqueue" {
 				j.fault = "error"
 			}
 		}
@@ -191,7 +190,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 				t.Fatal(err)
 			}
 			refused() // Free space queues nothing by itself.
-			applyOK(t, s, c.handle, change{Action: actionEnqueue})
+			applyOK(t, s, c.handle, enqueue())
 			writes := j.count()
 			if again, err := create(); again != c || err != nil || j.count() != writes {
 				t.Fatal("replay of a queued turn still refused", again == c, err)
@@ -284,7 +283,7 @@ func TestConversationReplayKeepsAnotherWritersQueueing(t *testing.T) {
 		if h == nil || held != nil || s.pending != nil {
 			return
 		}
-		applyOK(t, s, h, change{Action: actionEnqueue})
+		applyOK(t, s, h, enqueue())
 		held, err = s.stage(ctx, other.handle, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
 			after, err := q.Cancel(other.handle.fixed.Identity(), "cancel-other")
 			return repo.JournalEntry{Binding: other.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}, err

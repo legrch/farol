@@ -235,7 +235,7 @@ func TestObservationRepeatsOnlyTheReleaseThatFoundTheJournalBusy(t *testing.T) {
 	w := newOtherWriter(t, s, j)
 	gate := s.deps.Gate
 	s.deps.Gate = &unlockGate{Gate: gate, released: func() {
-		if !w.started && s.pending == nil && j.writes[j.count()-1].Entry.Kind == string(actionSettle) {
+		if !w.started && s.pending == nil && j.writes[j.count()-1].Entry.Kind == "settle" {
 			w.start()
 		}
 	}}
@@ -253,7 +253,7 @@ func TestObservationRepeatsOnlyTheReleaseThatFoundTheJournalBusy(t *testing.T) {
 	for _, kind := range kinds {
 		count[kind]++
 	}
-	if count[string(actionSettle)] != 1 || count[string(actionRelease)] != 1 || c.handle.releasedRevision == 0 || c.handle.sourceSequence != 4 {
+	if count["settle"] != 1 || count["release"] != 1 || c.handle.releasedRevision == 0 || c.handle.sourceSequence != 4 {
 		t.Fatal("repeated observation did not finish the release", kinds, c.handle.sourceSequence)
 	}
 }

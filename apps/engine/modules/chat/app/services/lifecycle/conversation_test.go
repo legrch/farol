@@ -765,8 +765,8 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted observation retry: %v", err)
 	}
-	if err := historical(ctx, c.handle, Resume, before.Binding, ""); !errors.Is(err, Unsettled) {
-		t.Fatalf("overflow granted Resume: %v", err)
+	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, Unsettled) {
+		t.Fatalf("overflow granted an owner wait: %v", err)
 	}
 	if err := c.Send(ctx, 100); !errors.Is(err, Unsettled) {
 		t.Fatalf("overflow granted replacement Send: %v", err)
@@ -822,7 +822,7 @@ func ownerReadProbe(t *testing.T, c *Conversation) []byte {
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	view, _ := s.queue.Snapshot(h.fixed.Identity())
-	probe := map[string]any{"revision": s.revision, "fence": s.fence, "unknown": s.unknown, "frozen": s.frozen, "retiring": s.retiring, "pending": s.pending != nil, "retired": s.retired != nil, "view": view, "fixed": h.fixed, "registered": s.handles[h.fixed.OperationID] == h, "closed": h.closed, "observing": h.observing, "prompt": h.prompt, "sourceSequence": h.sourceSequence, "unresolved": h.unresolvedCallID, "released": h.releasedRevision, "ack": h.ackRevision, "settled": h.settledRevision, "output": h.output, "frames": h.frames.Snapshot(), "provider": c.providerID, "verification": h.verification}
+	probe := map[string]any{"revision": s.revision, "fence": s.fence, "unknown": s.unknown, "frozen": s.frozen, "retiring": s.retiring, "pending": s.pending != nil, "retired": s.retired != nil, "view": view, "fixed": h.fixed, "registered": s.handles[h.fixed.OperationID] == h, "closed": h.closed, "observing": h.observing, "prompt": h.prompt, "sourceSequence": h.sourceSequence, "released": h.releasedRevision, "ack": h.ackRevision, "settled": h.settledRevision, "output": h.output, "frames": h.frames.Snapshot(), "provider": c.providerID, "verification": h.verification}
 	encoded, err := json.Marshal(probe)
 	if err != nil {
 		t.Fatal(err)

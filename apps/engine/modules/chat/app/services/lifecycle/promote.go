@@ -9,7 +9,7 @@ import (
 // bare reads an admission that nothing has moved yet. The caller holds Gate.
 func (s *Service) bare(h *Handle) (turn.Snapshot, error) {
 	view, err := s.queue.Snapshot(h.fixed.Identity())
-	if err != nil || h.closed || h.observing || h.unresolvedCallID != "" || !view.Bare() {
+	if err != nil || h.closed || h.observing || !view.Bare() {
 		return turn.Snapshot{}, turn.Transition
 	}
 	return view, nil

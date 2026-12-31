@@ -236,12 +236,12 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 			}
 			assertFollowState(t, c, [5]bool{true, false, false, false, false})
 			view := queueView(t, s, c)
-			ack := change{Action: actionAcknowledge, ResultID: result.ResultID}
-			settle := change{Action: actionSettle, Quiescence: turn.QuiescenceEvidence{Binding: view.Binding, ResultID: result.ResultID, Sequence: view.LastSequence + 1, Confirmed: true}}
-			first, second := ack, settle
+			ack := acknowledge(result.ResultID)
+			quiet := settle(turn.QuiescenceEvidence{Binding: view.Binding, ResultID: result.ResultID, Sequence: view.LastSequence + 1, Confirmed: true})
+			first, second := ack, quiet
 			want := [5]bool{true, true, false, false, false}
 			if !ackFirst {
-				first, second = settle, ack
+				first, second = quiet, ack
 				want = [5]bool{true, false, true, false, false}
 			}
 			if _, err := applyOn(s, ctx, c.handle, first); err != nil {
@@ -264,7 +264,7 @@ func TestFollowStateRequiresAcknowledgementSettlementAndCommittedRelease(t *test
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := applyOn(s, ctx, c.handle, change{Action: actionRelease, Reservation: view.Reservation}); err != nil {
+			if _, err := applyOn(s, ctx, c.handle, release(view.Reservation)); err != nil {
 				t.Fatal(err)
 			}
 			state := assertFollowState(t, c, [5]bool{true, true, true, true, true})
@@ -452,29 +452,12 @@ func TestFollowStateToolCallAndUnknownOutcomeNeverReady(t *testing.T) {
 	}
 	observeOK(t, c)
 	observeOK(t, c)
-	binding := queueView(t, s, c).Binding
-	historicalOK(t, c.handle, RequestComputer, binding, "fixture-call")
-	assertFollowState(t, c, [5]bool{})
-	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
-		t.Fatal("outstanding tool call permitted Follow", err)
-	}
-	historicalOK(t, c.handle, ResolveComputer, binding, "fixture-call")
-	assertFollowState(t, c, [5]bool{})
 	observeOK(t, c)
 	observeOK(t, c)
 	if err := c.Acknowledge(context.Background(), c.handle.fixed.OperationID); err != nil {
 		t.Fatal(err)
 	}
 	assertFollowState(t, c, [5]bool{true, true, true, true, true})
-	// Exercise the independent owning unresolved guard even if the queue has
-	// no outstanding call. This injected inconsistency must never advertise Follow.
-	s.deps.Gate.Lock()
-	c.handle.unresolvedCallID = "unresolved-return"
-	s.deps.Gate.Unlock()
-	assertFollowState(t, c, [5]bool{true, true, true, true, false})
-	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
-		t.Fatal("unresolved owning tool return permitted Follow", err)
-	}
 	unknownOwner, b, _, _ := conversationOwner(t)
 	unknown, _ := createPrepared(t, unknownOwner)
 	b.sendReplyFault = "nil"
@@ -595,7 +578,7 @@ func TestFollowTakesThePlaceOfASuccessorThatWasNeverQueued(t *testing.T) {
 			retried()
 			// The replaced turn can no longer be queued or sent by anyone.
 			writes := j.count()
-			if _, err := applyOn(s, ctx, lost.handle, change{Action: actionEnqueue}); err != turn.Transition || j.count() != writes {
+			if _, err := applyOn(s, ctx, lost.handle, enqueue()); err != turn.Transition || j.count() != writes {
 				t.Fatal("the replaced turn was queued", err)
 			}
 			if err := lost.Send(ctx, 100); err == nil || j.count() != writes || len(b.sent) != sends {
@@ -639,7 +622,7 @@ func TestFollowOverASuccessorThatMayStartStillConflicts(t *testing.T) {
 		ctx := context.Background()
 		previous, in := completedFirst(t, s, b)
 		lost := unqueuedFollow(t, s, j, previous, in)
-		applyOK(t, s, lost.handle, change{Action: actionEnqueue})
+		applyOK(t, s, lost.handle, enqueue())
 		writes := j.count()
 		if c, err := followOn(s, ctx, previous, secondFollowInput()); c != nil || err != turn.Conflict || j.count() != writes {
 			t.Fatal("a Follow replaced a queued turn", c != nil, err)

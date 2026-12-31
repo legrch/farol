@@ -65,7 +65,7 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 		defer s.deps.Gate.Unlock()
 		return h.conversation, h.unqueued
 	}
-	_, err = h.transition(ctx, change{Action: actionEnqueue})
+	_, err = h.transition(ctx, enqueue())
 	if err != nil {
 		return c, s.keepUnqueued(h, err)
 	}

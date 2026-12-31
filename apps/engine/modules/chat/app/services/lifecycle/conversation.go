@@ -164,7 +164,7 @@ func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	if !member {
 		return errMismatch
 	}
-	view, err := h.transition(ctx, change{Action: actionAcknowledge, ResultID: resultID})
+	view, err := h.transition(ctx, acknowledge(resultID))
 	if err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (h *Handle) releaseIfReady(ctx context.Context, view turn.Snapshot) error {
 	if released {
 		return nil
 	}
-	_, err := h.transition(ctx, change{Action: actionRelease, Reservation: view.Reservation})
+	_, err := h.transition(ctx, release(view.Reservation))
 	return err
 }
 

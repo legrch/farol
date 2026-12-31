@@ -143,12 +143,12 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 			if before.Binding.Document.EffectiveProviderState() == turn.ProviderHome {
 				view, err = h.acceptProvider(internal, before.Binding, event.ProviderConversationID)
 			} else {
-				view, err = h.transition(internal, change{Action: actionAccept, Binding: before.Binding})
+				view, err = h.transition(internal, accept(before.Binding))
 			}
 		}
 	case browser.AnswerDelta:
 		if !duplicate {
-			view, err = h.transition(internal, change{Action: actionDelta, Binding: before.Binding, Sequence: event.Sequence})
+			view, err = h.transition(internal, delta(before.Binding, event.Sequence))
 		}
 	case browser.Completed:
 		if !duplicate {
@@ -161,13 +161,13 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		}
 		view, err = h.finish(internal, before.Binding, turn.Result{ID: h.fixed.OperationID, Outcome: outcome, Code: code}, []byte(state.Text()), &state)
 	case browser.AwaitingOwner:
-		view, err = h.transition(internal, change{Action: actionAwaitOwner, Binding: before.Binding})
+		view, err = h.transition(internal, awaitOwner(before.Binding))
 	case browser.Quiescent:
 		// This event's settlement is already written when its release found the
 		// journal held.
 		evidence := turn.QuiescenceEvidence{Binding: before.Binding, ResultID: before.Result.ID, Sequence: event.Sequence, Confirmed: true}
 		if quiescence != evidence {
-			view, err = h.transition(internal, change{Action: actionSettle, Quiescence: evidence})
+			view, err = h.transition(internal, settle(evidence))
 		}
 	}
 	if err == nil && event.Kind == browser.Quiescent {

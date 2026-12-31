@@ -19,7 +19,7 @@ func TestBadPrepareLeavesReservationFencedWithoutRepeat(t *testing.T) {
 		t.Run(fault, func(t *testing.T) {
 			s, j, b, _ := owner(t)
 			h := admit(t, s, "1")
-			applyOK(t, s, h, change{Action: actionEnqueue})
+			applyOK(t, s, h, enqueue())
 			b.prepareFault = fault
 			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Unsettled) {
 				t.Fatal(err)
@@ -44,7 +44,7 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 			if operation == "send" {
 				prepared(t, s, h)
 			} else {
-				applyOK(t, s, h, change{Action: actionEnqueue})
+				applyOK(t, s, h, enqueue())
 			}
 			entered, release := make(chan struct{}), make(chan struct{})
 			if operation == "send" {

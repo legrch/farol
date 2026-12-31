@@ -341,9 +341,9 @@ and raw adapter diagnostics never become journal text. There is no eval, script,
 URL, cookie or storage capability. No second Chromium/DOM engine is introduced.
 
 `Conversation.Send`, `Conversation.Observe` and `Conversation.Acknowledge` operate
-on the original turn. The private `Handle.transition` accepts Enqueue, Accept,
-AwaitOwner, Delta, Acknowledge, Settle and Release. It checks the fields and
-route before writing metadata. `Conversation.Observe` validates one event
+on the original turn. The private `Handle.transition` takes one step: Enqueue,
+Accept, AwaitOwner, Delta, Acknowledge, Settle or Release. It writes metadata
+only when the step's answer names the handle's own turn. `Conversation.Observe` validates one event
 against the captured view and document generation. The handle can record
 provider identity on first acceptance and uses `Handle.finish` for terminal events.
 

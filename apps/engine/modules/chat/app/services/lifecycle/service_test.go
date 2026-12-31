@@ -238,9 +238,16 @@ func admit(t *testing.T, s *Service, n string) *Handle {
 	}
 	return h
 }
-func applyOK(t *testing.T, s *Service, h *Handle, c change) *turn.Snapshot {
+func applyOn(s *Service, ctx context.Context, h *Handle, next step) (*turn.Snapshot, error) {
+	if h.owner != s {
+		return nil, Invalid
+	}
+	return h.transition(ctx, next)
+}
+
+func applyOK(t *testing.T, s *Service, h *Handle, next step) *turn.Snapshot {
 	t.Helper()
-	view, err := applyOn(s, context.Background(), h, c)
+	view, err := applyOn(s, context.Background(), h, next)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +286,7 @@ func expectUnavailable(t *testing.T, h *Handle) {
 }
 func prepared(t *testing.T, s *Service, h *Handle) turn.Binding {
 	t.Helper()
-	applyOK(t, s, h, change{Action: actionEnqueue})
+	applyOK(t, s, h, enqueue())
 	if _, err := prepareOn(s, context.Background(), 1000); err != nil {
 		t.Fatal(err)
 	}
@@ -295,8 +302,8 @@ func running(t *testing.T, s *Service, h *Handle) turn.Binding {
 	if _, err := sendOn(s, context.Background(), h, "fixture private prompt", 1000, "send-result"); err != nil {
 		t.Fatal(err)
 	}
-	applyOK(t, s, h, change{Action: actionAccept, Binding: b})
-	applyOK(t, s, h, change{Action: actionDelta, Binding: b, Sequence: 1})
+	applyOK(t, s, h, accept(b))
+	applyOK(t, s, h, delta(b, 1))
 	return b
 }
 
@@ -314,7 +321,7 @@ func TestCancelledAndOversizedInputRefusesBeforeAnyEffect(t *testing.T) {
 	expectCurrent(t, h, true)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := applyOn(s, ctx, h, change{Action: actionDelta, Binding: binding, Sequence: 2}); !errors.Is(err, errCancelled) {
+	if _, err := applyOn(s, ctx, h, delta(binding, 2)); !errors.Is(err, errCancelled) {
 		t.Fatal(err)
 	}
 	if _, err := sendOn(s, context.Background(), h, "prompt", 0, "failure"); !errors.Is(err, Invalid) {

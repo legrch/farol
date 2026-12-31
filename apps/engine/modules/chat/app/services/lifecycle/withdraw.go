@@ -26,7 +26,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 		return err
 	}
 	before, err := s.queue.Snapshot(h.fixed.Identity())
-	if err != nil || h.conversation != nil || h.staged != nil || h.observing || h.unresolvedCallID != "" {
+	if err != nil || h.conversation != nil || h.staged != nil || h.observing {
 		s.deps.Gate.Unlock()
 		return turn.Transition
 	}

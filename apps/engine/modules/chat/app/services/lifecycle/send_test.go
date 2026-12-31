@@ -25,7 +25,7 @@ func TestLostOrCrossedSendReplyIsStickyUnknownAndNeverResent(t *testing.T) {
 			if _, err := sendOn(s, context.Background(), h, "private prompt", 1000, "unknown-result"); !errors.Is(err, turn.Transition) {
 				t.Fatal("retry allowed", err)
 			}
-			if _, err := applyOn(s, context.Background(), h, change{Action: actionRelease, Reservation: binding.Reservation}); !errors.Is(err, turn.Unsettled) {
+			if _, err := applyOn(s, context.Background(), h, release(binding.Reservation)); !errors.Is(err, turn.Unsettled) {
 				t.Fatal(err)
 			}
 			if j.count() != writes {

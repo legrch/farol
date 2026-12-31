@@ -144,7 +144,7 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 		}
 		// The turn never had a view, so no release follows.
 		if !item.view.DeliveryAcknowledged {
-			if _, err := h.transition(ctx, change{Action: actionAcknowledge, ResultID: resultID}); err != nil {
+			if _, err := h.transition(ctx, acknowledge(resultID)); err != nil {
 				return err
 			}
 		}
@@ -190,21 +190,18 @@ func (s *Service) retirementTurns() ([]domainjournal.RetirementTurn, error) {
 			return nil, Busy
 		}
 		view, err := s.queue.Snapshot(h.fixed.Identity())
-		if err != nil || !h.closed || !view.HasResult || view.Phase == turn.Unknown || view.Result.Outcome == turn.UnknownOutcome || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.OutstandingCallID != "" || h.unresolvedCallID != "" || h.ackRevision == 0 {
+		if err != nil || !h.closed || !view.HasResult || view.Phase == turn.Unknown || view.Result.Outcome == turn.UnknownOutcome || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.OutstandingCallID != "" || h.ackRevision == 0 {
 			return nil, Unsettled
 		}
 		if view.Reserved {
 			if h.releasedRevision == 0 || h.settledRevision == 0 {
 				return nil, Unsettled
 			}
-			if view.Bound {
-				if !h.quiescence.Confirmed || h.quiescence.Binding != view.Binding || h.quiescence.ResultID != view.Result.ID || h.quiescence.Sequence <= view.LastSequence || h.disposal != (turn.DisposalEvidence{}) {
-					return nil, Unsettled
-				}
-			} else if !h.disposal.Confirmed || h.disposal.Reservation != view.Reservation || h.disposal.ResultID != view.Result.ID || h.quiescence != (turn.QuiescenceEvidence{}) {
+			// Without a document nothing can settle the reservation.
+			if !view.Bound || !h.quiescence.Confirmed || h.quiescence.Binding != view.Binding || h.quiescence.ResultID != view.Result.ID || h.quiescence.Sequence <= view.LastSequence {
 				return nil, Unsettled
 			}
-		} else if view.SendIntent || view.Result.Outcome != turn.CancelledOutcome || view.Result.Code != "NOT_DISPATCHED" || h.settledRevision != 0 || h.releasedRevision != 0 || h.quiescence != (turn.QuiescenceEvidence{}) || h.disposal != (turn.DisposalEvidence{}) {
+		} else if view.SendIntent || view.Result.Outcome != turn.CancelledOutcome || view.Result.Code != "NOT_DISPATCHED" || h.settledRevision != 0 || h.releasedRevision != 0 || h.quiescence != (turn.QuiescenceEvidence{}) {
 			return nil, Unsettled
 		}
 		var publication domainjournal.ResultPublication
@@ -217,7 +214,7 @@ func (s *Service) retirementTurns() ([]domainjournal.RetirementTurn, error) {
 				}
 			}
 		}
-		out = append(out, domainjournal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence, Disposal: h.disposal, ResultPublication: publication})
+		out = append(out, domainjournal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence, ResultPublication: publication})
 	}
 	return out, nil
 }

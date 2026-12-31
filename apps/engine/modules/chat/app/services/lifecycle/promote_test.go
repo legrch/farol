@@ -151,7 +151,7 @@ func TestReadIntentPromotionRefusesInvalidInputAndMissingCapabilities(t *testing
 }
 
 func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
-	for _, state := range []string{"foreign", "stale", "cancelled", "queued", "reserved", "sent", "result", "outstanding", "frozen"} {
+	for _, state := range []string{"foreign", "stale", "cancelled", "queued", "reserved", "sent", "result", "frozen"} {
 		t.Run(state, func(t *testing.T) {
 			s, _, j, _ := conversationOwner(t)
 			h := admit(t, s, "1")
@@ -167,7 +167,7 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 					t.Fatal(err)
 				}
 			case "queued":
-				applyOK(t, s, h, change{Action: actionEnqueue})
+				applyOK(t, s, h, enqueue())
 			case "reserved":
 				prepared(t, s, h)
 			case "sent":
@@ -177,8 +177,6 @@ func TestReadIntentPromotionRefusesForeignStaleAndNonBareHandles(t *testing.T) {
 				if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "completed-read", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("read result")); err != nil {
 					t.Fatal(err)
 				}
-			case "outstanding":
-				h.unresolvedCallID = "call"
 			case "frozen":
 				if err := freezeOn(s, context.Background()); err != nil {
 					t.Fatal(err)

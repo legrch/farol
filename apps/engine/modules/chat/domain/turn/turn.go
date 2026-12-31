@@ -130,6 +130,7 @@ type QuiescenceEvidence struct {
 
 // DisposalEvidence is mapped only from a confirmed Dispose response for the
 // exact reservation. It covers cleanup when Prepare never bound a document.
+// No program makes that step now; stored journals and retirements hold the value.
 type DisposalEvidence struct {
 	Reservation Reservation
 	ResultID    string
@@ -169,7 +170,7 @@ type Snapshot struct {
 	Accepted             bool
 	DeltaCount           uint64
 	LastSequence         uint64
-	OutstandingCallID    string
+	OutstandingCallID    string // no program requests a call now; stored journals hold it
 	HasResult            bool
 	Result               Result
 	DeliveryAcknowledged bool

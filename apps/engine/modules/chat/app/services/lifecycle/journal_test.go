@@ -15,7 +15,7 @@ import (
 func TestIntentCommitPrecedesEachEffectAndAdmissionRemainsWithdrawn(t *testing.T) {
 	s, j, b, _ := owner(t)
 	h := admit(t, s, "1")
-	applyOK(t, s, h, change{Action: actionEnqueue})
+	applyOK(t, s, h, enqueue())
 	b.prepareHook = func(r client.PrepareRequest) {
 		expectUnavailable(t, h)
 		if j.count() != 3 || j.writes[2].Entry.Effect != "prepare" || j.writes[2].Entry.After.Reservation != s.pending.entry.After.Reservation {
@@ -57,7 +57,7 @@ func TestJournalFailureStopsBrowserBeforeEffect(t *testing.T) {
 			if operation == "send" {
 				prepared(t, s, h)
 			} else {
-				applyOK(t, s, h, change{Action: actionEnqueue})
+				applyOK(t, s, h, enqueue())
 			}
 			prepares, sends := b.counts()
 			j.fault = "error"
@@ -86,7 +86,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 	h := admit(t, s, "1")
 	ctx, cancel := context.WithCancel(context.Background())
 	j.hook = func(repo.JournalWrite) { cancel() }
-	if _, err := applyOn(s, ctx, h, change{Action: actionEnqueue}); !errors.Is(err, errCancelled) {
+	if _, err := applyOn(s, ctx, h, enqueue()); !errors.Is(err, errCancelled) {
 		t.Fatal(err)
 	}
 	expectUnavailable(t, h)
@@ -99,7 +99,7 @@ func TestCancelledJournalReplyAndRevisionExhaustionFailClosed(t *testing.T) {
 			h := admit(t, s, "1")
 			s.revision, s.fence = c.revision, c.fence
 			j.hook = func(repo.JournalWrite) { t.Fatal("journal write after counter exhaustion") }
-			if _, err := applyOn(s, context.Background(), h, change{Action: actionEnqueue}); !errors.Is(err, Unsettled) {
+			if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, Unsettled) {
 				t.Fatal("counter wrapped", err)
 			}
 			if !s.unknown || s.pending != nil {
@@ -117,7 +117,7 @@ func TestUnknownSettlementJournalCannotRestorePositiveAfterKnownEffect(t *testin
 			var binding turn.Binding
 			switch operation {
 			case "prepare":
-				applyOK(t, s, h, change{Action: actionEnqueue})
+				applyOK(t, s, h, enqueue())
 				b.prepareHook = func(client.PrepareRequest) { j.fault = "error" }
 			case "send":
 				binding = prepared(t, s, h)
@@ -156,7 +156,7 @@ func commitCannotPublishAfterTheOriginalHandleIsReplaced(t *testing.T) {
 	h := admit(t, s, "1")
 	copy := *h
 	j.hook = func(repo.JournalWrite) { s.handles[h.fixed.OperationID] = &copy }
-	if _, err := h.transition(context.Background(), change{Action: actionEnqueue}); err != Unsettled {
+	if _, err := h.transition(context.Background(), enqueue()); err != Unsettled {
 		t.Fatal("the late receipt published over another handle", err)
 	}
 	if s.handles[h.fixed.OperationID] != &copy || !s.unknown || s.revision != 1 || j.count() != 2 {

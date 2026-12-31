@@ -21,8 +21,6 @@ type Handle struct {
 	fixed                                          turn.TurnBinding
 	digest                                         string
 	quiescence                                     turn.QuiescenceEvidence
-	disposal                                       turn.DisposalEvidence
-	unresolvedCallID                               string
 	ackRevision, settledRevision, releasedRevision uint64
 	target                                         conversation.Target
 	conversation                                   *Conversation
