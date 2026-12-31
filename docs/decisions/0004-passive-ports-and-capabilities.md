@@ -71,15 +71,14 @@ ports to the flat package.
 ### 1. Ports
 
 `modules/<module>/app/ports/` replaces `app/port`. It is a grouping directory
-without Go files and admits five packages. A module creates only those it needs.
+without Go files and admits four packages. A module creates only those it needs.
 
-| Package      | Holds what the application asks of                                                          |
-| ------------ | ------------------------------------------------------------------------------------------- |
-| `repo`       | the module's own durable aggregates: journals, ledgers, claims                              |
-| `store`      | the module's own files and data that are not an aggregate: results, spools, scratch         |
-| `peer`       | a neighbor module, through its published contract                                           |
-| `client`     | anything outside the module that is not a neighbor: provider, browser, process, clock, host |
-| `capability` | a mechanism of this module's own application layer                                          |
+| Package      | Holds what the application asks of                                                              |
+| ------------ | ----------------------------------------------------------------------------------------------- |
+| `repo`       | the module's own durable data: aggregates (journals, ledgers, claims), results, spools, scratch |
+| `peer`       | a neighbor module, through its published contract                                               |
+| `client`     | anything outside the module that is not a neighbor: provider, browser, process, clock, host     |
+| `capability` | a mechanism of this module's own application layer                                              |
 
 A port package holds interfaces and the parameter and answer types of those
 interfaces that only the application and its adapter exchange, with their
@@ -98,8 +97,8 @@ authorization and the live conversation of a chat
 the proof that the caller still holds this very turn. A lookup by its number
 could reach the turn that replaced it.
 
-A port may name a type of a lower kind, in this order only: `repo`, `store`,
-then `peer` and `client`, then `capability`. The opposite direction, and any
+A port may name a type of a lower kind, in this order only: `repo`, then `peer`
+and `client`, then `capability`. The opposite direction, and any
 import between `peer` and `client`, is refused: opening an installation returns
 its journal, but a journal never knows who opened it.
 

@@ -796,7 +796,7 @@ describe("the executable root Go architecture boundary", () => {
     for (const from of [
       "apps/engine/modules/computer/domain/authority",
       "apps/engine/modules/computer/app/services/workspace",
-      "apps/engine/modules/computer/app/ports/store",
+      "apps/engine/modules/computer/app/ports/client",
       "apps/engine/modules/computer/app/capabilities/fence",
       "apps/engine/modules/computer/inbound/peers/workspace",
       "apps/engine/modules/computer/infra/filesystem",
@@ -832,7 +832,7 @@ describe("the executable root Go architecture boundary", () => {
       "apps/engine/modules/computer/inbound/rpc/workspace",
       "apps/engine/modules/computer/domain/authority",
       "apps/engine/modules/computer/app/services/workspace",
-      "apps/engine/modules/computer/app/ports/store",
+      "apps/engine/modules/computer/app/ports/client",
       "apps/engine/modules/computer/inbound/peers/workspace",
       "apps/engine/modules/computer/infra/filesystem",
       "pkg/pipe",
@@ -4244,8 +4244,6 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     const kinds = "apps/engine/modules/chat/app/ports";
     for (const [from, to] of [
       [repo, target],
-      [repo, `${kinds}/store`],
-      [`${kinds}/store`, target],
       [`${kinds}/peer`, target],
       [target, `${kinds}/peer`],
       [target, `${kinds}/capability`],
@@ -4254,13 +4252,20 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
     for (const [from, to] of [
       [repo, flat],
       [repo, turn],
-      [`${kinds}/store`, repo],
       [target, repo],
       [`${kinds}/capability`, target],
       [flat, target],
       ["apps/engine/modules/chat/infra/repos/turn", target],
     ] as [string, string][])
       expect(reportsOf(files(from, to), "GO_PORT_IMPORT")).toEqual([]);
+  });
+
+  it("refuses a store folder under the ports, which is not a port kind", () => {
+    const report = check({
+      [["apps/engine/modules/chat/app/ports", "store", "clock.go"].join("/")]:
+        "package store\n",
+    }).report;
+    expect(report.violations).not.toEqual([]);
   });
 
   it("GO_CAPABILITY_IMPORT covers services and infrastructure, not inbound adapters or boot", () => {
@@ -4735,7 +4740,7 @@ describe("ADR-0004 passive ports, capabilities and formats", () => {
   });
 
   it.each([
-    `${ports}/store`,
+    `${ports}/repo`,
     `${ports}/peer`,
     `${ports}/client`,
     `${ports}/capability`,
@@ -5224,13 +5229,13 @@ describe("ADR-0002 names of imported packages", () => {
       names(
         ["task/domain/turn", "turndomain"],
         ["task/domain/slot", "slot"],
-        ["task/app/ports/store"],
-        ["chat/app/ports/store"],
+        ["task/app/ports/repo"],
+        ["chat/app/ports/repo"],
       ),
     ).toEqual(
       [
-        wanted("chat/app/ports/store", "store", "chatport"),
-        wanted("task/app/ports/store", "store", "taskport"),
+        wanted("chat/app/ports/repo", "repo", "chatport"),
+        wanted("task/app/ports/repo", "repo", "taskport"),
         "imports task/domain/slot with the alias slot; its name is slot without an alias",
         wanted("task/domain/turn", "turndomain", "turn"),
       ].sort(),

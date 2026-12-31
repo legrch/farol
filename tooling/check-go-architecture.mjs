@@ -637,7 +637,7 @@ const namesOwnFunction = (tokens, stem) =>
     ({ name }) => exported(name) && name.toLowerCase() === stem,
   );
 
-const portRank = { repo: 0, store: 1, peer: 2, client: 2, capability: 3 };
+const portRank = { repo: 0, peer: 1, client: 1, capability: 2 };
 const portKinds = new Set(Object.keys(portRank));
 
 function dependencyReports(from, to, specifier, file, report) {
