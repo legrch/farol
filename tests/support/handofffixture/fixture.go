@@ -28,7 +28,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/id"
 )
@@ -266,7 +265,7 @@ func (p Proofless) Recheck(_ context.Context, binding task.Binding) error {
 // Turns is what composition hands the lifetime.
 func Turns(t *testing.T) *turn.Capability {
 	t.Helper()
-	made, err := turn.New(intent.Fingerprint, providerclient.NewProgress, Deadlines())
+	made, err := turn.New(providerclient.NewProgress, Deadlines())
 	if err != nil {
 		t.Fatal(err)
 	}

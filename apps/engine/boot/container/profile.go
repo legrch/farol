@@ -15,7 +15,6 @@ import (
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
@@ -35,7 +34,7 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 	if err != nil {
 		return nil, err
 	}
-	turns, err := turn.New(intent.Fingerprint, progress.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turn.New(progress.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		return nil, errors.Join(err, journal.Close())
 	}

@@ -762,7 +762,7 @@ func TestContinueExactBindsRequestedParentInReplay(t *testing.T) {
 	}
 	clean := op.Intent
 	clean.Digest = ""
-	if op.Intent.Digest == s.fingerprint(clean, req.Message, "") {
+	if op.Intent.Digest == task.Fingerprint(clean, req.Message, "") {
 		t.Fatal("exact guard absent from durable fingerprint")
 	}
 	if replay, err := s.ContinueExact(ctx, req); err != nil || *replay != *out {

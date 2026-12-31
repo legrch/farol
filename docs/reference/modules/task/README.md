@@ -46,9 +46,9 @@ Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
 owners), `store` (the scratch of a lifetime), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
 `infra/clients/provider` owns one
-serialization gate per dispatch; `infra/intent` supplies the unchanged SHA-256
-intention fingerprint. Trusted composition must inject both. `app` names no
-encoding (ADR-0004): `infra/repos/task` owns the journal records, `infra/intent`
+serialization gate per dispatch, which trusted composition must inject;
+`domain/task` supplies the unchanged SHA-256 intention fingerprint. `app` names no
+encoding (ADR-0004): `infra/repos/task` owns the journal records, `domain/task`
 and `infra/clients/policy` encode what they hash, and `infra/clients/settings` owns the canonical
 form that saved settings are compared by. These adapters
 perform no provider calls and own no cross-operation singleton state. Chat

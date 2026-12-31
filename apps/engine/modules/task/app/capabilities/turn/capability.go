@@ -10,15 +10,14 @@ import (
 
 // Capability takes what every turn shares from composition.
 type Capability struct {
-	fingerprint client.Fingerprint
-	progress    client.ProgressFactory
+	progress client.ProgressFactory
 	// budget keeps the provider inside the deadline its caller fixed.
 	budget capability.Budget
 }
 
-func New(fingerprint client.Fingerprint, progress client.ProgressFactory, budget capability.Budget) (*Capability, error) {
-	if fingerprint == nil || progress == nil || budget == nil {
+func New(progress client.ProgressFactory, budget capability.Budget) (*Capability, error) {
+	if progress == nil || budget == nil {
 		return nil, task.ErrUnavailable
 	}
-	return &Capability{fingerprint: fingerprint, progress: progress, budget: budget}, nil
+	return &Capability{progress: progress, budget: budget}, nil
 }

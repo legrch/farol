@@ -14,12 +14,11 @@ import (
 type turn struct {
 	route repo.SelectedJournal
 	// provider is the client inside the execution budget.
-	provider    client.Provider
-	client      client.ProfileClient
-	authority   peer.Authority
-	budget      capability.Budget
-	fingerprint client.Fingerprint
-	progress    client.ProgressFactory
+	provider  client.Provider
+	client    client.ProfileClient
+	authority peer.Authority
+	budget    capability.Budget
+	progress  client.ProgressFactory
 	// effects says that the turn may send: it then holds the admission binding of
 	// its route. The observing turn only answers what is stored.
 	effects  bool

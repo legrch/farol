@@ -1,25 +1,21 @@
-package intent
+package task
 
-import (
-	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-)
+import "testing"
 
 // Every retained operation is matched by the digest of these exact bytes.
 func TestOperationDigestInputBytes(t *testing.T) {
 	const message = "run <a> & \u2028 проверка"
-	binding := task.Binding{Provider: task.Codex, ProfileID: "dev", HostID: "host-A", ProjectID: "project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "installed-model", Effort: "high", ConfigDigest: "config-A"}
-	plain := task.Intent{OperationID: "operation", TaskID: "task", Action: task.Create, Binding: binding}
+	binding := Binding{Provider: Codex, ProfileID: "dev", HostID: "host-A", ProjectID: "project", WorkspaceID: "writer", Project: Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected", Model: "installed-model", Effort: "high", ConfigDigest: "config-A"}
+	plain := Intent{OperationID: "operation", TaskID: "task", Action: Create, Binding: binding}
 	full := plain
-	full.Action = task.Cancel
-	full.Admission = task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "farol-turn"}
-	full.Parent = task.Parent{ThreadID: "parent", TurnID: "parent-turn"}
-	full.Expected = task.Reference{ThreadID: "thread", TurnID: "turn"}
+	full.Action = Cancel
+	full.Admission = AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "farol-turn"}
+	full.Parent = Parent{ThreadID: "parent", TurnID: "parent-turn"}
+	full.Expected = Reference{ThreadID: "thread", TurnID: "turn"}
 	full.ExactDispatchID = "dispatch"
 	for _, tc := range []struct {
 		name            string
-		intent          task.Intent
+		intent          Intent
 		message, parent string
 		want            string
 		sha             string

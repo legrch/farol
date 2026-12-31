@@ -25,7 +25,6 @@ import (
 	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	progress "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	parentpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	taskchild "github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
@@ -69,7 +68,7 @@ func taskProfileTestSetup(t *testing.T, drop bool) *taskProfileTestFixture {
 // one.
 func taskProfileOver(t *testing.T, chat *ChatIngress, journal repo.ProfileJournal, clients clientport.ProfileClients) capability.Profile {
 	t.Helper()
-	turns, err := turn.New(intent.Fingerprint, progress.NewProgress, budget.New(time.Now, context.WithDeadline))
+	turns, err := turn.New(progress.NewProgress, budget.New(time.Now, context.WithDeadline))
 	if err != nil {
 		t.Fatal(err)
 	}
