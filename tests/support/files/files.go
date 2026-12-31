@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Unasked refuses every call. A double embeds it and declares the calls that its
@@ -43,7 +44,7 @@ func (Unasked) BindReadDiagnostic(client.ReadRequest, client.ReadDiagnosticSnaps
 	return "", refused()
 }
 
-func (Unasked) GitMetadata(context.Context, client.Root, bool) (*authority.GitMetadata, error) {
+func (Unasked) GitMetadata(context.Context, workspace.Root, bool) (*authority.GitMetadata, error) {
 	return nil, refused()
 }
 

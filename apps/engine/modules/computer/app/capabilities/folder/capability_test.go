@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -65,7 +64,7 @@ type world struct {
 	taken   bool
 	holding int
 	writing func()
-	found   client.Root
+	found   workspace.Root
 }
 
 // opened is one saved document of the recorded rows: ready, write, twin,
@@ -208,8 +207,8 @@ func (w *world) Reachable(root string) error {
 func (w *world) Running() bool { return w.running }
 
 // root is what a read finds: the disk's own answer unless the test says other.
-func (w *world) root(workspaceID string) client.Root {
-	if w.found != (client.Root{}) {
+func (w *world) root(workspaceID string) workspace.Root {
+	if w.found != (workspace.Root{}) {
 		return w.found
 	}
 	state, err := settings.Read(w.doc)
@@ -218,7 +217,7 @@ func (w *world) root(workspaceID string) client.Root {
 	}
 	saved := state.Folder(workspaceID)
 	identity := w.disk[saved.Root]
-	return client.Root{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
+	return workspace.Root{Path: saved.Root, Device: identity.Device, Inode: identity.Inode}
 }
 
 func (w *world) read(ctx context.Context, kind string) error {

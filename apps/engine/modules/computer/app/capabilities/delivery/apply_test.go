@@ -365,7 +365,7 @@ func TestAnEditOverAnUnreadRecordIsRefused(t *testing.T) {
 	port.unread = errors.New("SYNTHETIC_UNREAD")
 	revision := port.snapshot.Revision
 	answered(t, "unread", applied(t, ctx, owner, previewed(t, owner)), connector.RecordRefused, folder.CodeMutationFailed)
-	if _, err := adapter.Observe(ctx, folder.Pending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
+	if _, err := adapter.Observe(ctx, delivery.Pending{}); !errors.Is(err, port.unread) || errors.Is(err, capability.EditUnsent) {
 		t.Fatal("an observation proves nothing", err)
 	}
 	if len(port.sent) != 0 || port.snapshot.Revision != revision || port.snapshot.Pending != nil {

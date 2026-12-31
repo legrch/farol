@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
@@ -46,7 +47,7 @@ func (s *Service) Observe(ctx context.Context, q ObserveQuery) (*ObserveResult, 
 // historical answers from the desktop's own journal. A record that is only
 // prepared or unknown is offered once the Computer carries the mark of an edit
 // that may have taken effect.
-func (s *Service) historical(ctx context.Context, held folder.Pending) *ObserveResult {
+func (s *Service) historical(ctx context.Context, held delivery.Pending) *ObserveResult {
 	answer := func(outcome connector.Outcome) *ObserveResult {
 		return &ObserveResult{Outcome: outcome, Historical: true}
 	}

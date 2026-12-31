@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
 )
 
@@ -26,7 +27,7 @@ type Mutable struct {
 // NewMutableWithFilePolicy pairs with NewWithFilePolicy at the same trusted
 // composition boundary. It changes filename semantics, never the publication
 // guard, expected digest, descriptor validation or native transaction protocol.
-func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy, protectedRoots ...client.Root) (*Mutable, error) {
+func NewMutableWithFilePolicy(trustedHome string, selected authority.FilePolicy, protectedRoots ...workspace.Root) (*Mutable, error) {
 	if _, err := NewWithFilePolicy(trustedHome, selected); err != nil {
 		return nil, err
 	}

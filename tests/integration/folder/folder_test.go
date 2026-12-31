@@ -25,12 +25,12 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -308,7 +308,7 @@ func (d *desktop) answer(event, name string, into any) error {
 }
 
 type reply struct {
-	Root                                  client.Root
+	Root                                  workspace.Root
 	WritableByOthers                      bool
 	GitMetadata                           *authority.GitMetadata
 	Entries                               []string
@@ -390,7 +390,7 @@ type offered struct {
 	}
 }
 
-func (d *desktop) offer(event, name string, held folder.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) offer(event, name string, held delivery.Pending) (*capability.FolderOffer, error) {
 	var found offered
 	if err := d.answer(event, name, &found); err != nil {
 		return nil, err
@@ -416,10 +416,10 @@ func (d *desktop) offer(event, name string, held folder.Pending) (*capability.Fo
 
 func (d *desktop) Apply(_ context.Context, e capability.FolderEdit) (*capability.FolderOffer, error) {
 	event := fmt.Sprintf("edit:%s|%d|%s|%s|%s|%s|%s", e.OperationID, e.Generation, e.WorkspaceID, e.RelativePath, e.BeforeSHA256, e.OldText, e.NewText)
-	return d.offer(event, "edit", folder.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
+	return d.offer(event, "edit", delivery.Pending{OperationID: e.OperationID, WorkspaceID: e.WorkspaceID})
 }
 
-func (d *desktop) Observe(_ context.Context, held folder.Pending) (*capability.FolderOffer, error) {
+func (d *desktop) Observe(_ context.Context, held delivery.Pending) (*capability.FolderOffer, error) {
 	return d.offer("observe:"+held.OperationID, "observe", held)
 }
 

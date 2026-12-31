@@ -123,7 +123,7 @@ func (h *handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	var verification browser.SendVerification
 	notHandedOut := false
 	if !frozen && target.Mode != "" {
-		request := browser.VerifySendRequest{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
+		request := browser.VerifySendCommand{Binding: binding, Required: target.Required, Requested: target.Selection, IntentDigest: intentDigest, PreviousUserTurnID: target.PreviousUserTurnID, PreviousReplyID: target.PreviousReplyID, DeadlineMillis: deadlineMillis}
 		proof, err := s.deps.Browser.VerifySend(request)
 		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
 		if !notHandedOut && errors.Is(err, client.ErrPageGone) {

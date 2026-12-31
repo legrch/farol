@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -24,10 +25,10 @@ import (
 )
 
 // catalogues answers with what fill adds to a plain answer.
-func catalogues(fill func(*workspace.CatalogueResult)) answers {
+func catalogues(fill func(*workspacesvc.CatalogueResult)) answers {
 	return func(u *useCases) {
-		u.catalogue = func(workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
-			out := &workspace.CatalogueResult{Consistency: "twice-checked", Next: "bootstrap"}
+		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+			out := &workspacesvc.CatalogueResult{Consistency: "twice-checked", Next: "bootstrap"}
 			fill(out)
 			return out, nil
 		}
@@ -51,17 +52,17 @@ func brokenRoots() map[string]workspace.Root {
 
 func catalogueExchanges() map[string]exchange {
 	root := workspace.Root{Path: "/disposable/<a>", Device: "18446744073709551615", Inode: "0"}
-	entries := func(found ...workspace.CatalogueEntry) answers {
-		return catalogues(func(out *workspace.CatalogueResult) { out.Workspaces = found })
+	entries := func(found ...workspacesvc.CatalogueEntry) answers {
+		return catalogues(func(out *workspacesvc.CatalogueResult) { out.Workspaces = found })
 	}
-	usable := workspace.CatalogueEntry{WorkspaceID: "workspace", Root: "/disposable/<a>", ApprovedRoot: root}
-	refused := func(code, source, stage, reason string) workspace.CatalogueEntry {
-		return workspace.CatalogueEntry{WorkspaceID: "refused", Root: "/disposable", ApprovedRoot: root, Refusal: workspace.CatalogueRefusal{Code: code, Source: source, Stage: stage, Reason: reason}}
+	usable := workspacesvc.CatalogueEntry{WorkspaceID: "workspace", Root: "/disposable/<a>", ApprovedRoot: root}
+	refused := func(code, source, stage, reason string) workspacesvc.CatalogueEntry {
+		return workspacesvc.CatalogueEntry{WorkspaceID: "refused", Root: "/disposable", ApprovedRoot: root, Refusal: workspacesvc.CatalogueRefusal{Code: code, Source: source, Stage: stage, Reason: reason}}
 	}
 	many := func(count int, path string) answers {
-		found := make([]workspace.CatalogueEntry, count)
+		found := make([]workspacesvc.CatalogueEntry, count)
 		for i := range found {
-			found[i] = workspace.CatalogueEntry{WorkspaceID: fmt.Sprintf("work%d", i), Root: path, ApprovedRoot: workspace.Root{Path: path, Device: "1", Inode: "2"}}
+			found[i] = workspacesvc.CatalogueEntry{WorkspaceID: fmt.Sprintf("work%d", i), Root: path, ApprovedRoot: workspace.Root{Path: path, Device: "1", Inode: "2"}}
 		}
 		return entries(found...)
 	}
@@ -77,7 +78,7 @@ func catalogueExchanges() map[string]exchange {
 	given := map[string]answers{
 		"usable, shared and refused":           entries(usable, shared, refused("WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"), refused("WORKSPACE_NOT_FOUND", "native-workspace", "", "")),
 		"no workspaces":                        entries(),
-		"an empty list":                        entries([]workspace.CatalogueEntry{}...),
+		"an empty list":                        entries([]workspacesvc.CatalogueEntry{}...),
 		"the same workspace twice":             entries(usable, usable),
 		"the most workspaces":                  many(32, "/disposable"),
 		"a workspace too many":                 many(33, "/disposable"),
@@ -90,9 +91,9 @@ func catalogueExchanges() map[string]exchange {
 		"workspace without a name":             entries(unnamed),
 		"workspace without a root":             entries(rootless),
 		"broken after a workspace":             entries(usable, rootless),
-		"no consistency":                       catalogues(func(out *workspace.CatalogueResult) { out.Consistency = "" }),
-		"next step outside UTF-8":              catalogues(func(out *workspace.CatalogueResult) { out.Next = "\xff" }),
-		"next step over its bound":             catalogues(func(out *workspace.CatalogueResult) { out.Next = strings.Repeat("x", 4097) }),
+		"no consistency":                       catalogues(func(out *workspacesvc.CatalogueResult) { out.Consistency = "" }),
+		"next step outside UTF-8":              catalogues(func(out *workspacesvc.CatalogueResult) { out.Next = "\xff" }),
+		"next step over its bound":             catalogues(func(out *workspacesvc.CatalogueResult) { out.Next = strings.Repeat("x", 4097) }),
 	}
 	for name, root := range brokenRoots() {
 		entry := usable
@@ -127,23 +128,23 @@ func TestCatalogueGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	var asked workspace.CatalogueQuery
-	use := &useCases{catalogue: func(query workspace.CatalogueQuery) (*workspace.CatalogueResult, error) {
+	var asked workspacesvc.CatalogueQuery
+	use := &useCases{catalogue: func(query workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
 		asked = query
 		return nil, errors.New("asked")
 	}}
 	over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) { return use, nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
-	if want := (workspace.CatalogueQuery{}); asked != want {
+	if want := (workspacesvc.CatalogueQuery{}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
 
 // A refusal the module would never publish is not shown either.
 func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
-	refusal := workspace.CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}
-	show := func(refusal workspace.CatalogueRefusal) error {
-		entry, err := catalogueEntry(workspace.CatalogueEntry{WorkspaceID: "refused", Refusal: refusal})
+	refusal := workspacesvc.CatalogueRefusal{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Stage: "root", Reason: "unsafe_root"}
+	show := func(refusal workspacesvc.CatalogueRefusal) error {
+		entry, err := catalogueEntry(workspacesvc.CatalogueEntry{WorkspaceID: "refused", Refusal: refusal})
 		if err != nil {
 			return err
 		}
@@ -153,11 +154,11 @@ func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
 	if err := show(refusal); err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []func(*workspace.CatalogueRefusal){
-		func(r *workspace.CatalogueRefusal) { r.Reason = "/private/path" },
-		func(r *workspace.CatalogueRefusal) { r.Stage = "elsewhere" },
-		func(r *workspace.CatalogueRefusal) { r.Source = "a private source" },
-		func(r *workspace.CatalogueRefusal) { r.Code = "\xff" },
+	for _, change := range []func(*workspacesvc.CatalogueRefusal){
+		func(r *workspacesvc.CatalogueRefusal) { r.Reason = "/private/path" },
+		func(r *workspacesvc.CatalogueRefusal) { r.Stage = "elsewhere" },
+		func(r *workspacesvc.CatalogueRefusal) { r.Source = "a private source" },
+		func(r *workspacesvc.CatalogueRefusal) { r.Code = "\xff" },
 	} {
 		changed := refusal
 		change(&changed)
@@ -168,7 +169,7 @@ func TestACatalogueEntryIsCheckedAgainstTheWire(t *testing.T) {
 }
 
 func TestCatalogueRefusalIsReallowlistedAtTheBoundary(t *testing.T) {
-	type shown workspace.CatalogueRefusal
+	type shown workspacesvc.CatalogueRefusal
 	for _, tc := range []struct{ in, want shown }{
 		{shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"}, shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "unsafe_root"}},
 		{shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "root", "/private/path"}, shown{"WORKSPACE_PATH_REFUSED", "native-workspace", "", ""}},
@@ -176,7 +177,7 @@ func TestCatalogueRefusalIsReallowlistedAtTheBoundary(t *testing.T) {
 		{shown{"PRIVATE_NATIVE_DETAIL", "native-workspace", "", ""}, shown{"WORKSPACE_HELPER_FAILED", "native-workspace", "", ""}},
 		{shown{"WORKSPACE_NOT_FOUND", "private-setting", "", ""}, shown{"WORKSPACE_HELPER_FAILED", "native-workspace", "", ""}},
 	} {
-		if got := publishedRefusal(workspace.CatalogueRefusal(tc.in)); got != workspace.CatalogueRefusal(tc.want) {
+		if got := publishedRefusal(workspacesvc.CatalogueRefusal(tc.in)); got != workspacesvc.CatalogueRefusal(tc.want) {
 			t.Fatalf("%+v became %+v, want %+v", tc.in, got, tc.want)
 		}
 	}
@@ -322,9 +323,9 @@ func TestDiscoveryBoundsTheWholeFrame(t *testing.T) {
 	paths := make([]string, 64)
 	method := over(Catalogue(opened(t)))(func(context.Context) (workspaces, error) {
 		use := &useCases{}
-		catalogues(func(out *workspace.CatalogueResult) {
+		catalogues(func(out *workspacesvc.CatalogueResult) {
 			for i := range len(paths) / 2 {
-				out.Workspaces = append(out.Workspaces, workspace.CatalogueEntry{WorkspaceID: fmt.Sprintf("work%d", i), Root: paths[2*i],
+				out.Workspaces = append(out.Workspaces, workspacesvc.CatalogueEntry{WorkspaceID: fmt.Sprintf("work%d", i), Root: paths[2*i],
 					ApprovedRoot: workspace.Root{Path: paths[2*i+1], Device: "1", Inode: "2"}})
 			}
 		})(use)
@@ -426,7 +427,7 @@ func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire
 
 // A service without a lease refuses: valid correlation on the wire makes none.
 func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
-	_, unleased := workspace.For(workspace.New(workspace.Deps{}), nil)
+	_, unleased := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{}), nil)
 	for _, found := range discoveries(t) {
 		calls := 0
 		out, err := found.serve(func(context.Context) (workspaces, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).
@@ -460,4 +461,4 @@ func TestDiscoveryAsksNoContractOfAFailedSelection(t *testing.T) {
 }
 
 // discoveryWitness is the live root a port double reports for every open.
-var discoveryWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var discoveryWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}

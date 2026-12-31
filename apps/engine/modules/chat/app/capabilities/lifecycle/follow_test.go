@@ -514,7 +514,7 @@ func TestFollowStateReleasedRefusalIsNotCompleted(t *testing.T) {
 
 func TestFollowStateObservingAndFrozenOwner(t *testing.T) {
 	s, c, b, _, _ := followCompleted(t)
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		called := false
 		if err := c.WithConversation(context.Background(), func(conversation.State) error { called = true; return nil }); !errors.Is(err, domain.ErrLifecycleBusy) || called {
 			t.Fatal("observing handle published state", err)

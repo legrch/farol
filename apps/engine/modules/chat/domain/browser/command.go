@@ -43,8 +43,9 @@ type SendCommand struct {
 }
 
 type ObserveCommand struct {
-	Binding        turn.Binding
-	AfterSequence  uint64
+	Binding       turn.Binding
+	AfterSequence uint64
+	// Limit zero selects MaxObserveEvents; a page can never exceed that cap.
 	Limit          int
 	DeadlineMillis uint64
 }

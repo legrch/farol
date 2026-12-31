@@ -41,7 +41,7 @@ func (*providerCodecBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareR
 	}
 	return &client.PrepareResponse{Binding: b, Saved: saved, Readiness: client.Ready}, nil
 }
-func (*providerCodecBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (*providerCodecBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, IntentDigest: r.IntentDigest, EvidenceID: "fixture-verification-" + r.Binding.Reservation.Identity.OperationID, PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, Observed: selection.Facts{
 		ObservedAtMillis: 42,
 		Model:            selection.ControlFact{Value: "fixture-model", Literal: "Fixture model", Source: selection.FactPublicControl},
@@ -52,7 +52,7 @@ func (b *providerCodecBrowser) Send(r browser.SendCommand) (*client.SendResponse
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (*providerCodecBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (*providerCodecBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	e := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user-" + r.Binding.Reservation.Identity.OperationID}
 	switch r.AfterSequence {
 	case 0:

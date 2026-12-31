@@ -15,7 +15,7 @@ func conversationSelection() selection.Selection {
 func TestSendVerificationMustEchoTheExactRequest(t *testing.T) {
 	chosen := conversationSelection()
 	required := selection.RequiredControls{Model: true}
-	request := VerifySendRequest{Requested: chosen, Required: required, Binding: turn.Binding{Document: turn.Document{ViewID: "view"}}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest"}
+	request := VerifySendCommand{Requested: chosen, Required: required, Binding: turn.Binding{Document: turn.Document{ViewID: "view"}}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest"}
 	exact := func() *SendVerification {
 		return &SendVerification{Binding: request.Binding, Pinned: chosen, Required: required, Observed: selection.Facts{Model: selection.ControlFact{Value: "model", Literal: "Model", Source: selection.FactPublicControl}, ObservedAtMillis: 1}, PreviousUserTurnID: "user", PreviousReplyID: "reply", IntentDigest: "digest", EvidenceID: "evidence"}
 	}

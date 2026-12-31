@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Policies holds one producer per file policy. Both consume the policy
@@ -40,7 +41,7 @@ func NewPolicyReaders(home string) (*Policies, error) {
 
 // NewPolicies is both producers of both file policies; mutation refuses the
 // running image and the protected roots.
-func NewPolicies(home string, protected ...client.Root) (*Policies, error) {
+func NewPolicies(home string, protected ...workspace.Root) (*Policies, error) {
 	image, err := ImageRoot()
 	if err != nil {
 		return nil, err
@@ -49,8 +50,8 @@ func NewPolicies(home string, protected ...client.Root) (*Policies, error) {
 }
 
 // NewPoliciesWithImage is NewPolicies over a selected image root.
-func NewPoliciesWithImage(home string, image client.Root, protected ...client.Root) (*Policies, error) {
-	protected = append([]client.Root{image}, protected...)
+func NewPoliciesWithImage(home string, image workspace.Root, protected ...workspace.Root) (*Policies, error) {
+	protected = append([]workspace.Root{image}, protected...)
 	readers, err := NewPolicyReaders(home)
 	if err != nil {
 		return nil, err

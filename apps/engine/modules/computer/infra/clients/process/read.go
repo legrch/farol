@@ -154,7 +154,7 @@ func window(data []byte, offset uint64) ([]byte, bool) {
 	}
 	return append([]byte(nil), data[int(offset):int(end)]...), true
 }
-func (c *Child) Read(ctx context.Context, request process.Window) (*process.Observation, error) {
+func (c *Child) Read(ctx context.Context, request client.Window) (*process.Observation, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, &process.NativeFailure{}
 	}

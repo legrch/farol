@@ -21,7 +21,7 @@ const searchMatches = 100
 // hits are the bounded matches of one search.
 type hits struct {
 	workspaceID, relativePath, pattern string
-	root                               client.Root
+	root                               workspace.Root
 	matches                            []workspace.Match
 	resultLimited, scanLimited         bool
 }
@@ -86,7 +86,7 @@ func (s *reading) search(ctx context.Context, workspaceID, relativePath, pattern
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))

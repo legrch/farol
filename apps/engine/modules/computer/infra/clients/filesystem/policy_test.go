@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 	"golang.org/x/sys/unix"
 )
@@ -47,7 +48,7 @@ func TestPoliciesSearchPreservesSelectedProducer(t *testing.T) {
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			request := client.SearchRequest{Workspace: client.Descriptor{FilePolicy: policy, Root: "/synthetic/work", ApprovedRoot: client.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}, RelativePath: "selected", Pattern: "Farol"}
+			request := client.SearchRequest{Workspace: client.Descriptor{FilePolicy: policy, Root: "/synthetic/work", ApprovedRoot: workspace.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}, RelativePath: "selected", Pattern: "Farol"}
 			chosen.response = &client.SearchResponse{}
 			result, err := owners.Search(ctx, request)
 			if err != nil || result != chosen.response || chosen.calls != 1 || unused.calls != 0 || chosen.ctx != ctx || !reflect.DeepEqual(chosen.request, request) {
@@ -126,7 +127,7 @@ func TestPoliciesSelectSameCapturedModeWithoutDroppingRestrictions(t *testing.T)
 	for _, mode := range []authority.FilePolicy{authority.LegacyProtectedFiles, authority.RootScopedFiles} {
 		legacy, root := &fileOwnerDouble{}, &fileOwnerDouble{}
 		owners := &Policies{LegacyRead: legacy, RootRead: root, LegacyMutation: legacy, RootMutation: root}
-		d := client.Descriptor{FilePolicy: mode, Root: "/synthetic/work", ApprovedRoot: client.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}
+		d := client.Descriptor{FilePolicy: mode, Root: "/synthetic/work", ApprovedRoot: workspace.Root{Path: "/synthetic/work", Device: "1", Inode: "2"}, DeniedPaths: []string{"private"}, ExactFilePaths: []string{"selected"}}
 		if _, err := owners.Read(context.Background(), client.ReadRequest{Workspace: d, RelativePath: "selected"}); err != nil {
 			t.Fatal(err)
 		}
@@ -499,7 +500,7 @@ func TestRepositoryConfigNativeLinksAndRootReplacement(t *testing.T) {
 		repositoryConfigNativeRefused(t, home, d, path)
 	}
 	// Bind to the repo itself before replacing that approved object.
-	d.ApprovedRoot = client.Root{Path: repo}
+	d.ApprovedRoot = workspace.Root{Path: repo}
 	var info unix.Stat_t
 	if err := unix.Lstat(repo, &info); err != nil {
 		t.Fatal(err)

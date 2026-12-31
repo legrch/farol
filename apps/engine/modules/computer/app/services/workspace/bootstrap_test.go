@@ -92,7 +92,7 @@ func TestBootstrapMissingUnavailableAndFatalRemainDistinct(t *testing.T) {
 }
 func TestBootstrapFullReadShapeCannotBecomeInstructions(t *testing.T) {
 	for _, change := range []func(*client.ReadResponse){
-		func(r *client.ReadResponse) { r.Page = &client.Page{} }, func(r *client.ReadResponse) { r.SHA256 = "" }, func(r *client.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *client.ReadResponse) { r.Bytes = 7 }, func(r *client.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *client.ReadResponse) { r.Bytes = 256*1024 + 1 },
+		func(r *client.ReadResponse) { r.Page = &workspace.Page{} }, func(r *client.ReadResponse) { r.SHA256 = "" }, func(r *client.ReadResponse) { r.SHA256 = strings.Repeat("A", 64) }, func(r *client.ReadResponse) { r.Bytes = 7 }, func(r *client.ReadResponse) { r.Text = string([]byte{255}); r.Bytes = 1 }, func(r *client.ReadResponse) { r.Bytes = 256*1024 + 1 },
 	} {
 		s, _, _, n, _, _ := discoveryFixture(t)
 		n.read = func(client.ReadRequest) (*client.ReadResponse, error) {
@@ -215,7 +215,7 @@ func TestBootstrapFinalContextAndCurrentOwnerGateDiscardInstructions(t *testing.
 	}
 }
 func TestDiscoverySubresponseCorrelationIsClosed(t *testing.T) {
-	valid := directory{Root: "/work", ApprovedRoot: Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
+	valid := directory{Root: "/work", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}, Scope: "subtree"}
 	if !valid.valid(".") {
 		t.Fatal("fixture directory")
 	}
@@ -236,7 +236,7 @@ func TestDiscoverySubresponseCorrelationIsClosed(t *testing.T) {
 // witness, or a final inspection over a replaced ancestor is refused even
 // when both passes saw identical instruction text.
 func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
-	other := client.Root{Path: "/work", Device: "1", Inode: "99"}
+	other := workspace.Root{Path: "/work", Device: "1", Inode: "99"}
 	for _, kind := range []string{"swapped-read", "missing-witness", "swapped-ancestor-read", "final-ancestor"} {
 		t.Run(kind, func(t *testing.T) {
 			s, _, _, n, _, _ := discoveryFixture(t)
@@ -246,7 +246,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 				case "swapped-read":
 					v.Physical = other
 				case "missing-witness":
-					v.Physical, v.ApprovedPhysical = client.Root{}, client.Root{}
+					v.Physical, v.ApprovedPhysical = workspace.Root{}, workspace.Root{}
 				case "swapped-ancestor-read":
 					v.ApprovedPhysical = other
 				}
@@ -275,7 +275,7 @@ func TestBootstrapBindsEveryReadToOnePhysicalTree(t *testing.T) {
 func inspected(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *client.DirectoryBinding) {
 	t.Helper()
 	s, p, a, n, _, _ := discoveryFixture(t)
-	binding := &client.DirectoryBinding{Root: "/work", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
+	binding := &client.DirectoryBinding{Root: "/work", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: testWitness, ApprovedPhysical: testWitness}
 	binding.RelativePath = "."
 	n.list = func(client.ListRequest) (*client.ListResponse, error) {
 		return &client.ListResponse{Binding: binding}, nil
@@ -452,8 +452,8 @@ type contextContractNative struct {
 }
 
 func contextContractBinding(relative string) *client.DirectoryBinding {
-	live := client.Root{Path: "/work", Device: "7", Inode: "8"}
-	return &client.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
+	live := workspace.Root{Path: "/work", Device: "7", Inode: "8"}
+	return &client.DirectoryBinding{Root: "/work", RelativePath: relative, ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}, Physical: live, ApprovedPhysical: live, WritableByOthers: true}
 }
 func (n *contextContractNative) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
 	n.lists++
@@ -467,7 +467,7 @@ func (n *contextContractNative) Read(context.Context, client.ReadRequest) (*clie
 	if n.readErr != nil {
 		return nil, n.readErr
 	}
-	live := client.Root{Path: "/work", Device: "7", Inode: "8"}
+	live := workspace.Root{Path: "/work", Device: "7", Inode: "8"}
 	return &client.ReadResponse{Text: "rules", Bytes: 5, SHA256: "0000000000000000000000000000000000000000000000000000000000000000", Physical: live, ApprovedPhysical: live}, nil
 }
 
@@ -498,7 +498,7 @@ func TestBootstrapMapsEveryInstructionVariantAndCompleteness(t *testing.T) {
 	} {
 		n.readErr = test.native
 		out, err := c.Bootstrap(context.Background(), request)
-		if err != nil || len(out.Instructions) != 1 || out.Instructions[0] != test.want || out.Complete != test.complete || out.Root != "/work" || out.ApprovedRoot != (Root{Path: "/work", Device: "1", Inode: "2"}) || out.Scope != "subtree" || out.Coverage == "" || out.Consistency == "" || out.Precedence == "" {
+		if err != nil || len(out.Instructions) != 1 || out.Instructions[0] != test.want || out.Complete != test.complete || out.Root != "/work" || out.ApprovedRoot != (workspace.Root{Path: "/work", Device: "1", Inode: "2"}) || out.Scope != "subtree" || out.Coverage == "" || out.Consistency == "" || out.Precedence == "" {
 			t.Fatalf("%v: %+v %v", test.native, out, err)
 		}
 	}

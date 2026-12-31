@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 )
 
-func (a *Client) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (a *Client) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	limit := r.Limit
 	if limit == 0 {
 		limit = browser.MaxObserveEvents

@@ -14,9 +14,10 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
+	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -37,29 +38,29 @@ func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(Route, w
 type readUse struct {
 	unused
 	calls  int
-	asked  workspace.ReadQuery
-	answer func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
+	asked  workspacesvc.ReadQuery
+	answer func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
 }
 
-func (u *readUse) Read(ctx context.Context, query workspace.ReadQuery) (*workspace.ReadResult, error) {
+func (u *readUse) Read(ctx context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
 	u.calls++
 	u.asked = query
 	return u.answer(ctx, query)
 }
 
-type readAnswer = func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error)
+type readAnswer = func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
 
 // gives answers with what fill adds to a plain answer.
-func gives(fill func(*workspace.ReadResult)) readAnswer {
-	return func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) {
-		out := &workspace.ReadResult{Text: "text", Bytes: 4}
+func gives(fill func(*workspacesvc.ReadResult)) readAnswer {
+	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+		out := &workspacesvc.ReadResult{Text: "text", Bytes: 4}
 		fill(out)
 		return out, nil
 	}
 }
 
 func fails(err error) readAnswer {
-	return func(context.Context, workspace.ReadQuery) (*workspace.ReadResult, error) { return nil, err }
+	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) { return nil, err }
 }
 
 const wholeBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","taskEpoch":"9007199254740993","participantId":"participant","turnId":"turn",` +
@@ -83,9 +84,9 @@ type readCase struct {
 
 func readCases() map[string]readCase {
 	digestA, digestB := strings.Repeat("a", 64), strings.Repeat("b", 64)
-	plain := gives(func(*workspace.ReadResult) {})
+	plain := gives(func(*workspacesvc.ReadResult) {})
 	pages := func(offset, size uint64, next *uint64) readAnswer {
-		return gives(func(out *workspace.ReadResult) {
+		return gives(func(out *workspacesvc.ReadResult) {
 			out.Page = &workspace.Page{Offset: offset, Size: size, NextOffset: next}
 		})
 	}
@@ -94,18 +95,18 @@ func readCases() map[string]readCase {
 		return fails(&domain.AuthorityFailure{Code: "WORKSPACE_PATH_REFUSED", Source: "native-workspace", Retry: "never", Stage: "policy", Reason: reason, DiagnosticBinding: strings.Repeat("c", 64)})
 	}
 	cases := map[string]readCase{
-		"whole file": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+		"whole file": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
 			out.Text, out.Bytes, out.SHA256 = "🌊 <a href=\"x\"> & \u2028\t\n", 25, digestA
 		})},
-		"whole file with its digest": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) { out.SHA256, out.FileSHA256 = digestA, digestB })},
+		"whole file with its digest": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256, out.FileSHA256 = digestA, digestB })},
 		"first part":                 {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: pages(0, 9, &four)},
-		"last part": {body: partBody(`"4"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+		"last part": {body: partBody(`"4"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
 			out.FileSHA256, out.Page = digestB, &workspace.Page{Offset: 4, Size: 8}
 		})},
-		"empty file from its start": {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+		"empty file from its start": {body: partBody(`"0"`, "4"), admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
 			out.Text, out.Bytes, out.Page = "", 0, &workspace.Page{}
 		})},
-		"largest numbers": {body: partBody(`"18446744073709551615"`, "262144"), admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+		"largest numbers": {body: partBody(`"18446744073709551615"`, "262144"), admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
 			out.Bytes, out.Page = most, &workspace.Page{Offset: most, Size: most, NextOffset: &most}
 		})},
 		"length spelled as a real number": {body: partBody(`"0"`, "40e-1"), admissions: 1, calls: 1, answer: pages(0, 9, &four)},
@@ -120,10 +121,10 @@ func readCases() map[string]readCase {
 		"path refused with its reason":       {body: wholeBody, admissions: 1, calls: 1, answer: path("policy_denied")},
 		"path refused with a private reason": {body: wholeBody, admissions: 1, calls: 1, answer: path("/private/path")},
 		"use case fails without a class":     {body: wholeBody, admissions: 1, calls: 1, answer: fails(errors.New("private detail"))},
-		"answer over the frame": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) {
+		"answer over the frame": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
 			out.Text, out.Bytes = strings.Repeat("<", 262144), 262144
 		})},
-		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspace.ReadResult) { out.SHA256 = "no digest" })},
+		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256 = "no digest" })},
 
 		"no factory": {body: wholeBody, answer: plain, factory: func(taking) taking { return nil }},
 		"no owner": {body: wholeBody, admissions: 1, answer: plain, factory: func(count taking) taking {
@@ -158,7 +159,7 @@ func (c readCase) run(t *testing.T, serve func(Route, wire.Context) envelope.Met
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	use := &readUse{answer: func(ctx context.Context, query workspace.ReadQuery) (*workspace.ReadResult, error) {
+	use := &readUse{answer: func(ctx context.Context, query workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
 		if c.interrupted {
 			cancel()
 		}
@@ -194,7 +195,7 @@ func TestReadGivesTheRecordedAnswers(t *testing.T) {
 
 // The use case is asked for exactly what the body named.
 func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
-	use := &readUse{answer: gives(func(*workspace.ReadResult) {})}
+	use := &readUse{answer: gives(func(*workspacesvc.ReadResult) {})}
 	resolve := func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		return use, nil
 	}
@@ -206,7 +207,7 @@ func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		t.Fatalf("range %+v", use.asked.Range)
 	}
 	use.asked.Range = nil
-	if want := (workspace.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
+	if want := (workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
 		t.Fatalf("asked %+v", use.asked)
 	}
 }
@@ -264,7 +265,7 @@ func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
 	method, native, _, body := readFixture(t)
 	body.Range = &wire.ComputerReadRange{Offset: "18446744073709551615", Length: 4}
 	next := uint64(math.MaxUint64)
-	native.result = client.ReadResponse{Text: "🌊", Bytes: math.MaxUint64, Page: &client.Page{Offset: math.MaxUint64, Size: math.MaxUint64, NextOffset: &next}}
+	native.result = client.ReadResponse{Text: "🌊", Bytes: math.MaxUint64, Page: &workspace.Page{Offset: math.MaxUint64, Size: math.MaxUint64, NextOffset: &next}}
 	out := invokeRead(t, method, body)
 	if out.Status != "ok" || wire.Validate("ComputerReadResponse", out.Data) != nil {
 		t.Fatalf("wrong response %s", out.Data)

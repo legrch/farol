@@ -5,15 +5,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 )
 
 // Observe offers the outcome of a saved pending edit and sends nothing.
-func (d *Capability) Observe(ctx context.Context, held folder.Pending) (*capability.FolderOffer, error) {
+func (d *Capability) Observe(ctx context.Context, held delivery.Pending) (*capability.FolderOffer, error) {
 	if err := d.open(ctx); err != nil {
 		return nil, err
 	}
-	offer, err := d.reoffer(ctx, saved(held))
+	offer, err := d.reoffer(ctx, held)
 	if err != nil {
 		return nil, proven(ctx, err)
 	}

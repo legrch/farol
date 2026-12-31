@@ -74,9 +74,9 @@ type CancelResponse struct {
 type Browser interface {
 	Prepare(browser.PrepareCommand) (*PrepareResponse, error)
 	// VerifySend proves the page, selection and intent that one Send is bound to.
-	VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error)
+	VerifySend(browser.VerifySendCommand) (*browser.SendVerification, error)
 	Send(browser.SendCommand) (*SendResponse, error)
-	Observe(browser.ObserveRequest) (*browser.ObserveResponse, error)
+	Observe(browser.ObserveCommand) (*browser.ObserveResponse, error)
 	Cancel(browser.CancelCommand) (*CancelResponse, error)
 	Dispose(browser.DisposeCommand) (*browser.DisposedReply, error)
 }

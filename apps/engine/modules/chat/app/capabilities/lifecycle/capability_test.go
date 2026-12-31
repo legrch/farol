@@ -126,7 +126,7 @@ func (b *browserFixture) Prepare(r browser.PrepareCommand) (*client.PrepareRespo
 	}
 	return reply, nil
 }
-func (*browserFixture) VerifySend(browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (*browserFixture) VerifySend(browser.VerifySendCommand) (*browser.SendVerification, error) {
 	panic("unused fixture capability")
 }
 func (b *browserFixture) Send(r browser.SendCommand) (*client.SendResponse, error) {
@@ -153,7 +153,7 @@ func (b *browserFixture) Send(r browser.SendCommand) (*client.SendResponse, erro
 	}
 	return reply, nil
 }
-func (*browserFixture) Observe(browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (*browserFixture) Observe(browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	panic("unused fixture capability")
 }
 func (*browserFixture) Cancel(browser.CancelCommand) (*client.CancelResponse, error) {

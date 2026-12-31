@@ -52,7 +52,7 @@ func (c *liveConversation) observe(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Unlock()
 		return domain.ErrLifecycleBusy
 	}
-	request := browser.ObserveRequest{Binding: before.Binding, AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
+	request := browser.ObserveCommand{Binding: before.Binding, AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
 	h.observing = true
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()

@@ -5,46 +5,37 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // FilePolicy is selected from a trusted current approval/grant snapshot. It is
 // never a caller selector; native composition must use the same policy meaning.
+// A nil ExactFilePaths grants a subtree; a nonnil empty slice grants no files.
+// The native boundary must verify ApprovedRoot and all physical path facts.
 type Descriptor struct {
 	FilePolicy                  authority.FilePolicy
 	WorkspaceID, Root           string
-	ApprovedRoot                Root
+	ApprovedRoot                workspace.Root
 	DeniedPaths, ExactFilePaths []string
-}
-
-// A nil ExactFilePaths grants a subtree; a nonnil empty slice grants no files.
-// The native boundary must verify ApprovedRoot and all physical path facts.
-type Range struct {
-	Offset uint64
-	Length uint32
-}
-
-type Page struct {
-	Offset, Size uint64
-	NextOffset   *uint64
 }
 
 type ReadRequest struct {
 	Workspace    Descriptor
 	RelativePath string
-	Range        *Range
+	Range        *workspace.Range
 }
 
 type ReadResponse struct {
 	Text   string
 	Bytes  uint64
 	SHA256 string
-	Page   *Page
+	Page   *workspace.Page
 	// FileSHA256 is the digest of the whole file of which a window shows a
 	// part, empty for a whole read and for a file too large to edit.
 	FileSHA256 string
 	// Physical and ApprovedPhysical are the live effective-root and
 	// approved-ancestor identities this read opened and rechecked (internal).
-	Physical, ApprovedPhysical Root
+	Physical, ApprovedPhysical workspace.Root
 }
 
 type ListRequest struct {
@@ -59,14 +50,14 @@ type DirectoryBinding struct {
 	Root         string
 	// ApprovedRoot is the approval record (path plus its saved, diagnostic
 	// device/inode); it is not a native measurement.
-	ApprovedRoot Root
+	ApprovedRoot workspace.Root
 	// Physical is the effective root's live identity measured when this
 	// operation opened it. Internal only: callers compare it across the phases
 	// of one operation to keep them on one directory.
-	Physical Root
+	Physical workspace.Root
 	// ApprovedPhysical is the approved ancestor's live identity measured when
 	// this operation opened it (internal; see Physical).
-	ApprovedPhysical Root
+	ApprovedPhysical workspace.Root
 	// WritableByOthers reports that the effective root's mode grants write to
 	// its group or to everyone (mode&0022), observed when this operation opened
 	// it. Owner decision D49 allows such a root when the current user owns it;
@@ -108,7 +99,7 @@ type Workspace interface {
 // that there is nothing to approve.
 type Folders interface {
 	Reader
-	GitMetadata(ctx context.Context, measured Root, historyApproved bool) (*authority.GitMetadata, error)
+	GitMetadata(ctx context.Context, measured workspace.Root, historyApproved bool) (*authority.GitMetadata, error)
 }
 
 // Files is every read of one root. Only what composes a root holds it, and gives
@@ -129,5 +120,6 @@ type ReadDiagnosticSnapshot struct {
 	Descriptor                                         Descriptor
 }
 
-// Root is a folder's path with the device and inode it had when it was measured.
-type Root struct{ Path, Device, Inode string }
+// Root is workspace.Root for the process package, whose bytes are pinned to its
+// last qualification on a Mac. It goes with the next one.
+type Root = workspace.Root

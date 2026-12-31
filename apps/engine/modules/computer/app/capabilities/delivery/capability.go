@@ -13,7 +13,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -154,21 +153,13 @@ func proven(ctx context.Context, err error) error {
 	return err
 }
 
-func saved(held folder.Pending) delivery.Pending {
-	return delivery.Pending{Backend: held.Backend, OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID,
-		RelativePath: held.RelativePath, ComputerGeneration: held.ComputerGeneration, BeforeSHA256: held.BeforeSHA256,
-		SubmittedAt: held.SubmittedAt}
-}
-
 var retentions = map[retention]string{durable: "durable", memoryOnly: "memory_only"}
 
 // shown is one offer: the outcome found of the pending edit under its receipt,
 // or the pending edit alone while it has none.
 func shown(held delivery.Pending, id string, result *mutation.Outcome, kept retention) *capability.FolderOffer {
 	out := &capability.FolderOffer{
-		Receipt: capability.FolderReceipt{ID: id, Pending: folder.Pending{Backend: held.Backend,
-			OperationID: held.OperationID, ProfileID: held.ProfileID, WorkspaceID: held.WorkspaceID, RelativePath: held.RelativePath,
-			BeforeSHA256: held.BeforeSHA256, SubmittedAt: held.SubmittedAt, ComputerGeneration: held.ComputerGeneration}},
+		Receipt:     capability.FolderReceipt{ID: id, Pending: held},
 		OperationID: held.OperationID, WorkspaceID: held.WorkspaceID, Retention: retentions[kept],
 	}
 	if result == nil {

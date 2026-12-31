@@ -31,7 +31,7 @@ type conversationBrowser struct {
 	verifyHook func(*browser.SendVerification)
 	browserFixture
 	prepares                    []browser.PrepareCommand
-	verifies                    []browser.VerifySendRequest
+	verifies                    []browser.VerifySendCommand
 	sent                        []browser.SendCommand
 	events                      []browser.Observation
 	verifyFault, sendReplyFault string
@@ -43,7 +43,7 @@ type conversationBrowser struct {
 	gone string
 	// unsent names the one command that no desktop is given.
 	unsent      string
-	observeHook func(browser.ObserveRequest)
+	observeHook func(browser.ObserveCommand)
 }
 
 func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
@@ -76,7 +76,7 @@ func (b *conversationBrowser) Prepare(r browser.PrepareCommand) (*client.Prepare
 	}
 	return &client.PrepareResponse{Saved: saved, Readiness: readiness, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: state, ViewID: fmt.Sprintf("view-%d", r.Lease.Ordinal), ViewGeneration: r.Lease.Generation, DocumentGeneration: r.Lease.Generation, ConversationID: cid}}}, nil
 }
-func (b *conversationBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (b *conversationBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	b.verifies = append(b.verifies, r)
 	if b.unsent == "verify-send" {
 		return nil, client.ErrNotHandedOut
@@ -143,7 +143,7 @@ func (b *conversationBrowser) Send(r browser.SendCommand) (*client.SendResponse,
 	}
 	return reply, nil
 }
-func (b *conversationBrowser) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (b *conversationBrowser) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	if b.unsent == "observe" {
 		return nil, client.ErrNotHandedOut
 	}
@@ -266,7 +266,7 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 	if err := c.acknowledge(context.Background(), c.handle.fixed.OperationID); err != nil {
 		t.Fatal(err)
 	}
-	b.observeHook = func(browser.ObserveRequest) {
+	b.observeHook = func(browser.ObserveCommand) {
 		if _, err := retired(s, context.Background()); err != domain.ErrLifecycleBusy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
@@ -373,7 +373,7 @@ func conversationBytePrefix(t *testing.T, s *Capability, tab *conversationBrowse
 	ctx := context.Background()
 	c, _ := createPrepared(t, s)
 	observed := new(int)
-	tab.observeHook = func(r browser.ObserveRequest) {
+	tab.observeHook = func(r browser.ObserveCommand) {
 		*observed++
 		if r.Limit != 1 || r.AfterSequence != uint64(*observed-1) {
 			t.Fatalf("unexpected observation request: %+v", r)

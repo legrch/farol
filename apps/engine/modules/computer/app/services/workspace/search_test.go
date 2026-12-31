@@ -156,7 +156,7 @@ func TestSearchServiceNativeRefusalAndMalformedOutput(t *testing.T) {
 		func(o *client.SearchResponse) { o.Binding = nil }, func(o *client.SearchResponse) { o.Binding.ApprovedRoot.Inode = "4" }, func(o *client.SearchResponse) { o.Matches[0].Path = "../escape" }, func(o *client.SearchResponse) { o.Matches[0].Line = 0 }, func(o *client.SearchResponse) { o.Matches[0].Text = "secret\nline" }, func(o *client.SearchResponse) { o.Matches[0].Text = string([]byte{255}) }, func(o *client.SearchResponse) { o.Matches[0].Text = strings.Repeat("🌊", 501) }, func(o *client.SearchResponse) { o.Matches = make([]workspace.Match, 101) },
 	} {
 		s, _, _, n, _, r := searchFixture(t)
-		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "README.md", Line: 1, Text: "note"}}}
+		n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "README.md", Line: 1, Text: "note"}}}
 		change(n.result)
 		out, err := s.Search(context.Background(), r)
 		if out != nil {
@@ -170,7 +170,7 @@ func TestSearchServiceExactFileAndIndependentPartialFlags(t *testing.T) {
 	p.p.Grant.Workspaces[0].Mode = authority.Exact
 	p.p.Grant.Workspaces[0].Paths = []string{"/work/README.md"}
 	r.RelativePath = "README.md"
-	n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{}, ScanLimited: true}
+	n.result = &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: r.RelativePath, ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{}, ScanLimited: true}
 	out, err := s.Search(context.Background(), r)
 	if err != nil || out == nil || !out.ScanLimited || out.ResultLimited || out.Matches == nil || len(n.request.Workspace.ExactFilePaths) != 1 {
 		t.Fatalf("exact/partial result %+v %v", out, err)
@@ -313,7 +313,7 @@ func searchContractFixture(t *testing.T) (leased, *searchContractNative, *search
 		t.Fatal(err)
 	}
 	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
-	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
+	n := &searchContractNative{result: &client.SearchResponse{Binding: &client.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []workspace.Match{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
 	service, err := For(New(Deps{Workspace: n, Clock: fake.Clock{At: now}}), access)
 	if err != nil {
 		t.Fatal(err)

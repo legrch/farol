@@ -16,6 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/browse"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Deps are the publication the folder commands read under and the parts
@@ -105,8 +106,8 @@ func unread(err error) error {
 // crossed is a reply that does not answer the asked read.
 var crossed = &domain.FolderFailure{Code: folder.CodeReadFailed, Unknown: true}
 
-func measured(l *capability.DirectoryRead) client.Root {
-	return client.Root{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
+func measured(l *capability.DirectoryRead) workspace.Root {
+	return workspace.Root{Path: l.Root, Device: l.RootIdentity.Device, Inode: l.RootIdentity.Inode}
 }
 
 func asked(scope capability.FolderScope, workspaceID, relativePath string) bool {
@@ -158,7 +159,7 @@ func (s *reading) directory(ctx context.Context, q directoryQuery, inspectOnly b
 			deadline = d
 		}
 		descriptor = client.Descriptor{FilePolicy: a.FilePolicy, WorkspaceID: w.WorkspaceID, Root: w.Root,
-			ApprovedRoot: client.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
+			ApprovedRoot: workspace.Root{Path: w.Root, Device: w.RootIdentity.Device, Inode: w.RootIdentity.Inode}}
 		for _, e := range a.ExcludedPaths {
 			if e.WorkspaceID == w.WorkspaceID && authority.Within(w.Root, e.Path) && e.Path != w.Root {
 				descriptor.DeniedPaths = append(descriptor.DeniedPaths, strings.TrimPrefix(e.Path, w.Root+"/"))
@@ -259,7 +260,7 @@ func (s *reading) stillAdmitted(ctx context.Context, initial authority.Approval,
 // discover reads the Git layout of the inspected root. A layout that is not
 // followed grants nothing and the folder still passes. A path that no longer
 // names the inspected folder publishes nothing.
-func (s *reading) discover(ctx context.Context, root client.Root, historyApproved bool) (*authority.GitMetadata, error) {
+func (s *reading) discover(ctx context.Context, root workspace.Root, historyApproved bool) (*authority.GitMetadata, error) {
 	found, err := s.native.GitMetadata(ctx, root, historyApproved)
 	var refused *domain.AuthorityFailure
 	if errors.As(err, &refused) && refused.Code != "WORKSPACE_ROOT_CHANGED" && ctx.Err() == nil {
@@ -271,11 +272,11 @@ func (s *reading) discover(ctx context.Context, root client.Root, historyApprove
 // witnessedRoot reports the approved root's path with the identity this
 // operation measured natively (path-bound approval: the saved pair is only
 // the approval record). A native result without a witness keeps the record.
-func witnessedRoot(binding client.DirectoryBinding) client.Root {
+func witnessedRoot(binding client.DirectoryBinding) workspace.Root {
 	if binding.ApprovedPhysical.Device == "" || binding.ApprovedPhysical.Inode == "" {
 		return binding.ApprovedRoot
 	}
-	return client.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
+	return workspace.Root{Path: binding.ApprovedRoot.Path, Device: binding.ApprovedPhysical.Device, Inode: binding.ApprovedPhysical.Inode}
 }
 
 // Preserve callback failures even if a broken port swallows them. A skipped,

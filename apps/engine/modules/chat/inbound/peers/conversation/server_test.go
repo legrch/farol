@@ -67,7 +67,7 @@ type tab struct{ sends, verifies int }
 func (b *tab) Prepare(r browser.PrepareCommand) (*client.PrepareResponse, error) {
 	return &client.PrepareResponse{Saved: false, Readiness: client.Ready, Binding: turn.Binding{Reservation: r.Lease, Document: turn.Document{ProviderState: turn.ProviderHome, ViewID: "view", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: ""}}}, nil
 }
-func (b *tab) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (b *tab) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	b.verifies++
 	return &browser.SendVerification{Binding: r.Binding, Pinned: r.Requested, Required: r.Required, Observed: fixtureFacts(r.Requested), IntentDigest: r.IntentDigest, EvidenceID: "witness"}, nil
 }
@@ -75,7 +75,7 @@ func (b *tab) Send(r browser.SendCommand) (*client.SendResponse, error) {
 	b.sends++
 	return &client.SendResponse{Binding: r.Binding, VerificationID: r.Verification.EvidenceID, Status: client.Submitted}, nil
 }
-func (b *tab) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
+func (b *tab) Observe(r browser.ObserveCommand) (*browser.ObserveResponse, error) {
 	event := browser.Observation{Binding: r.Binding, Sequence: r.AfterSequence + 1, UserTurnID: "user", ReplyID: "reply"}
 	switch r.AfterSequence {
 	case 0:

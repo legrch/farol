@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 )
@@ -25,7 +25,7 @@ func TestNativeConnectorShellScratch(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("fresh synthetic scratch: %s device=%s inode=%s", scratch.Path, scratch.Identity.Device, scratch.Identity.Inode)
-	selected := client.Root{Path: scratch.Path, Device: scratch.Identity.Device, Inode: scratch.Identity.Inode}
+	selected := workspace.Root{Path: scratch.Path, Device: scratch.Identity.Device, Inode: scratch.Identity.Inode}
 	t.Cleanup(func() {
 		if current, err := filesystem.ObserveRoot(context.Background(), selected); err != nil || current != selected {
 			t.Error("test scratch identity changed")

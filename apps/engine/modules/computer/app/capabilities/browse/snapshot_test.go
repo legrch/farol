@@ -11,9 +11,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -74,7 +76,7 @@ func snapshotOutput(text string, bom bool) *client.ReadResponse {
 	digest := sha256.Sum256([]byte(raw))
 	return &client.ReadResponse{Text: text, Bytes: uint64(len(raw)), SHA256: hex.EncodeToString(digest[:])}
 }
-func snapshotFailure(t *testing.T, out *content, err error, code string) {
+func snapshotFailure(t *testing.T, out *capability.FolderContent, err error, code string) {
 	t.Helper()
 	var f *domain.AuthorityFailure
 	if out != nil || !errors.As(err, &f) || f == nil || f.Code != code || f.Retry != "never" {
@@ -94,7 +96,7 @@ func TestSnapshotFullReadMetadata(t *testing.T) {
 				nativeOut := snapshotOutput(text, bom)
 				wantBytes, wantHash := nativeOut.Bytes, nativeOut.SHA256
 				f.reader.read = func(ctx context.Context, r client.ReadRequest) (*client.ReadResponse, error) {
-					if ctx != context.Background() || r.Range != nil || r.RelativePath != snapshotRequest().RelativePath || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || r.Workspace.ExactFilePaths != nil || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"selected/secret"}) {
+					if ctx != context.Background() || r.Range != nil || r.RelativePath != snapshotRequest().RelativePath || r.Workspace.WorkspaceID != "work" || r.Workspace.Root != "/work" || r.Workspace.ApprovedRoot != (workspace.Root{Path: "/work", Device: "12", Inode: "34"}) || r.Workspace.ExactFilePaths != nil || !reflect.DeepEqual(r.Workspace.DeniedPaths, []string{"selected/secret"}) {
 						t.Fatalf("wrong full read: %+v", r)
 					}
 					r.Workspace.DeniedPaths[0] = "native mutation"
@@ -109,7 +111,7 @@ func TestSnapshotFullReadMetadata(t *testing.T) {
 					return err
 				}
 				out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
-				if err != nil || out == nil || out.workspaceID != "work" || out.relativePath != snapshotRequest().RelativePath || out.root != (client.Root{Path: "/work", Device: "12", Inode: "34"}) || out.bytes != wantBytes || out.sha256 != wantHash {
+				if err != nil || out == nil || out.WorkspaceID != "work" || out.RelativePath != snapshotRequest().RelativePath || out.Root != (workspace.Root{Path: "/work", Device: "12", Inode: "34"}) || out.Bytes != wantBytes || out.SHA256 != wantHash {
 					t.Fatalf("%+v %v", out, err)
 				}
 				if f.reader.calls != 1 || f.currentCalls != 2 || !reflect.DeepEqual(f.approval, before) {
@@ -130,7 +132,7 @@ func TestSnapshotPreservesNativeDigest(t *testing.T) {
 	output.SHA256 = strings.Repeat("ab", 32)
 	f.reader.read = func(context.Context, client.ReadRequest) (*client.ReadResponse, error) { return output, nil }
 	out, err := f.service.snapshot(context.Background(), snapshotRequest().WorkspaceID, snapshotRequest().RelativePath)
-	if err != nil || out == nil || out.sha256 != output.SHA256 {
+	if err != nil || out == nil || out.SHA256 != output.SHA256 {
 		t.Fatalf("native digest replaced: %+v %v", out, err)
 	}
 }
@@ -309,7 +311,7 @@ func TestSnapshotMalformedOutput(t *testing.T) {
 		name   string
 		change func(*client.ReadResponse)
 	}{
-		{"page", func(r *client.ReadResponse) { r.Page = &client.Page{Size: r.Bytes} }},
+		{"page", func(r *client.ReadResponse) { r.Page = &workspace.Page{Size: r.Bytes} }},
 		{"missing hash", func(r *client.ReadResponse) { r.SHA256 = "" }},
 		{"short hash", func(r *client.ReadResponse) { r.SHA256 = strings.Repeat("a", 63) }},
 		{"nonhex hash", func(r *client.ReadResponse) { r.SHA256 = strings.Repeat("z", 64) }},

@@ -23,7 +23,7 @@ func (d *Capability) acknowledge(ctx context.Context, shown capability.FolderRec
 		return errInvalid
 	}
 	receipt := d.receipts[shown.ID]
-	if receipt == nil || receipt.Binding() != saved(shown.Pending) {
+	if receipt == nil || receipt.Binding() != shown.Pending {
 		return errInvalid
 	}
 	return d.owner.ack(ctx, receipt)

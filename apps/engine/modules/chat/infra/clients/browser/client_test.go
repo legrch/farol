@@ -114,8 +114,8 @@ func adapterFixture(t *testing.T) (*Client, *exchangeFixture, *clockFixture) {
 const deadline = 1000000
 const digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
-func verifyFixture() browser.VerifySendRequest {
-	return browser.VerifySendRequest{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
+func verifyFixture() browser.VerifySendCommand {
+	return browser.VerifySendCommand{Required: selection.RequiredControls{Model: true, Effort: true, Mode: true, Connector: true}, Binding: bindingFixture(), Requested: selectionFixture(), PreviousUserTurnID: "previous-user", PreviousReplyID: "previous-reply", IntentDigest: digest, DeadlineMillis: deadline}
 }
 func sendFixture() browser.SendCommand {
 	r := verifyFixture()
@@ -145,7 +145,7 @@ func TestSixIndependentValueMappingsPreserveExactGenerationAndIntent(t *testing.
 	if s.Prompt != "fixture\ninput" || s.Verification.PreviousUserTurnID != "previous-user" || s.Binding.Document.DocumentGeneration != 9007199254740999 || s.IntentDigest != digest {
 		t.Fatal("send mapping changed exact values")
 	}
-	observed, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), DeadlineMillis: deadline})
+	observed, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), DeadlineMillis: deadline})
 	if err != nil || len(observed.Events) != 1 || observed.Events[0].Binding != bindingFixture() || observed.Events[0].Sequence != 1 {
 		t.Fatalf("observe=%+v %v", observed, err)
 	}
@@ -226,11 +226,11 @@ func TestInvalidInputRefusesBeforeExchange(t *testing.T) {
 			return err
 		},
 		"limit": func(a *Client) error {
-			_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), Limit: 129, DeadlineMillis: deadline})
+			_, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), Limit: 129, DeadlineMillis: deadline})
 			return err
 		},
 		"sequence": func(a *Client) error {
-			_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), AfterSequence: math.MaxUint64, DeadlineMillis: deadline})
+			_, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), AfterSequence: math.MaxUint64, DeadlineMillis: deadline})
 			return err
 		},
 		"expired":       func(a *Client) error { r := sendFixture(); r.DeadlineMillis = 10; _, err := a.Send(r); return err },
@@ -329,7 +329,7 @@ type lateBrowser struct {
 	verified func()
 }
 
-func (b lateBrowser) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
+func (b lateBrowser) VerifySend(r browser.VerifySendCommand) (*browser.SendVerification, error) {
 	proof, err := b.Client.VerifySend(r)
 	b.verified()
 	return proof, err
@@ -427,7 +427,7 @@ func TestAGonePagePassesThroughEveryWait(t *testing.T) {
 			"verify-send": func() error { _, err := a.VerifySend(verify); return err },
 			"send":        func() error { _, err := a.Send(send); return err },
 			"observe": func() error {
-				_, err := a.Observe(browser.ObserveRequest{Binding: bindingFixture(), Limit: 1, DeadlineMillis: send.DeadlineMillis})
+				_, err := a.Observe(browser.ObserveCommand{Binding: bindingFixture(), Limit: 1, DeadlineMillis: send.DeadlineMillis})
 				return err
 			},
 		} {

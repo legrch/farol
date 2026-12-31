@@ -102,3 +102,7 @@ type InvocationPreparer interface {
 	Scope() Scope
 	Prepare(context.Context, process.Invocation) (Selected, error)
 }
+
+// Window is process.Window for the process package, whose bytes are pinned to
+// its last qualification on a Mac. It goes with the next one.
+type Window = process.Window

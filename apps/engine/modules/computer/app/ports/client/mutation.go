@@ -5,13 +5,14 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // FilePolicy has the same trusted snapshot contract as Descriptor.FilePolicy.
 type MutationDescriptor struct {
 	FilePolicy                    authority.FilePolicy
 	WorkspaceID, Root             string
-	ApprovedRoot                  Root
+	ApprovedRoot                  workspace.Root
 	DeniedPaths, WriteDeniedPaths []string
 }
 

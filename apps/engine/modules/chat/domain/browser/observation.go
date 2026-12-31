@@ -17,14 +17,6 @@ const MaxObserveTextBytes = 64 * 1024
 
 const MaxObservePageBytes = 256 * 1024
 
-type ObserveRequest struct {
-	Binding       turn.Binding
-	AfterSequence uint64
-	// Limit zero selects MaxObserveEvents; a page can never exceed that cap.
-	Limit          int
-	DeadlineMillis uint64
-}
-
 type ObservationKind string
 
 const (
@@ -60,7 +52,7 @@ type ObserveResponse struct {
 // applied. It is observation-only and cannot dispatch/resume Send on failure.
 // Pages start after the exact requested sequence and carry the exact binding.
 // This is port conformance, not a replacement for domain lifecycle validation.
-func ValidateObserveResponse(request ObserveRequest, response *ObserveResponse) error {
+func ValidateObserveResponse(request ObserveCommand, response *ObserveResponse) error {
 	limit := request.Limit
 	if limit == 0 {
 		limit = MaxObserveEvents

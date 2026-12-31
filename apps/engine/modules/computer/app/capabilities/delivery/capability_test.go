@@ -15,7 +15,6 @@ import (
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	foldersvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -25,6 +24,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // The same pure storage and outcome fixtures as the tests of the owner of the attempts; no
@@ -84,11 +84,11 @@ func (f *deliveryUnderTest) apply(id string) (*capability.FolderOffer, error) {
 	return f.Apply(context.Background(), folderEdit(id))
 }
 
-func (f *deliveryUnderTest) observe(p folder.Pending) (*capability.FolderOffer, error) {
+func (f *deliveryUnderTest) observe(p delivery.Pending) (*capability.FolderOffer, error) {
 	return f.Observe(context.Background(), p)
 }
 
-func (f *deliveryUnderTest) ack(id string, p folder.Pending) error {
+func (f *deliveryUnderTest) ack(id string, p delivery.Pending) error {
 	return f.Acknowledge(context.Background(), capability.FolderReceipt{ID: id, Pending: p})
 }
 
@@ -104,7 +104,7 @@ func folderEdit(id string) capability.FolderEdit {
 }
 
 // pendingOf is the pending edit as the folder commands name it.
-func pendingOf(p delivery.Pending) folder.Pending { return shown(p, "", nil, 0).Receipt.Pending }
+func pendingOf(p delivery.Pending) delivery.Pending { return shown(p, "", nil, 0).Receipt.Pending }
 
 func retained(s delivery.Identity) delivery.Pending {
 	r := request()
@@ -633,7 +633,7 @@ func (h *held) Release(ctx context.Context, operationID string) {
 type picked struct{ capability.FolderBrowser }
 
 func (picked) Snapshot(_ context.Context, s capability.FolderScope) (*capability.FolderContent, error) {
-	return &capability.FolderContent{Root: client.Root{Path: "/farol-folders/a", Device: "1", Inode: "2"},
+	return &capability.FolderContent{Root: workspace.Root{Path: "/farol-folders/a", Device: "1", Inode: "2"},
 		WorkspaceID: s.WorkspaceID, RelativePath: s.RelativePath, Bytes: 4, SHA256: strings.Repeat("a", 64)}, nil
 }
 

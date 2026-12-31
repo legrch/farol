@@ -77,7 +77,7 @@ func computerInvoke(t *testing.T, method envelope.Method, body any) *envelope.Ou
 
 // testWitness is the live root identity a port double reports for every
 // open, so one operation's phases agree on a single physical tree.
-var testWitness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var testWitness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
 
 // mutexHeld reports a hold. A probe that wins a lock releases it at once; it
 // never holds a lock the code under test waits for.

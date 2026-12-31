@@ -8,6 +8,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type BootstrapQuery struct {
@@ -16,7 +17,7 @@ type BootstrapQuery struct {
 
 type BootstrapResult struct {
 	Root                                     string
-	ApprovedRoot                             Root
+	ApprovedRoot                             workspace.Root
 	Scope, Coverage, Consistency, Precedence string
 	Complete                                 bool
 	Instructions                             []Instruction
@@ -138,7 +139,7 @@ func (MissingInstruction) instruction() {}
 
 func (UnavailableInstruction) instruction() {}
 
-func witnessed(r Root) bool {
+func witnessed(r workspace.Root) bool {
 	return r.Path != "" && r.Device != "" && r.Inode != ""
 }
 

@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type capturedBinding struct {
@@ -25,7 +26,7 @@ func TestReadDiagnosticBindsTheAdmission(t *testing.T) {
 	}
 	want := client.ReadDiagnosticSnapshot{WorkspaceID: "work", RelativePath: "note.md", AuthorityID: "grant", ComputerID: "computer",
 		Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 4}, ParticipantID: "critic", ComputerGeneration: 3, Mode: authority.Subtree,
-		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: client.Root{Path: "/work", Device: "1", Inode: "2"}}}
+		Descriptor: client.Descriptor{WorkspaceID: "work", Root: "/work", ApprovedRoot: workspace.Root{Path: "/work", Device: "1", Inode: "2"}}}
 	if !reflect.DeepEqual(value, want) {
 		t.Fatalf("bound another admission %#v", value)
 	}

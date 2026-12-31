@@ -15,7 +15,7 @@ import (
 )
 
 // Witness is the one physical directory these workspaces report.
-var Witness = client.Root{Path: "/work", Device: "1", Inode: "2"}
+var Witness = workspace.Root{Path: "/work", Device: "1", Inode: "2"}
 
 type Workspace struct {
 	files.Unasked
@@ -76,7 +76,7 @@ func (n *Settings) List(_ context.Context, request client.ListRequest) (*client.
 }
 
 // The inspection of a root also reads its Git layout; this folder has none.
-func (n *Settings) GitMetadata(context.Context, client.Root, bool) (*authority.GitMetadata, error) {
+func (n *Settings) GitMetadata(context.Context, workspace.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 

@@ -7,11 +7,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 type ReadQuery struct {
 	WorkspaceID, RelativePath string
-	Range                     *Range
+	Range                     *workspace.Range
 }
 
 type ReadResult struct {
@@ -19,10 +20,10 @@ type ReadResult struct {
 	Bytes      uint64
 	SHA256     string
 	FileSHA256 string
-	Page       *Page
+	Page       *workspace.Page
 	// Physical and ApprovedPhysical are the live roots this read opened;
 	// internal, so one operation's phases stay on one directory tree.
-	Physical, ApprovedPhysical Root
+	Physical, ApprovedPhysical workspace.Root
 }
 
 func (s leased) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
@@ -33,7 +34,7 @@ func (s leased) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	}
 	native := client.ReadRequest{Workspace: cloneDescriptor(admitted.descriptor), RelativePath: q.RelativePath}
 	if q.Range != nil {
-		native.Range = &client.Range{Offset: q.Range.Offset, Length: q.Range.Length}
+		native.Range = new(*q.Range)
 	}
 	result, err := s.workspace.Read(ctx, native)
 	if err != nil {
@@ -60,30 +61,10 @@ func (s leased) Read(ctx context.Context, q ReadQuery) (*ReadResult, error) {
 	var response *ReadResult
 	err = s.disclose(ctx, caller, *admitted, func() {
 		response = &ReadResult{Text: result.Text, Bytes: result.Bytes, SHA256: result.SHA256, FileSHA256: result.FileSHA256,
-			Physical:         Root{Path: result.Physical.Path, Device: result.Physical.Device, Inode: result.Physical.Inode},
-			ApprovedPhysical: Root{Path: result.ApprovedPhysical.Path, Device: result.ApprovedPhysical.Device, Inode: result.ApprovedPhysical.Inode}}
-		if result.Page != nil {
-			response.Page = &Page{Offset: result.Page.Offset, Size: result.Page.Size}
-			if result.Page.NextOffset != nil {
-				next := *result.Page.NextOffset
-				response.Page.NextOffset = &next
-			}
-		}
+			Physical: result.Physical, ApprovedPhysical: result.ApprovedPhysical, Page: result.Page.Clone()}
 	})
 	if err != nil {
 		return nil, err
 	}
 	return response, nil
-}
-
-// Query and result types belong to this service, independently of native and
-// wire DTOs.
-type Range struct {
-	Offset uint64
-	Length uint32
-}
-
-type Page struct {
-	Offset, Size uint64
-	NextOffset   *uint64
 }

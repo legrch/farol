@@ -43,7 +43,7 @@ func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv
 func readQuery(in *computerv1.ReadRequest) workspacesvc.ReadQuery {
 	query := workspacesvc.ReadQuery{WorkspaceID: in.GetWorkspaceId(), RelativePath: in.GetRelativePath()}
 	if in.GetRange() != nil {
-		query.Range = &workspacesvc.Range{Offset: in.GetRange().GetOffset(), Length: in.GetRange().GetLength()}
+		query.Range = &workspace.Range{Offset: in.GetRange().GetOffset(), Length: in.GetRange().GetLength()}
 	}
 	return query
 }

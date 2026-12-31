@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // current validates under the selected owners and retains their locks through
@@ -50,7 +51,7 @@ func (s *engine) current(ctx context.Context, workspaceID, path string, expected
 		if err := authority.AuthorizeComputer(p, a, action, now); err != nil {
 			return reject(err)
 		}
-		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: client.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
+		descriptor = client.MutationDescriptor{FilePolicy: a.FilePolicy, WorkspaceID: workspaceID, Root: scope.Root, ApprovedRoot: workspace.Root{Path: approved.Root, Device: approved.RootIdentity.Device, Inode: approved.RootIdentity.Inode}}
 		depth := len(strings.Split(strings.TrimPrefix(scope.Root, "/"), "/"))
 		if scope.Root == "/" {
 			depth = 0

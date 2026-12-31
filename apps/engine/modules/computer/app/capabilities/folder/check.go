@@ -5,7 +5,6 @@ import (
 	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -14,6 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // Check inspects an already approved folder and records what it found. It
@@ -97,7 +97,7 @@ func (s *Capability) inspect(ctx, bound context.Context, generation uint64, w sn
 		return seen, folder.Cause(err), !errors.As(err, &failure) || failure.Unknown, nil
 	}
 	current, shown := s.state(ctx)
-	if found == nil || found.Root != (client.Root{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
+	if found == nil || found.Root != (workspace.Root{Path: w.Root, Device: measured.Device, Inode: measured.Inode}) ||
 		!shown || current.Computer.Generation != generation {
 		return seen, folder.CodeRootChanged, false, nil
 	}

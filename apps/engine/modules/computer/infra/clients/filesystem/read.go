@@ -11,6 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/pkg/descriptor"
 	"golang.org/x/sys/unix"
 )
@@ -164,7 +165,7 @@ func (w *Client) read(ctx context.Context, request client.ReadRequest) (*client.
 		if boundary < uint64(before.Size) {
 			next = &boundary
 		}
-		response.Page = &client.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
+		response.Page = &workspace.Page{Offset: offset + uint64(start), Size: uint64(before.Size), NextOffset: next}
 	}
 	return response, nil
 }

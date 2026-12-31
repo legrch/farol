@@ -660,7 +660,7 @@ func binding(r client.Descriptor, relativePath string) *client.DirectoryBinding 
 func (d disk) Inspect(_ context.Context, r client.ListRequest) (*client.DirectoryBinding, error) {
 	return binding(r.Workspace, r.RelativePath), d.err
 }
-func (d disk) GitMetadata(context.Context, client.Root, bool) (*authority.GitMetadata, error) {
+func (d disk) GitMetadata(context.Context, workspace.Root, bool) (*authority.GitMetadata, error) {
 	return nil, nil
 }
 func (d disk) List(_ context.Context, r client.ListRequest) (*client.ListResponse, error) {
@@ -753,7 +753,7 @@ func TestAReadPassesWhatTheContractAnswers(t *testing.T) {
 		}
 	}
 	found, _ := b.Inspect(ctx, scope)
-	if found.Root != (client.Root{Path: "/root", Device: "1", Inode: "2"}) || !found.WritableByOthers || found.Git != nil {
+	if found.Root != (workspace.Root{Path: "/root", Device: "1", Inode: "2"}) || !found.WritableByOthers || found.Git != nil {
 		t.Fatalf("%+v", found)
 	}
 }

@@ -29,9 +29,12 @@ func (i Identity) Same(other Identity) bool {
 	return i.ProfileID == other.ProfileID && i.OwnerID == other.OwnerID && i.ComputerID == other.ComputerID
 }
 
-// Pending persists correlation only. Edit text remains in a live Permit.
+// Pending is the edit the settings document says is still undelivered. It
+// persists correlation only: the text of the edit remains in a live Permit. An
+// empty Backend is an edit of the historical journal, which this delivery never
+// owned.
 type Pending struct {
-	Backend                                           string // Exactly go-owner-v2, matching the existing pending tuple.
+	Backend                                           string // go-owner-v2 of this engine.
 	OperationID, ProfileID, WorkspaceID, RelativePath string
 	ComputerGeneration                                uint64
 	BeforeSHA256, SubmittedAt                         string // Raw SHA and injected UTC RFC3339 timestamp.

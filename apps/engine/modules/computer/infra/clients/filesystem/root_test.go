@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"golang.org/x/sys/unix"
 )
 
@@ -102,7 +103,7 @@ func TestNarrowedReadAndInspectRefuseReplacedApprovedAncestor(t *testing.T) {
 			if err := unix.Lstat(approved, &info); err != nil {
 				t.Fatal(err)
 			}
-			d := client.Descriptor{WorkspaceID: "fixture", Root: sub, ApprovedRoot: client.Root{Path: approved, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
+			d := client.Descriptor{WorkspaceID: "fixture", Root: sub, ApprovedRoot: workspace.Root{Path: approved, Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(uint64(info.Ino), 10)}}
 			w := New(base.Root + "-home")
 			w.afterRead = func() {
 				previous := approved + "-previous"
@@ -188,7 +189,7 @@ func foreignOwnedRoot(t *testing.T) client.Descriptor {
 	if err := unix.Lstat("/usr", &info); err != nil || info.Uid == uint32(os.Getuid()) || info.Mode&unix.S_IFMT != unix.S_IFDIR {
 		t.Skip("/usr is not a foreign-owned directory on this host")
 	}
-	return client.Descriptor{WorkspaceID: "foreign", Root: "/usr", ApprovedRoot: client.Root{Path: "/usr", Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(info.Ino, 10)}}
+	return client.Descriptor{WorkspaceID: "foreign", Root: "/usr", ApprovedRoot: workspace.Root{Path: "/usr", Device: strconv.FormatUint(uint64(info.Dev), 10), Inode: strconv.FormatUint(info.Ino, 10)}}
 }
 
 // Owner decision D49 (2026-11-25): a workspace root owned by the current user is
@@ -252,7 +253,7 @@ func TestWorkspaceRootOwnedByAnotherUserIsStillRefused(t *testing.T) {
 // A request names the approved folder it is inside, with its identity.
 func TestReadersRefuseARootWithoutItsApproval(t *testing.T) {
 	for name, change := range map[string]func(*client.Descriptor){
-		"no approved folder":       func(d *client.Descriptor) { d.ApprovedRoot = client.Root{} },
+		"no approved folder":       func(d *client.Descriptor) { d.ApprovedRoot = workspace.Root{} },
 		"no identity":              func(d *client.Descriptor) { d.ApprovedRoot.Device, d.ApprovedRoot.Inode = "", "" },
 		"root above the approved":  func(d *client.Descriptor) { d.Root = filepath.Dir(d.Root) },
 		"root beside the approved": func(d *client.Descriptor) { d.ApprovedRoot.Path += "-other" },
