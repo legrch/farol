@@ -20,7 +20,7 @@ type Held interface {
 }
 
 var (
-	_ Held                  = (*Store)(nil)
+	_ Held                  = (*Repo)(nil)
 	_ repo.PublicationStore = Publication{}
 	_ repo.IntentStore      = Publication{}
 )

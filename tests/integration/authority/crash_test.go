@@ -69,12 +69,12 @@ func (f *fuse) after(point string) {
 
 // recorded is the real stop journal.
 type recorded struct {
-	*access.Store
+	*access.Repo
 	f *fuse
 }
 
 func (r recorded) BeginStop(ctx context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
-	entry, first, err := r.Store.BeginStop(ctx, request)
+	entry, first, err := r.Repo.BeginStop(ctx, request)
 	if err == nil {
 		r.f.after(string(entry.Phase))
 	}
@@ -82,7 +82,7 @@ func (r recorded) BeginStop(ctx context.Context, request journal.StopRequest) (j
 }
 
 func (r recorded) AdvanceStop(ctx context.Context, id string, next journal.StopEntry) error {
-	err := r.Store.AdvanceStop(ctx, id, next)
+	err := r.Repo.AdvanceStop(ctx, id, next)
 	if err == nil {
 		r.f.after(string(next.Phase))
 	}
@@ -190,7 +190,7 @@ var custody = access.Binding{ProfileID: "profile", OwnerID: "owner-desktop", Com
 // generation is the one the running connector was opened with.
 func process(
 	t *testing.T, root string, create bool, f *fuse, generation string,
-) (*authority.Capability, *stop.Capability, *access.Store) {
+) (*authority.Capability, *stop.Capability, *access.Repo) {
 	t.Helper()
 	mode := "open"
 	if create {
@@ -374,7 +374,7 @@ func TestADeathAfterEveryStepOfTheOwnersStop(t *testing.T) {
 	steps := []string{"lifecycle:begin", "lifecycle:wait", "connector:stop", "connector:close", "lifecycle:confirm"}
 	// halting is one lifetime's owner of the stops over the real journal and
 	// the real launch root.
-	halting := func(t *testing.T, root string, create bool, f *fuse) (*start.Capability, marked, *access.Store) {
+	halting := func(t *testing.T, root string, create bool, f *fuse) (*start.Capability, marked, *access.Repo) {
 		t.Helper()
 		_, stops, held := process(t, root, create, &fuse{}, "1")
 		desktop := &bench{t: t, root: root, plan: plan{Running: true}}

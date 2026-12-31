@@ -10,7 +10,7 @@ production route.
 
 ## Ownership and lifetime
 
-`infra/repos/access.Store` is created by trusted profile composition, once per
+`infra/repos/access.Repo` is created by trusted profile composition, once per
 backend lifetime. Its private directory must already exist, be canonical,
 owner-owned, and mode 0700. `Binding` supplies the exact profile, owner and
 Computer identities from trusted host state. None comes from a workspace body.

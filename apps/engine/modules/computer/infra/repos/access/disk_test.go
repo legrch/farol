@@ -134,7 +134,7 @@ func assertConsumed(t *testing.T, d *disk, p *closeProbe, count int) {
 
 func TestARefusedOpeningKeepsItsTextAndCauses(t *testing.T) {
 	root := privateAccessRoot(t)
-	for _, constructor := range []func(string, Binding, clock.Clock) (*Store, error){Create, Open} {
+	for _, constructor := range []func(string, Binding, clock.Clock) (*Repo, error){Create, Open} {
 		for _, invalid := range []struct {
 			binding Binding
 			clock   clock.Clock

@@ -27,7 +27,7 @@ type participantConnectorFixture struct {
 	root     string
 	binding  access.Binding
 	clock    *computerClockFixture
-	store    *access.Store
+	store    *access.Repo
 	approval authority.Approval
 	receipt  wire.ComputerAuthorityPublication
 	// renewable publishes the record with consent to renew it.

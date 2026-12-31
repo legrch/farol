@@ -56,7 +56,7 @@ import (
 
 // computerOwners are the owners of Computer.
 type computerOwners struct {
-	store                    *access.Store
+	store                    *access.Repo
 	ingress                  *ComputerIngress
 	connector                *Connector
 	mutations                *owner.Capability
@@ -238,7 +238,7 @@ func (a *computerArea) stopOwner() *stop.Capability {
 // newComputerIngress composes one backend's root and attaches its Chat. Owner
 // Settings queries use a real current publication, independently of that Chat
 // membership.
-func newComputerIngress(store *access.Store, chat *lifecycle.Capability, native client.Files, counterpart wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
+func newComputerIngress(store *access.Repo, chat *lifecycle.Capability, native client.Files, counterpart wire.Context, ownerID, computerID string) (*ComputerIngress, error) {
 	if err := workspacerpc.Composable(counterpart, ownerID, computerID, store != nil, chat != nil, native != nil); err != nil {
 		return nil, err
 	}

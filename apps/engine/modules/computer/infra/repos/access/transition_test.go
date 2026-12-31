@@ -27,7 +27,7 @@ func TestNoStoredTransitionRestrictsNothing(t *testing.T) {
 
 // linkTransition lays the child that names a finished Stop as its parent, as an
 // earlier version stored it, waiting or refused, and opens the Store again.
-func linkTransition(t *testing.T, f stateFixture, child journal.Request, parentID string, phase journal.Phase) (*Store, journal.AdmissionLink) {
+func linkTransition(t *testing.T, f stateFixture, child journal.Request, parentID string, phase journal.Phase) (*Repo, journal.AdmissionLink) {
 	t.Helper()
 	parent, found := f.store.stops.Find(parentID)
 	if !found {

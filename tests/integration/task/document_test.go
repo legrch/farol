@@ -89,7 +89,7 @@ func checkedDocument(t *testing.T) *document.Object {
 
 // writtenRoot is a private directory and a composed ingress of the computer the
 // documents name, over a real access Store.
-func writtenRoot(t *testing.T) (*ComputerIngress, *access.Store, func(string) string, *chatComputerFixture) {
+func writtenRoot(t *testing.T) (*ComputerIngress, *access.Repo, func(string) string, *chatComputerFixture) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

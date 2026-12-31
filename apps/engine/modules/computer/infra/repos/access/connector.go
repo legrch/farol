@@ -11,11 +11,11 @@ import (
 
 // ConnectorJournal is a narrow adapter over the EXISTING Store. It has no
 // mutable state, registry, liveness cache or second persistence mechanism.
-type ConnectorJournal struct{ store *Store }
+type ConnectorJournal struct{ store *Repo }
 
 var _ repo.ConnectorJournal = (*ConnectorJournal)(nil)
 
-func NewConnectorJournal(store *Store) (*ConnectorJournal, error) {
+func NewConnectorJournal(store *Repo) (*ConnectorJournal, error) {
 	if store == nil {
 		return nil, unavailable()
 	}
@@ -99,7 +99,7 @@ func (r *ConnectorJournal) PublishConnector(ctx context.Context, input repo.Conn
 		return result, committedUnknown(unavailable())
 	}
 	// Admit's known reply is necessary but insufficient: bind the exact revision
-	// and readback under the Store gate. Never retry a revision conflict/unknown.
+	// and readback under the store gate. Never retry a revision conflict/unknown.
 	err = r.store.WithOwnerApproval(ctx, func(status Status, a *authority.Approval) error {
 		if status.Revision != before.Revision+1 || a == nil || !authority.SameApprovalPolicy(*a, input.Approval) {
 			return unavailable()

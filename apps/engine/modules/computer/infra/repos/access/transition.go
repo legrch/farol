@@ -13,7 +13,7 @@ import (
 // transitionRestricted reports whether a pending Stop or a stored transition
 // restricts current authority. Only an earlier version wrote a transition, and
 // nothing can lift the restriction of an unresolved or committed one any more.
-func (s *Store) transitionRestricted() bool {
+func (s *Repo) transitionRestricted() bool {
 	// The separately owned ORIGINAL Stop must fence current authority even
 	// without any stored transition.
 	if s.stopPresent && s.stops.Pending() {
@@ -44,7 +44,7 @@ func (s *Store) transitionRestricted() bool {
 // all the reads would save two thirds, about 3 s of CPU for each hour a command
 // runs, and is not done: a directory swapped away and back between two reads
 // would go unnoticed.
-func (s *Store) checkStorage(ctx context.Context) error {
+func (s *Repo) checkStorage(ctx context.Context) error {
 	if ctx == nil {
 		return unavailable()
 	}
@@ -86,7 +86,7 @@ func (s *Store) checkStorage(ctx context.Context) error {
 }
 
 // TransitionStatus is read-only custody, not a current grant or a caller ACK.
-func (s *Store) TransitionStatus(ctx context.Context) (journal.Custody, error) {
+func (s *Repo) TransitionStatus(ctx context.Context) (journal.Custody, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -95,7 +95,7 @@ func (s *Store) TransitionStatus(ctx context.Context) (journal.Custody, error) {
 	return journal.Custody{Journal: s.journal.Clone(), Present: s.journalPresent, Restricted: s.transitionRestricted(), Delivery: "not_recorded"}, nil
 }
 
-func (s *Store) restoreJournal() error {
+func (s *Repo) restoreJournal() error {
 	marked, err := s.disk.journalMarked()
 	if err != nil {
 		return err

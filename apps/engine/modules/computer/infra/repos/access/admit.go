@@ -10,7 +10,7 @@ import (
 // These methods are a trusted composition seam, not wire methods. Approval
 // input comes only from current owner consent; task/participant input comes from
 // the trusted admission owner. A caller body cannot supply either proof.
-func (s *Store) UpdateApproval(ctx context.Context, revision uint64, value authority.Approval) error {
+func (s *Repo) UpdateApproval(ctx context.Context, revision uint64, value authority.Approval) error {
 	return s.updateApproval(ctx, revision, value, nil)
 }
 
@@ -19,14 +19,14 @@ func (s *Store) UpdateApproval(ctx context.Context, revision uint64, value autho
 // staging, durability and readback stay outside those authority gates. The
 // callback is synchronous, calls publish exactly once only if current, and must
 // not reenter Store. No wire request can supply this guard.
-func (s *Store) UpdateApprovalWithPublication(ctx context.Context, revision uint64, value authority.Approval, withPublication func(func() error) error) error {
+func (s *Repo) UpdateApprovalWithPublication(ctx context.Context, revision uint64, value authority.Approval, withPublication func(func() error) error) error {
 	if withPublication == nil {
 		return unavailable()
 	}
 	return s.updateApproval(ctx, revision, value, withPublication)
 }
 
-func (s *Store) updateApproval(ctx context.Context, revision uint64, value authority.Approval, withPublication func(func() error) error) error {
+func (s *Repo) updateApproval(ctx context.Context, revision uint64, value authority.Approval, withPublication func(func() error) error) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	n, err := s.next(ctx, revision)
@@ -67,7 +67,7 @@ func (s *Store) updateApproval(ctx context.Context, revision uint64, value autho
 	}
 	return s.commitWithPublication(ctx, n, withPublication)
 }
-func (s *Store) Admit(ctx context.Context, revision uint64, input authority.Admission, identity authority.ParticipantAdmission) (*authority.Participant, error) {
+func (s *Repo) Admit(ctx context.Context, revision uint64, input authority.Admission, identity authority.ParticipantAdmission) (*authority.Participant, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	n, err := s.next(ctx, revision)
@@ -116,7 +116,7 @@ func (s *Store) Admit(ctx context.Context, revision uint64, input authority.Admi
 
 // insert adds a new participant to the next snapshot, making room where only
 // that lets it be written.
-func (s *Store) insert(n *state, value authority.Participant) error {
+func (s *Repo) insert(n *state, value authority.Participant) error {
 	n.Participants[value.ParticipantID] = retainedParticipant{Value: value}
 	if _, err := encodeState(s.binding, *n); err == nil {
 		return nil
@@ -136,7 +136,7 @@ func (s *Store) insert(n *state, value authority.Participant) error {
 // participant that stays, stay with it. What this holder admitted and did not
 // revoke is never removed: at that bound the write refuses. Only a write that
 // needs the room calls it: a withdrawal reads its revoked entries back.
-func (s *Store) makeRoom(n *state) {
+func (s *Repo) makeRoom(n *state) {
 	stays := map[string]bool{}
 	for id, p := range n.Participants {
 		if p.Revoked || s.earlier[id] {
@@ -153,7 +153,7 @@ func (s *Store) makeRoom(n *state) {
 		}
 	}
 }
-func (s *Store) Delegate(ctx context.Context, revision uint64, parentID string, input authority.Delegation) (*authority.Participant, error) {
+func (s *Repo) Delegate(ctx context.Context, revision uint64, parentID string, input authority.Delegation) (*authority.Participant, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	n, err := s.next(ctx, revision)
@@ -205,7 +205,7 @@ func (s *Store) Delegate(ctx context.Context, revision uint64, parentID string, 
 	out := participant(*p)
 	return &out, nil
 }
-func (s *Store) RevokeParticipant(ctx context.Context, revision uint64, id string) error {
+func (s *Repo) RevokeParticipant(ctx context.Context, revision uint64, id string) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	n, err := s.next(ctx, revision)

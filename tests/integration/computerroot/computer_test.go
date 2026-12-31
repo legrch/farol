@@ -31,7 +31,7 @@ type ComputerRoute = execution.Capability
 // ComputerForChat takes the actual admitted handle's published facade and the
 // already qualified native state owner. The immutable seal comes from its
 // original admission, never decoded startup metadata or request correlation.
-func ComputerForChat(store *access.Store, current *admission.Server, seal connector.ExecutionCeiling, native *filesystem.Client) (*execution.Capability, error) {
+func ComputerForChat(store *access.Repo, current *admission.Server, seal connector.ExecutionCeiling, native *filesystem.Client) (*execution.Capability, error) {
 	peer, err := admissionpeer.NewChat(current)
 	if err != nil {
 		return nil, workspacerpc.RouteFailure(err)

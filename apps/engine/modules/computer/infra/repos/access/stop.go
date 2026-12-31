@@ -24,7 +24,7 @@ type StopState struct {
 // witness, is ALWAYS an error; no predecessor marker supplies a replacement. The
 // one exception is no replacement: a first write killed between its witness and
 // its name left its own whole bytes, which are named then.
-func (s *Store) restoreStopLedger() error {
+func (s *Repo) restoreStopLedger() error {
 	marked, err := s.disk.stopWitness()
 	if err != nil {
 		return err
@@ -74,7 +74,7 @@ func (s *Store) restoreStopLedger() error {
 // checkStopStorage is called from the SAME protected read/admission boundary
 // as the access snapshot and C4 WAL. No earlier visible bytes can justify a
 // fresh admission after a changed, corrupt, missing or foreign first witness.
-func (s *Store) checkStopStorage() error {
+func (s *Repo) checkStopStorage() error {
 	marked, err := s.disk.stopWitness()
 	if err != nil {
 		s.poisoned = true
@@ -95,7 +95,7 @@ func (s *Store) checkStopStorage() error {
 	return nil
 }
 
-func (s *Store) StopStatus(ctx context.Context) (StopState, error) {
+func (s *Repo) StopStatus(ctx context.Context) (StopState, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -109,7 +109,7 @@ func (s *Store) StopStatus(ctx context.Context) (StopState, error) {
 
 // StopRestricted reports whether a durable original Stop is pending, which
 // refuses an ordinary connector Close. A failed status read is returned as is.
-func (s *Store) StopRestricted(ctx context.Context) (bool, error) {
+func (s *Repo) StopRestricted(ctx context.Context) (bool, error) {
 	state, err := s.StopStatus(ctx)
 	return state.Restricted, err
 }
@@ -117,7 +117,7 @@ func (s *Store) StopRestricted(ctx context.Context) (bool, error) {
 // admission is the ledger with request, which it does not hold yet, admitted,
 // and its bytes. A full one gives up its oldest history until the whole Stop
 // fits: never custody that still binds or certifies.
-func (s *Store) admission(request journal.StopRequest) (journal.StopLedger, []byte, error) {
+func (s *Repo) admission(request journal.StopRequest) (journal.StopLedger, []byte, error) {
 	history := s.stops
 	for {
 		next, _, err := history.Begin(request)
@@ -139,7 +139,7 @@ func (s *Store) admission(request journal.StopRequest) (journal.StopLedger, []by
 }
 
 // certifies reports whether a recorded transition names this Stop as its parent.
-func (s *Store) certifies(operationID string) bool {
+func (s *Repo) certifies(operationID string) bool {
 	return slices.ContainsFunc(s.journal.Entries, func(e journal.Entry) bool {
 		return e.Parent != nil && e.Parent.ParentOperationID == operationID
 	})
@@ -148,7 +148,7 @@ func (s *Store) certifies(operationID string) bool {
 // BeginStop admits only the original parent. The FIRST durable witness and
 // admission record both finish readback before returning first=true. Existing
 // identity is strictly observational; competing requests cannot dispatch.
-func (s *Store) BeginStop(ctx context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
+func (s *Repo) BeginStop(ctx context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -189,7 +189,7 @@ func (s *Store) BeginStop(ctx context.Context, request journal.StopRequest) (jou
 		s.poisoned = true
 		return journal.StopEntry{}, false, journal.ErrStopUnknown
 	}
-	// Only this confirmed first admission in this Store lifetime holds the
+	// Only this confirmed first admission in this store lifetime holds the
 	// ephemeral right to advance the original. Neither restore nor duplicate
 	// BeginStop, a matching visible digest, or a terminal certificate grants it.
 	s.activeStopID = request.OperationID

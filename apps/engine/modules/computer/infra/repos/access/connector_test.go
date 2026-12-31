@@ -55,7 +55,7 @@ func TestNativeConnectorJournalReadbackFailureAfterAdmitIsUnknown(t *testing.T) 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	// The Store gate never reads ctx again once it holds the committed bytes, so
+	// The store gate never reads ctx again once it holds the committed bytes, so
 	// the cancel lands exactly between Admit's success and the readback.
 	f.store.disk.syncDirectory = func(fd int) error { cancel(); return unix.Fsync(fd) }
 	before := status(t, f.store).Revision
@@ -871,7 +871,7 @@ func TestNativeConnectorJournalReadbackFailureAfterRevocationIsUnknown(t *testin
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	commits := 0
-	// The Store gate never reads ctx again once it holds the committed bytes, so
+	// The store gate never reads ctx again once it holds the committed bytes, so
 	// the cancel lands exactly between the revocation and the readback.
 	f.store.disk.syncDirectory = func(fd int) error { commits++; cancel(); return unix.Fsync(fd) }
 	err := owner.Withdraw(ctx)

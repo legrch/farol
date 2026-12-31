@@ -61,7 +61,7 @@ func (n *discoveryNative) List(context.Context, client.ListRequest) (*client.Lis
 
 // RevokeApproval writes the revoked state that a saved store may hold: no
 // approval, and the seen generation kept.
-func (s *Store) RevokeApproval(ctx context.Context, revision uint64) error {
+func (s *Repo) RevokeApproval(ctx context.Context, revision uint64) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	n, err := s.next(ctx, revision)
@@ -473,7 +473,7 @@ func fixtureLeases(t *testing.T) (stateFixture, connector.ExecutionCeiling, *lea
 	p := admit(t, f)
 	return f, connector.ExecutionCeiling{Participant: *p, Approval: f.approval}, &leaseTasks{binding: &authority.Binding{Identity: f.admission.Identity, ParticipantID: p.ParticipantID, TurnID: "trusted-turn-1"}}
 }
-func issuerLeases(t *testing.T, s *Store, f stateFixture, ceiling connector.ExecutionCeiling, tasks *leaseTasks) *execution.Capability {
+func issuerLeases(t *testing.T, s *Repo, f stateFixture, ceiling connector.ExecutionCeiling, tasks *leaseTasks) *execution.Capability {
 	t.Helper()
 	issuer, err := execution.New(s, tasks, f.clock, ceiling)
 	if err != nil {

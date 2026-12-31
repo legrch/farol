@@ -149,8 +149,8 @@ func (d *disk) writeWithPublication(raw []byte, expected [32]byte, withPublicati
 	if err != nil || digest(current) != expected {
 		return refuse(err)
 	}
-	// Store is already locked. Acquire any current owner gates only at final
-	// publication, in Store -> owner order; never acquire Store inside them.
+	// store is already locked. Acquire any current owner gates only at final
+	// publication, in store -> owner order; never acquire store inside them.
 	calls, publicationClosed := 0, false
 	var publicationErr error
 	publish := func() error {

@@ -14,12 +14,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
-// Store is the profile's sole current Computer authority owner. The trusted
+// Repo is the profile's sole current Computer authority owner. The trusted
 // assembler supplies its private directory and binding; no workspace request
 // selects either. All approval/grant changes must use this owner before product
 // activation. Independent TS settings writers are not serialized by this lock.
 // One native lock is held for the backend lifetime; Close belongs to its owner.
-type Store struct {
+type Repo struct {
 	mutex            sync.Mutex
 	binding          Binding
 	disk             *disk
@@ -44,7 +44,7 @@ type Store struct {
 	removed map[string]bool
 }
 
-var _ repo.AccessRepository = (*Store)(nil)
+var _ repo.AccessRepository = (*Repo)(nil)
 
 // CommitFailure preserves the distinction between an unavailable owner and a
 // possibly published authority update. Its Error text uses the existing safe
@@ -85,7 +85,7 @@ type Status struct {
 
 // Create starts with no approval and no participants. It cannot replace an
 // existing snapshot.
-func Create(root string, binding Binding, now clock.Clock) (*Store, error) {
+func Create(root string, binding Binding, now clock.Clock) (*Repo, error) {
 	return open(context.Background(), root, binding, now, true)
 }
 
@@ -94,11 +94,11 @@ func Create(root string, binding Binding, now clock.Clock) (*Store, error) {
 // back to the other. Opening restores exactly the protected current state, never
 // an expired launch snapshot or a fabricated default approval. A predecessor
 // that still holds the store is waited for as ctx says.
-func OpenMode(ctx context.Context, mode, root string, binding Binding, now clock.Clock) (*Store, error) {
+func OpenMode(ctx context.Context, mode, root string, binding Binding, now clock.Clock) (*Repo, error) {
 	return open(ctx, root, binding, now, mode == "create")
 }
 
-func open(ctx context.Context, root string, b Binding, now clock.Clock, create bool) (*Store, error) {
+func open(ctx context.Context, root string, b Binding, now clock.Clock, create bool) (*Repo, error) {
 	if !validBinding(b) || now == nil {
 		return nil, unavailable()
 	}
@@ -109,7 +109,7 @@ func open(ctx context.Context, root string, b Binding, now clock.Clock, create b
 
 // Only package tests inject native receipt failures into the real disk adapter.
 // Production callers cannot select a weaker restore path.
-func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk func(string) (*disk, error)) (*Store, error) {
+func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk func(string) (*disk, error)) (*Repo, error) {
 	if !validBinding(b) || now == nil {
 		return nil, unavailable()
 	}
@@ -117,8 +117,8 @@ func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{binding: b, disk: d, clock: now}
-	fail := func(primary error) (*Store, error) {
+	s := &Repo{binding: b, disk: d, clock: now}
+	fail := func(primary error) (*Repo, error) {
 		return nil, refuse(primary, d.close())
 	}
 	if create {
@@ -157,12 +157,12 @@ func openWithDisk(root string, b Binding, now clock.Clock, create bool, openDisk
 	d.sweep()
 	return s, nil
 }
-func (s *Store) check(ctx context.Context) error {
+func (s *Repo) check(ctx context.Context) error {
 	if err := s.checkStorage(ctx); err != nil {
 		return err
 	}
 	// A pending or unknown continuity transition fences every current grant,
-	// including a previously published Store snapshot, not only the Chat route.
+	// including a previously published store snapshot, not only the Chat route.
 	if s.transitionRestricted() {
 		// The refusal names a pending original Stop, so that who was refused
 		// need not ask afterwards, when the Stop may be over.
@@ -173,7 +173,7 @@ func (s *Store) check(ctx context.Context) error {
 	}
 	return nil
 }
-func (s *Store) Status(ctx context.Context) (Status, error) {
+func (s *Repo) Status(ctx context.Context) (Status, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.check(ctx); err != nil {
@@ -185,7 +185,7 @@ func (s *Store) Status(ctx context.Context) (Status, error) {
 // Approved says whether this Store ever held an approval. A revocation keeps
 // the answer, and so does a pending continuity transition, which fences grants
 // and not this history.
-func (s *Store) Approved(ctx context.Context) (bool, error) {
+func (s *Repo) Approved(ctx context.Context) (bool, error) {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -193,7 +193,7 @@ func (s *Store) Approved(ctx context.Context) (bool, error) {
 	}
 	return s.current.SeenApproval, nil
 }
-func (s *Store) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
+func (s *Repo) WithSnapshot(ctx context.Context, id string, inspect func(authority.Snapshot) error) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.check(ctx); err != nil {
@@ -213,7 +213,7 @@ func (s *Store) WithSnapshot(ctx context.Context, id string, inspect func(author
 	}
 	return inspect(snapshot)
 }
-func (s *Store) Close() error {
+func (s *Repo) Close() error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	s.closed = true
@@ -221,13 +221,13 @@ func (s *Store) Close() error {
 	s.activeStopID = ""
 	return s.disk.close()
 }
-func (s *Store) next(ctx context.Context, revision uint64) (state, error) {
+func (s *Repo) next(ctx context.Context, revision uint64) (state, error) {
 	if err := s.check(ctx); err != nil {
 		return state{}, err
 	}
 	return s.nextState(revision)
 }
-func (s *Store) nextState(revision uint64) (state, error) {
+func (s *Repo) nextState(revision uint64) (state, error) {
 	if revision != s.current.Revision || revision == ^uint64(0) {
 		return state{}, unavailable()
 	}
@@ -243,11 +243,11 @@ func (s *Store) nextState(revision uint64) (state, error) {
 	}
 	return n, nil
 }
-func (s *Store) commit(ctx context.Context, n state) error {
+func (s *Repo) commit(ctx context.Context, n state) error {
 	return s.commitWithPublication(ctx, n, nil)
 }
 
-func (s *Store) commitWithPublication(ctx context.Context, n state, withPublication func(func() error) error) error {
+func (s *Repo) commitWithPublication(ctx context.Context, n state, withPublication func(func() error) error) error {
 	if ctx.Err() != nil {
 		return authority.Fail("WORKSPACE_REQUEST_CANCELLED", "native-workspace")
 	}

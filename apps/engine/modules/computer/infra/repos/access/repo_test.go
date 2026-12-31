@@ -34,7 +34,7 @@ func newClock() *stateClock          { c := &stateClock{}; c.ms.Store(1700000000
 var testBinding = Binding{ProfileID: "disposable-profile", OwnerID: "owner", ComputerID: "computer"}
 
 type stateFixture struct {
-	store                 *Store
+	store                 *Repo
 	clock                 *stateClock
 	root, workspace, home string
 	approval              authority.Approval
@@ -43,7 +43,7 @@ type stateFixture struct {
 }
 
 // Open opens the existing store, as OpenMode does for every mode but "create".
-func Open(root string, binding Binding, now clock.Clock) (*Store, error) {
+func Open(root string, binding Binding, now clock.Clock) (*Repo, error) {
 	return OpenMode(context.Background(), "open", root, binding, now)
 }
 
@@ -76,7 +76,7 @@ func fixtureState(t *testing.T) stateFixture {
 	t.Cleanup(func() { f.store.Close() })
 	return f
 }
-func status(t *testing.T, s *Store) Status {
+func status(t *testing.T, s *Repo) Status {
 	t.Helper()
 	v, err := s.Status(context.Background())
 	if err != nil {
@@ -105,7 +105,7 @@ func failCode(t *testing.T, err error, code string) {
 		t.Fatalf("want %s/never, got %v", code, err)
 	}
 }
-func snapshot(t *testing.T, s *Store, id string) authority.Snapshot {
+func snapshot(t *testing.T, s *Repo, id string) authority.Snapshot {
 	t.Helper()
 	var out authority.Snapshot
 	err := s.WithSnapshot(context.Background(), id, func(v authority.Snapshot) error { out = v; return nil })
@@ -114,7 +114,7 @@ func snapshot(t *testing.T, s *Store, id string) authority.Snapshot {
 	}
 	return out
 }
-func restored(t *testing.T, f stateFixture) *Store {
+func restored(t *testing.T, f stateFixture) *Repo {
 	t.Helper()
 	if err := f.store.Close(); err != nil {
 		t.Fatal(err)
@@ -191,7 +191,7 @@ func TestPrivateStoreStartsEmptyAndRestoresExactBoundIdentity(t *testing.T) {
 }
 func TestAnApprovalOnceHeldIsRememberedAfterARevocationAndARestart(t *testing.T) {
 	f := fixtureState(t)
-	held := func(s *Store, want bool) {
+	held := func(s *Repo, want bool) {
 		t.Helper()
 		if got, err := s.Approved(context.Background()); err != nil || got != want {
 			t.Fatal(got, err)
@@ -574,12 +574,12 @@ func (w observedWorkspace) Read(ctx context.Context, r client.ReadRequest) (*cli
 }
 
 // storeLease is the durable owner as the lease of one read.
-type storeLease struct{ *Store }
+type storeLease struct{ *Repo }
 
 func (storeLease) Binding() authority.Binding {
 	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "main", TurnID: "turn"}
 }
-func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Store, native client.Workspace) (*workspace.ReadResult, error) {
+func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Repo, native client.Workspace) (*workspace.ReadResult, error) {
 	t.Helper()
 	svc, err := workspace.For(workspace.New(workspace.Deps{Workspace: native, Clock: f.clock}), storeLease{s})
 	if err != nil {

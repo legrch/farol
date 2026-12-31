@@ -14,7 +14,7 @@ import (
 // workspace-parent mkdir or final file publication/verification/undo callback
 // may perform native IO;
 // preparation, staging and operation-journal IO remain outside this owner gate.
-func (s *Store) WithOwnerApproval(ctx context.Context, inspect func(Status, *authority.Approval) error) error {
+func (s *Repo) WithOwnerApproval(ctx context.Context, inspect func(Status, *authority.Approval) error) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if inspect == nil {
