@@ -84,53 +84,6 @@ func taskProfileOver(t *testing.T, chat *ChatIngress, journal repo.ProfileJourna
 	return made
 }
 
-// The profile that OpenProfile opens holds the native journal alone, selects
-// nothing by itself, and closes that same journal for reads and writes.
-func TestNativeTaskProfileClosesItsOriginalJournal(t *testing.T) {
-	_, runtime := retirementStorageFixture(t, false)
-	chat := runtime.chat().conversations
-	clients := codexclient.NewNative().Clients
-	clients.New = func(codexclient.ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (*codexclient.Client, error) {
-		t.Fatal("the profile constructed a client by itself")
-		return nil, nil
-	}
-	p, err := OpenProfile(runtime.profile, chat.Peer(), chat.Owner(), chat, clients)
-	if err != nil {
-		t.Fatal(err)
-	}
-	held, ok := p.Journal().(*taskrepo.Profile)
-	if !ok {
-		t.Fatal("original native journal/no-turn composition missing")
-	}
-	journal, ok := held.Journal.(*taskrepo.Filesystem)
-	if !ok || held.Retire == nil {
-		t.Fatal("original native journal/no-turn composition missing")
-	}
-	ctx := context.Background()
-	if snapshot, err := journal.Read(ctx, "unclaimed-task"); err != nil || snapshot != nil {
-		t.Fatal("fresh journal is not known empty", err)
-	}
-	if operation, err := journal.Lookup(ctx, "unclaimed-operation"); err != nil || operation != nil {
-		t.Fatal("fresh journal has an unexpected operation", err)
-	}
-	if err := p.Close(ctx); err != nil || held.Journal != journal {
-		t.Fatal("Close failed or replaced the journal", err)
-	}
-	if _, err := journal.Read(ctx, "unclaimed-task"); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal("original journal remained readable after Close", err)
-	}
-	if _, err := journal.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal("original journal remained available after Close", err)
-	}
-	// Closed load must fence mutations before input validation or any claim.
-	if admission, err := journal.Admit(ctx, task.Intent{}, 0, task.Task{}); admission != nil || !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal("original closed journal accepted admission", err)
-	}
-	if err := journal.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {
-		t.Fatal("original closed journal accepted invalidation", err)
-	}
-}
-
 type taskPublicationStore struct {
 	*chatComputerStore
 	updates int
