@@ -141,8 +141,8 @@ packet, from its real users.
 stores, sends or hashes bytes owns the codec. Inbound adapters decode before
 they call a service.
 
-Where the application needs a digest or an encoded size, it asks a port. Before
-a stored, sent or hashed format moves, a golden test of its exact bytes lands on
+Where the application needs an encoded size, it asks a port. A SHA-256 it takes
+from the pure `kernel/domain/digest`, over bytes that a port gave it. Before a stored, sent or hashed format moves, a golden test of its exact bytes lands on
 unchanged code, in a separate commit. Canonical encoders in `domain` are
 reported, not blocked, by this record.
 

@@ -84,7 +84,7 @@ Requested/resolved/admitted/observed are independent immutable values.
 
 Normal root attachment proposal (owned by Lead): existing `farol serve` composition
 injects the bridge-backed Browser implementing Prepare, VerifySend, Send, Observe,
-Cancel and Dispose, plus the existing journal/result ports and infra/intent.SHA256.
+Cancel and Dispose, plus the existing journal/result ports and the kernel digest of the turn intent.
 The same lifecycle.Service stands behind `app/services/turn` and
 `inbound/peers/conversation.New`. Root maps its current caller/config DTOs to the
 turn service's Create command, keeps the opaque handle it answers, drives Send and

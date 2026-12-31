@@ -24,7 +24,6 @@ import (
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	domainturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"google.golang.org/protobuf/proto"
@@ -565,7 +564,7 @@ func (u unansweredStart) Open(scope domainaccount.Scope, clock client.AccountClo
 // Nothing was admitted, so the desktop must not be told the outcome is unknown.
 func TestChatStartUnansweredPortIsRefusedAndSpendsTheOperation(t *testing.T) {
 	for _, step := range []string{"resolve", "open"} {
-		ports := unansweredStart{ModelResolver: selection.New(intent.SHA256{}), step: step}
+		ports := unansweredStart{ModelResolver: selection.New(), step: step}
 		f := newChatStartFixture(t, func(d *turnsvc.Dependencies) { d.Resolver, d.Owners = ports, ports })
 		out, err := f.call(t, "chat.conversation.start", "unanswered", chatStartInput())
 		if err != nil || out == nil || out.Status != "refused" || out.Code != "chat_start_port_unanswered" || len(f.journal.entries) != 0 || f.retained() != 0 || f.effects() != [4]int{} {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"unicode/utf8"
 
-	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
@@ -29,7 +28,7 @@ func (h *handle) Stage(ctx context.Context, input conversation.Input, authorizat
 	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, domainlifecycle.Invalid
 	}
-	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
+	if s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, domainlifecycle.Unavailable
 	}
 	if s.deps.Browser == nil {
@@ -38,9 +37,6 @@ func (h *handle) Stage(ctx context.Context, input conversation.Input, authorizat
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
 	if err != nil {
 		return nil, err
-	}
-	if !hexdigest.Valid(digest) {
-		return nil, domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {

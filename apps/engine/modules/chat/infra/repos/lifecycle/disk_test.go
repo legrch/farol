@@ -24,7 +24,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	nativefresh "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/fresh"
 	"github.com/legrch/farol/pkg/profile"
 	"golang.org/x/sys/unix"
@@ -722,7 +721,7 @@ type promotionJournal struct {
 }
 
 func (n *promotionJournal) dependencies(r *Repository) app.Dependencies {
-	return app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}}
+	return app.Dependencies{Gate: &sync.Mutex{}, Journal: r, Browser: &slotBrowser{}, Results: &exactResults{}, ResultBytesLimit: app.OutputBytesLimit, Codec: codec.Lifecycle{}}
 }
 
 func newPromotionJournal(t *testing.T) *promotionJournal {

@@ -39,7 +39,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
@@ -60,7 +59,7 @@ func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string
 	parts := turnsvc.Dependencies{
 		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
-		Resolver: selection.New(intent.SHA256{}),
+		Resolver: selection.New(),
 		Owners:   approval.Owners{Gate: func() domainowner.Gate { return &sync.Mutex{} }},
 		Consent:  consent.New(model.Browser{}),
 		Clock:    &accountClock{now: 1}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{},
@@ -343,7 +342,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	journal := &chatJournal{}
-	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	service, err := chatlifecycle.New(ctx, scope, chatlifecycle.Dependencies{Gate: owner, Journal: journal, Browser: adapter, Results: retained, ResultBytesLimit: chatlifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}

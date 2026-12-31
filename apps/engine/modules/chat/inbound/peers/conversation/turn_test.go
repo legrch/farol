@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/model"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	systemclock "github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/envelope"
 )
@@ -24,7 +23,7 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 	t.Helper()
 	_, _, input := fixture(t)
 	b := &browser{}
-	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(context.Background(), domainjournal.Scope{ProfileID: "profile", BackendGeneration: "backend"}, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: &journal{}, Browser: b, Results: &results{}, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +34,7 @@ func sharedTurns(t *testing.T) (*conversation.Facade, *turn.Service, *conversati
 // turnsOver is the facade and the service of the live turns of one Chat owner.
 func turnsOver(t *testing.T, s *lifecycle.Capability) (*conversation.Facade, *turn.Service, *conversation.Turns) {
 	t.Helper()
-	service, err := turn.New(turn.Dependencies{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(nil), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{}})
+	service, err := turn.New(turn.Dependencies{Conversations: s, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", Resolver: selection.New(), Owners: approval.Owners{}, Consent: consent.New(model.Browser{}), Clock: systemclock.System{}, NewID: envelope.NewID, Gate: &sync.Mutex{}, Pages: &sync.Mutex{}})
 	if err != nil {
 		t.Fatal(err)
 	}

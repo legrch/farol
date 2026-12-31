@@ -29,7 +29,7 @@ func (s *Capability) createConversationFrom(ctx context.Context, input conversat
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
 		return nil, domainlifecycle.Invalid
 	}
-	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
+	if s.deps.ResultBytesLimit < OutputBytesLimit {
 		return nil, domainlifecycle.Unavailable
 	}
 	if s.deps.Browser == nil {

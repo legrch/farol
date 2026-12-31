@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
@@ -23,7 +24,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 )
 
 func TestNeverDispatchedReceiptRejectsEachBoundaryBeforePublication(t *testing.T) {
@@ -472,7 +472,7 @@ func TestActualTwoTurnRetirementCarriesDurableResultsThroughHandoff(t *testing.T
 	j := &withdrawalJournal{liveJournal: liveJournal{root: bound.ChatRoot}}
 	b := &completedBrowser{}
 	results := &completedResults{root: bound.ChatRoot, records: make(map[string]store.RetainRequest), publications: make(map[string]journal.ResultPublication)}
-	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	s, err := lifecycle.New(ctx, receipt(bound).Write.Scope, lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: j, Browser: b, Results: results, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +568,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 			deps := lifecycle.Dependencies{Gate: g, Journal: j}
 			if name == "queued-cancel" {
 				deps.Browser, deps.Results = &completedBrowser{}, &completedResults{}
-				deps.Codec, deps.IntentDigests, deps.ResultBytesLimit = codec.Lifecycle{}, intent.SHA256{}, lifecycle.OutputBytesLimit
+				deps.Codec, deps.ResultBytesLimit = codec.Lifecycle{}, lifecycle.OutputBytesLimit
 			}
 			actual, err := lifecycle.New(ctx, receipt(b).Write.Scope, deps)
 			if err != nil {
@@ -594,7 +594,7 @@ func TestActualWithdrawReadIntentRetireAndHandoff(t *testing.T) {
 					if err != nil || c == nil {
 						t.Fatal(err)
 					}
-					digest, err := intent.SHA256{}.Digest(intended)
+					digest := hexdigest.Of(intended)
 					if err != nil {
 						t.Fatal(err)
 					}

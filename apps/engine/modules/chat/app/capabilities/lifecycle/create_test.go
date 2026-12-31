@@ -3,12 +3,11 @@ package lifecycle
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"testing"
 
+	hexdigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
@@ -398,18 +397,6 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 	}
 }
 
-type capturedIntent struct{ input []byte }
-
-func (d *capturedIntent) Digest(raw []byte) (string, error) {
-	d.input = append([]byte(nil), raw...)
-	return digestOfBytes(raw), nil
-}
-
-func digestOfBytes(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
-
 func goldenIntent() (turn.TurnBinding, conversation.Target) {
 	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn", OperationID: "operation", TurnGeneration: 3}
 	target := conversation.Target{Required: selection.RequiredControls{Model: true}, Mode: conversation.OwnedSaved, ConversationID: "a<b>&c\u2028ж", PreviousUserTurnID: "user", PreviousReplyID: "reply", Selection: selection.Selection{Provider: "farol", Alias: "chatgpt", AccountID: "account", ModelID: "model", Effort: "low"}}
@@ -419,12 +406,12 @@ func goldenIntent() (turn.TurnBinding, conversation.Target) {
 // The queued-turn identity is the digest of exactly these bytes.
 func TestIntentDigestInputBytes(t *testing.T) {
 	const want = `{"Version":1,"Binding":{"ProfileID":"profile","BackendGeneration":"backend","OwnerID":"owner","SessionID":"session","TaskID":"task","TaskEpoch":9007199254740993,"ParticipantID":"participant","TurnID":"turn","OperationID":"operation","TurnGeneration":3},"Target":{"Required":{"Model":true,"Effort":false,"Mode":false,"Connector":false},"Mode":"owned-saved","ConversationID":"a\u003cb\u003e\u0026c\u2028ж","PreviousUserTurnID":"user","PreviousReplyID":"reply","Selection":{"Provider":"farol","Alias":"chatgpt","AccountID":"account","ModelID":"model","Effort":"low","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"Resolution":{"RequestedAlias":"","RequestedExecutor":"","RequestedEffort":"","RequestedMode":"","Resolved":{"Provider":"","Alias":"","AccountID":"","ModelID":"","Effort":"","Mode":"","ToolsEnabled":false,"ConnectorID":"","ConnectorGrantID":""},"ConfigSHA256":"","TranslationID":""}},"Prompt":"say \u003c\u0026\u003e \u2028 проверка"}`
-	d := &capturedIntent{}
 	binding, target := goldenIntent()
-	s := &Capability{deps: Dependencies{IntentDigests: d, Codec: codec.Lifecycle{}}}
+	s := &Capability{deps: Dependencies{Codec: codec.Lifecycle{}}}
 	got, err := s.intentDigest(binding, target, "say <&> \u2028 проверка")
-	if err != nil || string(d.input) != want || got != digestOfBytes([]byte(want)) {
-		t.Fatalf("changed bytes: Intent %s %v", d.input, err)
+	encoded, encodeErr := codec.Lifecycle{}.TurnIntent(binding, target, "say <&> \u2028 проверка")
+	if err != nil || encodeErr != nil || string(encoded) != want || got != hexdigest.Of([]byte(want)) {
+		t.Fatalf("changed bytes: Intent %s %v %v", encoded, err, encodeErr)
 	}
 }
 

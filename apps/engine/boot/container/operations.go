@@ -13,7 +13,6 @@ import (
 	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	chatlease "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
 	readintents "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/intent"
 	observationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/observation"
@@ -36,7 +35,7 @@ import (
 func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Capability, prepared *chattask.Service, chat *ChatIngress, computer *ComputerIngress) (owned *chatread.Service, err error) {
 	err = state(func(string) error {
 		deps := chatread.Dependencies{
-			Previews: previews, Models: selection.New(intent.SHA256{}),
+			Previews: previews, Models: selection.New(),
 			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		}

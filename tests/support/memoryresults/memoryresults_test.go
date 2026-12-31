@@ -24,7 +24,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/intent"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 )
 
@@ -428,7 +427,7 @@ func serviceFixture(t *testing.T, limits result.Limits) (*lifecycle.Capability, 
 		t.Fatal(err)
 	}
 	routes := &pages{Browser: adapter}
-	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, IntentDigests: intent.SHA256{}, Codec: codec.Lifecycle{}})
+	service, err := lifecycle.New(ctx, scopeFixture(), lifecycle.Dependencies{Gate: &sync.Mutex{}, Journal: journal, Browser: routes, Results: memory, ResultBytesLimit: lifecycle.OutputBytesLimit, Codec: codec.Lifecycle{}})
 	if err != nil {
 		t.Fatal(err)
 	}
