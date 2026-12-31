@@ -1,4 +1,4 @@
-package handoff
+package retirement
 
 import (
 	"context"
@@ -66,10 +66,10 @@ func (g *trackingGate) Lock() { g.Mutex.Lock(); g.inside = true }
 
 func (g *trackingGate) Unlock() { g.inside = false; g.Mutex.Unlock() }
 
-func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPublisher) *Retirement {
+func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPublisher) *Service {
 	t.Helper()
-	var retirement *Retirement
-	retirement = NewRetirement(RetirementDependencies{Gate: &c.gate, Owner: owner, Binding: binding(),
+	var retirement *Service
+	retirement = New(Dependencies{Gate: &c.gate, Owner: owner, Binding: binding(),
 		Freeze: func(context.Context) (repo.CleanRetirement, error) {
 			c.freezes++
 			if !retirement.attempted || !c.gate.inside {
@@ -89,4 +89,20 @@ func (c *retirementCells) retirement(t *testing.T, owner capability.HandoffPubli
 		},
 	})
 	return retirement
+}
+
+type fixtureOrigin struct{ receipt journal.RetirementReceipt }
+
+func (o *fixtureOrigin) WithRetirement(_ context.Context, f func(*journal.RetirementReceipt) error) error {
+	r := o.receipt
+	r.Write = journal.CopyRetirement(r.Write)
+	return f(&r)
+}
+
+func binding() handoff.Binding {
+	return handoff.Binding{ProfileID: "profile", BackendGeneration: "generation-1", BuildID: "build", HostLifetimeID: "host-1", ChildLaunchID: "child-1", ParentRoot: journal.Root{Device: 1, Inode: 2, OwnerUID: 501}, ChatRoot: journal.Root{Device: 1, Inode: 3, OwnerUID: 501}}
+}
+
+func receipt(b handoff.Binding) journal.RetirementReceipt {
+	return journal.RetirementReceipt{Write: journal.RetirementWrite{Scope: journal.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration}, Root: b.ChatRoot, PreviousRevision: 0, Revision: 1, Turns: []journal.RetirementTurn{}}, PublicationDigest: [32]byte{7}}
 }

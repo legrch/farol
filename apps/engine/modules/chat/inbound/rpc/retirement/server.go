@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"connectrpc.com/connect/v2"
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/gen/chat/v1/chatv1connect"
 	"github.com/legrch/farol/pkg/envelope"
@@ -17,7 +17,7 @@ import (
 // Retirement is the consumer-owned view of the one retirement of a backend.
 type Retirement interface {
 	Prepare(context.Context, app.PrepareCommand) (*app.PrepareResult, error)
-	Acknowledge(context.Context, app.RetirementAcknowledgeCommand) (*app.RetirementAcknowledgeResult, error)
+	Acknowledge(context.Context, app.AcknowledgeCommand) (*app.AcknowledgeResult, error)
 }
 
 // Server holds the one retirement of a backend.

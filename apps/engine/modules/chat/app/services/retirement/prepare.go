@@ -1,4 +1,4 @@
-package handoff
+package retirement
 
 import (
 	"context"
@@ -13,7 +13,7 @@ type PrepareResult struct{ Publication domainhandoff.Publication }
 
 // Prepare claims the one attempt before the first freeze step, so no failure
 // makes it available again.
-func (r *Retirement) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
+func (r *Service) Prepare(ctx context.Context, cmd PrepareCommand) (*PrepareResult, error) {
 	d := r.deps
 	d.Gate.Lock()
 	defer d.Gate.Unlock()

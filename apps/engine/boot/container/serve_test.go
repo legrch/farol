@@ -18,8 +18,8 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chathandoff "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	chatretirement "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
@@ -76,7 +76,7 @@ func TestServeAreaGettersKeepOneComponent(t *testing.T) {
 	tasks := &taskArea{lifetime: ctx, owned: owned, read: tasklaunch.Read{HostID: "codex", TrustedTemp: t.TempDir()}}
 
 	keptOnce(t, "session", func() (*chatsession.Service, error) { return chats.session(), nil })
-	keptOnce(t, "retirement", func() (*chathandoff.Retirement, error) { return chats.retirement(), nil })
+	keptOnce(t, "retirement", func() (*chatretirement.Service, error) { return chats.retirement(), nil })
 	keptOnce(t, "exchange", chats.exchange)
 	keptOnce(t, "browser", chats.physical)
 	owned.chat().conversations = keptOnce(t, "conversations", chats.conversations)

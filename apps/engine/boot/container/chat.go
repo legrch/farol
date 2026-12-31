@@ -23,6 +23,7 @@ import (
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	chatretirement "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	chatsession "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -66,7 +67,7 @@ type chatOwners struct {
 	lifecycle        *chatlifecycle.Service
 	handoffRepo      *handoffrepo.Repository
 	historyOrigin    *handoffowner.Origin
-	retirement       *chathandoff.Retirement
+	retirement       *chatretirement.Service
 	session          *chatsession.Service
 	historyAuthority *chathistory.Capability
 	history          *chathandoff.HistoryReader
@@ -121,7 +122,7 @@ type chatArea struct {
 	binding  handoff.Binding
 
 	sessions    assembly.Once[*chatsession.Service]
-	retirements assembly.Once[*chathandoff.Retirement]
+	retirements assembly.Once[*chatretirement.Service]
 	exchanges   assembly.Lazy[*exchange.Exchange]
 	physicals   assembly.Lazy[*browser.Adapter]
 	ingresses   assembly.Lazy[*ChatIngress]
@@ -145,13 +146,13 @@ func (r *container) drainSession(ctx context.Context) error {
 }
 
 // retirement is the one retirement of this backend generation. Composition
-// retains the actual owner receipt; the Chat handoff service owns publication,
+// retains the actual owner receipt; the Chat handoff capability owns publication,
 // ACK, terminal and successor policy. No journal projection is promoted to a
 // proof here. Completed Chat turns require exact durable results, explicit
 // delivery ACK, and independently confirmed browser settlement.
-func (a *chatArea) retirement() *chathandoff.Retirement {
-	return a.retirements.Get(func() *chathandoff.Retirement {
-		return chathandoff.NewRetirement(chathandoff.RetirementDependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
+func (a *chatArea) retirement() *chatretirement.Service {
+	return a.retirements.Get(func() *chatretirement.Service {
+		return chatretirement.New(chatretirement.Dependencies{Gate: new(sync.Mutex), Owner: a.handoffs, Binding: a.binding, Freeze: a.freeze, Release: a.release})
 	})
 }
 

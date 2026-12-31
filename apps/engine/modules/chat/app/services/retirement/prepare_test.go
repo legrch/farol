@@ -1,4 +1,4 @@
-package handoff
+package retirement
 
 import (
 	"context"
@@ -22,19 +22,6 @@ func TestRetirementPreparesOnceAndKeepsItsPublication(t *testing.T) {
 	}
 	if cells.freezes != 1 || m.calls != 1 || cells.gate.inside {
 		t.Fatal("prepare repeated or kept the gate", cells.freezes, m.calls)
-	}
-}
-
-// A copy taken before the attempt shares its claim and its publication.
-func TestRetirementIsSpentForACopyTakenBeforeIt(t *testing.T) {
-	cells := &retirementCells{freeze: errors.New("freeze unconfirmed")}
-	r := cells.retirement(t, &recordingPublisher{})
-	held := *r
-	if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != cells.freeze {
-		t.Fatal("prepare", out, err)
-	}
-	if out, err := held.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != handoff.Refused || cells.freezes != 1 {
-		t.Fatal("a copy froze again", out, err, cells.freezes)
 	}
 }
 
@@ -62,7 +49,7 @@ func TestRetirementPrepareKeepsTheFirstFailureAndStaysClaimed(t *testing.T) {
 			if out, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); out != nil || err != handoff.Refused {
 				t.Fatal("claim released", out, err)
 			}
-			if ack, err := r.Acknowledge(context.Background(), RetirementAcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)}); ack != nil || err != handoff.Refused || cells.releases != 0 {
+			if ack, err := r.Acknowledge(context.Background(), AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)}); ack != nil || err != handoff.Refused || cells.releases != 0 {
 				t.Fatal("ACK after a failed prepare", ack, err)
 			}
 			if r.publication != nil || cells.freezes != 1 || m.calls != c.calls {

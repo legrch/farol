@@ -1,4 +1,4 @@
-package handoff
+package retirement
 
 import (
 	"context"
@@ -14,14 +14,14 @@ func TestRetirementAcknowledgesOnlyItsOwnPublication(t *testing.T) {
 	m := &recordingPublisher{}
 	cells := &retirementCells{}
 	r := cells.retirement(t, m)
-	exact := RetirementAcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: hex.EncodeToString(append([]byte{7}, make([]byte, 31)...))}
+	exact := AcknowledgeCommand{HandoffID: "handoff-1", ReceiptDigest: hex.EncodeToString(append([]byte{7}, make([]byte, 31)...))}
 	if out, err := r.Acknowledge(context.Background(), exact); out != nil || err != handoff.Refused {
 		t.Fatal("ACK before prepare", out, err)
 	}
 	if _, err := r.Prepare(context.Background(), PrepareCommand{HandoffID: "handoff-1"}); err != nil {
 		t.Fatal(err)
 	}
-	for name, cmd := range map[string]RetirementAcknowledgeCommand{
+	for name, cmd := range map[string]AcknowledgeCommand{
 		"crossed-handoff": {HandoffID: "handoff-2", ReceiptDigest: exact.ReceiptDigest},
 		"crossed-digest":  {HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("ab", 32)},
 		"zero-digest":     {HandoffID: "handoff-1", ReceiptDigest: strings.Repeat("0", 64)},

@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/handoff"
+	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	domainhandoff "github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/pkg/envelope"
 )

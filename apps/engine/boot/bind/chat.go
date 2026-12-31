@@ -13,6 +13,7 @@ import (
 	operationapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	readapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	registryapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
+	retirementapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/retirement"
 	sessionapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/session"
 	taskapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
 	turnapp "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
@@ -42,7 +43,7 @@ type ChatServices struct {
 	Saved      *savedapp.Service
 	Sender     *dispatchapp.Service
 	Tasks      *taskapp.Service
-	Retirement *handoffapp.Retirement
+	Retirement *retirementapp.Service
 	Turns      *turnapp.Service
 	Reads      *readapp.Service
 	Browser    client.Mailbox
