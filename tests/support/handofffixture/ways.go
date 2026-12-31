@@ -114,9 +114,18 @@ type OwnerWay struct {
 	// Only is the way that only stops, nil for none.
 	Only    *capability.HandoffGrant
 	Reduced int
+	// Reachable says that Codex can be looked for, and Sought counts every ask of
+	// the way that looks.
+	Reachable bool
+	Sought    int
+}
+
+func (w *OwnerWay) Reaches() bool {
+	return w.Reachable
 }
 
 func (w *OwnerWay) Stopping(_ context.Context, binding task.Binding) (*capability.HandoffGrant, error) {
+	w.Sought++
 	if w.Only == nil || binding != w.Only.Selection.Binding() {
 		return nil, task.ErrUnavailable
 	}

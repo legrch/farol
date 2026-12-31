@@ -6,8 +6,6 @@ package session
 import (
 	"slices"
 	"strings"
-
-	"github.com/legrch/farol/apps/engine/kernel/domain/codec"
 )
 
 // Phase is how far the current compaction of a session has come.
@@ -34,19 +32,6 @@ func (p Phase) Valid() bool {
 	return false
 }
 
-// Dispatch is what is known of the summary request of a compaction.
-type Dispatch string
-
-const (
-	NotObserved    Dispatch = "not_observed"
-	Observed       Dispatch = "observed"
-	ResultReceived Dispatch = "result_received"
-)
-
-func (d Dispatch) Valid() bool {
-	return d == NotObserved || d == Observed || d == ResultReceived
-}
-
 // Code is why the session or a checkpoint refused.
 type Code string
 
@@ -61,23 +46,6 @@ const (
 	SourceMismatch    Code = "CHECKPOINT_SOURCE_MISMATCH"
 	StaleEpoch        Code = "CHECKPOINT_STALE_EPOCH"
 )
-
-// The blocked codes a confirmed handoff may resume retirement from.
-const (
-	retirementUnknown    = "SOURCE_RETIREMENT_UNKNOWN"
-	retirementSuperseded = "SOURCE_RETIREMENT_SUPERSEDED"
-	cleanupFailed        = "CONTEXT_SUMMARY_CLEANUP_FAILED"
-	retirementStore      = "CONTEXT_RETIREMENT_STORE_FAILED"
-)
-
-// Operation is the compaction a session is in.
-type Operation struct {
-	Request
-	SourceEpoch     int64
-	SummaryDispatch Dispatch
-	CheckpointID    *string
-	HostContextRef  *string
-}
 
 // Session is the stored state of one context. A transition returns a new value
 // and leaves its receiver unchanged.
@@ -144,91 +112,6 @@ func (s Session) Completed() (Admission, bool) {
 	return Admission{Binding: s.Binding, SourceEpoch: s.Epoch - 1, Request: *done}, true
 }
 
-// RetiredBy recognizes the one transition that needs durable completion proof.
-// The checkpoint itself must still be read and matched after saving the session.
-func (s Session) RetiredBy(next Session) bool {
-	done, ok := next.Completed()
-	if !ok || !s.in(OldEpochRetired) || done.Binding != s.Binding || done.SourceEpoch != s.Epoch {
-		return false
-	}
-	o := s.Operation
-	if o.SummaryDispatch != ResultReceived || o.HostContextRef == nil || o.SourceEpoch != s.Epoch || o.Request != done.Request {
-		return false
-	}
-	a, b := o.CheckpointID, next.LastCheckpointID
-	return a == b || a != nil && b != nil && *a == *b
-}
-
-// Value is the session in the key order of its record.
-func (s Session) Value() codec.Object {
-	var operation, last any
-	if o := s.Operation; o != nil {
-		operation = append(o.Request.Value(),
-			codec.Member{Name: "sourceEpoch", Value: float64(o.SourceEpoch)}, codec.Member{Name: "summaryDispatch", Value: string(o.SummaryDispatch)},
-			codec.Member{Name: "checkpointId", Value: orNull(o.CheckpointID)}, codec.Member{Name: "hostContextRef", Value: orNull(o.HostContextRef)})
-	}
-	if s.LastCompletedRequest != nil {
-		last = s.LastCompletedRequest.Value()
-	}
-	return codec.Object{
-		{Name: "binding", Value: s.Binding.Value()}, {Name: "epoch", Value: float64(s.Epoch)}, {Name: "phase", Value: string(s.Phase)},
-		{Name: "operation", Value: operation}, {Name: "lastCheckpointId", Value: orNull(s.LastCheckpointID)},
-		{Name: "lastCompletedOperationId", Value: orNull(s.LastCompletedOperationID)},
-		{Name: "lastCompletedRequest", Value: last}, {Name: "blockedCode", Value: orNull(s.BlockedCode)},
-	}
-}
-
-// Read reads the record schema of a session. A record written before the
-// completed request was kept has no such key.
-func Read(value any) (Session, bool) {
-	f, ok := Fields(value, "binding", "epoch", "phase", "operation", "lastCheckpointId", "lastCompletedOperationId", "lastCompletedRequest?", "blockedCode")
-	if !ok {
-		return Session{}, false
-	}
-	var s Session
-	var valid [7]bool
-	s.Binding, valid[0] = ReadBinding(f["binding"])
-	s.Epoch, valid[1] = Positive(f["epoch"])
-	phase, _ := f["phase"].(string)
-	s.Phase = Phase(phase)
-	valid[2] = s.Phase.Valid()
-	s.Operation, valid[3] = readOperation(f["operation"])
-	s.LastCheckpointID, valid[4] = Nullable(f["lastCheckpointId"], identity)
-	s.LastCompletedOperationID, valid[5] = Nullable(f["lastCompletedOperationId"], identity)
-	s.BlockedCode, valid[6] = Nullable(f["blockedCode"], identity)
-	if valid != [7]bool{true, true, true, true, true, true, true} {
-		return Session{}, false
-	}
-	if raw := f["lastCompletedRequest"]; raw != nil {
-		last, ok := ReadRequest(raw)
-		if !ok || s.LastCompletedOperationID == nil || *s.LastCompletedOperationID != last.OperationID {
-			return Session{}, false
-		}
-		s.LastCompletedRequest = &last
-	}
-	return s, true
-}
-
-func readOperation(value any) (*Operation, bool) {
-	if value == nil {
-		return nil, true
-	}
-	f, ok := Fields(value, "operationId", "source", "sourceBoundary", "sourceEpoch", "summaryDispatch", "checkpointId", "hostContextRef")
-	if !ok {
-		return nil, false
-	}
-	var o Operation
-	var valid [5]bool
-	o.Request, valid[0] = readRequest(f)
-	o.SourceEpoch, valid[1] = Positive(f["sourceEpoch"])
-	dispatch, _ := f["summaryDispatch"].(string)
-	o.SummaryDispatch = Dispatch(dispatch)
-	valid[2] = o.SummaryDispatch.Valid()
-	o.CheckpointID, valid[3] = Nullable(f["checkpointId"], identity)
-	o.HostContextRef, valid[4] = Nullable(f["hostContextRef"], identity)
-	return &o, valid == [5]bool{true, true, true, true, true}
-}
-
 // in reports whether the session holds an operation in the given phase.
 func (s Session) in(phase Phase) bool {
 	return s.Phase == phase && s.Operation != nil
@@ -240,18 +123,6 @@ func (s Session) move(from, to Phase) (Session, error) {
 	}
 	s.Phase = to
 	return s, nil
-}
-
-// operation replaces the open operation with a changed copy.
-func (s Session) operation(change func(*Operation)) Session {
-	o := *s.Operation
-	change(&o)
-	s.Operation = &o
-	return s
-}
-
-func (s Session) RequestCheckpoint() (Session, error) {
-	return s.move(Quiescing, CheckpointRequested)
 }
 
 // RestoreActiveBeforeSummaryDispatch abandons a compaction whose summary was
@@ -288,39 +159,6 @@ func (s Session) MarkSummaryDispatchObserved() (Session, error) {
 	return Session{}, InvalidTransition
 }
 
-// CheckpointIdentity is what a validated checkpoint says it was made for.
-type CheckpointIdentity struct {
-	CheckpointID, OperationID string
-	Binding                   Binding
-	Epoch                     int64
-	Source                    Source
-	SourceBoundary            string
-}
-
-func (s Session) RecordValidatedCheckpoint(checkpoint CheckpointIdentity) (Session, error) {
-	if !s.in(CheckpointRequested) {
-		return Session{}, InvalidTransition
-	}
-	switch {
-	case s.Binding != checkpoint.Binding:
-		return Session{}, BindingMismatch
-	case checkpoint.Epoch != s.Epoch:
-		return Session{}, StaleEpoch
-	case checkpoint.OperationID != s.Operation.OperationID:
-		return Session{}, OperationMismatch
-	case checkpoint.Source != s.Operation.Source || checkpoint.SourceBoundary != s.Operation.SourceBoundary:
-		return Session{}, SourceMismatch
-	}
-	s.Phase = Validated
-	return s.operation(func(o *Operation) {
-		o.SummaryDispatch, o.CheckpointID = ResultReceived, &checkpoint.CheckpointID
-	}), nil
-}
-
-func (s Session) MarkCheckpointStored() (Session, error) {
-	return s.move(Validated, DurablyStored)
-}
-
 // Unconfirmed reports a compaction whose summary is complete and whose
 // replacement the host was never heard to hold.
 func (s Session) Unconfirmed() bool {
@@ -346,22 +184,6 @@ func (s Session) GiveUpUnconfirmed() (Session, error) {
 	return s, nil
 }
 
-func (s Session) MarkOldEpochRetired() (Session, error) {
-	return s.move(HostContextConfirmed, OldEpochRetired)
-}
-
-func (s Session) ActivateNextEpoch() (Session, error) {
-	if !s.in(OldEpochRetired) || s.Operation.CheckpointID == nil || s.Operation.HostContextRef == nil {
-		return Session{}, InvalidTransition
-	}
-	done := s.Operation
-	s.Epoch++
-	s.Phase, s.Operation, s.BlockedCode = Active, nil, nil
-	s.LastCheckpointID, s.LastCompletedOperationID = done.CheckpointID, &done.OperationID
-	s.LastCompletedRequest = &done.Request
-	return s, nil
-}
-
 // BlockContext stops an open compaction. The code is bounded when stored, not
 // here.
 func (s Session) BlockContext(code string) (Session, error) {
@@ -370,19 +192,4 @@ func (s Session) BlockContext(code string) (Session, error) {
 	}
 	s.Phase, s.BlockedCode = Blocked, &code
 	return s, nil
-}
-
-// ResumeSourceRetirementCleanup returns to the confirmed handoff, and only
-// from a stop that happened while retiring the old source.
-func (s Session) ResumeSourceRetirementCleanup() (Session, error) {
-	if (s.Phase != Blocked && s.Phase != OutcomeUnknown) || s.Operation == nil ||
-		s.Operation.CheckpointID == nil || s.Operation.HostContextRef == nil || s.BlockedCode == nil {
-		return Session{}, InvalidTransition
-	}
-	switch *s.BlockedCode {
-	case retirementUnknown, retirementSuperseded, cleanupFailed, retirementStore:
-		s.Phase, s.BlockedCode = HostContextConfirmed, nil
-		return s, nil
-	}
-	return Session{}, InvalidTransition
 }

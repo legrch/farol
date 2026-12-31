@@ -112,6 +112,18 @@ func (p Probed) Delegable() *Failure {
 	return nil
 }
 
+// Stoppable is nil where the proofs stand that a stop of a running turn needs,
+// the handoff and the interrupt. It asks none that only a start needs.
+func (p Probed) Stoppable() *Failure {
+	joined := p.Joined()
+	for _, needed := range []Witness{joined.Handoff, joined.Interrupt} {
+		if !needed.Supported() {
+			return &Failure{Code: cmp.Or(needed.Code, Incompatible), Version: p.Version}
+		}
+	}
+	return nil
+}
+
 // SchemaRefusal names the first schema proof that refused an executable, in the
 // order they are read, and its code.
 type SchemaRefusal struct{ Proof, Code string }

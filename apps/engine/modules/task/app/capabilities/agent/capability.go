@@ -5,7 +5,6 @@ package agent
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -28,15 +27,16 @@ type Dependencies struct {
 	WithTimeout             func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Capability shares one preparation of the agent's Codex among its callers.
+// Capability shares one preparation of the agent's Codex among its callers, and
+// beside it one reach.
 type Capability struct {
 	d Dependencies
 	// life ends with Close, and the flight with it.
 	life context.Context
 	end  context.CancelFunc
-	// mu guards flight and is never held during IO.
-	mu     gate
-	flight *flight
+	// mu guards the flights and is never held during IO.
+	mu               gate
+	flight, reaching *flight
 }
 
 // gate is a lock held by filling it.
@@ -62,6 +62,9 @@ func New(lifetime context.Context, d Dependencies) (*Capability, error) {
 
 // The handoff asks the capability itself for what stored work stands on.
 var _ capability.AgentWork = (*Capability)(nil)
+
+// And for the server that a stop of a stored task is sent to.
+var _ capability.AgentReach = (*Capability)(nil)
 
 // current reads what the publication says to agents now. Facts that refuse agent
 // work are that refusal, and nothing is read once the capability is closed.
@@ -111,7 +114,7 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 		}
 		shared = c.flight
 		if shared == nil {
-			shared = &flight{facts: facts, starts: starts, done: make(chan struct{})}
+			shared = &flight{facts: facts, starts: starts, budget: preparationBudget, done: make(chan struct{})}
 			c.flight = shared
 			go c.fly(shared)
 		}
@@ -138,75 +141,3 @@ func (c *Capability) prepare(ctx context.Context, starts bool) (*Prepared, error
 
 // preparationBudget bounds one whole preparation.
 const preparationBudget = 40 * time.Second
-
-// flight is one preparation, under the facts of the caller that began it.
-type flight struct {
-	facts publication.AgentFacts
-	// starts says that this preparation may start the server, and absent that one
-	// which may not found none. absent is read only after done.
-	starts, absent bool
-	done           chan struct{}
-	result         Prepared
-	err            error
-}
-
-func (c *Capability) fly(f *flight) {
-	ctx, cancel := c.d.WithTimeout(c.life, preparationBudget)
-	defer cancel()
-	f.result, f.err = c.measure(ctx, f)
-	// The end of the flight's own context is not an end of any caller's.
-	if errors.Is(f.err, context.Canceled) || errors.Is(f.err, context.DeadlineExceeded) {
-		f.err = task.ErrUnavailable
-	}
-	c.mu.lock()
-	c.flight = nil
-	c.mu.unlock()
-	close(f.done)
-}
-
-// measure proves the host twice: the Codex that asks for the server, and then the
-// managed program that the server runs, which need not be the same.
-func (c *Capability) measure(ctx context.Context, f *flight) (Prepared, error) {
-	var none Prepared
-	facts := f.facts
-	asking, err := c.d.Hosts.Select(ctx, facts.Host)
-	if err != nil {
-		return none, err
-	}
-	now, err := c.d.Publication.Facts(ctx)
-	if err != nil {
-		return none, err
-	}
-	if now.Refusal() != "" || !unmoved(facts, now) || ctx.Err() != nil {
-		return none, task.ErrUnavailable
-	}
-	server, err := c.server(ctx, f, client.CodexHost{Executable: asking.Path, SHA256: asking.SHA256,
-		Socket: codex.ControlSocket(c.d.Home), Home: c.d.Home})
-	if err != nil {
-		return none, err
-	}
-	managed := codex.Expected{Path: server.ManagedPath, SHA256: server.ManagedDigest}
-	program, err := c.d.Hosts.Select(ctx, managed)
-	if err != nil {
-		return none, err
-	}
-	// The selector searches where the expected file does not qualify.
-	if program.Path != managed.Path || program.SHA256 != managed.SHA256 {
-		return none, &codex.Failure{Code: codex.Incompatible}
-	}
-	return Prepared{Program: program, Server: server}, nil
-}
-
-// server is the shared server of the flight. One that may not start it and finds
-// none is refused as unavailable.
-func (c *Capability) server(ctx context.Context, f *flight, host client.CodexHost) (codex.Server, error) {
-	if f.starts {
-		return c.d.Daemon.Ensure(ctx, host)
-	}
-	server, found, err := c.d.Daemon.Find(ctx, host)
-	if err == nil && !found {
-		f.absent = true
-		return codex.Server{}, &codex.Failure{Code: codex.DaemonUnavailable}
-	}
-	return server, err
-}

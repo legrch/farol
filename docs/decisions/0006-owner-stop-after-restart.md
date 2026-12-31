@@ -1,11 +1,8 @@
 # ADR-0006: Owner's stop after an engine restart
 
-Status: Proposed.
-Date: 2026-12-24
+Status: Accepted, option C.
+Date: 2026-12-24, decided 2026-12-31
 Scope: the owner's stop of [a handed off task](../reference/modules/task/handoff.md#the-owner).
-Nothing of the two options is built. The engine has the owner's list and stop,
-which reach Codex only through a route that this run of the engine has read, and
-no window calls them yet. The desktop's own check of Codex after a start is built.
 
 ## Question
 
@@ -65,11 +62,35 @@ started over the shared server shows in Codex's own window and can be stopped
 there, and whether the owner finds it from what the row tells, which is the
 folder and the times but not the thread.
 
-## Proposed decision
+## Proposed decision of 2026-12-24
+
+Superseded by option C below.
 
 Option B. Before the handoff is switched on for anyone, check on a real Codex that
 a running handed off turn can be found and stopped from Codex's own window, and
 record the result here. If it cannot, build option A.
+
+## Option C: look for the shared server when Stop is pressed
+
+Since option B was proposed, Farol works with one Codex server per account, whose
+socket stands at a fixed place in the Codex home. So nothing has to be stored to
+find it again.
+
+- A press of Stop that finds no way in this run looks for that server, proves the
+  Codex that answers and the program the server runs, and asks for the interrupt
+  of the stored thread and turn. It never starts a server.
+- The way it finds gives a cancel alone, needs no publication, approval or folder,
+  and lasts for the run.
+- Nothing is written to disk, so neither the paths of option A nor a way into
+  Codex are kept over a restart.
+- A held read is checked before it is used, so an updated Codex is looked for
+  anew.
+
+## Decision
+
+Option C. A stop that finds no Codex stores and sends nothing, and may be pressed
+again. Not covered: a turn on another Codex server than the shared one. A stop
+against a real Codex after a restart is not proven yet.
 
 ## Not proposed
 

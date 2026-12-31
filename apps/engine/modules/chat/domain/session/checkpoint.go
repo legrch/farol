@@ -344,3 +344,40 @@ func NewEnvelope(s Session, content Content, metadata Metadata) (Envelope, error
 		CreatedAt: metadata.CreatedAt, Content: content.owned(),
 	}, nil
 }
+
+func (s Session) RequestCheckpoint() (Session, error) {
+	return s.move(Quiescing, CheckpointRequested)
+}
+
+// CheckpointIdentity is what a validated checkpoint says it was made for.
+type CheckpointIdentity struct {
+	CheckpointID, OperationID string
+	Binding                   Binding
+	Epoch                     int64
+	Source                    Source
+	SourceBoundary            string
+}
+
+func (s Session) RecordValidatedCheckpoint(checkpoint CheckpointIdentity) (Session, error) {
+	if !s.in(CheckpointRequested) {
+		return Session{}, InvalidTransition
+	}
+	switch {
+	case s.Binding != checkpoint.Binding:
+		return Session{}, BindingMismatch
+	case checkpoint.Epoch != s.Epoch:
+		return Session{}, StaleEpoch
+	case checkpoint.OperationID != s.Operation.OperationID:
+		return Session{}, OperationMismatch
+	case checkpoint.Source != s.Operation.Source || checkpoint.SourceBoundary != s.Operation.SourceBoundary:
+		return Session{}, SourceMismatch
+	}
+	s.Phase = Validated
+	return s.operation(func(o *Operation) {
+		o.SummaryDispatch, o.CheckpointID = ResultReceived, &checkpoint.CheckpointID
+	}), nil
+}
+
+func (s Session) MarkCheckpointStored() (Session, error) {
+	return s.move(Validated, DurablyStored)
+}

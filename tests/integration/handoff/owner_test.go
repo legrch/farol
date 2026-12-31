@@ -33,7 +33,8 @@ func TestTheOwnerStopsATaskOfAnEarlierLaunchOnceCodexIsChecked(t *testing.T) {
 	m.rights = ""
 	let := m.answers()
 	m.restart("killed")
-	m.owned(made, "create-1", "running", false)
+	// Nothing is remembered and nothing checked: the list says Farol will try.
+	m.owned(made, "create-1", "running", true)
 	m.proves(let)
 	m.owned(made, "create-1", "running", true)
 	if stopped := m.ownerStops(made, "create-1", "owner-stop-1"); !stopped.Requested || stopped.Receipt.State != "known" {
@@ -96,4 +97,26 @@ func TestTheOwnerStopsATaskWhoseRouteWasWithdrawn(t *testing.T) {
 	}
 	m.owned(made, "continue-1", "interrupted", false)
 	m.reached(1, 2, 0, 2)
+}
+
+// After a restart with the route gone and its folder no longer approved, Stop is
+// offered and looks for the shared server. This engine finds no Codex, so it says
+// so, and nothing is stored or sent.
+func TestTheOwnersStopAfterARestartThatFindsNoCodexStoresNothing(t *testing.T) {
+	t.Parallel()
+	m := ready(t, control)
+	made := m.create("create-1", "goal")
+	m.unapprove()
+	m.restart("killed")
+	m.owned(made, "create-1", "running", true)
+	for range 2 {
+		outcome := m.engine.call("task.owner.stop", stopping(made, "create-1"), "owner-stop-1")
+		if outcome.Status == "ok" || outcome.Status == "unknown" || text(outcome.Code) != "TASK_UNAVAILABLE" {
+			t.Fatal("stop ", outcome.Status, " ", text(outcome.Code), " ", string(outcome.Data))
+		}
+	}
+	if row := m.owned(made, "create-1", "running", true); row.CancelRequested {
+		t.Fatalf("a stop was stored %+v", row)
+	}
+	m.reached(1, 1, 0, 0)
 }

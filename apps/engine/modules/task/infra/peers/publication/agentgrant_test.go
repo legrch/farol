@@ -121,7 +121,7 @@ func TestAgentGrantIsOfAWritableUnattendedProject(t *testing.T) {
 	if err := grant.RecheckJournal(ctx, want); err != nil {
 		t.Fatal(err)
 	}
-	if _, held := c.grants.Retained.of(want); !held || c.made != 1 {
+	if _, _, held := c.grants.Retained.of(want); !held || c.made != 1 {
 		t.Fatal("not retained for the stop, or a verifier per check", held, c.made)
 	}
 	c.verifier.err = task.ErrIdentity

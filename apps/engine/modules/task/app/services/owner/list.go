@@ -57,7 +57,8 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 				open = s.open(ctx, t.Binding)
 				ways[t.Binding] = open
 			}
-			out.CanStop = open
+			// Where nothing is remembered a stop still looks for Codex.
+			out.CanStop = open || s.d.Ways.Reaches()
 		}
 		rows = append(rows, out)
 	}
@@ -68,8 +69,8 @@ func (s *Service) List(ctx context.Context, _ ListQuery) (*ListResult, error) {
 // is known; Pending is the action whose outcome is not known. Folder is where the
 // task writes. StartedAt and SeenAt are those of repo.ProfileTask. Reported is
 // the end Codex reported of a turn that still reads as running, empty otherwise.
-// CanStop says that a stop of DispatchID would be asked of Codex now, not that it
-// will be taken.
+// CanStop says that Farol will try to ask Codex for a stop of DispatchID, not
+// that Codex will be found or take it.
 type Row struct {
 	TaskID, DispatchID string
 	Lifecycle          task.Lifecycle

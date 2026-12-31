@@ -3,6 +3,11 @@ package publication
 import (
 	"context"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -241,6 +246,42 @@ func TestAStopNeedsTheProofOfAnInterruptForThatFile(t *testing.T) {
 	s.only(t, s.binding)
 }
 
+// What is remembered makes a stop and nothing else: the package reads it where
+// that stop is cut, and nowhere more.
+func TestRetainedIsReadForAStopAlone(t *testing.T) {
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := map[string][]string{}
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		parsed, err := parser.ParseFile(token.NewFileSet(), name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(parsed, func(node ast.Node) bool {
+			selector, ok := node.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			held, ok := selector.X.(*ast.SelectorExpr)
+			switch {
+			case selector.Sel.Name == "routes" && name != "retained.go":
+				read["routes"] = append(read["routes"], name)
+			case ok && held.Sel.Name == "Retained" && selector.Sel.Name != "retain":
+				read[selector.Sel.Name] = append(read[selector.Sel.Name], name)
+			}
+			return true
+		})
+	}
+	if want := map[string][]string{"of": {"owner.go"}, "window": {"owner.go"}}; !reflect.DeepEqual(read, want) {
+		t.Fatal(read)
+	}
+}
+
 // routeRead is a read of one route of a project.
 func routeRead(project string, granted int64, host, computer uint64) codexclient.AuthoritySnapshot {
 	var s codexclient.AuthoritySnapshot
@@ -254,20 +295,20 @@ func TestALateReadOfAnOlderRouteReplacesNothing(t *testing.T) {
 	var k Retained
 	now := time.Unix(1000, 0)
 	newer := routeRead("project", 900, 5, 6)
-	k.retain(newer, now)
+	k.retain(newer, saved, now)
 	for name, late := range map[string]codexclient.AuthoritySnapshot{
 		"approved earlier": routeRead("project", 800, 5, 6),
 		"host before":      routeRead("project", 900, 4, 6),
 		"computer before":  routeRead("project", 900, 5, 5),
 	} {
-		k.retain(late, now)
-		if got, _ := k.of(newer.Selection.Binding); got != newer {
+		k.retain(late, saved, now)
+		if got, _, _ := k.of(newer.Selection.Binding); got != newer {
 			t.Fatal(name, got)
 		}
 	}
 	next := routeRead("project", 950, 5, 7)
-	k.retain(next, now)
-	if got, _ := k.of(newer.Selection.Binding); got != next {
+	k.retain(next, saved, now)
+	if got, _, _ := k.of(newer.Selection.Binding); got != next {
 		t.Fatal("a newer route was not kept", got)
 	}
 }
@@ -276,11 +317,11 @@ func TestRetainedIsBounded(t *testing.T) {
 	var k Retained
 	read := func(n int) codexclient.AuthoritySnapshot { return routeRead(strconv.Itoa(n), 900, 5, 6) }
 	for n := range retainedRoutes + 1 {
-		k.retain(read(n), time.Unix(1000, 0))
-		k.retain(read(n), time.Unix(1000, 0))
+		k.retain(read(n), saved, time.Unix(1000, 0))
+		k.retain(read(n), saved, time.Unix(1000, 0))
 	}
-	_, oldest := k.of(read(0).Selection.Binding)
-	_, latest := k.of(read(retainedRoutes).Selection.Binding)
+	_, _, oldest := k.of(read(0).Selection.Binding)
+	_, _, latest := k.of(read(retainedRoutes).Selection.Binding)
 	if len(k.routes) != retainedRoutes || oldest || !latest {
 		t.Fatal(len(k.routes), oldest, latest)
 	}

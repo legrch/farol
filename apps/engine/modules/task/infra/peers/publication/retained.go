@@ -13,32 +13,47 @@ import (
 const retainedRoutes = 64
 
 // Retained holds, for one run, the last read of each binding a grant was made
-// for, so that its owner can still stop a turn once the route expired or was
-// withdrawn. Nothing of it is saved: a restart forgets it.
+// for, or what a stop reached where there was none, so that its owner can still
+// stop a turn. Only cut reads it. Nothing of it is saved: a restart forgets it.
 type Retained struct {
 	mu     sync.Mutex
 	routes []route
 }
 
+// origin says who made a read.
+type origin int
+
+const (
+	// saved is a read of the saved route, of the Codex of the settings.
+	saved origin = iota
+	// agent is a read an agent was granted under, and reached one a stop looked
+	// for. Both stand on the managed program, which the desktop's proof does not
+	// speak of.
+	agent
+	reached
+)
+
 type route struct {
-	read codexclient.AuthoritySnapshot
+	read   codexclient.AuthoritySnapshot
+	origin origin
 	// window is that of the stop's selection, unstarted until one is asked.
 	window window
 }
 
 // retain keeps the read of a route that is live at now: one first read after its
 // end, or before its approval, gives nobody a way. It replaces what was held of
-// the binding, unless that is of a newer route: a read may arrive late. The
-// oldest goes when it is full.
-func (k *Retained) retain(read codexclient.AuthoritySnapshot, now time.Time) {
+// the binding, unless that is of a newer route: a read may arrive late. What was
+// reached is of no route: it replaces and is replaced by any. The oldest goes
+// when it is full.
+func (k *Retained) retain(read codexclient.AuthoritySnapshot, from origin, now time.Time) {
 	if k == nil || now.Before(read.Selection.GrantedAt) || !now.Before(read.Selection.ExpiresAt) {
 		return
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	entry := route{read: read}
+	entry := route{read: read, origin: from}
 	if at := k.at(read.Selection.Binding); at >= 0 {
-		if older(read, k.routes[at].read) {
+		if from != reached && k.routes[at].origin != reached && older(read, k.routes[at].read) {
 			return
 		}
 		entry.window = k.routes[at].window
@@ -56,19 +71,19 @@ func older(read, held codexclient.AuthoritySnapshot) bool {
 		read.Selection.GrantedAt.Before(held.Selection.GrantedAt)
 }
 
-// of is the read held of the binding.
-func (k *Retained) of(binding task.Binding) (codexclient.AuthoritySnapshot, bool) {
+// of is the read held of the binding, and who made it.
+func (k *Retained) of(binding task.Binding) (codexclient.AuthoritySnapshot, origin, bool) {
 	var none codexclient.AuthoritySnapshot
 	if k == nil {
-		return none, false
+		return none, saved, false
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	at := k.at(binding)
 	if at < 0 {
-		return none, false
+		return none, saved, false
 	}
-	return k.routes[at].read, true
+	return k.routes[at].read, k.routes[at].origin, true
 }
 
 // window is where the window of a new grant of a held binding begins. A grant

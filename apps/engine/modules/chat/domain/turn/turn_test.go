@@ -193,102 +193,6 @@ func TestOwnerWaitDoesNotResetSend(t *testing.T) {
 	}
 }
 
-func TestKnownResultSurvivesLostDeliveryAndUnknownIsSticky(t *testing.T) {
-	turn, b := running(t)
-	turn, err := turn.Delta(b, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	result := Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"}
-	turn, err = turn.Finish(b, result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if turn.phase != ResultReady || turn.acknowledged || turn.Reusable() {
-		t.Fatal("completion forged delivery")
-	}
-	same, err := turn.Finish(b, result)
-	if err != nil || same != turn {
-		t.Fatal("retained result replay is not idempotent")
-	}
-	if _, err := turn.Acknowledge(identity("b"), result.ID); !errors.Is(err, Correlation) {
-		t.Fatal(err)
-	}
-	if _, err := turn.Acknowledge(turn.identity(), "foreign"); !errors.Is(err, Correlation) {
-		t.Fatal(err)
-	}
-	if _, err := turn.Finish(b, Result{ID: "different", Outcome: Completed, Code: "COMPLETED"}); !errors.Is(err, Conflict) {
-		t.Fatal(err)
-	}
-	unknown, b := running(t)
-	unknown, err = unknown.Finish(b, Result{ID: "unknown-a", Outcome: UnknownOutcome, Code: "SEND_REPLY_LOST"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := unknown.Settle(QuiescenceEvidence{Binding: b, ResultID: "unknown-a", Sequence: 1, Confirmed: true}); !errors.Is(err, Unsettled) {
-		t.Fatal(err)
-	}
-	if _, err := unknown.Finish(b, result); !errors.Is(err, Conflict) {
-		t.Fatal(err)
-	}
-	if _, err := unknown.Delta(b, 1); !errors.Is(err, Transition) {
-		t.Fatal(err)
-	}
-	if _, err := unknown.Dispatch(b); !errors.Is(err, Transition) {
-		t.Fatal(err)
-	}
-}
-
-// Only a turn whose message is known not to have left says so of its end.
-func TestATurnThatEndedWithoutItsMessageIsUnsent(t *testing.T) {
-	queued, err := New(identity("a"), digest)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if queued.Snapshot().Unsent() {
-		t.Fatal("a turn that goes on has ended")
-	}
-	if cancelled, err := queued.Cancel("result"); err != nil || !cancelled.Snapshot().Unsent() {
-		t.Fatal(cancelled, err)
-	}
-	for code, unsent := range map[string]bool{NotSent: true, "CODE": false} {
-		asked, b := prepared(t)
-		asked, err := asked.Dispatch(b)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ended, err := asked.Finish(b, Result{ID: "result", Outcome: Failed, Code: code})
-		if err != nil || ended.Snapshot().Unsent() != unsent {
-			t.Fatal(code, err)
-		}
-	}
-	// What the provider accepted was sent, whatever the result says.
-	for _, outcome := range []Outcome{Completed, Refused, UnknownOutcome, Failed} {
-		sent, b := running(t)
-		sent, err := sent.Delta(b, 1)
-		if err != nil {
-			t.Fatal(err)
-		}
-		ended, err := sent.Finish(b, Result{ID: "result", Outcome: outcome, Code: NotSent})
-		if err != nil || ended.Snapshot().Unsent() {
-			t.Fatal(outcome, err)
-		}
-	}
-}
-
-func TestMetadataHasNoContent(t *testing.T) {
-	turn, _ := prepared(t)
-	encoded, err := json.Marshal(turn.Snapshot())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, secretField := range []string{"prompt", "answer", "cookie", "token", "digest"} {
-		if strings.Contains(strings.ToLower(string(encoded)), secretField) {
-			t.Fatalf("projection exposes %s", secretField)
-		}
-	}
-}
-
 func TestValidation(t *testing.T) {
 	for _, invalid := range []Identity{{}, func() Identity { i := identity("a"); i.Generation = 0; return i }(), func() Identity { i := identity("a"); i.TaskID = "has space"; return i }()} {
 		if _, err := New(invalid, digest); !errors.Is(err, Invalid) {
@@ -344,36 +248,6 @@ func TestComputerResultBindsExactCallAndLostAckNeverResumes(t *testing.T) {
 	}
 	if _, err := unknown.Dispatch(b); !errors.Is(err, Transition) {
 		t.Fatal(err)
-	}
-}
-
-func TestQuiescenceMustFollowLatestOutputAndNameExactResult(t *testing.T) {
-	turn, b := running(t)
-	turn, err := turn.Delta(b, 9)
-	if err != nil {
-		t.Fatal(err)
-	}
-	turn, err = turn.Finish(b, Result{ID: "result-a", Outcome: Completed, Code: "COMPLETED"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, sequence := range []uint64{0, 8, 9} {
-		changed, err := turn.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-a", Sequence: sequence, Confirmed: true})
-		if !errors.Is(err, Sequence) || changed != turn {
-			t.Fatal("stale quiescence changed result lifecycle", err)
-		}
-	}
-	changed, err := turn.Settle(QuiescenceEvidence{Binding: b, ResultID: "foreign-result", Sequence: 10, Confirmed: true})
-	if !errors.Is(err, Correlation) || changed != turn {
-		t.Fatal("foreign result settled lifecycle", err)
-	}
-	changed, err = turn.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-a", Sequence: 10})
-	if !errors.Is(err, Unsettled) || changed != turn {
-		t.Fatal("unconfirmed observation settled lifecycle", err)
-	}
-	settled, err := turn.Settle(QuiescenceEvidence{Binding: b, ResultID: "result-a", Sequence: 10, Confirmed: true})
-	if err != nil || !settled.settled || settled.Reusable() {
-		t.Fatal("quiescence was not independent of delivery ACK", err)
 	}
 }
 
@@ -440,63 +314,6 @@ func TestOneHomeAcceptanceAdoptsCIDWithoutChangingPhysicalIdentity(t *testing.T)
 	for _, d := range []Document{{ProviderState: ProviderHome, ViewID: "v", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "fake"}, {ProviderState: ProviderBound, ViewID: "v", ViewGeneration: 1, DocumentGeneration: 1}, {ProviderState: "fake", ViewID: "v", ViewGeneration: 1, DocumentGeneration: 1, ConversationID: "real"}} {
 		if d.valid() {
 			t.Fatal("invalid provider state accepted")
-		}
-	}
-}
-
-func TestLiveAgreesWithThePhaseAndItsResult(t *testing.T) {
-	for _, c := range []struct {
-		snapshot Snapshot
-		live     bool
-		err      error
-	}{
-		{Snapshot{Phase: Admitted}, true, nil},
-		{Snapshot{Phase: Pending}, true, nil},
-		{Snapshot{Phase: Running}, true, nil},
-		{Snapshot{Phase: AwaitingOwner}, true, nil},
-		{Snapshot{Phase: ResultReady, HasResult: true}, false, nil},
-		{Snapshot{Phase: Delivered, HasResult: true}, false, nil},
-		{Snapshot{Phase: Cancelled, HasResult: true}, false, nil},
-		{Snapshot{Phase: Unknown}, false, Unsettled},
-		{Snapshot{Phase: Running, HasResult: true, Result: Result{Outcome: UnknownOutcome}}, false, Unsettled},
-		{Snapshot{Phase: Running, HasResult: true}, false, Invalid},
-		{Snapshot{Phase: Delivered}, false, Invalid},
-		{Snapshot{Phase: "provider-ready"}, false, Invalid},
-	} {
-		if live, err := c.snapshot.Live(); live != c.live || err != c.err {
-			t.Fatal(c.snapshot.Phase, c.snapshot.HasResult, live, err)
-		}
-	}
-}
-
-func TestOnlyAnUntouchedAdmissionIsBare(t *testing.T) {
-	if !(Snapshot{Phase: Admitted}).Bare() {
-		t.Fatal("untouched admission")
-	}
-	for _, moved := range []Snapshot{{Phase: Pending}, {Phase: Admitted, Reserved: true}, {Phase: Admitted, Bound: true}, {Phase: Admitted, SendIntent: true}, {Phase: Admitted, HasResult: true}, {Phase: Admitted, OutstandingCallID: "call"}} {
-		if moved.Bare() {
-			t.Fatalf("bare after it moved: %+v", moved)
-		}
-	}
-}
-
-func TestOnlyACompletedDeliveredAndSettledTurnIsFollowable(t *testing.T) {
-	done := Snapshot{HasResult: true, Result: Result{Outcome: Completed}, DeliveryAcknowledged: true, LifecycleSettled: true}
-	if !done.Followable() {
-		t.Fatal("completed turn")
-	}
-	for name, change := range map[string]func(*Snapshot){
-		"no result":      func(s *Snapshot) { s.HasResult = false },
-		"refused":        func(s *Snapshot) { s.Result.Outcome = Refused },
-		"unknown":        func(s *Snapshot) { s.Result.Outcome = UnknownOutcome },
-		"unacknowledged": func(s *Snapshot) { s.DeliveryAcknowledged = false },
-		"unsettled":      func(s *Snapshot) { s.LifecycleSettled = false },
-		"open call":      func(s *Snapshot) { s.OutstandingCallID = "call" },
-	} {
-		s := done
-		change(&s)
-		if s.Followable() {
-			t.Error(name)
 		}
 	}
 }

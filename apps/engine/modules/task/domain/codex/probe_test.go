@@ -127,3 +127,28 @@ func TestFailureTellsOnlyItsCode(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestStoppableAsksForTheHandoffAndTheInterruptAlone(t *testing.T) {
+	proven := func() Probed {
+		p := probed()
+		p.Interrupt = p.Message
+		p.Message, p.Unattended = Witness{Code: MessageLacking}, Witness{}
+		p.Followup = Witness{Code: FollowupLacking}
+		return p
+	}
+	if refused := proven().Stoppable(); refused != nil {
+		t.Fatal(refused)
+	}
+	for name, change := range map[string]func(*Probed){
+		"handoff":                    func(p *Probed) { p.Handoff = Witness{Code: HandoffLacking} },
+		"interrupt":                  func(p *Probed) { p.Interrupt = Witness{Code: InterruptLacking} },
+		"interrupt of another base":  func(p *Probed) { p.Interrupt.BaseSchemaSHA256 = "x" },
+		"a source that has moved on": func(p *Probed) { p.Followup = Witness{Code: TaskSourceChanged} },
+	} {
+		p := proven()
+		change(&p)
+		if refused := p.Stoppable(); refused == nil || refused.Code == "" || refused.Version != p.Version {
+			t.Error(name, refused)
+		}
+	}
+}

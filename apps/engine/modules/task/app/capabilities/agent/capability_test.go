@@ -110,6 +110,14 @@ func (w *world) Select(ctx context.Context, expected codex.Expected) (codex.Prob
 	return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
 }
 
+func (w *world) Stopping(ctx context.Context, expected codex.Expected) (codex.Probed, error) {
+	w.called("stopping " + expected.Path)
+	if w.selected != nil {
+		return w.selected(ctx, expected)
+	}
+	return codex.Probed{Path: expected.Path, SHA256: expected.SHA256}, nil
+}
+
 func (w *world) Ensure(ctx context.Context, host client.CodexHost) (codex.Server, error) {
 	w.called("ensure")
 	w.mu.Lock()

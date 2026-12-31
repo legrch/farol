@@ -211,7 +211,12 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) (*handoffcap.Capa
 		}})
 	served := handoffsvc.Dependencies{Rights: a.read.Handoff, Run: run, Grants: grants, Budget: deadlines, Revisions: codexclient.Revisions{},
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline}
-	return run, served, ownersvc.New(ownersvc.Dependencies{Run: run, Ways: grants.Owners(measured), Budget: deadlines, Clock: systemclock.System{}})
+	// The owner's stop reaches the same server where this run remembers no way.
+	owners := grants.Owners(measured)
+	owners.Reach, owners.Home = func() (capability.AgentReach, error) {
+		return agents()
+	}, codexHome
+	return run, served, ownersvc.New(ownersvc.Dependencies{Run: run, Ways: owners, Budget: deadlines, Clock: systemclock.System{}})
 }
 
 // agentDrain bounds the wait for the end of the agents' side: the handoff's

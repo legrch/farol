@@ -76,7 +76,7 @@ func (g Grants) Current(ctx context.Context) (*capability.HandoffGrant, error) {
 			Sandbox: selected.Sandbox, ApprovalPolicy: selected.ApprovalPolicy, ExpiresAt: selected.ExpiresAt, See: true,
 		}, nil
 	}
-	g.Retained.retain(snapshot, g.Now())
+	g.Retained.retain(snapshot, saved, g.Now())
 	actions := proven(snapshot)
 	if g.Create && !g.Control {
 		actions = task.Capabilities{Create: actions.Create}
