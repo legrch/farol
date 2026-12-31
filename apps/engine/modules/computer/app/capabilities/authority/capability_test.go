@@ -140,10 +140,10 @@ func (w *world) Status(context.Context) (journal.StopLedger, error) {
 	return ledger, w.reached("status")
 }
 
-func (w *world) Begin(_ context.Context, request journal.StopRequest) (journal.StopEntry, bool, error) {
-	w.stopped = request
-	request.RuntimeID, request.BackendGeneration, request.BuildID = "runtime", "backend", strings.Repeat("a", 64)
-	return journal.StopEntry{Request: request, Phase: journal.StopEffectIntent}, true, w.reached("admit")
+func (w *world) Begin(_ context.Context, stopRequest journal.StopRequest) (journal.StopEntry, bool, error) {
+	w.stopped = stopRequest
+	stopRequest.RuntimeID, stopRequest.BackendGeneration, stopRequest.BuildID = "runtime", "backend", strings.Repeat("a", 64)
+	return journal.StopEntry{Request: stopRequest, Phase: journal.StopEffectIntent}, true, w.reached("admit")
 }
 
 func (w *world) Advance(
@@ -299,11 +299,11 @@ func open(t *testing.T) (*Capability, *world) {
 	t.Helper()
 	w := &world{saved: ready(t), failures: map[string]bool{}, on: map[string]func(){}}
 	ids := 0
-	slot := worldSlot{w, slotcap.New(&sync.Mutex{})}
+	targetSlot := worldSlot{w, slotcap.New(&sync.Mutex{})}
 	return New(Dependencies{
-		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: slot, Stops: w, Starts: w, Records: w}),
+		Reservation: reservation.New(reservation.Dependencies{Desktop: w, Slot: targetSlot, Stops: w, Starts: w, Records: w}),
 		Records:     w, Stops: w, Continuity: w, Lifecycle: w, Starts: w, Session: w, Ended: func(bool) {}, Desktop: w,
-		Folders: w, Codex: &program{w: w}, Slot: slot,
+		Folders: w, Codex: &program{w: w}, Slot: targetSlot,
 		Commanded: func(_ context.Context, answered bool) { w.commanded = append(w.commanded, answered) },
 		Now:       func() time.Time { return time.Unix(0, 0) },
 		NewID:     func() string { ids++; return fmt.Sprintf("id-%d", ids) },

@@ -56,8 +56,8 @@ func TestReadRawDigestAndBOM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest := sha256.Sum256(raw)
-	if out.Text != string(raw[3:]) || out.Bytes != uint64(len(raw)) || out.SHA256 != hex.EncodeToString(digest[:]) || out.Page != nil {
+	sum := sha256.Sum256(raw)
+	if out.Text != string(raw[3:]) || out.Bytes != uint64(len(raw)) || out.SHA256 != hex.EncodeToString(sum[:]) || out.Page != nil {
 		t.Fatalf("wrong exact-byte result: %+v", out)
 	}
 }

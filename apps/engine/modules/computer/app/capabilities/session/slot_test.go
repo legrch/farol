@@ -84,8 +84,8 @@ func newPortHome() *portHome {
 
 func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 	first, second, home, other := &Slot[parts]{}, &Slot[parts]{}, newPortHome(), newPortHome()
-	port := PortOf(first, &home.SlotHome)
-	if port != PortOf(first, &home.SlotHome) || port == PortOf(second, &home.SlotHome) || port == PortOf(first, &other.SlotHome) {
+	slotPort := PortOf(first, &home.SlotHome)
+	if slotPort != PortOf(first, &home.SlotHome) || slotPort == PortOf(second, &home.SlotHome) || slotPort == PortOf(first, &other.SlotHome) {
 		t.Fatal("slot identity changed")
 	}
 	if len(home.asked) != 0 {
@@ -95,8 +95,8 @@ func TestSlotPortKeepsSlotIdentity(t *testing.T) {
 
 func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 	home := newPortHome()
-	for _, port := range []SlotPort[parts]{{}, PortOf(nil, &home.SlotHome)} {
-		if port.Routed() || port.Ready() {
+	for _, slotPort := range []SlotPort[parts]{{}, PortOf(nil, &home.SlotHome)} {
+		if slotPort.Routed() || slotPort.Ready() {
 			t.Fatal("no slot reported facts")
 		}
 	}
@@ -113,14 +113,14 @@ func TestSlotPortWithoutASlotOrARootHasNoFacts(t *testing.T) {
 // fails ends the reading.
 func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 	home := newPortHome()
-	port := PortOf(&Slot[parts]{attachment: parts{"first"}}, &home.SlotHome)
+	slotPort := PortOf(&Slot[parts]{attachment: parts{"first"}}, &home.SlotHome)
 	for _, tc := range []struct {
 		name string
 		call func() bool
 		all  []string
 	}{
-		{"routed", port.Routed, []string{"composed", "routed", "issues"}},
-		{"ready", port.Ready, []string{"composed", "writes", "guarded", "joins", "routed", "issues"}},
+		{"routed", slotPort.Routed, []string{"composed", "routed", "issues"}},
+		{"ready", slotPort.Ready, []string{"composed", "writes", "guarded", "joins", "routed", "issues"}},
 	} {
 		home.asked = nil
 		if !tc.call() || !slices.Equal(home.asked, tc.all) {
@@ -157,15 +157,15 @@ func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 			return inspect(true)
 		},
 	}
-	port := PortOf(slot, home)
-	if port.Host() != host || port.Publication() != slot.publication || port.Execution() != slot.opened.Execution ||
-		port.Binding() != slot.opened.Endpoint.Binding || port.Sealed().OwnerID != "first" || port.Commands() != authority.WorkspaceCommands {
+	slotPort := PortOf(slot, home)
+	if slotPort.Host() != host || slotPort.Publication() != slot.publication || slotPort.Execution() != slot.opened.Execution ||
+		slotPort.Binding() != slot.opened.Endpoint.Binding || slotPort.Sealed().OwnerID != "first" || slotPort.Commands() != authority.WorkspaceCommands {
 		t.Fatal("another slot's facts")
 	}
-	if lease, err := port.Admit(t.Context(), kind); lease != nil || err != refused {
+	if lease, err := slotPort.Admit(t.Context(), kind); lease != nil || err != refused {
 		t.Fatal("admit", lease, err)
 	}
-	if err := port.Current(t.Context(), func(current bool) error {
+	if err := slotPort.Current(t.Context(), func(current bool) error {
 		if !current {
 			t.Fatal("not current")
 		}

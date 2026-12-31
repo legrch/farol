@@ -241,17 +241,17 @@ func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (works
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
+	store := accessrepo.New()
+	store.PutApproval(approval)
+	store.PutParticipant(*participant)
 	native := &readWorkspace{result: client.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
 	binding := authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}
 	for _, change := range lease {
 		change(&binding)
 	}
-	contract := contracted(t, discoveryAccess{Repository: access, binding: binding}, native, now)
+	contract := contracted(t, discoveryAccess{Repository: store, binding: binding}, native, now)
 	body := wire.ComputerReadRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "note.md"}
-	return contract, native, access, body
+	return contract, native, store, body
 }
 
 // contracted is the module's own service under one lease.

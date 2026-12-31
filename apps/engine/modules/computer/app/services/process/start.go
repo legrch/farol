@@ -171,8 +171,8 @@ func (c *Service) filter(ctx context.Context, value string) output.CommandExcerp
 	timer, stop := c.d.Timers.Timer(100 * time.Millisecond)
 	defer stop()
 	select {
-	case command := <-done:
-		return command
+	case finished := <-done:
+		return finished
 	case <-ctx.Done():
 		return output.CommandExcerpt{}
 	case <-timer:

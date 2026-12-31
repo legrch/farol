@@ -64,7 +64,7 @@ func (w *world) approval() authority.Approval {
 	return authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: w.now.Add(time.Hour)}
 }
 
-var publication = wire.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
+var publishedRecord = wire.Publication{Fence: "7", StoreRevision: "4", Generation: "3"}
 
 // Root.
 func (w *world) Known() *rules.Known {
@@ -72,7 +72,7 @@ func (w *world) Known() *rules.Known {
 	if w.unpublished {
 		return nil
 	}
-	return &rules.Known{Publication: publication, Approval: w.approval()}
+	return &rules.Known{Publication: publishedRecord, Approval: w.approval()}
 }
 
 func (w *world) Unknown() bool { return w.unknown }
@@ -363,7 +363,7 @@ func newWorld(t *testing.T) *world {
 }
 
 func admitCommand(operation string) AdmitCommand {
-	return AdmitCommand{OperationID: operation, Publication: publication, SessionID: "session", TaskID: "task", TurnID: "turn", WorkspaceIDs: []string{"work"}, Digest: "digest"}
+	return AdmitCommand{OperationID: operation, Publication: publishedRecord, SessionID: "session", TaskID: "task", TurnID: "turn", WorkspaceIDs: []string{"work"}, Digest: "digest"}
 }
 
 // admitted is a world with one committed preview and an empty log.

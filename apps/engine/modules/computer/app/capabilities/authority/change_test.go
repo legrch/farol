@@ -605,9 +605,9 @@ func (around) Facts() host.Facts                                  { return host.
 // end of the change, but for the one that a verification of a folder is.
 func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 	for kind, admitted := range map[string]bool{"computer.rename": false, "computer.verify-workspace": true} {
-		slot, seen := slotcap.New(&sync.Mutex{}), map[string]bool{}
+		targetSlot, seen := slotcap.New(&sync.Mutex{}), map[string]bool{}
 		check := func(at string) {
-			release, ok := slot.Check()
+			release, ok := targetSlot.Check()
 			if ok {
 				release()
 			}
@@ -615,15 +615,15 @@ func TestNoCheckBeginsBesideAChangeOverAnIdleConnector(t *testing.T) {
 		}
 		o := &owned{did: true, idling: func() { check("stop") }}
 		changes := New(Dependencies{Reservation: reservation.New(reservation.Dependencies{}), Records: around{}, Stops: around{}, Lifecycle: around{}, Desktop: around{},
-			Starts: o, Session: o, Slot: slot, Ended: func(bool) {}})
+			Starts: o, Session: o, Slot: targetSlot, Ended: func(bool) {}})
 		result, err := (Writer{Authority: changes,
 			Apply: func(context.Context) (connector.Recorded, error) {
 				check("change")
 				return connector.Recorded{Status: connector.RecordDone}, nil
 			}}).Change(context.Background(), ChangeCommand{Command: document.New(document.Pair{Key: "kind", Value: kind})})
-		if err != nil || result.Status != Done || slot.Busy() ||
+		if err != nil || result.Status != Done || targetSlot.Busy() ||
 			len(seen) != 2 || seen["stop"] != admitted || seen["change"] != admitted {
-			t.Fatal(kind, result, err, seen, slot.Busy())
+			t.Fatal(kind, result, err, seen, targetSlot.Busy())
 		}
 	}
 }

@@ -37,8 +37,8 @@ type Server struct {
 }
 
 // New returns the server over the owners.
-func New(lifetime Lifetime, fence Fence) *Server {
-	return &Server{lifetime: lifetime, fence: fence}
+func New(lifetime Lifetime, guard Fence) *Server {
+	return &Server{lifetime: lifetime, fence: guard}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

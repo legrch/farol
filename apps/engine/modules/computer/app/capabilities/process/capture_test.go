@@ -68,7 +68,7 @@ func TestCaptureTerminalRetainsCompleteBoundedOutputAfterExecutionExpiry(t *test
 			if err != nil || out == nil || !out.Valid() || !bytes.Equal(out.Observation.Stdout, stdout) || !bytes.Equal(out.Observation.Stderr, stderr) || out.Intent != f.s.intent || out.Scope != f.s.connector {
 				t.Fatal("complete original result missing", err)
 			}
-			current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+			current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 			reader, err := newRetainedObserver(*out, current, workspaceFixture(f.s, read), f.clock)
 			if err != nil {
 				t.Fatal(err)
@@ -106,7 +106,7 @@ func TestCaptureTerminalRefusesPartialChangedAndLateDeniedResult(t *testing.T) {
 			case "unknown":
 				f.s.uncertain = true
 			case "withdraw-page", "expire-page", "physical-final", "unknown-final":
-				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+				current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 				workspace := workspaceFixture(f.s, read)
 				o, err := f.s.newConnectorObserver(current, workspace)
 				if err != nil {
@@ -185,7 +185,7 @@ func TestCaptureTerminalBoundsValidTinyWindowsWithoutRenewal(t *testing.T) {
 
 func TestCaptureTerminalRefusesAnAbsentWitness(t *testing.T) {
 	f := newOwnedFixture(t, []byte("x"), nil, true)
-	current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+	current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 	workspace := workspaceFixture(f.s, read)
 	if o, err := f.s.newConnectorObserver(nil, workspace); o != nil || err == nil {
 		t.Fatal("missing authority accepted")
@@ -305,7 +305,7 @@ func TestOwnedTerminalFullWindowsAfterExpiryOrConnectorClosure(t *testing.T) {
 				if out, err := f.s.output(context.Background(), outputCommand{Handle: "owned-child"}); out != nil || err == nil || f.child.reads != wantReads {
 					t.Fatal("internal capture granted public execution READ", err)
 				}
-				current, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+				current, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 				workspace := workspaceFixture(f.s, read)
 				observer, err := f.s.newConnectorObserver(current, workspace)
 				if err != nil {

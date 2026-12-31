@@ -77,8 +77,8 @@ func fixture(t *testing.T) (*Capability, *faults, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := &faults{Repo: real, removals: 1000}
-	return New(repo, time.Now), repo, root
+	faulty := &faults{Repo: real, removals: 1000}
+	return New(faulty, time.Now), faulty, root
 }
 
 func raise(s *Capability, id, task string) error {
@@ -101,7 +101,7 @@ func admitted(t *testing.T, s *Capability) error {
 // Once a record was raised or removed, a later failure cannot answer that
 // nothing happened.
 func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
-	s, repo, _ := fixture(t)
+	s, store, _ := fixture(t)
 	raise := func(id string) {
 		if err := s.Raise(ctx, domain.Operation{ID: id, Task: "task"}); err != nil {
 			t.Fatal(err)
@@ -114,10 +114,10 @@ func TestAFailureAfterAChangeIsUnknown(t *testing.T) {
 		}
 	}
 	raise("stale")
-	repo.removals = 0
+	store.removals = 0
 	err := s.Reconcile(ctx, []domain.Operation{{ID: "kept", Task: "task"}})
 	unknown(err)
-	repo.removals, repo.closing = 10, errDisk
+	store.removals, store.closing = 10, errDisk
 	err = s.Lower(ctx, "stale")
 	unknown(err)
 	err = s.Release(ctx, "task")
@@ -242,13 +242,13 @@ func TestMain(m *testing.M) {
 	if root == "" {
 		os.Exit(m.Run())
 	}
-	repo, err := files.New(root)
+	fileRepo, err := files.New(root)
 	if err != nil {
 		os.Exit(2)
 	}
-	owner := New(repo, time.Now)
+	owner := New(fileRepo, time.Now)
 	if role := os.Getenv("FENCE_HOLDER_ROLE"); role != "" {
-		os.Exit(hold(repo))
+		os.Exit(hold(fileRepo))
 	}
 	held, err := owner.Admit(ctx, nil)
 	if err != nil {
@@ -265,11 +265,11 @@ func TestMain(m *testing.M) {
 }
 
 // hold takes what a raise under way holds, and lives until killed.
-func hold(repo *files.Repo) int {
-	if _, err := repo.Mutation(ctx, 0); err != nil {
+func hold(fileRepo *files.Repo) int {
+	if _, err := fileRepo.Mutation(ctx, 0); err != nil {
 		return 3
 	}
-	if _, busy, err := repo.Admission(ctx, true); err != nil || busy {
+	if _, busy, err := fileRepo.Admission(ctx, true); err != nil || busy {
 		return 4
 	}
 	_, _ = os.Stdout.WriteString("held\n")

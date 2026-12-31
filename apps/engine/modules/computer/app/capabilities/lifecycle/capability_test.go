@@ -145,12 +145,12 @@ func at(t *testing.T, root string) (*Capability, *faults, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := &faults{Repo: real}
-	s, err := New(repo, fence.New(history, time.Now))
+	faulty := &faults{Repo: real}
+	s, err := New(faulty, fence.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, repo, root
+	return s, faulty, root
 }
 
 // current is the revision an asker that is up to date carries.
@@ -234,11 +234,11 @@ func serve(root string, leave bool) int {
 	if err != nil {
 		return 2
 	}
-	repo, err := markers.New(root)
+	markerRepo, err := markers.New(root)
 	if err != nil {
 		return 2
 	}
-	faulty := &faults{Repo: repo}
+	faulty := &faults{Repo: markerRepo}
 	s, err := New(faulty, fence.New(history, time.Now))
 	if err != nil {
 		return 3

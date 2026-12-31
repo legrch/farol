@@ -75,9 +75,9 @@ type product struct {
 
 // member opens the membership of one connection as boot does.
 func member(membership members.Membership) (map[string]envelope.Method, error) {
-	server := connect.NewServer()
-	members.New(membership).Register(server)
-	opened, err := rpc.Bind(server, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
+	connectServer := connect.NewServer()
+	members.New(membership).Register(connectServer)
+	opened, err := rpc.Bind(connectServer, invocation.Name, computerv1connect.MemberServiceJoinProcedure,
 		computerv1connect.MemberServiceLeaveProcedure, computerv1connect.MemberServiceObserveProcedure)
 	return members.Methods(opened), err
 }

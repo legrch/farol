@@ -112,7 +112,7 @@ func TestAdmission(t *testing.T) {
 	}{
 		{"sorted", d, ""},
 		{"missing", nil, "unknown"},
-		{"different folder", d.With("computer.workspaces", []any{folder(d, "a")}), "changed"},
+		{"different folder", d.With("computer.workspaces", []any{settingsFolder(d, "a")}), "changed"},
 		{"generation", d.With("computer.generation", 2.0), "changed"},
 		{"connector", d.With(mcp+".generation", 2.0), "changed"},
 		{"app", d.With(mcp+".chatgptApp.name", "another"), "changed"},

@@ -421,7 +421,7 @@ func move(t *testing.T, from, to string) {
 	}
 }
 
-func folder(t *testing.T, path string) {
+func metaFolder(t *testing.T, path string) {
 	t.Helper()
 	if err := os.Mkdir(path, 0o700); err != nil {
 		t.Fatal(err)
@@ -438,10 +438,10 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 	}{
 		{"primary git directory replaced", primary, func(t *testing.T, base string) {
 			move(t, filepath.Join(base, "work/.git"), filepath.Join(base, "kept"))
-			folder(t, filepath.Join(base, "work/.git"))
+			metaFolder(t, filepath.Join(base, "work/.git"))
 		}},
 		{"repository appears", "no repository", func(t *testing.T, base string) {
-			folder(t, filepath.Join(base, "work/.git"))
+			metaFolder(t, filepath.Join(base, "work/.git"))
 		}},
 		{"git directory replaced by a link", linked, func(t *testing.T, base string) {
 			move(t, filepath.Join(base, admin), filepath.Join(base, "kept"))
@@ -454,7 +454,7 @@ func TestGitMetadataRefusesAChangeAfterTheReads(t *testing.T) {
 		{"common directory replaced", linked, func(t *testing.T, base string) {
 			common := filepath.Join(base, "main/.git")
 			move(t, common, filepath.Join(base, "kept"))
-			folder(t, common)
+			metaFolder(t, common)
 			move(t, filepath.Join(base, "kept/worktrees"), filepath.Join(common, "worktrees"))
 		}},
 		{"pointer file replaced", linked, func(t *testing.T, base string) { replace(t, filepath.Join(base, "work/.git")) }},

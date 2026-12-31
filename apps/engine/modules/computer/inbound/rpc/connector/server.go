@@ -41,8 +41,8 @@ type Server struct {
 
 // New returns the server of slot, or that of the desktop's own pipe where slot is
 // nil.
-func New(session Session, slot sessioncap.SlotHandle) *Server {
-	return &Server{session: session, slot: slot}
+func New(liveSession Session, slot sessioncap.SlotHandle) *Server {
+	return &Server{session: liveSession, slot: slot}
 }
 
 // Register puts the methods on server. That publishes none: boot lists the

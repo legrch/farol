@@ -375,8 +375,8 @@ func TestEveryRecordWriteIsDetachedAndBounded(t *testing.T) {
 	ended, cancel := context.WithCancel(context.Background())
 	cancel()
 	writes := map[string]bool{}
-	over := func(document string) (*world, *Service) {
-		w, s := opened(t, document)
+	over := func(documentText string) (*world, *Service) {
+		w, s := opened(t, documentText)
 		s.deps.Records = limited{w, writes}
 		return w, s
 	}

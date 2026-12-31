@@ -93,7 +93,7 @@ func folders(d *document.Object) []*document.Object {
 	return out
 }
 
-func folder(d *document.Object, id string) *document.Object {
+func settingsFolder(d *document.Object, id string) *document.Object {
 	for _, w := range folders(d) {
 		if w.Text("workspaceId") == id {
 			return w
@@ -132,7 +132,7 @@ func New(req Request, buildID string, d *document.Object, owed bool) (*Plan, str
 	if d == nil {
 		return nil, "unknown"
 	}
-	target := folder(d, req.WorkspaceID)
+	target := settingsFolder(d, req.WorkspaceID)
 	ids := []string{}
 	list := folders(d)
 	for _, w := range list {

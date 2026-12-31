@@ -22,7 +22,7 @@ func TestAdmissionAndPromotionExcludeEachOther(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	promotion, err := promotion.New(directory, "next-build", "promotion")
+	promoted, err := promotion.New(directory, "next-build", "promotion")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,12 +31,12 @@ func TestAdmissionAndPromotionExcludeEachOther(t *testing.T) {
 	if err != nil || edit == nil || !edit.Verify(t.Context()) {
 		t.Fatalf("the edit: %v %v", edit, err)
 	}
-	if update, busy, err := promotion.Acquire(t.Context()); update != nil || !busy {
+	if update, busy, err := promoted.Acquire(t.Context()); update != nil || !busy {
 		t.Fatalf("an update beside an edit: %v %v", update, err)
 	}
 	edit.Release(t.Context())
 
-	update, _, err := promotion.Acquire(t.Context())
+	update, _, err := promoted.Acquire(t.Context())
 	if err != nil || update == nil {
 		t.Fatal(err)
 	}

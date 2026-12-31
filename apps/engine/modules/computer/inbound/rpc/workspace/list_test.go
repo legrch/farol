@@ -137,11 +137,11 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
+	store := accessrepo.New()
+	store.PutApproval(approval)
+	store.PutParticipant(*participant)
 	native := &listNativeFixture{result: client.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
-	contract := contracted(t, discoveryAccess{Repository: access, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
+	contract := contracted(t, discoveryAccess{Repository: store, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
 	calls := new(int)
 	method := List(opened(t))(Route{take: func(_ context.Context, expected authority.Binding, _ authority.Capability) (workspaces, error) {
 		*calls++
@@ -151,7 +151,7 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *accessrepo
 		return contract, nil
 	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerListRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "."}
-	return method, native, access, request, calls
+	return method, native, store, request, calls
 }
 func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 	method, native, _, body, calls := listFixture(t)
@@ -180,8 +180,8 @@ func TestListWireMapsExactBoundedNamesAndPartialState(t *testing.T) {
 func TestListWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {
 	for _, late := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before", true: "after"}[late], func(t *testing.T) {
-			method, native, access, body, _ := listFixture(t)
-			revoke := func() { access.RevokeParticipant("participant") }
+			method, native, grant, body, _ := listFixture(t)
+			revoke := func() { grant.RevokeParticipant("participant") }
 			if late {
 				native.after = revoke
 			} else {

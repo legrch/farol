@@ -103,21 +103,21 @@ func TestAFailureSaysItsCodeAndItsSource(t *testing.T) {
 }
 
 func TestBoundaryHidesUnclassifiedDiagnostics(t *testing.T) {
-	var failure *mutationFailure
+	var mutationFail *mutationFailure
 	for _, err := range []error{nil, errors.New("private raw failure"), authority.Fail("PRIVATE_ERROR", "private-source")} {
-		if !errors.As(boundary(err), &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" || failure.Retry != "never" {
-			t.Fatal("unclassified diagnostics exposed", failure)
+		if !errors.As(boundary(err), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" || mutationFail.Retry != "never" {
+			t.Fatal("unclassified diagnostics exposed", mutationFail)
 		}
 	}
-	if !errors.As(boundary(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")), &failure) || failure.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || failure.Retry != "never" {
-		t.Fatal("classified refusal lost", failure)
+	if !errors.As(boundary(authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")), &mutationFail) || mutationFail.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || mutationFail.Retry != "never" {
+		t.Fatal("classified refusal lost", mutationFail)
 	}
 }
 
 func TestProcessRetirementLeavesAnUnknownOutcomeWithoutRetry(t *testing.T) {
-	var failure *mutationFailure
-	if !errors.As(ProcessRetirement(), &failure) || *failure != (mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
-		t.Fatal(failure)
+	var mutationFail *mutationFailure
+	if !errors.As(ProcessRetirement(), &mutationFail) || *mutationFail != (mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+		t.Fatal(mutationFail)
 	}
 }
 
@@ -140,11 +140,11 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 	if _, got := connectorAnswered(nil, false, denied); !errors.As(got, &admission) || admission.Code != denied.Code || admission.Source != denied.Source || admission.Retry != denied.Retry || errors.As(got, &leakedPolicy) || errors.Is(got, denied) {
 		t.Fatal("admission refusal", got)
 	}
-	var failure *mutationFailure
-	if !errors.As(connectorFailure(&state.Boundary{Err: denied}), &failure) || *failure != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
+	var mutationFail *mutationFailure
+	if !errors.As(connectorFailure(&state.Boundary{Err: denied}), &mutationFail) || *mutationFail != (mutationFailure{Code: "AUTHORITY_PATH_DENIED", Source: "task-grant", Retry: "never"}) {
 		t.Fatal("marked authority refusal")
 	}
-	if !errors.As(connectorFailure(&state.Boundary{}), &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" {
+	if !errors.As(connectorFailure(&state.Boundary{}), &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
 		t.Fatal("empty boundary is not unknown")
 	}
 	got := connectorFailure(&service.Unsettled{Cause: &state.Boundary{Err: denied}})
@@ -153,7 +153,7 @@ func TestConnectorFailureMapsKnownRefusalsAndIsolatesUnknownCauses(t *testing.T)
 	if errors.As(got, &leaked) {
 		t.Fatal("application marker escaped")
 	}
-	if !errors.As(got, &unsettled) || !errors.As(got, &failure) || failure.Code != "AUTHORITY_PATH_DENIED" {
+	if !errors.As(got, &unsettled) || !errors.As(got, &mutationFail) || mutationFail.Code != "AUTHORITY_PATH_DENIED" {
 		t.Fatal("unsettled attempt lost its marker or its mapped cause", got)
 	}
 }
@@ -187,8 +187,8 @@ func TestConnectorResultsSeparateAbsentFromEmpty(t *testing.T) {
 		t.Fatal("absent result", out, err)
 	}
 	out, err := connectorAnswered(nil, true, nil)
-	var failure *mutationFailure
-	if out != nil || !errors.As(err, &failure) || failure.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || failure.Source != "operation-store" {
+	var mutationFail *mutationFailure
+	if out != nil || !errors.As(err, &mutationFail) || mutationFail.Code != "WORKSPACE_MUTATION_OUTCOME_UNKNOWN" || mutationFail.Source != "operation-store" {
 		t.Fatal("empty result is not unknown", out, err)
 	}
 }
@@ -243,8 +243,8 @@ func TestConsumerFindsTheAttemptBeforeItsRefusal(t *testing.T) {
 
 func TestConnectorContractNilSuccessFailsClosed(t *testing.T) {
 	response, err := connectorAnswered(nil, true, nil)
-	var failure *mutationFailure
-	if response != nil || !errors.As(err, &failure) || *failure != (mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
+	var mutationFail *mutationFailure
+	if response != nil || !errors.As(err, &mutationFail) || *mutationFail != (mutationFailure{Code: "WORKSPACE_MUTATION_OUTCOME_UNKNOWN", Source: "operation-store", Retry: "never"}) {
 		t.Fatal(response, err)
 	}
 }

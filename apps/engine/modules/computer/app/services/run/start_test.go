@@ -120,7 +120,7 @@ var (
 )
 
 func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
-	for given, tunnel := range map[string]*tunnel.Executable{
+	for given, executable := range map[string]*tunnel.Executable{
 		"": nil, "/client": {Path: "/canonical/client", SHA256: "digest"},
 	} {
 		engine := newScripted()
@@ -132,7 +132,7 @@ func TestAConnectorIsStartedAndStoppedWithItsHost(t *testing.T) {
 		if _, err := started.Session.End(context.Background(), EndCommand{}); err != nil || !slices.Equal(engine.said(), slices.Concat(connected, quit)) {
 			t.Fatal(err, engine.said())
 		}
-		facts := client.HostFacts{Home: "/home", Tunnel: tunnel}
+		facts := client.HostFacts{Home: "/home", Tunnel: executable}
 		if len(engine.told) != 2 || !reflect.DeepEqual(engine.told[0], facts) || !engine.told[1].Quitting || !engine.until.Equal(began.Add(8*time.Second)) {
 			t.Fatal(engine.told, engine.until)
 		}

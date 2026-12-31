@@ -25,8 +25,8 @@ func TestTheFenceIsWhatChatConcluded(t *testing.T) {
 	if got := (&Peer{chat: concluded{answer: kept}}).Fence(); got == nil || *got != want {
 		t.Fatal(got)
 	}
-	for name, chat := range map[string]concluded{"nothing concluded": {}, "no answer": {answer: kept, err: errors.New("gone")}} {
-		if got := (&Peer{chat: chat}).Fence(); got != nil {
+	for name, outcome := range map[string]concluded{"nothing concluded": {}, "no answer": {answer: kept, err: errors.New("gone")}} {
+		if got := (&Peer{chat: outcome}).Fence(); got != nil {
 			t.Fatal(name, got)
 		}
 	}

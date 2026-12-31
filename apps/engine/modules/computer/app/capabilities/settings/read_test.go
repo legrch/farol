@@ -7,7 +7,7 @@ import (
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-func slot(t *testing.T, s *Capability) rules.Slot {
+func slotFor(t *testing.T, s *Capability) rules.Slot {
 	t.Helper()
 	read := s.Read(context.Background(), scope)
 	if read.Status != "ok" {

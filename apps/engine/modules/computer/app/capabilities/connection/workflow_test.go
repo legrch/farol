@@ -61,12 +61,12 @@ func withClient(d *document.Object) *document.Object {
 
 func askWindow(s *Capability, w *world, typed bool) *connectiondomain.Connected {
 	revision := w.document.Count("revision")
-	request := ConnectCommand{ComputerID: first().Text("computer.computerId"), Revision: revision, TunnelID: "tunnel"}
+	connectCommand := ConnectCommand{ComputerID: first().Text("computer.computerId"), Revision: revision, TunnelID: "tunnel"}
 	if typed {
 		key := connector.NewSecret("fixture-key-0000000000000000000000000000")
-		request.Key = &key
+		connectCommand.Key = &key
 	}
-	result := s.Connect(context.Background(), request)
+	result := s.Connect(context.Background(), connectCommand)
 	return &result
 }
 
@@ -82,12 +82,12 @@ func TestAnOwnerStopDeliveredAheadOfAnOlderClickWins(t *testing.T) {
 }
 
 func TestConnectRequiresBothWindowFields(t *testing.T) {
-	for _, request := range []ConnectCommand{
+	for _, connectCommand := range []ConnectCommand{
 		{TunnelID: "tunnel", Revision: 1},
 		{TunnelID: "tunnel", ComputerID: first().Text("computer.computerId")},
 	} {
 		w := &world{document: withClient(saved("tunnel"))}
-		result := serve(t, w).Connect(t.Context(), request)
+		result := serve(t, w).Connect(t.Context(), connectCommand)
 		if result.Status != Refused || result.Code != changed {
 			t.Fatal(result)
 		}
@@ -242,14 +242,14 @@ func TestAnExplicitRecoverySkipsDiscoveryAndOnlyNamesItsOwnFence(t *testing.T) {
 	doc, _ := s.saved(context.Background())
 	secret := connector.NewSecret("synthetic-key-0000000000000000000000000000")
 	recovery := connector.KeyRecovery{Revision: doc.Revision, Generation: doc.Connector.Generation}
-	request := ConnectCommand{ComputerID: first().Text("computer.computerId"), TunnelID: "tunnel", Revision: doc.Revision, Key: &secret, Recovery: &recovery}
-	got := s.Connect(context.Background(), request)
+	connectCommand := ConnectCommand{ComputerID: first().Text("computer.computerId"), TunnelID: "tunnel", Revision: doc.Revision, Key: &secret, Recovery: &recovery}
+	got := s.Connect(context.Background(), connectCommand)
 	if got.Status != Refused || got.Step != connectiondomain.StepKeySaved || got.Code != "CONNECTOR_RECOVERY_STALE" {
 		t.Fatal(got)
 	}
 	expect(t, w, "reserve", "supersede", "changing", "key tunnel", "release", "answered")
 	recovery.Revision++
-	got = s.Connect(context.Background(), request)
+	got = s.Connect(context.Background(), connectCommand)
 	if got.Status != Refused || got.Step != connectiondomain.StepKeyAdmission {
 		t.Fatal(got)
 	}

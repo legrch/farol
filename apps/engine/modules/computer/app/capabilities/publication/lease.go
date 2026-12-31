@@ -13,23 +13,23 @@ import (
 
 // Lease checks whether the receipt can be pinned, even after withdrawal.
 // Only the lease retains the approval and checks it at every use.
-func (s *Capability) Lease(ctx context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
-	leased, err := s.lease(ctx, publication)
+func (s *Capability) Lease(ctx context.Context, record wire.Publication) (capability.CurrentOwnerApproval, error) {
+	leased, err := s.lease(ctx, record)
 	if err != nil {
 		return nil, err
 	}
 	return leased, nil
 }
 
-func (s *Capability) lease(ctx context.Context, publication wire.Publication) (*lease, error) {
+func (s *Capability) lease(ctx context.Context, record wire.Publication) (*lease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.disclosed(false, s.unavailable())
 	}
 	p, unknown := s.snapshot()
-	if unknown || p == nil || p.Publication != publication {
+	if unknown || p == nil || p.Publication != record {
 		return nil, s.disclosed(false, s.unavailable())
 	}
-	return &lease{root: s, publication: publication, approval: p.Approval}, nil
+	return &lease{root: s, publication: record, approval: p.Approval}, nil
 }
 
 // lease is the fixed Settings lease over one current publication. One Settings

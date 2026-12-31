@@ -23,12 +23,12 @@ import (
 
 // Results, owners, clocks and physical roots are explicit in-memory doubles.
 // There is no Service, Child, admission, repository, native IO or process here.
-func retainedFixture(stdout, stderr []byte) (processdomain.Completion, *connectorReadDouble, *execution, *observedWorkspace, *clock) {
+func retainedFixture(stdout, stderr []byte) (processdomain.Completion, *connectorReadDouble, *startedExecution, *observedWorkspace, *clock) {
 	c := &clock{now: time.UnixMilli(1900000060000)}
 	binding := authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "participant", TurnID: "turn"}
 	root := authority.RootIdentity{Device: "1", Inode: "2"}
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Commands: authority.NoCommands, Network: authority.NoNetwork, ExpiresAt: c.now.Add(authority.OrdinaryExecutionLifetime)}
-	original := &execution{binding: binding,
+	original := &startedExecution{binding: binding,
 		p: authority.Participant{ParticipantID: binding.ParticipantID, Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "original-admission", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}},
 		a: authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", RootIdentity: root, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Read}, Commands: authority.NoCommands, Network: authority.NoNetwork, ExpiresAt: policy.ExpiresAt}}
 	current, read := connectorReadSelectionDouble(c, original)
@@ -323,7 +323,7 @@ func TestRetainedObserverLateSnapshotNeverDiscloses(t *testing.T) {
 		for _, fault := range []string{"denial", "deadline", "scope", "binding", "expiry", "grant-expiry", "approval-expiry"} {
 			t.Run(strconv.Itoa(at)+"/"+fault, func(t *testing.T) {
 				result, current, read, workspace, c := retainedFixture([]byte("out"), nil)
-				late := &retainedAfterSnapshot{execution: read, at: at, deny: fault == "denial"}
+				late := &retainedAfterSnapshot{startedExecution: read, at: at, deny: fault == "denial"}
 				late.after = func() {
 					switch fault {
 					case "deadline":
@@ -402,7 +402,7 @@ func TestFullRetainedTailAndAbsolutePositions(t *testing.T) {
 	}
 }
 
-func fullGrant(e *execution) {
+func fullGrant(e *startedExecution) {
 	e.p.MutationOwnership = authority.TaskOwnership
 	e.p.Grant.Commands, e.a.Commands = authority.FullCommands, authority.FullCommands
 	e.p.Grant.Network, e.a.Network = authority.ApprovedNetwork, authority.ApprovedNetwork
@@ -465,7 +465,7 @@ func (w retainedPhysicalValue) ObserveWorkspace(context.Context) (*client.Observ
 }
 
 type retainedAfterSnapshot struct {
-	*execution
+	*startedExecution
 	calls, at int
 	after     func()
 	deny      bool
@@ -473,7 +473,7 @@ type retainedAfterSnapshot struct {
 
 func (a *retainedAfterSnapshot) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	a.calls++
-	if err := a.execution.WithSnapshot(ctx, id, inspect); err != nil {
+	if err := a.startedExecution.WithSnapshot(ctx, id, inspect); err != nil {
 		return err
 	}
 	if a.calls == a.at {

@@ -35,12 +35,12 @@ func TestSleepAndTheOwnerExpireAnObservation(t *testing.T) {
 func TestTheConnectionIsAnsweredByTheStartOwner(t *testing.T) {
 	ctx := context.Background()
 	// The task under way is another's, so no signal looks further.
-	slot := slotcap.New(&sync.Mutex{})
-	if _, free := slot.Claim(); !free {
+	targetSlot := slotcap.New(&sync.Mutex{})
+	if _, free := targetSlot.Claim(); !free {
 		t.Fatal("a new slot is held")
 	}
 	last := connector.Session{Binding: wire.Binding{RuntimeID: "r"}, Open: true}
-	s := New(Dependencies{Slot: slot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: tunnel.State{Running: true, RuntimeGeneration: "r"}}})
+	s := New(Dependencies{Slot: targetSlot, Session: lastSession{last: last}, Tunnel: quietTunnel{state: tunnel.State{Running: true, RuntimeGeneration: "r"}}})
 	if held := s.State(); held != (connector.Process{Running: true, Runtime: "r", Session: last}) {
 		t.Fatalf("%+v", held)
 	}

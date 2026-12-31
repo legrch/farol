@@ -26,12 +26,12 @@ func (r *resolving) Resolve(_ context.Context, request contract.Request) (*contr
 }
 
 func TestModelsAskForACodexTask(t *testing.T) {
-	policy := &resolving{answer: &contract.Response{Status: "ready"}}
-	if !(Models{Policy: policy}).Ready(t.Context(), 1, nil) || string(policy.asked.Config) != "null" || string(policy.asked.Selection) != `{"harness":"codex"}` {
-		t.Fatalf("%s %s", policy.asked.Config, policy.asked.Selection)
+	modelPolicy := &resolving{answer: &contract.Response{Status: "ready"}}
+	if !(Models{Policy: modelPolicy}).Ready(t.Context(), 1, nil) || string(modelPolicy.asked.Config) != "null" || string(modelPolicy.asked.Selection) != `{"harness":"codex"}` {
+		t.Fatalf("%s %s", modelPolicy.asked.Config, modelPolicy.asked.Selection)
 	}
-	policy.fails = errors.New("unavailable")
-	if (Models{Policy: policy}).Ready(t.Context(), 1, nil) {
+	modelPolicy.fails = errors.New("unavailable")
+	if (Models{Policy: modelPolicy}).Ready(t.Context(), 1, nil) {
 		t.Fatal("ready without an answer")
 	}
 }

@@ -163,11 +163,11 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
+	store := accessrepo.New()
+	store.PutApproval(approval)
+	store.PutParticipant(*participant)
 	native := &searchNativeFixture{result: client.SearchResponse{Matches: []client.SearchMatch{{Path: "日本語 with spaces.md", Line: 9007199254740991, Text: "🌊\tmatch", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	issuer, err := executionsvc.New(access, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval})
+	issuer, err := executionsvc.New(store, searchCurrentFixture{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}, fake.Clock{At: now}, connectordomain.ExecutionCeiling{Participant: *participant, Approval: approval})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 		return service, nil
 	}}, wire.Context{ProfileId: "profile", BackendGeneration: "backend"})
 	request := wire.ComputerSearchRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: ".", Pattern: "match"}
-	return method, native, access, request, calls
+	return method, native, store, request, calls
 }
 func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 	method, native, _, body, calls := searchFixture(t)
@@ -221,8 +221,8 @@ func TestSearchWireMapsExactBoundedMatchesAndPartialState(t *testing.T) {
 func TestSearchWireRefusesRevocationBeforeAndAfterNative(t *testing.T) {
 	for _, late := range []bool{false, true} {
 		t.Run(map[bool]string{false: "before", true: "after"}[late], func(t *testing.T) {
-			method, native, access, body, _ := searchFixture(t)
-			revoke := func() { access.RevokeParticipant("participant") }
+			method, native, grant, body, _ := searchFixture(t)
+			revoke := func() { grant.RevokeParticipant("participant") }
 			if late {
 				native.after = revoke
 			} else {

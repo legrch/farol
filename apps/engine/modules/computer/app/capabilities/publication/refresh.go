@@ -99,7 +99,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	clock := s.clock()
 	var observedAt time.Time
 	var plan *authority.ApprovalRefreshPlan
-	var publication *rules.Known
+	var record *rules.Known
 	var revision uint64
 	// Access -> connector owner -> host/activation -> root. The independent
 	// standing-consent owner is this original acknowledged Settings
@@ -141,7 +141,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 			consent.ExpiresAt = now.Add(authority.TaskGrantLifetime)
 			w := authority.ApprovalRefreshWitness{Binding: b, Approval: consent, ObservedAt: now, Current: true, Renewable: true}
 			plan, err = planner(p.Approval, *stored, b, w, now)
-			publication, revision = p, status.Revision
+			record, revision = p, status.Revision
 			return err
 		})
 	})
@@ -177,7 +177,7 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 	claimed = true
 	if err = s.store.UpdateApprovalWithPublication(ctx, revision, plan.Approval, func(publish func() error) error {
 		return s.withRenewalCurrent(ctx, scope, func() error {
-			if s.known != publication || !publication.Renewable {
+			if s.known != record || !record.Renewable {
 				return s.unavailable()
 			}
 			if now := clock.Now(); now.Before(observedAt) || now.Sub(observedAt) > authority.ApprovalRefreshObservationAge {
@@ -204,14 +204,14 @@ func (s *Capability) refresh(ctx context.Context, scope *Renewal, poll bool, out
 		defer s.fence.Unlock()
 		s.state.Lock()
 		defer s.state.Unlock()
-		if readback.Err() != nil || s.known != publication || current == nil || !status.ApprovalPresent || status.Revision != revision+1 ||
-			status.Generation != publication.Approval.Generation || publication.RefreshCount == ^uint64(0) ||
+		if readback.Err() != nil || s.known != record || current == nil || !status.ApprovalPresent || status.Revision != revision+1 ||
+			status.Generation != record.Approval.Generation || record.RefreshCount == ^uint64(0) ||
 			!authority.SameApprovalPolicy(*current, plan.Approval) || !current.ExpiresAt.Equal(plan.Approval.ExpiresAt) {
 			return s.unavailable()
 		}
 		copy := current.Clone()
-		publication.Current = &copy
-		publication.RefreshCount++
+		record.Current = &copy
+		record.RefreshCount++
 		return nil
 	})
 	if err != nil {

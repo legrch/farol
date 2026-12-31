@@ -99,12 +99,12 @@ func over(t *testing.T, records *app.Capability) routed {
 	t.Helper()
 	keys, ids, owned, reads, lost := &keyFile{}, fence.New(), &reservation{}, new(int), new(error)
 	told := new(tunnel.State)
-	custody := capability.New(capability.Dependencies{
+	custodyHold := capability.New(capability.Dependencies{
 		Authority: owned, Records: records, Keys: keys,
 		Process: process{told}, Left: func(context.Context) error { return nil },
 	})
 	server := connect.NewServer()
-	typed := New(custody, func(context.Context) (*computerv1.SettingsState, error) {
+	typed := New(custodyHold, func(context.Context) (*computerv1.SettingsState, error) {
 		*reads++
 		return &computerv1.SettingsState{Sequence: "1", Served: "none"}, *lost
 	})
@@ -170,11 +170,11 @@ func (m *memory) Load() (*document.Object, error) {
 	return m.saved, nil
 }
 
-func (m *memory) Save(next *document.Object, fence repo.DocumentFence) (bool, error) {
+func (m *memory) Save(next *document.Object, documentFence repo.DocumentFence) (bool, error) {
 	if m.refuses {
 		return false, errors.New("disk full")
 	}
-	for _, check := range []func() error{fence.BeforeWrite, fence.BeforePublication} {
+	for _, check := range []func() error{documentFence.BeforeWrite, documentFence.BeforePublication} {
 		if check != nil {
 			if err := check(); err != nil {
 				return false, err

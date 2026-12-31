@@ -57,9 +57,9 @@ func New(d Dependencies) (*Capability, error) {
 
 // compose builds the owner's one ledger over its own lock and its root's claim
 // set.
-func (o *Capability) compose(claim func(string) error, claims *claimcap.Capability) (err error) {
+func (o *Capability) compose(verify func(string) error, claims *claimcap.Capability) (err error) {
 	o.Capability, err = ledgercap.New[*writecap.Attempt, *commandcap.Attempt](ledgercap.Dependencies{Gate: o.locks(), Claims: claims,
-		Ready: o.Ready}, claim)
+		Ready: o.Ready}, verify)
 	return err
 }
 

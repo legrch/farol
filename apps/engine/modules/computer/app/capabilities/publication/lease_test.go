@@ -64,8 +64,8 @@ func TestLeaseIsTakenOnlyForTheCurrentReceipt(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newLeasing(t)
-			ctx, publication := take(h)
-			out, err := h.svc.Lease(ctx, publication)
+			ctx, record := take(h)
+			out, err := h.svc.Lease(ctx, record)
 			// Only an unknown root keeps its refusal untyped.
 			var refusal *rules.Refusal
 			if out != nil || !errors.Is(err, errUnavailable) || errors.As(err, &refusal) == (name == "unknown") || h.ownerReads != 0 {
@@ -164,15 +164,15 @@ func TestLeaseRefusesBeforeTheStoreRead(t *testing.T) {
 	dead, cancel := context.WithCancel(context.Background())
 	cancel()
 	inspect := func(*authority.Approval) error { t.Fatal("inspected"); return nil }
-	for name, publication := range map[string]wire.Publication{
+	for name, record := range map[string]wire.Publication{
 		"zero fence":    {Fence: "0", StoreRevision: "4"},
 		"bad fence":     {Fence: "x", StoreRevision: "4"},
 		"zero revision": {Fence: "1", StoreRevision: "0"},
 		"bad revision":  {Fence: "1", StoreRevision: "x"},
 	} {
 		h := newLeasing(t)
-		h.svc.known.Publication = publication
-		out, err := h.svc.lease(context.Background(), publication)
+		h.svc.known.Publication = record
+		out, err := h.svc.lease(context.Background(), record)
 		if err != nil || out.WithCurrent(context.Background(), inspect) != errUnavailable || h.ownerReads != 0 {
 			t.Fatal(name, "read", err, h.ownerReads)
 		}

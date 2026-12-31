@@ -27,9 +27,9 @@ func observationRefusal(err error) (*envelope.Outcome, error) {
 	if errors.As(err, &uncertain) && uncertain.Claimed {
 		return nil, err
 	}
-	var workspace *workspacedomain.Failure
-	if errors.As(err, &workspace) {
-		return &envelope.Outcome{Status: "refused", Code: workspace.Code}, nil
+	var refusedWorkspace *workspacedomain.Failure
+	if errors.As(err, &refusedWorkspace) {
+		return &envelope.Outcome{Status: "refused", Code: refusedWorkspace.Code}, nil
 	}
 	return refusal(err)
 }

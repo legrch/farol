@@ -55,8 +55,8 @@ type Attempt struct {
 	auditAvailable bool
 }
 
-func newAttempt(owner capability.Slot, generation uint64, participant string, command output.CommandExcerpt) *Attempt {
-	return &Attempt{owner: owner, generation: generation, participant: participant, collectionDone: make(chan struct{}), auditCommand: command,
+func newAttempt(owner capability.Slot, generation uint64, participant string, excerpt output.CommandExcerpt) *Attempt {
+	return &Attempt{owner: owner, generation: generation, participant: participant, collectionDone: make(chan struct{}), auditCommand: excerpt,
 		auditOnce: make(chan struct{}, 1), auditLock: make(chan struct{}, 1), auditDone: make(chan struct{})}
 }
 

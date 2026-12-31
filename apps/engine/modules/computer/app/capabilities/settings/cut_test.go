@@ -28,7 +28,7 @@ func TestReadAndCut(t *testing.T) {
 // failure requires is made all the same, once, with a time limit of its own.
 func TestAnEndedDeliveryStillWithdraws(t *testing.T) {
 	s, w := open(t, verified(t))
-	expected := slot(t, s)
+	expected := slotFor(t, s)
 	ctx, expire := context.WithCancel(context.Background())
 	defer expire()
 	w.on = map[string]func(){"saved": expire}

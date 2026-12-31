@@ -153,18 +153,18 @@ func TestACallerThatLeftReachesNoOwner(t *testing.T) {
 	gone, leave := context.WithCancel(t.Context())
 	leave()
 	for name, body := range bodies() {
-		request := envelope.Request{RequestID: "request", Body: []byte(body)}
+		envelopeRequest := envelope.Request{RequestID: "request", Body: []byte(body)}
 		if name != observation {
-			request.OperationID = "left-" + name
+			envelopeRequest.OperationID = "left-" + name
 		}
-		if out, err := methods[name].Handle(gone, request); out != nil || !errors.Is(err, context.Canceled) || len(owner.asked) != 0 {
+		if out, err := methods[name].Handle(gone, envelopeRequest); out != nil || !errors.Is(err, context.Canceled) || len(owner.asked) != 0 {
 			t.Fatal(name, out, err, owner.asked)
 		}
-		if request.OperationID == "" {
+		if envelopeRequest.OperationID == "" {
 			continue
 		}
 		// Its operation ID is spent all the same.
-		if out := call(t, methods, name, request.OperationID, body); out.Code != codeRepeated || len(owner.asked) != 0 {
+		if out := call(t, methods, name, envelopeRequest.OperationID, body); out.Code != codeRepeated || len(owner.asked) != 0 {
 			t.Fatal(name, out)
 		}
 	}

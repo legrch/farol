@@ -24,8 +24,8 @@ type Guard struct {
 // NewGuard binds one slot's guard to this root: gate is the slot's own,
 // lifetime the backend's, and host, publication and fence are exactly what the
 // slot's Open selected.
-func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, publication wire.Publication, fence uint64) *Guard {
-	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: publication, fence: fence}
+func NewGuard(root *Capability, gate Gate, lifetime context.Context, host connector.Host, record wire.Publication, fence uint64) *Guard {
+	return &Guard{gate: gate, root: root, lifetime: lifetime, host: host, publication: record, fence: fence}
 }
 
 // WithConnectorCurrent runs inspect once with whether the slot is current,

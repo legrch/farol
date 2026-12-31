@@ -265,11 +265,11 @@ func TestAStopOfAnotherOwnerEndsASearchUnderWay(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
 	c, answered := held(t, p.owners())
-	repo, err := markers.New(p.root)
+	markerRepo, err := markers.New(p.root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := launch.New(repo, p.fence)
+	other, err := launch.New(markerRepo, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,12 +305,12 @@ func (u unread) Marker(name string) (bool, error) {
 func TestAMarkerThatCannotBeReadCountsAsAStop(t *testing.T) {
 	p := compose(t)
 	p.prepare(t, a)
-	repo, err := markers.New(p.root)
+	markerRepo, err := markers.New(p.root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	lost := false
-	lifetime, err := launch.New(unread{repo, &lost}, p.fence)
+	lifetime, err := launch.New(unread{markerRepo, &lost}, p.fence)
 	if err != nil {
 		t.Fatal(err)
 	}

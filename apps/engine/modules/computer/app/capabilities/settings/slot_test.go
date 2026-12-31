@@ -187,11 +187,11 @@ func TestARecordThatCannotBeReadIsNeverEmpty(t *testing.T) {
 
 // The store of an absent owner holds nothing that could be read or written.
 func TestTheStoreOfAnAbsentOwnerDoesNothing(t *testing.T) {
-	store := (*Capability)(nil).Slot(rules.Scope{})
-	if _, err := store.Load(t.Context()); !errors.Is(err, errRecord) {
+	slotView := (*Capability)(nil).Slot(rules.Scope{})
+	if _, err := slotView.Load(t.Context()); !errors.Is(err, errRecord) {
 		t.Fatal(err)
 	}
-	if saved, err := store.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Publication != delivery.NotWritten {
+	if saved, err := slotView.CompareAndSet(t.Context(), delivery.Change{}); err != nil || saved.Publication != delivery.NotWritten {
 		t.Fatal(saved, err)
 	}
 }

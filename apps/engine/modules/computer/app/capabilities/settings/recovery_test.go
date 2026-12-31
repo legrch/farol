@@ -15,7 +15,7 @@ func TestTheRecordOfAnEditIsNotHeldAsAChangeOfTheOwner(t *testing.T) {
 		"lost writer": func(s *Capability, _ *world) { s.lose() },
 	} {
 		s, w := open(t, verified(t))
-		expected := slot(t, s)
+		expected := slotFor(t, s)
 		fail(s, w)
 		got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true})
 		shown := s.Snapshot(t.Context())

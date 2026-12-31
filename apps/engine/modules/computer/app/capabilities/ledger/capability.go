@@ -46,13 +46,13 @@ type Capability[M mutating, P supervised] struct {
 // New returns an empty ledger over its ports and its two views.
 // claim is how a view claims an operation ID in the root's one claim set; a
 // Settings edit claims in the ledger's own Claims.
-func New[M mutating, P supervised](d Dependencies, claim func(string) error) (*Capability[M, P], error) {
+func New[M mutating, P supervised](d Dependencies, verify func(string) error) (*Capability[M, P], error) {
 	l, err := newBook[*row[M, P]](d)
 	if err != nil {
 		return nil, err
 	}
 	out := &Capability[M, P]{ledger: l}
-	out.mutations, err = newView(l, accessorsOf(claim,
+	out.mutations, err = newView(l, accessorsOf(verify,
 		func(r *row[M, P]) M { return r.Mutation },
 		func(a M) *row[M, P] {
 			return &row[M, P]{Workspace: a.Workspace(), Path: a.Path(), Generation: a.Generation(), Pending: true, ConnectorScope: true, Mutation: a}
@@ -60,7 +60,7 @@ func New[M mutating, P supervised](d Dependencies, claim func(string) error) (*C
 	if err != nil {
 		return nil, err
 	}
-	out.processes, err = newView(l, accessorsOf(claim,
+	out.processes, err = newView(l, accessorsOf(verify,
 		func(r *row[M, P]) P { return r.Process },
 		func(a P) *row[M, P] {
 			return &row[M, P]{Generation: a.Generation(), Pending: true, ConnectorScope: true, Process: a}

@@ -27,7 +27,7 @@ func TestStartedProcessDisclosureFailureIsUnknownAndRetainsOriginal(t *testing.T
 					case "cancelled":
 						cancel()
 					case "expired":
-						f.clock.now = f.lease.execution.deadline
+						f.clock.now = f.lease.startedExecution.deadline
 					case "owner-unavailable":
 						f.lease.rawError = errors.New("private owner unavailable")
 					}
@@ -70,7 +70,7 @@ func TestProcessDisclosureRefusalBeforeDispatchStaysRefused(t *testing.T) {
 			case "cancelled":
 				cancel()
 			case "expired":
-				f.clock.now = f.lease.execution.deadline
+				f.clock.now = f.lease.startedExecution.deadline
 			case "owner-unavailable":
 				f.lease.rawError = errors.New("private owner unavailable")
 			}

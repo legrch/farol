@@ -26,16 +26,16 @@ func (f *faults) Mutation(ctx context.Context, wait time.Duration) (repo.FenceLo
 }
 
 func TestARaiseThatMayHaveLandedIsUnknownAndOneThatDidNotIsRefused(t *testing.T) {
-	s, repo, _ := fixture(t)
-	repo.write = errDisk
+	s, store, _ := fixture(t)
+	store.write = errDisk
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Refused || !errors.Is(err, errDisk) {
 		t.Fatal(err)
 	}
-	repo.write = domain.Doubtful(errDisk)
+	store.write = domain.Doubtful(errDisk)
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
-	repo.write, repo.release = nil, errDisk
+	store.write, store.release = nil, errDisk
 	if err := raise(s, "1", "t"); failure.Of(err) != failure.Unknown {
 		t.Fatal(err)
 	}
@@ -77,12 +77,12 @@ func (c cancelled) Mutation(ctx context.Context, wait time.Duration) (repo.Fence
 // written. From the held directory on a raise is finished, also past a tool
 // that is still admitted for a moment.
 func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
-	_, repo, root := fixture(t)
+	_, store, root := fixture(t)
 	left := filepath.Join(root, domain.Mutation)
 	if err := os.Mkdir(left, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	s := New(repo, time.Now)
+	s := New(store, time.Now)
 	waiting, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
 	defer cancel()
 	command := domain.Operation{ID: "1", Task: "t"}
@@ -90,7 +90,7 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	if err := s.Raise(waiting, command); !errors.Is(err, context.DeadlineExceeded) || failure.Of(err) != failure.Refused || time.Since(started) > 5*time.Second {
 		t.Fatal(err)
 	}
-	if names, _, err := repo.Entries(); err != nil || len(names) != 0 {
+	if names, _, err := store.Entries(); err != nil || len(names) != 0 {
 		t.Fatal(names, err)
 	}
 	if err := os.Remove(left); err != nil {
@@ -102,7 +102,7 @@ func TestACallerThatGivesUpEndsTheWaitAndNotTheRaise(t *testing.T) {
 	}
 	time.AfterFunc(30*time.Millisecond, func() { _ = tool.Release() })
 	giving, give := context.WithCancel(ctx)
-	if err := New(cancelled{repo, give}, time.Now).Raise(giving, command); err != nil {
+	if err := New(cancelled{store, give}, time.Now).Raise(giving, command); err != nil {
 		t.Fatal("a held raise was given up", err)
 	}
 }

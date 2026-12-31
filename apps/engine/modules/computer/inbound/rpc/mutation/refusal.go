@@ -47,15 +47,15 @@ func mutationOutcome(err error) (*envelope.Outcome, error) {
 // mutation, workspace or authority failure keeps its code and is refused,
 // except an unknown mutation outcome; any other error is returned unchanged.
 func classifiedOutcome(err error) (*envelope.Outcome, error) {
-	var mutation *mutationFailure
-	var workspace *workspacedomain.Failure
+	var refusedMutation *mutationFailure
+	var refusedWorkspace *workspacedomain.Failure
 	var policy *authority.Failure
 	code := ""
 	switch {
-	case errors.As(err, &mutation):
-		code = mutation.Code
-	case errors.As(err, &workspace):
-		code = workspace.Code
+	case errors.As(err, &refusedMutation):
+		code = refusedMutation.Code
+	case errors.As(err, &refusedWorkspace):
+		code = refusedWorkspace.Code
 	case errors.As(err, &policy):
 		code = policy.Code
 	default:

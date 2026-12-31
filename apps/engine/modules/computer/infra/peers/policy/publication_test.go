@@ -21,25 +21,25 @@ type selecting struct {
 	fails    error
 }
 
-func (s *selecting) Carry(_ context.Context, facts *contract.Facts, approval approvalct.Response) (any, error) {
-	s.facts, s.approval = facts, approval
+func (s *selecting) Carry(_ context.Context, facts *contract.Facts, decision approvalct.Response) (any, error) {
+	s.facts, s.approval = facts, decision
 	return s.answer, s.fails
 }
 
 func TestCarrierGivesTaskTheFactsAndTheProjectedApproval(t *testing.T) {
 	task := &selecting{answer: "selection", fails: errors.New("refused")}
-	approval := authority.Approval{Generation: 9, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess}}}
+	decision := authority.Approval{Generation: 9, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/work", Access: authority.WriteAccess}}}
 	measured := &settings.Controls{ExecutableSHA256: "x", MessageLacking: true, Interrupt: &settings.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}
-	out, err := Carrier{Task: task}.Carry(t.Context(), &peer.DocumentFacts{Snapshot: []byte("facts"), NowMillis: 7, Controls: measured}, approval)
+	out, err := Carrier{Task: task}.Carry(t.Context(), &peer.DocumentFacts{Snapshot: []byte("facts"), NowMillis: 7, Controls: measured}, decision)
 	want := &contract.Facts{Settings: []byte("facts"), NowMillis: 7, Controls: &contract.Controls{ExecutableSHA256: "x", MessageLacking: true,
 		Interrupt: &contract.Control{Kind: "k", Protocol: "p", BaseSchemaSHA256: "b", SchemaSHA256: "s"}}}
-	if out != "selection" || err != task.fails || !reflect.DeepEqual(task.facts, want) || !reflect.DeepEqual(task.approval, approvalct.Project(approval)) {
+	if out != "selection" || err != task.fails || !reflect.DeepEqual(task.facts, want) || !reflect.DeepEqual(task.approval, approvalct.Project(decision)) {
 		t.Fatalf("%v %v %+v %+v", out, err, task.facts, task.approval)
 	}
-	if _, _ = (Carrier{Task: task}).Carry(t.Context(), &peer.DocumentFacts{}, approval); task.facts.Controls != nil {
+	if _, _ = (Carrier{Task: task}).Carry(t.Context(), &peer.DocumentFacts{}, decision); task.facts.Controls != nil {
 		t.Fatal("a measurement was invented")
 	}
-	if _, _ = (Carrier{Task: task}).Carry(t.Context(), nil, approval); task.facts != nil {
+	if _, _ = (Carrier{Task: task}).Carry(t.Context(), nil, decision); task.facts != nil {
 		t.Fatal("facts were invented")
 	}
 }

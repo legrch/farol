@@ -17,8 +17,8 @@ import (
 // compose builds the real decoder, model-policy service and comparison service
 // exactly as boot does.
 func compose() func(context.Context, []byte, []byte) (bool, error) {
-	policy := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
-	return Tasks{Settings: contract.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policy}, settingsnative.JSONComparator{}))}.compared
+	policyRule := modelapp.New(modelnative.JSONDecoder{}, modelnative.SHA256Digester{}, []string{"codex"})
+	return Tasks{Settings: contract.New(settingsapp.New(settingsnative.JSONDecoder{}, modelapp.Identities{Policy: policyRule}, settingsnative.JSONComparator{}))}.compared
 }
 
 // Synthetic saved settings prove CPU-only comparison, never host, account or

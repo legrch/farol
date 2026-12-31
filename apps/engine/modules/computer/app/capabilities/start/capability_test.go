@@ -346,8 +346,8 @@ func (w *world) ConfirmStop(_ context.Context, seen connector.StartRevision) err
 
 type sessions struct{ w *world }
 
-func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (capability.Opened, error) {
-	s.w.opened = append(s.w.opened, request)
+func (s sessions) Open(ctx context.Context, openRequest capability.OpenRequest) (capability.Opened, error) {
+	s.w.opened = append(s.w.opened, openRequest)
 	switch s.w.call("open") {
 	case "":
 	case "bare":
@@ -359,7 +359,7 @@ func (s sessions) Open(ctx context.Context, request capability.OpenRequest) (cap
 		return capability.Opened{}, ctx.Err()
 	}
 	s.w.binding = &wire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "successor",
-		RuntimeID: request.RuntimeID, ConnectorGeneration: "1"}
+		RuntimeID: openRequest.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/launch", LaunchSHA256: build}, nil
 }
 

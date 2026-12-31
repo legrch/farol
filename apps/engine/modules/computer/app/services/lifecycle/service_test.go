@@ -82,15 +82,15 @@ func fixture(t *testing.T) (*launch.Capability, *markers.Repo, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo, err := markers.New(root)
+	markerRepo, err := markers.New(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := launch.New(repo, fence.New(history, time.Now))
+	s, err := launch.New(markerRepo, fence.New(history, time.Now))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, repo, root
+	return s, markerRepo, root
 }
 
 func current(t *testing.T, s *launch.Capability) connector.StartRevision {
@@ -129,11 +129,11 @@ func stop(t *testing.T, s *launch.Capability) {
 
 func connected(t *testing.T) membership {
 	t.Helper()
-	s, repo, root := fixture(t)
+	s, store, root := fixture(t)
 	if err := prepare(t, s); err != nil {
 		t.Fatal(err)
 	}
-	m := membership{owner: s, files: repo, fence: &open{}, timers: &fake.Timers{}, root: root}
+	m := membership{owner: s, files: store, fence: &open{}, timers: &fake.Timers{}, root: root}
 	m.Service = New(Dependencies{Gate: &sync.Mutex{}, Root: s, Fence: m.fence, Timers: m.timers})
 	t.Cleanup(func() { end(t, m.Service) })
 	return m

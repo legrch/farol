@@ -164,7 +164,7 @@ func open() (*Contract, *owners) {
 var approvedAt = time.Date(2026, 12, 27, 10, 0, 0, 123_000_000, time.UTC)
 
 // The inputs of the desktop's own tests of the same command.
-func request() Request {
+func contractRequest() Request {
 	return Request{Revision: 1, Transport: "codex-shared-proxy/v1", SocketPath: "/fixture/codex.sock", ExpectedCodexHome: "/fixture/codex-home",
 		WorkspaceID: "00000000-0000-4000-8000-000000000001", ProjectID: "00000000-0000-4000-8000-000000000003", ProjectRoot: "/fixture/project",
 		Project: Identity{"5", "10"}, Writer: Identity{"5", "10"}, GitCommonDirectory: "/fixture/project/.git", Sandbox: "read-only", ApprovalPolicy: "on-request",
@@ -179,7 +179,7 @@ const saved = `{"transport":"codex-shared-proxy/v1","socketPath":"/fixture/codex
 
 func TestTheRecordedRouteIsTheOneTheDesktopSaved(t *testing.T) {
 	c, o := open()
-	got, err := c.Record(context.Background(), request())
+	got, err := c.Record(context.Background(), contractRequest())
 	if err != nil || got != (Response{Status: Done}) {
 		t.Fatal(got, err)
 	}
@@ -192,7 +192,7 @@ func TestTheRecordedRouteIsTheOneTheDesktopSaved(t *testing.T) {
 	if !slices.Equal(o.asked, []string{"authority", "announce", "idle", "route"}) {
 		t.Error(o.asked)
 	}
-	followed := request()
+	followed := contractRequest()
 	followed.ThreadID, followed.TurnID = "00000000-0000-4000-8000-000000000004", "turn-1"
 	if _, err := c.Record(context.Background(), followed); err != nil || o.route.Route.Text("observeThreadId") != followed.ThreadID || o.route.Route.Text("observeTurnId") != "turn-1" {
 		t.Error(string(document.Compact(o.route.Route)))
@@ -206,7 +206,7 @@ func TestARouteThatIsNoneIsNeverAnnounced(t *testing.T) {
 		"a turn alone": func(r *Request) { r.TurnID = "turn-1" }, "generation": func(r *Request) { r.HostGeneration = 0 },
 	} {
 		c, o := open()
-		asked := request()
+		asked := contractRequest()
 		change(&asked)
 		if got, err := c.Record(context.Background(), asked); err != nil || got != (Response{Status: Refused, Code: "SETTINGS_INPUT_INVALID"}) || !slices.Equal(o.asked, []string{"authority"}) {
 			t.Error(name, got, err, o.asked)
@@ -217,7 +217,7 @@ func TestARouteThatIsNoneIsNeverAnnounced(t *testing.T) {
 func TestAnApprovalOverAnotherRevisionIsRefused(t *testing.T) {
 	c, o := open()
 	o.savedRevision++
-	got, err := c.Record(context.Background(), request())
+	got, err := c.Record(context.Background(), contractRequest())
 	if err != nil || got != (Response{Status: Refused, Code: invalid}) || !slices.Equal(o.asked, []string{"authority", "announce", "idle", "route"}) {
 		t.Error(got, err, o.asked)
 	}
@@ -247,7 +247,7 @@ func TestAnswersSayWhatIsKnown(t *testing.T) {
 		"not admitted":      {func(o *owners) { o.refuses = "NO" }, Response{Refused, "AUTHORITY_CHANGE_IN_PROGRESS"}},
 	} {
 		for call, change := range map[string]func(*Contract) (Response, error){
-			"record": func(c *Contract) (Response, error) { return c.Record(context.Background(), request()) },
+			"record": func(c *Contract) (Response, error) { return c.Record(context.Background(), contractRequest()) },
 			"clear":  func(c *Contract) (Response, error) { return c.Clear(context.Background()) },
 		} {
 			c, o := open()
@@ -314,7 +314,7 @@ func TestAnAbsentOwnerRefuses(t *testing.T) {
 		ctx := context.Background()
 		_, facts := c.Facts(ctx)
 		_, admits := c.Admits(ctx)
-		_, record := c.Record(ctx, request())
+		_, record := c.Record(ctx, contractRequest())
 		_, clear := c.Clear(ctx)
 		if facts != ErrUnavailable || admits != ErrUnavailable || record != ErrUnavailable || clear != ErrUnavailable {
 			t.Error(name, facts, admits, record, clear)

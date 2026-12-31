@@ -72,7 +72,7 @@ func (s *Capability) drained(
 		return s.refused(ctx, codeTransition)
 	}
 	requested, named := command.Member("workspaceId")
-	target := folder(saved, requested)
+	target := drainedFolder(saved, requested)
 	binding, bound := s.deps.Session.Binding()
 	if named && target == nil || !bound || !s.deps.Starts.State().Running {
 		return s.refused(ctx, codeTransition)
@@ -100,8 +100,8 @@ func (s *Capability) drained(
 	return d.run(ctx, apply)
 }
 
-// folder is the saved folder of that identity, nil where there is none.
-func folder(saved *document.Object, id any) *document.Object {
+// drainedFolder is the saved drainedFolder of that identity, nil where there is none.
+func drainedFolder(saved *document.Object, id any) *document.Object {
 	for _, member := range saved.List("computer.workspaces") {
 		if workspace, _ := member.(*document.Object); workspace.Text("workspaceId") == id {
 			return workspace

@@ -30,11 +30,11 @@ func terminalFixture(t *testing.T, out, errout []byte) (*Repository, *memory, pr
 }
 func publishTerminal(t *testing.T, r *Repository, v processdomain.Completion) string {
 	t.Helper()
-	digest, err := r.PublishProcessTerminal(context.Background(), v)
-	if err != nil || !domain.SHA256(digest) {
-		t.Fatal("publish terminal", digest, err)
+	published, err := r.PublishProcessTerminal(context.Background(), v)
+	if err != nil || !domain.SHA256(published) {
+		t.Fatal("publish terminal", published, err)
 	}
-	return digest
+	return published
 }
 func sameTerminal(t *testing.T, a, b *processdomain.Completion) {
 	t.Helper()
@@ -142,9 +142,9 @@ func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 				before := bytes.Clone(m.files[key])
 				creates, replaces := m.creates, m.replaces
 				change(&v.Scope, &v.Intent)
-				digest, err := r.PublishProcessTerminal(context.Background(), v)
+				published, err := r.PublishProcessTerminal(context.Background(), v)
 				code(t, err, "WORKSPACE_MUTATION_BINDING_MISMATCH")
-				if digest != "" || m.creates != creates || m.replaces != replaces || !bytes.Equal(before, m.files[key]) || r.fenced {
+				if published != "" || m.creates != creates || m.replaces != replaces || !bytes.Equal(before, m.files[key]) || r.fenced {
 					t.Fatal("binding conflict wrote or fenced")
 				}
 			})
@@ -166,9 +166,9 @@ func TestProcessTerminalRequiresOriginalExactReservation(t *testing.T) {
 				m.files[key] = raw
 			}
 			creates, replaces := m.creates, m.replaces
-			digest, err := r.PublishProcessTerminal(context.Background(), v)
+			published, err := r.PublishProcessTerminal(context.Background(), v)
 			code(t, err, want)
-			if digest != "" || m.creates != creates || m.replaces != replaces {
+			if published != "" || m.creates != creates || m.replaces != replaces {
 				t.Fatal("unbound output published")
 			}
 		})
@@ -193,9 +193,9 @@ func TestProcessTerminalChangedResultImmutableAndConcurrentDuplicates(t *testing
 			before := bytes.Clone(m.files[key])
 			creates, replaces := m.creates, m.replaces
 			change(&v)
-			digest, err := r.PublishProcessTerminal(context.Background(), v)
+			published, err := r.PublishProcessTerminal(context.Background(), v)
 			code(t, err, "WORKSPACE_MUTATION_TERMINAL_IMMUTABLE")
-			if digest != "" || m.creates != creates || m.replaces != replaces || !bytes.Equal(before, m.files[key]) || r.fenced {
+			if published != "" || m.creates != creates || m.replaces != replaces || !bytes.Equal(before, m.files[key]) || r.fenced {
 				t.Fatal("immutable result changed")
 			}
 		})
@@ -445,9 +445,9 @@ func TestProcessTerminalPublicationLossPermanentlyFencesOriginalWriter(t *testin
 			if name == "CAS-before-visible" {
 				m.replaceErr = lost
 			}
-			digest, err := r.PublishProcessTerminal(ctx, v)
+			published, err := r.PublishProcessTerminal(ctx, v)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			if digest != "" || !r.fenced {
+			if published != "" || !r.fenced {
 				t.Fatal("lost outcome not fenced")
 			}
 			reads, creates, replaces, checks := m.reads, m.creates, m.replaces, m.checks
@@ -509,9 +509,9 @@ func TestProcessTerminalOrphanAndDuplicateConfirmationLossNeverRepair(t *testing
 				}
 			}
 			creates, replaces := m.creates, m.replaces
-			digest, err := r.PublishProcessTerminal(ctx, v)
+			published, err := r.PublishProcessTerminal(ctx, v)
 			code(t, err, "WORKSPACE_MUTATION_OUTCOME_UNKNOWN")
-			if digest != "" || !r.fenced || m.replaces != replaces || m.creates != creates+map[bool]int{true: 1, false: 0}[strings.HasPrefix(name, "orphan")] {
+			if published != "" || !r.fenced || m.replaces != replaces || m.creates != creates+map[bool]int{true: 1, false: 0}[strings.HasPrefix(name, "orphan")] {
 				t.Fatal("repair or duplicate write")
 			}
 			_, err = r.LoadProcessTerminal(context.Background(), id)

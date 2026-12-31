@@ -21,7 +21,7 @@ func TestAnUnrelatedWriteWithdrawsNothingForAMeasurement(t *testing.T) {
 		}
 		// So does the record of an edit under way.
 		behind(s, "b")
-		if got := replace(t, s, Replacing{Expected: slot(t, s), Next: pending()}); got.Publication != rules.DocumentCommitted {
+		if got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending()}); got.Publication != rules.DocumentCommitted {
 			t.Fatal(name, got.Publication)
 		}
 		if order := w.order(); order != "lease save amend" {

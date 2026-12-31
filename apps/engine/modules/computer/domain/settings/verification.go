@@ -61,11 +61,11 @@ type BindCommand struct {
 // bindable refuses to add a folder without identity to what a publication
 // serves where it would not hold it: the whole list would then be served to
 // none. An older profile may hold such a folder beside a full list.
-func bindable(computer snapshot.Computer, folder *snapshot.Workspace) error {
-	if folder.RootIdentity != nil {
+func bindable(computer snapshot.Computer, workspace *snapshot.Workspace) error {
+	if workspace.RootIdentity != nil {
 		return nil
 	}
-	served, excluded := 0, len(folder.ExcludedPaths)
+	served, excluded := 0, len(workspace.ExcludedPaths)
 	for _, w := range computer.Workspaces {
 		if w.RootIdentity != nil {
 			served, excluded = served+1, excluded+len(w.ExcludedPaths)
@@ -74,7 +74,7 @@ func bindable(computer snapshot.Computer, folder *snapshot.Workspace) error {
 	switch {
 	case served >= authority.ApprovedWorkspaces:
 		return FoldersFull
-	case len(folder.ExcludedPaths) > 0 && excluded > authority.ApprovedExclusions:
+	case len(workspace.ExcludedPaths) > 0 && excluded > authority.ApprovedExclusions:
 		return InputInvalid
 	}
 	return nil
@@ -165,16 +165,16 @@ func Verify(state State, cmd VerifyCommand) (Delta, error) {
 // or a path alone cannot support it. An unknown file effect stays marked.
 func (s State) boundStep() snapshot.Readiness {
 	step := s.Step
-	var folder *snapshot.Workspace
+	var settingsFolder *snapshot.Workspace
 	if v := step.Verified; v != nil && v.WorkspaceID != nil {
-		folder = s.Folder(*v.WorkspaceID)
+		settingsFolder = s.Folder(*v.WorkspaceID)
 	}
-	if folder != nil && folder.RootIdentity != nil {
+	if settingsFolder != nil && settingsFolder.RootIdentity != nil {
 		return step
 	}
 	needs := "Verify a folder."
-	if folder != nil {
-		needs = "Verify " + folder.Label + " again so Farol binds it to the folder you approved."
+	if settingsFolder != nil {
+		needs = "Verify " + settingsFolder.Label + " again so Farol binds it to the folder you approved."
 	}
 	step.Reachable, step.Verified, step.NeedsAction = snapshot.ReachUnknown, nil, &needs
 	return step

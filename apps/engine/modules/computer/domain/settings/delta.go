@@ -154,7 +154,7 @@ type (
 		RootIdentity       identity `json:"rootIdentity"`
 		WritableByOthers   bool     `json:"writableByOthers,omitempty"`
 	}
-	folder struct {
+	folderDelta struct {
 		WorkspaceID        string           `json:"workspaceId"`
 		Root               string           `json:"root"`
 		Label              string           `json:"label"`
@@ -177,7 +177,7 @@ func Spell(d Delta) map[string]any {
 	emit(out, "commands", d.Commands)
 	emit(out, "filePolicy", d.FilePolicy)
 	if w := d.Added; w != nil {
-		added := folder{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
+		added := folderDelta{WorkspaceID: w.WorkspaceID, Root: w.Root, Label: w.Label, Access: w.Access, ExcludedPaths: w.ExcludedPaths, GitHistoryApproved: w.GitHistoryApproved}
 		if w.RootIdentity != nil {
 			added.RootIdentity = new(identity(*w.RootIdentity))
 		}

@@ -529,14 +529,14 @@ func TestUnavailableOrBrokenOwnerCallbackCannotIssueOrDisclose(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			f := newFixture(t)
 			var tasks peer.CurrentTaskAdmission = f.tasks
-			var repo repoport.AccessRepository = f.access
+			var store repoport.AccessRepository = f.access
 			if test.tasks != nil {
 				tasks = test.tasks(f)
 			}
 			if test.repo != nil {
-				repo = test.repo(f)
+				store = test.repo(f)
 			}
-			s, err := New(repo, tasks, f.clock, f.ceiling)
+			s, err := New(store, tasks, f.clock, f.ceiling)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -599,7 +599,7 @@ func TestChangedOwnerExpiryRefusesBeforeFixedDeadline(t *testing.T) {
 func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 	f := newFixture(t)
 	accessCallback, taskCallback := false, false
-	repo := accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
+	executionRepo := accessFunc(func(ctx context.Context, id string, cb func(port.AccessSnapshot) error) error {
 		if taskCallback {
 			t.Fatal("native access qualification under task gate")
 		}
@@ -617,7 +617,7 @@ func TestProposedAccessBeforeTaskOrderQualifiesBeforeTaskGate(t *testing.T) {
 		defer func() { taskCallback = false }()
 		return f.tasks.WithCurrent(ctx, cb)
 	})
-	s, err := New(repo, tasks, f.clock, f.ceiling)
+	s, err := New(executionRepo, tasks, f.clock, f.ceiling)
 	if err != nil {
 		t.Fatal(err)
 	}

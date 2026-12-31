@@ -134,8 +134,8 @@ func (s *session) greet(token string) error {
 	if err != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}
-	id := s.requestID(1)
-	request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: id, Method: "core.handshake", Params: wire.Call{Body: body}})
+	requestID := s.requestID(1)
+	request, err := json.Marshal(wire.Request{Jsonrpc: "2.0", Id: requestID, Method: "core.handshake", Params: wire.Call{Body: body}})
 	if err != nil || wire.Validate("Request", request) != nil {
 		return failure.New(failure.Refused, codeEndpoint)
 	}
@@ -148,7 +148,7 @@ func (s *session) greet(token string) error {
 		return failure.New(failure.Unavailable, codeUnavailable)
 	}
 	response, code := decode(raw)
-	if code != "" || response.Id == nil || *response.Id != id || response.Result == nil || !s.correlates(response.Result, id, "") {
+	if code != "" || response.Id == nil || *response.Id != requestID || response.Result == nil || !s.correlates(response.Result, requestID, "") {
 		return failure.New(failure.Refused, codeProtocol)
 	}
 	var identity wire.Identity

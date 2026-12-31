@@ -24,7 +24,7 @@ func pending() *rules.Pending {
 
 func TestAnEditHoldsItsLeaseUntilItsSlotIsCleared(t *testing.T) {
 	s, w := open(t, verified(t))
-	prepared := replace(t, s, Replacing{Expected: slot(t, s), Next: pending(), Invalidate: true})
+	prepared := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
 	if prepared.Publication != rules.DocumentCommitted || !prepared.Slot.Invalidated {
 		t.Fatal(prepared.Publication)
 	}
@@ -51,7 +51,7 @@ func TestWhatAReplacementAnswers(t *testing.T) {
 		"lost publish":  {func(w *world) { w.publish = errPort }, rules.DocumentUnknown, "lease withdraw save publish release"},
 	} {
 		s, w := open(t, verified(t))
-		expected := slot(t, s)
+		expected := slotFor(t, s)
 		row.fail(w)
 		got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true})
 		if order := w.order(); got.Publication != row.want || order != row.order {
@@ -64,7 +64,7 @@ func TestWhatAReplacementAnswers(t *testing.T) {
 // may be acknowledged as committed afterwards.
 func TestACutWhileAHoldEndsIsNotAcknowledged(t *testing.T) {
 	s, w := open(t, verified(t))
-	prepared := replace(t, s, Replacing{Expected: slot(t, s), Next: pending()})
+	prepared := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending()})
 	w.order()
 	latched := w.latches()
 	releasing := make(chan struct{})

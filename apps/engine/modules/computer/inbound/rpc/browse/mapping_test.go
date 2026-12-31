@@ -9,11 +9,11 @@ import (
 )
 
 func TestAPublicationKeepsEveryPart(t *testing.T) {
-	if got := publication(&computerv1.AuthorityPublication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationId: "6"}); got !=
+	if got := recordOf(&computerv1.AuthorityPublication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationId: "6"}); got !=
 		(wire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}) {
 		t.Fatal(got)
 	}
-	if publication(nil) != (wire.Publication{}) {
+	if recordOf(nil) != (wire.Publication{}) {
 		t.Fatal("made up")
 	}
 }

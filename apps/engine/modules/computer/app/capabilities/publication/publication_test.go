@@ -90,8 +90,8 @@ var ticking = func() port.Clock { return accessrepo.Clock{} }
 // browser is the folder commands' reading over this publication.
 func (p *publishing) browser() *browsecap.Capability { return reads(p.Capability, p) }
 
-func reads(publication capability.FolderPublication, p *publishing) *browsecap.Capability {
-	return browsecap.New(browsecap.Dependencies{Publication: publication, Native: func() client.Folders { return p.native }, Clock: ticking})
+func reads(folderPublication capability.FolderPublication, p *publishing) *browsecap.Capability {
+	return browsecap.New(browsecap.Dependencies{Publication: folderPublication, Native: func() client.Folders { return p.native }, Clock: ticking})
 }
 
 // publish withdraws the fence and publishes the folder at generation, for life.
@@ -165,12 +165,12 @@ var listing = capability.FolderScope{Generation: 7, WorkspaceID: folderA, Relati
 func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
-	browse := p.browser()
-	if _, err := browse.List(ctx, listing); code(err) != unavailable {
+	browsed := p.browser()
+	if _, err := browsed.List(ctx, listing); code(err) != unavailable {
 		t.Fatal("nothing published", err)
 	}
 	p.publish(t, 7, time.Hour)
-	found, err := browse.List(ctx, listing)
+	found, err := browsed.List(ctx, listing)
 	if err != nil || len(found.Entries) == 0 {
 		t.Fatal(found, err)
 	}
@@ -180,16 +180,16 @@ func TestAFolderIsReadUnderThePublicationOfItsGeneration(t *testing.T) {
 	}
 	other := listing
 	other.Generation = 6
-	if _, err := browse.List(ctx, other); code(err) != unavailable {
+	if _, err := browsed.List(ctx, other); code(err) != unavailable {
 		t.Fatal("another generation", err)
 	}
 	p.publish(t, 8, time.Hour)
-	if _, err := browse.List(ctx, listing); code(err) != unavailable {
+	if _, err := browsed.List(ctx, listing); code(err) != unavailable {
 		t.Fatal("replaced", err)
 	}
 	p.withdraw(t)
 	other.Generation = 8
-	if _, err := browse.List(ctx, other); code(err) != unavailable {
+	if _, err := browsed.List(ctx, other); code(err) != unavailable {
 		t.Fatal("withdrawn", err)
 	}
 	if receipt, err := p.Acknowledged(ctx, 8); !refusal(rules.Unpublished(err)) {
@@ -280,12 +280,12 @@ func TestAnExcludedPathIsToldAsOne(t *testing.T) {
 	ctx := context.Background()
 	p := publisher(t)
 	p.publish(t, 7, time.Hour, "private")
-	browse := p.browser()
+	browsed := p.browser()
 	read := func(at capability.FolderScope) map[string]error {
-		_, inspected := browse.Inspect(ctx, at)
-		_, listed := browse.List(ctx, at)
-		_, searched := browse.Search(ctx, at)
-		_, identified := browse.Snapshot(ctx, at)
+		_, inspected := browsed.Inspect(ctx, at)
+		_, listed := browsed.List(ctx, at)
+		_, searched := browsed.Search(ctx, at)
+		_, identified := browsed.Snapshot(ctx, at)
 		return map[string]error{"inspect": inspected, "list": listed, "search": searched, "snapshot": identified}
 	}
 	for _, row := range []struct {

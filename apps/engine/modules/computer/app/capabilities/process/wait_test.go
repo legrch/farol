@@ -92,19 +92,19 @@ func (p *ownedLaunchDouble) Spawn(ctx context.Context, r client.Spawn) (client.C
 }
 
 type ownedExecutionDouble struct {
-	*execution
+	*startedExecution
 	accesses int
 	closed   bool
 }
 
 func (e *ownedExecutionDouble) Binding() authority.Binding {
 	e.accesses++
-	return e.execution.Binding()
+	return e.startedExecution.Binding()
 }
 
 func (e *ownedExecutionDouble) Deadline() time.Time {
 	e.accesses++
-	return e.execution.Deadline()
+	return e.startedExecution.Deadline()
 }
 
 func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspect func(port.AccessSnapshot) error) error {
@@ -112,7 +112,7 @@ func (e *ownedExecutionDouble) WithSnapshot(ctx context.Context, p string, inspe
 	if e.closed {
 		return fail("PROCESS_ADMISSION_UNAVAILABLE", false)
 	}
-	return e.execution.WithSnapshot(ctx, p, inspect)
+	return e.startedExecution.WithSnapshot(ctx, p, inspect)
 }
 
 type ownedFixture struct {
@@ -131,7 +131,7 @@ func newOwnedFixture(t *testing.T, stdout, stderr []byte, startChild bool) owned
 	child := &ownedCompletionDouble{terminalChildDouble: &terminalChildDouble{stdout: stdout, stderr: stderr},
 		handle: "owned-child", gate: gate, cancelStatus: processdomain.CancelStatusRequested}
 	launch := &ownedLaunchDouble{seal: p.seal, child: child}
-	lease := &ownedExecutionDouble{execution: e}
+	lease := &ownedExecutionDouble{startedExecution: e}
 	s, err := opened("operation", connectorScopeDouble(), lease, launch, r, gate, clock)
 	if err != nil {
 		t.Fatal(err)

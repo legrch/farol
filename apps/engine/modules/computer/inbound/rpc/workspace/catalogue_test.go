@@ -272,11 +272,11 @@ func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	access := accessrepo.New()
-	access.PutApproval(approval)
-	access.PutParticipant(*participant)
+	store := accessrepo.New()
+	store.PutApproval(approval)
+	store.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Repository: access, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{Repository: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
 	return contracted(t, selected, native, now), native
 }
 

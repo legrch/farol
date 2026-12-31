@@ -638,9 +638,9 @@ func (picked) Snapshot(_ context.Context, s capability.FolderScope) (*capability
 
 // commands is the folder owner over the real writer of a recorded document and
 // the real delivery owner of its generation.
-func commands(t *testing.T, document string) (*service.Service, *held, *Capability, *pended) {
+func commands(t *testing.T, documentText string) (*service.Service, *held, *Capability, *pended) {
 	t.Helper()
-	kept, _ := records(t, document)
+	kept, _ := records(t, documentText)
 	hold := &held{FolderRecords: kept}
 	adapter, port := edits(t)
 	read, err := settings.Read(kept.Current(context.Background()))

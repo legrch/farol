@@ -21,12 +21,12 @@ type Carrier struct{ Task Selector }
 var _ peer.DocumentCarrier = Carrier{}
 
 // Carry gives Task the facts and Computer's projection of the approval.
-func (c Carrier) Carry(ctx context.Context, facts *peer.DocumentFacts, approval authority.Approval) (any, error) {
+func (c Carrier) Carry(ctx context.Context, facts *peer.DocumentFacts, decision authority.Approval) (any, error) {
 	var said *contract.Facts
 	if facts != nil {
 		said = &contract.Facts{Settings: facts.Snapshot, NowMillis: facts.NowMillis, Controls: controls(facts.Controls)}
 	}
-	return c.Task.Carry(ctx, said, approvalct.Project(approval))
+	return c.Task.Carry(ctx, said, approvalct.Project(decision))
 }
 
 // Measured gives Task the last measurement as last holds it, nil without one.

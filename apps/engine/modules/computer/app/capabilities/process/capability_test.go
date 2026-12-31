@@ -25,7 +25,7 @@ type clock struct{ now time.Time }
 
 func (c *clock) Now() time.Time { return c.now }
 
-type execution struct {
+type startedExecution struct {
 	binding             authority.Binding
 	deadline            time.Time
 	p                   authority.Participant
@@ -36,11 +36,11 @@ type execution struct {
 	after               func()
 }
 
-func (e *execution) Binding() authority.Binding { return e.binding }
+func (e *startedExecution) Binding() authority.Binding { return e.binding }
 
-func (e *execution) Deadline() time.Time { return e.deadline }
+func (e *startedExecution) Deadline() time.Time { return e.deadline }
 
-func (e *execution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
+func (e *startedExecution) WithSnapshot(_ context.Context, _ string, inspect func(port.AccessSnapshot) error) error {
 	if e.rawError != nil {
 		return e.rawError
 	}
@@ -66,7 +66,7 @@ func (e *execution) WithSnapshot(_ context.Context, _ string, inspect func(port.
 }
 
 type reservation struct {
-	e       *execution
+	e       *startedExecution
 	status  repo.ReservationStatus
 	calls   int
 	before  func()
@@ -92,7 +92,7 @@ func (r *reservation) Reserve(_ context.Context, intent processdomain.Intent) (*
 }
 
 type prepared struct {
-	e        *execution
+	e        *startedExecution
 	seal     processdomain.Seal
 	child    *child
 	calls    int
@@ -126,7 +126,7 @@ func (p *prepared) Spawn(ctx context.Context, r client.Spawn) (client.Child, err
 
 type child struct {
 	handle                 string
-	e                      *execution
+	e                      *startedExecution
 	observation            processdomain.Observation
 	reads, cancels         int
 	afterRead              func()
@@ -206,7 +206,7 @@ type observationAuthority interface {
 	Deadline() time.Time
 }
 
-func setup(t *testing.T) (*live, *clock, *execution, *reservation, *prepared) {
+func setup(t *testing.T) (*live, *clock, *startedExecution, *reservation, *prepared) {
 	t.Helper()
 	now := time.UnixMilli(1900000000000)
 	c := &clock{now}
@@ -214,7 +214,7 @@ func setup(t *testing.T) (*live, *clock, *execution, *reservation, *prepared) {
 	policy := authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "code", Root: "/workspace/code", Mode: authority.Subtree, Access: authority.ReadAccess}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
 	participant := authority.Participant{ParticipantID: "participant", Role: authority.Main, MutationOwnership: authority.NoOwnership, Grant: authority.Grant{Identity: binding.Identity, AuthorityID: "authority", ComputerID: "computer", ComputerGeneration: 4, Policy: policy}}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 4, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "code", Root: "/workspace/code", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}, ShellVerified: true}}, Capabilities: []authority.Capability{authority.Shell}, Commands: authority.WorkspaceCommands, Network: authority.NoNetwork, ExpiresAt: now.Add(12 * time.Hour)}
-	e := &execution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
+	e := &startedExecution{binding: binding, deadline: now.Add(15 * time.Second), p: participant, a: approval}
 	r := &reservation{e: e, status: repo.Reserved}
 	p := &prepared{e: e, seal: processdomain.Seal{Digest: strings.Repeat("a", 64), WorkspaceID: "code", Root: "/workspace/code", Cwd: "/workspace/code", RootIdentity: approval.Workspaces[0].RootIdentity}}
 	p.child = &child{e: e, cancelStatus: processdomain.CancelStatusRequested, observation: processdomain.Observation{Root: processdomain.RootRunning, GroupCleanup: processdomain.CleanupPending, DescendantCleanup: processdomain.CleanupPending}}
@@ -280,7 +280,7 @@ type connectorReadDouble struct {
 
 func (d *connectorReadDouble) ConnectorScope() processdomain.ReadScope { return d.selected }
 
-func connectorReadSelectionDouble(c *clock, original *execution) (*connectorReadDouble, *execution) {
+func connectorReadSelectionDouble(c *clock, original *startedExecution) (*connectorReadDouble, *startedExecution) {
 	read := readAuthority(c, original)
 	read.binding.SessionID = "reconnected-session"
 	read.binding.TaskID = "reconnected-work"
@@ -303,7 +303,7 @@ func connectorReadSelectionDouble(c *clock, original *execution) (*connectorRead
 
 // Pure coherent-owner and child fixtures only: no native filesystem, process,
 // provider, journal, package or production route is exercised here.
-func readAuthority(c *clock, original *execution) *execution {
+func readAuthority(c *clock, original *startedExecution) *startedExecution {
 	p, a := original.p.Clone(), original.a.Clone()
 	p.Grant.Capabilities = []authority.Capability{authority.Read}
 	p.Grant.Commands = authority.NoCommands
@@ -311,7 +311,7 @@ func readAuthority(c *clock, original *execution) *execution {
 	a.Capabilities = []authority.Capability{authority.Read}
 	a.Commands = authority.NoCommands
 	a.Workspaces[0].ShellVerified = false
-	return &execution{binding: original.binding, deadline: p.Grant.ExpiresAt, p: p, a: a}
+	return &startedExecution{binding: original.binding, deadline: p.Grant.ExpiresAt, p: p, a: a}
 }
 
 // connected gives s the provenance of a connector launch, and current the
@@ -324,7 +324,7 @@ func connected(s *live, current observationAuthority) *connectorReadDouble {
 
 type observedWorkspace struct {
 	value  *client.ObservedWorkspace
-	e      *execution
+	e      *startedExecution
 	calls  int
 	err    error
 	before func()
@@ -345,7 +345,7 @@ func (w *observedWorkspace) ObserveWorkspace(context.Context) (*client.ObservedW
 	return &copy, nil
 }
 
-func workspaceFixture(s *live, e *execution) *observedWorkspace {
+func workspaceFixture(s *live, e *startedExecution) *observedWorkspace {
 	seal := s.intent.Seal
 	return &observedWorkspace{value: &client.ObservedWorkspace{WorkspaceID: seal.WorkspaceID, Root: seal.Root, RootIdentity: seal.RootIdentity}, e: e}
 }

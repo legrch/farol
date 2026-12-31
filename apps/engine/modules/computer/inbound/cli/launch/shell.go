@@ -20,11 +20,11 @@ const (
 // is refused untouched. A bounded EOF read must finish before parsing or native
 // composition. Every failure is the same settled refusal and discloses no cause.
 func shellPayload(descriptor int, limit int64) ([]byte, error) {
-	pipe, err := pipe.Claim(descriptor, "farol-shell-launch")
+	claimedPipe, err := pipe.Claim(descriptor, "farol-shell-launch")
 	if err != nil {
 		return nil, shellRefusal()
 	}
-	raw, err := pipe.Read(time.Now().Add(shellDeadline), limit)
+	raw, err := claimedPipe.Read(time.Now().Add(shellDeadline), limit)
 	if err != nil {
 		return nil, shellRefusal()
 	}

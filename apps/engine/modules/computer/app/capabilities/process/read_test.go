@@ -38,7 +38,7 @@ func (o *liveObserver) Read(ctx context.Context, request outputCommand) (*proces
 	return o.s.read(ctx, request.Handle, request.window(), o.s.over(o.guard, o.workspace))
 }
 
-func observer(t *testing.T, s *live, e *execution) *liveObserver {
+func observer(t *testing.T, s *live, e *startedExecution) *liveObserver {
 	t.Helper()
 	o, err := s.newConnectorObserver(connected(s, e), workspaceFixture(s, e))
 	if err != nil {
@@ -200,7 +200,7 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 			case "late-denial":
 				// Model a port that calls inspect, then reports a late owner refusal
 				// only during final disclosure; prepared output must not escape.
-				selection.observationAuthority = &connectorLateDeniedDouble{execution: read}
+				selection.observationAuthority = &connectorLateDeniedDouble{startedExecution: read}
 				wantReads, wantProbes = 1, 2
 			}
 			out, err := o.Read(context.Background(), outputCommand{Handle: "owned-child"})
@@ -215,13 +215,13 @@ func TestConnectorObserveCurrentDenialsFenceProbeChildAndDisclosure(t *testing.T
 }
 
 type connectorLateDeniedDouble struct {
-	*execution
+	*startedExecution
 	calls int
 }
 
 func (d *connectorLateDeniedDouble) WithSnapshot(ctx context.Context, id string, inspect func(port.AccessSnapshot) error) error {
 	d.calls++
-	if err := d.execution.WithSnapshot(ctx, id, inspect); err != nil {
+	if err := d.startedExecution.WithSnapshot(ctx, id, inspect); err != nil {
 		return err
 	}
 	if d.calls == 4 {
@@ -275,7 +275,7 @@ func TestConnectorObserveMissingRetainedChildAndUnknownNeverRearm(t *testing.T) 
 
 func TestObserverOperationsBindTheOriginalChildOnce(t *testing.T) {
 	f := newOwnedFixture(t, nil, nil, true)
-	connected, read := connectorReadSelectionDouble(f.clock, f.lease.execution)
+	connected, read := connectorReadSelectionDouble(f.clock, f.lease.startedExecution)
 	out, err := f.s.newConnectorObserver(connected, workspaceFixture(f.s, read))
 	if err != nil || out == nil {
 		t.Fatal("connector observer not bound", err)
@@ -433,28 +433,28 @@ func TestRetainedReadRefusesCrossedSelectionAndHandle(t *testing.T) {
 }
 
 func TestRetainedReadRechecksAuthorityBeforeReadAndAfterObservation(t *testing.T) {
-	changes := map[string]func(*execution){
-		"withdrawal":         func(e *execution) { e.revoked = true },
-		"read-grant":         func(e *execution) { e.p.Grant.Capabilities = nil },
-		"read-approval":      func(e *execution) { e.a.Capabilities = nil },
-		"grant-expiry":       func(e *execution) { e.p.Grant.ExpiresAt = e.deadline.Add(-authority.OrdinaryExecutionLifetime) },
-		"approval-expiry":    func(e *execution) { e.a.ExpiresAt = e.deadline.Add(-authority.OrdinaryExecutionLifetime) },
-		"owner":              func(e *execution) { e.p.Grant.OwnerID = "other"; e.a.OwnerID = "other" },
-		"approval-owner":     func(e *execution) { e.a.OwnerID = "other" },
-		"task":               func(e *execution) { e.p.Grant.TaskID = "other" },
-		"session":            func(e *execution) { e.p.Grant.SessionID = "other" },
-		"epoch":              func(e *execution) { e.p.Grant.TaskEpoch++ },
-		"participant":        func(e *execution) { e.p.ParticipantID = "other" },
-		"generation":         func(e *execution) { e.a.Generation++ },
-		"computer":           func(e *execution) { e.a.ComputerID = "other" },
-		"workspace-grant":    func(e *execution) { e.p.Grant.Workspaces[0].WorkspaceID = "other" },
-		"workspace-approval": func(e *execution) { e.a.Workspaces[0].WorkspaceID = "other" },
-		"root":               func(e *execution) { e.a.Workspaces[0].Root = "/workspace" },
-		"path-exclusion": func(e *execution) {
+	changes := map[string]func(*startedExecution){
+		"withdrawal":         func(e *startedExecution) { e.revoked = true },
+		"read-grant":         func(e *startedExecution) { e.p.Grant.Capabilities = nil },
+		"read-approval":      func(e *startedExecution) { e.a.Capabilities = nil },
+		"grant-expiry":       func(e *startedExecution) { e.p.Grant.ExpiresAt = e.deadline.Add(-authority.OrdinaryExecutionLifetime) },
+		"approval-expiry":    func(e *startedExecution) { e.a.ExpiresAt = e.deadline.Add(-authority.OrdinaryExecutionLifetime) },
+		"owner":              func(e *startedExecution) { e.p.Grant.OwnerID = "other"; e.a.OwnerID = "other" },
+		"approval-owner":     func(e *startedExecution) { e.a.OwnerID = "other" },
+		"task":               func(e *startedExecution) { e.p.Grant.TaskID = "other" },
+		"session":            func(e *startedExecution) { e.p.Grant.SessionID = "other" },
+		"epoch":              func(e *startedExecution) { e.p.Grant.TaskEpoch++ },
+		"participant":        func(e *startedExecution) { e.p.ParticipantID = "other" },
+		"generation":         func(e *startedExecution) { e.a.Generation++ },
+		"computer":           func(e *startedExecution) { e.a.ComputerID = "other" },
+		"workspace-grant":    func(e *startedExecution) { e.p.Grant.Workspaces[0].WorkspaceID = "other" },
+		"workspace-approval": func(e *startedExecution) { e.a.Workspaces[0].WorkspaceID = "other" },
+		"root":               func(e *startedExecution) { e.a.Workspaces[0].Root = "/workspace" },
+		"path-exclusion": func(e *startedExecution) {
 			e.p.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "code", Path: "/workspace/code"}}
 		},
-		"binding-drift":  func(e *execution) { e.binding.TurnID = "other" },
-		"deadline-drift": func(e *execution) { e.deadline = e.deadline.Add(time.Hour) },
+		"binding-drift":  func(e *startedExecution) { e.binding.TurnID = "other" },
+		"deadline-drift": func(e *startedExecution) { e.deadline = e.deadline.Add(time.Hour) },
 	}
 	for name, change := range changes {
 		for _, phase := range []string{"before", "during"} {

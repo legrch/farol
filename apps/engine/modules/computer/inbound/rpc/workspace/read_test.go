@@ -256,8 +256,8 @@ func TestReadRefusesACallWithoutItsCaller(t *testing.T) {
 
 func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
 	t.Helper()
-	contract, native, access, body := readContractFixture(t, lease...)
-	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, access, body
+	contract, native, store, body := readContractFixture(t, lease...)
+	return open(t)(Route{take: only(contract)}, wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, store, body
 }
 
 func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
@@ -288,13 +288,13 @@ func TestReadRefusalPreservesOwnerSourceAndRetry(t *testing.T) {
 			if mode == "owner" {
 				lease = append(lease, func(b *authority.Binding) { b.OwnerID = "other" })
 			}
-			method, native, access, body := readFixture(t, lease...)
+			method, native, store, body := readFixture(t, lease...)
 			code, source := "COMPUTER_PATH_INVALID", "task-grant"
 			switch mode {
 			case "escape":
 				body.RelativePath = "../private"
 			case "revoked":
-				access.RevokeParticipant("participant")
+				store.RevokeParticipant("participant")
 				code, source = "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store"
 			case "owner":
 				code, source = "AUTHORITY_OWNER_MISMATCH", "task-grant"
@@ -524,8 +524,8 @@ func TestOperationReadUnavailableAndResolverRefusalDoNotDispatch(t *testing.T) {
 }
 
 func TestOperationReadSelectedOwnerRefusalNeverReissuesContract(t *testing.T) {
-	contract, native, access, body := readContractFixture(t)
-	access.RevokeParticipant("participant")
+	contract, native, grant, body := readContractFixture(t)
+	grant.RevokeParticipant("participant")
 	calls := 0
 	method := open(t)(Route{take: func(context.Context, authority.Binding, authority.Capability) (workspaces, error) {
 		calls++
