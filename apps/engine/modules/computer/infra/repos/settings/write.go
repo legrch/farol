@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/pkg/durable"
 	"github.com/legrch/farol/pkg/id"
 )
 
@@ -66,7 +67,7 @@ func (f *File) Save(next *document.Object, fence repo.DocumentFence) (bool, erro
 	if err := os.Chmod(f.path(), 0o600); err != nil {
 		return true, err
 	}
-	return true, f.sync()
+	return true, durable.Directory(f.root)
 }
 
 // sibling creates a new private file beside the one of that name.
@@ -79,25 +80,13 @@ func (f *File) sibling(name string) (*os.File, error) {
 	return os.OpenFile(temporary, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
 }
 
-// written writes and syncs an open sibling and closes it.
-func written(file *os.File, raw []byte) error {
-	_, err := file.Write(raw)
-	if err == nil {
-		err = file.Sync()
-	}
-	if closed := file.Close(); err == nil {
-		err = closed
-	}
-	return err
-}
-
 // stage writes the synced sibling the rename publishes under that name.
 func (f *File) stage(name string, raw []byte) (string, error) {
 	file, err := f.sibling(name)
 	if err != nil {
 		return "", err
 	}
-	if err := written(file, raw); err != nil {
+	if err := durable.Write(file, raw, file.Sync); err != nil {
 		os.Remove(file.Name())
 		return "", err
 	}
@@ -116,7 +105,7 @@ func (f *File) Room() error {
 	if err != nil {
 		return err
 	}
-	return written(file, make([]byte, room))
+	return durable.Write(file, make([]byte, room), file.Sync)
 }
 
 // nameless is an open sibling that no name leads to any more, so a process that
@@ -130,15 +119,6 @@ func (f *File) nameless() (*os.File, error) {
 		return nil, errors.Join(err, file.Close())
 	}
 	return file, nil
-}
-
-func (f *File) sync() error {
-	directory, err := os.OpenFile(f.root, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
-	if err != nil {
-		return err
-	}
-	defer directory.Close()
-	return directory.Sync()
 }
 
 // holds reports that the file is exactly the document.
