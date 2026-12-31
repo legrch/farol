@@ -8,22 +8,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
-type CatalogueQuery struct {
-	OwnerID, SessionID, TaskID string
-	TaskEpoch                  uint64
-	ParticipantID, TurnID      string
-	Generation                 uint64
-	CallID                     string
-}
+type CatalogueQuery struct{}
 
 type CatalogueResult struct {
-	OwnerID, SessionID, TaskID string
-	TaskEpoch                  uint64
-	ParticipantID, TurnID      string
-	Generation                 uint64
-	CallID                     string
-	Workspaces                 []CatalogueEntry
-	Consistency, Next          string
+	Workspaces        []CatalogueEntry
+	Consistency, Next string
 }
 
 // Catalogue obtains candidates only from the selected participant's sealed
@@ -31,9 +20,8 @@ type CatalogueResult struct {
 // A workspace whose folder the native boundary refuses (policy, ownership,
 // missing, unreadable) is reported on its own entry and no longer hides the
 // usable ones; any other failure still discards the whole collection.
-func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*CatalogueResult, error) {
-	binding := correlation{Binding: authority.Binding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
-	seal, err := s.captureDiscovery(ctx, binding)
+func (s leased) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
+	seal, err := s.captureDiscovery(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +45,7 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*Catal
 	for pass := 0; pass < 2; pass++ {
 		for index, id := range ids {
 			var entry CatalogueEntry
-			out, err := s.directoryContext(ctx, binding.contextQuery(id, "."), contextOptions{inspectOnly: true, keepDiagnostic: true})
+			out, err := s.directoryContext(ctx, id, ".", true)
 			if err != nil {
 				refused, ok := refusedEntry(seal, id, err)
 				if !ok {
@@ -65,7 +53,7 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*Catal
 				}
 				entry = refused
 			} else {
-				if !binding.validContext(out, id, ".") {
+				if !out.valid(".") {
 					return nil, contractInvalid("COMPUTER_CONTRACT_INVALID")
 				}
 				entry = CatalogueEntry{WorkspaceID: id, Root: out.Root, ApprovedRoot: out.ApprovedRoot, WritableByOthers: out.WritableByOthers}
@@ -78,8 +66,8 @@ func (s *Service) Catalogue(ctx context.Context, request CatalogueQuery) (*Catal
 		}
 	}
 	var response *CatalogueResult
-	err = s.discloseDiscovery(ctx, binding, seal, func() {
-		response = &CatalogueResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, Workspaces: entries,
+	err = s.discloseDiscovery(ctx, seal, func() {
+		response = &CatalogueResult{Workspaces: entries,
 			Consistency: "twice-checked current authority and physical roots; not an atomic filesystem snapshot",
 			Next:        "Use the exact workspaceId with computer_workspace_bootstrap before working in that folder. Folder names and paths are not workspace IDs."}
 	})

@@ -6,6 +6,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
+type Root struct{ Path, Device, Inode string }
+
 type BootstrapRequest struct {
 	OwnerID, SessionID, TaskID             string
 	TaskEpoch                              uint64
@@ -42,7 +44,7 @@ type BootstrapResponse struct {
 }
 
 func (c *Contract) Bootstrap(ctx context.Context, request BootstrapRequest) (*BootstrapResponse, error) {
-	out, err := c.app().Bootstrap(ctx, workspacesvc.BootstrapQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativeDirectory: request.RelativeDirectory})
+	out, err := c.service.Bootstrap(ctx, workspacesvc.BootstrapQuery{WorkspaceID: request.WorkspaceID, RelativeDirectory: request.RelativeDirectory})
 	if err != nil {
 		return nil, workspace.Disclosed(err)
 	}
@@ -62,5 +64,5 @@ func (c *Contract) Bootstrap(ctx context.Context, request BootstrapRequest) (*Bo
 			return nil, &workspace.Failure{Code: "COMPUTER_CONTRACT_INVALID", Source: "contract", Retry: "never"}
 		}
 	}
-	return &BootstrapResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativeDirectory: out.RelativeDirectory, Root: out.Root, ApprovedRoot: Root{Path: out.ApprovedRoot.Path, Device: out.ApprovedRoot.Device, Inode: out.ApprovedRoot.Inode}, Scope: out.Scope, Complete: out.Complete, Instructions: instructions, Coverage: out.Coverage, Consistency: out.Consistency, Precedence: out.Precedence}, nil
+	return &BootstrapResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativeDirectory: request.RelativeDirectory, Root: out.Root, ApprovedRoot: Root{Path: out.ApprovedRoot.Path, Device: out.ApprovedRoot.Device, Inode: out.ApprovedRoot.Inode}, Scope: out.Scope, Complete: out.Complete, Instructions: instructions, Coverage: out.Coverage, Consistency: out.Consistency, Precedence: out.Precedence}, nil
 }

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -30,9 +31,8 @@ func TestAuthorizeUsesTheCurrentGrantWithoutANativeRead(t *testing.T) {
 	if binding := authorizeRead(context.Background(), only(contract), in); len(binding) != 64 {
 		t.Fatal("no authority", binding)
 	}
-	foreign := in
-	foreign.OwnerID = "other"
-	if binding := authorizeRead(context.Background(), only(contract), foreign); binding != "" {
+	foreign, _, _, _ := readContractFixture(t, func(b *authority.Binding) { b.OwnerID = "other" })
+	if binding := authorizeRead(context.Background(), only(foreign), in); binding != "" {
 		t.Fatal("a foreign owner was granted", binding)
 	}
 	access.RevokeParticipant("participant")

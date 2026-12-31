@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -37,10 +36,31 @@ const identityBody = `{"ownerId":"owner","sessionId":"session","taskId":"task","
 // naming adds fields to the identity.
 func naming(fields string) string { return strings.TrimSuffix(identityBody, "}") + "," + fields + "}" }
 
-// useCases are the use cases one exchange may ask, which count their calls. The
-// nil service serves no other call.
+// unused answers every use case that a double does not serve.
+type unused struct{}
+
+func (unused) AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error) {
+	panic("unexpected diagnostic")
+}
+func (unused) Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+	panic("unexpected read")
+}
+func (unused) List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error) {
+	panic("unexpected list")
+}
+func (unused) Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+	panic("unexpected search")
+}
+func (unused) Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+	panic("unexpected catalogue")
+}
+func (unused) Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error) {
+	panic("unexpected bootstrap")
+}
+
+// useCases are the use cases one exchange may ask, which count their calls.
 type useCases struct {
-	*workspacesvc.Service
+	unused
 	calls     int
 	entered   func()
 	list      func(workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
@@ -319,19 +339,6 @@ func joined(tables ...map[string]exchange) map[string]exchange {
 	}
 	return all
 }
-
-// crossed changes one field of the identity an answer carries.
-func crossed(answer any, field string) {
-	value := reflect.ValueOf(answer).Elem().FieldByName(field)
-	if value.Kind() == reflect.String {
-		value.SetString(value.String() + "-crossed")
-	} else {
-		value.SetUint(value.Uint() ^ 1)
-	}
-}
-
-// identityFields are the fields of an answer that repeat the request's identity.
-var identityFields = []string{"OwnerID", "SessionID", "TaskID", "TaskEpoch", "ParticipantID", "TurnID", "Generation", "CallID"}
 
 // typedCall is one method of the service with a body it admits.
 type typedCall struct {

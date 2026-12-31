@@ -39,11 +39,6 @@ func (*Server) List(ctx context.Context, in *computerv1.ListRequest) (*computerv
 	if out == nil {
 		return nil, errMissing
 	}
-	// A mismatched owner result is unknown, never disclosed as success.
-	if request != (workspacect.ListRequest{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID,
-		TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath}) {
-		return nil, errCrossed
-	}
 	if !listed(out.Entries) {
 		return nil, errInvalid
 	}

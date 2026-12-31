@@ -73,30 +73,6 @@
   "cancelled with an operation ID": {
     "status": "unknown"
   },
-  "crossed CallID": {
-    "status": "unknown"
-  },
-  "crossed Generation": {
-    "status": "unknown"
-  },
-  "crossed OwnerID": {
-    "status": "unknown"
-  },
-  "crossed ParticipantID": {
-    "status": "unknown"
-  },
-  "crossed SessionID": {
-    "status": "unknown"
-  },
-  "crossed TaskEpoch": {
-    "status": "unknown"
-  },
-  "crossed TaskID": {
-    "status": "unknown"
-  },
-  "crossed TurnID": {
-    "status": "unknown"
-  },
   "cut off": {
     "status": "refused",
     "code": "invalid_catalogue_request",
@@ -132,9 +108,6 @@
     "status": "refused",
     "code": "invalid_catalogue_request",
     "data": "{\"code\":\"invalid_catalogue_request\",\"source\":\"transport\",\"retry\":\"never\"}"
-  },
-  "identity left behind": {
-    "status": "unknown"
   },
   "inode past its range": {
     "status": "unknown"

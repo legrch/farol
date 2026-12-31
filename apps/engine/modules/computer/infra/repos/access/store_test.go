@@ -572,6 +572,21 @@ func (w observedWorkspace) Read(ctx context.Context, r store.ReadRequest) (*stor
 	}
 	return v, err
 }
+
+// storeLease is the durable owner as the lease of one read.
+type storeLease struct{ *Store }
+
+func (storeLease) Binding() authority.Binding {
+	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7}, ParticipantID: "main", TurnID: "turn"}
+}
+func storeRead(t *testing.T, ctx context.Context, f stateFixture, s *Store, native store.Workspace) (*workspacesvc.ReadResult, error) {
+	t.Helper()
+	svc, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: f.clock}), storeLease{s})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc.Read(ctx, workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
+}
 func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *testing.T) {
 	for _, kind := range []string{"unchanged", "approval-revoke", "participant-revoke", "generation", "expired", "cancelled"} {
 		t.Run(kind, func(t *testing.T) {
@@ -600,9 +615,7 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 					t.Fatal(err)
 				}
 			}}
-			svc := workspacesvc.New(f.store, native, f.clock)
-			request := workspacesvc.ReadQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 7, ParticipantID: "main", TurnID: "turn", Generation: 55, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
-			response, err := svc.Read(ctx, request)
+			response, err := storeRead(t, ctx, f, f.store, native)
 			if kind == "unchanged" {
 				if err != nil || response == nil || response.Text != "disposable Brain/code read\n" {
 					t.Fatalf("real read: %v", err)
@@ -616,7 +629,7 @@ func TestRealFilesystemReadRechecksDurableOwnerBeforeDisclosureAndRestart(t *tes
 			failCode(t, err, want)
 			s := restored(t, f)
 			if kind != "cancelled" {
-				response, err = workspacesvc.New(s, filesystem.New(f.home), f.clock).Read(context.Background(), request)
+				response, err = storeRead(t, context.Background(), f, s, filesystem.New(f.home))
 				if response != nil {
 					t.Fatal("restart resurrected authority")
 				}

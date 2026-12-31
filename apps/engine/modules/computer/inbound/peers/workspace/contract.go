@@ -16,8 +16,6 @@ type workspaces interface {
 	AuthorizeReadDiagnostic(context.Context, workspacesvc.AuthorizeReadDiagnosticQuery) (*workspacesvc.AuthorizeReadDiagnosticResult, error)
 	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
 	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
-	Context(context.Context, workspacesvc.ContextQuery) (*workspacesvc.ContextResult, error)
-	Inspect(context.Context, workspacesvc.InspectQuery) (*workspacesvc.InspectResult, error)
 	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
 	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
 	Search(context.Context, workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error)
@@ -32,15 +30,6 @@ type Contract struct{ service workspaces }
 type Factory[Request any] func(context.Context, Request) (*Contract, error)
 
 func New(service workspaces) *Contract { return &Contract{service: service} }
-
-// app is the service, or the nil one, which refuses a cancelled or invalid
-// request before it needs its dependencies.
-func (c *Contract) app() workspaces {
-	if c.service == nil {
-		return (*workspacesvc.Service)(nil)
-	}
-	return c.service
-}
 
 // Failure is safe to cross the module boundary. No raw native error is exposed.
 type Failure struct {
@@ -81,12 +70,11 @@ type ReadResponse struct {
 }
 
 func (c *Contract) AuthorizeReadDiagnostic(ctx context.Context, request ReadRequest) (string, error) {
-	input := workspacesvc.AuthorizeReadDiagnosticQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
-		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath}
+	input := workspacesvc.AuthorizeReadDiagnosticQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath}
 	if request.Range != nil {
 		return "", workspace.Disclosed(authority.Fail("COMPUTER_INVALID_REQUEST", "contract"))
 	}
-	out, err := c.app().AuthorizeReadDiagnostic(ctx, input)
+	out, err := c.service.AuthorizeReadDiagnostic(ctx, input)
 	if err != nil {
 		return "", workspace.Disclosed(err)
 	}
@@ -97,21 +85,19 @@ func (c *Contract) AuthorizeReadDiagnostic(ctx context.Context, request ReadRequ
 }
 
 func (c *Contract) Read(ctx context.Context, request ReadRequest) (*ReadResponse, error) {
-	app := workspacesvc.ReadQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
-		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath}
+	app := workspacesvc.ReadQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath}
 	if request.Range != nil {
 		app.Range = &workspacesvc.Range{Offset: request.Range.Offset, Length: request.Range.Length}
 	}
-	out, err := c.app().Read(ctx, app)
+	out, err := c.service.Read(ctx, app)
 	if err != nil {
 		return nil, workspace.Disclosed(err)
 	}
 	if out == nil {
 		return nil, workspace.Disclosed(nil)
 	}
-	result := &ReadResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch,
-		ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID,
-		RelativePath: out.RelativePath, Text: out.Text, Bytes: out.Bytes, SHA256: out.SHA256, FileSHA256: out.FileSHA256}
+	result := &ReadResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID,
+		RelativePath: request.RelativePath, Text: out.Text, Bytes: out.Bytes, SHA256: out.SHA256, FileSHA256: out.FileSHA256}
 	if out.Page != nil {
 		result.Page = &Page{Offset: out.Page.Offset, Size: out.Page.Size}
 		if out.Page.NextOffset != nil {
@@ -148,15 +134,13 @@ type Unshown struct {
 }
 
 func (c *Contract) List(ctx context.Context, request ListRequest) (*ListResponse, error) {
-	out, err := c.app().List(ctx, workspacesvc.ListQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch,
-		ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
+	out, err := c.service.List(ctx, workspacesvc.ListQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath})
 	if err != nil {
 		return nil, workspace.Disclosed(err)
 	}
 	if out == nil {
 		return nil, workspace.Disclosed(nil)
 	}
-	return &ListResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch,
-		ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID,
-		RelativePath: out.RelativePath, Entries: slices.Clone(out.Entries), Truncated: out.Truncated, Unshown: Unshown(out.Unshown)}, nil
+	return &ListResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID,
+		RelativePath: request.RelativePath, Entries: slices.Clone(out.Entries), Truncated: out.Truncated, Unshown: Unshown(out.Unshown)}, nil
 }

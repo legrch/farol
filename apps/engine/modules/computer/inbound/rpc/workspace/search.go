@@ -40,12 +40,6 @@ func (*Server) Search(ctx context.Context, in *computerv1.SearchRequest) (*compu
 	if out == nil {
 		return nil, errMissing
 	}
-	// A mismatched owner result is unknown, never disclosed as success. The
-	// result does not repeat the pattern.
-	if request != (workspacect.SearchRequest{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID,
-		TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Pattern: request.Pattern}) {
-		return nil, errCrossed
-	}
 	if len(out.Matches) > 100 {
 		return nil, errInvalid
 	}

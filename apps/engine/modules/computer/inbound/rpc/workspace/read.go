@@ -41,12 +41,6 @@ func (*Server) Read(ctx context.Context, in *computerv1.ReadRequest) (*computerv
 	if out == nil {
 		return nil, errMissing
 	}
-	// A mismatched owner result is unknown, never disclosed as success.
-	if out.OwnerID != in.GetOwnerId() || out.SessionID != in.GetSessionId() || out.TaskID != in.GetTaskId() || out.TaskEpoch != in.GetTaskEpoch() ||
-		out.ParticipantID != in.GetParticipantId() || out.TurnID != in.GetTurnId() || out.Generation != in.GetGeneration() ||
-		out.CallID != in.GetCallId() || out.WorkspaceID != in.GetWorkspaceId() || out.RelativePath != in.GetRelativePath() {
-		return nil, errCrossed
-	}
 	return readResponse(out), nil
 }
 

@@ -26,8 +26,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	processrpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"

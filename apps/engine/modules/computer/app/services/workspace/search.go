@@ -11,35 +11,25 @@ import (
 )
 
 type SearchQuery struct {
-	OwnerID, SessionID, TaskID                 string
-	TaskEpoch                                  uint64
-	ParticipantID, TurnID                      string
-	Generation                                 uint64
-	CallID, WorkspaceID, RelativePath, Pattern string
+	WorkspaceID, RelativePath, Pattern string
 }
 
 type SearchResult struct {
-	OwnerID, SessionID, TaskID        string
-	TaskEpoch                         uint64
-	ParticipantID, TurnID             string
-	Generation                        uint64
-	CallID, WorkspaceID, RelativePath string
-	Matches                           []SearchMatch
-	ResultLimited, ScanLimited        bool
-	Unshown                           folder.Unshown
+	Matches                    []SearchMatch
+	ResultLimited, ScanLimited bool
+	Unshown                    folder.Unshown
 }
 
 // Search uses the selected operation's existing execution lease for both native
 // admission and final disclosure. It publishes no transport or fallback route.
-func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResult, error) {
+func (s leased) Search(ctx context.Context, request SearchQuery) (*SearchResult, error) {
 	if !workspace.ValidPattern(request.Pattern, workspace.UTF16Units) {
 		return nil, authority.Fail("WORKSPACE_INVALID_REQUEST", "contract")
 	}
-	binding := correlation{Binding: authority.Binding{Identity: authority.Identity{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch}, ParticipantID: request.ParticipantID, TurnID: request.TurnID}, generation: request.Generation, callID: request.CallID}
-	if err := s.withDiscovery(ctx, binding, func(*authority.Participant, *authority.Approval) error { return nil }); err != nil {
+	if err := s.withDiscovery(ctx, func(*authority.Participant, *authority.Approval) error { return nil }); err != nil {
 		return nil, err
 	}
-	caller := caller{identity: binding.Identity, participantID: request.ParticipantID, workspaceID: request.WorkspaceID, relativePath: request.RelativePath}
+	caller := s.caller(request.WorkspaceID, request.RelativePath)
 	admitted, err := s.admit(ctx, caller, authority.Search)
 	if err != nil {
 		return nil, err
@@ -68,7 +58,7 @@ func (s *Service) Search(ctx context.Context, request SearchQuery) (*SearchResul
 		for i, m := range result.Matches {
 			matches[i] = SearchMatch{Path: m.Path, Line: m.Line, Text: m.Text, Truncated: m.Truncated}
 		}
-		response = &SearchResult{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited, Unshown: result.Unshown}
+		response = &SearchResult{Matches: matches, ResultLimited: result.ResultLimited, ScanLimited: result.ScanLimited, Unshown: result.Unshown}
 	})
 	if err != nil {
 		return nil, err

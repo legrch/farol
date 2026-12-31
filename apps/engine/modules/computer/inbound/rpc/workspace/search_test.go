@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"math"
 	"strings"
 	"testing"
 	"time"
@@ -26,12 +25,11 @@ import (
 
 var searchBody = naming(`"workspaceId":"workspace","relativePath":"folder","pattern":"<a> & 🌊"`)
 
-// finds answers with what fill adds to the identity that was asked for.
+// finds answers with what fill adds to a plain answer.
 func finds(fill func(*workspacesvc.SearchResult)) answers {
 	return func(u *useCases) {
-		u.search = func(q workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
-			out := &workspacesvc.SearchResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
-				TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath}
+		u.search = func(workspacesvc.SearchQuery) (*workspacesvc.SearchResult, error) {
+			out := &workspacesvc.SearchResult{}
 			fill(out)
 			return out, nil
 		}
@@ -94,12 +92,6 @@ func searchExchanges() map[string]exchange {
 		"text with a delete":     says("bad\x7ftext"),
 		"text outside UTF-8":     says("\xff"),
 		"broken after a match":   matches(workspacesvc.SearchMatch{Path: "folder/file", Line: 1}, workspacesvc.SearchMatch{Path: "folder/file"}),
-		"another path":           finds(func(out *workspacesvc.SearchResult) { out.RelativePath = "other" }),
-		"another workspace":      finds(func(out *workspacesvc.SearchResult) { out.WorkspaceID = "other" }),
-		"identity left behind":   finds(func(out *workspacesvc.SearchResult) { *out = workspacesvc.SearchResult{} }),
-	}
-	for _, field := range identityFields {
-		given["crossed "+field] = finds(func(out *workspacesvc.SearchResult) { crossed(out, field) })
 	}
 	return joined(exchanges(searchBody, plain), answered(searchBody, given),
 		answered(naming(`"workspaceId":"workspace","relativePath":".","pattern":"x"`), map[string]answers{
@@ -127,8 +119,7 @@ func TestSearchAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	}}
 	over(Search(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(searchBody)})
-	if want := (workspacesvc.SearchQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
-		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
+	if want := (workspacesvc.SearchQuery{WorkspaceID: "workspace", RelativePath: "folder", Pattern: "<a> & 🌊"}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -195,7 +186,7 @@ func searchFixture(t *testing.T) (envelope.Method, *searchNativeFixture, *access
 			}
 			return nil, err
 		}
-		service, err := workspacesvc.NewForExecution(admitted, native, fake.Clock{At: now})
+		service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: fake.Clock{At: now}}), admitted)
 		if err != nil {
 			return nil, err
 		}

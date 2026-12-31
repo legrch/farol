@@ -40,11 +40,6 @@ func (*Server) Bootstrap(ctx context.Context, in *computerv1.BootstrapRequest) (
 	if out == nil {
 		return nil, errMissing
 	}
-	// A mismatched owner result is unknown, never disclosed as success.
-	if request != (workspacect.BootstrapRequest{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID,
-		TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativeDirectory: out.RelativeDirectory}) {
-		return nil, errCrossed
-	}
 	root, err := approvedRoot(out.ApprovedRoot)
 	if err != nil || len(out.Instructions) > 33 || !written(out.Root, out.Scope, out.Coverage, out.Consistency, out.Precedence) {
 		return nil, errInvalid

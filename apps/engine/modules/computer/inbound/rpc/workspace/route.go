@@ -47,7 +47,7 @@ func (r Route) leased(lease *execution.Lease, err error) (*workspacect.Contract,
 	if err != nil {
 		return nil, RouteFailure(err)
 	}
-	service, err := workspacesvc.NewForExecution(lease, r.route.Workspace, r.route.Clock)
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: r.route.Workspace, Clock: r.route.Clock}), lease)
 	if err != nil {
 		return nil, RouteFailure(err)
 	}

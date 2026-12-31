@@ -34,10 +34,9 @@ func open(t *testing.T, interceptors ...connect.ServerInterceptor) func(workspac
 	return Read(opened(t, interceptors...))
 }
 
-// readUse is the use case, which counts its calls. The nil service serves no
-// other call.
+// readUse is the use case, which counts its calls.
 type readUse struct {
-	*workspacesvc.Service
+	unused
 	calls  int
 	asked  workspacesvc.ReadQuery
 	answer func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
@@ -51,11 +50,10 @@ func (u *readUse) Read(ctx context.Context, query workspacesvc.ReadQuery) (*work
 
 type readAnswer = func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
 
-// gives answers with what fill adds to the identity that was asked for.
+// gives answers with what fill adds to a plain answer.
 func gives(fill func(*workspacesvc.ReadResult)) readAnswer {
-	return func(_ context.Context, q workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
-		out := &workspacesvc.ReadResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
-			TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, WorkspaceID: q.WorkspaceID, RelativePath: q.RelativePath, Text: "text", Bytes: 4}
+	return func(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error) {
+		out := &workspacesvc.ReadResult{Text: "text", Bytes: 4}
 		fill(out)
 		return out, nil
 	}
@@ -127,7 +125,6 @@ func readCases() map[string]readCase {
 		"answer over the frame": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) {
 			out.Text, out.Bytes = strings.Repeat("<", 262144), 262144
 		})},
-		"crossed answer":          {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.CallID = "another" })},
 		"answer outside the wire": {body: wholeBody, admissions: 1, calls: 1, answer: gives(func(out *workspacesvc.ReadResult) { out.SHA256 = "no digest" })},
 
 		"no factory": {body: wholeBody, answer: plain, factory: func(workspacect.Factory[workspacect.ReadRequest]) workspacect.Factory[workspacect.ReadRequest] {
@@ -213,8 +210,7 @@ func TestReadAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 		t.Fatalf("range %+v", use.asked.Range)
 	}
 	use.asked.Range = nil
-	if want := (workspacesvc.ReadQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
-		Generation: math.MaxUint64, CallID: "call", WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
+	if want := (workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}); use.asked != want {
 		t.Fatalf("asked %+v", use.asked)
 	}
 }
@@ -262,9 +258,9 @@ func TestReadRefusesACallWithoutItsCaller(t *testing.T) {
 	}
 }
 
-func readFixture(t *testing.T) (envelope.Method, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
+func readFixture(t *testing.T, lease ...func(*authority.Binding)) (envelope.Method, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
 	t.Helper()
-	contract, native, access, body := readContractFixture(t)
+	contract, native, access, body := readContractFixture(t, lease...)
 	return open(t)(only(contract), wire.Context{ProfileId: "test", BackendGeneration: "generation"}), native, access, body
 }
 
@@ -292,7 +288,11 @@ func TestReadMapsExactCorrelationAndUint64(t *testing.T) {
 func TestReadRefusalPreservesOwnerSourceAndRetry(t *testing.T) {
 	for _, mode := range []string{"escape", "revoked", "owner"} {
 		t.Run(mode, func(t *testing.T) {
-			method, native, access, body := readFixture(t)
+			var lease []func(*authority.Binding)
+			if mode == "owner" {
+				lease = append(lease, func(b *authority.Binding) { b.OwnerID = "other" })
+			}
+			method, native, access, body := readFixture(t, lease...)
 			code, source := "COMPUTER_PATH_INVALID", "task-grant"
 			switch mode {
 			case "escape":
@@ -301,7 +301,6 @@ func TestReadRefusalPreservesOwnerSourceAndRetry(t *testing.T) {
 				access.RevokeParticipant("participant")
 				code, source = "COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store"
 			case "owner":
-				body.OwnerId = "other"
 				code, source = "AUTHORITY_OWNER_MISMATCH", "task-grant"
 			}
 			out := invokeRead(t, method, body)

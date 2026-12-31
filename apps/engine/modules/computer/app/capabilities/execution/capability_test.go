@@ -391,9 +391,8 @@ func (n *native) List(context.Context, store.ListRequest) (*store.ListResponse, 
 	return &store.ListResponse{Entries: []string{"README.md"}}, nil
 }
 
-func request(f fixture) workspacesvc.ReadQuery {
-	g := f.ceiling.Participant.Grant
-	return workspacesvc.ReadQuery{OwnerID: g.OwnerID, SessionID: g.SessionID, TaskID: g.TaskID, TaskEpoch: g.TaskEpoch, ParticipantID: "main", TurnID: "body correlation", Generation: 99, CallID: "call", WorkspaceID: "work", RelativePath: "README.md"}
+func request() workspacesvc.ReadQuery {
+	return workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"}
 }
 
 func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
@@ -411,8 +410,11 @@ func TestExistingReadUsesOneLeaseAcrossAdmissionIOAndDisclosure(t *testing.T) {
 			f := newFixture(t)
 			l := lease(t, f, authority.Read)
 			n := &native{hook: func() { test.change(f) }}
-			s := workspacesvc.New(l, n, f.clock)
-			out, err := s.Read(context.Background(), request(f))
+			s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: f.clock}), l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := s.Read(context.Background(), request())
 			if n.reads != 1 {
 				t.Fatal("read replayed")
 			}
@@ -454,8 +456,11 @@ func TestCancelledOrExpiredBeforeNativeIOIsNotReminted(t *testing.T) {
 	l := lease(t, f, authority.Read)
 	f.clock.advance(15 * time.Second)
 	n := &native{}
-	s := workspacesvc.New(l, n, f.clock)
-	out, err := s.Read(context.Background(), request(f))
+	s, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: f.clock}), l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := s.Read(context.Background(), request())
 	if out != nil || n.reads != 0 {
 		t.Fatal("expired lease dispatched/reminted")
 	}

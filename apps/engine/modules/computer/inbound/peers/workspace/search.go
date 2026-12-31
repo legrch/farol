@@ -36,7 +36,7 @@ type SearchResponse struct {
 }
 
 func (c *Contract) Search(ctx context.Context, request SearchRequest) (*SearchResponse, error) {
-	out, err := c.app().Search(ctx, workspacesvc.SearchQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Pattern: request.Pattern})
+	out, err := c.service.Search(ctx, workspacesvc.SearchQuery{WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Pattern: request.Pattern})
 	if err != nil {
 		// Search adds the active helper's timeout classification without
 		// widening the shared Read/List error allowlist.
@@ -53,5 +53,5 @@ func (c *Contract) Search(ctx context.Context, request SearchRequest) (*SearchRe
 	for i, m := range out.Matches {
 		matches[i] = SearchMatch{Path: m.Path, Line: m.Line, Text: m.Text, Truncated: m.Truncated}
 	}
-	return &SearchResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, WorkspaceID: out.WorkspaceID, RelativePath: out.RelativePath, Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: Unshown(out.Unshown)}, nil
+	return &SearchResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, WorkspaceID: request.WorkspaceID, RelativePath: request.RelativePath, Matches: matches, ResultLimited: out.ResultLimited, ScanLimited: out.ScanLimited, Unshown: Unshown(out.Unshown)}, nil
 }

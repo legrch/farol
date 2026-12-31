@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
-	workspacect "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/workspace"
 	"github.com/legrch/farol/tests/support/files"
 )
 
@@ -99,7 +98,7 @@ type readFixture struct {
 	execution *executionsvc.Capability
 	lease     *executionsvc.Lease
 	native    *workspaceFixture
-	contract  *workspacect.Contract
+	reads     leasedReads
 }
 
 func readonly(t *testing.T, kind, operation string) readFixture {
@@ -156,58 +155,61 @@ func readonly(t *testing.T, kind, operation string) readFixture {
 		t.Fatal("lease lost fixed budget or selected binding")
 	}
 	native := &workspaceFixture{t: t, access: access, owner: f.owner}
-	service, err := workspacesvc.NewForExecution(lease, native, clock)
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: clock}), lease)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return readFixture{f, access, clock, execution, lease.(*executionsvc.Lease), native, workspacect.New(service)}
+	return readFixture{f, access, clock, execution, lease.(*executionsvc.Lease), native, service}
 }
-func invoke(t *testing.T, f readFixture, operation string, foreignTask bool) (bool, error) {
+func invoke(t *testing.T, f readFixture, operation string) (bool, error) {
 	t.Helper()
-	b := selected()
-	if foreignTask {
-		b.TaskID = "request-selected-other-task"
-	}
 	switch operation {
 	case "read":
-		out, err := f.contract.Read(context.Background(), workspacect.ReadRequest{
-			OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
-			ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 17, CallID: "read-call",
-			WorkspaceID: "work", RelativePath: "README.md"})
-		if err == nil && (out == nil || out.Text != "fixture rules" || out.CallID != "read-call") {
+		out, err := f.reads.Read(context.Background(), workspacesvc.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
+		if err == nil && (out == nil || out.Text != "fixture rules") {
 			t.Fatal("wrong read fixture result")
 		}
-		return out != nil, err
+		return out != nil, disclosed(err)
 	case "catalogue":
-		out, err := f.contract.Catalogue(context.Background(), workspacect.CatalogueRequest{
-			OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
-			ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 17, CallID: "catalogue-call"})
-		if err == nil && (out == nil || len(out.Workspaces) != 1 ||
-			out.Workspaces[0].WorkspaceID != "work" || out.CallID != "catalogue-call") {
+		out, err := f.reads.Catalogue(context.Background(), workspacesvc.CatalogueQuery{})
+		if err == nil && (out == nil || len(out.Workspaces) != 1 || out.Workspaces[0].WorkspaceID != "work") {
 			t.Fatal("wrong catalogue fixture result")
 		}
-		return out != nil, err
+		return out != nil, disclosed(err)
 	case "bootstrap":
-		out, err := f.contract.Bootstrap(context.Background(), workspacect.BootstrapRequest{
-			OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch,
-			ParticipantID: b.ParticipantID, TurnID: b.TurnID, Generation: 17, CallID: "bootstrap-call",
-			WorkspaceID: "work", RelativeDirectory: "."})
+		out, err := f.reads.Bootstrap(context.Background(), workspacesvc.BootstrapQuery{WorkspaceID: "work", RelativeDirectory: "."})
 		if err == nil {
-			if out == nil || !out.Complete || len(out.Instructions) != 1 ||
-				out.CallID != "bootstrap-call" {
+			if out == nil || !out.Complete || len(out.Instructions) != 1 {
 				t.Fatal("wrong bootstrap fixture result")
 			}
-			rules, ok := out.Instructions[0].(workspacect.ReadInstruction)
+			rules, ok := out.Instructions[0].(workspacesvc.ReadInstruction)
 			if !ok || rules.Text != "fixture rules" || rules.RelativePath != "AGENTS.md" {
 				t.Fatal("wrong bootstrap instruction mapping")
 			}
 		}
-		return out != nil, err
+		return out != nil, disclosed(err)
 	default:
 		t.Fatal("unknown operation fixture")
 		return false, nil
 	}
 }
+
+// disclosed is err as the module boundary publishes it.
+func disclosed(err error) error {
+	if err == nil {
+		return nil
+	}
+	return workspacedomain.Disclosed(err)
+}
+
+// leasedReads is what these tests ask of the service under one lease.
+type leasedReads interface {
+	Read(context.Context, workspacesvc.ReadQuery) (*workspacesvc.ReadResult, error)
+	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
+	Bootstrap(context.Context, workspacesvc.BootstrapQuery) (*workspacesvc.BootstrapResult, error)
+	Catalogue(context.Context, workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error)
+}
+
 func requireContractFailure(t *testing.T, err error, code string) {
 	t.Helper()
 	var failure *workspacedomain.Failure
@@ -222,7 +224,7 @@ func TestSelectedPeersComposeWithOneReadonlyLeaseOutsideOwnerGates(t *testing.T)
 			t.Run(kind+"/"+operation, func(t *testing.T) {
 				f := readonly(t, kind, operation)
 				deadline := f.lease.Deadline()
-				if present, err := invoke(t, f, operation, false); err != nil || !present {
+				if present, err := invoke(t, f, operation); err != nil || !present {
 					t.Fatal(err)
 				}
 				if f.native.calls == 0 || !f.lease.Deadline().Equal(deadline) {
@@ -258,7 +260,7 @@ func TestOwnerAndFixedDeadlineChangesAfterIODiscardAllCollectedOutput(t *testing
 						code = "AUTHORITY_EXPIRED"
 						f.native.afterFirst = func() { f.clock.now = f.lease.Deadline() }
 					}
-					present, err := invoke(t, f, operation, false)
+					present, err := invoke(t, f, operation)
 					if present || f.native.calls != 1 {
 						t.Fatal("stale output escaped or native call retried")
 					}
@@ -272,11 +274,15 @@ func TestRequestTaskIDsCannotSelectAdmissionOrReachWorkspace(t *testing.T) {
 	for _, kind := range []string{"chat", "task"} {
 		t.Run(kind, func(t *testing.T) {
 			f := readonly(t, kind, "read")
-			present, err := invoke(t, f, "read", true)
-			if present || f.native.calls != 0 {
+			// The route compares what a request expects with the admission it
+			// takes; only the selected binding gets a lease to read under.
+			expected := selected()
+			expected.TaskID = "request-selected-other-task"
+			lease, err := f.execution.Select(context.Background(), expected, authority.Read)
+			if lease != nil || f.native.calls != 0 {
 				t.Fatal("body selected native admission")
 			}
-			requireContractFailure(t, err, "AUTHORITY_TASK_MISMATCH")
+			requireContractFailure(t, workspacedomain.Disclosed(err), "AUTHORITY_TASK_MISMATCH")
 		})
 	}
 }
@@ -291,7 +297,7 @@ func TestAnotherReissueCannotExtendFirstPeerBoundLease(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.clock.now = deadline
-			present, err := invoke(t, f, "read", false)
+			present, err := invoke(t, f, "read")
 			if present || f.native.calls != 0 || !f.lease.Deadline().Equal(deadline) {
 				t.Fatal("expired first operation was renewed")
 			}

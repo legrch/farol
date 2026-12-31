@@ -39,7 +39,7 @@ type CatalogueResponse struct {
 }
 
 func (c *Contract) Catalogue(ctx context.Context, request CatalogueRequest) (*CatalogueResponse, error) {
-	out, err := c.app().Catalogue(ctx, workspacesvc.CatalogueQuery{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID})
+	out, err := c.service.Catalogue(ctx, workspacesvc.CatalogueQuery{})
 	if err != nil {
 		return nil, workspace.Disclosed(err)
 	}
@@ -54,7 +54,7 @@ func (c *Contract) Catalogue(ctx context.Context, request CatalogueRequest) (*Ca
 		}
 		entries = append(entries, mapped)
 	}
-	return &CatalogueResponse{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID, TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID, Workspaces: entries, Consistency: out.Consistency, Next: out.Next}, nil
+	return &CatalogueResponse{OwnerID: request.OwnerID, SessionID: request.SessionID, TaskID: request.TaskID, TaskEpoch: request.TaskEpoch, ParticipantID: request.ParticipantID, TurnID: request.TurnID, Generation: request.Generation, CallID: request.CallID, Workspaces: entries, Consistency: out.Consistency, Next: out.Next}, nil
 }
 
 // Match reports whether workspaceID is listed and usable. A listed entry that

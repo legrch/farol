@@ -14,15 +14,6 @@ import (
 	"github.com/legrch/farol/tests/support/files"
 )
 
-// Policy-only selected lease double. Native state and real Task/Chat are not
-// proved here; native Store + fixed lease integration vectors live in infra.
-type selectedAccess struct {
-	access
-	binding authority.Binding
-}
-
-func (a selectedAccess) Binding() authority.Binding { return a.binding }
-
 type discoveryNative struct {
 	files.Unasked
 	reads []string
@@ -60,16 +51,16 @@ func (n *discoveryNative) Inspect(ctx context.Context, r store.ListRequest) (*st
 	return out.Binding, nil
 }
 
-func discoveryFixture(t *testing.T) (*Service, *authorities, *approvals, *discoveryNative, *clock, CatalogueQuery) {
+func discoveryFixture(t *testing.T) (leased, *authorities, *approvals, *discoveryNative, *clock, CatalogueQuery) {
 	t.Helper()
-	_, p, a, _, c, r := fixture(t)
+	_, p, a, _, c, _ := fixture(t)
 	n := &discoveryNative{}
-	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
-	s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
+	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: "critic", TurnID: "turn"}
+	s, err := For(New(Dependencies{Workspace: n, Clock: c}), selectedAccess{access: access{p: p, a: a}, binding: binding})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return s, p, a, n, c, CatalogueQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID}
+	return s, p, a, n, c, CatalogueQuery{}
 }
 func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 	s, p, a, n, _, r := discoveryFixture(t)
@@ -82,11 +73,11 @@ func TestCatalogueSealedSubtreeIDsOnlyAndTwoCompletePasses(t *testing.T) {
 	if !slices.Equal(n.lists, []string{"second:.", "work:.", "second:.", "work:."}) || len(n.reads) != 0 || len(out.Workspaces) != 2 || out.Workspaces[0].WorkspaceID != "second" || out.Workspaces[1].WorkspaceID != "work" {
 		t.Fatalf("wrong candidates/order: %#v %#v", out, n.lists)
 	}
-	if out.Consistency != "twice-checked current authority and physical roots; not an atomic filesystem snapshot" || out.Next != "Use the exact workspaceId with computer_workspace_bootstrap before working in that folder. Folder names and paths are not workspace IDs." || out.CallID != r.CallID || out.Generation != r.Generation || out.TurnID != r.TurnID {
-		t.Fatal("lost labels/correlation")
+	if out.Consistency != "twice-checked current authority and physical roots; not an atomic filesystem snapshot" || out.Next != "Use the exact workspaceId with computer_workspace_bootstrap before working in that folder. Folder names and paths are not workspace IDs." {
+		t.Fatal("lost labels")
 	}
 }
-func twoWorkspaceCatalogue(t *testing.T) (*Service, *discoveryNative, CatalogueQuery) {
+func twoWorkspaceCatalogue(t *testing.T) (leased, *discoveryNative, CatalogueQuery) {
 	t.Helper()
 	s, p, a, n, _, r := discoveryFixture(t)
 	p.p.Grant.Workspaces = []authority.Scope{{WorkspaceID: "second", Root: "/second", Mode: authority.Subtree, Access: authority.ReadAccess}, p.p.Grant.Workspaces[0]}
@@ -251,29 +242,24 @@ func TestCatalogueRefusalDiscardsEarlierRootsWithoutRetry(t *testing.T) {
 	expectFailure(t, err, "WORKSPACE_ROOT_CHANGED", "native-workspace")
 }
 func TestDiscoveryRequiresSelectedExecutionAndMatchingCaller(t *testing.T) {
-	for _, change := range []func(*CatalogueQuery){func(r *CatalogueQuery) { r.SessionID = "other" }, func(r *CatalogueQuery) { r.TaskID = "other" }, func(r *CatalogueQuery) { r.TaskEpoch++ }, func(r *CatalogueQuery) { r.ParticipantID = "other" }, func(r *CatalogueQuery) { r.TurnID = "other" }} {
+	for _, test := range []struct {
+		code, source string
+		change       func(*authority.Binding)
+	}{
+		{"AUTHORITY_TASK_MISMATCH", "task-grant", func(b *authority.Binding) { b.SessionID = "other" }},
+		{"AUTHORITY_TASK_MISMATCH", "task-grant", func(b *authority.Binding) { b.TaskID = "other" }},
+		{"AUTHORITY_TASK_MISMATCH", "task-grant", func(b *authority.Binding) { b.TaskEpoch++ }},
+		{"COMPUTER_PARTICIPANT_NOT_FOUND", "authority-store", func(b *authority.Binding) { b.ParticipantID = "other" }},
+		{"AUTHORITY_OWNER_MISMATCH", "task-grant", func(b *authority.Binding) { b.OwnerID = "other" }},
+	} {
 		s, _, _, n, _, r := discoveryFixture(t)
-		change(&r)
+		test.change(&s.selected)
 		out, err := s.Catalogue(context.Background(), r)
 		if out != nil || len(n.lists) != 0 {
-			t.Fatal("body selected trusted task")
+			t.Fatal("a foreign lease was admitted")
 		}
-		expectFailure(t, err, "AUTHORITY_TASK_MISMATCH", "task-grant")
+		expectFailure(t, err, test.code, test.source)
 	}
-	s, _, _, n, _, r := discoveryFixture(t)
-	r.OwnerID = "other"
-	out, err := s.Catalogue(context.Background(), r)
-	if out != nil || len(n.lists) != 0 {
-		t.Fatal("body selected owner")
-	}
-	expectFailure(t, err, "AUTHORITY_OWNER_MISMATCH", "task-grant")
-	s, _, _, _, _, r = discoveryFixture(t)
-	s.selected = nil
-	out, err = s.Catalogue(context.Background(), r)
-	if out != nil {
-		t.Fatal("default admitted catalogue")
-	}
-	expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
 func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) {
@@ -283,32 +269,28 @@ func TestNewForExecutionRejectsIncompleteBindingAndCapturesItOnce(t *testing.T) 
 		func(b *authority.Binding) { b.TurnID = strings.Repeat("😀", 61) },
 		func(b *authority.Binding) { b.SessionID = string([]byte{255}) },
 	} {
-		_, p, a, n, c, r := discoveryFixture(t)
-		binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
+		s, p, a, _, _, _ := discoveryFixture(t)
+		binding := s.selected
 		change(&binding)
-		s, err := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
-		if s != nil {
-			t.Fatal("incomplete binding admitted")
-		}
+		_, err := For(s.Service, selectedAccess{access: access{p: p, a: a}, binding: binding})
 		expectFailure(t, err, "AUTHORITY_TASK_MISMATCH", "task-grant")
 	}
-	s, p, a, n, c, r := discoveryFixture(t)
-	ordinary := New(access{p: p, a: a}, n, c)
-	out, err := ordinary.Catalogue(context.Background(), r)
-	if out != nil || len(n.lists) != 0 {
-		t.Fatal("ordinary constructor inferred execution")
+	s, p, a, _, c, r := discoveryFixture(t)
+	lease := &selectedAccess{access: access{p: p, a: a}, binding: s.selected}
+	for _, missing := range []*Service{nil, New(Dependencies{Clock: c}), New(Dependencies{Workspace: s.workspace})} {
+		_, err := For(missing, lease)
+		expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 	}
+	_, err := For(s.Service, nil)
 	expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-	boot, err := ordinary.Bootstrap(context.Background(), bootstrapRequest(r, "."))
-	if boot != nil || len(n.lists) != 0 {
-		t.Fatal("ordinary constructor admitted bootstrap")
+	// The captured binding cannot be changed by mutation of the lease value.
+	bound, err := For(s.Service, lease)
+	if err != nil {
+		t.Fatal(err)
 	}
-	expectFailure(t, err, "COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
-	// The captured correlation cannot be changed by mutation of a copied value.
-	binding := *s.selected
-	binding.TurnID = "other"
-	if out, err := s.Catalogue(context.Background(), r); err != nil || out == nil {
-		t.Fatal("correlation value aliases caller")
+	lease.binding.TurnID = "other"
+	if out, err := bound.Catalogue(context.Background(), r); err != nil || out == nil || bound.selected != s.selected {
+		t.Fatal("binding value aliases caller")
 	}
 }
 func TestCatalogueAccepts32CandidatesAndUTF16Boundary(t *testing.T) {
@@ -345,14 +327,9 @@ func TestCatalogueChangesBetweenCompletePassesDiscardCollection(t *testing.T) {
 }
 
 func TestCatalogueRequiresInspectionRatherThanFallingBackToList(t *testing.T) {
-	_, p, a, n, c, r := contextFixture(t)
-	binding := authority.Binding{Identity: p.p.Grant.Identity, ParticipantID: r.ParticipantID, TurnID: r.TurnID}
-	s, failure := NewForExecution(selectedAccess{access: access{p: p, a: a}, binding: binding}, n, c)
-	if failure != nil {
-		t.Fatal(failure)
-	}
+	s, _, _, n, _, _ := fixture(t)
 	n.list.Entries = []string{"unused"}
-	out, err := s.Catalogue(context.Background(), CatalogueQuery{OwnerID: r.OwnerID, SessionID: r.SessionID, TaskID: r.TaskID, TaskEpoch: r.TaskEpoch, ParticipantID: r.ParticipantID, TurnID: r.TurnID, Generation: r.Generation, CallID: r.CallID})
+	out, err := s.Catalogue(context.Background(), CatalogueQuery{})
 	if out != nil || n.lists != 0 {
 		t.Fatal("missing inspector fell back to enumeration")
 	}

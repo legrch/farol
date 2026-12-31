@@ -70,6 +70,14 @@ func (w *lostResponse) Write(p []byte) (int, error) {
 
 func (w *lostResponse) Close() error { return w.target.Close() }
 
+// fixtureLease is the one admission this program trusts: it binds every read
+// to the identity its startup admitted, over its own in-memory owner.
+type fixtureLease struct{ *accessrepo.Repository }
+
+func (fixtureLease) Binding() authority.Binding {
+	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
+}
+
 func run() error {
 	rootArg := flag.String("root", "", "trusted disposable physical workspace")
 	revoke := flag.Bool("revoke-after-read", false, "trusted revocation seam")
@@ -104,7 +112,11 @@ func run() error {
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := observedWorkspace{Workspace: filesystem.New(root + "-home"), access: access, revoke: *revoke, race: *race}
-	contract := workspacect.New(workspacesvc.New(access, native, clock{at: now}))
+	reads, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: clock{at: now}}), fixtureLease{access})
+	if err != nil {
+		return err
+	}
+	contract := workspacect.New(reads)
 	registry := connect.NewServer()
 	workspacerpc.New().Register(registry)
 	opened, err := rpc.Bind(registry, workspacerpc.OuterName, computerv1connect.WorkspaceServiceReadProcedure)

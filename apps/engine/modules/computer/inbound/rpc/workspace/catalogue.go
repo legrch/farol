@@ -39,11 +39,6 @@ func (*Server) Catalogue(ctx context.Context, in *computerv1.CatalogueRequest) (
 	if out == nil {
 		return nil, errMissing
 	}
-	// A mismatched owner result is unknown, never disclosed as success.
-	if request != (workspacect.CatalogueRequest{OwnerID: out.OwnerID, SessionID: out.SessionID, TaskID: out.TaskID, TaskEpoch: out.TaskEpoch, ParticipantID: out.ParticipantID,
-		TurnID: out.TurnID, Generation: out.Generation, CallID: out.CallID}) {
-		return nil, errCrossed
-	}
 	if len(out.Workspaces) > 32 || !written(out.Consistency, out.Next) {
 		return nil, errInvalid
 	}

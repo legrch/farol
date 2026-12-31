@@ -66,7 +66,7 @@ func searchContractFixture(t *testing.T) (*Contract, *searchContractNative, *sea
 	}
 	access := &searchContractAccess{p: p, a: a, binding: authority.Binding{Identity: identity, ParticipantID: "main", TurnID: "turn"}}
 	n := &searchContractNative{result: &store.SearchResponse{Binding: &store.DirectoryBinding{Root: "/work", RelativePath: ".", ApprovedRoot: port.Root{Path: "/work", Device: "1", Inode: "2"}}, Matches: []store.SearchMatch{{Path: "Note with spaces 🌊.md", Line: 2, Text: "# Known Markdown", Truncated: true}}, ResultLimited: true, ScanLimited: true}}
-	service, err := workspacesvc.NewForExecution(access, n, fake.Clock{At: now})
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: n, Clock: fake.Clock{At: now}}), access)
 	if err != nil {
 		t.Fatal(err)
 	}

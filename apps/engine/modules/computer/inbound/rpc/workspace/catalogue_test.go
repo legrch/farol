@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"strings"
 	"testing"
 	"time"
@@ -21,18 +20,16 @@ import (
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
-	"github.com/legrch/farol/pkg/fake"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/files"
 )
 
-// catalogues answers with what fill adds to the identity that was asked for.
+// catalogues answers with what fill adds to a plain answer.
 func catalogues(fill func(*workspacesvc.CatalogueResult)) answers {
 	return func(u *useCases) {
-		u.catalogue = func(q workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
-			out := &workspacesvc.CatalogueResult{OwnerID: q.OwnerID, SessionID: q.SessionID, TaskID: q.TaskID, TaskEpoch: q.TaskEpoch, ParticipantID: q.ParticipantID,
-				TurnID: q.TurnID, Generation: q.Generation, CallID: q.CallID, Consistency: "twice-checked", Next: "bootstrap"}
+		u.catalogue = func(workspacesvc.CatalogueQuery) (*workspacesvc.CatalogueResult, error) {
+			out := &workspacesvc.CatalogueResult{Consistency: "twice-checked", Next: "bootstrap"}
 			fill(out)
 			return out, nil
 		}
@@ -98,15 +95,11 @@ func catalogueExchanges() map[string]exchange {
 		"no consistency":                       catalogues(func(out *workspacesvc.CatalogueResult) { out.Consistency = "" }),
 		"next step outside UTF-8":              catalogues(func(out *workspacesvc.CatalogueResult) { out.Next = "\xff" }),
 		"next step over its bound":             catalogues(func(out *workspacesvc.CatalogueResult) { out.Next = strings.Repeat("x", 4097) }),
-		"identity left behind":                 catalogues(func(out *workspacesvc.CatalogueResult) { *out = workspacesvc.CatalogueResult{} }),
 	}
 	for name, root := range brokenRoots() {
 		entry := usable
 		entry.ApprovedRoot = root
 		given[name] = entries(entry)
-	}
-	for _, field := range identityFields {
-		given["crossed "+field] = catalogues(func(out *workspacesvc.CatalogueResult) { crossed(out, field) })
 	}
 	cases := joined(exchanges(identityBody, plain), answered(identityBody, given), refusedBodies(plain, map[string]string{
 		"a workspace": naming(`"workspaceId":"workspace"`),
@@ -143,8 +136,7 @@ func TestCatalogueAsksTheUseCaseForTheWholeRequest(t *testing.T) {
 	}}
 	over(Catalogue(opened(t)))(func(context.Context) (*workspacect.Contract, error) { return workspacect.New(use), nil }, testPeer).
 		Handle(context.Background(), envelope.Request{RequestID: "request", Body: json.RawMessage(identityBody)})
-	if want := (workspacesvc.CatalogueQuery{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "turn",
-		Generation: math.MaxUint64, CallID: "call"}); asked != want {
+	if want := (workspacesvc.CatalogueQuery{}); asked != want {
 		t.Fatalf("asked %+v", asked)
 	}
 }
@@ -271,11 +263,7 @@ func discoveryContract(t *testing.T) (*workspacect.Contract, *discoveryWorkspace
 	access.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
 	selected := discoveryAccess{Repository: access, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
-	service, err := workspacesvc.NewForExecution(selected, native, fake.Clock{At: now})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return workspacect.New(service), native
+	return contracted(t, selected, native, now), native
 }
 
 func TestDiscoveryOwningContractMapsExactCorrelationAndVariants(t *testing.T) {
@@ -425,10 +413,10 @@ func converse(t *testing.T, methods map[string]envelope.Method, requests ...wire
 
 // A service without a lease refuses: valid correlation on the wire makes none.
 func TestDiscoveryDoesNotCreateAnExecutionLease(t *testing.T) {
-	contract := workspacect.New(workspacesvc.New(nil, nil, nil))
+	_, unleased := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{}), nil)
 	for _, found := range discoveries(t) {
 		calls := 0
-		out, err := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return contract, nil }, testPeer).
+		out, err := found.serve(func(context.Context) (*workspacect.Contract, error) { calls++; return nil, RouteFailure(unleased) }, testPeer).
 			Handle(context.Background(), envelope.Request{RequestID: "r", Body: json.RawMessage(found.body)})
 		if err != nil || out.Status != "refused" || out.Code != "COMPUTER_AUTHORITY_STORE_UNAVAILABLE" || calls != 1 {
 			t.Fatal("wire manufactured an execution lease")

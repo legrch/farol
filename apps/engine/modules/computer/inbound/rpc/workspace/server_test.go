@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -227,7 +228,7 @@ func (w *readWorkspace) List(context.Context, store.ListRequest) (*store.ListRes
 	panic("not used")
 }
 
-func readContractFixture(t *testing.T) (*workspacect.Contract, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
+func readContractFixture(t *testing.T, lease ...func(*authority.Binding)) (*workspacect.Contract, *readWorkspace, *accessrepo.Repository, wire.ComputerReadRequest) {
 	t.Helper()
 	now := time.Date(2026, 10, 2, 20, 0, 0, 0, time.UTC)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 17, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -243,9 +244,23 @@ func readContractFixture(t *testing.T) (*workspacect.Contract, *readWorkspace, *
 	access.PutApproval(approval)
 	access.PutParticipant(*participant)
 	native := &readWorkspace{result: store.ReadResponse{Text: "🌊", Bytes: 4, SHA256: strings.Repeat("a", 64)}}
-	contract := workspacect.New(workspacesvc.New(access, native, fake.Clock{At: now}))
+	binding := authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}
+	for _, change := range lease {
+		change(&binding)
+	}
+	contract := contracted(t, discoveryAccess{Repository: access, binding: binding}, native, now)
 	body := wire.ComputerReadRequest{OwnerId: "owner", SessionId: "session", TaskId: "task", TaskEpoch: "9007199254740993", ParticipantId: "participant", TurnId: "turn", Generation: "18446744073709551615", CallId: "call", WorkspaceId: "workspace", RelativePath: "note.md"}
 	return contract, native, access, body
+}
+
+// contracted is the contract over the module's own service under one lease.
+func contracted(t *testing.T, lease capability.ExecutionAccessRepository, native store.Workspace, now time.Time) *workspacect.Contract {
+	t.Helper()
+	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Dependencies{Workspace: native, Clock: fake.Clock{At: now}}), lease)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workspacect.New(service)
 }
 
 func invokeRead(t *testing.T, method envelope.Method, body any) *envelope.Outcome {

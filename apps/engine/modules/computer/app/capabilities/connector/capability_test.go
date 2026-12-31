@@ -498,7 +498,6 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 	for _, fence := range []bool{false, true} {
 		f := newFixture(t)
 		l := lease(t, publish(t, f))
-		b := l.Binding()
 		r := &reader{hook: func() {
 			if fence {
 				f.guard.change(func(g *guard) { g.current = false })
@@ -506,8 +505,11 @@ func TestFinalDisclosureUsesOneExistingExecutionLease(t *testing.T) {
 				t.Fatal(err)
 			}
 		}}
-		w := workspace.New(l, r, f.clock)
-		out, err := w.Read(ctx, workspace.ReadQuery{OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: "provider-body-is-only-correlation", WorkspaceID: "work", RelativePath: "README.md"})
+		w, err := workspace.For(workspace.New(workspace.Dependencies{Workspace: r, Clock: f.clock}), l)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := w.Read(ctx, workspace.ReadQuery{WorkspaceID: "work", RelativePath: "README.md"})
 		if out != nil || r.reads != 1 {
 			t.Fatal("refused bytes disclosed or IO replayed")
 		}

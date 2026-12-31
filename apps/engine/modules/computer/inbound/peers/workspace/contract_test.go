@@ -2,11 +2,9 @@ package workspace
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	workspacesvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 )
 
 // held keeps the query each call gave and the results it answers with.
@@ -49,23 +47,5 @@ func TestCallerValuesStayApartFromWhatTheServiceHolds(t *testing.T) {
 	list.Entries[0] = "changed"
 	if next != 2 || owner.list.Entries[0] != "kept" {
 		t.Fatal("caller changed the held results", next, owner.list.Entries)
-	}
-}
-
-// An absent service still refuses what the service refuses before it needs a
-// dependency.
-func TestAbsentServiceKeepsItsEarlyRefusals(t *testing.T) {
-	cancelled, cancel := context.WithCancel(context.Background())
-	cancel()
-	for name, c := range map[string]*Contract{"zero": {}, "nil": New(nil), "typed nil": New((*workspacesvc.Service)(nil))} {
-		t.Run(name, func(t *testing.T) {
-			var out *workspace.Failure
-			if _, err := c.Search(context.Background(), SearchRequest{}); !errors.As(err, &out) || out.Code != "WORKSPACE_INVALID_REQUEST" {
-				t.Fatalf("search = %v", err)
-			}
-			if _, err := c.List(cancelled, ListRequest{}); !errors.As(err, &out) || out.Code != "WORKSPACE_REQUEST_CANCELLED" {
-				t.Fatalf("list = %v", err)
-			}
-		})
 	}
 }
