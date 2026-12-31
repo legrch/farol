@@ -93,7 +93,7 @@ Where the object belongs to one call (a slot, the recheck of a caller), a packag
 function `For(service, object)` binds it for that call. The baseline lists what is
 not moved yet. One of its groups stays on purpose: the current turn, its send
 authorization and the live conversation of a chat
-(`chat/app/capabilities/lifecycle` and `chat/app/services/turn`). The object is
+(`chat/app/capabilities/lifecycle` and `chat/app/capabilities/turn`). The object is
 the proof that the caller still holds this very turn. A lookup by its number
 could reach the turn that replaced it.
 

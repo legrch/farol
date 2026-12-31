@@ -13,7 +13,6 @@ import (
 	chatoperation "github.com/legrch/farol/apps/engine/modules/chat/app/services/operation"
 	chatread "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
 	chattask "github.com/legrch/farol/apps/engine/modules/chat/app/services/task"
-	operationrpc "github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/operation"
 	turnclock "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/clock"
 	chatlease "github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	conversationpeer "github.com/legrch/farol/apps/engine/modules/chat/infra/peers/conversation"
@@ -40,9 +39,9 @@ func readOnlyTask(state func(func(string) error) error, previews *chatpreview.Ca
 		deps := chatread.Dependencies{
 			Previews: previews, Tasks: prepared, Models: selection.New(),
 			Intents: readintents.New(intentct.New(intentsvc.Previews{Service: computer.intents}), workspacerpc.ReadOver(computer.route.Selected), envelope.NewID),
+			Sender:  chat.Live,
 			Clock:   systemclock.System{}, NewID: envelope.NewID,
 		}
-		operationrpc.ConnectRead(&deps, chat.Service)
 		owned, err = chatread.New(deps)
 		return err
 	})

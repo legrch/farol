@@ -2,15 +2,13 @@ package turn
 
 import (
 	"context"
+	"testing"
 
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
-func (l *scriptedLive) WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error {
-	if err := l.run(ctx, "state"); err != nil {
-		return err
-	}
-	state := l.state
-	state.ProviderConversationID = l.name
-	return inspect(state)
+func TestTheStateIsReadOfItsTurn(t *testing.T) {
+	passes(t, func(s *Service, ctx context.Context) (*StateResult, error) {
+		return s.State(ctx, StateQuery{Handle: "handle"})
+	}, []any{"state", "handle"}, &StateResult{Binding: binding, State: domainconversation.State{Phase: "queued"}})
 }

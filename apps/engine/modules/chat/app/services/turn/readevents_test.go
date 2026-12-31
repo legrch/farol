@@ -2,13 +2,13 @@ package turn
 
 import (
 	"context"
+	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 )
 
-func (l *scriptedLive) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
-	if err := l.run(ctx, "events"); err != nil {
-		return nil, err
-	}
-	return []stream.Frame{{Sequence: after + 1}}, nil
+func TestTheFramesAreReadAfterTheOneNamed(t *testing.T) {
+	passes(t, func(s *Service, ctx context.Context) (*ReadEventsResult, error) {
+		return s.ReadEvents(ctx, ReadEventsQuery{Handle: "handle", After: 7})
+	}, []any{"events", "handle", uint64(7)}, &ReadEventsResult{Frames: []stream.Frame{{Sequence: 8}}})
 }

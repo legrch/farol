@@ -211,25 +211,24 @@ func createTurn(ctx context.Context, chat *container.ChatIngress, operation stri
 	return &wire.ChatHandle{HandleId: out.Handle, Binding: wire.ChatTurnBinding{ProfileId: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerId: b.OwnerID, SessionId: b.SessionID, TaskId: b.TaskID, TaskEpoch: envelope.Decimal(b.TaskEpoch), ParticipantId: b.ParticipantID, TurnId: b.TurnID, OperationId: b.OperationID, TurnGeneration: envelope.Decimal(b.TurnGeneration)}}, nil
 }
 
-// heldTurn is a retained turn as a program reaches it: its handle and the
-// service of the turns.
+// heldTurn is a retained turn: its handle and the live turns it is one of.
 type heldTurn struct {
 	id    string
-	turns *turnsvc.Service
+	turns *container.ChatIngress
 }
 
 func (h heldTurn) Send(ctx context.Context) error {
-	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.id})
+	_, err := h.turns.Live.Send(ctx, h.id)
 	return err
 }
 
 func (h heldTurn) Observe(ctx context.Context, deadline uint64) error {
-	_, err := h.turns.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
+	_, err := h.turns.Service.Observe(ctx, turnsvc.ObserveCommand{Handle: h.id, DeadlineMillis: deadline})
 	return err
 }
 
 func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
-	out, err := h.turns.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.id})
+	out, err := h.turns.Service.ReadEvents(ctx, turnsvc.ReadEventsQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +236,7 @@ func (h heldTurn) Events(ctx context.Context) ([]stream.Frame, error) {
 }
 
 func (h heldTurn) Result(ctx context.Context) (*domainconversation.Result, error) {
-	out, err := h.turns.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
+	out, err := h.turns.Service.Read(ctx, turnsvc.ReadQuery{Handle: h.id})
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +244,7 @@ func (h heldTurn) Result(ctx context.Context) (*domainconversation.Result, error
 }
 
 func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
-	out, err := h.turns.State(ctx, turnsvc.StateQuery{Handle: h.id})
+	out, err := h.turns.Service.State(ctx, turnsvc.StateQuery{Handle: h.id})
 	if err != nil {
 		return domainconversation.State{}, err
 	}
@@ -253,7 +252,7 @@ func (h heldTurn) State(ctx context.Context) (domainconversation.State, error) {
 }
 
 func (h heldTurn) Acknowledge(ctx context.Context, resultID string) error {
-	_, err := h.turns.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
+	_, err := h.turns.Service.Acknowledge(ctx, turnsvc.AcknowledgeCommand{Handle: h.id, ResultID: resultID})
 	return err
 }
 
@@ -267,11 +266,11 @@ func (f *chatComputerFixture) prepare(t *testing.T, id string) {
 		t.Fatal(err)
 	}
 	written := len(f.journal.entries)
-	out, err := f.ingress.Service.Send(ctx, turnsvc.SendCommand{Handle: other})
-	if err != nil || out.Sent {
-		t.Fatal("prepare", out, err)
+	sent, err := f.ingress.Live.Send(ctx, other)
+	if err != nil || sent {
+		t.Fatal("prepare", sent, err)
 	}
-	state, err := (heldTurn{id, f.ingress.Service}).State(ctx)
+	state, err := (heldTurn{id, f.ingress}).State(ctx)
 	if err != nil {
 		t.Fatal("prepare", err)
 	}
@@ -291,7 +290,7 @@ func (f *chatComputerFixture) start(t *testing.T, operation string, input wire.C
 		t.Fatal(err)
 	}
 	f.prepare(t, h.HandleId)
-	actual := heldTurn{h.HandleId, f.ingress.Service}
+	actual := heldTurn{h.HandleId, f.ingress}
 	if err = actual.Send(ctx); err != nil {
 		t.Fatal("send", err)
 	}

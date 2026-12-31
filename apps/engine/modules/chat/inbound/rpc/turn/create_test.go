@@ -7,8 +7,8 @@ import (
 	"math"
 	"testing"
 
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
@@ -61,7 +61,7 @@ func TestChatFollowRefusesATurnGenerationThatCannotAdvance(t *testing.T) {
 	binding.TurnGeneration = math.MaxUint64
 	live := f.staged(t, published(t, contracted(binding)))
 	ctx := context.Background()
-	if err := f.shared.Retain(ctx, id, contracted(binding), live, nil); err != turnsvc.ErrHandleRefused {
+	if err := f.shared.Retain(ctx, id, contracted(binding), live, nil); err != capability.ErrHandleRefused {
 		t.Fatal("an existing handle accepted another generation")
 	}
 	// Give the overflow fixture its own handle so the follow actually sees it.
@@ -110,9 +110,9 @@ func (r refusing) Create(ctx context.Context, in domainconversation.Input) (capa
 // A failure that would refuse another call leaves this one unknown: its turn is
 // there, and the operation ID is spent.
 func TestAFailedAdmissionStaysUnknownOnTheWire(t *testing.T) {
-	for name, cause := range map[string]error{"refusal": refused("chat_start_invalid"), "handle": turnsvc.ErrHandleRefused} {
+	for name, cause := range map[string]error{"refusal": refused("chat_start_invalid"), "handle": capability.ErrHandleRefused} {
 		t.Run(name, func(t *testing.T) {
-			f := newChatFixture(t, func(parts *turnsvc.Dependencies) {
+			f := newChatFixture(t, func(parts *turncap.Dependencies) {
 				parts.Conversations = refusing{parts.Conversations, fmt.Errorf("wrapped: %w", cause)}
 			})
 			out, err := f.call(t, "chat.conversation.create", "operation", chatInput(false))

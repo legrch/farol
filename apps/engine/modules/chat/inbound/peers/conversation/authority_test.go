@@ -79,7 +79,7 @@ func TestFacadeCreateAuthorizedFinalHandleSendCannotBypass(t *testing.T) {
 			}
 			mustRetain(t, turns, "handle", i.Binding, h, nil)
 			send := func() error {
-				_, err := service.Send(ctx, turn.SendCommand{Handle: "handle"})
+				_, err := service.live.Send(ctx, "handle")
 				return err
 			}
 			if err := send(); err != nil || calls != 1 {

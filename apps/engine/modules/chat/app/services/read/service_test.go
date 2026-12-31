@@ -165,11 +165,12 @@ func (m models) Resolve(policy selection.TaskPolicy, _ selection.ModelRequest, _
 
 type sending struct{ *world }
 
-func (s sending) Send(_ context.Context, handle string) error {
+func (s sending) Send(_ context.Context, handle string) (bool, error) {
 	if handle != "handle" {
 		s.t.Error(handle)
 	}
-	return s.say("send")
+	err := s.say("send")
+	return err == nil, err
 }
 
 func (w *world) NowMillis() uint64 { return w.now }

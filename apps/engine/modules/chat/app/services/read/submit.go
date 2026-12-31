@@ -88,7 +88,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	if s.parts.Clock.NowMillis()-began > uint64(budget.Milliseconds()) {
 		return result, nil
 	}
-	err = s.parts.Sender.Send(ctx, started.Turn.HandleID)
+	_, err = s.parts.Sender.Send(ctx, started.Turn.HandleID)
 	// The message was not sent and its turn has ended, which the next question
 	// about the turn answers.
 	if err != nil && !errors.Is(err, client.ErrNotHandedOut) {

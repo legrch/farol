@@ -71,14 +71,14 @@ func runningFacade(t *testing.T) (*lifecycle.Capability, *runningBrowser, *journ
 }
 
 // runningHandle is a turn that has been sent and has its first delta.
-func runningHandle(t *testing.T) (*conversation.Handle, *turn.Service, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
+func runningHandle(t *testing.T) (*conversation.Handle, *served, *runningBrowser, *journal, *memoryresults.Store, conversation.Binding) {
 	t.Helper()
 	s, b, j, m, i := runningFacade(t)
 	f, service, turns := turnsOver(t, s)
 	ctx := context.Background()
 	h := mustPromote(t, f, i)
 	mustRetain(t, turns, "handle", i.Binding, h, nil)
-	if _, err := service.Send(ctx, turn.SendCommand{Handle: "handle"}); err != nil {
+	if _, err := service.live.Send(ctx, "handle"); err != nil {
 		t.Fatal(err)
 	}
 	for n := 0; n < 2; n++ {
@@ -86,7 +86,7 @@ func runningHandle(t *testing.T) (*conversation.Handle, *turn.Service, *runningB
 	}
 	return h, service, b, j, m, i.Binding
 }
-func observeTurn(t *testing.T, service *turn.Service) {
+func observeTurn(t *testing.T, service *served) {
 	t.Helper()
 	if _, err := service.Observe(context.Background(), turn.ObserveCommand{Handle: "handle", DeadlineMillis: 100}); err != nil {
 		t.Fatal(err)

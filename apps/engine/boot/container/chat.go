@@ -12,6 +12,7 @@ import (
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -82,14 +83,15 @@ func (r *container) chat() *chatOwners {
 	return &r.chats
 }
 
-// ChatIngress is one Chat owner's live turns as composition reaches them: the one
-// service of them and the published turns over it. Peer, Owner and Facade are what
-// they were built with.
+// ChatIngress is one Chat owner's live turns as composition reaches them: their
+// one owner, the service over it and the published turns over it. Peer, Owner and
+// Facade are what they were built with.
 type ChatIngress struct {
 	*conversation.Turns
 	peer    wire.Context
 	owner   string
 	Facade  *conversation.Facade
+	Live    *turncap.Capability
 	Service *turn.Service
 }
 
@@ -225,10 +227,11 @@ func (c *ChatIngress) Peer() wire.Context { return c.peer }
 // Owner is the identity every admitted conversation is bound to.
 func (c *ChatIngress) Owner() string { return c.owner }
 
-// NewChatIngress builds the published facade and the service of the live turns over
-// the same owner, so that the handles of one belong to the other.
+// NewChatIngress builds the published facade and the owner of the live turns over
+// the same lifecycle, so that the handles of one belong to the other, and the
+// service over that owner.
 func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner string) (*ChatIngress, error) {
-	turns, err := turn.New(turn.Dependencies{
+	live, err := turncap.New(turncap.Dependencies{
 		Conversations: chat,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.New(),
@@ -239,8 +242,12 @@ func NewChatIngress(chat *chatlifecycle.Capability, peer wire.Context, owner str
 	if err != nil {
 		return nil, err
 	}
+	turns, err := turn.New(turn.Dependencies{Turns: live})
+	if err != nil {
+		return nil, err
+	}
 	facade := conversation.New(chat)
-	return &ChatIngress{Turns: conversation.NewTurns(turn.For(turns)), peer: peer, owner: owner, Facade: facade, Service: turns}, nil
+	return &ChatIngress{Turns: conversation.NewTurns(live), peer: peer, owner: owner, Facade: facade, Live: live, Service: turns}, nil
 }
 
 // IntentChat is one Chat facade as the read intents promote into it.

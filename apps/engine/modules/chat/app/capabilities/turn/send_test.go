@@ -27,7 +27,7 @@ func TestTheRetainedCheckRunsBeforeEverySend(t *testing.T) {
 		}
 		return refuse
 	}
-	if err := r.retain("live", turn.TurnBinding{}, live, check); err != nil {
+	if err := r.Retain("live", turn.TurnBinding{}, live, check); err != nil {
 		t.Fatal(err)
 	}
 	for n := 1; n <= 2; n++ {
@@ -48,14 +48,14 @@ func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 	var checks int
 	binding := turn.TurnBinding{TurnID: "same"}
 	kept, replacement := scriptedAdmission(binding), scriptedAdmission(binding)
-	if err := r.retain("live", binding, kept, nil); err != nil {
+	if err := r.Retain("live", binding, kept, nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.sendPage(ctx, "live", 0); err != nil || kept.sent != 1 {
 		t.Fatal(err, kept.sent)
 	}
 	check := func(context.Context) error { checks++; return nil }
-	if err := r.retain("live", binding, replacement, check); err != nil {
+	if err := r.Retain("live", binding, replacement, check); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.sendPage(ctx, "live", 0); err != nil || kept.sent != 1 || replacement.sent != 1 || checks != 1 {
@@ -64,12 +64,12 @@ func TestAKeptTurnNeverSendsItsReplacement(t *testing.T) {
 
 	// A replacement can win during the guard, even with the same live pointer.
 	replace := func(context.Context) error {
-		return r.retain("live", binding, replacement, check)
+		return r.Retain("live", binding, replacement, check)
 	}
-	if err := r.retain("live", binding, replacement, replace); err != nil {
+	if err := r.Retain("live", binding, replacement, replace); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.sendPage(ctx, "live", 0); err != ErrHandleRefused || replacement.sent != 1 || checks != 1 {
+	if err := r.sendPage(ctx, "live", 0); err != capability.ErrHandleRefused || replacement.sent != 1 || checks != 1 {
 		t.Fatal(err, replacement.sent, checks)
 	}
 }
@@ -82,7 +82,7 @@ func TestSendReturnsTheFailureAsItIs(t *testing.T) {
 	handle := admitted.Handle
 	live.step = func(ctx context.Context, _ string) {
 		r.free(t, "send")
-		if err := r.retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil); err != ErrHandleRefused {
+		if err := r.Retain(handle, admitted.Binding, scriptedAdmission(admitted.Binding), nil); err != capability.ErrHandleRefused {
 			t.Fatal("released a turn while its send was blocked", err)
 		}
 		if err := r.sendPage(ctx, handle, 0); err != capability.ErrBusy {
@@ -107,18 +107,18 @@ func TestTheSendersStepsNameTheTurn(t *testing.T) {
 		t.Fatal(handle, full, err)
 	}
 	live := r.chats.live.(*scriptedLive)
-	if err := r.sendPage(ctx, "absent", 10); !errors.Is(err, ErrHandleRefused) || live.sent != 0 {
+	if err := r.sendPage(ctx, "absent", 10); !errors.Is(err, capability.ErrHandleRefused) || live.sent != 0 {
 		t.Fatal(err, live.sent)
 	}
 	// A Send that was held off leaves the turn with its page, to be sent later.
 	live.err = capability.ErrBusy
-	if out, err := r.Send(ctx, SendCommand{Handle: admitted.Handle}); err != nil || out.Sent || live.sent != 1 {
-		t.Fatal(out, err, live.sent)
+	if sent, err := r.Send(ctx, admitted.Handle); err != nil || sent || live.sent != 1 {
+		t.Fatal(sent, err, live.sent)
 	}
 	live.err = nil
 	r.chats.prepared = nil
-	if out, err := r.Send(ctx, SendCommand{Handle: admitted.Handle}); err != nil || !out.Sent || live.sent != 2 {
-		t.Fatal(out, err, live.sent)
+	if sent, err := r.Send(ctx, admitted.Handle); err != nil || !sent || live.sent != 2 {
+		t.Fatal(sent, err, live.sent)
 	}
 }
 
@@ -162,9 +162,9 @@ func TestATurnGetsItsPageAndIsSentOnce(t *testing.T) {
 	turns := &page{next: "turn"}
 	service := sender(t, turns)
 	for range 3 {
-		out, err := service.Send(ctx, SendCommand{Handle: "turn"})
-		if err != nil || !out.Sent {
-			t.Fatal(out, err)
+		sent, err := service.Send(ctx, "turn")
+		if err != nil || !sent {
+			t.Fatal(sent, err)
 		}
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "send turn"}) {
@@ -179,12 +179,12 @@ func TestATurnGetsItsPageAndIsSentOnce(t *testing.T) {
 func TestATurnWithoutAFreePageStaysQueued(t *testing.T) {
 	turns := &page{full: true}
 	service := sender(t, turns)
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
-		t.Fatal(out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
+		t.Fatal(sent, err)
 	}
 	turns.full, turns.next = false, "turn"
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || !out.Sent {
-		t.Fatal(out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || !sent {
+		t.Fatal(sent, err)
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn"}) {
 		t.Fatal(turns.said)
@@ -196,15 +196,15 @@ func TestATurnKeepsThePageItGotWhileAnotherWasWanted(t *testing.T) {
 	turns := &page{queue: []string{"older"}, next: "turn"}
 	service := sender(t, turns)
 	// One command asks for one page: the wanted turn stays queued.
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
-		t.Fatal(out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
+		t.Fatal(sent, err)
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next"}) {
 		t.Fatal(turns.said)
 	}
 	for _, handle := range []string{"turn", "older"} {
-		if out, err := service.Send(ctx, SendCommand{Handle: handle}); err != nil || !out.Sent {
-			t.Fatal(handle, out, err)
+		if sent, err := service.Send(ctx, handle); err != nil || !sent {
+			t.Fatal(handle, sent, err)
 		}
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn", "send older"}) {
@@ -224,8 +224,8 @@ func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 	} {
 		service := sender(t, row.turns)
 		for range 2 {
-			if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, row.want) {
-				t.Error(name, out, err)
+			if sent, err := service.Send(ctx, "turn"); sent || !errors.Is(err, row.want) {
+				t.Error(name, sent, err)
 			}
 		}
 		if !reflect.DeepEqual(row.turns.said, row.said) {
@@ -237,12 +237,12 @@ func TestWhatMayHaveBeenSentIsNotAskedForAgain(t *testing.T) {
 func TestATurnThatIsGivenASecondPageStopsTheSend(t *testing.T) {
 	turns := &page{next: "other"}
 	service := sender(t, turns)
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
-		t.Fatal(out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
+		t.Fatal(sent, err)
 	}
 	for range 2 {
-		if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); out != nil || !errors.Is(err, errCrossed) {
-			t.Fatal(out, err)
+		if sent, err := service.Send(ctx, "turn"); sent || !errors.Is(err, errCrossed) {
+			t.Fatal(sent, err)
 		}
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "next"}) {
@@ -257,13 +257,13 @@ func TestAQuestionDuringAStepIsAnsweredAtOnce(t *testing.T) {
 	service := sender(t, turns)
 	turns.during = func() {
 		for _, handle := range []string{"turn", "other"} {
-			if out, err := service.Send(ctx, SendCommand{Handle: handle}); err != nil || out.Sent {
-				t.Error(handle, out, err)
+			if sent, err := service.Send(ctx, handle); err != nil || sent {
+				t.Error(handle, sent, err)
 			}
 		}
 	}
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || !out.Sent {
-		t.Fatal(out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || !sent {
+		t.Fatal(sent, err)
 	}
 	if len(turns.said) != 2 {
 		t.Fatal(turns.said)
@@ -278,7 +278,7 @@ func TestABegunSendOutlivesItsCaller(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	turns.during = cancel
-	if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || !sent.Sent || turns.ended != nil || ctx.Err() == nil {
+	if sent, err := service.Send(ctx, "one"); err != nil || !sent || turns.ended != nil || ctx.Err() == nil {
 		t.Fatal(sent, err, turns.ended)
 	}
 }
@@ -292,7 +292,7 @@ func TestNoStepBeginsForACallerThatIsGone(t *testing.T) {
 	defer cancel()
 	turns.asking = cancel
 	for range 2 {
-		if sent, err := service.Send(ctx, SendCommand{Handle: "one"}); err != nil || sent.Sent {
+		if sent, err := service.Send(ctx, "one"); err != nil || sent {
 			t.Fatal(sent, err)
 		}
 	}
@@ -300,7 +300,7 @@ func TestNoStepBeginsForACallerThatIsGone(t *testing.T) {
 		t.Fatal(turns.said)
 	}
 	turns.asking = nil
-	if sent, err := service.Send(context.Background(), SendCommand{Handle: "one"}); err != nil || !sent.Sent {
+	if sent, err := service.Send(context.Background(), "one"); err != nil || !sent {
 		t.Fatal(sent, err)
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "send one"}) {
@@ -312,16 +312,16 @@ func TestNoStepBeginsForACallerThatIsGone(t *testing.T) {
 func TestATurnThatWasNotHandedOutIsRefusedAloneAndOnce(t *testing.T) {
 	turns := &page{next: "older", nextErr: client.ErrNotHandedOut}
 	service := sender(t, turns)
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || out.Sent {
-		t.Fatal("another turn's refusal ended the wanted one", out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || sent {
+		t.Fatal("another turn's refusal ended the wanted one", sent, err)
 	}
 	turns.next, turns.nextErr = "turn", nil
-	if out, err := service.Send(ctx, SendCommand{Handle: "turn"}); err != nil || !out.Sent {
-		t.Fatal(out, err)
+	if sent, err := service.Send(ctx, "turn"); err != nil || !sent {
+		t.Fatal(sent, err)
 	}
 	for range 2 {
-		if out, err := service.Send(ctx, SendCommand{Handle: "older"}); out != nil || !errors.Is(err, client.ErrNotHandedOut) {
-			t.Fatal(out, err)
+		if sent, err := service.Send(ctx, "older"); sent || !errors.Is(err, client.ErrNotHandedOut) {
+			t.Fatal(sent, err)
 		}
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "next", "send turn"}) {
@@ -334,21 +334,30 @@ func TestAFailureIsAnsweredDuringTheStepOfAnotherTurn(t *testing.T) {
 	lost := errors.New("lost")
 	turns := &page{next: "first", sendErr: lost}
 	service := sender(t, turns)
-	if _, err := service.Send(ctx, SendCommand{Handle: "first"}); err != lost {
+	if _, err := service.Send(ctx, "first"); err != lost {
 		t.Fatal(err)
 	}
 	asked := 0
 	turns.next, turns.sendErr = "second", nil
 	turns.asking = func() {
 		asked++
-		if out, err := service.Send(ctx, SendCommand{Handle: "first"}); out != nil || err != lost {
-			t.Error(out, err)
+		if sent, err := service.Send(ctx, "first"); sent || err != lost {
+			t.Error(sent, err)
 		}
 	}
-	if out, err := service.Send(ctx, SendCommand{Handle: "second"}); err != nil || !out.Sent || asked == 0 {
-		t.Fatal(out, err, asked)
+	if sent, err := service.Send(ctx, "second"); err != nil || !sent || asked == 0 {
+		t.Fatal(sent, err, asked)
 	}
 	if !reflect.DeepEqual(turns.said, []string{"next", "send first", "next", "send second"}) {
 		t.Fatal(turns.said)
+	}
+}
+
+// The read-only operation is given the owner itself as its sender.
+func TestTheSenderPortSendsTheRetainedTurn(t *testing.T) {
+	turns := &page{next: "turn"}
+	var port capability.Sender = sender(t, turns)
+	if sent, err := port.Send(ctx, "turn"); err != nil || !sent || !reflect.DeepEqual(turns.said, []string{"next", "send turn"}) {
+		t.Fatal(sent, err, turns.said)
 	}
 }

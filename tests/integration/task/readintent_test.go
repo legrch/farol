@@ -20,7 +20,6 @@ import (
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	readsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
-	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	chatturn "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
@@ -122,7 +121,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("known replay created another owner or write", again, err)
 	}
 	f.prepare(t, h.HandleId)
-	actual := heldTurn{h.HandleId, f.ingress.Service}
+	actual := heldTurn{h.HandleId, f.ingress}
 	if err := actual.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +157,7 @@ func TestReadIntentSameOwnerPromotionAndFollow(t *testing.T) {
 		t.Fatal("same conversation follow", follow, err)
 	}
 	f.prepare(t, follow.HandleId)
-	second := heldTurn{follow.HandleId, f.ingress.Service}
+	second := heldTurn{follow.HandleId, f.ingress}
 	if state, err := second.State(ctx); err != nil || state.ProviderConversationID != result.ProviderConversationID {
 		t.Fatal("follow-up changed provider conversation", state, err)
 	}
@@ -187,7 +186,7 @@ func TestReadIntentRechecksAuthorityAfterQueueBeforeSend(t *testing.T) {
 	if _, err := computer.Deactivate(ctx, "revoke-after-queue"); err != nil {
 		t.Fatal(err)
 	}
-	actual := heldTurn{h.HandleId, f.ingress.Service}
+	actual := heldTurn{h.HandleId, f.ingress}
 	before := len(f.journal.entries)
 	if err := actual.Send(ctx); err == nil || f.physical.sends != 0 || len(f.journal.entries) != before {
 		t.Fatal("revoked queued intent reached Send", err)
@@ -277,7 +276,7 @@ func TestReadIntentRevokedDuringVerifyNeverPhysicallySends(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.prepare(t, h.HandleId)
-			actual := heldTurn{h.HandleId, f.ingress.Service}
+			actual := heldTurn{h.HandleId, f.ingress}
 			verified := false
 			f.physical.verifyHook = func() {
 				verified = true
@@ -341,7 +340,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 		t.Fatal(err)
 	}
 	occupied = earlier.HandleId
-	original, err := heldTurn{occupied, f.ingress.Service}.State(ctx)
+	original, err := heldTurn{occupied, f.ingress}.State(ctx)
 	if err != nil || readIntentPrepared(t, f) != original.Binding.OperationID {
 		t.Fatal(original, err)
 	}
@@ -351,7 +350,7 @@ func TestReadIntentHandleCollisionLeavesThePromotionStaged(t *testing.T) {
 	if h != nil || readIntentClass(h, err) != "unknown read_intent_promotion_unconfirmed" || !computer.rootState().Unknown() {
 		t.Error("collision published a promotion", h, err)
 	}
-	if got, err := (heldTurn{occupied, f.ingress.Service}).State(ctx); err != nil || got.Binding != original.Binding {
+	if got, err := (heldTurn{occupied, f.ingress}).State(ctx); err != nil || got.Binding != original.Binding {
 		t.Fatal("original turn replaced", got, err)
 	}
 	if f.count("promote-conversation") != 0 {
@@ -441,7 +440,7 @@ func TestChatStateProjectsReleasedOriginalAndLatestSuccessor(t *testing.T) {
 		t.Fatal(initial)
 	}
 	f.prepare(t, h.HandleId)
-	owned := heldTurn{h.HandleId, f.ingress.Service}
+	owned := heldTurn{h.HandleId, f.ingress}
 	if err = owned.Send(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -903,7 +902,7 @@ func readIntentPrepare(f *chatComputerFixture) (string, error) {
 		return "", err
 	}
 	written := len(f.journal.entries)
-	if _, err := f.ingress.Service.Send(context.Background(), turnsvc.SendCommand{Handle: other}); err != nil {
+	if _, err := f.ingress.Live.Send(context.Background(), other); err != nil {
 		return "", err
 	}
 	for _, entry := range f.journal.entries[written:] {
@@ -1129,7 +1128,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				if f.count("promote-conversation") != queued || f.count("cancel") != queued {
 					t.Fatal("queue writes", f.count("promote-conversation"), f.count("cancel"))
 				}
-				actual := heldTurn{registered, f.ingress.Service}
+				actual := heldTurn{registered, f.ingress}
 				later, err := createTurn(ctx, f.ingress, "later", chatComputerInput(false))
 				if err != nil {
 					t.Fatal(err)

@@ -9,34 +9,27 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 )
 
-// SendCommand names one queued turn.
-type SendCommand struct{ Handle string }
-
-// SendResult says whether the message was sent. A turn that was not stays
-// queued, and may be asked for again.
-type SendResult struct{ Sent bool }
-
 // Send gives the turn a page and sends it. client.ErrNotHandedOut says that the
 // message was not sent and that the turn has ended; any other error leaves it
 // unknown whether the message was sent. A repeat returns the first attempt's own
 // answer and asks the page nothing.
-func (s *Service) Send(ctx context.Context, cmd SendCommand) (*SendResult, error) {
-	known, free := s.enter(cmd.Handle)
+func (c *Capability) Send(ctx context.Context, handle string) (bool, error) {
+	known, free := c.enter(handle)
 	if known != nil {
 		return known.result()
 	}
 	if !free {
-		return &SendResult{}, nil
+		return false, nil
 	}
-	defer s.leave()
-	sent, err := s.send(ctx, cmd.Handle)
+	defer c.leave()
+	sent, err := c.send(ctx, handle)
 	if err != nil {
 		// A page that may be reserved, and a message that may be sent, are not
 		// asked for again.
-		s.record(cmd.Handle, err)
-		return nil, err
+		c.record(handle, err)
+		return false, err
 	}
-	return &SendResult{Sent: sent}, nil
+	return sent, nil
 }
 
 // step bounds one page step. The browser exchange refuses more than 15 seconds.
@@ -52,44 +45,44 @@ var (
 // asked. A step that was begun outlives its caller, so that what came of it is
 // written; the page's own deadline and the end of its pipe bound it. No step
 // begins for a caller that is gone: the turn stays queued.
-func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
+func (c *Capability) send(ctx context.Context, wanted string) (bool, error) {
 	step := context.WithoutCancel(ctx)
-	if !s.reserved[wanted] {
+	if !c.reserved[wanted] {
 		if ctx.Err() != nil {
 			return false, nil
 		}
-		handle, full, err := s.next(step, s.deadline())
+		handle, full, err := c.next(step, c.deadline())
 		// The refusal belongs to the turn that ended. The wanted one stays queued.
 		if errors.Is(err, client.ErrNotHandedOut) && handle != wanted {
-			s.record(handle, err)
+			c.record(handle, err)
 			return false, nil
 		}
 		if err != nil || full {
 			return false, err
 		}
-		if s.reserved[handle] {
+		if c.reserved[handle] {
 			return false, errCrossed
 		}
 		// The page goes to the oldest queued turn. One that is not the wanted turn
 		// keeps it for its own Send, and the wanted one waits for the next question.
 		if handle != wanted {
-			s.reserved[handle] = true
+			c.reserved[handle] = true
 			return false, nil
 		}
 	}
 	// The caller may have left while the page was prepared. The page stays the
 	// turn's.
 	if ctx.Err() != nil {
-		s.reserved[wanted] = true
+		c.reserved[wanted] = true
 		return false, nil
 	}
-	delete(s.reserved, wanted)
-	s.begin(wanted)
-	err := s.sendPage(step, wanted, s.deadline())
+	delete(c.reserved, wanted)
+	c.begin(wanted)
+	err := c.sendPage(step, wanted, c.deadline())
 	if errors.Is(err, capability.ErrBusy) {
 		// Nothing was written or asked. The turn has its page and waits on.
-		s.undo(wanted)
-		s.reserved[wanted] = true
+		c.undo(wanted)
+		c.reserved[wanted] = true
 		return false, nil
 	}
 	return true, err
@@ -99,8 +92,8 @@ func (s *Service) send(ctx context.Context, wanted string) (bool, error) {
 // use, or work in flight held the question off, and the queued turns stay queued.
 // With client.ErrNotHandedOut the named turn has ended. Every other error leaves
 // the preparation unknown.
-func (s *Service) next(ctx context.Context, deadline uint64) (handle string, full bool, err error) {
-	binding, err := s.parts.Conversations.PrepareNext(ctx, deadline)
+func (c *Capability) next(ctx context.Context, deadline uint64) (handle string, full bool, err error) {
+	binding, err := c.parts.Conversations.PrepareNext(ctx, deadline)
 	if errors.Is(err, capability.ErrFull) || errors.Is(err, capability.ErrBusy) {
 		return "", true, nil
 	}
@@ -111,9 +104,9 @@ func (s *Service) next(ctx context.Context, deadline uint64) (handle string, ful
 	if binding == nil {
 		return "", false, errPreparedOwnerUnknown
 	}
-	s.parts.Gate.Lock()
-	defer s.parts.Gate.Unlock()
-	for handle, held := range s.entries {
+	c.parts.Gate.Lock()
+	defer c.parts.Gate.Unlock()
+	for handle, held := range c.entries {
 		if held.binding == *binding {
 			return handle, false, err
 		}
@@ -123,97 +116,97 @@ func (s *Service) next(ctx context.Context, deadline uint64) (handle string, ful
 
 // sendPage asks the page of the turn retained under handle to send its message,
 // after the check the turn was retained with.
-func (s *Service) sendPage(ctx context.Context, handle string, deadline uint64) error {
-	s.parts.Gate.Lock()
-	held := s.entries[handle]
+func (c *Capability) sendPage(ctx context.Context, handle string, deadline uint64) error {
+	c.parts.Gate.Lock()
+	held := c.entries[handle]
 	if held == nil {
-		s.parts.Gate.Unlock()
-		return ErrHandleRefused
+		c.parts.Gate.Unlock()
+		return capability.ErrHandleRefused
 	}
 	if held.phase != idle {
-		s.parts.Gate.Unlock()
+		c.parts.Gate.Unlock()
 		return capability.ErrBusy
 	}
 	defer func() {
-		s.parts.Gate.Lock()
+		c.parts.Gate.Lock()
 		held.phase = idle
-		s.parts.Gate.Unlock()
+		c.parts.Gate.Unlock()
 	}()
 	if held.beforeSend != nil {
 		held.phase = checking
-		s.parts.Gate.Unlock()
+		c.parts.Gate.Unlock()
 		if err := held.beforeSend(ctx); err != nil {
 			return err
 		}
 		// A replacement may have won while the guard ran outside the gate.
-		s.parts.Gate.Lock()
-		if s.entries[handle] != held {
-			s.parts.Gate.Unlock()
-			return ErrHandleRefused
+		c.parts.Gate.Lock()
+		if c.entries[handle] != held {
+			c.parts.Gate.Unlock()
+			return capability.ErrHandleRefused
 		}
 	}
 	// Pin only this entry. Other turns remain available throughout browser IO.
 	held.phase = sending
-	s.parts.Gate.Unlock()
+	c.parts.Gate.Unlock()
 	return held.live.Send(ctx, deadline)
 }
 
 // attempt is what came of an earlier Send.
 type attempt struct{ err error }
 
-func (a attempt) result() (*SendResult, error) {
+func (a attempt) result() (bool, error) {
 	if a.err != nil {
-		return nil, a.err
+		return false, a.err
 	}
-	return &SendResult{Sent: true}, nil
+	return true, nil
 }
 
 // enter answers the earlier attempt of the turn or takes the page. While another
 // step is under way it takes nothing and answers only a failure, which is final:
 // an attempt without one may be the step under way.
-func (s *Service) enter(handle string) (known *attempt, free bool) {
-	s.parts.Pages.Lock()
-	defer s.parts.Pages.Unlock()
-	if err := s.attempts[handle]; err != nil {
+func (c *Capability) enter(handle string) (known *attempt, free bool) {
+	c.parts.Pages.Lock()
+	defer c.parts.Pages.Unlock()
+	if err := c.attempts[handle]; err != nil {
 		return &attempt{err}, false
 	}
-	if s.busy {
+	if c.busy {
 		return nil, false
 	}
-	if err, sent := s.attempts[handle]; sent {
+	if err, sent := c.attempts[handle]; sent {
 		return &attempt{err}, false
 	}
-	s.busy = true
+	c.busy = true
 	return nil, true
 }
 
-func (s *Service) leave() {
-	s.parts.Pages.Lock()
-	defer s.parts.Pages.Unlock()
-	s.busy, s.sending = false, ""
+func (c *Capability) leave() {
+	c.parts.Pages.Lock()
+	defer c.parts.Pages.Unlock()
+	c.busy, c.sending = false, ""
 }
 
 // begin counts the turn as sent, ahead of its Send.
-func (s *Service) begin(handle string) {
-	s.parts.Pages.Lock()
-	defer s.parts.Pages.Unlock()
-	s.attempts[handle], s.sending = nil, handle
+func (c *Capability) begin(handle string) {
+	c.parts.Pages.Lock()
+	defer c.parts.Pages.Unlock()
+	c.attempts[handle], c.sending = nil, handle
 }
 
 // undo takes back begin for a Send that did not begin.
-func (s *Service) undo(handle string) {
-	s.parts.Pages.Lock()
-	defer s.parts.Pages.Unlock()
-	delete(s.attempts, handle)
-	s.sending = ""
+func (c *Capability) undo(handle string) {
+	c.parts.Pages.Lock()
+	defer c.parts.Pages.Unlock()
+	delete(c.attempts, handle)
+	c.sending = ""
 }
 
-func (s *Service) record(handle string, err error) {
-	s.parts.Pages.Lock()
-	defer s.parts.Pages.Unlock()
-	s.attempts[handle] = err
+func (c *Capability) record(handle string, err error) {
+	c.parts.Pages.Lock()
+	defer c.parts.Pages.Unlock()
+	c.attempts[handle] = err
 }
 
-func (s *Service) deadline() uint64 {
-	return s.parts.Clock.NowMillis() + uint64(step.Milliseconds())
+func (c *Capability) deadline() uint64 {
+	return c.parts.Clock.NowMillis() + uint64(step.Milliseconds())
 }

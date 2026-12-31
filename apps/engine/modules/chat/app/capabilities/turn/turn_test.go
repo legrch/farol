@@ -175,9 +175,9 @@ func (willing) WithCurrent(_ context.Context, _ account.Scope, _ string, _ appro
 // triedGate is a gate that a test can try.
 type triedGate struct{ sync.Mutex }
 
-// registry is one service over scripted conversations. Its IDs count up.
+// registry is one capability over scripted conversations. Its IDs count up.
 type registry struct {
-	*Service
+	*Capability
 	chats   *scriptedChats
 	consent *scriptedConsent
 	// gate is the registry's own.
@@ -189,7 +189,7 @@ func newRegistry(t *testing.T) *registry {
 	r := &registry{chats: &scriptedChats{live: &scriptedLive{name: "first"}}, consent: &scriptedConsent{}, gate: &triedGate{}}
 	minted := 0
 	var err error
-	r.Service, err = New(Dependencies{
+	r.Capability, err = New(Dependencies{
 		Conversations: r.chats, ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner",
 		Resolver: willing{}, Owners: willing{}, Consent: r.consent, Clock: &accountClock{now: 1}, Gate: r.gate, Pages: &triedGate{},
 		NewID: func() (string, error) { minted++; return fmt.Sprintf("id-%d", minted), nil },
@@ -200,21 +200,22 @@ func newRegistry(t *testing.T) *registry {
 	return r
 }
 
-// retain keeps a conversation under handle, as a peer does.
-func (r *registry) retain(handle string, binding turn.TurnBinding, live capability.LiveConversation, beforeSend func(context.Context) error) error {
-	return For(r.Service).Retain(handle, binding, live, beforeSend)
+// admitted is what an admission named.
+type admitted struct {
+	Handle  string
+	Binding turn.TurnBinding
 }
 
-func (r *registry) create(t *testing.T, operation string) *CreateResult {
+func (r *registry) create(t *testing.T, operation string) admitted {
 	t.Helper()
-	out, err := r.Create(context.Background(), CreateCommand{OperationID: operation, SessionID: "session"})
+	handle, binding, err := r.Create(context.Background(), capability.NewTurn{OperationID: operation, SessionID: "session"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return out
+	return admitted{handle, binding}
 }
 
-func (r *registry) start(t *testing.T, operation string) *StartResult {
+func (r *registry) start(t *testing.T, operation string) *capability.StartedTurn {
 	t.Helper()
 	out, err := r.Start(context.Background(), started(operation))
 	if err != nil {
@@ -223,8 +224,8 @@ func (r *registry) start(t *testing.T, operation string) *StartResult {
 	return out
 }
 
-func started(operation string) StartCommand {
-	return StartCommand{OperationID: operation, SessionID: "session", Observation: approval.AccountObservation{PrincipalKey: "principal"}}
+func started(operation string) capability.TurnStart {
+	return capability.TurnStart{OperationID: operation, SessionID: "session", Observation: approval.AccountObservation{PrincipalKey: "principal"}}
 }
 
 // free fails the test while the registry's gate is held.

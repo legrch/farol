@@ -22,6 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
+	turncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -53,10 +54,10 @@ import (
 // and the physical browser boundary are scripted. This is not native storage,
 // DOM, installed-provider or delivery acceptance.
 
-// newTurns composes the service as boot does, but over a fixed account clock and
-// what a test chooses.
-func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string, choose ...func(*turnsvc.Dependencies)) (*turnsvc.Service, error) {
-	parts := turnsvc.Dependencies{
+// newTurns composes the live turns and the service over them as boot does, but
+// over a fixed account clock and what a test chooses.
+func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string, choose ...func(*turncap.Dependencies)) (*turncap.Capability, *turnsvc.Service, error) {
+	parts := turncap.Dependencies{
 		Conversations: service,
 		ProfileID:     peer.ProfileId, BackendGeneration: peer.BackendGeneration, OwnerID: owner,
 		Resolver: selection.New(),
@@ -67,7 +68,12 @@ func newTurns(service *chatlifecycle.Capability, peer wire.Context, owner string
 	for _, change := range choose {
 		change(&parts)
 	}
-	return turnsvc.New(parts)
+	live, err := turncap.New(parts)
+	if err != nil {
+		return nil, nil, err
+	}
+	turns, err := turnsvc.New(turnsvc.Dependencies{Turns: live})
+	return live, turns, err
 }
 
 // served are the methods over turns and their steps, and what they were opened from, as boot opens
@@ -217,6 +223,7 @@ type chatFixture struct {
 	opened   map[string]rpc.Method
 	methods  map[string]envelope.Method
 	turns    *turnsvc.Service
+	live     *turncap.Capability
 	facade   *conversation.Facade
 	shared   *conversation.Turns
 	journal  *chatJournal
@@ -231,10 +238,11 @@ type held struct {
 	ID      string
 	Binding domainturn.TurnBinding
 	turns   *turnsvc.Service
+	live    *turncap.Capability
 }
 
 func (h held) Send(ctx context.Context) error {
-	_, err := h.turns.Send(ctx, turnsvc.SendCommand{Handle: h.ID})
+	_, err := h.live.Send(ctx, h.ID)
 	return err
 }
 
@@ -283,7 +291,7 @@ func (f *chatFixture) get(id string) (held, error) {
 	if err != nil {
 		return held{}, err
 	}
-	return held{ID: id, Binding: out.Binding, turns: f.turns}, nil
+	return held{ID: id, Binding: out.Binding, turns: f.turns, live: f.live}, nil
 }
 
 // staged is a turn that the contract admits beside the wire and does not queue.
@@ -316,20 +324,20 @@ func (f *chatFixture) page(t *testing.T, id string) {
 			leave()
 		}
 	}
-	out, err := f.turns.Send(ctx, turnsvc.SendCommand{Handle: id})
-	if err != nil || out.Sent || f.physical.prepares != prepares+1 {
-		t.Fatal("prepare", out, err, f.physical.prepares)
+	sent, err := f.live.Send(ctx, id)
+	if err != nil || sent || f.physical.prepares != prepares+1 {
+		t.Fatal("prepare", sent, err, f.physical.prepares)
 	}
 }
 
-func newChatFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatFixture {
+func newChatFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *chatFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return newChatFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turnsvc.Dependencies)) *chatFixture {
+func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatFixture {
 	t.Helper()
 	scope := journal.Scope{ProfileID: "profile", BackendGeneration: "backend"}
 	physical := &chatPhysical{}
@@ -347,7 +355,7 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 		t.Fatal(err)
 	}
 	minted := &[]string{}
-	choose = append(choose, func(parts *turnsvc.Dependencies) {
+	choose = append(choose, func(parts *turncap.Dependencies) {
 		newID := parts.NewID
 		parts.NewID = func() (string, error) {
 			id, err := newID()
@@ -355,13 +363,13 @@ func newChatFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gat
 			return id, err
 		}
 	})
-	turns, err := newTurns(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner", choose...)
+	live, turns, err := newTurns(service, wire.Context{ProfileId: scope.ProfileID, BackendGeneration: scope.BackendGeneration}, "owner", choose...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	facade := conversation.New(service)
 	opened, methods := served(t, turns)
-	return &chatFixture{opened: opened, methods: methods, turns: turns, minted: minted, facade: facade, shared: conversation.NewTurns(turnsvc.For(turns)), journal: journal, physical: physical}
+	return &chatFixture{opened: opened, methods: methods, turns: turns, live: live, minted: minted, facade: facade, shared: conversation.NewTurns(live), journal: journal, physical: physical}
 }
 
 func chatInput(tools bool) wire.ChatCreate {
@@ -440,7 +448,7 @@ func (f *chatFixture) finish(t *testing.T, h held) *domainconversation.Result {
 func (f *chatFixture) retained() int {
 	n := 0
 	for _, id := range *f.minted {
-		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, turnsvc.ErrHandleRefused) {
+		if _, err := f.turns.State(context.Background(), turnsvc.StateQuery{Handle: id}); !errors.Is(err, capability.ErrHandleRefused) {
 			n++
 		}
 	}
@@ -467,7 +475,7 @@ type chatStartFixture struct {
 
 // recordedConsent keeps the captures that the consent beneath it made.
 type recordedConsent struct {
-	turnsvc.Consent
+	turncap.Consent
 	captured []capability.CapturedModel
 }
 
@@ -501,17 +509,17 @@ func (r *recordedConsent) capture(t *testing.T, n int) consentCapture {
 	return captured
 }
 
-func newChatStartFixture(t *testing.T, choose ...func(*turnsvc.Dependencies)) *chatStartFixture {
+func newChatStartFixture(t *testing.T, choose ...func(*turncap.Dependencies)) *chatStartFixture {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	return newChatStartFixtureGate(t, ctx, &sync.Mutex{}, choose...)
 }
 
-func newChatStartFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turnsvc.Dependencies)) *chatStartFixture {
+func newChatStartFixtureGate(t *testing.T, ctx context.Context, owner domainowner.Gate, choose ...func(*turncap.Dependencies)) *chatStartFixture {
 	t.Helper()
 	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}}
-	choose = append(choose, func(d *turnsvc.Dependencies) {
+	choose = append(choose, func(d *turncap.Dependencies) {
 		d.Clock = f.clock
 		f.consents.Consent, d.Consent = d.Consent, f.consents
 	})
@@ -787,8 +795,8 @@ func soon() string { return envelope.Decimal(uint64(time.Now().Add(10 * time.Sec
 
 func send(t *testing.T, f *chatFixture, h wire.ChatHandle) {
 	t.Helper()
-	if out, err := f.turns.Send(context.Background(), turnsvc.SendCommand{Handle: h.HandleId}); err != nil || !out.Sent {
-		t.Fatal(out, err)
+	if sent, err := f.live.Send(context.Background(), h.HandleId); err != nil || !sent {
+		t.Fatal(sent, err)
 	}
 }
 

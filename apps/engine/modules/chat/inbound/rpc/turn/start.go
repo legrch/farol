@@ -3,9 +3,11 @@ package turn
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	turnsvc "github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	domain "github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -18,7 +20,7 @@ var starting = invocation.Call[wire.ChatStart, *chatv1.TurnStarted]{
 
 // refused is a start that admitted nothing.
 func refused(code string) error {
-	return &turnsvc.Refusal{Code: code}
+	return &domain.Refusal{Code: code}
 }
 
 // unstarted refuses a start that ended before it began: nothing was admitted.
@@ -35,7 +37,7 @@ func (s *Server) Start(ctx context.Context, in *chatv1.TurnStart) (*chatv1.TurnS
 	}
 	operation := invocation.Operation(ctx)
 	if !envelope.ValidID(operation) {
-		return nil, turnsvc.ErrOperationRefused
+		return nil, capability.ErrOperationRefused
 	}
 	policy, profiles, err := modelPolicy(in.GetPolicy(), in.GetProfiles())
 	if err != nil {

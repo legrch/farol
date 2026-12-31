@@ -3,6 +3,7 @@ package turn
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -24,13 +25,11 @@ type CreateResult struct {
 	Binding turn.TurnBinding
 }
 
-// Create admits one turn. The claim and the whole admission share one critical
-// section. After an error the turn may exist.
+// Create admits one turn. After an error the turn may exist.
 func (s *Service) Create(ctx context.Context, cmd CreateCommand) (*CreateResult, error) {
-	s.parts.Gate.Lock()
-	defer s.parts.Gate.Unlock()
-	if err := s.claim(ctx, cmd.OperationID); err != nil {
+	handle, binding, err := s.parts.Turns.Create(ctx, capability.NewTurn{OperationID: cmd.OperationID, SessionID: cmd.SessionID, Previous: cmd.Previous, Prompt: cmd.Prompt, Required: cmd.Required, Selection: cmd.Selection, Resolution: cmd.Resolution})
+	if err != nil {
 		return nil, err
 	}
-	return s.admit(ctx, cmd, nil)
+	return &CreateResult{Handle: handle, Binding: binding}, nil
 }

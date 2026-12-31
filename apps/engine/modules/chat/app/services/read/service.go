@@ -31,7 +31,7 @@ type Dependencies struct {
 	Tasks    capability.Prepared
 	Intents  peer.ReadIntents
 	Models   client.ModelResolver
-	Sender   client.Sender
+	Sender   capability.Sender
 	Clock    client.AccountClock
 	NewID    func() (string, error)
 }
