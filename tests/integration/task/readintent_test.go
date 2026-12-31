@@ -1202,7 +1202,7 @@ func (s *ComputerIngress) Admit(ctx context.Context, operation string, in readIn
 func (s *ComputerIngress) approveReadAccount(ctx context.Context, operation string, in readintent.Confirmation) (*readApproved, error) {
 	seen := in.Observation
 	out, err := s.intents.Approve(ctx, intentsvc.ApproveCommand{OperationID: operation, Receipt: in.Admission,
-		Approval: intentsvc.Approval{ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}})
+		Confirmation: intentsvc.Confirmation{ConfirmedPrincipalKey: in.ConfirmedPrincipalKey, State: seen.State, Source: seen.Source, PrincipalKey: seen.PrincipalKey, ObservedAtMillis: seen.ObservedAtMillis, ExpiresAtMillis: seen.ExpiresAtMillis}})
 	if err != nil {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -121,21 +122,21 @@ func TestBeginPublicationAmbiguityNeverPermitsExecution(t *testing.T) {
 					out := store.commit(c)
 					return out, errors.New("reply lost")
 				case "unknown-before":
-					return delivery.Saved{Publication: delivery.Unknown}, nil
+					return delivery.Saved{Written: document.Unknown}, nil
 				case "unknown-after":
 					store.commit(c)
-					return delivery.Saved{Publication: delivery.Unknown}, nil
+					return delivery.Saved{Written: document.Unknown}, nil
 				case "zero":
 					return delivery.Saved{}, nil
 				case "missing-readback":
-					return delivery.Saved{Publication: delivery.Committed}, nil
+					return delivery.Saved{Written: document.Committed}, nil
 				case "wrong-readback":
 					out := store.commit(c)
 					out.Readback.Revision++
 					return out, nil
 				default:
 					out := store.commit(c)
-					out.Publication = delivery.NotWritten
+					out.Written = document.NotWritten
 					return out, nil
 				}
 			}
@@ -219,7 +220,7 @@ func TestCancellationBeforeAndAfterPossiblePublication(t *testing.T) {
 				case "not-written":
 					store.saveHook = func(context.Context, delivery.Change) (delivery.Saved, error) {
 						cancel()
-						return delivery.Saved{Publication: delivery.NotWritten}, nil
+						return delivery.Saved{Written: document.NotWritten}, nil
 					}
 				case "after-commit":
 					store.saveHook = func(_ context.Context, c delivery.Change) (delivery.Saved, error) {

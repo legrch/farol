@@ -101,9 +101,9 @@ func selectedPeer() peerFixture {
 		TaskID: b.TaskID, TaskEpoch: b.TaskEpoch, ParticipantID: b.ParticipantID, TurnID: b.TurnID}
 	owner := &sourceFixture[admission.TaskBinding]{binding: &current, callbacks: 1}
 	return peerFixture{peer: &Chat{current: owner}, owner: owner,
-		mismatch:     &admission.Failure{Code: "CHAT_ADMISSION_MISMATCH", Source: "task-admission", Retry: "never"},
-		unsettled:    &admission.Failure{Code: "CHAT_ADMISSION_UNSETTLED", Source: "task-admission", Retry: "never"},
-		cancellation: &admission.Failure{Code: "CHAT_ADMISSION_CANCELLED", Source: "task-admission", Retry: "never"}}
+		mismatch:     admission.Mismatch,
+		unsettled:    admission.Unsettled,
+		cancellation: admission.Cancelled}
 }
 func requireFailure(t *testing.T, err error, code, source string) {
 	t.Helper()
@@ -176,7 +176,7 @@ func TestOwnerFailuresUseExistingClosedComputerVocabulary(t *testing.T) {
 			case "cancelled":
 				err, code, source = f.cancellation, "WORKSPACE_REQUEST_CANCELLED", "native-workspace"
 			case "future":
-				err = &admission.Failure{Code: "FUTURE_OWNER_CODE", Source: "private", Retry: "later"}
+				err = admission.Failure("FUTURE_OWNER_CODE")
 			}
 			f.owner.fail(fmt.Errorf("wrapped owner failure: %w", err))
 			requireFailure(t, f.peer.WithCurrent(context.Background(), func(*authority.Binding) error {

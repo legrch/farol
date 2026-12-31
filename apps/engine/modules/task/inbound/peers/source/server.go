@@ -2,6 +2,7 @@ package source
 
 import (
 	"context"
+	"errors"
 
 	sourcesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/source"
@@ -13,9 +14,11 @@ type Request struct {
 	NowMillis   int64
 	JournalOnly bool
 }
-type Failure struct{ Code string }
 
-func (f *Failure) Error() string { return f.Code }
+var (
+	ErrInvalid     = errors.New(sourcesvc.Invalid)
+	ErrUnavailable = errors.New(sourcesvc.Unavailable)
+)
 
 // resolver is what this contract asks of the source service.
 type resolver interface {
@@ -34,30 +37,30 @@ func New(service resolver) *Server {
 
 func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
-		return nil, &Failure{Code: sourcesvc.Unavailable}
+		return nil, ErrUnavailable
 	}
 	if len(in.Settings) > sourcesvc.MaxSnapshotBytes {
-		return nil, &Failure{Code: sourcesvc.Invalid}
+		return nil, ErrInvalid
 	}
 	out, err := c.service.Resolve(ctx, sourcesvc.ResolveQuery{Settings: append([]byte(nil), in.Settings...), NowMillis: in.NowMillis, JournalOnly: in.JournalOnly})
 	if ctx.Err() != nil {
-		return nil, &Failure{Code: sourcesvc.Unavailable}
+		return nil, ErrUnavailable
 	}
 	if err != nil {
 		if failure, ok := err.(*sourcesvc.Failure); ok && failure.Code == sourcesvc.Invalid {
-			return nil, &Failure{Code: sourcesvc.Invalid}
+			return nil, ErrInvalid
 		}
-		return nil, &Failure{Code: sourcesvc.Unavailable}
+		return nil, ErrUnavailable
 	}
 	if out == nil || (out.Status != sourcesvc.Available && out.Status != sourcesvc.Absent) || (out.Status == sourcesvc.Available) != (out.Source != nil) {
-		return nil, &Failure{Code: sourcesvc.Unavailable}
+		return nil, ErrUnavailable
 	}
 	response := &Response{Status: out.Status}
 	if out.Source != nil {
 		response.Source = mapSource(out.Source)
 	}
 	if ctx.Err() != nil {
-		return nil, &Failure{Code: sourcesvc.Unavailable}
+		return nil, ErrUnavailable
 	}
 	return response, nil
 }

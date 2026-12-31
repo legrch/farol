@@ -250,7 +250,7 @@ func (w wrapped) Read(ctx context.Context, taskID string) (*repo.Snapshot, error
 	}
 	return found, err
 }
-func (w wrapped) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
+func (w wrapped) Lookup(ctx context.Context, operationID string) (*repo.OperationRecord, error) {
 	found, err := w.ProfileJournal.Lookup(ctx, operationID)
 	if found == nil && err == nil && w.on.Load() {
 		err = domain.ErrUnknown

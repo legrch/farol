@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -496,7 +497,7 @@ func kinds() []kind {
 	}
 	failed, label, on, url := false, "label", true, "https://chatgpt.com/c/1"
 	shown := conversation.ActivityUnknown
-	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
+	summary := conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
 	reported := func(w *world) {
 		idle(w)
 		must[*ObserveResult](w.t)(w.s.Observe(background, ObserveCommand{ID: id, TurnID: w.turnOf(id), Context: &summary}))

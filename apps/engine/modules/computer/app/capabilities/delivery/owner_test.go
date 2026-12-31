@@ -14,6 +14,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -62,7 +63,7 @@ func approved() map[string]string {
 
 func (m *memoryStore) commit(c delivery.Change) delivery.Saved {
 	if !c.Expected.Same(m.snapshot) {
-		return delivery.Saved{Publication: delivery.NotWritten}
+		return delivery.Saved{Written: document.NotWritten}
 	}
 	m.snapshot.Revision++
 	m.snapshot.Pending = c.Next.Clone()
@@ -71,7 +72,7 @@ func (m *memoryStore) commit(c delivery.Change) delivery.Saved {
 		m.snapshot.Checked = ""
 	}
 	readback := m.snapshot.Clone()
-	return delivery.Saved{Publication: delivery.Committed, Readback: &readback}
+	return delivery.Saved{Written: document.Committed, Readback: &readback}
 }
 
 type outcomePort struct {

@@ -61,7 +61,7 @@ func (c *Capability) settle(ctx context.Context, grant *capability.HandoffGrant,
 
 // learn reads what became of a lost answer. Running says that a message or a stop
 // stays unknown because its turn was just seen to run.
-func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.Operation, record func(task.Reference) error) (receipt task.Receipt, running bool, err error) {
+func learn(ctx context.Context, turn capability.HandoffTurn, binding task.Binding, op *repo.OperationRecord, record func(task.Reference) error) (receipt task.Receipt, running bool, err error) {
 	unknown := task.Receipt{State: task.Uncertain}
 	i, at := op.Intent, op.Lineage
 	if i.Action == task.Message || i.Action == task.Cancel {

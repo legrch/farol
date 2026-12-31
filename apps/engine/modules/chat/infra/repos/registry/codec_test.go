@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // furthest is the last time a JavaScript Date holds, in milliseconds.
@@ -36,8 +37,8 @@ func widest() conversation.Stored {
 				Observation: conversation.ObservationUnavailable,
 			},
 			Context: conversation.ContextSummary{
-				Presence: conversation.Reported, Epoch: maxInteger, Phase: conversation.ContextConfirmed,
-				Source: conversation.SourceHistory, Code: text(160),
+				Presence: conversation.Reported, Epoch: maxInteger, Phase: session.HostContextConfirmed,
+				Source: session.CanonicalHistory, Code: text(160),
 			},
 			// The shortest scheme leaves every other code point of the address free.
 			ConversationURL: "a:" + text(2046),
@@ -113,7 +114,7 @@ func TestDecodeRefusesWhatTheSchemaRefuses(t *testing.T) {
 		Presence: conversation.Reported, Phase: conversation.AgentRunning, WorkspaceID: "w",
 		Delivery: conversation.DeliveryNone, Enforcement: conversation.EnforcementNone,
 	}
-	task.Context = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
+	task.Context = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
 	data, err := encode(conversation.Stored{Tasks: []conversation.Tab{task}}, time.Unix(0, 0))
 	if err != nil {
 		t.Fatal(err)

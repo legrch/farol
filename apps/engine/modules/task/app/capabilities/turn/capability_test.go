@@ -33,16 +33,16 @@ type fakeJournal struct {
 	repo.AdmissionJournal                            // what no test here reaches
 	mu                                               sync.Mutex
 	tasks                                            map[string]repo.Snapshot
-	ops                                              map[string]repo.Operation
+	ops                                              map[string]repo.OperationRecord
 	lineage                                          map[string]task.Reference
 	failAdmit, failFinish, failObserve, failProgress bool
 }
 
 func journal() *fakeJournal {
-	return &fakeJournal{tasks: map[string]repo.Snapshot{}, ops: map[string]repo.Operation{}, lineage: map[string]task.Reference{}}
+	return &fakeJournal{tasks: map[string]repo.Snapshot{}, ops: map[string]repo.OperationRecord{}, lineage: map[string]task.Reference{}}
 }
 
-func (j *fakeJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
+func (j *fakeJournal) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	op, ok := j.ops[id]
@@ -86,7 +86,7 @@ func (j *fakeJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admiss
 	snapshot.Task = changed
 	snapshot.Pending = p.Intent.OperationID
 	snapshot.Revision++
-	op := repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
 	j.ops[p.Intent.OperationID] = op
 	j.tasks[p.Intent.TaskID] = snapshot
 	if j.failAdmit {

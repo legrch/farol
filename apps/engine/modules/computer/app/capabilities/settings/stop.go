@@ -6,6 +6,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
@@ -56,9 +57,9 @@ func (w StopWriter) Stop(ctx context.Context, selection settings.Selection) *Sto
 	}
 	written := s.deps.Documents.SaveConditional(repo.SaveConditionalParams{Expected: original, Next: candidate, Fence: repo.DocumentFence{BeforeWrite: holds, BeforePublication: holds}})
 	switch {
-	case written.Publication == settings.DocumentNotWritten:
+	case written.Written == document.NotWritten:
 		return refused()
-	case written.Publication != settings.DocumentCommitted || !w.Current() || s.current() != original ||
+	case written.Written != document.Committed || !w.Current() || s.current() != original ||
 		!selection.Matches(written.Document, candidate, plan):
 		s.lose()
 		return lost()

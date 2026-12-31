@@ -182,12 +182,12 @@ type documents struct {
 func (s documents) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if s.d.save {
 		s.d.save = false
-		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+		return repo.DocumentWrite{Written: document.NotWritten}
 	}
 	written := s.Repo.SaveConditional(p)
-	if s.d.lost && written.Publication == settings.DocumentCommitted {
+	if s.d.lost && written.Written == document.Committed {
 		s.d.lost = false
-		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
+		return repo.DocumentWrite{Written: document.Unknown}
 	}
 	return written
 }

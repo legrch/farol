@@ -48,14 +48,11 @@ func (c *Chat) WithCurrent(ctx context.Context, inspect func(*authority.Binding)
 }
 
 func chatFailure(err error) error {
-	var failure *admission.Failure
-	if errors.As(err, &failure) && failure != nil {
-		switch failure.Code {
-		case "CHAT_ADMISSION_MISMATCH":
-			return mismatch()
-		case "CHAT_ADMISSION_CANCELLED":
-			return cancelled()
-		}
+	switch {
+	case errors.Is(err, admission.Mismatch):
+		return mismatch()
+	case errors.Is(err, admission.Cancelled):
+		return cancelled()
 	}
 	// Invalid, absent infrastructure, unsettled and unknown owner errors all
 	// refuse under the existing Computer vocabulary, never as known absence.

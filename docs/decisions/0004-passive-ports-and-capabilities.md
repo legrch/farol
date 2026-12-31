@@ -161,6 +161,9 @@ reported, not blocked, by this record.
   declared at package level, not created inside a function, and never aliased.
 - Control flow uses `errors.Is`, `errors.As` or a typed code. Comparing
   `err.Error()` is refused.
+- The errors of `inbound/peers` are plain values: `errors.New`, or constants of a
+  string type that implements `error`. The neighbor compares them with
+  `errors.Is`. A struct is admitted only when callers read more than its code.
 - Codes and texts that reach a caller, a log or the wire stay the same.
 - `pkg/kernel/domain/failure` stays the shared classification. No `errs` package
   is introduced: it would only move domain codes that already have an owner.

@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -247,8 +248,8 @@ func (r *reader) task(value any) conversation.Tab {
 			c := r.object(summary, contextKeys)
 			task.Context = conversation.ContextSummary{
 				Presence: conversation.Reported, Epoch: r.integer(c["epoch"]),
-				Phase:  conversation.ContextStage(r.text(c["phase"])),
-				Source: conversation.Source(r.nullable(c["source"])), Code: r.nullable(c["code"]),
+				Phase:  session.Phase(r.text(c["phase"])),
+				Source: session.Source(r.nullable(c["source"])), Code: r.nullable(c["code"]),
 			}
 		}
 	}

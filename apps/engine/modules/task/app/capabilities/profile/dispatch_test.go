@@ -68,7 +68,7 @@ func TestDispatchKeepsTheClientOfATaskUntilTheGrantIsRenewed(t *testing.T) {
 // other effect is sent meanwhile is held by the journal, which Dispatch asks.
 func TestAnUnknownOutcomeCostsTheClient(t *testing.T) {
 	for name, uncertain := range map[string]func(*handoffFixture){
-		"pending":    func(f *handoffFixture) { f.found = &repo.Operation{} },
+		"pending":    func(f *handoffFixture) { f.found = &repo.OperationRecord{} },
 		"unreadable": func(f *handoffFixture) { f.lookupErr = domain.ErrUnknown },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -131,7 +131,7 @@ func TestAStopNeedsNoClientThatWorkedBefore(t *testing.T) {
 func TestAnEffectThatWasNotSentCostsItsClient(t *testing.T) {
 	f := newHandoffFixture(t)
 	receipt := task.Receipt{State: task.Rejected, Code: task.NotSent}
-	f.found = &repo.Operation{Receipt: receipt, Settled: true}
+	f.found = &repo.OperationRecord{Receipt: receipt, Settled: true}
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { return receipt, nil }
 	if got, err := f.run(t, f.scope("task"), task.Create); err != nil || got != receipt || f.opened[0].closes != 1 || f.retained(t).Tasks != 1 {
 		t.Fatal(got, err)
@@ -144,7 +144,7 @@ func TestAStopThatWasRefusedCostsItsClient(t *testing.T) {
 	for action, closes := range map[task.Action]int{task.Cancel: 1, task.Message: 0} {
 		f := newHandoffFixture(t)
 		receipt := task.Receipt{State: task.Rejected, Code: "CODEX_OPERATION_CAPACITY"}
-		f.found = &repo.Operation{Receipt: receipt, Settled: true}
+		f.found = &repo.OperationRecord{Receipt: receipt, Settled: true}
 		applied := 0
 		f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) { applied++; return receipt, nil }
 		if got, err := f.run(t, f.scope("task"), action); err != nil || got != receipt || applied != 1 || f.opened[0].closes != closes {

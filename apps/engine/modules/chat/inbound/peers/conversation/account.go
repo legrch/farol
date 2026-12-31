@@ -25,9 +25,11 @@ type AccountGate interface {
 type AccountClock interface{ NowMillis() uint64 }
 
 // AccountRefusal is a known policy refusal of an approval: no grant exists.
-type AccountRefusal struct{ Code string }
+type AccountRefusal string
 
-func (r *AccountRefusal) Error() string { return r.Code }
+func (r AccountRefusal) Error() string {
+	return string(r)
+}
 
 // approvals is what Account asks of the approval owner it opened.
 type approvals interface {
@@ -69,7 +71,7 @@ func (a *Account) Approve(ctx context.Context, approvalID string, expectedRevisi
 	if err != nil {
 		var code domain.ApprovalCode
 		if errors.As(err, &code) {
-			return nil, &AccountRefusal{Code: string(code)}
+			return nil, AccountRefusal(code)
 		}
 		return nil, err
 	}

@@ -58,8 +58,7 @@ func TestResolveWithoutOwnerOrLiveContextIsUnavailable(t *testing.T) {
 		},
 	} {
 		out, err := call()
-		var failure *policyapi.Failure
-		if out != nil || !errors.As(err, &failure) || failure.Error() != "TASK_MODEL_POLICY_UNAVAILABLE" {
+		if out != nil || !errors.Is(err, policyapi.ErrUnavailable) || err.Error() != "TASK_MODEL_POLICY_UNAVAILABLE" {
 			t.Errorf("%s: %+v, %v", name, out, err)
 		}
 	}
@@ -68,8 +67,7 @@ func TestResolveWithoutOwnerOrLiveContextIsUnavailable(t *testing.T) {
 func TestTypedNilServiceIsUnavailable(t *testing.T) {
 	var missing *policy.Service
 	out, err := policyapi.New(missing).Resolve(context.Background(), policyapi.Request{Config: []byte(catalogueConfig), Selection: []byte(`{}`)})
-	var failure *policyapi.Failure
-	if out != nil || !errors.As(err, &failure) || failure.Code != "TASK_MODEL_POLICY_UNAVAILABLE" {
+	if out != nil || !errors.Is(err, policyapi.ErrUnavailable) {
 		t.Fatalf("%+v %v", out, err)
 	}
 }

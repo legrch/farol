@@ -107,7 +107,7 @@ func (j *Filesystem) admit(ctx context.Context, i task.Intent, revision uint64, 
 		if before.Revision == ^uint64(0) {
 			return false, domain.ErrUnavailable
 		}
-		op := repo.Operation{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
+		op := repo.OperationRecord{Intent: i, Receipt: task.Receipt{State: task.Uncertain}}
 		before.Task, before.Pending = prepared, i.OperationID
 		before.Revision++
 		image.Tasks[i.TaskID], image.Operations[i.OperationID] = before, filesystemStored(op)

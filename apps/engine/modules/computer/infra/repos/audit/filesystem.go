@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/legrch/farol/pkg/durable"
 	"golang.org/x/sys/unix"
 )
 
@@ -38,10 +39,22 @@ func (r *Repo) validate() error {
 }
 
 func (r *Repo) prepare() error {
-	if err := os.MkdirAll(r.directory, 0o700); err != nil {
+	if err := durable.Make(r.directory); err != nil {
 		return err
 	}
-	return r.validate()
+	if err := r.validate(); err != nil || r.rooted {
+		return err
+	}
+	// Whoever made the directory may have failed to sync its name.
+	parent, err := filepath.EvalSymlinks(filepath.Dir(r.directory))
+	if err != nil {
+		return err
+	}
+	if err := r.syncDirectory(parent); err != nil {
+		return err
+	}
+	r.rooted = true
+	return nil
 }
 
 func (r *Repo) path(name string) string {
@@ -81,4 +94,16 @@ func (r *Repo) replace(name string, data []byte) (err error) {
 		return err
 	}
 	return os.Rename(r.path(temporary), r.path(name))
+}
+
+// syncDirectory keeps the names in a directory over a loss of power, such as that
+// of a segment just made: the sync of the file does not. A file that replace
+// swaps in needs none: the one before it, which a loss of power would bring back,
+// is as good.
+func (r *Repo) syncDirectory(path string) error {
+	directory, err := os.OpenFile(path, os.O_RDONLY|unix.O_DIRECTORY|unix.O_NOFOLLOW, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(r.sync(directory), directory.Close())
 }

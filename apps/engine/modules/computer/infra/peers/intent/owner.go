@@ -65,7 +65,7 @@ func (o *owner) Promote(ctx context.Context, in intent.Promotion, authorize func
 	})
 	if busy(err) {
 		// Busy precedes any capture, so the preview is as it was.
-		return nil, domain.IntentRefusal(conversation.BusyCode)
+		return nil, domain.IntentRefusal(conversation.Busy)
 	}
 	if err != nil || h == nil {
 		return nil, err
@@ -79,7 +79,7 @@ func (o *owner) Promote(ctx context.Context, in intent.Promotion, authorize func
 func (o *owner) Withdraw(ctx context.Context) error {
 	err := o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 	if busy(err) {
-		return domain.IntentRefusal(conversation.BusyCode)
+		return domain.IntentRefusal(conversation.Busy)
 	}
 	return err
 }
@@ -92,8 +92,7 @@ const (
 
 // busy reports Chat's answer that work in flight holds a call off.
 func busy(err error) bool {
-	var failure *conversation.Failure
-	return errors.As(err, &failure) && failure.Code == conversation.BusyCode
+	return errors.Is(err, conversation.Busy)
 }
 
 // unbusy repeats a Chat call for as long as Chat answers Busy. That answer

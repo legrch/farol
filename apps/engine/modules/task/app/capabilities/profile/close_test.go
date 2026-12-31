@@ -99,7 +99,7 @@ func TestCloseOfAnUnusedLifetimeClosesOnlyItsJournal(t *testing.T) {
 
 func TestCloseWithPendingEffectDoesNotRepeatCleanupOrDispatch(t *testing.T) {
 	f := newHandoffFixture(t)
-	f.found = &repo.Operation{}
+	f.found = &repo.OperationRecord{}
 	entered, resume := make(chan struct{}), make(chan struct{})
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		close(entered)

@@ -108,15 +108,6 @@ func Uncertain(d *document.Object) bool {
 	return d.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" || d.Flag("setup.connect.outcomeUnknown")
 }
 
-// DocumentPublication is what became of a conditional write.
-type DocumentPublication uint8
-
-const (
-	DocumentCommitted DocumentPublication = iota + 1
-	DocumentNotWritten
-	DocumentUnknown
-)
-
 // The kinds of what a publication of the saved settings serves.
 const (
 	ServedNone    = "none"

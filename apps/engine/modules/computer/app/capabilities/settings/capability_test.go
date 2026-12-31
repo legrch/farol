@@ -139,16 +139,16 @@ func (w *world) Save(p repo.SaveParams) (bool, error) {
 
 func (w *world) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	if !document.Same(p.Expected, w.file) {
-		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+		return repo.DocumentWrite{Written: document.NotWritten}
 	}
 	attempted, err := w.Save(repo.SaveParams{Document: p.Next, Fence: p.Fence})
 	switch {
 	case err == nil:
-		return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: p.Next}
+		return repo.DocumentWrite{Written: document.Committed, Document: p.Next}
 	case !attempted:
-		return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+		return repo.DocumentWrite{Written: document.NotWritten}
 	}
-	return repo.DocumentWrite{Publication: settings.DocumentUnknown}
+	return repo.DocumentWrite{Written: document.Unknown}
 }
 
 func (w *world) Fence() {

@@ -21,7 +21,7 @@ type HandoffObservation interface {
 	// Find reads a task the grant shows. A hidden one answers as one that never was.
 	Find(ctx context.Context, grant *HandoffGrant, taskID string) (*repo.Snapshot, error)
 	// Operation is Find for an operation.
-	Operation(ctx context.Context, grant *HandoffGrant, operationID string) (*repo.Operation, error)
+	Operation(ctx context.Context, grant *HandoffGrant, operationID string) (*repo.OperationRecord, error)
 	// Refresh asks Codex about an unknown outcome and a running turn, and stores
 	// what it saw. Observed says that the task is as it is now.
 	Refresh(ctx context.Context, grant *HandoffGrant, before *repo.Snapshot) (now *repo.Snapshot, observed bool, err error)

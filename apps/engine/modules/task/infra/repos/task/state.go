@@ -39,7 +39,7 @@ type filesystemImage struct {
 	Operations map[string]filesystemOperation
 }
 
-// filesystemOperation is repo.Operation as the image stores it.
+// filesystemOperation is repo.OperationRecord as the image stores it.
 type filesystemOperation struct {
 	// Missing in old records means no native reservation proof. Omit zero keeps
 	// their canonical bytes and intent fingerprints unchanged.
@@ -52,14 +52,14 @@ type filesystemOperation struct {
 	Released    task.Released `json:",omitzero"`
 }
 
-func filesystemStored(op repo.Operation) filesystemOperation {
+func filesystemStored(op repo.OperationRecord) filesystemOperation {
 	return filesystemOperation{Reservation: op.Reservation, Events: op.Events, Intent: op.Intent, Lineage: op.Lineage, Receipt: op.Receipt, Settled: op.Settled}
 }
 
 // operation is the only way of a stored receipt out of the journal, so no reader
 // can take one that is never known for a refusal.
-func (o filesystemOperation) operation() repo.Operation {
-	return repo.Operation{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt.Told(), Settled: o.Settled}
+func (o filesystemOperation) operation() repo.OperationRecord {
+	return repo.OperationRecord{Reservation: o.Reservation, Events: o.Events, Intent: o.Intent, Lineage: o.Lineage, Receipt: o.Receipt.Told(), Settled: o.Settled}
 }
 
 // filesystemRecord is filesystemImage as it is written: encoding/json cannot see

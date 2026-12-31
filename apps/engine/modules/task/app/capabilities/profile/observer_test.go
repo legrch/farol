@@ -53,7 +53,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	replay := scope
 	replay.Turn.TurnID = "stored"
 	err := f.profile.Read(ctx, replay, func(_ context.Context, _ capability.HandoffTurn, route capability.SelectedJournal) error {
-		stored := &repo.Operation{Intent: task.Intent{OperationID: "stored-operation", TaskID: scope.Turn.TaskID}, Settled: true}
+		stored := &repo.OperationRecord{Intent: task.Intent{OperationID: "stored-operation", TaskID: scope.Turn.TaskID}, Settled: true}
 		f.routes[1].op = stored
 		got, err := route.Lookup(ctx, stored.Intent.OperationID)
 		if got != stored {

@@ -7,22 +7,24 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // Replacing replaces the slot over exactly the expected one.
 type Replacing struct {
 	Scope    settings.Scope
-	Expected settings.Slot
-	Next     *settings.Pending
+	Expected delivery.Snapshot
+	Next     *delivery.Pending
 	// Invalidate withdraws the folder verification with the replacement.
 	Invalidate bool
 }
 
 // Replaced says whether the slot was replaced, and how it reads now.
 type Replaced struct {
-	Publication settings.DocumentPublication
-	Slot        settings.Slot
+	Written  document.Written
+	Snapshot delivery.Snapshot
 }
 
 // Replace writes the slot: the lease of a new edit, the withdrawal of a moved
@@ -34,24 +36,24 @@ func (s *Capability) Replace(ctx context.Context, command Replacing) *Replaced {
 	return s.replace(ctx, command)
 }
 
-func publication(p settings.DocumentPublication) *Replaced {
-	return &Replaced{Publication: p}
+func publication(w document.Written) *Replaced {
+	return &Replaced{Written: w}
 }
 
 func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 	if s.lost() {
-		return publication(settings.DocumentUnknown)
+		return publication(document.Unknown)
 	}
 	if !s.readable() {
-		return publication(settings.DocumentNotWritten)
+		return publication(document.NotWritten)
 	}
 	original := s.current()
 	if original == nil || ctx.Err() != nil {
-		return publication(settings.DocumentNotWritten)
+		return publication(document.NotWritten)
 	}
 	candidate, ok := settings.Replacement(original, command.Scope, command.Expected, command.Next, command.Invalidate)
 	if !ok {
-		return publication(settings.DocumentNotWritten)
+		return publication(document.NotWritten)
 	}
 	before := s.floored(original)
 	beginning := original.At("computer.pendingEdit") == nil && candidate.At("computer.pendingEdit") != nil
@@ -70,11 +72,11 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 				return nil, err
 			}
 			if held == nil {
-				return publication(settings.DocumentNotWritten), nil
+				return publication(document.NotWritten), nil
 			}
 			lease = held
 			if !lease.Verify(ctx) {
-				return publication(settings.DocumentNotWritten), nil
+				return publication(document.NotWritten), nil
 			}
 		}
 		changed, err := s.moves(ctx, original, candidate, original, false)
@@ -89,16 +91,16 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		if changed && s.authority != nil {
 			// A withdrawal that failed is not asked again.
 			if s.doubted != nil {
-				return publication(settings.DocumentNotWritten), nil
+				return publication(document.NotWritten), nil
 			}
 			if publisher, err = s.withdraw(ctx); err != nil {
 				if refusedByStop(err) {
 					s.keep(ctx, before, candidate)
-					return publication(settings.DocumentNotWritten), nil
+					return publication(document.NotWritten), nil
 				}
 				// The call may have completed: the uncertainty is kept, not retried.
 				s.doubt(err)
-				return publication(settings.DocumentUnknown), nil
+				return publication(document.Unknown), nil
 			}
 			s.withdrawn = true
 		}
@@ -120,13 +122,13 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 				return errors.Join(s.unmoved(original), ctx.Err())
 			},
 		}})
-		if written.Publication == settings.DocumentNotWritten {
-			return publication(settings.DocumentNotWritten), nil
+		if written.Written == document.NotWritten {
+			return publication(document.NotWritten), nil
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if written.Publication != settings.DocumentCommitted || s.lost() {
+		if written.Written != document.Committed || s.lost() {
 			return nil, domain.ErrSettingsWriteUnknown
 		}
 		if publisher != nil && s.asked.Covered(written.Document) {
@@ -138,7 +140,7 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 				} else {
 					s.distrust(err)
 				}
-				return publication(settings.DocumentUnknown), nil
+				return publication(document.Unknown), nil
 			}
 		}
 		if !s.adopt(written.Document) {
@@ -156,23 +158,23 @@ func (s *Capability) replace(ctx context.Context, command Replacing) *Replaced {
 		if s.lost() {
 			return nil, domain.ErrSettingsWriteUnknown
 		}
-		slot, err := settings.Project(written.Document, command.Scope)
+		snapshot, err := settings.Project(written.Document, command.Scope)
 		if err != nil {
 			return nil, err
 		}
 		if publisher == nil {
 			s.amend(ctx)
 		}
-		return &Replaced{Publication: settings.DocumentCommitted, Slot: slot}, nil
+		return &Replaced{Written: document.Committed, Snapshot: snapshot}, nil
 	}()
 	switch {
 	case err == nil:
 		return answer
 	case s.lost():
 	case !called:
-		return publication(settings.DocumentNotWritten)
+		return publication(document.NotWritten)
 	}
 	// The fence's own failure is kept with it.
 	_ = s.fence(ctx)
-	return publication(settings.DocumentUnknown)
+	return publication(document.Unknown)
 }

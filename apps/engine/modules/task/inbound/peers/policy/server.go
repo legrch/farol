@@ -5,6 +5,7 @@ package policy
 import (
 	"bytes"
 	"context"
+	"errors"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 )
@@ -24,9 +25,7 @@ type Response struct {
 	ConfigSHA256 string
 }
 
-type Failure struct{ Code string }
-
-func (f *Failure) Error() string { return f.Code }
+var ErrUnavailable = errors.New("TASK_MODEL_POLICY_UNAVAILABLE")
 
 // resolver is what this contract asks of the model policy service.
 type resolver interface {
@@ -54,17 +53,17 @@ func detached(raw []byte, limit int) []byte {
 
 func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 	if c == nil || c.service == nil || ctx == nil || ctx.Err() != nil {
-		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
+		return nil, ErrUnavailable
 	}
 	result, err := c.service.Resolve(ctx, policy.ResolveQuery{Config: detached(in.Config, policy.MaxPolicyBytes), Selection: detached(in.Selection, policy.MaxSelectionBytes)})
 	if ctx.Err() != nil || err != nil {
-		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
+		return nil, ErrUnavailable
 	}
 	out := &Response{Status: string(result.Status)}
 	switch result.Status {
 	case policy.Ready:
 		if result.Selection == nil || len(result.ConfigSHA256) != 64 {
-			return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
+			return nil, ErrUnavailable
 		}
 		selected := result.Selection
 		out.Selection = &Selection{Harness: selected.Harness, ModelAlias: selected.ModelAlias, Model: selected.Model}
@@ -75,7 +74,7 @@ func (c *Server) Resolve(ctx context.Context, in Request) (*Response, error) {
 		out.ConfigSHA256 = result.ConfigSHA256
 	case policy.ConfigMissing, policy.ConfigInvalid, policy.SelectionInvalid, policy.HarnessMissing, policy.HarnessUnsupported, policy.ModelMissing, policy.Unavailable:
 	default:
-		return nil, &Failure{Code: "TASK_MODEL_POLICY_UNAVAILABLE"}
+		return nil, ErrUnavailable
 	}
 	return out, nil
 }

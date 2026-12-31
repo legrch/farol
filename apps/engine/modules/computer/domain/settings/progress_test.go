@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -37,7 +38,7 @@ func TestOnlyAnEditOfTheHistoricalJournalIsCleared(t *testing.T) {
 	pending := object(t, `{"operationId":"o","workspaceId":"w","relativePath":"a","computerGeneration":1,"submittedAt":"2026-10-04T09:00:00Z"}`)
 	held := d.With("computer.pendingEdit", pending)
 	if !Historical(held, "o") || Historical(held, "p") || Historical(d, "o") ||
-		Historical(d.With("computer.pendingEdit", pending.With("backend", goOwner)), "o") {
+		Historical(d.With("computer.pendingEdit", pending.With("backend", delivery.Backend)), "o") {
 		t.Fatal("historical")
 	}
 	if next, err := ClearEdit(held); err != nil || next.Get("computer.pendingEdit") != nil || next.Count("revision") != 11 {

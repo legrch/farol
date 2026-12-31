@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -247,8 +248,8 @@ func fields(t *testing.T, document string) Stored {
 			if context, reported := value.(map[string]any); reported {
 				task.Context = ContextSummary{
 					Presence: Reported, Epoch: uint64(context["epoch"].(float64)),
-					Phase:  ContextStage(text(context, "phase")),
-					Source: Source(text(context, "source")), Code: text(context, "code"),
+					Phase:  session.Phase(text(context, "phase")),
+					Source: session.Source(text(context, "source")), Code: text(context, "code"),
 				}
 			}
 		}

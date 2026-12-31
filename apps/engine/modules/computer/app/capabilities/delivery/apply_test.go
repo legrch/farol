@@ -14,6 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
@@ -113,7 +114,7 @@ func TestDeliveryApplyPublicationReplayRules(t *testing.T) {
 	t.Run("not-written-pending", func(t *testing.T) {
 		f := deliveryUnder(t)
 		f.store.saveHook = func(context.Context, delivery.Change) (delivery.Saved, error) {
-			return delivery.Saved{Publication: delivery.NotWritten}, nil
+			return delivery.Saved{Written: document.NotWritten}, nil
 		}
 		if _, err := f.apply("one"); !errors.Is(err, errNotWritten) || f.outcomes.executes != 0 {
 			t.Fatal(err)

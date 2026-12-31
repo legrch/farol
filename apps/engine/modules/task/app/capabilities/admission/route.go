@@ -161,7 +161,7 @@ func (r *Route) published(version uint64, state task.AdmissionState, launch bool
 	return true
 }
 
-func (r *Route) operation(ctx context.Context, id string) (*repo.Operation, error) {
+func (r *Route) operation(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	op, err := r.owner.store.Lookup(ctx, id)
 	if err != nil {
 		r.Fence()
@@ -173,7 +173,7 @@ func (r *Route) operation(ctx context.Context, id string) (*repo.Operation, erro
 	return op, nil
 }
 
-func (r *Route) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+func (r *Route) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	return r.operation(ctx, id)
 }
 

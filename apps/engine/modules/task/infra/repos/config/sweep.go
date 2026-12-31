@@ -17,6 +17,12 @@ func (f *Repo) Sweep() error {
 	if err := f.pin(); err != nil || f.missing {
 		return err
 	}
+	// An earlier change whose sync failed is not done before one succeeds.
+	if f.unsynced {
+		if err := f.persist(); err != nil {
+			return err
+		}
+	}
 	home := filepath.Dir(f.path)
 	fd, err := directory(int(f.dir.Fd()), ".")
 	if err != nil {

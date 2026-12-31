@@ -83,7 +83,7 @@ func TestPromoteAndWithdrawKeepTheFacadeRefusal(t *testing.T) {
 		t.Fatal(err)
 	}
 	facade.withdraw = held
-	if err := owner.Withdraw(ctx); err != domain.IntentRefusal(conversation.BusyCode) {
+	if err := owner.Withdraw(ctx); err != domain.IntentRefusal(conversation.Busy) {
 		t.Fatal(err)
 	}
 }
@@ -97,7 +97,7 @@ type queueDouble struct {
 	busy, calls int
 }
 
-var held = &conversation.Failure{Code: conversation.BusyCode}
+var held = conversation.Busy
 
 func (q *queueDouble) Confirm(ctx context.Context, live func() bool) error {
 	q.confirmed = ctx
@@ -162,10 +162,10 @@ func TestPromotionWaitsOutOnlyABusyChat(t *testing.T) {
 		t.Fatal("confirm not repeated", err, queue.calls)
 	}
 	for _, final := range []error{
-		&conversation.Failure{Code: "CHAT_LIFECYCLE_UNSETTLED"},
-		&conversation.Failure{Code: "CHAT_LIFECYCLE_CANCELLED"},
-		&conversation.Failure{Code: "CHAT_TRANSITION"},
-		errors.New(conversation.BusyCode),
+		conversation.Failure("CHAT_LIFECYCLE_UNSETTLED"),
+		conversation.Failure("CHAT_LIFECYCLE_CANCELLED"),
+		conversation.Failure("CHAT_TRANSITION"),
+		errors.New(string(conversation.Busy)),
 	} {
 		if got, facade, err := promoteOver(ctx, t, final); got != nil || err != final || facade.stages != 1 {
 			t.Fatal("stage repeated", final, err, facade.stages)
@@ -192,7 +192,7 @@ func TestPromotionRefusesAStageThatStayedBusy(t *testing.T) {
 	}
 	stop()
 	got, err := owner.Promote(ctx, intent.Promotion{}, nil)
-	if got != nil || err != domain.IntentRefusal(conversation.BusyCode) || facade.stages != 1 {
+	if got != nil || err != domain.IntentRefusal(conversation.Busy) || facade.stages != 1 {
 		t.Fatal(got, err, facade.stages)
 	}
 	staged := &turn{queue: &queueDouble{busy: 1}}

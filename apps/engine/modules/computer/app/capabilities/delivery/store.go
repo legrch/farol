@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -27,10 +28,10 @@ func (s *owner) save(ctx context.Context, expected delivery.Snapshot, next *deli
 		return err
 	}
 	out, err := s.store.CompareAndSet(ctx, delivery.Change{Expected: expected.Clone(), Next: next.Clone(), InvalidateVerification: invalidate})
-	if err == nil && out.Publication == delivery.NotWritten && out.Readback == nil {
+	if err == nil && out.Written == document.NotWritten && out.Readback == nil {
 		return errNotWritten
 	}
-	if err != nil || ctx.Err() != nil || out.Publication != delivery.Committed || out.Readback == nil || !out.Readback.Same(expected.After(next, invalidate, out.Readback)) {
+	if err != nil || ctx.Err() != nil || out.Written != document.Committed || out.Readback == nil || !out.Readback.Same(expected.After(next, invalidate, out.Readback)) {
 		s.publicationFence = true
 		return errFenced
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 func (w *world) recovered() State {
@@ -23,8 +24,8 @@ func summaries(state State) []conversation.ContextSummary {
 	return all
 }
 
-var reported = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 3, Phase: conversation.ContextUnconfirmed,
-	Source: conversation.SourceAgent, Code: "CONTEXT_OUTCOME_UNKNOWN"}
+var reported = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 3, Phase: session.OutcomeUnknown,
+	Source: session.RetainedAgent, Code: "CONTEXT_OUTCOME_UNKNOWN"}
 
 func TestEachTaskShowsWhatWasFoundOfItsContext(t *testing.T) {
 	w, kept := keeping(t, 2)

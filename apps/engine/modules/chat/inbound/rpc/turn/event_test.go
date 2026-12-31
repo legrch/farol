@@ -56,7 +56,7 @@ func TestPollingDuringAHeldWriteTakesNothingAndDeliversOnce(t *testing.T) {
 		step(t, f, cycle, h)
 		for method, body := range map[string]any{"events": wire.ChatEventsRequest{HandleId: h.HandleId, AfterSequence: "0"}, "state": read, "result": read} {
 			out, err := f.call(t, "chat.conversation."+method, "", body)
-			if err != nil || out == nil || out.Status != "refused" || out.Code != conversation.BusyCode {
+			if err != nil || out == nil || out.Status != "refused" || out.Code != string(conversation.Busy) {
 				t.Fatal(method, out, err)
 			}
 		}

@@ -38,7 +38,7 @@ func handedOff(t task.Task) bool {
 	return t.Parent() == (task.Parent{}) && t.Admission() != (task.ExecutionAdmission{})
 }
 
-func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+func (j *Filesystem) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if !task.ID(id) {

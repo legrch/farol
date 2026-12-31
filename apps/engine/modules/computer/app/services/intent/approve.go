@@ -13,9 +13,9 @@ import (
 
 // ApproveCommand approves one account for one preview.
 type ApproveCommand struct {
-	OperationID string
-	Receipt     intent.Receipt
-	Approval    Approval
+	OperationID  string
+	Receipt      intent.Receipt
+	Confirmation Confirmation
 }
 
 // ApproveResult is the approval's receipt.
@@ -27,7 +27,7 @@ type ApproveResult struct{ Approved Approved }
 func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
-	in := cmd.Approval
+	in := cmd.Confirmation
 	if ctx == nil || ctx.Err() != nil || in.ConfirmedPrincipalKey != in.PrincipalKey {
 		return nil, domain.IntentRefusal("read_intent_account_invalid")
 	}
@@ -84,9 +84,9 @@ func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResu
 
 var errAccountUnconfirmed = errors.New("read_intent_account_unconfirmed")
 
-// Approval is an explicit owner confirmation of one retained account
+// Confirmation is the owner's explicit word on one retained account
 // observation, kept exactly as it was sent so that a replay compares exactly.
-type Approval struct {
+type Confirmation struct {
 	ConfirmedPrincipalKey             string
 	State, Source, PrincipalKey       string
 	ObservedAtMillis, ExpiresAtMillis string

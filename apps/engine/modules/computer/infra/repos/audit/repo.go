@@ -38,11 +38,13 @@ type Repo struct {
 	// load is the one place retention reads a segment.
 	load func(*os.File, int64) ([]byte, error)
 	// openFile is the one place a file of the log is opened, and sync the one
-	// place it waits for the disk.
+	// place it waits for the disk, of a file or of the directory.
 	openFile func(string, int, os.FileMode) (*os.File, error)
 	sync     func(*os.File) error
 
-	mu          sync.Mutex
+	mu sync.Mutex
+	// rooted says that this writer has made the name of the directory durable.
+	rooted      bool
 	writer      string
 	segment     string
 	segmentTime int64

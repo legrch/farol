@@ -26,7 +26,7 @@ func TestARecoveryRestoresOnceAndKeepsWhatItConcluded(t *testing.T) {
 		var asked []session.Binding
 		r := launch(Deps{Store: store, Tasks: stored{swept: &swept, bound: &asked}, Fences: up})
 		first, err := r.Recover(context.Background(), []string{"task"}, true)
-		shows := map[string]conversation.ContextSummary{"task": {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}}
+		shows := map[string]conversation.ContextSummary{"task": {Presence: conversation.Reported, Epoch: 1, Phase: session.Active}}
 		if err != nil || !first.Restored || !reflect.DeepEqual(first.Shown, shows) {
 			t.Fatal(name, first, err)
 		}
@@ -93,8 +93,8 @@ func TestTabsShowRecoveredContextsAndForgetClosedOnes(t *testing.T) {
 	tabs := launch(Deps{Store: store, Tasks: stored{swept: &swept, deleted: &deleted}, Fences: &fences{standing: true}})
 	got, err := tabs.Recover(context.Background(), []string{"task", "fresh"}, true)
 	want := map[string]conversation.ContextSummary{
-		"task":  {Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextBlocked, Source: conversation.SourceAgent, Code: "D"},
-		"fresh": {Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive},
+		"task":  {Presence: conversation.Reported, Epoch: 2, Phase: session.Blocked, Source: session.RetainedAgent, Code: "D"},
+		"fresh": {Presence: conversation.Reported, Epoch: 1, Phase: session.Active},
 	}
 	if err != nil || !got.Restored || !reflect.DeepEqual(got.Shown, want) || len(swept) != 1 || !swept[0].Loaded || !reflect.DeepEqual(swept[0].Tasks, []string{"task", "fresh"}) {
 		t.Fatal(got, swept, err)
@@ -120,7 +120,7 @@ func TestRestoreAndDelete(t *testing.T) {
 		return shows, fence
 	}
 	shows, fence := restore(false)
-	if len(shows) != 1 || shows[binding.TaskID].Phase != conversation.ContextActive || len(gone) != 0 || len(f.released) != 0 ||
+	if len(shows) != 1 || shows[binding.TaskID].Phase != session.Active || len(gone) != 0 || len(f.released) != 0 ||
 		fence.Status != session.FenceReconciled {
 		t.Fatal(shows, fence, f.released)
 	}

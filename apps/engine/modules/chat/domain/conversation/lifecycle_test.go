@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 )
 
 // owned is the task the owner's admission makes of candidate i.
@@ -35,7 +36,7 @@ func TestNormalizedRefusesAValueOutsideItsRule(t *testing.T) {
 	}
 	context := func(edit func(*ContextSummary)) func(*Tab) {
 		return func(task *Tab) {
-			task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: ContextActive}
+			task.Context = ContextSummary{Presence: Reported, Epoch: 1, Phase: session.Active}
 			edit(&task.Context)
 		}
 	}
@@ -83,11 +84,11 @@ func TestNormalizedKeepsEveryLegalWord(t *testing.T) {
 			}
 		}
 	}
-	for _, phase := range []ContextStage{
-		ContextActive, ContextQuiescing, ContextRequested, ContextValidated, ContextStored,
-		ContextOffered, ContextConfirmed, ContextRetired, ContextBlocked, ContextUnconfirmed,
+	for _, phase := range []session.Phase{
+		session.Active, session.Quiescing, session.CheckpointRequested, session.Validated, session.DurablyStored,
+		session.HandoffOffered, session.HostContextConfirmed, session.OldEpochRetired, session.Blocked, session.OutcomeUnknown,
 	} {
-		task.Context = ContextSummary{Presence: Reported, Epoch: maxInteger, Phase: phase, Source: SourceAgent, Code: " kept "}
+		task.Context = ContextSummary{Presence: Reported, Epoch: maxInteger, Phase: phase, Source: session.RetainedAgent, Code: " kept "}
 		got, err := task.normalized()
 		if err != nil || got.Context != task.Context {
 			t.Fatal(phase, err)

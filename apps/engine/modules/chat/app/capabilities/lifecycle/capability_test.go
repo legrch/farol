@@ -279,8 +279,7 @@ func expectUnavailable(t *testing.T, h *handle) {
 	if err == nil || got != nil {
 		t.Fatalf("positive from unsettled owner: %+v %v", got, err)
 	}
-	var f *admissionapi.Failure
-	if !errors.As(err, &f) || f.Code != "CHAT_ADMISSION_UNSETTLED" || f.Retry != "never" {
+	if !errors.Is(err, admissionapi.Unsettled) {
 		t.Fatal("unsafe error", err)
 	}
 }

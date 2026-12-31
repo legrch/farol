@@ -258,7 +258,7 @@ func records(t *testing.T, root string) []string {
 var (
 	untouched = connector.FenceRecovery{Status: "untouched"}
 	follows   = connector.FenceRecovery{Status: "reconciled"}
-	active    = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive}
+	active    = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active}
 )
 
 func shows(t *testing.T, got registry.State, task string, want conversation.ContextSummary) {

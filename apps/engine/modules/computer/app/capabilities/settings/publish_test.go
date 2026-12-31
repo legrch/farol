@@ -105,8 +105,8 @@ func TestAPublicationThatAStopRefusedLeavesNothingInDoubt(t *testing.T) {
 	// Only the exclusion moves here. A desktop edit also withdraws the
 	// folder check, leaving no approval for the replacement below.
 	outcome(t, change(t, s, request.Change{Edit: narrow}), Unknown, "SETTINGS_WRITE_FAILED")
-	if replaced := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true}); replaced.Publication != settings.DocumentUnknown {
-		t.Fatal(replaced.Publication)
+	if replaced := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true}); replaced.Written != document.Unknown {
+		t.Fatal(replaced.Written)
 	}
 	slotFor(t, s)
 	if w.fenced.Load() {
@@ -187,8 +187,8 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 		"a replacement the file refused": {false, func(t *testing.T, s *Capability, w *world) {
 			expected := slotFor(t, s)
 			w.save = errPort
-			if got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}); got.Publication != settings.DocumentNotWritten {
-				t.Error(got.Publication)
+			if got := replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}); got.Written != document.NotWritten {
+				t.Error(got.Written)
 			}
 		}},
 		"a replacement whose caller left": {false, func(t *testing.T, s *Capability, w *world) {
@@ -197,7 +197,7 @@ func TestAWithdrawnApprovalIsAlwaysShown(t *testing.T) {
 			shown := w.on["withdraw"]
 			w.on["withdraw"] = func() { shown(); leave() }
 			got := s.Replace(ctx, Replacing{Scope: scope, Expected: expected, Next: pending(), Invalidate: true})
-			if got.Publication != settings.DocumentNotWritten {
+			if got.Written != document.NotWritten {
 				t.Error(got)
 			}
 		}},
@@ -309,7 +309,7 @@ func TestAWriteNeverReadBackIsNotWrittenOver(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			return replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}).Publication == settings.DocumentCommitted
+			return replace(t, s, Replacing{Expected: expected, Next: pending(), Invalidate: true}).Written == document.Committed
 		}, true},
 	} {
 		for _, readable := range []bool{true, false} {
@@ -639,8 +639,8 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 		"a replacement the file refused": func(t *testing.T, s *Capability, w *world) {
 			expected := slotFor(t, s)
 			w.save, w.moved = errPort, true
-			if got := replace(t, s, Replacing{Expected: expected, Next: pending()}); got.Publication != settings.DocumentNotWritten {
-				t.Fatal(got.Publication)
+			if got := replace(t, s, Replacing{Expected: expected, Next: pending()}); got.Written != document.NotWritten {
+				t.Fatal(got.Written)
 			}
 		},
 		"a replacement whose caller left": func(t *testing.T, s *Capability, w *world) {
@@ -649,7 +649,7 @@ func TestAWriteThatPublishedNothingLeavesTheApprovalOwed(t *testing.T) {
 			w.moved = true
 			w.on = map[string]func(){"withdraw": leave}
 			got := s.Replace(ctx, Replacing{Scope: scope, Expected: expected, Next: pending()})
-			if got.Publication != settings.DocumentNotWritten {
+			if got.Written != document.NotWritten {
 				t.Fatal(got)
 			}
 		},
@@ -894,8 +894,8 @@ func TestFarolsOwnWriteKeepsARefusedNarrowingHeld(t *testing.T) {
 		}, "withdraw save"},
 		"an edit delivery": {func(t *testing.T, s *Capability) {
 			got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
-			if got.Publication != settings.DocumentCommitted {
-				t.Fatal(got.Publication)
+			if got.Written != document.Committed {
+				t.Fatal(got.Written)
 			}
 		}, "lease withdraw save"},
 	} {
@@ -963,8 +963,8 @@ func TestAWithdrawalRefusedByAStopLeavesTheSettingsReadable(t *testing.T) {
 	refusedPublication()
 	outcome(t, change(t, s, excluding("/a/b")), Refused, "SETTINGS_WRITE_FAILED")
 	got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
-	if got.Publication != settings.DocumentNotWritten {
-		t.Fatal(got.Publication)
+	if got.Written != document.NotWritten {
+		t.Fatal(got.Written)
 	}
 	refusedPublication()
 	if w.fenced.Load() || !document.Same(w.file, saved) {
@@ -987,8 +987,8 @@ func TestEachWriteThatAStopRefusedStaysHeld(t *testing.T) {
 		},
 		"an edit delivery": func(t *testing.T, s *Capability) {
 			got := replace(t, s, Replacing{Expected: slotFor(t, s), Next: pending(), Invalidate: true})
-			if got.Publication != settings.DocumentNotWritten {
-				t.Fatal(got.Publication)
+			if got.Written != document.NotWritten {
+				t.Fatal(got.Written)
 			}
 		},
 	} {

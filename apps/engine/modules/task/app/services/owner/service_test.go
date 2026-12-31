@@ -183,7 +183,7 @@ func (o *told) Read(context.Context, string) (*repo.Snapshot, error) {
 	return &repo.Snapshot{Task: o.rows[0].Snapshot.Task}, nil
 }
 
-func (o *told) Lookup(context.Context, string) (*repo.Operation, error) { return nil, nil }
+func (o *told) Lookup(context.Context, string) (*repo.OperationRecord, error) { return nil, nil }
 
 func (o *told) Stop(ctx context.Context, _ capability.HandoffParty, c capability.HandoffEffect) (capability.HandoffStopped, error) {
 	o.stops = append(o.stops, c)

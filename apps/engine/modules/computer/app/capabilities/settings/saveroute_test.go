@@ -304,14 +304,14 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 func (m *memory) SaveConditional(p repo.SaveConditionalParams) repo.DocumentWrite {
 	for _, ask := range []func() error{p.Fence.BeforeWrite, p.Fence.BeforePublication} {
 		if ask != nil && ask() != nil {
-			return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+			return repo.DocumentWrite{Written: document.NotWritten}
 		}
 	}
 	m.saved = p.Next
 	if m.lose {
-		return repo.DocumentWrite{Publication: settings.DocumentUnknown}
+		return repo.DocumentWrite{Written: document.Unknown}
 	}
-	return repo.DocumentWrite{Publication: settings.DocumentCommitted, Document: p.Next}
+	return repo.DocumentWrite{Written: document.Committed, Document: p.Next}
 }
 
 func (m *memory) Fence()      {}

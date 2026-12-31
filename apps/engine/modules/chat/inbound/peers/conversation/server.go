@@ -33,29 +33,38 @@ type Input struct {
 	Resolution ModelResolution
 	Prompt     string
 }
-type Failure struct{ Code, Source, Retry string }
 
-func (f *Failure) Error() string { return f.Code }
+// Failure is a refusal of the facade; its text is the code itself.
+type Failure string
+
+func (f Failure) Error() string {
+	return string(f)
+}
+
+// Unavailable is what every operation answers for an owner's error that carries
+// no code.
+const Unavailable Failure = "CHAT_CONVERSATION_UNAVAILABLE"
+
 func failure(err error) error {
 	if err == nil {
 		return nil
 	}
-	code := "CHAT_CONVERSATION_UNAVAILABLE"
+	code := Unavailable
 	var l domain.LifecycleCode
 	var t domain.TurnCode
 	var o domain.OutputCode
 	var s domain.StreamCode
 	switch {
 	case errors.As(err, &l):
-		code = string(l)
+		code = Failure(l)
 	case errors.As(err, &t):
-		code = string(t)
+		code = Failure(t)
 	case errors.As(err, &o):
-		code = string(o)
+		code = Failure(o)
 	case errors.As(err, &s):
-		code = string(s)
+		code = Failure(s)
 	}
-	return &Failure{Code: code, Source: "chat-conversation", Retry: "never"}
+	return code
 }
 
 // conversations is what the facade asks of the lifecycle owner: the port of its
@@ -89,14 +98,13 @@ func toSelection(s Selection) selection.Selection {
 	return selection.Selection{Provider: s.Provider, Alias: s.Alias, AccountID: s.AccountID, ModelID: s.ModelID, Effort: s.Effort, Mode: s.Mode, ToolsEnabled: s.ToolsEnabled, ConnectorID: s.ConnectorID, ConnectorGrantID: s.ConnectorGrantID}
 }
 
-// BusyCode is the Failure code with which StageReadIntent and Confirm say that
-// work in flight holds them off. Both answer it before they write or change
-// anything.
-const BusyCode = string(domain.ErrLifecycleBusy)
+// Busy is the Failure with which StageReadIntent and Confirm say that work in
+// flight holds them off. Both answer it before they write or change anything.
+const Busy = Failure(domain.ErrLifecycleBusy)
 
 // Confirm queues a staged turn and holds Chat's writer until live answers: true
 // publishes the turn, false cancels it before any preparation could reserve it.
-// live must not call into Chat. A BusyCode error means nothing changed and
+// live must not call into Chat. A Busy error means nothing changed and
 // Confirm may be repeated; every other error is unknown and it is not.
 func (h *Handle) Confirm(ctx context.Context, live func() bool) error {
 	if h == nil || h.current == nil {

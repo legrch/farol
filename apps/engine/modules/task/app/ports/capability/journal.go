@@ -29,7 +29,7 @@ type ProfileJournal interface {
 	RejectUnstarted(context.Context, repo.Snapshot) error
 	// Release compares the owner's exact selection and records only its time.
 	Release(ctx context.Context, owner string, target task.Release, at uint64) (uint64, error)
-	Lookup(ctx context.Context, operationID string) (*repo.Operation, error)
+	Lookup(ctx context.Context, operationID string) (*repo.OperationRecord, error)
 	Read(ctx context.Context, taskID string) (*repo.Snapshot, error)
 	Close() error
 }

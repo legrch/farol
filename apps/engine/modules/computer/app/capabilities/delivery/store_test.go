@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
 func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
@@ -107,9 +108,9 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 				}
 				switch mode {
 				case "not-written":
-					return delivery.Saved{Publication: delivery.NotWritten}, nil
+					return delivery.Saved{Written: document.NotWritten}, nil
 				case "unknown-before":
-					return delivery.Saved{Publication: delivery.Unknown}, nil
+					return delivery.Saved{Written: document.Unknown}, nil
 				case "lost-after":
 					out := store.commit(c)
 					return out, errors.New("invalidation readback lost")

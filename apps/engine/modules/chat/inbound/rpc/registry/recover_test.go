@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/lease"
 	registryrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/registry"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -22,7 +23,7 @@ type contexts struct{ err error }
 func (c *contexts) Recover(_ context.Context, tasks []string, _ bool) (capability.ContextRecovery, error) {
 	shown := map[string]conversation.ContextSummary{}
 	for _, task := range tasks {
-		shown[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 2, Phase: conversation.ContextActive}
+		shown[task] = conversation.ContextSummary{Presence: conversation.Reported, Epoch: 2, Phase: session.Active}
 	}
 	return capability.ContextRecovery{Restored: true, Shown: shown}, c.err
 }

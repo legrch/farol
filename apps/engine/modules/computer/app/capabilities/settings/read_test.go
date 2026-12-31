@@ -4,16 +4,16 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 )
 
-func slotFor(t *testing.T, s *Capability) settings.Slot {
+func slotFor(t *testing.T, s *Capability) delivery.Snapshot {
 	t.Helper()
 	read := s.Read(context.Background(), scope)
 	if read.Status != "ok" {
 		t.Fatal(read)
 	}
-	return read.Slot
+	return read.Snapshot
 }
 
 // A writer marked lost keeps no document, however late the adoption comes.

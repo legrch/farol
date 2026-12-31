@@ -122,7 +122,7 @@ func (c *Capability) change(ctx context.Context, by capability.HandoffParty, eff
 
 // replay answers a stored operation over the reading client, which cannot send it
 // again. An operation the grant does not show is neither run nor described.
-func (c *Capability) replay(ctx context.Context, grant *capability.HandoffGrant, stored *repo.Operation, effect capability.HandoffEffect) (receipt task.Receipt, err error) {
+func (c *Capability) replay(ctx context.Context, grant *capability.HandoffGrant, stored *repo.OperationRecord, effect capability.HandoffEffect) (receipt task.Receipt, err error) {
 	i := stored.Intent
 	if !grant.Control || !c.visible(grant, i.Binding, i.Parent, i.Admission) {
 		return task.Receipt{}, domain.ErrUnknown
@@ -177,7 +177,7 @@ func selected(b task.Binding) task.Selection {
 // replaying is the grant over which a stored operation is answered: that of the
 // party's own way, and else the one of the operation's binding. A Codex may be
 // started for it, except by a stop.
-func (c *Capability) replaying(ctx context.Context, by capability.HandoffParty, stored *repo.Operation, action task.Action) (*capability.HandoffGrant, error) {
+func (c *Capability) replaying(ctx context.Context, by capability.HandoffParty, stored *repo.OperationRecord, action task.Action) (*capability.HandoffGrant, error) {
 	if by.OwnWay {
 		return c.d.Access.Current(ctx, by.Grants)
 	}

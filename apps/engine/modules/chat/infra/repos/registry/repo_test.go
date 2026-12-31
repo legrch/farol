@@ -15,6 +15,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	"github.com/legrch/farol/pkg/clock"
 )
 
@@ -211,7 +212,7 @@ func TestWritesWhatTypeScriptWrites(t *testing.T) {
 			Enforcement: conversation.EnforcementVerified, ResultAvailable: true, Observation: conversation.ObservationUnavailable,
 		},
 		Context: conversation.ContextSummary{
-			Presence: conversation.Reported, Epoch: 3, Phase: conversation.ContextConfirmed, Source: conversation.SourceAgent, Code: "CONTEXT_CODE",
+			Presence: conversation.Reported, Epoch: 3, Phase: session.HostContextConfirmed, Source: session.RetainedAgent, Code: "CONTEXT_CODE",
 		},
 		ConversationURL: "https://chatgpt.com/c/0123",
 	}
@@ -221,7 +222,7 @@ func TestWritesWhatTypeScriptWrites(t *testing.T) {
 			Presence: conversation.Reported, Phase: conversation.AgentUnknown, WorkspaceID: "workspace-a",
 			Delivery: conversation.DeliveryPending, Enforcement: conversation.EnforcementNone,
 		},
-		Context: conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: conversation.ContextActive, Source: conversation.SourceHistory},
+		Context: conversation.ContextSummary{Presence: conversation.Reported, Epoch: 1, Phase: session.Active, Source: session.CanonicalHistory},
 	}
 	for name, state := range map[string]conversation.Stored{
 		"empty":    {},

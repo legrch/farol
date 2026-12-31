@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
-	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -23,7 +23,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
@@ -53,7 +52,7 @@ func (m *memory) Save(p repo.SaveParams) (bool, error) {
 }
 
 func (m *memory) SaveConditional(repo.SaveConditionalParams) repo.DocumentWrite {
-	return repo.DocumentWrite{Publication: settings.DocumentNotWritten}
+	return repo.DocumentWrite{Written: document.NotWritten}
 }
 
 func (m *memory) Fence()      {}
@@ -171,7 +170,7 @@ func (c outsideTunnel) State() tunnel.State {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (*start.Capability, *outside, *settingscap.Capability) {
+func starts(t *testing.T) (*start.Capability, *outside, *settings.Capability) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
 	c, around := startsOver(records, reservation.New(reservation.Deps{}), slot.New(&sync.Mutex{}))
@@ -180,7 +179,7 @@ func starts(t *testing.T) (*start.Capability, *outside, *settingscap.Capability)
 
 // saved is the real settings owner over one of the desktop's rows, rewritten by
 // the test.
-func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capability {
+func saved(t *testing.T, name string, edit *strings.Replacer) *settings.Capability {
 	t.Helper()
 	raw, err := os.ReadFile("../../fixtures/connector-start-cases.json")
 	if err != nil {
@@ -200,14 +199,14 @@ func saved(t *testing.T, name string, edit *strings.Replacer) *settingscap.Capab
 			file.saved, _ = value.(*document.Object)
 		}
 	}
-	owner := settingscap.New(settingscap.Deps{Documents: file, History: file, NewID: func() string { return workspaceID }})
+	owner := settings.New(settings.Deps{Documents: file, History: file, NewID: func() string { return workspaceID }})
 	owner.Initialize(context.Background(), false)
 	return owner
 }
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records *settingscap.Capability, holder *reservation.Capability, s *slot.Capability) (*start.Capability, *outside) {
+func startsOver(records *settings.Capability, holder *reservation.Capability, s *slot.Capability) (*start.Capability, *outside) {
 	around := &outside{reservation: holder, s: s}
 	service := start.New(start.Deps{Records: records, Reservation: around.reservation, Slot: around.s,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: outsideTunnel{around}, Samples: around,

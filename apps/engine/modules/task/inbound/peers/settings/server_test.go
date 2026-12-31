@@ -55,12 +55,11 @@ func (p identityPolicy) IdentifyTaskPolicy(raw []byte) (capability.TaskSettingsP
 func model() capability.TaskSettingsPolicyIdentityResolver {
 	return identityPolicy{policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})}
 }
-func failure(t *testing.T, c *settingsapi.Server, ctx context.Context, in settingsapi.Request, code string) {
+func failure(t *testing.T, c *settingsapi.Server, ctx context.Context, in settingsapi.Request, want error) {
 	t.Helper()
 	out, err := c.Compare(ctx, in)
-	f, ok := err.(*settingsapi.Failure)
-	if out != nil || !ok || f.Code != code || err.Error() != code {
-		t.Fatalf("out=%+v err=%v, want %s", out, err, code)
+	if out != nil || !errors.Is(err, want) {
+		t.Fatalf("out=%+v err=%v, want %v", out, err, want)
 	}
 }
 func TestContractCopyAndIndependentResponses(t *testing.T) {
@@ -90,28 +89,28 @@ func TestContractCopyAndIndependentResponses(t *testing.T) {
 func TestContractRefusesWithoutResponse(t *testing.T) {
 	in := settingsapi.Request{Before: []byte(`{"status":"settings-invalid"}`), Candidate: []byte(`{"status":"settings-invalid"}`)}
 	c := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, model(), settingsclient.JSONComparator{}))
-	failure(t, nil, context.Background(), in, settings.Unavailable)
-	failure(t, settingsapi.New(nil), context.Background(), in, settings.Unavailable)
-	failure(t, c, nil, in, settings.Unavailable)
+	failure(t, nil, context.Background(), in, settingsapi.ErrUnavailable)
+	failure(t, settingsapi.New(nil), context.Background(), in, settingsapi.ErrUnavailable)
+	failure(t, c, nil, in, settingsapi.ErrUnavailable)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	failure(t, c, ctx, in, settings.Unavailable)
+	failure(t, c, ctx, in, settingsapi.ErrUnavailable)
 	for _, raw := range [][]byte{nil, []byte(`null`), []byte(`{"status":"settings-invalid","extra":true}`), []byte(strings.Repeat(" ", settings.MaxSnapshotBytes+1))} {
-		failure(t, c, context.Background(), settingsapi.Request{Before: raw, Candidate: in.Candidate}, settings.Invalid)
-		failure(t, c, context.Background(), settingsapi.Request{Before: in.Before, Candidate: raw}, settings.Invalid)
+		failure(t, c, context.Background(), settingsapi.Request{Before: raw, Candidate: in.Candidate}, settingsapi.ErrInvalid)
+		failure(t, c, context.Background(), settingsapi.Request{Before: in.Before, Candidate: raw}, settingsapi.ErrInvalid)
 	}
 	ctx, cancel = context.WithCancel(context.Background())
 	d := &decoder{hook: cancel}
-	failure(t, settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{})), ctx, in, settings.Unavailable)
+	failure(t, settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{})), ctx, in, settingsapi.ErrUnavailable)
 	if d.calls != 1 {
 		t.Fatal("continued after cancellation")
 	}
 	d = &decoder{err: errors.New("private settings path")}
-	failure(t, settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{})), context.Background(), in, settings.Invalid)
+	failure(t, settingsapi.New(settings.New(d, model(), settingsclient.JSONComparator{})), context.Background(), in, settingsapi.ErrInvalid)
 }
 
 func TestContractRefusesTypedNilService(t *testing.T) {
 	var missing *settings.Service
 	raw := []byte(`{"status":"settings-invalid"}`)
-	failure(t, settingsapi.New(missing), context.Background(), settingsapi.Request{Before: raw, Candidate: raw}, settings.Unavailable)
+	failure(t, settingsapi.New(missing), context.Background(), settingsapi.Request{Before: raw, Candidate: raw}, settingsapi.ErrUnavailable)
 }

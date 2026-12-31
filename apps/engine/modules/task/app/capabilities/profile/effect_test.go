@@ -131,7 +131,7 @@ func TestAClientGivenUpLeavesTheEndItWasTold(t *testing.T) {
 	receipt := task.Receipt{State: task.Rejected, Code: "CODEX_ACTIVE_TURN_REQUIRED"}
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		applied++
-		f.opened[0].ended, f.found = turn, &repo.Operation{Receipt: receipt, Settled: true}
+		f.opened[0].ended, f.found = turn, &repo.OperationRecord{Receipt: receipt, Settled: true}
 		return receipt, nil
 	}
 	if got, err := f.stop(t, scope, turn); err != nil || got != receipt || f.opened[0].closes != 1 {

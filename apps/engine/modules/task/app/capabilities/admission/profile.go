@@ -50,7 +50,7 @@ func (p *Profile) Release(ctx context.Context, owner string, target task.Release
 	return p.Journal.Release(ctx, repo.ReleaseParams{Owner: owner, Target: target, At: at})
 }
 
-func (p *Profile) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
+func (p *Profile) Lookup(ctx context.Context, operationID string) (*repo.OperationRecord, error) {
 	return p.Journal.Lookup(ctx, operationID)
 }
 

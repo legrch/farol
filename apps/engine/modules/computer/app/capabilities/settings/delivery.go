@@ -6,18 +6,19 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-// slotRecord is the settings owner as it keeps the one pending edit of its file.
-type slotRecord interface {
+// deliveryRecord is the settings owner as it keeps the one pending edit of its file.
+type deliveryRecord interface {
 	Read(context.Context, settings.Scope) *Reading
 	Replace(context.Context, Replacing) *Replaced
 }
 
-// Slot is that record of one composition as the store of a delivery. That of an
-// absent owner reads nothing and writes nothing.
-func (s *Capability) Slot(scope settings.Scope) repo.DeliveryStore {
+// Deliveries is that record of one composition as the store of a delivery. That
+// of an absent owner reads nothing and writes nothing.
+func (s *Capability) Deliveries(scope settings.Scope) repo.DeliveryStore {
 	out := deliveries{Scope: scope}
 	if s != nil {
 		out.Settings = s
@@ -25,9 +26,9 @@ func (s *Capability) Slot(scope settings.Scope) repo.DeliveryStore {
 	return out
 }
 
-// deliveries is the store Slot answers.
+// deliveries is the store Deliveries answers.
 type deliveries struct {
-	Settings slotRecord
+	Settings deliveryRecord
 	Scope    settings.Scope
 }
 
@@ -50,7 +51,7 @@ func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 		}
 		return delivery.Snapshot{}, errRecord
 	}
-	snapshot := delivery.Loaded(result.Slot)
+	snapshot := result.Snapshot
 	snapshot.Folders = result.Folders
 	return snapshot, nil
 }
@@ -58,26 +59,25 @@ func (s deliveries) Load(ctx context.Context) (delivery.Snapshot, error) {
 // CompareAndSet replaces the record over exactly the expected one. Only the
 // owner's own word that nothing was written is NotWritten.
 func (s deliveries) CompareAndSet(ctx context.Context, change delivery.Change) (delivery.Saved, error) {
-	refused := delivery.Saved{Publication: delivery.NotWritten}
-	unknown := delivery.Saved{Publication: delivery.Unknown}
-	next, ours := delivery.Stored(change.Next)
-	before, known := delivery.Stored(change.Expected.Pending)
-	if s.Settings == nil || !ours || !known {
+	refused := delivery.Saved{Written: document.NotWritten}
+	unknown := delivery.Saved{Written: document.Unknown}
+	if s.Settings == nil || anothers(change.Next) || anothers(change.Expected.Pending) {
 		return refused, nil
 	}
-	current := change.Expected.Current
-	result := s.Settings.Replace(ctx, Replacing{Scope: s.Scope, Next: next, Invalidate: change.InvalidateVerification,
-		Expected: settings.Slot{Revision: change.Expected.Revision, ProfileID: current.ProfileID, OwnerID: current.OwnerID,
-			ComputerID: current.ComputerID, Generation: current.Generation, Pending: before,
-			Invalidated: change.Expected.VerificationInvalidated, Checked: change.Expected.Checked}})
+	result := s.Settings.Replace(ctx, Replacing{Scope: s.Scope, Expected: change.Expected, Next: change.Next, Invalidate: change.InvalidateVerification})
 	switch {
 	case result == nil:
 		return unknown, errRecord
-	case result.Publication == settings.DocumentNotWritten:
+	case result.Written == document.NotWritten:
 		return refused, nil
-	case result.Publication == settings.DocumentCommitted:
-		readback := delivery.Loaded(result.Slot)
-		return delivery.Saved{Publication: delivery.Committed, Readback: &readback}, nil
+	case result.Written == document.Committed:
+		readback := result.Snapshot
+		return delivery.Saved{Written: document.Committed, Readback: &readback}, nil
 	}
 	return unknown, nil
+}
+
+// anothers reports a pending edit that this engine's journal does not hold.
+func anothers(held *delivery.Pending) bool {
+	return held != nil && held.Backend != delivery.Backend
 }

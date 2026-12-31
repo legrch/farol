@@ -103,7 +103,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 	owner := &recorded{}
 	want := map[string]any{
 		"admit":    intentsvc.AdmitCommand{OperationID: "a", Publication: identity.Publication{Fence: "7"}, SessionID: "s", TaskID: "t", TurnID: "u", WorkspaceIDs: []string{"w"}, Digest: "d"},
-		"approve":  intentsvc.ApproveCommand{OperationID: "b", Receipt: held, Approval: intentsvc.Approval{ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: "1", ExpiresAtMillis: "20"}},
+		"approve":  intentsvc.ApproveCommand{OperationID: "b", Receipt: held, Confirmation: intentsvc.Confirmation{ConfirmedPrincipalKey: "key", State: "observed", Source: "page", PrincipalKey: "key", ObservedAtMillis: "1", ExpiresAtMillis: "20"}},
 		"resolve":  intentsvc.ResolveCommand{OperationID: "c", Receipt: held, Digest: [32]byte{1}},
 		"promote":  intentsvc.PromoteCommand{OperationID: "d", Receipt: held, Promotion: intent.Promotion{Selection: port.Selection, Resolution: port.Resolution, Required: port.Required, Prompt: "prompt"}},
 		"withdraw": intentsvc.WithdrawCommand{OperationID: "e", Receipt: held},

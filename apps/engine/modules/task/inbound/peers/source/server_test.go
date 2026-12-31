@@ -30,11 +30,10 @@ func sentinelService(d decoderFunc) *sourcesvc.Service {
 		panic("sentinel must not resolve policy")
 	}))
 }
-func checkFailure(t *testing.T, out *Response, err error, code string) {
+func checkFailure(t *testing.T, out *Response, err error, want error) {
 	t.Helper()
-	f, ok := err.(*Failure)
-	if out != nil || !ok || f.Code != code {
-		t.Fatalf("response=%+v error=%v want=%s", out, err, code)
+	if out != nil || !errors.Is(err, want) {
+		t.Fatalf("response=%+v error=%v want=%v", out, err, want)
 	}
 }
 
@@ -59,24 +58,24 @@ func TestBoundaryErrorsAndAbsentShape(t *testing.T) {
 	}
 	var nilContract *Server
 	out, err = nilContract.Resolve(ctx, req)
-	checkFailure(t, out, err, sourcesvc.Unavailable)
+	checkFailure(t, out, err, ErrUnavailable)
 	out, err = New(nil).Resolve(ctx, req)
-	checkFailure(t, out, err, sourcesvc.Unavailable)
+	checkFailure(t, out, err, ErrUnavailable)
 	out, err = c.Resolve(nil, req)
-	checkFailure(t, out, err, sourcesvc.Unavailable)
+	checkFailure(t, out, err, ErrUnavailable)
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
 	out, err = c.Resolve(canceled, req)
-	checkFailure(t, out, err, sourcesvc.Unavailable)
+	checkFailure(t, out, err, ErrUnavailable)
 	out, err = c.Resolve(ctx, Request{Settings: []byte(strings.Repeat(" ", sourcesvc.MaxSnapshotBytes+1))})
-	checkFailure(t, out, err, sourcesvc.Invalid)
+	checkFailure(t, out, err, ErrInvalid)
 	out, err = c.Resolve(ctx, Request{Settings: req.Settings, NowMillis: 9007199254740992})
-	checkFailure(t, out, err, sourcesvc.Invalid)
+	checkFailure(t, out, err, ErrInvalid)
 	broken := New(sentinelService(decoderFunc(func([]byte) (client.TaskCurrentSettingsFacts, error) {
 		return client.TaskCurrentSettingsFacts{}, errors.New("invalid")
 	})))
 	out, err = broken.Resolve(ctx, req)
-	checkFailure(t, out, err, sourcesvc.Invalid)
+	checkFailure(t, out, err, ErrInvalid)
 }
 
 func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
@@ -114,7 +113,7 @@ func TestExplicitMapperCopiesEveryFieldAndOptionalPointers(t *testing.T) {
 func TestContractRefusesTypedNilService(t *testing.T) {
 	var missing *sourcesvc.Service
 	out, err := New(missing).Resolve(context.Background(), Request{Settings: []byte(`{"status":"settings-invalid"}`), NowMillis: 1})
-	checkFailure(t, out, err, sourcesvc.Unavailable)
+	checkFailure(t, out, err, ErrUnavailable)
 }
 
 type resolved sourcesvc.ResolveResult

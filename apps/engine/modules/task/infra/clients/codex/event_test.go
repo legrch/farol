@@ -24,7 +24,7 @@ import (
 type eventJournal struct {
 	repo.AdmissionJournal // what no test here reaches
 	mu                    sync.Mutex
-	op                    *repo.Operation
+	op                    *repo.OperationRecord
 	snapshot              *repo.Snapshot
 	failEvent             bool
 }
@@ -32,7 +32,7 @@ type eventJournal struct {
 func (j *eventJournal) Fenced() bool     { return false }
 func (j *eventJournal) Unreadable() bool { return false }
 
-func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
+func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	if j.op == nil || j.op.Intent.OperationID != id {
@@ -60,7 +60,7 @@ func (j *eventJournal) Admit(_ context.Context, p repo.AdmitParams) (*repo.Admis
 	if p.Revision != 0 {
 		return nil, domain.ErrConflict
 	}
-	j.op = &repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	j.op = &repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
 	j.snapshot = &repo.Snapshot{Task: p.Prepared, Pending: p.Intent.OperationID, Revision: 1}
 	return &repo.Admission{Operation: *j.op, Snapshot: *j.snapshot, Claimed: true}, nil
 }
@@ -100,7 +100,7 @@ func (j *eventJournal) Observe(_ context.Context, p repo.ObserveParams) error {
 	}
 	return nil
 }
-func (j *eventJournal) LookupRetained(ctx context.Context, id string) (*repo.Operation, error) {
+func (j *eventJournal) LookupRetained(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	return j.Lookup(ctx, id)
 }
 func (j *eventJournal) RecordEvent(_ context.Context, e task.ExecutionEvent) error {

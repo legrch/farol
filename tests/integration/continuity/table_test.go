@@ -15,7 +15,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/continuity"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	sessionrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
 	"github.com/legrch/farol/tests/support/retained"
@@ -246,7 +245,7 @@ func (row left) stands(t *testing.T, p *product, result started, phase session.P
 	if err != nil || !found || current.Phase() != phase {
 		t.Fatalf("a start left %s %v, want %s", current.Phase(), err, phase)
 	}
-	if len(result.Shown) != 1 || result.Shown[binding.TaskID].Phase != conversation.ContextStage(phase) {
+	if len(result.Shown) != 1 || result.Shown[binding.TaskID].Phase != session.Phase(phase) {
 		t.Fatalf("a start shows %+v", result)
 	}
 	if up := (fences{p}).raised(); result.fence.Unresolved != row.unresolved || len(up) != row.unresolved {
