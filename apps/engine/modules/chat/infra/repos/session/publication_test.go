@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 // pending is a validated compaction ready to publish.
@@ -182,8 +183,7 @@ func TestReleaseAndReplacementWaitForAPublication(t *testing.T) {
 	s.disk.around = func(step string, do func() error) error {
 		if step == "publish" {
 			s.disk.around = nil
-			next, err := f.current.MarkOutcomeUnknown("LATE")
-			check(t, err)
+			next := retained.Unknown(f.current, "LATE")
 			go func() { done <- s.Release(ctx, f.grant) }()
 			go func() { done <- s.Save(ctx, next, &f.grant) }()
 		}

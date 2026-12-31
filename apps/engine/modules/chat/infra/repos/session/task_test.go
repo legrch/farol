@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 func TestBoundsRetentionAndDeletesOnlyTheExactTask(t *testing.T) {
@@ -51,10 +52,10 @@ func TestKeepsEverythingWhileAnOperationIsNotProvenOver(t *testing.T) {
 	}{
 		"unknown": {func(t *testing.T, s *Store) {
 			f := third(t, s)
-			f.save(f.current.BeginCompaction(f.request))
+			f.save(retained.Begun(f.current, f.request), nil)
 			f.save(f.current.RequestCheckpoint())
 			f.save(f.current.MarkSummaryDispatchObserved())
-			f.save(f.current.MarkOutcomeUnknown("FIXTURE_UNKNOWN"))
+			f.save(retained.Unknown(f.current, "FIXTURE_UNKNOWN"), nil)
 			f.release()
 		}, ""},
 		"withheld": {func(t *testing.T, s *Store) { third(t, s).validated("checkpoint-3", 3000).offered().release() }, ""},

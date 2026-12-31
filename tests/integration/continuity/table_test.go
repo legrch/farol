@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
 	store "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 // The table of the reference page: what a start and the close of its task make
@@ -70,12 +72,12 @@ var table = []left{
 func lay(t *testing.T, root string, row left) {
 	t.Helper()
 	s := kept(t, root)
-	compact(t, s, session.New(binding), 1, left{phase: session.Active})
+	compact(t, root, s, session.New(binding), 1, left{phase: session.Active})
 	current, _, err := s.Load(ctx, binding)
 	if err != nil || current.Phase != session.Active || current.Epoch != 2 {
 		t.Fatal("the first compaction", current.Phase, current.Epoch, err)
 	}
-	compact(t, s, current, 2, row)
+	compact(t, root, s, current, 2, row)
 	if current, _, err = s.Load(ctx, binding); err != nil || current.Phase != row.phase {
 		t.Fatal("the second compaction", current.Phase, err)
 	}
@@ -83,7 +85,7 @@ func lay(t *testing.T, root string, row left) {
 
 // compact stores the steps of one compaction up to the phase of the row, in the
 // order the product stored them.
-func compact(t *testing.T, s *store.Store, current session.Session, number int, row left) {
+func compact(t *testing.T, root string, s *store.Store, current session.Session, number int, row left) {
 	t.Helper()
 	check := func(err error) {
 		t.Helper()
@@ -92,7 +94,11 @@ func compact(t *testing.T, s *store.Store, current session.Session, number int, 
 		}
 	}
 	request := requested(number)
-	check(s.PutSource(ctx, original(current.Binding, request)))
+	lay := func(directory string, data []byte) {
+		t.Helper()
+		check(retained.Write(store.Keyed(directory, request.OperationID), data))
+	}
+	lay(store.Layout{Root: filepath.Join(root, "context")}.Originals(current.Binding), retained.Original(original(current.Binding, request)))
 	admitted, err := s.Admit(ctx, current.Binding, current.Epoch, request)
 	check(err)
 	if admitted.Grant == nil {
@@ -110,24 +116,24 @@ func compact(t *testing.T, s *store.Store, current session.Session, number int, 
 		case session.Blocked:
 			save(current.BlockContext(row.code))
 		case session.OutcomeUnknown:
-			save(current.MarkOutcomeUnknown(row.code))
+			save(retained.Unknown(current, row.code), nil)
 		}
 		check(s.Release(ctx, *admitted.Grant))
 	}
 	provider, cursor := "provider-"+strconv.Itoa(number), "cursor-"+strconv.Itoa(number)
-	save(current.BeginCompaction(request))
+	save(retained.Begun(current, request), nil)
 	if row.phase == session.Quiescing {
 		stop()
 		return
 	}
 	save(current.RequestCheckpoint())
 	if row.attempt != "" {
-		check(s.PutAttempt(ctx, session.Attempt{OperationID: request.OperationID, Binding: current.Binding, Source: request.Source,
-			SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
+		lay(store.Layout{Root: filepath.Join(root, "context")}.Attempts(current.Binding), retained.Attempt(session.Attempt{OperationID: request.OperationID,
+			Binding: current.Binding, Source: request.Source, SourceBoundary: request.SourceBoundary, Phase: row.attempt}))
 	}
 	if row.summary {
-		check(s.PutSummary(ctx, session.Summary{OperationID: request.OperationID, Binding: current.Binding,
-			ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
+		lay(store.Layout{Root: filepath.Join(root, "context")}.Summaries(current.Binding), retained.Summary(session.Summary{OperationID: request.OperationID,
+			Binding: current.Binding, ProviderOperationID: provider, SourceCursor: cursor, Content: summary}))
 	}
 	finishes := row.code == "SOURCE_RETIREMENT_UNKNOWN"
 	if row.phase == session.CheckpointRequested || row.code != "" && !finishes {
@@ -150,8 +156,8 @@ func compact(t *testing.T, s *store.Store, current session.Session, number int, 
 			check(s.PutCheckpoint(ctx, checkpoint))
 			return current.MarkCheckpointStored()
 		}},
-		{session.HandoffOffered, func() (session.Session, error) { return current.OfferCheckpointHandoff() }},
-		{session.HostContextConfirmed, func() (session.Session, error) { return current.ConfirmHostContext("host-context") }},
+		{session.HandoffOffered, func() (session.Session, error) { return retained.Offered(current), nil }},
+		{session.HostContextConfirmed, func() (session.Session, error) { return retained.Confirmed(current, "host-context"), nil }},
 		{session.OldEpochRetired, func() (session.Session, error) { return current.MarkOldEpochRetired() }},
 		{session.Active, func() (session.Session, error) { return current.ActivateNextEpoch() }},
 	} {
@@ -288,7 +294,8 @@ func TestAStartTakesTheContextOfATaskThatIsGone(t *testing.T) {
 func TestACompactionWhoseSessionWasNeverStoredBlocksNothing(t *testing.T) {
 	root := private(t)
 	s, request := kept(t, root), requested(1)
-	if err := s.PutSource(ctx, original(binding, request)); err != nil {
+	path := store.Keyed(store.Layout{Root: filepath.Join(root, "context")}.Originals(binding), request.OperationID)
+	if err := retained.Write(path, retained.Original(original(binding, request))); err != nil {
 		t.Fatal(err)
 	}
 	admitted, err := s.Admit(ctx, binding, 1, request)

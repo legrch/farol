@@ -33,6 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	recoverypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/continuity"
 	"github.com/legrch/farol/tests/support/launchroot"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 // The names an earlier version stored a task's context under, written out: a
@@ -213,8 +214,10 @@ func settled(t *testing.T, root, task string) {
 func sent(t *testing.T, root, task string, fenced bool) {
 	t.Helper()
 	settled(t, root, task)
-	if err := contextStore(t, root).PutAttempt(ctx, session.Attempt{OperationID: "operation-" + task, Binding: stored(task),
-		Source: session.CanonicalHistory, SourceBoundary: "boundary", Phase: session.PossibleSend}); err != nil {
+	attempt := session.Attempt{OperationID: "operation-" + task, Binding: stored(task),
+		Source: session.CanonicalHistory, SourceBoundary: "boundary", Phase: session.PossibleSend}
+	path := store.Keyed(store.Layout{Root: filepath.Join(root, storeName)}.Attempts(attempt.Binding), attempt.OperationID)
+	if err := retained.Write(path, retained.Attempt(attempt)); err != nil {
 		t.Fatal(err)
 	}
 	if fenced {

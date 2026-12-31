@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/session"
+	"github.com/legrch/farol/tests/support/retained"
 )
 
 type harness struct {
@@ -57,7 +58,7 @@ func step(t *testing.T) func(session.Session, error) session.Session {
 func (h *harness) at(phase session.Phase) session.Session {
 	h.t.Helper()
 	must := step(h.t)
-	s := must(session.New(binding).BeginCompaction(request))
+	s := retained.Begun(session.New(binding), request)
 	for s.Phase != phase {
 		switch s.Phase {
 		case session.Quiescing:
@@ -68,9 +69,9 @@ func (h *harness) at(phase session.Phase) session.Session {
 		case session.Validated:
 			s = must(s.MarkCheckpointStored())
 		case session.DurablyStored:
-			s = must(s.OfferCheckpointHandoff())
+			s = retained.Offered(s)
 		case session.HandoffOffered:
-			s = must(s.ConfirmHostContext("host-1"))
+			s = retained.Confirmed(s, "host-1")
 		case session.HostContextConfirmed:
 			s = must(s.MarkOldEpochRetired())
 		default:
@@ -242,7 +243,7 @@ func TestGiveUp(t *testing.T) {
 func TestRetired(t *testing.T) {
 	stopped := func(h *harness, code string) {
 		s := h.at(session.HostContextConfirmed)
-		h.store.sessions[binding] = step(h.t)(s.MarkOutcomeUnknown(code))
+		h.store.sessions[binding] = retained.Unknown(s, code)
 	}
 	for name, arranged := range map[string]func(*harness){
 		"confirmed":              func(h *harness) { h.at(session.HostContextConfirmed) },
