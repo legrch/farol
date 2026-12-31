@@ -21,13 +21,13 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
-	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
@@ -91,7 +91,7 @@ func modelPolicy() *modelapp.Service {
 
 // codexDiscovery looks for Codex in this account's places. pick runs a found one
 // where the caller resolves it, and is nil where it only searches.
-func codexDiscovery(pick clientport.CodexPick) *discoverapp.Service {
+func codexDiscovery(pick clientport.CodexPick) *discoverapp.Capability {
 	return discoverapp.New(discoverapp.Dependencies{Places: filesystem.Places(runtime.GOARCH), Files: filesystem.Executables{},
 		Signatures: signature.New(), Probe: pick, WithTimeout: context.WithTimeout})
 }
@@ -240,7 +240,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	// Both openings share one agent service, which is inert until a read asks it.
 	agents := sync.OnceValues(func() (*agentsvc.Service, error) {
 		return agentsvc.New(a.lifetime, agentsvc.Dependencies{Publication: published,
-			Hosts:  discoverapp.Selector{Discover: discovery},
+			Hosts:  discovery,
 			Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
 			Models:    modelapp.AgentModels{Policy: modelPolicy()},
 			ProfileID: parentpeer.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
@@ -277,7 +277,7 @@ const agentDrain = 2 * time.Second
 // and its clients: the preparation under way first, then the daemon's commands,
 // then the reads of the search for Codex, all within agentDrain. next runs under
 // ctx also where that end was not confirmed.
-func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.Daemon, discovery *discoverapp.Service,
+func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.Daemon, discovery *discoverapp.Capability,
 	next func(context.Context, func(context.Context) bool) error) func(context.Context, func(context.Context) bool) error {
 	return func(ctx context.Context, join func(context.Context) bool) error {
 		bounded, cancel := context.WithTimeout(ctx, agentDrain)
@@ -286,12 +286,12 @@ func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.
 		if err != nil {
 			// An agent service that could not be made has nothing to end.
 			stopped := daemon.Close(bounded)
-			_, drained := discovery.Close(bounded, discoverapp.CloseCommand{})
+			drained := discovery.Close(bounded)
 			return errors.Join(stopped, drained, next(ctx, join))
 		}
 		_, closed := agent.Close(bounded, agentsvc.CloseCommand{})
 		stopped := daemon.Close(bounded)
-		_, drained := discovery.Close(bounded, discoverapp.CloseCommand{})
+		drained := discovery.Close(bounded)
 		return errors.Join(closed, stopped, drained, next(ctx, join))
 	}
 }

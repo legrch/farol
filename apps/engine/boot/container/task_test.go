@@ -26,12 +26,12 @@ import (
 	processdomain "github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/discover"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/task/app/ports/store"
 	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
-	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	profilesvc "github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
@@ -1214,7 +1214,7 @@ func TestRetirementBoundsTheDrainAndStillEndsTheLifetime(t *testing.T) {
 	searched := make(chan struct{})
 	go func() {
 		defer close(searched)
-		_, _ = discovery.Discover(caller, discoverapp.DiscoverQuery{})
+		_, _ = discovery.Discover(caller)
 	}()
 	<-files.entered
 	leave()

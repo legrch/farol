@@ -6,108 +6,9 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
-
-const (
-	bundled = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
-	npm     = "/home/owner/.nvm/versions/node/v24/bin/codex"
-)
-
-var openAI = codex.Inspection{Verified: true, Trusted: true}
-
-// program is one disposable stand-in executable: its bytes, its file, its
-// signature and what its schema would prove.
-type program struct {
-	link      string
-	identity  codex.Identity
-	signature codex.Inspection
-	proof     codex.Probed
-	refusal   *codex.Failure
-}
-
-// machine stands for the files, the signatures and the probe.
-type machine struct {
-	files map[string]*program
-	// ran are the executables that were run, in order.
-	ran []string
-	// before happens between the judging of a file and its run.
-	before func(path string)
-}
-
-func (m *machine) Entry(name string) codex.Entry {
-	if m.files[name] == nil {
-		return codex.Absent
-	}
-	return codex.Named
-}
-
-func (m *machine) Resolve(name string) (string, codex.Refusal) {
-	if link := m.files[name].link; link != "" {
-		return link, ""
-	}
-	return name, ""
-}
-
-func (m *machine) Versions(string) []string { return nil }
-
-func (m *machine) Identify(_ context.Context, path string) codex.Identified {
-	file := m.files[path]
-	if file == nil || file.link != "" {
-		return codex.Identified{Refusal: codex.Unreadable}
-	}
-	return codex.Identified{Identity: file.identity}
-}
-
-func (m *machine) Inspect(_ context.Context, path string) codex.Inspection {
-	return m.files[path].signature
-}
-
-func (m *machine) Pick(_ context.Context, name string, expected *codex.Expected) (codex.Probed, error) {
-	if m.before != nil {
-		m.before(name)
-	}
-	file := m.files[name]
-	if expected == nil || *expected != (codex.Expected{Path: name, SHA256: file.identity.Digest}) {
-		return codex.Probed{}, &codex.Failure{Code: codex.CandidateStale}
-	}
-	m.ran = append(m.ran, name)
-	if file.refusal != nil {
-		return codex.Probed{}, file.refusal
-	}
-	proof := file.proof
-	proof.Path, proof.SHA256 = name, file.identity.Digest
-	return proof, nil
-}
-
-func proven(digest string) *program {
-	stands := codex.Witness{SchemaSHA256: "s"}
-	return &program{identity: codex.Identity{Inode: 1, Digest: digest}, signature: openAI,
-		proof: codex.Probed{Version: "1.0.0", Handoff: stands, Followup: stands, Message: stands, Interrupt: stands, Unattended: stands}}
-}
-
-// agents searches the places in the given order.
-func agents(m *machine, paths ...string) *Service {
-	var places codex.Places
-	for _, path := range paths {
-		places.Fixed = append(places.Fixed, codex.Place{Path: path, Source: codex.SourceHomebrew})
-	}
-	return New(Dependencies{Places: places, Files: m, Signatures: m, Probe: m, WithTimeout: context.WithTimeout})
-}
-
-// resolved is the path that was answered, or the code of why there is none.
-func resolved(t *testing.T, s *Service, saved codex.Expected) string {
-	t.Helper()
-	result, err := s.Resolve(context.Background(), ResolveQuery{Saved: saved})
-	if err == nil {
-		return result.Probed.Path
-	}
-	var failed *codex.Failure
-	if !errors.As(err, &failed) {
-		t.Fatal(err)
-	}
-	return failed.Code
-}
 
 func TestResolveSkipsAnIncompatibleInstallation(t *testing.T) {
 	old := proven("old")
@@ -177,8 +78,8 @@ func TestResolveAsksForEveryProofButTheFollowUp(t *testing.T) {
 	}
 	file := proven("a")
 	file.proof.Followup = lacks
-	result, err := agents(&machine{files: map[string]*program{npm: file}}, npm).Resolve(context.Background(), ResolveQuery{})
-	if err != nil || result.Probed.Followup != lacks {
+	result, err := agents(&machine{files: map[string]*program{npm: file}}, npm).Select(context.Background(), codex.Expected{})
+	if err != nil || result.Followup != lacks {
 		t.Fatal(result, err)
 	}
 }
@@ -232,7 +133,20 @@ func TestResolveEndsWithItsCaller(t *testing.T) {
 	ctx, leave := context.WithCancel(context.Background())
 	leave()
 	m := &machine{files: map[string]*program{npm: proven("a")}}
-	if _, err := agents(m, npm).Resolve(ctx, ResolveQuery{}); !errors.Is(err, context.Canceled) || len(m.ran) != 0 {
+	if _, err := agents(m, npm).Select(ctx, codex.Expected{}); !errors.Is(err, context.Canceled) || len(m.ran) != 0 {
 		t.Fatal(err, m.ran)
+	}
+}
+
+func TestSelectorAnswersWhatResolveAnswers(t *testing.T) {
+	var selector capability.CodexSelector = agents(&machine{files: map[string]*program{npm: proven("a")}}, npm)
+	probed, err := selector.Select(context.Background(), codex.Expected{})
+	if err != nil || probed.Path != npm || probed.SHA256 != "a" {
+		t.Fatal(probed, err)
+	}
+	var failed *codex.Failure
+	probed, err = agents(&machine{}).Select(context.Background(), codex.Expected{})
+	if !errors.As(err, &failed) || failed.Code != codex.HostNotConfigured || probed.Path != "" {
+		t.Fatal(probed, err)
 	}
 }

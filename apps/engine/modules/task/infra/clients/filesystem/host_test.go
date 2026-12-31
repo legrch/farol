@@ -22,7 +22,7 @@ func TestTheBundledCodexOfChatGPTIsOneOfItsPlaces(t *testing.T) {
 
 // The places are exactly those the desktop's discovery recorded as searched.
 func TestPlacesAreTheDesktopsPlaces(t *testing.T) {
-	raw, err := os.ReadFile("../../../app/services/discover/testdata/decisions.json")
+	raw, err := os.ReadFile("../../../app/capabilities/discover/testdata/decisions.json")
 	if err != nil {
 		t.Fatal(err)
 	}

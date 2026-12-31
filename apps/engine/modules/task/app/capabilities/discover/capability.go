@@ -28,7 +28,7 @@ const (
 // nothing is offered.
 var ErrUnbounded = failure.New(failure.Unavailable, "CODEX_HOST_DISCOVERY_FAILED")
 
-// Dependencies are a Service's ports. WithTimeout is the context function of
+// Dependencies are a Capability's ports. WithTimeout is the context function of
 // that name, injected because this layer may not reach it.
 type Dependencies struct {
 	Places      codex.Places
@@ -38,9 +38,22 @@ type Dependencies struct {
 	WithTimeout func(context.Context, time.Duration) (context.Context, context.CancelFunc)
 }
 
-// Service keeps no search: each call looks again. It remembers the reads that
+// gate is a lock held by filling it.
+type gate chan struct{}
+
+func (g gate) lock()   { g <- struct{}{} }
+func (g gate) unlock() { <-g }
+
+// measurement is one file as it was judged: its canonical path and its identity,
+// which holds the digest of its bytes.
+type measurement struct {
+	path     string
+	identity codex.Identity
+}
+
+// Capability keeps no search: each call looks again. It remembers the reads that
 // still run and, for the engine's life, the proofs that qualified.
-type Service struct {
+type Capability struct {
 	d  Dependencies
 	mu gate
 	// reads are all that still run, true once their search stopped waiting.
@@ -51,6 +64,6 @@ type Service struct {
 }
 
 // New is inert.
-func New(d Dependencies) *Service {
-	return &Service{d: d, mu: make(gate, 1), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
+func New(d Dependencies) *Capability {
+	return &Capability{d: d, mu: make(gate, 1), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
 }

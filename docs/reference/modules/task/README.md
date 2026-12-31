@@ -280,7 +280,7 @@ and [CLI reference](https://code.claude.com/docs/en/cli-reference).
 
 `task.codex.discover` offers the local Codex executables so that the owner does
 not have to use the file picker. Go owns the whole read: `domain/codex` the
-rules, `app/services/discover` the order, `infra/clients/filesystem` the places
+rules, `app/capabilities/discover` the order, `infra/clients/filesystem` the places
 and file identity, `infra/clients/signature` the signature port,
 `inbound/rpc/codex` the wire. The request carries nothing; the answer names
 candidates and grants nothing. The search executes nothing: the check below stays the
@@ -324,22 +324,22 @@ with the path and digest a search read where one did, and for the
   `incomplete`: it names no program it did not judge. A choice of a candidate
   that was not reached again is refused as stale.
 - A file system call on a volume that hangs cannot be cancelled. Each read is
-  made beside the search (`app/services/discover/read.go`): at its bound it is
+  made beside the search (`app/capabilities/discover/read.go`): at its bound it is
   left to run and what it finds is dropped, and the search goes on with the other
   places. While it still runs, no search begins another read of that path. Two
   searches that overlap before the first gave up can each have one.
 - A missing or restarting core offers nothing
   (`CODEX_HOST_DISCOVERY_FAILED`); there is no desktop fallback.
 
-`app/services/discover/testdata/decisions.json` holds the decisions of the
+`app/capabilities/discover/testdata/decisions.json` holds the decisions of the
 removed TypeScript discovery and is frozen. Go replays it; the one difference is
 that a matched requirement without an intact signature is no longer offered.
 The tunnel client is not searched for: it is the one bundled with the app.
 
 ### The Codex of an agent
 
-`app/services/discover/resolve.go` answers, without the owner, which executable
-an agent may be started with. `discover.Selector` answers the
+`app/capabilities/discover/select.go` answers, without the owner, which executable
+an agent may be started with. The capability itself answers the
 `capability.CodexSelector` port with it. Nothing production calls it yet.
 
 - The saved executable comes first while it has the saved path and digest and is

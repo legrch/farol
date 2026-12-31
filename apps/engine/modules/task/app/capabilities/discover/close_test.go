@@ -25,12 +25,11 @@ func (s unlisted) Versions(string) []string {
 	return nil
 }
 
-func closing(t *testing.T, s *Service, ctx context.Context) error {
+func closing(t *testing.T, s *Capability, ctx context.Context) error {
 	t.Helper()
 	out := make(chan error, 1)
 	go func() {
-		_, err := s.Close(ctx, CloseCommand{})
-		out <- err
+		out <- s.Close(ctx)
 	}()
 	select {
 	case err := <-out:
@@ -49,9 +48,9 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 		s := New(Dependencies{Places: codex.Places{Listings: []codex.Listing{{Directory: "/versions"}}}, Files: files,
 			Signatures: files, WithTimeout: context.WithTimeout})
 		caller, leave := context.WithCancel(context.Background())
-		searched := make(chan *DiscoverResult, 1)
+		searched := make(chan codex.Discovery, 1)
 		go func() {
-			result, _ := s.Discover(caller, DiscoverQuery{})
+			result, _ := s.Discover(caller)
 			searched <- result
 		}()
 		<-files.entered
@@ -74,7 +73,7 @@ func TestCloseWaitsForEveryReadWithinItsBound(t *testing.T) {
 				t.Fatal(name, "the search still waits")
 			}
 		}
-		later, err := s.Discover(context.Background(), DiscoverQuery{})
+		later, err := s.Discover(context.Background())
 		if err != nil || !later.Incomplete || len(later.Candidates) != 0 || files.listed.Load() != 1 {
 			t.Error(name, "read after Close", later, err, files.listed.Load())
 		}

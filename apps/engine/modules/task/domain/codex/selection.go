@@ -87,6 +87,15 @@ type Candidate struct {
 	Identity  Identity
 }
 
+// Discovery is what a search offered and everywhere that was looked at.
+// Incomplete says that some place was not judged in time: what is not here may
+// exist.
+type Discovery struct {
+	Candidates []Candidate
+	Searched   []string
+	Incomplete bool
+}
+
 // Refuse is the candidate that is not offered at all.
 func Refuse(place Place, path string, reason Refusal) Candidate {
 	return Candidate{Requested: place.Path, Path: path, Source: place.Source, Bytes: -1, Origin: UnknownOrigin, Verdict: Refused, Refusal: reason}

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"unicode/utf8"
 
-	app "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	taskv1 "github.com/legrch/farol/gen/task/v1"
 	"github.com/legrch/farol/pkg/invocation"
@@ -21,7 +20,7 @@ var discovering = invocation.Call[wire.Empty, *taskv1.CodexDiscovered]{
 
 // Discover looks once. It refuses as a whole what cannot be carried unchanged.
 func (s *Server) Discover(ctx context.Context, _ *taskv1.CodexDiscover) (*taskv1.CodexDiscovered, error) {
-	result, err := s.discovery.Discover(ctx, app.DiscoverQuery{})
+	result, err := s.discovery.Discover(ctx)
 	if err != nil {
 		return nil, err
 	}
