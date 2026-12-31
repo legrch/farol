@@ -40,7 +40,8 @@ and time, which is no part of its ID. `Projects` attaches to that server alone:
 another one at the path is `CODEX_DAEMON_IDENTITY_MISMATCH` before a proxy
 starts.
 
-`Stored` answers what the reading of a stored agent task stands on. The binding
+`Stored` answers what the reading of a stored agent task, and a message, a
+continue or a stop of it, stand on. The binding
 has to be a Codex one of this profile and host with one folder, the longest
 approved folder that holds it has to give write access under its workspace ID,
 and the folder, measured anew, has to be the bound one by path and Git common

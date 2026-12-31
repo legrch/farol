@@ -9,7 +9,8 @@ import (
 
 // Follow sends a message to the running turn, or continues an ended one.
 func (c *Capability) Follow(ctx context.Context, by capability.HandoffParty, effect capability.HandoffEffect) (task.Receipt, error) {
-	return c.change(ctx, by, effect, nil, c.follow)
+	receipt, _, err := c.change(ctx, by, effect, nil, c.follow)
+	return receipt, err
 }
 
 // follow admits a message or a continue. A continue takes the folder again, under

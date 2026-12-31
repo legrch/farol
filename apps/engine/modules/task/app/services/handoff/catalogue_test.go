@@ -41,7 +41,7 @@ func TestCatalogueNamesTheProjectsTheCallerMayWorkIn(t *testing.T) {
 	}
 	want := Project{ProjectID: second.ID(), WorkspaceID: "workspace", Folder: "/fixture/other", Revision: handofffixture.Head, Provider: task.Codex,
 		Model: "model", Effort: "high", Sandbox: "workspace-write", ApprovalPolicy: "never", ExpiresAt: second.ExpiresAt, See: true, Control: true,
-		Capabilities: task.Capabilities{Create: true}}
+		Capabilities: task.Capabilities{Create: true, Message: true}}
 	if out.Projects[0] != want || second.ID() == first.ID() || e.Reads != 0 {
 		t.Fatal(out.Projects[0], e.Reads)
 	}
@@ -146,5 +146,22 @@ func TestCatalogueTellsNothingToACallerThatLeft(t *testing.T) {
 	e.Lists = 0
 	if out, err := e.call(caller).Catalogue(context.Background(), CatalogueQuery{}); out != nil || !errors.Is(err, task.ErrUnavailable) || e.Lists != 0 {
 		t.Fatal(out, err, e.Lists)
+	}
+}
+
+func TestCatalogueTellsTheControlsThatTheProgramProves(t *testing.T) {
+	e := start(t)
+	first, _ := e.listed()
+	proof := codex.Witness{BaseSchemaSHA256: "base", SchemaSHA256: "schema"}
+	first.Program.Followup, first.Program.Interrupt = proof, proof
+	e.Listed = []publication.Candidate{first}
+	for rights, want := range map[task.HandoffRights]task.Capabilities{
+		{See: true, Control: true}: {Create: true, Continue: true, Message: true, Cancel: true},
+		{See: true, Create: true}:  {Create: true},
+	} {
+		e.rights = rights
+		if out, err := e.catalogued(); err != nil || len(out.Projects) != 1 || out.Projects[0].Capabilities != want {
+			t.Fatal(rights, out, err)
+		}
 	}
 }

@@ -16,8 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
-	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -28,7 +26,7 @@ type Dependencies struct {
 	Rights task.HandoffRights
 	// Run counts the calls under way and opens the lifetime that serves them.
 	Run capability.HandoffRun
-	// Grants is the saved route: a change of a connector goes over it.
+	// Grants is the saved route, which a stored task is read and changed over first.
 	Grants    capability.HandoffGrants
 	Budget    capability.Budget
 	Revisions clientport.Revisions
@@ -123,20 +121,7 @@ func changed[Out any](ctx context.Context, s *Service, millis string, action tas
 	if s.d.Slot.Published(ctx) != nil {
 		return nil, task.ErrUnavailable
 	}
-	// A start works in a folder of its own choice, whatever the saved route may.
-	if action == task.Create || s.writes(ctx) {
-		return leased(ctx, s, s.d.Slot.Write, true, action != task.Cancel, ask)
-	}
-	// The publication may change while we take the lease. A read lease
-	// can never carry a later workspace-write selection.
-	reader := *s
-	reader.d.Slot.Project = func(ctx context.Context, project publication.AgentProject) (bool, error) {
-		if project.Sandbox != codexdomain.ReadOnly {
-			return false, task.ErrUnavailable
-		}
-		return s.d.Slot.Project(ctx, project)
-	}
-	return leased(ctx, &reader, reader.d.Slot.Read, true, action != task.Cancel, ask)
+	return leased(ctx, s, s.d.Slot.Write, true, action != task.Cancel, ask)
 }
 
 // leased runs one admitted call under a lease of its slot.
@@ -191,12 +176,6 @@ func leased[Out any](ctx context.Context, s *Service, lease capability.HandoffLe
 		return nil, err
 	}
 	return out, nil
-}
-
-// writes is true unless the grant of the moment is known not to write.
-func (s *Service) writes(ctx context.Context) bool {
-	grant, err := s.d.Grants.Current(ctx)
-	return err != nil || grant == nil || grant.Sandbox != "read-only"
 }
 
 // withheld tells nothing of an answer whose caller may no longer have it. A

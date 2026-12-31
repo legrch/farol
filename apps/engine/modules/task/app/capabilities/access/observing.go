@@ -10,15 +10,15 @@ import (
 // Observing is the grant over which Codex may be asked about the binding of a
 // row. begin lets a Codex be started for it.
 func (c *Capability) Observing(ctx context.Context, route capability.HandoffGrants, binding task.Binding, begin bool) (*capability.HandoffGrant, error) {
-	// The saved route goes first while it lasts, and leaves with it.
-	if grant, err := c.Current(ctx, route); err == nil && grant.Control && grant.Selection.Binding().Same(binding) {
+	// The saved route goes first while it lasts.
+	if grant := c.covering(ctx, route, binding); grant != nil {
 		return grant, nil
 	}
-	candidate, err := c.d.Work.Stored(ctx, binding, begin)
+	agents, err := c.found(ctx, binding, begin)
 	if err != nil {
 		return nil, err
 	}
-	grant, err := c.d.Agents.Execute(ctx, candidate)
+	grant, err := agents.Current(ctx)
 	if err != nil {
 		return nil, err
 	}

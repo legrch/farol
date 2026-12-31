@@ -79,10 +79,17 @@ func (s *Service) project(ctx context.Context, candidate projectdomain.Candidate
 	if err != nil {
 		revision = ""
 	}
+	program := candidate.Program.Joined()
+	offered := task.Proven(program.Message.Supported(), program.Followup.Supported(), program.Interrupt.Supported())
+	offered.Create = offered.Create && revision != ""
+	// A launch that may only create serves no other change.
+	if !s.d.Rights.Controls() {
+		offered = task.Capabilities{Create: offered.Create}
+	}
 	return Project{ProjectID: candidate.ID(), WorkspaceID: b.WorkspaceID, Folder: b.Writer.Path, Revision: revision,
 		Provider: b.Provider, Model: b.Model, Effort: b.Effort, Sandbox: projectdomain.AgentSandbox, ApprovalPolicy: projectdomain.AgentApproval,
 		ExpiresAt: candidate.ExpiresAt, See: true, Control: true,
-		Capabilities: task.Capabilities{Create: revision != "" && candidate.Program.Joined().Message.Supported()}}
+		Capabilities: offered}
 }
 
 // Project is one project that a task may be started in. Its ID is opaque.

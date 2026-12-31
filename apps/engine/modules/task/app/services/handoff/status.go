@@ -54,7 +54,7 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 	looking, end := s.looking(ctx)
 	defer end()
 	var observing *capability.HandoffGrant
-	if found.Task.Unsettled(found.Pending) || evidence {
+	if found.Task.Unsettled(found.Pending) || evidence || s.followable(found) {
 		observing = s.witnessing(looking, one, found.Task.Binding)
 	}
 	found, observing, observed, err := one.observe(ctx, looking, observing, found)
@@ -82,23 +82,24 @@ func (s *Service) stated(ctx context.Context, one call, reader *capability.Hando
 			}
 		}
 	}
-	// Last, for the route may go while Codex is read. Waiting for it is a part of
+	// Last, for the grant may go while Codex is read. Asking it again is a part of
 	// the look: it never takes the time that is kept to tell the stored row.
-	out.Capabilities = s.offered(looking, one, found)
+	out.Capabilities = s.offered(looking, one, observing, found)
 	out.MayNeedApproval = s.mayAsk(looking, one, found)
 	return out, nil
 }
 
-// offered is what a change would be admitted to do now. Changes go only over the
-// saved route, so nothing else offers one, and a route that does not hold for
-// this caller offers nothing, which fails no status. Neither does a look whose
-// time is over.
-func (s *Service) offered(looking context.Context, one call, found *repo.Snapshot) task.Capabilities {
-	if !s.d.Rights.Control || looking.Err() != nil {
-		return task.Capabilities{}
-	}
-	grant, err := one.Access.Enter(looking, one.by)
-	if err != nil {
+// followable says that a continue may be offered for an ended row, which only a
+// look at its Codex can tell.
+func (s *Service) followable(found *repo.Snapshot) bool {
+	return s.d.Rights.Control && found.Pending == "" && found.Task.Allows(task.Continue, task.Capabilities{Continue: true})
+}
+
+// offered is what a change would be admitted to do now, under the grant that the
+// row was looked at with: it has to hold still once they are computed. Without
+// one, or once the look's time is over, nothing is offered, which fails no status.
+func (s *Service) offered(looking context.Context, one call, grant *capability.HandoffGrant, found *repo.Snapshot) task.Capabilities {
+	if !s.d.Rights.Control || grant == nil || looking.Err() != nil {
 		return task.Capabilities{}
 	}
 	offered := one.Effects.Offered(looking, grant, found)

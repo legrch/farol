@@ -150,7 +150,7 @@ func (w *OwnerWay) Owner(_ context.Context, binding task.Binding) (*capability.H
 	if w.Gone || binding != grant.Selection.Binding() {
 		return nil, task.ErrUnavailable
 	}
-	grant.See, grant.Control, grant.Authority = true, true, Approval{w.E, grant.Selection}
+	grant.See, grant.Control, grant.Authority = true, true, Approval{e: w.E, selected: grant.Selection}
 	return &grant, nil
 }
 

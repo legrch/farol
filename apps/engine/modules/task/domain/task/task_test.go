@@ -196,3 +196,20 @@ func TestGrantedIsNoneWithoutControl(t *testing.T) {
 		}
 	}
 }
+
+func TestProvenAllowsWhatEachProofShows(t *testing.T) {
+	for _, c := range []struct {
+		message, followup, interrupt bool
+		want                         Capabilities
+	}{
+		{},
+		{message: true, want: Capabilities{Create: true, Message: true}},
+		{followup: true},
+		{message: true, followup: true, want: Capabilities{Create: true, Continue: true, Message: true}},
+		{interrupt: true, want: Capabilities{Cancel: true}},
+	} {
+		if got := Proven(c.message, c.followup, c.interrupt); got != c.want {
+			t.Fatal(c, got)
+		}
+	}
+}

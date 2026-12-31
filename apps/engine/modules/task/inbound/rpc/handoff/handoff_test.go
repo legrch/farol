@@ -297,7 +297,7 @@ func running(t *testing.T) *engine {
 			}
 			changes, err := effect.New(effect.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime, Access: may, Observation: looks,
 				Revisions: e.publication, IDs: id.Random{}, Clock: e.publication, Budget: deadlines(), Launched: launched,
-				Projects: e.publication, Agents: e.publication})
+				Projects: e.publication})
 			return capability.HandoffParts{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: lifetime,
 				Access: may, Observation: looks, Projects: e.publication, Effects: changes}, err
 		}})

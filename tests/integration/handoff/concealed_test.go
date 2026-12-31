@@ -318,7 +318,7 @@ func hosted(t *testing.T) *host {
 	}
 	agents := &publicationpeer.AgentGrants{Agents: publicationpeer.Agents{Publication: publicationpeer.New(h, func(string) bool { return true }), Settings: settings.JSONDecoder{}, Now: time.Now},
 		HostID: "host", Now: time.Now}
-	may, err := accesscap.New(accesscap.Dependencies{Origin: h.origin(), Work: h, Agents: agents, Clock: h})
+	may, err := accesscap.New(accesscap.Dependencies{Origin: h.origin(), Work: h, Agents: listing{agents, h}, Clock: h})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func hosted(t *testing.T) *host {
 	}
 	open := func(launched func()) (capability.HandoffParts, error) {
 		changes, err := effect.New(effect.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime, Access: may, Observation: looks,
-			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched, Projects: h, Agents: listing{agents, h}})
+			Revisions: h, IDs: id.Random{}, Clock: h, Budget: limits, Launched: launched, Projects: h})
 		return capability.HandoffParts{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: lifetime,
 			Access: may, Observation: looks, Projects: h, Effects: changes}, err
 	}

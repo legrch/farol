@@ -71,7 +71,7 @@ func (s *Service) Stop(ctx context.Context, c StopCommand) (*StopResult, error) 
 }
 
 func stop(ctx context.Context, parts *capability.HandoffParts, c StopCommand, over way) (*StopResult, error) {
-	by := capability.HandoffParty{Caller: owner, Project: over.project, Grants: over}
+	by := capability.HandoffParty{Caller: owner, Project: over.project, Grants: over, OwnWay: true}
 	stopped, err := parts.Effects.Stop(ctx, by, capability.HandoffEffect{Action: task.Cancel, OperationID: c.OperationID, TaskID: c.TaskID, DispatchID: c.DispatchID})
 	if err != nil {
 		return nil, err

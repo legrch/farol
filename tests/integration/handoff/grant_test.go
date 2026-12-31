@@ -157,7 +157,8 @@ func TestARenewedApprovalKeepsTheRunningTask(t *testing.T) {
 }
 
 // Another project is another binding: the stored task of the first one is told
-// wherever its folder may be read, and nothing of it is changed.
+// wherever its folder may be read. Without the saved route of its binding, and
+// without a Codex for its project, nothing of it is changed.
 func TestAnotherProjectChangesNothingOfTheTask(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
@@ -186,8 +187,8 @@ func TestAnotherProjectChangesNothingOfTheTask(t *testing.T) {
 	if stored := m.operation("create-1"); stored.TaskId != made.TaskId {
 		t.Fatalf("operation %+v", stored)
 	}
-	m.refused("task.handoff.message", following(made, "create-1", "correction"), "message-1", "TASK_NOT_FOUND")
-	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_NOT_FOUND")
+	m.refused("task.handoff.message", following(made, "create-1", "correction"), "message-1", "CODEX_DAEMON_UNAVAILABLE")
+	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "CODEX_DAEMON_UNAVAILABLE")
 	switchTo(first)
 	m.is(made, "create-1", "running")
 	m.reached(1, 1, 0, 0)
@@ -206,7 +207,7 @@ func TestAnotherHostGenerationNeedsAnotherApproval(t *testing.T) {
 	if seen := m.status(made); seen.Row.TaskId != made.TaskId || seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
 		t.Fatalf("status %+v", seen)
 	}
-	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_UNAVAILABLE")
+	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "CODEX_DAEMON_UNAVAILABLE")
 	m.disconnect()
 	m.route(time.Hour)
 	m.connect()

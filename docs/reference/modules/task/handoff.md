@@ -6,11 +6,10 @@ the Task journal. An authorized participant can find them across chats.
 
 ## Where it is composed
 
-The ordinary native desktop launch selects `see` and `create`.
-It offers saved work and qualified starts through the connector. It collects
-unfinished work in the background. Message, continue and stop are
-available to a connector only under explicit `control`. Without `see` the
-connector offers no handoff methods. Packaged, installed and live provider
+The ordinary native desktop launch selects `see`, `create` and
+`control`. It offers saved work, qualified starts and the message, continue and
+stop of a task through the connector. It collects unfinished work in the
+background. Without `see` the connector offers no handoff methods. Packaged, installed and live provider
 qualification belong to the host.
 
 Only the host pipe serves `task.owner.list`, `task.owner.stop` and
@@ -29,9 +28,8 @@ lifetime of an engine belongs to the `profile` service.
   `control` to `see` registers create, message, continue and stop.
 - Every call takes a lease of its slot and asks that the slot still has a
   publication, before the operation, inside it and again before the answer. A
-  change asks the publication before it reads the grant. A create takes a write
-  lease; another change does unless the sandbox of the saved route is known to be
-  `read-only`.
+  change asks the publication before it reads any grant. Every change takes a
+  write lease.
 - The grant of the saved route is read from the live publication on each call. An
   approval policy of it other than `untrusted` or `on-request` gives no grant.
 - A connector start needs Full command access, a live participant with
@@ -82,7 +80,8 @@ check of a Codex executable, each under its own code, also where
 server, not about a task. Only the code is told. Every other Codex code
 (task source, socket, proxy, route, observation) can come after a native effect
 and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Message,
-continue and stop prepare no agent work. Status, result and the
+continue and stop prepare it too, where they go over an agent's grant, and tell
+its refusals. Status, result and the
 background reader prepare it to observe a stored task and tell none of its
 refusals: the stored row answers.
 
@@ -96,9 +95,12 @@ A catalogue asks the caller, lists the projects, keeps those whose folder the
 participant may work in and asks the caller again. A project whose folder is
 refused for itself is left out. A row has an opaque `projectId`, the folder, its
 revision, the model and effort, `workspace-write` and `never`. `create` is offered
-where the revision was read and the program gives back message IDs; no other
-action is offered in a row. A list holds 100 rows, and
-`partial` says that the participant may work in more. An
+where the revision was read and the program gives back message IDs. A launch that
+may control tasks also offers in a row what else the program proves: `message`
+with that proof, `continue` with the follow-up proof as well, and stop with the
+interrupt proof. A task is asked
+for them only as its status says. A list holds 100 rows, and `partial` says that
+the participant may work in more. An
 empty list carries why: `TASK_FULL_ACCESS_REQUIRED`,
 `TASK_AGENT_WORKSPACE_UNAVAILABLE`, `TASK_AGENT_PROJECT_UNAVAILABLE` where no
 project is left, or `TASK_CAPABILITY_UNAVAILABLE` in a launch that may not
@@ -158,11 +160,27 @@ binding, and every grant whose rows it speaks of, also that of the row that only
 sets the next page, is checked again before the answer: one that is lost by then
 makes the whole list `TASK_UNAVAILABLE`.
 
-Message, continue and stop see a task only where it has the binding of
-the saved route: project, folder, model and policy. That route must pass physical
-checks for the project, writer and shared Git directory. A newly approved route
-can cover earlier records at the same paths after a reboot renumbers a volume.
-Changes to a task still require the exact original binding.
+Message, continue and stop go over the binding stored with the task. A task
+that is not in the journal, is not the owner's, or whose folder refuses the
+caller answers as an ID that never was, and no Codex is looked for. The live saved
+route goes first while it has control and exactly that binding: project, folder,
+model and policy. A newly approved route can cover earlier records at the same
+paths after a reboot renumbers a volume. It is the only way to a task in a linked
+worktree apart from its project, which no agent grant reaches. Otherwise the
+[agent capability](agent.md) finds the Codex before the call takes its turn, and
+behind the turnstile the agent grants make the grant of work on the stored
+project. It has to be of exactly the stored binding, or the answer is
+`TASK_IDENTITY_MISMATCH`. A message and a continue may start the shared
+server; a stop never does, and without one nothing is stored and it answers
+`CODEX_DAEMON_UNAVAILABLE`. Full command access, a participant who may write to
+the folder, the repository proof, the lease and the caller are asked on every
+path and again before the write to Codex. Changes to a task still require the
+exact original binding.
+
+A task that an earlier Farol started over a saved route may be continued like any
+other. A turn over an agent's grant runs under the agents' sandbox,
+`workspace-write`, and approval policy, `never`, whatever its earlier turns ran
+under.
 
 A stored answer may be read wherever its folder may be read: the journal grant of
 a read asks neither a command mode nor the approval of Git history, shell, network,
@@ -197,7 +215,8 @@ A list always comes from the journal and observes nothing. When the journal
 cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
 Status and result return saved progress, and ask for a grant to observe only
 where the row is running or pending, or, for a status, where evidence is asked
-for. An ended row asks no Codex otherwise.
+for. A status of an ended row that could be continued asks too, in a launch that
+may control tasks. An ended row asks no Codex otherwise.
 
 That grant is the saved route while it covers the binding of the row and gives
 control. Otherwise the [agent capability](agent.md) prepares the Codex, and the
@@ -214,13 +233,15 @@ seconds before the caller's deadline where that comes first. A look that runs ou
 answers the row as the journal has it then and reads no evidence, and so does one
 whose preparation is still under way. A caller that has left is told nothing.
 
-A status offers actions only in a launch that may control tasks, and only over
-the saved route, for changes go over nothing else. They are asked last, after the
-look and the evidence: the route has to hold for this caller with control, to have
-the exact binding of the row, and to hold still once they are computed. Anything
-else offers nothing and fails no status. A turn's own approval policy is not
-stored, so `MayNeedApproval` of a running turn is true unless the live saved route
-has the row's binding and its policy is `never`.
+A status offers actions only in a launch that may control tasks, and only those
+that a change would be admitted to do over the grant the row was looked at with.
+For an ended row that could be continued, a status looks at its Codex to tell so.
+The actions are asked last, after the look and the evidence: the grant has to
+have the exact binding of the row and to hold still, for this caller with
+control, once they are computed. Anything else offers nothing and fails no
+status. A turn's own approval policy is not stored, so `MayNeedApproval` of a
+running turn is true unless the live saved route has the row's binding and its
+policy is `never`.
 
 A journal reader needs read access to the folder of a task even when commands are
 off. A missing or replaced Codex socket leaves reads available. Provider access,
@@ -267,7 +288,9 @@ given and dropped are those of
 
 An operation is claimed for one call at a time; a second call meanwhile gets
 `TASK_OPERATION_IN_PROGRESS`. A stored operation answers with its receipt, in
-this engine run or a later one, and is never sent again. The same ID with another
+this engine run or a later one, and is never sent again. It is answered over the
+saved route or the agents' grant of its own binding, as above; a repeat of a stop
+starts no server. The same ID with another
 project, task or message is `TASK_OPERATION_CONFLICT`. A journal that cannot be
 read answers `TASK_OUTCOME_UNKNOWN`, and so does the repeat of a stored operation
 that cannot be checked or shown because Codex or the grant has changed, or the

@@ -30,6 +30,12 @@ type HandoffAccess interface {
 	Reading(ctx context.Context, by HandoffParty, binding task.Binding) (*HandoffGrant, error)
 	// Reread asks a reading grant again after the read, and says why it refuses.
 	Reread(ctx context.Context, by HandoffParty, reader *HandoffGrant) error
+	// Route is the way to the work on the stored binding of a task: the saved
+	// route while it covers the binding, and else an agent's, whose Codex is found
+	// now and whose work each read grants anew. begin lets a Codex be started.
+	Route(ctx context.Context, saved HandoffGrants, binding task.Binding, begin bool) (HandoffGrants, error)
+	// Chosen is the way to the work on a candidate that was found.
+	Chosen(candidate publication.Candidate) HandoffGrants
 	// Observing is the grant over which Codex may be asked about a row of the
 	// binding: the route while it covers it, and else an agent's. begin lets a
 	// Codex be started for it.
