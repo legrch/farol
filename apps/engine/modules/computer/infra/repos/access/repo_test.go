@@ -16,6 +16,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
@@ -880,4 +882,86 @@ func TestOpenModeCreatesOnlyForCreateAndNeverFallsBack(t *testing.T) {
 	if err := open("open"); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A resume writes nothing and reads back only the exact live participant:
+// many reconnects keep one durable record, which the predecessor still opens.
+// Revoked, never-published, re-identified or re-sealed participants refuse.
+func TestNativeConnectorJournalResumeReadsBackOneLiveParticipant(t *testing.T) {
+	f := fixtureState(t)
+	approve(t, f)
+	r, err := newGrant(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.PublishConnector(context.Background(), connectorInput(f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 300 {
+		f.clock.ms.Add(time.Second.Milliseconds()) // time alone moves between reconnects
+		input := connectorInput(f)
+		input.Host.RuntimeID, input.TurnCorrelation = "runtime-next", "correlation-next"
+		input.Admission.Policy.ExpiresAt = f.clock.Now().Add(time.Minute)
+		out, err := r.ResumeConnector(context.Background(), input)
+		if err != nil || out.OriginalPublished || out.Revision != p.Revision || !authority.SameParticipantCeiling(out.Participant, p.Participant) || !out.Participant.Grant.ExpiresAt.Equal(p.Participant.Grant.ExpiresAt) {
+			t.Fatalf("resume %d: %+v %v", i, out, err)
+		}
+	}
+	if status(t, f.store).Revision != p.Revision || len(f.store.current.Participants) != 1 {
+		t.Fatal("resume wrote")
+	}
+	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
+		t.Fatal("predecessor refused", err)
+	}
+	for name, change := range map[string]func(*capability.ConnectorLaunch){
+		"identity":  func(v *capability.ConnectorLaunch) { v.Admission.TaskEpoch++ },
+		"authority": func(v *capability.ConnectorLaunch) { v.Admission.AuthorityID = "other-authority" },
+		"absent":    func(v *capability.ConnectorLaunch) { v.Participant.ParticipantID = "never-published" },
+		"ownership": func(v *capability.ConnectorLaunch) { v.Participant.MutationOwnership = authority.TaskOwnership },
+		"capability": func(v *capability.ConnectorLaunch) {
+			v.Admission.Policy.Capabilities = []authority.Capability{authority.List}
+		},
+		"approval": func(v *capability.ConnectorLaunch) {
+			v.Approval.Workspaces = append([]authority.ApprovedWorkspace(nil), v.Approval.Workspaces...)
+			v.Approval.Workspaces[0].Root = "/other"
+		},
+		"profile": func(v *capability.ConnectorLaunch) { v.Host.ProfileID = "different-profile" },
+	} {
+		input := connectorInput(f)
+		change(&input)
+		if out, err := r.ResumeConnector(context.Background(), input); err == nil || out.Participant.ParticipantID != "" {
+			t.Fatal(name, "resumed", out)
+		}
+	}
+	if err = r.WithdrawConnector(context.Background(), f.participant.ParticipantID); err != nil {
+		t.Fatal(err)
+	}
+	revoked := status(t, f.store).Revision
+	if out, err := r.ResumeConnector(context.Background(), connectorInput(f)); err == nil || out.Participant.ParticipantID != "" || status(t, f.store).Revision != revoked {
+		t.Fatal("revoked participant resumed", out, err)
+	}
+	if err = predecessorAcceptsState(f.root, testBinding); err != nil {
+		t.Fatal("predecessor refused", err)
+	}
+}
+
+// reopen ends the store's holder and opens the store for the next one.
+func reopen(t *testing.T, f *stateFixture) {
+	t.Helper()
+	if err := f.store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(f.root, testBinding, f.clock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.store = store
+	t.Cleanup(func() { store.Close() })
+}
+
+// newGrant is the owner of the connector's participant over the fixture's Store as it is now.
+func newGrant(f stateFixture) (*grant.Capability, error) {
+	store := f.store
+	return grant.New(grant.Deps{Store: NewPublication(func() Held { return store }), ProfileID: testBinding.ProfileID, Clock: f.clock})
 }

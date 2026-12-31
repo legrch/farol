@@ -12,7 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -20,7 +21,7 @@ import (
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
-// Real disposable access Store and ConnectorJournal behind the real connector
+// Real disposable access Store and participant owner behind the real connector
 // owner; the endpoint, native workspace and Settings consent are fixtures. It
 // proves durable participant growth only, not a host, socket or MCP client.
 type participantConnectorFixture struct {
@@ -77,13 +78,19 @@ func (unrenewableStore) UpdateApprovalWithPublication(context.Context, uint64, a
 	return authority.Fail("COMPUTER_AUTHORITY_STORE_UNAVAILABLE", "authority-store")
 }
 
+// grant is the owner of the connector's participant over the fixture's current Store.
+func (f *participantConnectorFixture) grant() (*grant.Capability, error) {
+	store := f.store
+	return grant.New(grant.Deps{Store: access.NewPublication(func() access.Held { return store }), ProfileID: f.binding.ProfileID, Clock: f.clock})
+}
+
 // connector starts one backend lifetime over the fixture's current Store.
 func (f *participantConnectorFixture) connector(t *testing.T, backend string) (*computerConnector, *connectorEndpointFixture) {
 	t.Helper()
 	root := withClaims(&ComputerIngress{store: f.store, native: &workspacefixture.Settings{}, clock: f.clock, ownerID: "owner", computerID: "computer",
 		peer: wire.Context{ProfileId: "profile", BackendGeneration: backend}})
 	f.receipt = root.publish(f.receipt, f.approval, f.renewable)
-	journal, err := access.NewConnectorJournal(f.store)
+	journal, err := f.grant()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +204,7 @@ func TestComputerConnectorNewGenerationRevokedOrStoppedGetsNewParticipant(t *tes
 					p.PublishOperationId = in.Publication.PublishOperationId
 				})
 			case "revoked":
-				journal, err := access.NewConnectorJournal(f.store)
+				journal, err := f.grant()
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -534,12 +541,12 @@ func (j *retainedJournalProbe) WithSnapshot(ctx context.Context, id string, insp
 	return j.resumableJournalFixture.WithSnapshot(ctx, id, inspect)
 }
 
-func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+func (j *retainedJournalProbe) ResumeConnector(ctx context.Context, in capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
 	j.log = append(j.log, "resume")
 	return j.resumableJournalFixture.ResumeConnector(ctx, in)
 }
 
-func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+func (j *retainedJournalProbe) PublishConnector(ctx context.Context, in capability.ConnectorLaunch) (capability.ConnectorPublication, error) {
 	j.log = append(j.log, "publish")
 	return j.resumableJournalFixture.PublishConnector(ctx, in)
 }
@@ -595,7 +602,7 @@ func TestComputerConnectorRetainedParticipantDecisionCallsTheJournalExactly(t *t
 				next.ConnectorGeneration = other
 				probe.withdrawErr = sentinel
 			case "not live":
-				j.RevokeParticipant(retained)
+				j.Grants.RevokeParticipant(retained)
 			case "snapshot failure":
 				probe.snapshotErr = sentinel
 			}

@@ -16,7 +16,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	computercapabilityport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -38,21 +37,21 @@ func (j readConnectorJournal) WithOwnerApproval(_ context.Context, inspect func(
 	return inspect(access.Status{Revision: j.revision, Generation: a.Generation, ApprovalPresent: true}, &a)
 }
 
-func (j readConnectorJournal) PublishConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+func (j readConnectorJournal) PublishConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
 	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
 	if err != nil {
-		return repo.ConnectorPublication{}, err
+		return computercapabilityport.ConnectorPublication{}, err
 	}
-	return repo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
+	return computercapabilityport.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
-func (readConnectorJournal) ResumeConnector(context.Context, repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
-	return repo.ConnectorPublication{}, errors.New("unexpected resume")
+func (readConnectorJournal) ResumeConnector(context.Context, computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
+	return computercapabilityport.ConnectorPublication{}, errors.New("unexpected resume")
 }
 func (readConnectorJournal) WithdrawConnectorForStop(context.Context, string, string) error {
 	return errors.New("unexpected original stop")
 }
 func (j readConnectorJournal) WithdrawConnector(_ context.Context, id string) error {
-	j.RevokeParticipant(id)
+	j.Grants.RevokeParticipant(id)
 	return nil
 }
 

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 )
 
 func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
@@ -64,7 +64,7 @@ func TestConnectorReleaseThenResumeKeepsOneParticipant(t *testing.T) {
 	if err = g.owner.Publish(ctx); err != nil {
 		t.Fatal(err)
 	}
-	g.journal.changeResult = func(v *repo.ConnectorPublication) { v.OriginalPublished = true }
+	g.journal.changeResult = func(v *capability.ConnectorPublication) { v.OriginalPublished = true }
 	crossed, err := connector.New(&sync.Mutex{}, g.journal, g.guard, g.clock, g.launch)
 	if err != nil {
 		t.Fatal(err)

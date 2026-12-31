@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	foldercap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/host"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/operations"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/owner"
@@ -174,7 +175,7 @@ type computerArea struct {
 	files *filesystem.Policies
 
 	ingresses  assembly.Lazy[*ComputerIngress]
-	journals   assembly.Lazy[*access.ConnectorJournal]
+	journals   assembly.Lazy[*grant.Capability]
 	connectors assembly.Lazy[*Connector]
 	stops      assembly.Once[*stop.Capability]
 }
@@ -193,9 +194,11 @@ func (a *computerArea) ingress() (*ComputerIngress, error) {
 	})
 }
 
-func (a *computerArea) journal() (*access.ConnectorJournal, error) {
-	return a.journals.Get(func() (*access.ConnectorJournal, error) {
-		return access.NewConnectorJournal(a.owned.computer().store)
+func (a *computerArea) journal() (*grant.Capability, error) {
+	return a.journals.Get(func() (*grant.Capability, error) {
+		store := a.owned.computer().store
+		return grant.New(grant.Deps{Store: access.NewPublication(func() access.Held { return store }),
+			ProfileID: a.launch.Profile.ProfileID, Clock: access.Clock{}})
 	})
 }
 

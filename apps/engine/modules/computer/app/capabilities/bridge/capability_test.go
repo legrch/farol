@@ -130,7 +130,7 @@ func (p *starting) Guard(connector.Host, wire.Publication, uint64) (struct{}, ca
 	return struct{}{}, p
 }
 
-func (p *starting) Owner(struct{}, repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
+func (p *starting) Owner(struct{}, capability.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	return p, p.ownerErr
 }
 

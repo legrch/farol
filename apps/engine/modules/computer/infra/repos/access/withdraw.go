@@ -2,7 +2,9 @@ package access
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
@@ -87,4 +89,10 @@ func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, parentID, pa
 		}
 	}
 	return nil
+}
+
+// committedUnknown is for a failure after the Store committed a participant
+// withdrawal: the write stands whatever the cause says, so it is always unknown.
+func committedUnknown(cause error) error {
+	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
 }

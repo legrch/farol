@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -149,7 +148,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 	}
 	composition := s.home.Composition()
 	policy, ownership := connector.LaunchPolicy(approval, composition.Write, composition.Shell)
-	launch := repo.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
+	launch := capability.ConnectorLaunch{Host: host, Approval: approval, TurnCorrelation: ids[4],
 		Admission: authority.Admission{Identity: authority.Identity{OwnerID: approval.OwnerID, SessionID: ids[0], TaskID: ids[1], TaskEpoch: 1},
 			AuthorityID: ids[2], ComputerID: approval.ComputerID, ComputerGeneration: approval.Generation, Policy: policy},
 		Participant: authority.ParticipantAdmission{ParticipantID: ids[3], Role: authority.Main, MutationOwnership: ownership}}
@@ -203,7 +202,7 @@ func (s *Capability[A]) publish(ctx context.Context, cmd connector.OpenCommand, 
 // start finishes an Open after its participant was written: route, endpoint,
 // launch file and reconnection, with the recovery rechecks between them. Its
 // caller classifies every failure as unknown.
-func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch repo.ConnectorLaunch, reason process.NativeRefusalReason, prior *background) (connector.Opened, error) {
+func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, origin *Closed[A], slot *Slot[A], owner capability.ConnectorParticipant, launch capability.ConnectorLaunch, reason process.NativeRefusalReason, prior *background) (connector.Opened, error) {
 	ceiling, err := owner.ExecutionCeiling(ctx)
 	if err != nil {
 		return connector.Opened{}, err

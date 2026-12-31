@@ -363,6 +363,16 @@ type chatComputerStore struct {
 	onStatus func()
 }
 
+// RevokeParticipant revokes in the grants, whatever the revision.
+func (s *chatComputerStore) RevokeParticipant(_ context.Context, _ uint64, id string) error {
+	s.Grants.RevokeParticipant(id)
+	return nil
+}
+
+func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, string, string) error {
+	return errors.New("unexpected original stop")
+}
+
 // StopStatus models a fresh store with no outstanding original Stop custody.
 func (s *chatComputerStore) StopStatus(context.Context) (access.StopState, error) {
 	return access.StopState{}, nil

@@ -277,7 +277,7 @@ func TestComputerRenewalRefusesBoundedChangedRevokedAndUnknownConsent(t *testing
 			case "capability":
 				store.approval.Capabilities = []authority.Capability{authority.Read}
 			case "participant":
-				store.RevokeParticipant(out.Execution.ParticipantId)
+				store.Grants.RevokeParticipant(out.Execution.ParticipantId)
 			case "backend":
 				s.root.peer.BackendGeneration = "changed"
 			case "publication":

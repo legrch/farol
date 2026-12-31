@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -32,7 +33,7 @@ func (testClock) Now() time.Time { return time.UnixMilli(1000) }
 
 // journal records what the root asks of it.
 type journal struct {
-	repo.ConnectorJournal
+	capability.ConnectorJournal
 	withdrawn, read []string
 	err             error
 }
@@ -93,7 +94,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) dependencies() Deps[methods] {
 	return Deps[methods]{Publications: f.publications, Lifetime: context.Background(),
-		Journal: func() repo.ConnectorJournal { return f.journal },
+		Journal: func() capability.ConnectorJournal { return f.journal },
 		Clock:   func() clock.Clock { return testClock{} },
 		Edits:   func() write.Writer { return f.writer },
 		Gate: func() publication.Gate {

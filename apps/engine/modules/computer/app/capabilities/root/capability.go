@@ -14,7 +14,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -37,7 +36,7 @@ type Deps[M any] struct {
 	Publications *publication.Capability
 	// Lifetime is the backend lifetime.
 	Lifetime context.Context
-	Journal  func() repo.ConnectorJournal
+	Journal  func() capability.ConnectorJournal
 	Clock    func() clock.Clock
 	// Claim consumes one ingress operation ID in the root's one claim set.
 	Claim func(string) error

@@ -11,8 +11,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -315,7 +315,7 @@ func probeConnectorOpen(s *computerConnector, j *connectorJournalFixture) *conne
 	}
 	// The session test TestOpenRunsItsStepsInOrder pins that the publication
 	// runs after its slot is installed, startup uncertain.
-	j.onPublish = func(repo.ConnectorLaunch) { p.log = append(p.log, "publish") }
+	j.onPublish = func(capability.ConnectorLaunch) { p.log = append(p.log, "publish") }
 	start := s.Dial
 	s.Dial = func(ctx context.Context, b wire.ComputerConnectorBinding, methods map[string]envelope.Method) (connectorEndpoint, error) {
 		p.log = append(p.log, "start")

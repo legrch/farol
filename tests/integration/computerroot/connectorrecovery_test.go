@@ -66,7 +66,7 @@ func closeForgottenFixture(t *testing.T, s *computerConnector, access *connector
 	t.Helper()
 	participant := connectorEndpointOf(t, s).current(t).Execution.ParticipantId
 	in, _ = closeRecoveryFixture(t, s, in)
-	access.RevokeParticipant(participant)
+	access.Grants.RevokeParticipant(participant)
 	return in
 }
 
