@@ -335,7 +335,7 @@ func (o *taskHandoffOrder) log(ctx context.Context, call string) {
 	}
 }
 
-func (o *taskHandoffOrder) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+func (o *taskHandoffOrder) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	o.log(ctx, "lookup")
 	return o.AdmissionJournal.Lookup(ctx, id)
 }

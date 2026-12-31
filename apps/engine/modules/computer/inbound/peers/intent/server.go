@@ -98,7 +98,7 @@ func (c *Server) Approve(ctx context.Context, request ApproveRequest) (*ApproveR
 		return nil, errAbsent
 	}
 	_, err := c.owner.Approve(ctx, intentsvc.ApproveCommand{OperationID: request.OperationID, Receipt: intent.Receipt(request.Receipt),
-		Approval: intentsvc.Approval{ConfirmedPrincipalKey: request.ConfirmedPrincipalKey, State: request.State, Source: request.Source, PrincipalKey: request.PrincipalKey,
+		Confirmation: intentsvc.Confirmation{ConfirmedPrincipalKey: request.ConfirmedPrincipalKey, State: request.State, Source: request.Source, PrincipalKey: request.PrincipalKey,
 			ObservedAtMillis: strconv.FormatUint(request.ObservedAtMillis, 10), ExpiresAtMillis: strconv.FormatUint(request.ExpiresAtMillis, 10)}})
 	if err != nil {
 		return nil, classified(err)

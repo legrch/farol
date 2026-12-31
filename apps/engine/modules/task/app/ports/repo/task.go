@@ -12,7 +12,7 @@ type Snapshot struct {
 	Pending  string
 }
 
-type Operation struct {
+type OperationRecord struct {
 	Reservation task.NativeReservation
 	Events      task.EventLog
 	Intent      task.Intent
@@ -22,7 +22,7 @@ type Operation struct {
 }
 
 type Admission struct {
-	Operation Operation
+	Operation OperationRecord
 	Snapshot  Snapshot
 	Claimed   bool
 }
@@ -53,7 +53,7 @@ type Admission struct {
 // Unknown publication fences writes; repeating an effect is never authorized.
 // Events cannot change receipt, lineage, task admission, pending or result state.
 type Journal interface {
-	Lookup(context.Context, string) (*Operation, error)
+	Lookup(context.Context, string) (*OperationRecord, error)
 	Read(context.Context, string) (*Snapshot, error)
 	Admit(context.Context, AdmitParams) (*Admission, error)
 	Progress(context.Context, ProgressParams) error
@@ -101,5 +101,5 @@ type TurnJournal interface {
 	// LookupRetained is selected task-local read access to older dispatches. It
 	// never renews the old admission or provides another operation's execution
 	// capability.
-	LookupRetained(context.Context, string) (*Operation, error)
+	LookupRetained(context.Context, string) (*OperationRecord, error)
 }

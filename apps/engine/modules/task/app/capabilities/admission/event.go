@@ -43,7 +43,7 @@ func (r *Route) RecordEvent(ctx context.Context, e task.ExecutionEvent) error {
 	return nil
 }
 
-func (r *Route) LookupRetained(ctx context.Context, id string) (*repo.Operation, error) {
+func (r *Route) LookupRetained(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	op, err := r.owner.store.Lookup(ctx, id)
 	if err != nil {
 		r.Fence()

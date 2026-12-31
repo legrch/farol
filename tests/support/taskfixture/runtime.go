@@ -21,13 +21,13 @@ type TaskRuntimeTestMemory struct {
 	repo.AdmissionJournal   // what no test here reaches
 	Mu                      sync.Mutex
 	Snapshot                *repo.Snapshot
-	Ops                     map[string]repo.Operation
+	Ops                     map[string]repo.OperationRecord
 	failFinish              bool
 	EventPublicationUnknown bool
 	Broken                  atomic.Bool
 }
 
-func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.Operation, error) {
+func (j *TaskRuntimeTestMemory) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
 	j.Mu.Lock()
 	defer j.Mu.Unlock()
 	if j.Broken.Load() {
@@ -73,7 +73,7 @@ func (j *TaskRuntimeTestMemory) Admit(_ context.Context, p repo.AdmitParams) (*r
 	j.Snapshot.Task = p.Prepared
 	j.Snapshot.Pending = p.Intent.OperationID
 	j.Snapshot.Revision++
-	op := repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	op := repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
 	j.Ops[p.Intent.OperationID] = op
 	return &repo.Admission{Operation: op, Snapshot: *j.Snapshot, Claimed: true}, nil
 }

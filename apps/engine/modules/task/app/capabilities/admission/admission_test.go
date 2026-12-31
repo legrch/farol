@@ -34,7 +34,7 @@ type disk struct {
 	publishing func()
 }
 
-func (m *disk) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+func (m *disk) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	m.reads.Add(1)
 	return m.Filesystem.Lookup(ctx, id)
 }

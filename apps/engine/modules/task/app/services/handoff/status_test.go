@@ -489,7 +489,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for name, read := range map[string]func(context.Context, string) (*repo.Operation, error){"route": route.Lookup, "route, retained": route.LookupRetained} {
+		for name, read := range map[string]func(context.Context, string) (*repo.OperationRecord, error){"route": route.Lookup, "route, retained": route.LookupRetained} {
 			op, err := read(context.Background(), "steer")
 			if err != nil {
 				t.Fatal(name, err)

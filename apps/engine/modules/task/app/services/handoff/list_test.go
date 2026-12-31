@@ -326,7 +326,7 @@ func (j fencedJournal) Read(ctx context.Context, id string) (*repo.Snapshot, err
 	}
 	return found, err
 }
-func (j fencedJournal) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+func (j fencedJournal) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	found, err := j.ProfileJournal.Lookup(ctx, id)
 	if found == nil && err == nil {
 		err = domain.ErrUnknown

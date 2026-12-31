@@ -84,7 +84,7 @@ type preview struct {
 	issue      func(repo.AccessRepository, peer.CurrentTaskAdmission, clock.Clock, authority.Participant, authority.Approval) (capability.IntentIssuer, error)
 
 	account        peer.IntentAccount
-	accountInput   *Approval
+	accountInput   *Confirmation
 	accountReceipt *Approved
 	modelInput     [32]byte
 	modelCapture   *intent.Capture

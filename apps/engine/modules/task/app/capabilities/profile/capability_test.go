@@ -28,14 +28,14 @@ type fixtureRoute struct {
 	capability.SelectedJournal
 	f       *fixture
 	scope   task.CurrentBinding
-	op      *repo.Operation
+	op      *repo.OperationRecord
 	state   *repo.Snapshot
 	current *task.CurrentBinding
 	errs    map[string]error
 	fenced  atomic.Int32
 }
 
-func (r *fixtureRoute) Lookup(context.Context, string) (*repo.Operation, error) {
+func (r *fixtureRoute) Lookup(context.Context, string) (*repo.OperationRecord, error) {
 	r.f.log("lookup")
 	return r.op, r.errs["lookup"]
 }
@@ -143,7 +143,7 @@ type fixture struct {
 	onJournal  func()
 	onRead     func()
 	unreadable bool
-	found      *repo.Operation
+	found      *repo.OperationRecord
 	lookupErr  error
 	asked      task.Action
 
@@ -190,7 +190,7 @@ func (f *fixture) List(context.Context) ([]repo.ProfileTask, error) {
 	return nil, domain.ErrUnavailable
 }
 
-func (f *fixture) Lookup(context.Context, string) (*repo.Operation, error) {
+func (f *fixture) Lookup(context.Context, string) (*repo.OperationRecord, error) {
 	f.log("journal")
 	return f.found, f.lookupErr
 }
@@ -385,7 +385,7 @@ func (f *handoffFixture) boundary(t *testing.T, action task.Action, change func(
 	var refused error
 	f.apply = func(ctx context.Context, _ capability.HandoffEffect) (task.Receipt, error) {
 		route := f.routes[len(f.routes)-1]
-		op, current := repo.Operation{Intent: intent}, b
+		op, current := repo.OperationRecord{Intent: intent}, b
 		route.op, route.current = &op, &current
 		reference := intent.Expected
 		if reference == (task.Reference{}) {

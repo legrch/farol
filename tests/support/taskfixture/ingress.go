@@ -390,7 +390,7 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 			t.Errorf("script client cleanup: %v", err)
 		}
 	})
-	store := &TaskRuntimeTestMemory{Ops: map[string]repo.Operation{}}
+	store := &TaskRuntimeTestMemory{Ops: map[string]repo.OperationRecord{}}
 	owner, err := admission.New(store, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)

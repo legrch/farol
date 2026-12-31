@@ -59,11 +59,11 @@ type taskBudgetJournalTest struct {
 	settlement            time.Time
 	execution             time.Time
 	snapshot              *repo.Snapshot
-	operation             *repo.Operation
+	operation             *repo.OperationRecord
 	finish                bool
 }
 
-func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*repo.Operation, error) {
+func (j *taskBudgetJournalTest) Lookup(_ context.Context, id string) (*repo.OperationRecord, error) {
 	if j.operation == nil || j.operation.Intent.OperationID != id {
 		return nil, nil
 	}
@@ -89,7 +89,7 @@ func (j *taskBudgetJournalTest) Admit(ctx context.Context, p repo.AdmitParams) (
 		return nil, ctx.Err()
 	}
 	j.snapshot = &repo.Snapshot{Task: p.Prepared, Pending: p.Intent.OperationID, Revision: 1}
-	j.operation = &repo.Operation{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
+	j.operation = &repo.OperationRecord{Intent: p.Intent, Receipt: task.Receipt{State: task.Uncertain}}
 	return &repo.Admission{Operation: *j.operation, Snapshot: *j.snapshot, Claimed: true}, nil
 }
 

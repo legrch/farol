@@ -105,7 +105,7 @@ func (o *taskProfileOrder) log(call string) {
 	o.calls = append(o.calls, call)
 }
 
-func (o *taskProfileOrder) Lookup(ctx context.Context, id string) (*repo.Operation, error) {
+func (o *taskProfileOrder) Lookup(ctx context.Context, id string) (*repo.OperationRecord, error) {
 	o.log("lookup")
 	return o.AdmissionJournal.Lookup(ctx, id)
 }

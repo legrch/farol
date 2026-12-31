@@ -10,7 +10,7 @@ import (
 )
 
 // Operation is Find for an operation.
-func (c *Capability) Operation(ctx context.Context, grant *capability.HandoffGrant, operationID string) (*repo.Operation, error) {
+func (c *Capability) Operation(ctx context.Context, grant *capability.HandoffGrant, operationID string) (*repo.OperationRecord, error) {
 	if !task.ID(operationID) {
 		return nil, domain.ErrInvalid
 	}

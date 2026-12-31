@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
-var confirmation = Approval{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
+var confirmation = Confirmation{ConfirmedPrincipalKey: "principal", State: "observed", Source: "source", PrincipalKey: "principal", ObservedAtMillis: "1", ExpiresAtMillis: "100"}
 
 func approveCommand(r intent.Receipt) ApproveCommand {
-	return ApproveCommand{OperationID: "approve", Receipt: r, Approval: confirmation}
+	return ApproveCommand{OperationID: "approve", Receipt: r, Confirmation: confirmation}
 }
 
 // approvedWorld is a committed preview with an approved account.
@@ -48,7 +48,7 @@ func TestApproveGrantsOnceAndReplaysExactly(t *testing.T) {
 		t.Fatal("replay reached a port", again, err, w.log)
 	}
 	changed := approveCommand(receipt)
-	changed.Approval.ExpiresAtMillis = "101"
+	changed.Confirmation.ExpiresAtMillis = "101"
 	if _, err = w.service.Approve(ctx, changed); outcome(err) != "refused read_intent_account_conflict" || len(w.log) != 0 {
 		t.Fatal(err, w.log)
 	}
@@ -67,7 +67,7 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 	}{
 		"cancelled": {func(_ *world, _ *ApproveCommand, c *context.Context, _ context.CancelFunc) { *c = cancelled }, "refused read_intent_account_invalid", false, false},
 		"principal": {func(_ *world, c *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
-			c.Approval.ConfirmedPrincipalKey = "other"
+			c.Confirmation.ConfirmedPrincipalKey = "other"
 		}, "refused read_intent_account_invalid", false, false},
 		"authority": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
 			w.active = false

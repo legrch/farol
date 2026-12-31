@@ -455,7 +455,7 @@ func (j *inspectionJournal) Read(c context.Context, id string) (*repo.Snapshot, 
 	return j.fakeJournal.Read(c, id)
 }
 
-func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.Operation, error) {
+func (j *inspectionJournal) Lookup(c context.Context, id string) (*repo.OperationRecord, error) {
 	if j.forbidReads {
 		return nil, domain.ErrUnavailable
 	}
@@ -799,7 +799,7 @@ func TestAStoredDigestOfBeforeStillReplays(t *testing.T) {
 			c.effect.TaskID = "task-1"
 			c.intent.OperationID, c.intent.TaskID, c.intent.Action, c.intent.Binding = c.effect.OperationID, "task-1", c.effect.Action, a.binding
 			want := task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running}
-			j.ops[c.effect.OperationID] = repo.Operation{Intent: c.intent, Receipt: want, Settled: true}
+			j.ops[c.effect.OperationID] = repo.OperationRecord{Intent: c.intent, Receipt: want, Settled: true}
 			// A stored operation is read over the route of its own admission.
 			at := c.intent.Admission
 			owner, err := admission.New(j, "task-1", &atomic.Pointer[task.Standing]{})
@@ -835,7 +835,7 @@ func TestAStoredOperationOfAChatParentAnswersConflict(t *testing.T) {
 			intent := task.Intent{OperationID: "old", TaskID: "task-1", Action: action, Binding: a.binding, Parent: task.Parent{ThreadID: "parent", TurnID: "parent-turn"},
 				Admission: task.AdmissionBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task-1", TaskEpoch: 1, ParticipantID: "coding-participant", TurnID: "initiating-turn"}}
 			intent.Digest = task.Fingerprint(intent, "text", map[task.Action]string{task.Message: "create-1"}[action])
-			j.ops["old"] = repo.Operation{Intent: intent, Settled: true, Receipt: task.Receipt{State: task.Known}}
+			j.ops["old"] = repo.OperationRecord{Intent: intent, Settled: true, Receipt: task.Receipt{State: task.Known}}
 			if receipt, err := s.Apply(ctx, e); err != domain.ErrConflict || receipt != (task.Receipt{}) {
 				t.Fatal(receipt, err)
 			}
