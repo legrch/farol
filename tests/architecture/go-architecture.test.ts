@@ -3931,6 +3931,46 @@ type Before struct{ Rename func(a, b string) }
     ]);
   });
 
+  it("GO_DOMAIN_ENTITY keeps the fields of an entity private", () => {
+    const entity = "apps/engine/modules/task/domain/task/task.go";
+    const found = check({
+      [entity]: `package task
+import "time"
+type Task struct {
+\tID, name string
+\trun struct{ Phase string }
+\tuntil time.Time; Until time.Time
+\t*Owner
+}
+type Owner struct{ Name string }
+type Stored struct{ ID string }
+type Label struct{ Text string }
+func New(id string) (Task, error) { return Task{}, nil }
+func Restore(s Stored) (*Task, error) { return nil, nil }
+func NewLabel(text string) Label { return Label{} }
+func (o Owner) New() Label { return Label{} }
+`,
+      "apps/engine/modules/task/domain/page/page.go": `package page
+type Page[T any] struct{ Items []T }
+func New[T any](items []T) *Page[T] { return nil }
+`,
+      "apps/engine/modules/task/app/services/task/service.go": `package task
+type Deps struct{ Name string }
+type Service struct{ Deps Deps }
+func New(d Deps) *Service { return nil }
+`,
+    }).report.violations.filter(({ code }) => code === "GO_DOMAIN_ENTITY");
+    const open = (name: string, file = entity) => [
+      file,
+      `${name} is an open field of an entity: make it private and give a getter or a method`,
+    ];
+    expect(found.map(({ file, detail }) => [file, detail])).toEqual([
+      open("Page.Items", "apps/engine/modules/task/domain/page/page.go"),
+      open("Task.ID"),
+      open("Task.Until"),
+    ]);
+  });
+
   it("GO_DOMAIN_ERROR keeps the errors of a domain in its one file", () => {
     const at = "apps/engine/modules/chat/domain";
     const files = {

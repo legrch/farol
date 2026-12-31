@@ -715,6 +715,37 @@ function repositoryValueReports(file, tokens, report) {
   }
 }
 
+// ADR-0002: a type of the domain that New or Restore of its file makes is the
+// entity of the package. Its fields are private, so it changes only by its own
+// methods. A NewRecord or another named one may make a row, which stays open.
+function entityReports(file, tokens, report) {
+  if (!/\/domain\/[^/]+\/[^/]+$/u.test(file)) return;
+  const made = new Set();
+  for (const { name, receiver, results } of declarations(tokens).functions)
+    if (!receiver && ["New", "Restore"].includes(name))
+      for (let k = results[0]; k < results[1]; k++)
+        if (tokens[k].kind === "identifier" && tokens[k - 1]?.value !== ".")
+          made.add(tokens[k].value);
+  for (const { name, at } of typeSpecs(tokens)) {
+    const open = afterTypeParameters(tokens, at + 1);
+    if (!made.has(name) || tokens[open]?.value !== "struct") continue;
+    const end = closing(tokens, open + 1);
+    for (let k = open + 2; k < end; k++) {
+      if (openers.has(tokens[k].value)) k = closing(tokens, k);
+      else if (k === open + 2 || boundary(tokens, k)) {
+        const names = [k];
+        while (tokens[names.at(-1) + 1]?.value === ",")
+          names.push(names.at(-1) + 2);
+        for (const at of names)
+          if (/^\p{Lu}/u.test(tokens[at].value))
+            report(
+              `${name}.${tokens[at].value} is an open field of an entity: make it private and give a getter or a method`,
+            );
+      }
+    }
+  }
+}
+
 // The parameters between two brackets, each as its token values.
 function parameterParts(tokens, from, to) {
   const parts = [[]];
@@ -3961,6 +3992,9 @@ export function checkGoArchitecture(root, options = {}) {
       file,
       parsed.tokens,
       dependencies,
+    );
+    entityReports(file, parsed.tokens, (detail) =>
+      add("GO_DOMAIN_ENTITY", file, detail),
     );
     repositoryValueReports(file, parsed.tokens, (detail) =>
       add("GO_REPO_VALUE", file, detail),
