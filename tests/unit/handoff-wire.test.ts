@@ -19,6 +19,36 @@ it("admits every handoff example and no other field", () => {
   }
 });
 
+it("takes the one reason of an empty catalogue and no other", () => {
+  const name = "TaskHandoffCatalogue";
+  const project = {
+    projectId: "project",
+    workspaceId: "workspace",
+    folder: "/work/project",
+    revision: "a".repeat(40),
+    provider: "codex",
+    model: "scripted",
+    sandbox: "read-only",
+    approvalPolicy: "on-request",
+    expiresAt: "2099-01-01T00:00:00Z",
+    see: true,
+    control: true,
+    capabilities: {
+      create: true,
+      continue: false,
+      resume: false,
+      message: false,
+      cancel: false,
+    },
+  };
+  const reason = "TASK_CAPABILITY_UNAVAILABLE";
+  expect(validate(name, fixture[name])).toBe(true);
+  expect(validate(name, { projects: [project] })).toBe(true);
+  expect(validate(name, { projects: [] })).toBe(false);
+  expect(validate(name, { projects: [project], reason })).toBe(false);
+  expect(validate(name, { projects: [], reason: "OTHER" })).toBe(false);
+});
+
 it("classifies the handoff reads and effects", () => {
   const handoff = Object.keys(methodKinds).filter((name) =>
     name.startsWith("task.handoff."),

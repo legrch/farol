@@ -331,6 +331,18 @@ func TestTaskHandoffShapesAreClosedAndTyped(t *testing.T) {
 	}
 }
 
+func TestAnEmptyCatalogueTakesItsOneReason(t *testing.T) {
+	for raw, admitted := range map[string]bool{
+		`{"projects":[]}`: true,
+		`{"projects":[],"reason":"TASK_CAPABILITY_UNAVAILABLE"}`: true,
+		`{"projects":[],"reason":"OTHER"}`:                       false,
+	} {
+		if (Validate("TaskHandoffCatalogue", []byte(raw)) == nil) != admitted {
+			t.Fatal(raw)
+		}
+	}
+}
+
 func TestTaskHandoffShapeLimits(t *testing.T) {
 	fixture := handoffFixture(t)
 	check := func(name, field string, value any, admitted bool) {

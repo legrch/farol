@@ -61,7 +61,10 @@ func (*HandoffCatalogueRequest) Descriptor() ([]byte, []int) {
 type HandoffCatalogue struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// At most one: the project of the grant.
-	Projects      []*HandoffProject `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	Projects []*HandoffProject `protobuf:"bytes,1,rep,name=projects,proto3" json:"projects,omitempty"`
+	// The code of why there is no project, present exactly where projects is
+	// empty.
+	Reason        *string `protobuf:"bytes,2,opt,name=reason,proto3,oneof" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -101,6 +104,13 @@ func (x *HandoffCatalogue) GetProjects() []*HandoffProject {
 		return x.Projects
 	}
 	return nil
+}
+
+func (x *HandoffCatalogue) GetReason() string {
+	if x != nil && x.Reason != nil {
+		return *x.Reason
+	}
+	return ""
 }
 
 type HandoffProject struct {
@@ -1970,9 +1980,11 @@ var File_task_v1_handoff_proto protoreflect.FileDescriptor
 const file_task_v1_handoff_proto_rawDesc = "" +
 	"\n" +
 	"\x15task/v1/handoff.proto\x12\rfarol.task.v1\x1a\x14method/v1/name.proto\"\x19\n" +
-	"\x17HandoffCatalogueRequest\"M\n" +
+	"\x17HandoffCatalogueRequest\"u\n" +
 	"\x10HandoffCatalogue\x129\n" +
-	"\bprojects\x18\x01 \x03(\v2\x1d.farol.task.v1.HandoffProjectR\bprojects\"\xa0\x03\n" +
+	"\bprojects\x18\x01 \x03(\v2\x1d.farol.task.v1.HandoffProjectR\bprojects\x12\x1b\n" +
+	"\x06reason\x18\x02 \x01(\tH\x00R\x06reason\x88\x01\x01B\t\n" +
+	"\a_reason\"\xa0\x03\n" +
 	"\x0eHandoffProject\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12!\n" +
@@ -2266,6 +2278,7 @@ func file_task_v1_handoff_proto_init() {
 	if File_task_v1_handoff_proto != nil {
 		return
 	}
+	file_task_v1_handoff_proto_msgTypes[1].OneofWrappers = []any{}
 	file_task_v1_handoff_proto_msgTypes[2].OneofWrappers = []any{}
 	file_task_v1_handoff_proto_msgTypes[4].OneofWrappers = []any{}
 	file_task_v1_handoff_proto_msgTypes[5].OneofWrappers = []any{}

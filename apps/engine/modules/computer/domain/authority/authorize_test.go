@@ -198,3 +198,92 @@ func TestFullGrantCannotStartOrRenewAfterCommandsNarrow(t *testing.T) {
 		t.Fatal("full grant was renewed", renewed, err)
 	}
 }
+
+func TestAgentWorkBelowTheApprovedFolder(t *testing.T) {
+	roots := []struct {
+		root         string
+		equal, below bool
+	}{
+		{root: "/work", equal: true},
+		{root: "/work/repo", below: true},
+		{root: "/work/a/b", below: true},
+		{root: "/workshop"},
+		{root: "/WORK/repo"},
+		{root: "/"},
+		{root: "/work/../other"},
+		{root: "/work/repo/.."},
+		{root: "/work/"},
+		{root: "work/repo"},
+		{root: ""},
+		{root: "/other"},
+	}
+	modes := []Commands{NoCommands, VerificationCommands, WorkspaceCommands, FullCommands}
+	// Each change takes away what both rules need.
+	lost := map[string]func(*Participant, *Approval){
+		"approval expiry": func(_ *Participant, a *Approval) { a.ExpiresAt = now },
+		"grant expiry":    func(p *Participant, _ *Approval) { p.Grant.ExpiresAt = now },
+		"owner":           func(p *Participant, _ *Approval) { p.Grant.OwnerID = "other" },
+		"computer":        func(p *Participant, _ *Approval) { p.Grant.ComputerID = "other" },
+		"generation":      func(p *Participant, _ *Approval) { p.Grant.ComputerGeneration++ },
+		"file policy":     func(p *Participant, _ *Approval) { p.Grant.FilePolicy = RootScopedFiles },
+		"scope root":      func(p *Participant, _ *Approval) { p.Grant.Workspaces[0].Root = "/work/repo" },
+		"scope mode":      func(p *Participant, _ *Approval) { p.Grant.Workspaces[0].Mode = Exact },
+		"scope paths":     func(p *Participant, _ *Approval) { p.Grant.Workspaces[0].Paths = []string{"/work/repo"} },
+		"read":            func(p *Participant, _ *Approval) { p.Grant.Capabilities = []Capability{Write, Shell} },
+	}
+	// Each change takes away what only a folder inside the approved one needs.
+	narrowed := map[string]func(*Participant, *Approval){
+		"approval exclusion": func(_ *Participant, a *Approval) {
+			a.ExcludedPaths = []Exclusion{{WorkspaceID: "other", Path: "/other/x"}}
+		},
+		"grant exclusion": func(p *Participant, _ *Approval) {
+			p.Grant.ExcludedPaths = []Exclusion{{WorkspaceID: "other", Path: "/other/x"}}
+		},
+		"ownership":      func(p *Participant, _ *Approval) { p.MutationOwnership = NoOwnership },
+		"grant shell":    func(p *Participant, _ *Approval) { p.Grant.Capabilities = []Capability{Read, Write} },
+		"approval shell": func(_ *Participant, a *Approval) { a.Capabilities = []Capability{Read, Write} },
+		"grant network":  func(p *Participant, _ *Approval) { p.Grant.Network = NoNetwork },
+		"approval network": func(_ *Participant, a *Approval) {
+			a.Network = NoNetwork
+		},
+	}
+	run := func(approval, grant Commands, repository bool, change func(*Participant, *Approval), root string) AgentAccess {
+		a, _, p := fixtures(t)
+		a.Commands, p.Grant.Commands = approval, grant
+		a.Network, p.Grant.Network = ApprovedNetwork, ApprovedNetwork
+		if repository {
+			a.Workspaces[0].GitHistoryApproved = true
+			a.Workspaces[0].GitMetadata = &GitMetadata{CommonDirectory: "/work/.git"}
+		}
+		if change != nil {
+			change(&p, &a)
+		}
+		return AgentWork(p, a, "work", root, now)
+	}
+	for _, approval := range modes {
+		for _, grant := range modes {
+			full := approval == FullCommands && grant == FullCommands
+			for _, r := range roots {
+				for _, repository := range []bool{false, true} {
+					got := run(approval, grant, repository, nil, r.root)
+					old := repository && r.equal
+					read := old || full && (r.equal || r.below)
+					if (got.Access == WriteAccess) != read || got.Allowed() != (full && read) {
+						t.Fatal(approval, grant, repository, r.root, got)
+					}
+					for name, change := range lost {
+						if got := run(approval, grant, repository, change, r.root); got.Access != "" || got.Allowed() {
+							t.Fatal(name, approval, grant, repository, r.root, got)
+						}
+					}
+					for name, change := range narrowed {
+						got := run(approval, grant, repository, change, r.root)
+						if got.Allowed() || (got.Access != "") != old {
+							t.Fatal(name, approval, grant, repository, r.root, got)
+						}
+					}
+				}
+			}
+		}
+	}
+}

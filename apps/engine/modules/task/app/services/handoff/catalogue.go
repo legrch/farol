@@ -9,8 +9,12 @@ import (
 
 type CatalogueQuery struct{}
 
-// CatalogueResult names the granted project, or none.
-type CatalogueResult struct{ Project *Project }
+// CatalogueResult names the granted project, or none. Reason is the code of why
+// there is none, and empty beside a project.
+type CatalogueResult struct {
+	Project *Project
+	Reason  string
+}
 
 func (call oneCall) Catalogue(ctx context.Context, _ CatalogueQuery) (*CatalogueResult, error) {
 	s := call.s
@@ -23,7 +27,7 @@ func (call oneCall) Catalogue(ctx context.Context, _ CatalogueQuery) (*Catalogue
 		if err := call.caller(ctx); err != nil {
 			return nil, err
 		}
-		return &CatalogueResult{}, nil
+		return &CatalogueResult{Reason: task.ErrUnsupported.Error()}, nil
 	}
 	b := grant.Selection.Binding()
 	revision, err := s.d.Revisions.Head(ctx, b.Writer)

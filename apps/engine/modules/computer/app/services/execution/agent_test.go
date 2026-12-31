@@ -22,3 +22,19 @@ func TestAgentReadsOnlyTheCurrentParticipant(t *testing.T) {
 		t.Fatal("different participant")
 	}
 }
+
+func TestAgentBelowTheApprovedFolderCarriesNoCommonDirectory(t *testing.T) {
+	f := newFixtureWith(t, func(a *authority.Approval) {
+		a.Commands, a.Network = authority.FullCommands, authority.ApprovedNetwork
+		a.Workspaces[0].GitMetadata = &authority.GitMetadata{CommonDirectory: "/work/.git"}
+	})
+	for _, c := range []struct {
+		root, common string
+		allowed      bool
+	}{{"/work", "/work/.git", true}, {"/work/repo", "", true}, {"/workshop", "", false}} {
+		got, err := f.service.Agent(context.Background(), AgentQuery{OwnerID: "owner", WorkspaceID: "work", Root: c.root})
+		if err != nil || got.Access.Allowed() != c.allowed || got.GitCommonDirectory != c.common {
+			t.Fatal(c.root, got, err)
+		}
+	}
+}

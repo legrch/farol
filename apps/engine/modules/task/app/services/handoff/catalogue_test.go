@@ -16,6 +16,9 @@ func TestCatalogueNamesTheOneGrantedProject(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if (out.Project == nil) != (out.Reason == task.ErrUnsupported.Error()) || out.Project != nil && out.Reason != "" {
+			t.Fatal("a reason goes with no project, and only with that", out.Project, out.Reason)
+		}
 		return out
 	}
 	if out := ask(); out.Project == nil || out.Project.Folder != "/fixture/project" || out.Project.Revision != head || !out.Project.Control || !out.Project.Capabilities.Create {

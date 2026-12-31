@@ -61,10 +61,13 @@ func Task(method string, call Call, reply Reply, answers string, valid Shapes) V
 }
 
 // crossed is an answer about another task, turn or operation than the one asked
-// for.
+// for, or one that contradicts itself.
 func crossed(method string, call Call, data *document.Object, ok bool) bool {
 	other := func(name string) bool { return data.Text(name) != call.Body.Text(name) }
 	switch method {
+	// The reason says why there is no project, so it is there exactly then.
+	case "task.handoff.catalogue":
+		return (len(data.List("projects")) == 0) != has(data, "reason")
 	case "task.handoff.list":
 		rows, limit := data.List("rows"), call.Body.Count("limit")
 		if limit == 0 {

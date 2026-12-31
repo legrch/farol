@@ -110,7 +110,9 @@ func (a Approval) FullShell() bool {
 		slices.Contains(a.Capabilities, Shell) && slices.Contains(a.Capabilities, Read)
 }
 
-// AgentAccess describes the whole folder that a coding route can cover.
+// AgentAccess describes the whole folder that a coding route can cover: the
+// approved folder, or under a full shell a folder inside it. Containment is by
+// name only; the asker proves the folder physically.
 // A path restriction cannot be enforced by the current provider sandbox.
 type AgentAccess struct {
 	Commands                Commands
@@ -132,12 +134,24 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 			}
 		}
 	}
+	// This provider can read outside its writer. Only a full shell covers
+	// that access, and even it cannot preserve a separate folder exclusion.
+	full := a.FullShell() && g.Commands == FullCommands && g.Commands.ValidNetwork(g.Network) &&
+		len(a.ExcludedPaths) == 0 && len(g.ExcludedPaths) == 0 &&
+		p.MutationOwnership == TaskOwnership && slices.Contains(g.Capabilities, Shell)
 	w, ok := FindApproved(a, id)
 	scope, found := FindScope(g, id)
-	if !ok || !found || (!w.GitHistoryApproved && (a.Commands != NoCommands || g.Commands != NoCommands)) || w.GitMetadata == nil || w.GitMetadata.CommonDirectory == "" || w.Root != root || scope.Root != root ||
+	if !ok || !found || scope.Root != w.Root ||
 		!accessIncludes(w.Access, scope.Access) || scope.Mode != Subtree || len(scope.Paths) != 0 || !CanonicalPath(root) ||
 		!now.Before(a.ExpiresAt) || !now.Before(g.ExpiresAt) || g.OwnerID == "" || g.OwnerID != a.OwnerID || g.ComputerID == "" || g.ComputerID != a.ComputerID ||
 		a.Generation == 0 || g.ComputerGeneration != a.Generation || !g.FilePolicy.Valid() || g.FilePolicy != a.FilePolicy {
+		return out
+	}
+	// The full shell is the consent for a folder inside the approved one and for
+	// its history. Without it only the approved folder itself, as a repository.
+	repository := w.Root == root && (w.GitHistoryApproved || a.Commands == NoCommands && g.Commands == NoCommands) &&
+		w.GitMetadata != nil && w.GitMetadata.CommonDirectory != ""
+	if !repository && !(full && Within(w.Root, root)) {
 		return out
 	}
 	has := func(kind Capability) bool {
@@ -145,14 +159,10 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	}
 	if has(Read) {
 		out.Access = ReadAccess
-		if w.GitHistoryApproved && scope.Access == WriteAccess && p.MutationOwnership == TaskOwnership && has(Write) {
+		if (w.GitHistoryApproved || full) && scope.Access == WriteAccess && p.MutationOwnership == TaskOwnership && has(Write) {
 			out.Access = WriteAccess
 		}
 	}
-	// This provider can read outside its writer. Only a full shell covers
-	// that access, and even it cannot preserve a separate folder exclusion.
-	out.ShellVerified = w.GitHistoryApproved && a.FullShell() && g.Commands == FullCommands && g.Commands.ValidNetwork(g.Network) &&
-		len(a.ExcludedPaths) == 0 && len(g.ExcludedPaths) == 0 &&
-		p.MutationOwnership == TaskOwnership && slices.Contains(g.Capabilities, Shell)
+	out.ShellVerified = full
 	return out
 }

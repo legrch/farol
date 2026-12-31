@@ -27,7 +27,7 @@ func (s *Server) Catalogue(ctx context.Context, _ *taskv1.HandoffCatalogueReques
 func catalogue(r *handoffsvc.CatalogueResult) *taskv1.HandoffCatalogue {
 	p := r.Project
 	if p == nil {
-		return &taskv1.HandoffCatalogue{}
+		return &taskv1.HandoffCatalogue{Reason: optional(r.Reason)}
 	}
 	return &taskv1.HandoffCatalogue{Projects: []*taskv1.HandoffProject{{
 		ProjectId: p.ProjectID, WorkspaceId: p.WorkspaceID, Folder: text(p.Folder), Revision: optional(p.Revision),

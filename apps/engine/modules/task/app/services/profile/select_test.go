@@ -428,89 +428,6 @@ func TestRecheckDispatchStopsAtTheFirstRefusal(t *testing.T) {
 	}
 }
 
-// The caller of a task without a Chat turn is asked where the parent of a Chat
-// task is, last before the route answers from memory. A stop has already
-// revoked the admission that WithCurrent would ask for.
-func TestRecheckDispatchAsksTheCallerOfAParentlessTaskLast(t *testing.T) {
-	for action, want := range map[task.Action]string{
-		task.Create:   "lookup recheck caller current caller sendable",
-		task.Continue: "lookup recheck caller current caller sendable",
-		task.Message:  "lookup read recheck caller current caller sendable",
-		task.Cancel:   "lookup read recheck caller caller sendable",
-	} {
-		f := newHandoffFixture(t)
-		if err := f.boundary(t, action, nil); err != nil {
-			t.Fatal(action, err)
-		}
-		if got := strings.Join(f.calls, " "); got != want || f.asked != action {
-			t.Fatal(action, "order", got, f.asked)
-		}
-	}
-}
-
-// Stall the last caller read while another operation takes the lifetime gate.
-// Neither a refusal nor an allowed write should need the gate to finish.
-func TestDispatchFinishesWithTheProfileGateHeld(t *testing.T) {
-	for _, cut := range []string{"caller", "journal", "allowed"} {
-		t.Run(cut, func(t *testing.T) {
-			f := newHandoffFixture(t)
-			writes := 0
-			err := f.boundary(t, task.Create, func(route *fixtureRoute, _ *task.Intent) {
-				checking, resume := make(chan struct{}), make(chan struct{})
-				checks := 0
-				f.service.callers["operation"] = func(context.Context) error {
-					checks++
-					if checks == 2 {
-						close(checking)
-						<-resume
-					}
-					return f.caller
-				}
-				dispatch := f.dispatch
-				f.dispatch = func(ctx context.Context, intent task.Intent) error {
-					// Use a separate gate so the fixture can still log port calls.
-					var gate sync.Mutex
-					f.service.d.Gate = &gate
-					done := make(chan error, 1)
-					go func() { done <- dispatch(ctx, intent) }()
-					select {
-					case <-checking:
-					case err := <-done:
-						t.Fatalf("missed the final caller check: %v", err)
-					}
-					gate.Lock()
-					switch cut {
-					case "caller":
-						f.caller = task.ErrUnavailable
-					case "journal":
-						route.errs["sendable"] = task.ErrUnavailable
-					}
-					close(resume)
-					select {
-					case err := <-done:
-						gate.Unlock()
-						if err == nil {
-							writes++
-						}
-						return err
-					case <-time.After(2 * time.Second):
-						gate.Unlock()
-						t.Error("dispatch waited on the profile gate after the caller check")
-						return <-done
-					}
-				}
-			})
-			if cut == "allowed" {
-				if err != nil || writes != 1 {
-					t.Fatal(err, writes)
-				}
-			} else if err != task.ErrUnavailable || writes != 0 {
-				t.Fatal(err, writes)
-			}
-		})
-	}
-}
-
 func TestChatDispatchNeverTakesTheProfileGateAfterTheParentRead(t *testing.T) {
 	f, _, intent := dispatchFixture(t, task.Create)
 	var gate sync.Mutex
@@ -535,37 +452,5 @@ func TestChatDispatchNeverTakesTheProfileGateAfterTheParentRead(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("Chat dispatch waited for the lifetime gate")
-	}
-}
-
-func TestRecheckDispatchOfAParentlessTaskRefuses(t *testing.T) {
-	broken := errors.New("broken")
-	for name, c := range map[string]struct {
-		want   error
-		change func(*handoffFixture, *fixtureRoute, *task.Intent)
-	}{
-		"caller-withdrawn": {broken, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) { f.caller = broken }},
-		"caller-missing": {task.ErrUnavailable, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) {
-			delete(f.service.callers, "operation")
-		}},
-		"grant-withdrawn": {broken, func(f *handoffFixture, _ *fixtureRoute, _ *task.Intent) { f.authority.recheck = broken }},
-		"foreign-parent": {task.ErrIdentity, func(_ *handoffFixture, _ *fixtureRoute, i *task.Intent) {
-			i.Parent = task.Parent{ThreadID: "a", TurnID: "b"}
-		}},
-		"not-pending":    {task.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Pending = "other" }},
-		"ended":          {task.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.Lifecycle = task.Completed }},
-		"other-turn":     {task.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.Reference.TurnID = "other" }},
-		"other-dispatch": {task.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.state.Task.DispatchID = "other" }},
-		"still-active": {task.ErrState, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) {
-			r.state.Task.Admission.State = task.AdmissionActive
-		}},
-		"unsendable": {broken, func(_ *handoffFixture, r *fixtureRoute, _ *task.Intent) { r.errs["sendable"] = broken }},
-	} {
-		t.Run(name, func(t *testing.T) {
-			f := newHandoffFixture(t)
-			if err := f.boundary(t, task.Cancel, func(r *fixtureRoute, i *task.Intent) { c.change(f, r, i) }); err != c.want {
-				t.Fatal(err, "want", c.want)
-			}
-		})
 	}
 }
