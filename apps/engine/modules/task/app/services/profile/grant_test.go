@@ -37,10 +37,10 @@ func TestEachPhysicalWriteChecksTheCallerEvenAfterTheFirstPassed(t *testing.T) {
 func TestTheAuthorityOfATurnOutlivesTheCallThatStartedIt(t *testing.T) {
 	f := newHandoffFixture(t)
 	var given peer.Authority
-	handoff, err := NewHandoff(f.service, func(_ repo.SelectedJournal, _ clientport.ProfileClient, authority peer.Authority, _ bool) (capability.HandoffTurn, error) {
+	handoff, err := NewHandoff(f.service, buildFunc(func(_ repo.SelectedJournal, _ clientport.ProfileClient, authority peer.Authority, _ bool) (capability.HandoffTurn, error) {
 		given = authority
 		return handoffTurn{f: f}, nil
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -31,7 +31,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/pkg/id"
-	"golang.org/x/sys/unix"
 )
 
 const head = "0123456789012345678901234567890123456789"
@@ -375,61 +374,14 @@ func (a approval) Recheck(_ context.Context, binding task.Binding) error {
 	return a.e.recheck
 }
 
-// adapter is what composition builds over the Task service.
-type adapter struct {
-	*tasksvc.Service
-	client *codexClient
-}
-
-func (a adapter) Observe(ctx context.Context, binding task.Binding, at task.Reference) (clientport.Observation, error) {
-	return a.client.Observe(ctx, binding, at)
-}
-func (a adapter) Lifecycle(ctx context.Context, binding task.Binding, at task.Reference) (task.Lifecycle, error) {
-	return a.client.Lifecycle(ctx, binding, at)
-}
-func (a adapter) NewTurn(ctx context.Context, binding task.Binding, known task.Reference, messageID string) (string, bool, error) {
-	return a.client.NewTurn(ctx, binding, known, messageID)
-}
-func (a adapter) Steered(ctx context.Context, binding task.Binding, at task.Reference, messageID string) (bool, error) {
-	return a.client.Steered(ctx, binding, at, messageID)
-}
-func (a adapter) Apply(ctx context.Context, e capability.HandoffEffect) (task.Receipt, error) {
-	switch e.Action {
-	case task.Create:
-		out, err := a.Create(ctx, tasksvc.CreateCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, Selection: e.Selection})
-		if err != nil {
-			return task.Receipt{}, err
-		}
-		return out.Receipt, nil
-	case task.Continue:
-		out, err := a.ContinueExact(ctx, tasksvc.ContinueExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, ExpectedDispatchID: e.DispatchID})
-		if err != nil {
-			return task.Receipt{}, err
-		}
-		return out.Receipt, nil
-	case task.Message:
-		out, err := a.MessageExact(ctx, tasksvc.MessageExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, Message: e.Message, ExpectedDispatchID: e.DispatchID})
-		if err != nil {
-			return task.Receipt{}, err
-		}
-		return out.Receipt, nil
-	}
-	out, err := a.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: e.OperationID, TaskID: e.TaskID, ExpectedDispatchID: e.DispatchID, ExpectedReference: e.Expected, Replaces: e.Replaces})
+// turns is what composition hands the lifetime.
+func turns(t *testing.T) *turn.Capability {
+	t.Helper()
+	made, err := turn.New(intent.Fingerprint, providerclient.NewProgress, deadlines())
 	if err != nil {
-		return task.Receipt{}, err
+		t.Fatal(err)
 	}
-	return out.Receipt, nil
-}
-
-func build(route repo.SelectedJournal, over clientport.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
-	client := over.(*codexClient)
-	providers := map[task.Provider]clientport.Provider{task.Codex: client}
-	if effects {
-		s, err := tasksvc.NewOwned(route, authority, providers, intent.Fingerprint, providerclient.NewProgress)
-		return adapter{s, client}, err
-	}
-	s, err := tasksvc.New(route, authority, providers, intent.Fingerprint, providerclient.NewProgress)
-	return adapter{s, client}, err
+	return made
 }
 
 func grant() capability.HandoffGrant {
@@ -472,7 +424,7 @@ func (e *engine) run(g capability.HandoffGrant) *engine {
 	next.lifetime = profile.New(profile.Dependencies{OwnerID: g.Origin.OwnerID, ProfileID: g.Origin.ProfileID, BackendGeneration: g.Origin.BackendGeneration,
 		Bound: func() bool { return true }, Journal: journal, Clients: next, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
-	served, err := profile.NewHandoff(next.lifetime, build)
+	served, err := profile.NewHandoff(next.lifetime, turns(e.t))
 	if err != nil {
 		e.t.Fatal(err)
 	}

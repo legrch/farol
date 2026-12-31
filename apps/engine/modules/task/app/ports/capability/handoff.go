@@ -73,7 +73,7 @@ type HandoffEffect struct {
 	Replaces                                 string
 }
 
-// HandoffTurn is the Task service of one turn over one client.
+// HandoffTurn is one turn of a task over one client.
 type HandoffTurn interface {
 	// Apply runs the effect, or answers a stored one with its receipt.
 	Apply(context.Context, HandoffEffect) (task.Receipt, error)
@@ -95,9 +95,11 @@ type HandoffTurn interface {
 	Steered(ctx context.Context, binding task.Binding, turn task.Reference, messageID string) (found bool, err error)
 }
 
-// HandoffBuild composes a turn. Over an effect client the service owns the
+// HandoffTurns composes a turn. Over an effect client the turn owns the
 // route's admission; over the observing client it only reads and replays.
-type HandoffBuild func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+type HandoffTurns interface {
+	Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+}
 
 // HandoffScope is the turn a call is about, under the grant it was read with.
 type HandoffScope struct {

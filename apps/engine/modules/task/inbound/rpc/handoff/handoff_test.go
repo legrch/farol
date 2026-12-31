@@ -17,11 +17,13 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
@@ -32,7 +34,6 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/id"
-	"golang.org/x/sys/unix"
 )
 
 type selection struct{ binding task.Binding }
@@ -227,6 +228,16 @@ type engine struct {
 	lease  time.Time
 }
 
+// turns is what composition hands the lifetime.
+func turns(t *testing.T) *turn.Capability {
+	t.Helper()
+	made, err := turn.New(intent.Fingerprint, providerclient.NewProgress, deadlines())
+	if err != nil {
+		t.Error(err)
+	}
+	return made
+}
+
 func running(t *testing.T) *engine {
 	t.Helper()
 	root := task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}
@@ -258,7 +269,7 @@ func running(t *testing.T) *engine {
 			if err != nil {
 				return none, err
 			}
-			served, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: deadlines()}.Build)
+			served, err := profile.NewHandoff(lifetime.service, turns(t))
 			return handoffsvc.Dependencies{Origin: e.publication.grant.Origin, Journal: kept, Lifetime: served,
 				Grants: e.publication, Work: e.publication, Agents: e.publication, Revisions: e.publication, IDs: id.Random{}, Clock: e.publication}, err
 		}})
@@ -384,7 +395,7 @@ func (e *engine) waited(t *testing.T, ctx context.Context, ending <-chan struct{
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := profile.NewHandoff(lifetime.service, tasksvc.Turns{Budget: deadlines()}.Build)
+	other, err := profile.NewHandoff(lifetime.service, turns(t))
 	if err != nil {
 		t.Fatal(err)
 	}

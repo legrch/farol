@@ -15,21 +15,23 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	task "github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerevents "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 type eventJournal struct {
-	repo.TurnJournal // what no test here reaches
-	mu               sync.Mutex
-	op               *repo.Operation
-	snapshot         *repo.Snapshot
-	failEvent        bool
+	repo.AdmissionJournal // what no test here reaches
+	mu                    sync.Mutex
+	op                    *repo.Operation
+	snapshot              *repo.Snapshot
+	failEvent             bool
 }
+
+func (j *eventJournal) Fenced() bool     { return false }
+func (j *eventJournal) Unreadable() bool { return false }
 
 func (j *eventJournal) Lookup(_ context.Context, id string) (*repo.Operation, error) {
 	j.mu.Lock()
@@ -132,17 +134,27 @@ func (a *eventAuthority) Recheck(_ context.Context, b task.Binding) error {
 	}
 	return nil
 }
-func eventService(t *testing.T, c *Client) (*tasksvc.Service, *eventJournal, *eventAuthority, tasksvc.CreateCommand) {
+func eventService(t *testing.T, c *Client) (capability.HandoffTurn, *eventJournal, *eventAuthority, capability.HandoffEffect) {
 	t.Helper()
 	j := &eventJournal{}
 	a := &eventAuthority{binding: c.selection.Binding}
 	c.recheck = a.Recheck
-	s, err := tasksvc.New(j, a, map[task.Provider]client.Provider{task.Codex: c}, intent.Fingerprint, providerevents.NewProgress)
+	// The turn owns its admission, as every handed off one does.
+	c.message = messageQualification(c.selection)
+	owner, err := taskrepo.New(j, "task-exact")
+	if err != nil {
+		t.Fatal(err)
+	}
+	route, err := owner.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "session", TaskID: "task-exact", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := turns(t).Build(route, c, a, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b := a.binding
-	req := tasksvc.CreateCommand{OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
+	req := capability.HandoffEffect{Action: task.Create, OperationID: "event-dispatch", TaskID: "task-exact", Message: "bounded fixture", Selection: task.Selection{Provider: b.Provider, ProjectID: b.ProjectID, WorkspaceID: b.WorkspaceID, ModelAlias: b.ModelAlias, Effort: b.Effort}}
 	return s, j, a, req
 }
 func sendEvent(conn net.Conn, method string, params map[string]any) error {
@@ -181,8 +193,8 @@ func TestObservedFailedCommandsKeepTheirCodeAndTheConnection(t *testing.T) {
 		}
 		return nil
 	}
-	created, err := s.Create(context.Background(), req)
-	if err != nil || created.Receipt.State != task.Known {
+	created, err := s.Apply(context.Background(), req)
+	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
 	op, _ := j.Lookup(context.Background(), req.OperationID)
@@ -230,8 +242,8 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 		}
 		return nil
 	}
-	created, err := s.Create(context.Background(), req)
-	if err != nil || created.Receipt.State != task.Known {
+	created, err := s.Apply(context.Background(), req)
+	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
 	page := func(cursor task.EventCursor, limit int) (task.EventPage, error) {
@@ -242,7 +254,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 		return op.Events.Page(cursor, limit)
 	}
 	out, err := page(task.EventCursor{}, 2)
-	if err != nil || len(out.Events) != 2 || !out.More || created.Receipt.Lifecycle != task.Running {
+	if err != nil || len(out.Events) != 2 || !out.More || created.Lifecycle != task.Running {
 		t.Fatal(out, err)
 	}
 	next, err := page(out.Next, 32)
@@ -257,7 +269,7 @@ func TestObservedProducerToJournalAndScopedContract(t *testing.T) {
 	if strings.Contains(string(encoded), "PRIVATE_") || op.Events.LastSequence != 6 || op.Events.LastSource != 7 {
 		t.Fatal("private payload or bad dedup", string(encoded))
 	}
-	if next.Events[3].ReportedLifecycle != "completed" || created.Receipt.Lifecycle.Terminal() {
+	if next.Events[3].ReportedLifecycle != "completed" || created.Lifecycle.Terminal() {
 		t.Fatal("terminal notification became retained", next)
 	}
 	if len(f.seen("thread/read")) != 0 || f.launches.Load() != 1 {
@@ -311,12 +323,12 @@ func TestObservedProducerRefMismatchAndUnknownPublicationNeverReplay(t *testing.
 				}
 				return nil
 			}
-			created, err := s.Create(context.Background(), req)
-			if err != nil || created.Receipt.State != task.Uncertain {
+			created, err := s.Apply(context.Background(), req)
+			if err != nil || created.State != task.Uncertain {
 				t.Fatal(created, err)
 			}
-			again, err := s.Create(context.Background(), req)
-			if err != nil || again.Receipt.State != task.Uncertain {
+			again, err := s.Apply(context.Background(), req)
+			if err != nil || again.State != task.Uncertain {
 				t.Fatal(again, err)
 			}
 			if len(f.seen("thread/start")) != 1 || len(f.seen("turn/start")) != 1 || f.launches.Load() != 1 {
@@ -365,8 +377,8 @@ func observedFollowupSetup(t *testing.T) (*Client, *pipeFixture, *eventJournal, 
 		return sendEvent(conn, "turn/started", turnParams("turn-exact", "inProgress"))
 	}
 	s, old, _, req := eventService(t, c)
-	created, err := s.Create(context.Background(), req)
-	if err != nil || created.Receipt.State != task.Known || created.Receipt.Reference != completeRef() {
+	created, err := s.Apply(context.Background(), req)
+	if err != nil || created.State != task.Known || created.Reference != completeRef() {
 		t.Fatal("first dispatch setup", created, err)
 	}
 	final, err := observed(context.Background(), old, c, req.TaskID)

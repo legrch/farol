@@ -16,12 +16,12 @@ import (
 func TestHandoffBuildFailureNeverRegistersClient(t *testing.T) {
 	for _, effects := range []bool{false, true} {
 		f := newHandoffFixture(t)
-		f.handoff.build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+		f.handoff.turns = buildFunc(func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 			if len(f.service.clients) != 0 {
 				t.Fatal("provisional client visible")
 			}
 			return nil, task.ErrInvalid
-		}
+		})
 		var err error
 		if effects {
 			_, err = f.run(t, f.scope("task"), task.Create)
@@ -39,10 +39,10 @@ func TestHandoffBuilderPanicClosesTheProvisionalClientAndUnlocks(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			f := newHandoffFixture(t)
 			fault := errors.New("builder panic")
-			f.handoff.build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+			f.handoff.turns = buildFunc(func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 				f.held()
 				panic(fault)
-			}
+			})
 			ctx := context.Background()
 			done := make(chan any, 1)
 			go func() {
@@ -122,9 +122,9 @@ func TestHandoffKeepsTheFailedCloseForClose(t *testing.T) {
 		c.(*fixtureClient).err = stuck
 		return c, nil
 	}
-	f.handoff.build = func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
+	f.handoff.turns = buildFunc(func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error) {
 		return nil, task.ErrInvalid
-	}
+	})
 	if _, err := f.run(t, f.scope("task"), task.Create); err != task.ErrInvalid {
 		t.Fatal("the close failure replaced the refusal", err)
 	}

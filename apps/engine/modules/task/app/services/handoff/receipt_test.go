@@ -6,11 +6,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -366,7 +364,7 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tasks, err := tasksvc.New(route, grant.Authority, nil, intent.Fingerprint, providerclient.NewProgress)
+		tasks, err := turns(t).Build(route, &codexClient{}, grant.Authority, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -375,11 +373,11 @@ func TestNoReaderTakesANeverKnownEffectForARefusal(t *testing.T) {
 			t.Fatal(err)
 		}
 		told["Task service"] = read.Receipt
-		repeat, err := tasks.MessageExact(context.Background(), tasksvc.MessageExactCommand{OperationID: "steer", TaskID: id, Message: "and this", ExpectedDispatchID: "op"})
+		repeat, err := tasks.Apply(context.Background(), capability.HandoffEffect{Action: task.Message, OperationID: "steer", TaskID: id, Message: "and this", DispatchID: "op"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		told["Task service, repeated"] = repeat.Receipt
+		told["Task service, repeated"] = repeat
 		op, err := forCaller(e.Service, allowed).Operation(context.Background(), OperationQuery{OperationID: "steer"})
 		if err != nil {
 			t.Fatal(err)

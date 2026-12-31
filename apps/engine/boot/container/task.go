@@ -1,6 +1,7 @@
 package container
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/connector"
 	documentpeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
@@ -35,7 +37,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/selection"
 	settingsapp "github.com/legrch/farol/apps/engine/modules/task/app/services/settings"
 	sourceapp "github.com/legrch/farol/apps/engine/modules/task/app/services/source"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	controlct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/control"
 	modelct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/policy"
 	settingsct "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/settings"
@@ -229,7 +230,7 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	shared, current, chats := a.sharedLifetime(), a.owned.computer().ingress, a.owned.chat().conversations
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch(), a.codexOf().native.Verifier, a.codexOf().read.Now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
-	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
+	turns, unbuilt := turn.New(intent.Fingerprint, progress.NewProgress, deadlines)
 	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
 	// The commands of the daemon and the checks and connections of Codex work in
 	// folders of their own: the scratch of the reads has to stay empty.
@@ -251,10 +252,11 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 		Ways: grants.Owners(measured),
 		Open: func() (none handoffsvc.Dependencies, err error) {
 			p, err := shared.Open()
+			err = cmp.Or(unbuilt, err)
 			if err != nil {
 				return none, err
 			}
-			served, err := profilesvc.NewHandoff(p.service(), turns.Build)
+			served, err := profilesvc.NewHandoff(p.service(), turns)
 			if err != nil {
 				return none, err
 			}

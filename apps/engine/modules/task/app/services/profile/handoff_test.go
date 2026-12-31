@@ -43,10 +43,10 @@ func newHandoffOver(t *testing.T, over *fixture) *handoffFixture {
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{State: task.Known}, nil
 	}
-	handoff, err := NewHandoff(f.service, func(_ repo.SelectedJournal, over clientport.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	handoff, err := NewHandoff(f.service, buildFunc(func(_ repo.SelectedJournal, over clientport.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
 		f.built, f.effects = append(f.built, over), append(f.effects, effects)
 		return handoffTurn{f: f}, nil
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

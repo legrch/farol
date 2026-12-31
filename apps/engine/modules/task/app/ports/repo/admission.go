@@ -51,7 +51,7 @@ type AdmissionJournal interface {
 }
 
 // SelectedJournal is one immutable trusted route on the task's owning journal.
-// Production NewOwned uses this SAME object for Task state and current admission;
+// An effect turn uses this SAME object for Task state and current admission;
 // boot must not substitute a cache, request-selected owner or another journal.
 type SelectedJournal interface {
 	TurnJournal

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -516,7 +516,7 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 	}
 	service, route := journaledTask(t, c)(1, "farol-turn")
 	ctx := context.Background()
-	if created, err := service.Create(ctx, journaledCreate(c)); err != nil || created.Receipt.State != task.Known {
+	if created, err := service.Apply(ctx, journaledCreate(c)); err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
 	ended := false
@@ -533,8 +533,8 @@ func TestSourceOnlyCancelRecordsTheEndThatFollowsTheReply(t *testing.T) {
 		// The reader takes a second notice only once it has handled the first.
 		_ = sendEvent(vendor, "thread/status/changed", map[string]any{})
 	}}
-	stopped, err := service.CancelExact(ctx, tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task-exact", ExpectedDispatchID: "create", ExpectedReference: completeRef()})
-	if err != nil || !ended || stopped.Receipt.State != task.Known || !stopped.Receipt.CancelRequested {
+	stopped, err := service.Apply(ctx, capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task-exact", DispatchID: "create", Expected: completeRef()})
+	if err != nil || !ended || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(ended, stopped, err)
 	}
 	if c.connection.lost.Load() {
@@ -564,13 +564,13 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 	}
 	service, route := journaledTask(t, c)(1, "farol-turn")
 	ctx := context.Background()
-	created, err := service.Create(ctx, journaledCreate(c))
-	if err != nil || created.Receipt.State != task.Known {
+	created, err := service.Apply(ctx, journaledCreate(c))
+	if err != nil || created.State != task.Known {
 		t.Fatal(created, err)
 	}
-	stop := tasksvc.CancelExactCommand{OperationID: "stop", TaskID: "task-exact", ExpectedDispatchID: "create", ExpectedReference: completeRef()}
-	stopped, err := service.CancelExact(ctx, stop)
-	if err != nil || stopped.Receipt.State != task.Known || !stopped.Receipt.CancelRequested {
+	stop := capability.HandoffEffect{Action: task.Cancel, OperationID: "stop", TaskID: "task-exact", DispatchID: "create", Expected: completeRef()}
+	stopped, err := service.Apply(ctx, stop)
+	if err != nil || stopped.State != task.Known || !stopped.CancelRequested {
 		t.Fatal(stopped, err)
 	}
 	snapshot, err := route.Read(ctx, "task-exact")
@@ -582,8 +582,8 @@ func TestSourceOnlyCancelThroughTaskServiceAndJournal(t *testing.T) {
 	if err != nil || ending.Lifecycle != task.Interrupted || !ending.CancelRequested || ending.Admission.State != task.AdmissionRevoked {
 		t.Fatal(ending, err)
 	}
-	repeated, err := service.CancelExact(ctx, stop)
-	if err != nil || repeated.Receipt != stopped.Receipt || len(f.seen("turn/interrupt")) != 1 {
+	repeated, err := service.Apply(ctx, stop)
+	if err != nil || repeated != stopped || len(f.seen("turn/interrupt")) != 1 {
 		t.Fatal("repeated stop reached the provider", repeated, err)
 	}
 }

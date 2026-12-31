@@ -9,7 +9,7 @@
 - [Current Task settings comparison](inbound/peers/currentsettings.md)
 - [Saved current Task source](inbound/peers/currentsource.md)
 - [Codex client](infra/clients/codex.md)
-- [Parent Chat peer](infra/peers/parent.md)
+- [Chat owner identity peer](infra/peers/parent.md)
 
 The desktop supplies `codexRead: { hostId: "codex", trustedTemp }` through
 `--codex-read-host` and `--codex-read-temp`. Go validates the pair together.
@@ -37,12 +37,12 @@ K0/K1 `acb131d9e7d483296d4edac262cf881cddfb91bb`. The selected lifecycle owner
 was prepared on source-only dependency `94c2beb1e81a08f7f36656d88fb4a59885ea5992`,
 which is not an accepted main/runtime checkpoint. This Task lifecycle is not wired into the shipping
 backend or MCP catalogue by the model-policy capability. No production filesystem journal, native provider
-transport, authority issuer or parent messenger is implemented by this slice.
+transport or authority issuer is implemented by this slice.
 
-`domain` owns coding-task identity and lifecycle. `app/services/task` owns
-create, continue, message and cancel of one turn, which the handoff composes
-through `Turns`. Every `Service` method takes one `...Command` and returns
-`*...Result` (ADR-0002).
+`domain` owns coding-task identity and lifecycle. `app/capabilities/turn` is one
+turn of an agent's task: how one change (create, continue, message or cancel) is
+stored, sent once and settled, and how Codex is asked about it. The handoff
+composes it for each client through `Build`, and runs a change with `Apply`.
 Consumer-owned ports are in `app/ports` by kind: `repo` (the journal and its
 owners), `store` (read scratch), `peer` (Computer and Chat), `client`
 (providers, codecs, digesters) and `capability` (mechanisms of Task itself).
@@ -76,7 +76,7 @@ cannot fabricate them. Later settings changes do not reinterpret a dispatch.
 Claude's project identity must be supplied honestly by that adapter; it is not
 claimed to be a Codex saved-project registry.
 
-An operation binds its task, action, parent thread/turn, expected provider
+An operation binds its task, action, expected provider
 reference and message fingerprint before one effect call. The journal must
 atomically serialize task revisions and global operation IDs. Prompt content is
 not stored in the intention. Unknown admission/effect/publication keeps a fence;
@@ -91,23 +91,17 @@ requires the exact issued turn. Cancellation acknowledgement means requested;
 only observation may confirm a terminal provider state. Claude resume requires
 the exact session and a distinct Farol-owned process invocation, and cannot act on a running or
 approval-blocked session. Capability flags are selected-host evidence, never
-inferred from provider names. This service neither changes permission policy nor
+inferred from provider names. A turn neither changes permission policy nor
 implements approvals. A provider refusal cannot switch the selected executor.
 
 A terminal result is retained by dispatch before the latest task view advances.
-Sending it to the initiating parent is a separate durable operation. Parent
-thread/turn IDs require trusted initiating-chat authority before creation and
-again before delivery; an arbitrary caller-selected chat ID grants no access. A lost
-parent acknowledgement keeps uncertainty without resending. A successful or
-refused parent delivery cannot be repeated under a different operation ID for
-the same dispatch.
 
 ## Selected current-task admission
 
 `infra/repos/task.Owner` is the concrete lifecycle/persistence publisher for one
 selected coding task. It wraps the existing Task journal port and adds atomic
 admission revoke through `repo.AdmissionJournal.Invalidate`. The same selected
-`Route` is injected into `app/services/task.NewOwned` and the published
+`Route` is injected into `app/capabilities/turn` `Build` and the published
 `inbound/peers/admission` controller. There is one owner per TaskID and backend/profile
 lifetime; all writes for that task must pass through it. This is an owner of Task
 state, with no Computer grant issuer or provider/process engine.
@@ -121,7 +115,7 @@ newer existing admission epoch in the same owner/session/participant scope.
 This module validates that upstream identity; it does not generate an epoch or
 grant. Cross-session migration is not implemented.
 
-The owning service prepares `Task.Admission` in the existing aggregate. Journal
+The turn prepares `Task.Admission` in the existing aggregate. Journal
 Admit atomically persists it with the complete intention and global operation
 binding. A positive projection is published only after that new launch intention
 has a known successful persistence acknowledgement. The provider effect has not
@@ -133,28 +127,21 @@ Terminal/needs-input/refused state closes admission; a cancellation request
 revokes it without claiming provider termination. Unknown effect or persistence
 acknowledgement closes the owner before returning uncertainty.
 
-The parent recheck before a provider effect may wait, so the owned route is asked
-once more after the parent wait (`SelectedJournal.Sendable`), from memory and
+The recheck of authority before a provider effect may wait, so the owned route is
+asked once more after that wait (`SelectedJournal.Sendable`), from memory and
 without waiting for a lock, immediately before the provider call and again at the
 Codex write boundary. The check refuses once the journal can no longer publish or
 another turn took the binding and, for every action but a delivery or an admitted
 cancellation, once the route was fenced or admission was withdrawn. A
 cancellation withheld for those would stay pending while the provider runs. The
-intention is already durable at that point, so the outcome stays unknown, except
-at the Codex write boundary for a task without a Chat parent: its effect that is
-kept back there is settled as refused with `TASK_NOT_SENT`, for the client knows
-that no byte was written. Damage
-that no operation has met yet is not detected: this check does no IO.
+intention is already durable at that point, so an effect that is kept back is
+settled as refused with `TASK_NOT_SENT`; where the journal cannot record that,
+its outcome stays unknown. Damage that no operation has met yet is not detected:
+this check does no IO.
 
 For the same reason a cancellation whose route was fenced or revoked while its
 own intention was being written is still claimed and sent. Every other action
-whose route closed during that write ends unknown and is not sent.
-
-Delivery to the parent
-(`app/services/task/deliver.go`) asks the route the same way after its own parent
-wait: the admission of a finished turn is already closed, which does not withhold
-its result. A caller that left before the delivery started gets the same unknown
-outcome: nothing is sent and the recorded intention is not settled.
+whose route closed during that write is not sent.
 
 A journal that failed a read also refuses every further profile selection of a
 turn (`app/services/profile` `Select`, and a `Selector` follow-up) with
@@ -181,8 +168,8 @@ native authority or active steering. A known terminal observation can close
 that retained state; a later properly selected follow-up can acquire admission
 through a fresh settled intention. Active-task restart reconciliation requires
 an accepted upstream authority/lifecycle decision and is not implemented here.
-The existing unowned `New` constructor remains policy/retained-observation only
-and cannot produce admission through the concrete selected journal. Zero
+A turn built without effects only answers what is stored and cannot produce
+admission through the concrete selected journal. Zero
 admission fields remain omitted from legacy intention fingerprints.
 
 The callback path performs no journal/provider reads, native IO, polling or
@@ -196,8 +183,8 @@ Neither callback may reenter/mutate an owner. Task releases its gate before a
 caller performs any separate Computer update; no Task-held path acquires
 Computer.
 
-`ExampleNewOwned` in `app/services/task/admission_test.go` is an executable composition
-path: selected owner route -> Task service plus admission controller -> published
+`ExampleCapability_Build` in `app/capabilities/turn/send_test.go` is an executable
+composition path: selected owner route -> turn plus admission controller -> published
 contract, false before launch / true during running / false after result. The
 memory journal/provider in that example prove source policy only. Production
 composition requires these explicit inputs from Core/Lead:
@@ -209,7 +196,7 @@ composition requires these explicit inputs from Core/Lead:
    follow durable writes and must remain unknown. Memory fixtures prove none of
    the filesystem ownership, mode, fsync, locking or crash-window obligations.
 2. One owner per TaskID with trusted selections from the existing authority
-   lifecycle; the same selected route for `NewOwned` and the admission contract.
+   lifecycle; the same selected route for `Build` and the admission contract.
    No alternate/raw journal writers, cache, latest-task lookup or request owner
    selection. Unknown/restart state needs explicit reconciliation before native
    authority is accepted. `Authority.Recheck` must qualify the same saved

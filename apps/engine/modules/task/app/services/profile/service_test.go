@@ -8,7 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -272,3 +274,10 @@ func (f *fixture) retained(t *testing.T) *RetainedResult {
 }
 
 var registryPeer = wire.Context{ProfileId: "profile", BackendGeneration: "backend"}
+
+// buildFunc stands for the turns of composition.
+type buildFunc func(repo.SelectedJournal, clientport.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
+
+func (b buildFunc) Build(route repo.SelectedJournal, over clientport.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	return b(route, over, authority, effects)
+}

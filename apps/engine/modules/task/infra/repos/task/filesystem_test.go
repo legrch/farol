@@ -16,10 +16,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
 	"github.com/legrch/farol/pkg/profile"
 )
 
@@ -489,12 +486,8 @@ func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
 	o, _ := New(j, "task")
 	r, _ := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
 	binding := filesystemBinding(task.Codex)
-	s, err := tasksvc.NewOwned(r, filesystemAuthority{binding}, map[task.Provider]client.Provider{task.Codex: filesystemProvider{filesystemReference(task.Codex, "create")}}, intent.Fingerprint, providerclient.NewProgress)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = s.Create(filesystemCtx, tasksvc.CreateCommand{OperationID: "create", TaskID: "task", Message: "bounded fixture", Selection: task.Selection{Provider: task.Codex, ProjectID: "project", WorkspaceID: "writer", ModelAlias: "selected", Effort: "high"}})
-	if err != nil {
+	s := turnOver(t, r, filesystemAuthority{binding}, filesystemProvider{filesystemReference(task.Codex, "create")})
+	if _, err := s.Apply(filesystemCtx, createEffect("bounded fixture")); err != nil {
 		t.Fatal(err)
 	}
 	var active bool

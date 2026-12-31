@@ -27,7 +27,7 @@ func (h *Handoff) prepare(ctx context.Context, in capability.HandoffScope, slot 
 		}
 		defer s.closeUnregistered(ctx, selected.client)
 	}
-	turn, err := h.build(route, selected.client, auth, effects)
+	turn, err := h.turns.Build(route, selected.client, auth, effects)
 	if err != nil {
 		return nil, err
 	}

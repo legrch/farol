@@ -13,7 +13,7 @@ import (
 // may share a lifetime: claims, the turnstile and the clients are the lifetime's.
 type Handoff struct {
 	profile *Service
-	build   capability.HandoffBuild
+	turns   capability.HandoffTurns
 }
 
 var _ capability.HandoffLifetime = (*Handoff)(nil)
@@ -46,11 +46,11 @@ func (b *bound) matches(in capability.HandoffScope) bool {
 	return b.scope == in.Turn && b.grant.Selection == in.Grant.Selection
 }
 
-func NewHandoff(s *Service, build capability.HandoffBuild) (*Handoff, error) {
-	if s == nil || build == nil || s.d.NewFlag == nil {
+func NewHandoff(s *Service, turns capability.HandoffTurns) (*Handoff, error) {
+	if s == nil || turns == nil || s.d.NewFlag == nil {
 		return nil, task.ErrUnavailable
 	}
-	return &Handoff{profile: s, build: build}, nil
+	return &Handoff{profile: s, turns: turns}, nil
 }
 
 func (h *Handoff) Claim(operationID string, caller capability.HandoffCaller) (func(), error) {

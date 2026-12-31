@@ -19,7 +19,11 @@ import (
 	"testing"
 	"time"
 
+	turncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
+
 	"connectrpc.com/connect/v2"
+	"golang.org/x/sys/unix"
+
 	execution "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/execution"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	connectordomain "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -32,7 +36,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	taskpublication "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -51,7 +54,6 @@ import (
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/netgex/rpc"
-	"golang.org/x/sys/unix"
 )
 
 // host is one approved folder with two repositories in it, each with one task of
@@ -275,7 +277,11 @@ func hosted(t *testing.T) *host {
 		Bound: func() bool { return true }, Journal: journal, Clients: h, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
 		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
 	limits := budget.New(time.Now, context.WithDeadline)
-	served, err := profile.NewHandoff(lifetime, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: limits}.Build)
+	turns, err := turncap.New(intent.Fingerprint, providerclient.NewProgress, limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := profile.NewHandoff(lifetime, turns)
 	if err != nil {
 		t.Fatal(err)
 	}

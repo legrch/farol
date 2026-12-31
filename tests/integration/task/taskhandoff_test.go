@@ -16,12 +16,12 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	peerport "github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
-	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -33,11 +33,19 @@ import (
 type taskHandoffFixture struct {
 	*taskProfileTestFixture
 	handoff *profile.Handoff
-	build   capability.HandoffBuild
+	build   handoffBuild
 	grant   capability.HandoffGrant
 	// caller is the participant of the call: its publication and lease.
 	caller    capability.HandoffCaller
 	withdrawn atomic.Bool
+}
+
+// handoffBuild stands for the turns of composition, so that a test can wrap the
+// client of each.
+type handoffBuild func(repo.SelectedJournal, clientport.ProfileClient, peerport.Authority, bool) (capability.HandoffTurn, error)
+
+func (b handoffBuild) Build(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+	return b(route, over, authority, effects)
 }
 
 func taskHandoffSetup(t *testing.T, drop bool) *taskHandoffFixture {
@@ -53,11 +61,14 @@ func taskHandoffOver(t *testing.T, over *taskProfileTestFixture) *taskHandoffFix
 		selection := selected.Selection
 		return codexclient.New(codexclient.Options{Selection: selection, Followup: selected.Followup, Message: selected.Message, Boundary: f.task.Pipe, Now: func() time.Time { return selection.GrantedAt.Add(time.Minute) }, Recheck: grant, RecheckDispatch: dispatch})
 	}
-	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: budget.New(time.Now, context.WithDeadline)}
+	turns, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budget.New(time.Now, context.WithDeadline))
+	if err != nil {
+		t.Fatal(err)
+	}
 	f.build = turns.Build
-	handoff, err := profile.NewHandoff(f.profile.lifetime, func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
+	handoff, err := profile.NewHandoff(f.profile.lifetime, handoffBuild(func(route repo.SelectedJournal, over clientport.ProfileClient, authority peerport.Authority, effects bool) (capability.HandoffTurn, error) {
 		return f.build(route, over, authority, effects)
-	})
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -724,7 +735,11 @@ func TestTaskHandoffExpiredExecutionReachesNoAdmissionOrProvider(t *testing.T) {
 			settlement := time.Now().Add(20 * time.Second).Truncate(time.Millisecond)
 			expiry := &taskHandoffExpiry{end: settlement.Add(-2 * time.Second), over: make(chan struct{})}
 			budgets := budget.New(expiry.now, expiry.within)
-			f.build = tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: budgets}.Build
+			limited, err := turn.New(intent.Fingerprint, providerclient.NewProgress, budgets)
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.build = limited.Build
 			bounded, cancel, err := budgets.Effect(ctx, strconv.FormatInt(settlement.UnixMilli(), 10))
 			if err != nil {
 				t.Fatal(err)
