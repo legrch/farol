@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -770,7 +770,7 @@ func TestObservedAccountReachesIndependentApprovalAndExactSend(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			grant, err := approval.For(owner).Approve(context.Background(), "explicit-approval", 0, approved)
+			grant, err := owner.Approve(context.Background(), "explicit-approval", 0, approved)
 			if err != nil {
 				t.Fatal(err)
 			}

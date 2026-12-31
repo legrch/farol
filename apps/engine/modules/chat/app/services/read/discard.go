@@ -16,13 +16,13 @@ type DiscardResult struct{}
 // given to its Send is refused; one whose intent is not known to be taken back
 // stays, and a later discard asks for it again.
 func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResult, error) {
-	held, err := s.take()
+	held, err := s.parts.Previews.Take()
 	if err != nil {
 		return nil, err
 	}
-	defer func() { s.release(held) }()
-	if held != nil && held.id == cmd.ID {
-		if held.given {
+	defer func() { s.parts.Previews.Release(held) }()
+	if held != nil && held.ID == cmd.ID {
+		if held.Given {
 			return nil, rules.ErrRefused
 		}
 		if err := s.discard(ctx, held); err != nil {
@@ -33,18 +33,4 @@ func (s *Service) Discard(ctx context.Context, cmd DiscardCommand) (*DiscardResu
 	}
 	s.forget(ctx, cmd.ID)
 	return &DiscardResult{}, nil
-}
-
-func (s *Service) discard(ctx context.Context, held *preview) error {
-	if err := s.withdraw(ctx, held); err != nil {
-		return err
-	}
-	s.forget(ctx, held.id)
-	return nil
-}
-
-// forget lets the task go. It has no copy and no record, so nothing is owed: one
-// that was not let go is over after its ten minutes.
-func (s *Service) forget(ctx context.Context, id string) {
-	_ = s.parts.Tasks.Forget(ctx, id)
 }

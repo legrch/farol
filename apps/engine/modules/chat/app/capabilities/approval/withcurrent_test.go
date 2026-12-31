@@ -115,7 +115,7 @@ func TestFailedCallbackStillRechecksTime(t *testing.T) {
 func TestPostCallbackCurrentAndRevisionRecheck(t *testing.T) {
 	// Test-only adversarial state corruption isolates both defensive comparisons;
 	// public callers cannot write these fields or legally reenter under the Gate.
-	for _, mutate := range []func(*Service){func(s *Service) { s.current = nil }, func(s *Service) { s.revision++ }} {
+	for _, mutate := range []func(*Capability){func(s *Capability) { s.current = nil }, func(s *Capability) { s.revision++ }} {
 		s, _, _ := fixture(t)
 		g := approve(t, s, "selected", 0)
 		err := g.WithCurrent(context.Background(), testScope, "selected", observation(), func(account.Approval) error { mutate(s); return nil })

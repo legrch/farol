@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	ledgerrules "github.com/legrch/farol/apps/engine/modules/chat/domain/operation"
@@ -153,13 +154,11 @@ func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 			d.shared = shared(ledgerrules.Intended, "")
 			s, _ := recovered(t, d)
 			before := s.known()
-			released := false
-			s.parts.Reserve = func() (bool, func(), error) {
-				if row.busy {
-					return false, nil, read.ErrBusy
-				}
-				return row.pending, func() { released = true }, nil
+			slot := &lane{busy: row.busy}
+			if row.pending {
+				slot.held = &capability.Preview{ID: "preview"}
 			}
+			s.parts.Previews = slot
 			fact := outcome{unknown: row.review, err: row.err}
 			if !row.missing {
 				fact.changed = make(chan struct{})
@@ -172,9 +171,28 @@ func TestResetRefusesBeforeEitherWrite(t *testing.T) {
 			if got != nil || !errors.Is(err, row.want) || failure.Of(err) != failure.Refused {
 				t.Fatal(got, err)
 			}
-			if released == row.busy || d.shared.dismissals != 0 || d.saves != 0 || d.record != record || s.known() != before {
-				t.Fatal(released, d.shared.dismissals, d.saves, d.record, s.known())
+			if released := len(slot.released) == 1 && slot.released[0] == slot.held; released == row.busy || d.shared.dismissals != 0 || d.saves != 0 || d.record != record || s.known() != before {
+				t.Fatal(slot.released, d.shared.dismissals, d.saves, d.record, s.known())
 			}
 		})
+	}
+}
+
+// A preview given to Send belongs to the turn now and holds no reset up. The
+// reset leaves the slot what it held.
+func TestResetWaitsOnlyForAPreviewThatWasNotGiven(t *testing.T) {
+	for _, row := range []struct {
+		held *capability.Preview
+		want error
+	}{{nil, nil}, {&capability.Preview{ID: "preview"}, read.ErrPending}, {&capability.Preview{ID: "sent", Given: true}, nil}} {
+		s, _ := recovered(t, written(stored()))
+		slot := &lane{held: row.held}
+		s.parts.Previews = slot
+		if _, err := s.Remove(context.Background(), RemoveCommand{}); err != row.want {
+			t.Fatal(row.held, err)
+		}
+		if len(slot.released) != 1 || slot.released[0] != row.held {
+			t.Fatal(slot.released)
+		}
 	}
 }

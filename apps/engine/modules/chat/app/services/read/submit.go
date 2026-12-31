@@ -3,8 +3,10 @@ package read
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -40,19 +42,19 @@ type SubmitResult struct {
 // is. From there on the preview is given to its Send: a failure is unknown and
 // nothing is asked again.
 func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResult, error) {
-	held, err := s.take()
+	held, err := s.parts.Previews.Take()
 	if err != nil {
 		return nil, err
 	}
-	defer func() { s.release(held) }()
-	if held == nil || held.id != cmd.ID {
+	defer func() { s.parts.Previews.Release(held) }()
+	if held == nil || held.ID != cmd.ID {
 		return &SubmitResult{Code: rules.ErrAbsent.Code()}, nil
 	}
-	if held.given {
+	if held.Given {
 		// Its message may have been sent, so this is no refusal of it.
 		return nil, rules.ErrUnconfirmed
 	}
-	if held.kept {
+	if held.Kept {
 		// It was given up, by the owner or because it was over, and only the
 		// taking back of its intent failed.
 		return nil, rules.ErrReview
@@ -61,7 +63,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	if err != nil {
 		return nil, err
 	}
-	approved := held.approval != nil && held.approval.err == nil && cmd.Confirmed
+	approved := held.Approval != nil && held.Approval.Err == nil && cmd.Confirmed
 	next := rules.BeforeQueue(verdict, cmd.Saved, approved)
 	if next.Code != "" {
 		if next.Drop {
@@ -77,7 +79,7 @@ func (s submission) Submit(ctx context.Context, cmd SubmitCommand) (*SubmitResul
 	if why != nil && why.Kind() == failure.Refused {
 		return &SubmitResult{Code: why.Code()}, nil
 	}
-	held.given = true
+	held.Given = true
 	if why != nil {
 		return nil, why
 	}
@@ -119,18 +121,18 @@ func (p Submissions) For(valid func(domainselection.Capture) bool) Submitter {
 }
 
 // start captures the model and turns the intent into its queued turn.
-func (s submission) start(ctx context.Context, cmd SubmitCommand, held *preview) (*Started, *failure.Error) {
+func (s submission) start(ctx context.Context, cmd SubmitCommand, held *capability.Preview) (*Started, *failure.Error) {
 	resolving, err := s.parts.NewID()
 	if err != nil {
 		return nil, rules.ErrRefused
 	}
-	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.receipt, cmd.Digest, func(account string) (domainselection.Capture, error) {
+	capture, err := s.parts.Intents.Resolve(ctx, resolving, held.Receipt, cmd.Digest, func(account string) (domainselection.Capture, error) {
 		return s.choose(cmd, account)
 	})
 	if err != nil {
 		return nil, rules.StartFailure(err, false)
 	}
-	turn, busy, err := s.parts.Intents.Promote(ctx, cmd.OperationID, held.receipt, capture, held.prompt)
+	turn, busy, err := s.parts.Intents.Promote(ctx, cmd.OperationID, held.Receipt, capture, held.Prompt)
 	if err != nil || busy {
 		return nil, rules.StartFailure(err, busy)
 	}
@@ -148,3 +150,8 @@ func (s submission) choose(cmd SubmitCommand, account string) (domainselection.C
 	}
 	return capture, nil
 }
+
+// budget is how long a promotion may take for its turn to be sent by the same
+// command: with both page steps the answer still arrives in time. A turn that
+// is queued later than that is sent by the next question about it.
+const budget = 4 * time.Second

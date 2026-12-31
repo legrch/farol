@@ -3,6 +3,7 @@ package read
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	rules "github.com/legrch/farol/apps/engine/modules/chat/domain/read"
 )
@@ -21,31 +22,24 @@ type ApproveResult struct{}
 // Approve records the confirmation once. The same one is answered as the first
 // was, also where that is unknown; another one is refused.
 func (s *Service) Approve(ctx context.Context, cmd ApproveCommand) (*ApproveResult, error) {
-	held, err := s.take()
+	held, err := s.parts.Previews.Take()
 	if err != nil {
 		return nil, err
 	}
-	defer func() { s.release(held) }()
-	if held == nil || held.id != cmd.ID || held.given || held.kept {
+	defer func() { s.parts.Previews.Release(held) }()
+	if held == nil || held.ID != cmd.ID || held.Given || held.Kept {
 		return nil, rules.ErrAccount
 	}
-	if held.approval == nil {
-		next := &approval{principal: cmd.PrincipalKey, seen: cmd.Seen}
-		next.err = s.parts.Intents.Approve(ctx, cmd.OperationID, held.receipt, cmd.PrincipalKey, cmd.Seen)
-		held.approval = next
+	if held.Approval == nil {
+		next := &capability.PreviewApproval{Principal: cmd.PrincipalKey, Seen: cmd.Seen}
+		next.Err = s.parts.Intents.Approve(ctx, cmd.OperationID, held.Receipt, cmd.PrincipalKey, cmd.Seen)
+		held.Approval = next
 	}
-	if held.approval.principal != cmd.PrincipalKey || held.approval.seen != cmd.Seen {
+	if held.Approval.Principal != cmd.PrincipalKey || held.Approval.Seen != cmd.Seen {
 		return nil, rules.ErrAccount
 	}
-	if held.approval.err != nil {
-		return nil, held.approval.err
+	if held.Approval.Err != nil {
+		return nil, held.Approval.Err
 	}
 	return &ApproveResult{}, nil
-}
-
-// approval is one confirmation and what came of it.
-type approval struct {
-	principal string
-	seen      domainapproval.AccountObservation
-	err       error
 }

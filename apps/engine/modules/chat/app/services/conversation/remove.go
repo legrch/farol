@@ -26,15 +26,13 @@ type RemoveResult struct {
 // and the view stands, only where neither file changed; any other removal that
 // is not proven leaves the profile knowing nothing.
 func (s *Service) Remove(ctx context.Context, _ RemoveCommand) (*RemoveResult, error) {
-	pending, release, err := s.parts.Reserve()
+	held, err := s.parts.Previews.Take()
 	if err != nil {
 		return nil, read.ErrBusy
 	}
-	if release == nil {
-		return nil, ErrUnavailable
-	}
-	defer release()
-	if pending {
+	defer s.parts.Previews.Release(held)
+	// A preview given to Send belongs to the turn now. Its outcome is separate.
+	if pending := held != nil && !held.Given; pending {
 		return nil, read.ErrPending
 	}
 

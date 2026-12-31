@@ -36,10 +36,10 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	if err != nil || grant == nil {
 		t.Fatal(grant, err)
 	}
-	if grant != first.(Owner).current {
+	if grant != first.(*Capability).current {
 		t.Fatal("the owner handed out another grant")
 	}
-	if out, err := first.(Owner).Revoke(ctx, RevokeCommand{ExpectedRevision: 1}); err != nil || out.Revision != 2 {
+	if out, err := first.(*Capability).Revoke(ctx, 1); err != nil || out != 2 {
 		t.Fatal(out, err)
 	}
 	if err := grant.WithCurrent(ctx, scope, "approval", seen, func(account.Approval) error {
@@ -48,7 +48,7 @@ func TestOwnersOpenOneServicePerConversation(t *testing.T) {
 	}); err != domainapproval.Stale {
 		t.Fatal(err)
 	}
-	if got := revisionOf(second.(Owner).Service); got != 0 {
+	if got := revisionOf(second.(*Capability)); got != 0 {
 		t.Fatal("another owner was withdrawn", got)
 	}
 	if opened, err := owners.Open(account.Scope{}, ownerClock{}); opened != nil || !errors.Is(err, domainapproval.Invalid) {

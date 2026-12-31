@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/turn"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"

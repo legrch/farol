@@ -8,24 +8,6 @@ import (
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
-// grant has no public constructor or mutable/exported authority fields. Even a
-// value copy of a minted grant is not the exact private grant retained by owner.
-type grant struct {
-	owner    *Service
-	approval account.Approval
-}
-
-func (g *grant) current(scope account.Scope, approvalID string) error {
-	s := g.owner
-	if s.current != g || s.revision != g.approval.Revision {
-		return domainapproval.Stale
-	}
-	if scope != s.scope || scope != g.approval.Scope || approvalID != g.approval.ApprovalID {
-		return domainapproval.Mismatch
-	}
-	return nil
-}
-
 // WithCurrent checks the exact private grant under the same owner's Gate. Caller
 // supplies an independently pinned scope and selected ID, and fresh independently
 // observed principal. inspect receives a value, runs synchronously without IO,

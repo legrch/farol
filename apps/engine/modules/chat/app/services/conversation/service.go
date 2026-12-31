@@ -12,6 +12,7 @@
 package conversation
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
@@ -21,8 +22,8 @@ import (
 
 // Dependencies are a Service's ports; all are required.
 type Dependencies struct {
-	// Reserve holds the read-only lane without keeping its gate locked.
-	Reserve  func() (pending bool, release func(), err error)
+	// Previews holds the read-only lane without keeping its gate locked.
+	Previews capability.Previews
 	Settings peer.ConversationSettings
 	// Gate guards the record and what is known of it together.
 	Gate    domainowner.Gate
@@ -52,7 +53,7 @@ func (s *Service) known() conversation.Known {
 
 // New is inert: it calls no port.
 func New(parts Dependencies) (*Service, error) {
-	if parts.Reserve == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
+	if parts.Previews == nil || parts.Settings == nil || parts.Gate == nil || parts.Records == nil || parts.Shared == nil || parts.Clock == nil || parts.Log == nil {
 		return nil, errDependencies
 	}
 	return &Service{parts: parts}, nil

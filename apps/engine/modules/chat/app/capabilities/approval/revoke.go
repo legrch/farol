@@ -6,28 +6,23 @@ import (
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 )
 
-// RevokeCommand withdraws at the expected revision.
-type RevokeCommand struct{ ExpectedRevision uint64 }
-
-type RevokeResult struct{ Revision uint64 }
-
 // Revoke always permits withdrawal at ID capacity and without consulting time.
 // A no-op still checks CAS. No observation failure invents this owner decision.
-func (s *Service) Revoke(ctx context.Context, cmd RevokeCommand) (*RevokeResult, error) {
+func (s *Capability) Revoke(ctx context.Context, expectedRevision uint64) (revision uint64, err error) {
 	if s == nil || s.gate == nil {
-		return nil, domainapproval.Invalid
+		return 0, domainapproval.Invalid
 	}
 	s.gate.Lock()
 	defer s.gate.Unlock()
 	if err := s.ready(ctx); err != nil {
-		return nil, err
+		return 0, err
 	}
-	if cmd.ExpectedRevision != s.revision {
-		return nil, domainapproval.Mismatch
+	if expectedRevision != s.revision {
+		return 0, domainapproval.Mismatch
 	}
 	if s.current != nil {
 		s.current = nil
 		s.revision++
 	}
-	return &RevokeResult{Revision: s.revision}, nil
+	return s.revision, nil
 }

@@ -8,10 +8,10 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/consent"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainaccount "github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
@@ -70,7 +70,7 @@ func chatAccountAuthorizationObservation() domainapproval.AccountObservation {
 	return domainapproval.AccountObservation{State: s.State, Source: s.Source, PrincipalKey: s.PrincipalKey, ObservedAtMillis: s.ObservedAtMillis, ExpiresAtMillis: s.ExpiresAtMillis}
 }
 
-func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (*client.ApprovedAccount, *approval.Service, *accountClock) {
+func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (*client.ApprovedAccount, *approval.Capability, *accountClock) {
 	t.Helper()
 	clock := &accountClock{now: 1}
 	owner, err := approval.New(scope, &gate.Mutex{}, clock)
@@ -80,7 +80,7 @@ func chatAccountAuthorizationApproval(t *testing.T, scope domainaccount.Scope) (
 	// This is the explicit owner approval in trusted test setup. A declared
 	// account ID and browser observation alone do not mint a private Grant.
 	const approvalID = "explicit-account-approval"
-	grant, err := approval.For(owner).Approve(context.Background(), approvalID, 0, chatAccountAuthorizationObservation())
+	grant, err := owner.Approve(context.Background(), approvalID, 0, chatAccountAuthorizationObservation())
 	if err != nil {
 		t.Fatal("explicit approval", err)
 	}
@@ -289,11 +289,11 @@ func TestChatAccountAuthorizationFinalDisclosureRequiresCurrentExplicitApproval(
 				case "changed-source":
 					f.physical.account.Source = "unknown"
 				case "revoked":
-					if _, err := owner.Revoke(context.Background(), approval.RevokeCommand{ExpectedRevision: 1}); err != nil {
+					if _, err := owner.Revoke(context.Background(), 1); err != nil {
 						t.Fatal("revoke private approval", err)
 					}
 				case "replaced":
-					if _, err := approval.For(owner).Approve(context.Background(), "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
+					if _, err := owner.Approve(context.Background(), "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
 						t.Fatal("replace private approval with same principal", err)
 					}
 				case "expired":
@@ -437,11 +437,11 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				case "changed-principal":
 					f.physical.account.PrincipalKey = strings.Repeat("d", 64)
 				case "revoked":
-					if _, err := owner.Revoke(ctx, approval.RevokeCommand{ExpectedRevision: 1}); err != nil {
+					if _, err := owner.Revoke(ctx, 1); err != nil {
 						t.Fatal(err)
 					}
 				case "replaced":
-					if _, err := approval.For(owner).Approve(ctx, "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
+					if _, err := owner.Approve(ctx, "replacement-approval", 1, chatAccountAuthorizationObservation()); err != nil {
 						t.Fatal(err)
 					}
 				case "expired":
@@ -589,7 +589,7 @@ func TestChatAccountAuthorizationReadsTheSnapshotBeforeTheAccountGate(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	grant, err := approval.For(owner).Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
+	grant, err := owner.Approve(ctx, "ordered-approval", 0, chatAccountAuthorizationObservation())
 	if err != nil {
 		t.Fatal(err)
 	}

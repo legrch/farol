@@ -11,8 +11,7 @@ import (
 // Approve is called ONLY by trusted composition after actual explicit owner
 // selection. Each success replaces the current approval with a fresh private
 // grant. A used ID is never evicted/reused, including after withdrawal.
-func (o Owner) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation domainapproval.AccountObservation) (client.AccountGrant, error) {
-	s := o.Service
+func (s *Capability) Approve(ctx context.Context, approvalID string, expectedRevision uint64, observation domainapproval.AccountObservation) (client.AccountGrant, error) {
 	if s == nil || s.gate == nil {
 		return nil, domainapproval.Invalid
 	}

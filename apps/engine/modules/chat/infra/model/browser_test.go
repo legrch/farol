@@ -6,9 +6,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
 	appmodel "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/account"
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
@@ -24,7 +24,7 @@ func (c *clock) NowMillis() uint64 { return c.now }
 type fixture struct {
 	capture selection.Capture
 	source  modelruntime.BrowserSource
-	owner   *approval.Service
+	owner   *approval.Capability
 	grant   client.AccountGrant
 	clock   *clock
 }
@@ -54,7 +54,7 @@ func existingOwners(t *testing.T) fixture {
 		t.Fatal(err)
 	}
 	observation := domainapproval.AccountObservation{State: "observed", Source: "provider-session-v1", PrincipalKey: principal, ObservedAtMillis: 90, ExpiresAtMillis: 9000}
-	grant, err := approval.For(owner).Approve(context.Background(), "approval", 0, observation)
+	grant, err := owner.Approve(context.Background(), "approval", 0, observation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestOriginalObservationCannotRefreshCapturedModelLifetime(t *testing.T) {
 func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	f := existingOwners(t)
 	captured := prepare(t, f)
-	if _, err := f.owner.Revoke(context.Background(), approval.RevokeCommand{ExpectedRevision: f.source.Approval.Revision}); err != nil {
+	if _, err := f.owner.Revoke(context.Background(), f.source.Approval.Revision); err != nil {
 		t.Fatal(err)
 	}
 	// The detached correlation has no IO and cannot observe withdrawal itself.

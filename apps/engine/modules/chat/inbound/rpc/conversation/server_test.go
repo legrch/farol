@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	saved "github.com/legrch/farol/apps/engine/modules/chat/app/services/conversation"
@@ -57,6 +58,16 @@ func (s *shelf) Clear(context.Context) repo.SavedConversationWrite {
 	return s.answer
 }
 
+// The shelf is also the read-only task's slot: pending holds a preview in it.
+func (s *shelf) Take() (*capability.Preview, error) {
+	if s.pending {
+		return &capability.Preview{}, nil
+	}
+	return nil, nil
+}
+
+func (s *shelf) Release(*capability.Preview) {}
+
 // idle is a ledger with no shared operation.
 type idle struct{}
 
@@ -81,7 +92,7 @@ func (quiet) Println(...any) {}
 func savedMethods(t *testing.T, records *shelf) map[string]envelope.Method {
 	t.Helper()
 	service, err := saved.New(saved.Dependencies{
-		Reserve:  func() (bool, func(), error) { return records.pending, func() {}, nil },
+		Previews: records,
 		Settings: records, Gate: new(sync.Mutex), Records: records, Shared: idle{}, Clock: noon{}, Log: quiet{}})
 	if err != nil {
 		t.Fatal(err)
