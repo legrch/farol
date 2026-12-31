@@ -36,7 +36,7 @@ import (
 	connectorinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	processinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/process"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
+	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -121,7 +121,7 @@ func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal
 // Its admission is constructed here, once per backend lifetime. edits, commands,
 // shell and handoff answer with what the root has when the connector is
 // called. A nil originalStop or restriction refuses the Close that needs it.
-func ComputerConnector(ctx context.Context, held rootinfra.Root, root *publication.Capability, typed workspacerpc.Typed,
+func ComputerConnector(ctx context.Context, held accessrepo.Root, root *publication.Capability, typed workspacerpc.Typed,
 
 	edits func() writecap.Writer, commands func() commandcap.Writer, shell func() computercapability.ShellSelection,
 	handoff func(capability.HandoffSlot) *handoffsvc.Service,
@@ -223,7 +223,7 @@ func (c *Connector) Route(parts *rootcap.Parts[map[string]envelope.Method], slot
 	}
 	parts.Route = route
 	id := c.identify()
-	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), rootinfra.Peer(id.ProfileID, id.BackendGeneration))
+	served, authorize := workspacerpc.Slot(c.typed)(workspacerpc.RouteOf(route), workspacerpc.Peer(id.ProfileID, id.BackendGeneration))
 	renewal := &publication.Renewal{Owner: parts.Owner, Publication: slot.Publication(), Host: slot.Host(), Seal: ceiling}
 	route.BeforeAdmission = publication.For(c.root, renewal).BeforeAdmission
 	methods, err := connectorrpc.SocketMethods{

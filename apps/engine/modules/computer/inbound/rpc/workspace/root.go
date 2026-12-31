@@ -1,4 +1,4 @@
-package root
+package workspace
 
 import (
 	"slices"
@@ -16,4 +16,9 @@ func Composable(backend wire.Context, ownerID, computerID string, present ...boo
 		return workspacedomain.Unavailable()
 	}
 	return nil
+}
+
+// Peer projects only the public desktop context from an identity.
+func Peer(profileID, generation string) wire.Context {
+	return wire.Context{ProfileId: profileID, BackendGeneration: generation}
 }

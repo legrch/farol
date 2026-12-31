@@ -309,13 +309,9 @@ const migrationCodes = [
 // These two are too many for a row each: they report counts by scope until a
 // scope is migrated, and `--rule` lists them.
 const countedCodes = ["GO_IMPORT_NAME", "GO_IMPORT_HIDDEN"];
-// The folders below a module's infra, each one level deep. The exceptions are
-// named one by one and may only shrink.
+// The folders below a module's infra, each one level deep. There is no
+// exception.
 const infraKinds = new Set(["clients", "peers", "repos"]);
-const infraExceptions = new Set([
-  // Waits for the container packets.
-  "modules/computer/infra/root",
-]);
 const scopes = [
   "boot",
   "chat",
@@ -3303,7 +3299,6 @@ const infraFolder = (held, below) => {
   return (
     top !== "modules" ||
     layer !== "infra" ||
-    infraExceptions.has(held) ||
     (infraKinds.has(kind) && (below ? rest.length > 0 : rest.length === 1))
   );
 };

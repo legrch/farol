@@ -1,17 +1,16 @@
-// Package root is one Computer root as its owners share it. It keeps nothing on
-// disk: the access Store it holds does.
-package root
+package access
 
 import (
+	"context"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 )
 
-// gate is one lock of a root that its owners share.
-type gate interface {
+// rootLock is one lock of a root that its owners share.
+type rootLock interface {
 	Lock()
 	TryLock() bool
 	Unlock()
@@ -20,16 +19,22 @@ type gate interface {
 // Root is one Computer root as its owners share it: its four locks, what it
 // holds at the moment they ask, and the claim of one operation ID.
 type Root struct {
-	Effects, Fence, State gate
+	Effects, Fence, State rootLock
 	Projection            interface {
-		gate
+		rootLock
 		RLock()
 		RUnlock()
 	}
-	Store     func() access.Held
+	Store     func() Held
 	Native    func() store.Files
 	Clock     func() port.Clock
 	Approvals func() peer.IntentClock
 	Identity  func() authority.PublicationIdentity
 	Claim     func(operation string) error
+}
+
+// SessionStatus reads the current store at call time.
+func (held Root) SessionStatus(ctx context.Context) (uint64, bool, error) {
+	status, err := held.Store().Status(ctx)
+	return status.Generation, status.ApprovalPresent, err
 }

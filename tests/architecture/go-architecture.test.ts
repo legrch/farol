@@ -5092,7 +5092,6 @@ describe("GO_INFRA_SHAPE: the folders of a module's infra", () => {
     `${infra}/peers/computer`,
     `${infra}/repos/session`,
     "apps/engine/modules/computer/infra/clients/process",
-    "apps/engine/modules/computer/infra/root",
   ])("admits %s", (directory) => {
     const result = check({
       [`${directory}/policy.go`]: source(),
@@ -5181,10 +5180,10 @@ describe("ADR-0002 names of imported packages", () => {
       [["/errors", "stderrors"], ["task/app/services/errors"]],
     ],
     [
-      "nested packages and infra/root, which are in no layer",
+      "nested packages, which are in no layer",
       [
         ["computer/inbound/rpc/a/journal", "computerjournal"],
-        ["computer/infra/root", "computerroot"],
+        ["computer/inbound/rpc/b/root", "computerroot"],
         ["/os/root"],
         ["computer/domain/journal"],
       ],

@@ -30,7 +30,6 @@ import (
 	publicationrules "github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	workspacedomain "github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -65,7 +64,7 @@ type SettingsMutationIngress struct {
 // owned is the owner under the view, the nil one for no view.
 func (s *SettingsMutationIngress) owned() writeOwner {
 	if s == nil {
-		absent, _ := container.SettingsMutations(rootinfra.Root{}, nil, nil, computercapability.MutationOwners{})
+		absent, _ := container.SettingsMutations(accessrepo.Root{}, nil, nil, computercapability.MutationOwners{})
 		return absent
 	}
 	return s.writeOwner

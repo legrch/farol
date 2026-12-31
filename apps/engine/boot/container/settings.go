@@ -36,7 +36,6 @@ import (
 	folderrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/folder"
 	mutationrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/mutation"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
-	rootinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/root"
 	modelsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
 	modelconfig "github.com/legrch/farol/apps/engine/modules/task/domain/config"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/inbound/cli/launch"
@@ -166,14 +165,14 @@ func (a *settingsArea) readShell() (computercapability.ShellSelection, process.N
 
 // SettingsReads is the owner Settings listing over the parts a root holds when a
 // call reads them.
-func SettingsReads(held rootinfra.Root, root *publication.Capability, browsing *browsecap.Capability) *browsesvc.Service {
+func SettingsReads(held accessrepo.Root, root *publication.Capability, browsing *browsecap.Capability) *browsesvc.Service {
 	return browsesvc.New(browsesvc.Dependencies{Folders: browsing, Renew: root.Refresh,
 		Lease: root.Approval})
 }
 
 // Browsing is the reading of approved folders over the parts a root holds when a
 // call reads them.
-func Browsing(held rootinfra.Root, root *publication.Capability) *browsecap.Capability {
+func Browsing(held accessrepo.Root, root *publication.Capability) *browsecap.Capability {
 	return browsecap.New(browsecap.Dependencies{Publication: root,
 		Native: func() computerstore.Folders { return held.Native() }, Clock: held.Clock})
 }
@@ -272,14 +271,14 @@ func (r *container) startFolders(area *settingsArea, directory string) error {
 // SettingsDocuments serves the approval of the saved settings at a root, with
 // what one publication carries for Task over source. published is told of each
 // acknowledged publication.
-func SettingsDocuments(held rootinfra.Root, root *publication.Capability, source publicationpeer.Resolver, published func()) *documentcap.Capability {
+func SettingsDocuments(held accessrepo.Root, root *publication.Capability, source publicationpeer.Resolver, published func()) *documentcap.Capability {
 	return documentcap.New(documentcap.Dependencies{Root: root, Gate: new(sync.Mutex),
 		Tasks: TaskCarrier(held.Identity().ProfileID, source), Published: published, NewID: envelope.NewID, Now: time.Now})
 }
 
 // SettingsMutations composes the Settings mutation owner of a root over a
 // qualified exclusive journal/native owner.
-func SettingsMutations(held rootinfra.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
+func SettingsMutations(held accessrepo.Root, root *publication.Capability, operations *claimcap.Capability, writes computercapability.MutationOwners) (*ownercap.Capability, error) {
 	if err := connectorrpc.Owned(root != nil); err != nil {
 		return nil, err
 	}

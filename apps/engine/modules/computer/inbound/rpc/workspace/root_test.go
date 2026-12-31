@@ -1,4 +1,4 @@
-package root
+package workspace
 
 import (
 	"reflect"
@@ -22,5 +22,11 @@ func TestComposableNeedsIdentityAndParts(t *testing.T) {
 		if !reflect.DeepEqual(err, workspacedomain.Unavailable()) {
 			t.Fatal(name, err)
 		}
+	}
+}
+
+func TestPeerKeepsTheRootIdentity(t *testing.T) {
+	if got := Peer("p", "g"); got.ProfileId != "p" || got.BackendGeneration != "g" {
+		t.Fatal(got)
 	}
 }

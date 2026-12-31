@@ -524,7 +524,7 @@ from the heart outwards, with the name a package takes when it yields:
 - Two packages of one layer take their module in front. The one its module is
   named after stays plain. Ports say that they are ports: `taskport`, and
   `taskrepoport` when the file imports a second port package of the module.
-- A nested package (`inbound/rpc/<a>/<name>`), `infra/root` and every other
+- A nested package (`inbound/rpc/<a>/<name>`) and every other
   folder that is in no layer yields after all layers, as `<module><name>`.
 - A package from outside the modules (the standard library, `gen`, `pkg`, the
   kernel, `boot`, `tests/support`) gives way to the domain and the services.
