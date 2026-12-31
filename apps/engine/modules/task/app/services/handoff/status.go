@@ -3,6 +3,7 @@ package handoff
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -35,37 +36,12 @@ type StatusResult struct {
 // Status observes a running turn, or says that it did not.
 func (call oneCall) Status(ctx context.Context, q StatusQuery) (*StatusResult, error) {
 	s := call.s
-	grant, err := s.enter(ctx, call.caller)
+	found, reader, err := s.told(ctx, call.caller, q.TaskID)
 	if err != nil {
 		return nil, err
 	}
-	found, observed, err := s.latest(ctx, grant, q.TaskID)
-	if err != nil {
-		return nil, err
-	}
-	stored := repo.ProfileTask{Snapshot: *found}
-	if found.Pending != "" {
-		op, err := s.operation(ctx, grant, found.Pending)
-		if err != nil {
-			return nil, task.ErrUnknown
-		}
-		stored.Pending = op.Intent.Action
-	}
-	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference, Capabilities: s.now(ctx, grant, found),
-		MayNeedApproval: found.Task.Lifecycle == task.Running && grant.ApprovalPolicy != "never"}
-	if q.IncludeEvidence {
-		out.EvidenceState = evidenceTurnNotSeenEnded
-		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
-			// A turn whose work cannot be read is still a turn that ended.
-			out.EvidenceState = evidenceUnreadable
-			if grant.Control {
-				if read, err := s.d.Lifetime.Evidence(ctx, scope(grant, found.Task.Admission.Binding), found.Task.Reference); err == nil && grant.Authority.Recheck(ctx, grant.Selection.Binding()) == nil {
-					out.Evidence, out.EvidenceState = &read, evidenceRead
-				}
-			}
-		}
-	}
-	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
+	out, err := s.stated(ctx, call.caller, reader, found, q.IncludeEvidence)
+	if err := s.closing(ctx, call.caller, reader, err); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -75,6 +51,81 @@ func (c *Connector) Status(ctx context.Context, q StatusQuery) (*StatusResult, e
 	return seen(ctx, c, func(ctx context.Context, calls calls) (*StatusResult, error) {
 		return calls.Status(ctx, q)
 	})
+}
+
+// stated is the status of a row that may be told under reader. What it looks at
+// and reads is over the observing grant, what it offers is not.
+func (s *Service) stated(ctx context.Context, caller capability.HandoffCaller, reader *capability.HandoffGrant, found *repo.Snapshot, evidence bool) (*StatusResult, error) {
+	looking, end := s.looking(ctx)
+	defer end()
+	var observing *capability.HandoffGrant
+	if unsettled(found) || evidence {
+		observing = s.witnessing(looking, found.Task.Binding)
+	}
+	found, observing, observed, err := s.observe(ctx, looking, observing, found)
+	if err != nil {
+		return nil, err
+	}
+	stored := repo.ProfileTask{Snapshot: *found}
+	if found.Pending != "" {
+		op, err := s.operation(ctx, reader, found.Pending)
+		if err != nil {
+			return nil, task.ErrUnknown
+		}
+		stored.Pending = op.Intent.Action
+	}
+	out := &StatusResult{Row: row(stored), Observed: observed, Reference: found.Task.Reference}
+	if evidence {
+		out.EvidenceState = evidenceTurnNotSeenEnded
+		if observed && found.Pending == "" && found.Task.Lifecycle.Terminal() && found.Task.Reference.Complete(task.Codex) {
+			// A turn whose work cannot be read is still a turn that ended.
+			out.EvidenceState = evidenceUnreadable
+			if observing != nil {
+				if read, err := s.d.Lifetime.Evidence(looking, scope(observing, found.Task.Admission.Binding), found.Task.Reference); err == nil && observing.Authority.Recheck(looking, observing.Selection.Binding()) == nil {
+					out.Evidence, out.EvidenceState = &read, evidenceRead
+				}
+			}
+		}
+	}
+	// Last, for the route may go while Codex is read. Waiting for it is a part of
+	// the look: it never takes the time that is kept to tell the stored row.
+	out.Capabilities = s.offered(looking, caller, found)
+	out.MayNeedApproval = s.mayAsk(looking, found)
+	return out, nil
+}
+
+// offered is what a change would be admitted to do now. Changes go only over the
+// saved route, so nothing else offers one, and a route that does not hold for
+// this caller offers nothing, which fails no status. Neither does a look whose
+// time is over.
+func (s *Service) offered(looking context.Context, caller capability.HandoffCaller, found *repo.Snapshot) task.Capabilities {
+	if !s.rights.Control || looking.Err() != nil {
+		return task.Capabilities{}
+	}
+	grant, err := s.enter(looking, caller)
+	if err != nil {
+		return task.Capabilities{}
+	}
+	offered := s.now(looking, grant, found)
+	if s.disclose(looking, caller, grant) != nil {
+		return task.Capabilities{}
+	}
+	return offered
+}
+
+// mayAsk says that a running turn may wait for an approval of the owner. A turn's
+// own policy is not stored, so an unknown one may need approval: only the live
+// saved route of the row's binding, where its turns ask nobody, says otherwise,
+// and it is not waited for after the look.
+func (s *Service) mayAsk(looking context.Context, found *repo.Snapshot) bool {
+	if found.Task.Lifecycle != task.Running {
+		return false
+	}
+	if looking.Err() != nil {
+		return true
+	}
+	grant, err := s.granted(looking)
+	return err != nil || !grant.Selection.Binding().Same(found.Task.Binding) || grant.ApprovalPolicy != "never"
 }
 
 // EvidenceState is what became of an asked read of evidence.

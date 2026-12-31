@@ -44,6 +44,7 @@ package publication
 
 import (
 	"errors"
+	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/port"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -129,6 +130,14 @@ func (k *Known) currentApproval() authority.Approval {
 		return k.Current.Clone()
 	}
 	return k.Approval.Clone()
+}
+
+// Expiry is when the latest acknowledged approval ends, zero without a record.
+func (k *Known) Expiry() time.Time {
+	if k == nil {
+		return time.Time{}
+	}
+	return k.currentApproval().ExpiresAt
 }
 
 // Carried is the selection the record carries, nil without a record.

@@ -28,7 +28,11 @@ type CodexPick interface {
 
 // CodexHost is one running Codex: the executable whose bytes were proven, the
 // socket it listens on and the home it has to report.
-type CodexHost struct{ Executable, SHA256, Socket, Home string }
+type CodexHost struct {
+	Executable, SHA256, Socket, Home string
+	// Server is the one that has to listen at Socket. Zero demands none.
+	Server codex.ServerIdentity
+}
 
 // CodexConnections attaches to a Codex that already runs and starts none. Its
 // errors, and those of the connection, are *codex.Failure.

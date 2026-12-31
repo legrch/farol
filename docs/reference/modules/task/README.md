@@ -3,6 +3,7 @@
 ## Reference documents
 
 - [Task handoff](handoff.md)
+- [Agent projects](agent.md)
 - [Control contract](inbound/peers/control.md)
 - [Observation contract](inbound/peers/observation.md)
 - [Selected thread contract](inbound/peers/selectedthread.md)
@@ -392,9 +393,9 @@ copy. `domain/publication.AgentFacts.Refusal` names why agents get no work:
 `TASK_UNAVAILABLE` for a journal-only publication or generation 0,
 `TASK_FULL_ACCESS_REQUIRED` without full commands and
 `TASK_AGENT_WORKSPACE_UNAVAILABLE` with an exclusion anywhere or without a folder
-with write access. The grant's expiry is that of the publication as it was made:
-a renewal does not move it, and Computer's approval peer stays the live check of
-a folder. Nothing in production reads this yet.
+with write access. The grant's expiry is that of the live approval, the renewed
+one where there is one, read in the same visit; once it is over the answer is
+`TASK_UNAVAILABLE`. Computer's approval peer stays the live check of a folder.
 
 ## Codex route approval
 

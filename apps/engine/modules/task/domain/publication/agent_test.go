@@ -26,3 +26,44 @@ func TestAgentFactsRefuseByName(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentWorkspaceIsTheLongestWholeNameParent(t *testing.T) {
+	facts := AgentFacts{Grant: Grant{Workspaces: []GrantWorkspace{
+		{WorkspaceID: "home", Root: "/home", Access: "write"},
+		{WorkspaceID: "vault", Root: "/home/vault", Access: "read"},
+		{WorkspaceID: "deep", Root: "/home/vault/open", Access: "write"},
+		{WorkspaceID: "one", Root: "/twice", Access: "write"},
+		{WorkspaceID: "two", Root: "/twice", Access: "write"},
+		{WorkspaceID: "inner", Root: "/twice/inner", Access: "write"},
+		{WorkspaceID: "bad", Root: "", Access: "write"},
+	}}}
+	for path, want := range map[string]string{
+		"/home": "home", "/home/repo": "home", "/home/a/b": "home", "/home/vaults": "home",
+		"/home/vault": "", "/home/vault/repo": "", "/home/vault/open/repo": "deep",
+		"/homework": "", "/Home/repo": "", "/": "", "/home/../other": "", "/home/repo/": "", "home/repo": "", "": "",
+		"/twice": "", "/twice/repo": "", "/twice/inner/repo": "inner",
+	} {
+		got, ok := facts.Workspace(path)
+		if got.WorkspaceID != want || ok != (want != "") {
+			t.Error(path, got, ok)
+		}
+	}
+}
+
+func TestReadableWorkspaceNeedsNoWriteAccess(t *testing.T) {
+	facts := AgentFacts{Grant: Grant{Workspaces: []GrantWorkspace{
+		{WorkspaceID: "read", Root: "/a", Access: "read"},
+		{WorkspaceID: "write", Root: "/a/b", Access: "write"},
+		{WorkspaceID: "none", Root: "/c", Access: ""},
+		{WorkspaceID: "excluded", Root: "/d", Access: "read"},
+	}, Excluded: []string{"excluded"}}}
+	for path, want := range map[string]string{"/a/x": "read", "/a/b/x": "write", "/c": "", "/d": "", "/e": ""} {
+		got, ok := facts.ReadableWorkspace(path)
+		if got.WorkspaceID != want || ok != (want != "") {
+			t.Error(path, got, ok)
+		}
+	}
+	if _, ok := facts.Workspace("/a/x"); ok {
+		t.Error("read access gave work")
+	}
+}

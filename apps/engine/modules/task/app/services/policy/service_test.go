@@ -135,3 +135,17 @@ func TestTaskSettingsIdentityMapsEveryPolicyStatus(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentModelsAnswerAsEffectiveDoes(t *testing.T) {
+	models := modelapp.AgentModels{Policy: modelPolicy()}
+	got, err := models.Effective(context.Background(), nil, runtimeModels())
+	if err != nil || got.Model != "marked-model" || got.ModelAlias != "default" {
+		t.Fatal(got, err)
+	}
+	if _, err := models.Effective(context.Background(), []byte("{"), runtimeModels()); !errors.Is(err, task.ErrAgentModel) {
+		t.Fatal(err)
+	}
+	if _, err := (modelapp.AgentModels{}).Effective(context.Background(), nil, runtimeModels()); !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal(err)
+	}
+}

@@ -168,6 +168,11 @@ var ErrIdentity = errors.New("TASK_IDENTITY_MISMATCH")
 var ErrAgentProject = errors.New("TASK_AGENT_PROJECT_UNAVAILABLE")
 var ErrAgentModel = errors.New("TASK_AGENT_MODEL_UNAVAILABLE")
 
+// ErrFullAccess refuses agent work without full command access, ErrAgentWorkspace
+// where no approved folder is fit for it.
+var ErrFullAccess = errors.New("TASK_FULL_ACCESS_REQUIRED")
+var ErrAgentWorkspace = errors.New("TASK_AGENT_WORKSPACE_UNAVAILABLE")
+
 func New(id string, binding Binding, parent Parent) (Task, error) {
 	if !ID(id) || !binding.Valid() || !parent.Valid() {
 		return Task{}, ErrInvalid

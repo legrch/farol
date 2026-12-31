@@ -24,7 +24,7 @@ func (s *Service) find(ctx context.Context, grant *capability.HandoffGrant, task
 		return nil, task.ErrUnknown
 	}
 	if found == nil || !s.visible(grant, found.Task.Binding, found.Task.Parent, found.Task.Admission.Binding) {
-		return nil, task.ErrNotFound
+		return nil, s.absent()
 	}
 	return found, nil
 }
@@ -39,7 +39,7 @@ func (s *Service) operation(ctx context.Context, grant *capability.HandoffGrant,
 		return nil, task.ErrUnknown
 	}
 	if found == nil || !s.visible(grant, found.Intent.Binding, found.Intent.Parent, found.Intent.Admission) {
-		return nil, task.ErrNotFound
+		return nil, s.absent()
 	}
 	return found, nil
 }

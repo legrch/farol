@@ -5,6 +5,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -27,9 +28,13 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 	if q.Limit < 0 || q.Limit > maxRows || q.Cursor != "" && !task.ID(q.Cursor) {
 		return nil, task.ErrInvalid
 	}
-	grant, err := s.enter(ctx, call.caller)
-	if err != nil {
+	if err := asked(ctx, call.caller); err != nil {
 		return nil, err
+	}
+	// No row is asked about for an empty journal, and nothing is told all the
+	// same to a participant that is not bound.
+	if s.project == nil {
+		return nil, task.ErrUnavailable
 	}
 	limit := q.Limit
 	if limit == 0 {
@@ -40,10 +45,28 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 		return nil, task.ErrUnknown
 	}
 	out := &ListResult{Rows: []Row{}}
+	// readers has the grant of each binding asked, nil where its rows are left
+	// out, and told those whose rows the answer speaks of.
+	readers := map[task.Binding]*capability.HandoffGrant{}
+	var told []*capability.HandoffGrant
 	for _, found := range stored {
 		t := found.Snapshot.Task
-		if t.ID <= q.Cursor || !s.visible(grant, t.Binding, t.Parent, t.Admission.Binding) {
+		if t.ID <= q.Cursor || !s.own(t.Binding, t.Parent, t.Admission.Binding) {
 			continue
+		}
+		reader, known := readers[t.Binding]
+		if !known {
+			if reader, err = s.listing(ctx, t.Binding); err != nil {
+				return nil, err
+			}
+			readers[t.Binding] = reader
+		}
+		if reader == nil {
+			continue
+		}
+		// The row that only says there is a next page is told of too.
+		if !slices.Contains(told, reader) {
+			told = append(told, reader)
 		}
 		if len(out.Rows) == limit {
 			out.Next = out.Rows[limit-1].TaskID
@@ -51,8 +74,16 @@ func (call oneCall) List(ctx context.Context, q ListQuery) (*ListResult, error) 
 		}
 		out.Rows = append(out.Rows, row(found))
 	}
-	if err := s.discloseJournal(ctx, call.caller, grant); err != nil {
-		return nil, err
+	// Without a row there is no grant to disclose, and the caller is still asked.
+	if len(told) == 0 {
+		if err := call.caller(ctx); err != nil {
+			return nil, err
+		}
+	}
+	for _, reader := range told {
+		if err := s.discloseJournal(ctx, call.caller, reader); err != nil {
+			return nil, err
+		}
 	}
 	return out, nil
 }

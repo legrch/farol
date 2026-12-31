@@ -60,6 +60,10 @@ func TestCurrentAsksTheBoundParticipantAgain(t *testing.T) {
 	if got, err := c.Current(context.Background(), q); err != nil || got != (Decision{Commands: "full", Allowed: true, Read: true}) {
 		t.Fatal(got, err)
 	}
+	r.access = authority.AgentAccess{Commands: authority.WorkspaceCommands, Stored: true}
+	if got, err := c.Current(context.Background(), q); err != nil || got != (Decision{Commands: "workspace", Stored: true}) {
+		t.Fatal(got, err)
+	}
 	r.access = authority.AgentAccess{Commands: authority.WorkspaceCommands, Excluded: true}
 	if got, err := c.Current(context.Background(), q); err != nil || got != (Decision{Commands: "workspace", Excluded: true}) {
 		t.Fatal(got, err)

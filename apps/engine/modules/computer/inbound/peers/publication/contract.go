@@ -6,6 +6,7 @@ package publication
 import (
 	"context"
 	"errors"
+	"time"
 
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/publication"
 )
@@ -33,6 +34,9 @@ type Current struct {
 	// Carried is what the publisher attached to the publication, nil without
 	// one. It is shared and never changed after Publish.
 	Carried any
+	// ExpiresAt is when the latest acknowledged approval of the publication
+	// ends, the renewed one where there is one. Zero without a publication.
+	ExpiresAt time.Time
 }
 
 // owner is the root's publication state.
@@ -75,7 +79,8 @@ func (c *Contract) WithCurrent(ctx context.Context, inspect func(Current) error)
 		}
 		fence, published := held.Known.Fence()
 		inspected = inspect(Current{Unknown: held.Unknown, Exhausted: held.Exhausted, Active: held.Active, Withdrawing: held.Withdrawing,
-			Published: published, Fence: fence, Revision: held.Revision, Carried: held.Known.Carried()})
+			Published: published, Fence: fence, Revision: held.Revision, Carried: held.Known.Carried(),
+			ExpiresAt: held.Known.Expiry()})
 		return inspected
 	})
 	if err == nil {

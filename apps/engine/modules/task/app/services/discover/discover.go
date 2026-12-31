@@ -203,7 +203,7 @@ func refused(place codex.Place, canonical string, identified codex.Identified) c
 
 // A call on a file system that hangs cannot be cancelled: its goroutine is left
 // to wait, what it finds is dropped, and no read of its path is begun until it
-// returns.
+// returns. Close still waits for it.
 
 // gate is a lock held by filling it.
 type gate chan struct{}
@@ -215,6 +215,8 @@ func (g gate) unlock() { <-g }
 type begun struct {
 	path string
 	over chan struct{}
+	// cancel ends the context of the read and of the wait for it.
+	cancel context.CancelFunc
 }
 
 func (r *begun) done() bool {
@@ -228,8 +230,8 @@ func (r *begun) done() bool {
 
 // hangs reports a read of path that was left to run. It is called with mu held.
 func (s *Service) hangs(path string) bool {
-	for r := range s.left {
-		if r.path == path {
+	for r, left := range s.reads {
+		if left && r.path == path {
 			return true
 		}
 	}
@@ -238,24 +240,27 @@ func (s *Service) hangs(path string) bool {
 
 // within makes one read of path beside the search and waits for it within ctx.
 // It reports false where nothing was found out: the read did not end in time, or
-// was not begun. What was answered after the bound is no evidence. A panic of a
-// read that is waited for is its search's.
+// was not begun, as none is after Close. What was answered after the bound is no
+// evidence. A panic of a read that is waited for is its search's.
 func within[T any](ctx context.Context, s *Service, path string, read func(context.Context) T) (T, bool) {
 	var found, none T
 	var panicked any
 	s.mu.lock()
-	if ctx.Err() != nil || s.hangs(path) {
+	if s.closed || ctx.Err() != nil || s.hangs(path) {
 		s.mu.unlock()
 		return none, false
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	r := &begun{path: path, over: make(chan struct{}), cancel: cancel}
+	s.reads[r] = false
 	s.mu.unlock()
-	r := &begun{path: path, over: make(chan struct{})}
 	go func() {
 		defer func() {
 			panicked = recover()
 			s.mu.lock()
 			defer s.mu.unlock()
-			delete(s.left, r)
+			delete(s.reads, r)
 			close(r.over)
 		}()
 		found = read(ctx)
@@ -267,7 +272,7 @@ func within[T any](ctx context.Context, s *Service, path string, read func(conte
 	s.mu.lock()
 	defer s.mu.unlock()
 	if !r.done() {
-		s.left[r] = true
+		s.reads[r] = true
 		return none, false
 	}
 	if panicked != nil {

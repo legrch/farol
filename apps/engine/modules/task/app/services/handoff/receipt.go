@@ -20,7 +20,12 @@ func (s *Service) rejectUnstarted(ctx context.Context, before repo.Snapshot) err
 		return err
 	}
 	defer done()
-	return s.d.Journal.RejectUnstarted(ctx, before)
+	// A caller that has left begins no write, and a write that began is finished:
+	// cut short, it would leave the journal unsure of it.
+	if ctx.Err() != nil {
+		return task.ErrUnavailable
+	}
+	return s.d.Journal.RejectUnstarted(context.WithoutCancel(ctx), before)
 }
 
 // settle stores progress and the verdict under the lifetime's turnstile.

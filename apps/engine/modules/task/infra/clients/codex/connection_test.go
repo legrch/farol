@@ -558,3 +558,29 @@ func TestSameSeesWhatWasReplaced(t *testing.T) {
 		t.Error("cancelled")
 	}
 }
+
+// The server that was proven is the only one attached to: another one at the path
+// is refused before a proxy starts.
+func TestAttachRefusesAnotherServerThanTheProvenOne(t *testing.T) {
+	r := run(t, "")
+	proven := ServerOf(r.host.Socket)
+	if proven == (domain.ServerIdentity{}) {
+		t.Fatal("no identity")
+	}
+	other := proven
+	other.Made++
+	r.host.Server = other
+	if connection, err := r.connections.Attach(context.Background(), r.host); err == nil || refusal(err).Code != domain.DaemonIdentityMismatch {
+		if connection != nil {
+			_ = connection.Close()
+		}
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(r.host.Executable + ".started"); !os.IsNotExist(err) {
+		t.Fatal("a proxy was started", err)
+	}
+	r.host.Server = proven
+	if err := r.attach().Close(); err != nil {
+		t.Fatal(err)
+	}
+}

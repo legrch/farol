@@ -218,6 +218,48 @@
     ],
     ["coding_task_create", "ask the owner", "TASK_AGENT_MODEL_UNAVAILABLE"],
     [
+      "coding_task_create",
+      "set Commands to Full access",
+      "TASK_FULL_ACCESS_REQUIRED"
+    ],
+    [
+      "coding_task_create",
+      "lets an agent write",
+      "TASK_AGENT_WORKSPACE_UNAVAILABLE"
+    ],
+    ["coding_task_create", "still preparing Codex", "CODEX_AGENT_PREPARING"],
+    ["coding_task_create", "answer was not seen", "CODEX_DAEMON_START_UNKNOWN"],
+    [
+      "coding_task_create",
+      "ask the owner to check Codex",
+      "CODEX_DAEMON_UNAVAILABLE"
+    ],
+    [
+      "coding_task_create",
+      "could not verify the Codex server",
+      "CODEX_DAEMON_IDENTITY_MISMATCH"
+    ],
+    [
+      "coding_task_create",
+      "install or update Codex",
+      "CODEX_HOST_NOT_CONFIGURED"
+    ],
+    [
+      "coding_task_create",
+      "Codex changed since",
+      "CODEX_HOST_RECHECK_REQUIRED CODEX_HOST_DISCOVERY_CANDIDATE_STALE"
+    ],
+    [
+      "coding_task_create",
+      "did not pass Farol's check",
+      "CODEX_HOST_SELECTION_INVALID CODEX_HOST_EXECUTABLE_UNSAFE CODEX_HOST_PROBE_FAILED CODEX_HOST_SCHEMA_UNSAFE CODEX_HOST_SCHEMA_INVALID"
+    ],
+    [
+      "coding_task_create",
+      "cannot run agents with Farol",
+      "CODEX_HOST_INCOMPATIBLE CODEX_HOST_VERSION_INVALID CODEX_HOST_DYNAMIC_TOOLS_UNAVAILABLE CODEX_HOST_TOOL_CORRELATION_UNAVAILABLE CODEX_HOST_DESCENDANT_OBSERVATION_UNAVAILABLE CODEX_HOST_AGENT_OBSERVATION_UNAVAILABLE CODEX_HOST_COMPACTION_UNAVAILABLE CODEX_HOST_HANDOFF_UNAVAILABLE CODEX_HOST_FOLLOWUP_UNAVAILABLE CODEX_HOST_MESSAGE_UNAVAILABLE CODEX_HOST_INTERRUPT_UNAVAILABLE"
+    ],
+    [
       "coding_task_message",
       "read coding_task_status",
       "TASK_STATE_REFUSED TASK_DISPATCH_CHANGED TASK_IDENTITY_MISMATCH TASK_RUNTIME_IDENTITY_MISMATCH"

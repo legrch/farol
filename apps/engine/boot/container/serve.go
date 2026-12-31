@@ -152,6 +152,7 @@ func (r *container) start(ctx context.Context, launch launchcommand.Launch[*task
 		// wire and connect: the selected Codex read and its offer to the connector,
 		// when the launch selected one.
 		launch.CodexRead.Compose(func(read tasklaunch.Read) {
+			tasks.home, tasks.directory = launch.Home, launch.StateDirectory
 			tasks.compose(r, read)
 		})
 		// wire: the owner of the ChatGPT tabs. Nothing is opened until the host asks.

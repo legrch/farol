@@ -5,6 +5,8 @@ package handoff_test
 import (
 	"os"
 	"slices"
+	"strconv"
+	"syscall"
 	"testing"
 	"time"
 
@@ -153,9 +155,9 @@ func TestARenewedApprovalKeepsTheRunningTask(t *testing.T) {
 	m.reached(1, 1, 1, 1)
 }
 
-// Another project is another binding: the task of the first one is as one that
-// never was, and nothing of it is changed.
-func TestAnotherProjectSeesNothingOfTheTask(t *testing.T) {
+// Another project is another binding: the stored task of the first one is told
+// wherever its folder may be read, and nothing of it is changed.
+func TestAnotherProjectChangesNothingOfTheTask(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
 	made := m.create("create-1", "goal")
@@ -168,12 +170,19 @@ func TestAnotherProjectSeesNothingOfTheTask(t *testing.T) {
 		m.connect()
 	}
 	switchTo("22222222-2222-4222-8222-222222222222")
-	if rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows; len(rows) != 0 {
+	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
+	if len(rows) != 1 || rows[0].TaskId != made.TaskId || text(rows[0].DispatchId) != "create-1" || rows[0].Lifecycle != "running" {
 		t.Fatalf("list %+v", rows)
 	}
-	for method, body := range map[string]any{"status": wire.TaskHandoffStatusRequest{TaskId: made.TaskId},
-		"result": wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "operation": wire.TaskHandoffOperationRequest{OperationId: "create-1"}} {
-		m.refused("task.handoff."+method, body, "", "TASK_NOT_FOUND")
+	if seen := m.status(made); seen.Row.TaskId != made.TaskId || seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
+		t.Fatalf("status %+v", seen)
+	}
+	got := ok[wire.TaskHandoffResult](m.chat, "task.handoff.result", "TaskHandoffResult", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "")
+	if got.TaskId != made.TaskId || got.Lifecycle != "running" || got.Retained || got.Observed || got.Text != "" {
+		t.Fatalf("result %+v", got)
+	}
+	if stored := m.operation("create-1"); stored.TaskId != made.TaskId {
+		t.Fatalf("operation %+v", stored)
 	}
 	m.refused("task.handoff.message", following(made, "create-1", "correction"), "message-1", "TASK_NOT_FOUND")
 	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_NOT_FOUND")
@@ -182,8 +191,8 @@ func TestAnotherProjectSeesNothingOfTheTask(t *testing.T) {
 	m.reached(1, 1, 0, 0)
 }
 
-// Another choice of Codex ends the route, and the owner's next approval gives the
-// task back.
+// Another choice of Codex ends the route: the stored row is all that is told,
+// and the owner's next approval gives the task back.
 func TestAnotherHostGenerationNeedsAnotherApproval(t *testing.T) {
 	t.Parallel()
 	m := ready(t, control)
@@ -191,7 +200,9 @@ func TestAnotherHostGenerationNeedsAnotherApproval(t *testing.T) {
 	m.disconnect()
 	m.selectCodex("1.2.4")
 	m.connect()
-	m.refused("task.handoff.status", wire.TaskHandoffStatusRequest{TaskId: made.TaskId}, "", "TASK_UNAVAILABLE")
+	if seen := m.status(made); seen.Row.TaskId != made.TaskId || seen.Row.Lifecycle != "running" || seen.Observed || seen.Capabilities != (wire.TaskCapabilities{}) {
+		t.Fatalf("status %+v", seen)
+	}
 	m.refused("task.handoff.stop", stopping(made, "create-1"), "stop-1", "TASK_UNAVAILABLE")
 	m.disconnect()
 	m.route(time.Hour)
@@ -217,6 +228,35 @@ func TestTheRightToSeeChangesNothing(t *testing.T) {
 		}
 	}
 	m.reached(1, 1, 0, 0)
+}
+
+// removeFolder removes the folder itself, the real end of the right to read what is
+// stored of it: the answer is refused and the list leaves the row out. Another
+// folder is added first, so that an approval with a folder is left.
+func (m *machine) removeFolder(made wire.TaskHandoffMutation, dispatch string) {
+	m.t.Helper()
+	m.disconnect()
+	root, label, access := m.at("elsewhere"), "Elsewhere", "read"
+	must(m.t, os.Mkdir(root, 0o700))
+	info, err := os.Lstat(root)
+	must(m.t, err)
+	stat := info.Sys().(*syscall.Stat_t)
+	added := ok[wire.ComputerAuthorityChanged](m.engine.line, "computer.authority.change", "ComputerAuthorityChanged",
+		wire.ComputerAuthorityChange{Command: `{"kind":"computer.add-workspace","access":"` + access + `"}`, Add: &wire.ComputerAuthorityAdd{Access: &access,
+			Picked: &wire.FolderPicked{Answer: "chosen", Root: &root, Label: &label,
+				Identity: &wire.FolderRootIdentity{Device: strconv.FormatUint(uint64(stat.Dev), 10), Inode: strconv.FormatUint(stat.Ino, 10)}}}}, m.next("add-folder"))
+	if added.Status != "done" {
+		m.t.Fatal("the other folder ", added.Status, " ", text(added.Code))
+	}
+	m.decide("computer.remove-workspace", "remove", map[string]any{"workspaceId": m.folder})
+	m.connect()
+	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: dispatch}, "", "TASK_NOT_FOUND")
+	rows := ok[wire.TaskHandoffList](m.chat, "task.handoff.list", "TaskHandoffList", wire.TaskHandoffListRequest{}, "").Rows
+	for _, row := range rows {
+		if row.TaskId == made.TaskId {
+			m.t.Fatalf("list %+v", rows)
+		}
+	}
 }
 
 func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
@@ -250,7 +290,8 @@ func TestWithheldShellKeepsSavedAnswersReadOnly(t *testing.T) {
 	m.disconnect()
 	m.decide("computer.update-access", "access", map[string]any{"workspaceId": m.folder, "access": "read"})
 	m.connect()
-	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "", "TASK_UNAVAILABLE")
+	m.result(made, "create-1", "saved answer")
+	m.removeFolder(made, "create-1")
 }
 
 // A fresh journal reader has no provider client. Its first read, the loss of the
@@ -309,7 +350,8 @@ func TestSavedAnswerSurvivesAReplacedSocket(t *testing.T) {
 	m.disconnect()
 	m.decide("computer.update-git-history", "history", map[string]any{"workspaceId": m.folder, "approved": false})
 	m.connect()
-	m.refused("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: made.TaskId, DispatchId: "create-1"}, "", "TASK_UNAVAILABLE")
+	m.result(made, "create-1", "saved answer")
+	m.removeFolder(made, "create-1")
 	m.reached(1, 1, 0, 0)
 }
 

@@ -114,10 +114,14 @@ func (a Approval) FullShell() bool {
 // approved folder, or under a full shell a folder inside it. Containment is by
 // name only; the asker proves the folder physically.
 // A path restriction cannot be enforced by the current provider sandbox.
+// Stored is another fact: the participant may be told what is stored of work
+// there, which executes nothing and so asks for no command mode, history, shell,
+// network or write.
 type AgentAccess struct {
 	Commands                Commands
 	Access                  Access
 	ShellVerified, Excluded bool
+	Stored                  bool
 }
 
 func (d AgentAccess) Allowed() bool {
@@ -139,23 +143,20 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	full := a.FullShell() && g.Commands == FullCommands && g.Commands.ValidNetwork(g.Network) &&
 		len(a.ExcludedPaths) == 0 && len(g.ExcludedPaths) == 0 &&
 		p.MutationOwnership == TaskOwnership && slices.Contains(g.Capabilities, Shell)
-	w, ok := FindApproved(a, id)
-	scope, found := FindScope(g, id)
-	if !ok || !found || scope.Root != w.Root ||
-		!accessIncludes(w.Access, scope.Access) || scope.Mode != Subtree || len(scope.Paths) != 0 || !CanonicalPath(root) ||
-		!now.Before(a.ExpiresAt) || !now.Before(g.ExpiresAt) || g.OwnerID == "" || g.OwnerID != a.OwnerID || g.ComputerID == "" || g.ComputerID != a.ComputerID ||
-		a.Generation == 0 || g.ComputerGeneration != a.Generation || !g.FilePolicy.Valid() || g.FilePolicy != a.FilePolicy {
+	w, scope, ok := agentFolder(p, a, id, root, now)
+	if !ok {
 		return out
 	}
+	has := func(kind Capability) bool {
+		return slices.Contains(g.Capabilities, kind) && slices.Contains(a.Capabilities, kind)
+	}
+	out.Stored = has(Read) && !out.Excluded && Within(w.Root, root)
 	// The full shell is the consent for a folder inside the approved one and for
 	// its history. Without it only the approved folder itself, as a repository.
 	repository := w.Root == root && (w.GitHistoryApproved || a.Commands == NoCommands && g.Commands == NoCommands) &&
 		w.GitMetadata != nil && w.GitMetadata.CommonDirectory != ""
 	if !repository && !(full && Within(w.Root, root)) {
 		return out
-	}
-	has := func(kind Capability) bool {
-		return slices.Contains(g.Capabilities, kind) && slices.Contains(a.Capabilities, kind)
 	}
 	if has(Read) {
 		out.Access = ReadAccess
@@ -165,4 +166,17 @@ func AgentWork(p Participant, a Approval, id, root string, now time.Time) AgentA
 	}
 	out.ShellVerified = full
 	return out
+}
+
+// agentFolder is what both facts of AgentWork stand on: the approved folder, the
+// participant's scope of the whole of it, a canonical root, and an approval and a
+// grant of one owner and computer that are both current.
+func agentFolder(p Participant, a Approval, id, root string, now time.Time) (ApprovedWorkspace, Scope, bool) {
+	g := p.Grant
+	w, ok := FindApproved(a, id)
+	scope, found := FindScope(g, id)
+	held := ok && found && scope.Root == w.Root && accessIncludes(w.Access, scope.Access) && scope.Mode == Subtree && len(scope.Paths) == 0 && CanonicalPath(root) &&
+		now.Before(a.ExpiresAt) && now.Before(g.ExpiresAt) && g.OwnerID != "" && g.OwnerID == a.OwnerID && g.ComputerID != "" && g.ComputerID == a.ComputerID &&
+		a.Generation != 0 && g.ComputerGeneration == a.Generation && g.FilePolicy.Valid() && g.FilePolicy == a.FilePolicy
+	return w, scope, held
 }

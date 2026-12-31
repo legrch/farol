@@ -21,11 +21,12 @@ func (r *Run) Wake() {
 const (
 	collectionWindow = 12 * time.Hour
 	collectionPause  = 10 * time.Second
-	collectionRead   = 8 * time.Second
+	collectionRead   = 20 * time.Second
 )
 
 // watch joins one reader to the profile's handoff, whichever side opened it.
-// It keeps no caller, lease or grant. A launch that loses its reply still wakes
+// It keeps no caller or lease, and of a grant only the one of its last look, which
+// is rechecked before it is used again. A launch that loses its reply still wakes
 // the reader, even if it arrived during the last look at an empty journal.
 func (r *Run) watch(s *Service) {
 	if !r.rights.See || !r.rights.Create && !r.rights.Control {
@@ -85,7 +86,11 @@ func (r *Run) collect(ctx context.Context, s *Service) {
 			read, cancel := r.within(window, r.clock.Now().Add(collectionRead))
 			out, err := s.sweep(read, next)
 			cancel()
-			if err != nil || !out.Unfinished {
+			if err != nil {
+				break
+			}
+			next.Grant = out.Grant
+			if !out.Unfinished {
 				break
 			}
 			next.After = out.Last

@@ -50,6 +50,8 @@ var switched = []struct{ file, line, instead string }{
 	{"apps/engine/modules/task/infra/launch/launch.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"apps/engine/modules/task/infra/launch/launch.go", "selected.Handoff = HandoffRights{See: true, Create: true}",
 		`selected.Handoff = HandoffRights{See: os.Getenv("` + rightsName + `") != "", Create: os.Getenv("` + rightsName + `") == "create", Control: os.Getenv("` + rightsName + `") == "control"}`},
+	// The journeys never find a Codex installed on the machine they run on.
+	{"apps/engine/modules/task/infra/clients/filesystem/host.go", "return placesOf(home, architecture)", "_ = home\n\treturn codex.Places{}"},
 	{"apps/engine/boot/container/connector.go", "import (\n", "import (\n\t\"os\"\n"},
 	{"apps/engine/boot/container/connector.go", "return s.processes }", `
 			if os.Getenv("HANDOFF_WITHHOLD_SHELL") == "1" {

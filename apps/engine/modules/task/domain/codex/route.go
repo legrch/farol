@@ -3,6 +3,7 @@ package codex
 import (
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
@@ -90,6 +91,14 @@ func SavedProject(id string) bool { return uuid.V4(id) }
 type Project struct {
 	ID    string
 	Roots []string
+}
+
+// Addressable reports an ID that the client of a handed off task accepts: up to
+// 120 of a-z, A-Z, 0-9, "_" and "-".
+func (p Project) Addressable() bool {
+	return p.ID != "" && len(p.ID) <= 120 && strings.IndexFunc(p.ID, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-')
+	}) < 0
 }
 
 // Thread is what a followed thread says about where it works.

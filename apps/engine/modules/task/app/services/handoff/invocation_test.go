@@ -21,7 +21,7 @@ func TestEachOperationAsksItsCallerAsOftenAsBefore(t *testing.T) {
 		ask  func() error
 	}{
 		{"create", 9, func() error { _, err := call.Create(ctx, creating("op")); return err }},
-		{"status", 2, func() error { _, err := call.Status(ctx, StatusQuery{TaskID: id}); return err }},
+		{"status", 4, func() error { _, err := call.Status(ctx, StatusQuery{TaskID: id}); return err }},
 		{"message", 8, func() error { _, err := call.Message(ctx, following(id, "op", "steer")); return err }},
 		{"continue", 8, func() error {
 			e.codex.end("op", task.Completed, "")

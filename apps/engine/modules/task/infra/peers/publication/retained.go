@@ -22,8 +22,8 @@ type Retained struct {
 
 type route struct {
 	read codexclient.AuthoritySnapshot
-	// from begins the window of the stop's selection, zero until one is asked.
-	from time.Time
+	// window is that of the stop's selection, unstarted until one is asked.
+	window window
 }
 
 // retain keeps the read of a route that is live at now: one first read after its
@@ -41,7 +41,7 @@ func (k *Retained) retain(read codexclient.AuthoritySnapshot, now time.Time) {
 		if older(read, k.routes[at].read) {
 			return
 		}
-		entry.from = k.routes[at].from
+		entry.window = k.routes[at].window
 		k.routes = slices.Delete(k.routes, at, at+1)
 	}
 	if len(k.routes) == retainedRoutes {
@@ -71,10 +71,8 @@ func (k *Retained) of(binding task.Binding) (codexclient.AuthoritySnapshot, bool
 	return k.routes[at].read, true
 }
 
-// window is where the window of a new grant of a held binding begins. A
-// selection lives 12 hours at most, so it moves on before it ends, and stays put
-// meanwhile: the clients of a lifetime are of one equal selection. A grant keeps
-// the one it was made with.
+// window is where the window of a new grant of a held binding begins. A grant
+// keeps the one it was made with.
 func (k *Retained) window(binding task.Binding, now time.Time) (time.Time, bool) {
 	if k == nil {
 		return time.Time{}, false
@@ -85,10 +83,7 @@ func (k *Retained) window(binding task.Binding, now time.Time) (time.Time, bool)
 	if at < 0 {
 		return time.Time{}, false
 	}
-	if from := k.routes[at].from; from.IsZero() || now.Before(from) || !now.Before(from.Add(stopWindow-stopMargin)) {
-		k.routes[at].from = now
-	}
-	return k.routes[at].from, true
+	return k.routes[at].window.start(now), true
 }
 
 // at is under the lock.

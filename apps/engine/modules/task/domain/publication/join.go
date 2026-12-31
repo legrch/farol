@@ -11,6 +11,7 @@ import (
 
 const (
 	maxGrant        = 12 * time.Hour
+	readAccess      = "read"
 	writeAccess     = "write"
 	writableSandbox = "workspace-write"
 )

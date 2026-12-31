@@ -2,14 +2,15 @@ package publication
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // AgentFacts is what one publication says to agents, with or without a saved
 // route. A host or a model policy that is not saved is the zero value. Grant is
-// that of the publication as it was made: a renewal of the approval does not
-// move its ExpiresAt.
+// that of the publication as it was made, but for its ExpiresAt: a renewal of
+// the approval moves it at the same generation.
 type AgentFacts struct {
 	Grant          Grant
 	HostGeneration uint64
@@ -30,4 +31,47 @@ func (f AgentFacts) Refusal() string {
 		return "TASK_AGENT_WORKSPACE_UNAVAILABLE"
 	}
 	return ""
+}
+
+// Workspace is the approved workspace an agent may work in at path: the one that
+// holds it, where that gives write access.
+func (f AgentFacts) Workspace(path string) (GrantWorkspace, bool) {
+	found, held := f.holding(path)
+	if !held || found.Access != writeAccess {
+		return GrantWorkspace{}, false
+	}
+	return found, true
+}
+
+// ReadableWorkspace is the approved workspace whose stored work at path may be
+// read: the one that holds it, read access being enough, without an excluded
+// path in it.
+func (f AgentFacts) ReadableWorkspace(path string) (GrantWorkspace, bool) {
+	found, held := f.holding(path)
+	if !held || found.Access != readAccess && found.Access != writeAccess || slices.Contains(f.Grant.Excluded, found.WorkspaceID) {
+		return GrantWorkspace{}, false
+	}
+	return found, true
+}
+
+// holding is the workspace with the longest Root that is the path or contains it
+// by whole names. No other workspace may have that Root.
+func (f AgentFacts) holding(path string) (GrantWorkspace, bool) {
+	var found GrantWorkspace
+	twice := false
+	for _, w := range f.Grant.Workspaces {
+		if !canonical(path) || !canonical(w.Root) || path != w.Root && !strings.HasPrefix(path, w.Root+"/") {
+			continue
+		}
+		switch {
+		case len(w.Root) > len(found.Root):
+			found, twice = w, false
+		case len(w.Root) == len(found.Root):
+			twice = true
+		}
+	}
+	if twice || found.Root == "" {
+		return GrantWorkspace{}, false
+	}
+	return found, true
 }

@@ -78,6 +78,13 @@ The answer names the Git common directory only for the approved folder itself.
 Without one, a Task route is refused: publication, the project catalogue and
 create stay closed for a repository below the approved folder.
 
+Beside that it answers whether the participant may be told what is `Stored` of
+work in the root: it executes nothing, so it asks for no command mode, history,
+shell, network, write access or mutation ownership. It holds for the approved
+folder or a folder inside it, where the approval and the participant's scope of
+the whole of it, both current, of one owner, computer, generation and file policy,
+give read access and the Read capability, and nothing is excluded there.
+
 ## Taking access away
 
 Removing a folder, making one read only, withdrawing Git history, reducing the

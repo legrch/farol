@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -168,7 +169,7 @@ func (b *nativeBoundary) verify(ctx context.Context, s Selection, running bool) 
 	}
 	identities["scratch"] = scratch
 	socket, err := b.sockets.find(s.SocketPath)
-	if err != nil || s.Server != (ServerIdentity{}) && socket.server() != s.Server {
+	if err != nil || s.Server != (domain.ServerIdentity{}) && socket.server() != s.Server {
 		return "", task.ErrIdentity
 	}
 	identities["socket"] = socket.identity()

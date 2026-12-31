@@ -71,6 +71,20 @@ and a refused receipt `refused`, both with the data. A caller that lost its leas
 or publication during a call gets no data; a change that ran answers
 `TASK_OUTCOME_UNKNOWN`, whatever it met, or `TASK_OPERATION_IN_PROGRESS`.
 
+A failed preparation of agent work is named, for nothing of a task was sent.
+`TASK_FULL_ACCESS_REQUIRED` and `TASK_AGENT_WORKSPACE_UNAVAILABLE` answer
+`refused`; `TASK_AGENT_PROJECT_UNAVAILABLE` and `TASK_AGENT_MODEL_UNAVAILABLE`
+answer `unavailable`. So do the `CODEX_DAEMON_*` codes, `CODEX_AGENT_PREPARING`,
+`CODEX_HOST_NOT_CONFIGURED`, `CODEX_HOST_RECHECK_REQUIRED` and the codes of the
+check of a Codex executable, each under its own code, also where
+`TASK_UNAVAILABLE` wraps it. `CODEX_DAEMON_START_UNKNOWN` is about the shared
+server, not about a task. Only the code is told. Every other Codex code
+(task source, socket, proxy, route, observation) can come after a native effect
+and answers `TASK_OUTCOME_UNKNOWN`, as does anything joined with it. Create,
+message, continue and stop prepare no agent work yet. Status, result and the
+background reader prepare it to observe a stored task and tell none of its
+refusals: the stored row answers.
+
 ## Words
 
 - **Operation ID:** chosen by the caller for one request. A repeat with the same
@@ -85,23 +99,42 @@ or publication during a call gets no data; a change that ran answers
 
 ## Who sees what
 
-The live grant separates visibility from control. A task is shown when it
-belongs to the same owner, has no Chat parent, and has the granted binding:
-project, folder, model and policy. Every other task answers `TASK_NOT_FOUND`, as
-one that never existed.
+A read and a change see different tasks. Both show only a task of the same owner
+that has no Chat parent. Every other task answers `TASK_NOT_FOUND`, as one that
+never existed.
 
-A current route must pass physical checks for the project, writer and shared
-Git directory. A newly approved route can cover earlier records at the same
-paths after a reboot renumbers a volume. Changes to a task still require the
-exact original binding.
+Status, result, operation and list read a Codex task by the journal grant of the
+binding stored with it, from
+[the agent grants](agent.md#grants): its folder has to be readable under its
+workspace ID, whatever project, model or policy is selected now. The folder is
+bound by its path and Git common directory, so a renumbered volume hides nothing.
+A folder that is gone or replaced, that has another Git common directory, or that
+is withdrawn or excluded for the participant hides its rows alone, and a read of
+one of them answers as an ID that never was. That is `TASK_NOT_FOUND`, and
+`TASK_OUTCOME_UNKNOWN` while the journal cannot tell whether its last write
+arrived. A publication that cannot be asked fails the call, a whole list too.
 
-When the owner withdraws Full command access to `none`, Computer clears Git
-history approval and setup verification. A separate journal selection uses the
-current approval generation and the earlier route's frozen folder identities.
-It requires the same owner, binding, readable folder and Git identity. Removing
-the folder, withdrawing folder access, excluding part of it or changing the
-binding ends that access. It grants no provider history, observation or
-mutation. Owner stop keeps its independent checks.
+The grant, the participant and the folder are asked before Codex and before
+anything of the row decides an answer. A read of one row asks them and the caller
+again before it tells the answer or its own failure. A list asks once for each
+binding, and every grant whose rows it speaks of, also that of the row that only
+sets the next page, is checked again before the answer: one that is lost by then
+makes the whole list `TASK_UNAVAILABLE`.
+
+Create, message, continue and stop see a task only where it has the binding of
+the saved route: project, folder, model and policy. That route must pass physical
+checks for the project, writer and shared Git directory. A newly approved route
+can cover earlier records at the same paths after a reboot renumbers a volume.
+Changes to a task still require the exact original binding.
+
+A stored answer may be read wherever its folder may be read: the journal grant of
+a read asks neither a command mode nor the approval of Git history, shell, network,
+write access or mutation ownership, for the approved folder and a repository below
+it alike. Computer answers that as a
+[fact of its own](../computer/authority.md#where-an-agent-may-work), and the grant
+names no sandbox or approval policy, for it executes nothing. Control is another
+question, and over a repository below the approved folder it needs Full command
+access.
 
 The caller and the live grant are asked before anything is read and again before
 the answer is given. For a change they are also asked when the intent is stored
@@ -123,21 +156,40 @@ share a folder.
 
 ## What is seen now
 
-A list always comes from the journal. When the journal cannot tell whether
-its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`. Journal-only status
-and result return saved progress. A running or pending row has `Observed` false.
-A `create` composition with the message proof can refresh a running
-turn or settle pending work, as can an authorized `control` composition. If
-Codex cannot be verified or another call holds the turn, the response gives
-saved progress with `Observed` false and no unverified evidence.
+A list always comes from the journal and observes nothing. When the journal
+cannot tell whether its last write arrived, the list is `TASK_OUTCOME_UNKNOWN`.
+Status and result return saved progress, and ask for a grant to observe only
+where the row is running or pending, or, for a status, where evidence is asked
+for. An ended row asks no Codex otherwise.
 
-Disclosure checks the original publication, owner, expiry, selected binding,
-physical project and writer folders, shared Git directory, current participant
-and exclusions. A journal reader needs read access to that project even when
-commands are off. A missing or replaced Codex socket leaves those reads
-available. Provider access, controls and owner stop retain their own full
-verification. If the result request reveals lost access, the combined MCP
-response also withholds the earlier status.
+That grant is the saved route while it covers the binding of the row and gives
+control. Otherwise the [agent service](agent.md) prepares the Codex, and the
+agent grants make the grant of work on it. The preparation may start the shared
+server only in a launch that may create or control tasks; a launch that may only
+see starts none. The
+project of the row has to be one the participant may control. It is asked for
+before the call takes the turnstile. Without it, or while another call holds the
+turn, the response gives saved progress with `Observed` false and no unverified
+evidence; a running or pending row has `Observed` false then.
+
+The whole look, from the grant to the evidence, has 12 seconds, and ends two
+seconds before the caller's deadline where that comes first. A look that runs out
+answers the row as the journal has it then and reads no evidence, and so does one
+whose preparation is still under way. A caller that has left is told nothing.
+
+A status offers actions only in a launch that may control tasks, and only over
+the saved route, for changes go over nothing else. They are asked last, after the
+look and the evidence: the route has to hold for this caller with control, to have
+the exact binding of the row, and to hold still once they are computed. Anything
+else offers nothing and fails no status. A turn's own approval policy is not
+stored, so `MayNeedApproval` of a running turn is true unless the live saved route
+has the row's binding and its policy is `never`.
+
+A journal reader needs read access to the folder of a task even when commands are
+off. A missing or replaced Codex socket leaves reads available. Provider access,
+controls and owner stop retain their own full verification. If the result request
+reveals lost access, the combined MCP response also withholds the earlier
+status.
 
 A definite page, size or content limit can leave a completed turn without
 retained text. Running out of paging time is inconclusive. The saved lifecycle
@@ -146,8 +198,8 @@ stays unchanged so a later observation can read the remaining answer.
 ## What an ended turn reported
 
 A journal-only status reports `turn_not_seen_ended` for an unseen end and
-`unreadable` for unavailable evidence of an ended turn. A controller that
-asks for evidence reads what Codex stored of the turn that its
+`unreadable` for unavailable evidence of an ended turn. A status that asks for
+evidence and has a grant to observe reads what Codex stored of the turn that its
 `reference` names, once that turn is seen to have ended and no outcome is
 pending. It carries the exit codes of command items, the names of changed files
 under the project folder, counts, and the gaps.
@@ -167,7 +219,7 @@ only when asked, and then says in `evidenceState` what became of it:
 - `turn_not_seen_ended`: nothing was read, for no end of the turn is seen.
 
 One evidence read runs at a time, and another is told `unreadable` at once. The
-read takes at most three quarters of the call's time that the close of its
+read takes at most three quarters of the look's time that the close of its
 connection leaves, and is not started with less than a second, so that the status
 itself is still answered. A connection that does not close ends evidence reads
 until Farol restarts. It needs the Codex message witness. The rules of what is
@@ -216,17 +268,20 @@ In a `see` plus `create` or `control` composition, the first handoff
 opening by the owner or connector starts one background reader. Opening,
 dispatch (including a lost reply), successful publication, amendment and
 restoration wake it. Wakes coalesce. Each wake grants a window of up to 12
-hours with a 10-second pause before each look and at most 8 seconds per read.
+hours with a 10-second pause before each look and at most 20 seconds per read.
 A pending create without a thread never requested a turn. The reader or a
 competing start can claim that operation once its caller has left. The journal
 checks the exact snapshot and empty lineage before closing it as
 `TASK_TURN_NOT_STARTED`, even if the grant changed or disappeared. This
-requires no provider call. For provider observations the reader obtains a
-fresh grant and takes one eligible task per look in rotating task ID order.
-A released start still gets a look alongside the next agent. A missing proof in
-the create-only composition or a mismatched selection sends nothing. The
-reader sleeps when no eligible work remains or it cannot establish authority
-or read the journal. Retirement cancels the reader. It never dispatches work.
+requires no provider call. For provider observations the reader takes one task
+per look in rotating task ID order and gets its grant outside the turnstile. It
+never starts a Codex server. It keeps the grant for the next look and checks it
+again before it uses it. A task whose folder, project or identity is refused
+is passed over, at most once round; any other failure, a missing Codex included, puts the
+reader to sleep until it is woken. A released start still gets a look alongside
+the next agent. A missing proof in the create-only composition sends nothing. The
+reader sleeps when no eligible work remains or it cannot read the journal.
+Retirement cancels the reader. It never dispatches work.
 
 The journal records only established outcomes.
 

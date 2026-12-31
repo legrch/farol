@@ -1,0 +1,445 @@
+//go:build darwin || linux
+
+package handoff_test
+
+// The journal, the profile lifetime, the Task and handoff services, the RPC
+// server, the reading of the publication, Computer's answer about the
+// participant, both of their peers and the repositories on disk are the real
+// ones. The saved route, the Codex client, the lease and the revision reader are
+// scripted, and the fence of the journal is said by a wrapper.
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
+	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	tasksvc "github.com/legrch/farol/apps/engine/modules/task/app/services/task"
+	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	taskpublication "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	sourcect "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/source"
+	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
+	providerclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/intent"
+	approvalpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/approval"
+	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	"github.com/legrch/farol/apps/engine/modules/task/infra/settings"
+	wire "github.com/legrch/farol/gen/desktop/v1"
+	"github.com/legrch/farol/gen/task/v1/taskv1connect"
+	"github.com/legrch/farol/pkg/envelope"
+	"github.com/legrch/farol/pkg/id"
+	"github.com/legrch/farol/pkg/invocation"
+	"github.com/legrch/netgex/rpc"
+	"golang.org/x/sys/unix"
+)
+
+// host is one approved folder with two repositories in it, each with one task of
+// an agent: "one" whose turn ended and "two" whose start was never answered.
+type host struct {
+	t         *testing.T
+	workspace string
+	roots     map[string]task.Root
+	// binding is the saved route's, of the project that is asked of it now.
+	binding task.Binding
+
+	approval  authority.Approval
+	published publicationct.Current
+	absent    bool
+
+	// excluded takes the folder from the participant, at once or after so many
+	// answers, and renamed has Computer name another common directory.
+	excluded, renamed bool
+	after, answers    int
+
+	fenced  atomic.Bool
+	methods map[string]envelope.Method
+	tasks   map[string]string
+}
+
+func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.AgentResult, error) {
+	h.answers++
+	participant, approval := h.participant()
+	if h.excluded || h.after != 0 && h.answers > h.after {
+		participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: q.Root}}
+	}
+	stored := access.New()
+	stored.PutParticipant(participant)
+	stored.PutApproval(approval)
+	turn := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
+	service, err := execution.New(stored, turn, h, execution.Ceiling{Participant: participant, Approval: approval})
+	if err != nil {
+		return nil, err
+	}
+	out, err := service.Agent(ctx, q)
+	if err == nil && h.renamed {
+		out.GitCommonDirectory = "/other/.git"
+	}
+	return out, err
+}
+
+func (h *host) participant() (authority.Participant, authority.Approval) {
+	a := h.approval.Clone()
+	grant, err := authority.Derive(a, authority.Admission{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1},
+		AuthorityID: "authority", ComputerID: a.ComputerID, ComputerGeneration: a.Generation,
+		Policy: authority.Policy{Workspaces: []authority.Scope{{WorkspaceID: "work", Root: h.workspace, Mode: authority.Subtree, Access: authority.WriteAccess}},
+			Capabilities: a.Capabilities, Commands: a.Commands, Network: a.Network, ExpiresAt: a.ExpiresAt}}, time.Now())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	participant, err := authority.Create(*grant, authority.ParticipantAdmission{ParticipantID: "main", Role: authority.Main, MutationOwnership: authority.TaskOwnership})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return *participant, a
+}
+
+type hostTurn struct{ binding authority.Binding }
+
+func (c hostTurn) WithCurrent(_ context.Context, inspect func(*authority.Binding) error) error {
+	binding := c.binding
+	return inspect(&binding)
+}
+
+// publish says to agents what the approval is now.
+func (h *host) publish(approval authority.Approval) {
+	h.t.Helper()
+	carried, err := publicationpeer.Carrier{Join: unjoined{}}.Carry(context.Background(), &sourcect.Facts{Settings: []byte(`{"status":"parsed","tasks":null,"nativeHosts":{"generation":"4","route":null,"host":null},` +
+		`"computer":{"computerId":"computer","generation":"1","workspaces":[]},"setup":{"verified":null,"reachable":"unknown","outcomeUnknown":false}}`)}, approvalct.Project(approval))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.published = publicationct.Current{Published: true, Fence: "3", Revision: 3, ExpiresAt: approval.ExpiresAt, Carried: carried}
+}
+
+func (h *host) Identity(context.Context) (publicationct.Identity, bool) {
+	return publicationct.Identity{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}, !h.absent
+}
+
+func (h *host) WithCurrent(_ context.Context, inspect func(publicationct.Current) error) error {
+	return inspect(h.published)
+}
+
+func (h *host) origin() codexdomain.ProfileOrigin {
+	return codexdomain.ProfileOrigin{ProfileID: "profile", BackendGeneration: "generation", OwnerID: "owner"}
+}
+
+func (h *host) Current(context.Context) (*capability.HandoffGrant, error) {
+	return &capability.HandoffGrant{Origin: h.origin(), ComputerGeneration: 1, Selection: routed{h.binding}, Authority: h, RecheckJournal: h.Recheck,
+		Sandbox: "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Now().Add(time.Hour), See: true, Control: true,
+		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}}, nil
+}
+func (h *host) Resolve(context.Context, task.Selection) (task.Binding, error) { return h.binding, nil }
+func (h *host) Recheck(context.Context, task.Binding) error                   { return nil }
+func (h *host) Head(context.Context, task.Root) (string, error)               { return revision, nil }
+func (h *host) Now() time.Time                                                { return time.Now() }
+func (h *host) Stored(context.Context, task.Binding, bool) (taskpublication.Candidate, error) {
+	return taskpublication.Candidate{}, task.ErrUnavailable
+}
+func (h *host) Open(_ clientport.ProfileSelection, _ func(context.Context, task.Binding) error, dispatch func(context.Context, task.Intent) error) (clientport.ProfileClient, error) {
+	return &answering{dispatch: dispatch}, nil
+}
+
+type routed struct{ binding task.Binding }
+
+func (r routed) Binding() task.Binding { return r.binding }
+func (routed) Follows() bool           { return true }
+
+// answering is a Codex that never answers the start in the project "two".
+type answering struct {
+	clientport.ProfileClient
+	dispatch func(context.Context, task.Intent) error
+}
+
+func (*answering) Ended() task.Reference       { return task.Reference{} }
+func (*answering) Close(context.Context) error { return nil }
+func (*answering) Supports(context.Context, task.Binding) (task.Capabilities, error) {
+	return task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true}, nil
+}
+func (c *answering) DispatchObserved(ctx context.Context, d clientport.Dispatch, record func(task.Reference) error, _ func(context.Context, task.ExecutionEvent) error) (task.Receipt, error) {
+	if err := c.dispatch(ctx, d.Intent); err != nil {
+		return task.Receipt{}, err
+	}
+	at := task.Reference{ThreadID: "thread-" + d.Intent.TaskID}
+	if d.Intent.Binding.ProjectID == "two" {
+		return task.Receipt{State: task.Uncertain}, record(at)
+	}
+	at.TurnID = "turn-" + d.Intent.OperationID
+	return task.Receipt{State: task.Known, Reference: at, Lifecycle: task.Running}, record(at)
+}
+func (*answering) Observe(_ context.Context, _ task.Binding, at task.Reference) (clientport.Observation, error) {
+	return clientport.Observation{Reference: at, Lifecycle: task.Completed, Result: "done"}, nil
+}
+func (*answering) NewTurn(context.Context, task.Binding, task.Reference, string) (string, bool, error) {
+	return "", false, nil
+}
+
+type unjoined struct{}
+
+func (unjoined) Joined(context.Context, *taskpublication.Facts, taskpublication.Grant) (*taskpublication.Publication, *taskpublication.Read, error) {
+	return nil, nil, nil
+}
+
+type wrapped struct {
+	repo.ProfileJournal
+	on *atomic.Bool
+}
+
+func (w wrapped) Fenced() bool { return w.on.Load() }
+func (w wrapped) Read(ctx context.Context, taskID string) (*repo.Snapshot, error) {
+	found, err := w.ProfileJournal.Read(ctx, taskID)
+	if found == nil && err == nil && w.on.Load() {
+		err = task.ErrUnknown
+	}
+	return found, err
+}
+func (w wrapped) Lookup(ctx context.Context, operationID string) (*repo.Operation, error) {
+	found, err := w.ProfileJournal.Lookup(ctx, operationID)
+	if found == nil && err == nil && w.on.Load() {
+		err = task.ErrUnknown
+	}
+	return found, err
+}
+
+// repository writes the Git metadata of one commit by hand.
+func repository(t *testing.T, path string) {
+	t.Helper()
+	write(t, map[string]string{path + "/.git/HEAD": "ref: refs/heads/main\n", path + "/.git/config": "[core]\n\trepositoryformatversion = 0\n",
+		path + "/.git/refs/heads/main": revision + "\n", path + "/.git/objects/keep": ""})
+}
+
+func write(t *testing.T, files map[string]string) {
+	t.Helper()
+	for path, content := range files {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func hosted(t *testing.T) *host {
+	t.Helper()
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &host{t: t, workspace: base + "/work", roots: map[string]task.Root{}, tasks: map[string]string{}}
+	for _, project := range []string{"one", "two"} {
+		repository(t, h.workspace+"/"+project)
+		if h.roots[project], err = (codex.Folders{}).Repository(context.Background(), h.workspace+"/"+project); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.approval = authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 1, Commands: authority.FullCommands, Network: authority.ApprovedNetwork,
+		ExpiresAt: time.Now().Add(time.Hour), Capabilities: []authority.Capability{authority.Read, authority.Write, authority.Shell},
+		Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: h.workspace, Access: authority.WriteAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}}
+	h.publish(h.approval)
+
+	journalRoot := base + "/journal"
+	if err := os.Mkdir(journalRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var st unix.Stat_t
+	if err := unix.Lstat(journalRoot, &st); err != nil {
+		t.Fatal(err)
+	}
+	stored, err := taskrepo.OpenFilesystem(taskrepo.FilesystemRoot{ProfileID: "profile", Path: journalRoot, Device: uint64(st.Dev), Inode: uint64(st.Ino)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	journal := &taskrepo.Profile{Journal: stored, Retire: stored.Close}
+	lifetime := profile.New(profile.Dependencies{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
+		Bound: func() bool { return true }, Journal: journal, Clients: h, Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
+		NewFlag: func() clientport.ProfileFlag { return &atomic.Bool{} }, Missing: func(v any) bool { return v == nil }})
+	limits := budget.New(time.Now, context.WithDeadline)
+	served, err := profile.NewHandoff(lifetime, tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: providerclient.NewProgress, Budget: limits}.Build)
+	if err != nil {
+		t.Fatal(err)
+	}
+	agents := &publicationpeer.AgentGrants{Agents: publicationpeer.Agents{Publication: publicationpeer.New(h, func(string) bool { return true }), Settings: settings.JSONDecoder{}, Now: time.Now},
+		HostID: "host", Now: time.Now}
+	run := handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights{See: true, Create: true}, Grants: h, Budget: limits, Clock: h, WithDeadline: context.WithDeadline,
+		Retire: func(ctx context.Context, join func(context.Context) bool) error {
+			_, err := lifetime.Close(ctx, profile.CloseCommand{})
+			join(ctx)
+			return err
+		},
+		Open: func() (handoffsvc.Dependencies, error) {
+			return handoffsvc.Dependencies{Origin: h.origin(), Journal: wrapped{journal, &h.fenced}, Lifetime: served, Grants: h, Work: h,
+				Agents: agents, Revisions: h, IDs: id.Random{}, Clock: h}, nil
+		}})
+	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
+		return time.Now().Add(20 * time.Second), func(context.Context) error { return nil }, nil
+	}
+	connector := run.Over(capability.HandoffSlot{Project: approvalpeer.Project(approvalct.New(h)), Read: lease, Write: lease,
+		Published: func(context.Context) error { return nil }, Stopped: envelope.StopOf})
+	t.Cleanup(func() { _ = run.Retire(context.Background()) })
+	for _, project := range []string{"one", "two"} {
+		h.binding = task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: project, WorkspaceID: "work",
+			Project: h.roots[project], Writer: h.roots[project], ModelAlias: "alias", Model: "model", Effort: "high", ConfigDigest: strings.Repeat("a", 64)}
+		made, err := connector.Create(context.Background(), handoffsvc.CreateCommand{OperationID: "create-" + project, ProjectID: project,
+			ExpectedRevision: revision, Message: "do the work", DeadlineMillis: deadlineMillis()})
+		if err != nil {
+			t.Fatal(project, err)
+		}
+		h.tasks[project] = made.TaskID
+	}
+
+	server := connect.NewServer()
+	handoffrpc.New(connector).Register(server)
+	opened, err := rpc.Bind(server, invocation.Name, taskv1connect.HandoffServiceCatalogueProcedure, taskv1connect.HandoffServiceListProcedure,
+		taskv1connect.HandoffServiceStatusProcedure, taskv1connect.HandoffServiceResultProcedure, taskv1connect.HandoffServiceOperationProcedure)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.methods = handoffrpc.Reads(opened)
+	// The turn of "one" is seen to have ended, over the route of its project. The
+	// route is that of "two" again, whose pending start a status looks for.
+	saved := h.binding
+	h.binding.ProjectID, h.binding.Project, h.binding.Writer = "one", h.roots["one"], h.roots["one"]
+	if out := h.ask("task.handoff.status", wire.TaskHandoffStatusRequest{TaskId: h.tasks["one"]}); !strings.Contains(out, `"lifecycle":"completed"`) {
+		t.Fatal(out)
+	}
+	h.binding = saved
+	return h
+}
+
+func deadlineMillis() string {
+	return strconv.FormatInt(time.Now().Add(15*time.Second).UnixMilli(), 10)
+}
+
+// ask answers the whole outcome of one call, byte for byte.
+func (h *host) ask(method string, body any) string {
+	h.t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.answers = 0
+	out, err := h.methods[method].Handle(context.Background(), envelope.Request{RequestID: "request", Body: raw})
+	if err != nil {
+		h.t.Fatal(method, err)
+	}
+	encoded, err := json.Marshal(out)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	return string(encoded)
+}
+
+func (h *host) reads(taskID, operationID string) map[string]string {
+	return map[string]string{
+		"status":    h.ask("task.handoff.status", wire.TaskHandoffStatusRequest{TaskId: taskID}),
+		"result":    h.ask("task.handoff.result", wire.TaskHandoffResultRequest{TaskId: taskID, DispatchId: operationID}),
+		"operation": h.ask("task.handoff.operation", wire.TaskHandoffOperationRequest{OperationId: operationID}),
+	}
+}
+
+// A task whose row is refused answers byte for byte as an ID that never was.
+func TestARefusedTaskReadsAsOneThatNeverWas(t *testing.T) {
+	h := hosted(t)
+	refusals := map[string]func(project string) (restore func()){
+		"deleted repository": func(project string) func() {
+			path := h.roots[project].Path
+			move(t, path, path+".gone")
+			return func() { move(t, path+".gone", path) }
+		},
+		"changed common directory": func(project string) func() {
+			path, moved := h.roots[project].Path, h.workspace+"/moved-"+project
+			move(t, path+"/.git", moved)
+			admin := moved + "/worktrees/it"
+			write(t, map[string]string{path + "/.git": "gitdir: " + admin + "\n", admin + "/HEAD": "ref: refs/heads/main\n",
+				admin + "/commondir": "../..\n", admin + "/gitdir": path + "/.git\n"})
+			return func() {
+				if err := os.Remove(path + "/.git"); err != nil {
+					t.Fatal(err)
+				}
+				move(t, moved, path+"/.git")
+			}
+		},
+		"another common directory in Computer": func(string) func() {
+			h.renamed = true
+			return func() { h.renamed = false }
+		},
+		"excluded before the read": func(string) func() {
+			h.excluded = true
+			return func() { h.excluded = false }
+		},
+		"not published before the read": func(string) func() {
+			gone := h.approval
+			gone.Workspaces = nil
+			h.publish(gone)
+			return func() { h.publish(h.approval) }
+		},
+		"excluded during the read": func(string) func() {
+			h.after = 1
+			return func() { h.after = 0 }
+		},
+	}
+	for _, fenced := range []bool{false, true} {
+		h.fenced.Store(fenced)
+		never := h.reads("t-000000000000000000000000", "never")
+		code := `"TASK_NOT_FOUND"`
+		if fenced {
+			code = `"TASK_OUTCOME_UNKNOWN"`
+		}
+		for read, out := range never {
+			if !strings.Contains(out, code) {
+				t.Fatal(fenced, read, out)
+			}
+		}
+		for project, operation := range map[string]string{"one": "create-one", "two": "create-two"} {
+			for name, refuse := range refusals {
+				restore := refuse(project)
+				for read, out := range h.reads(h.tasks[project], operation) {
+					if out != never[read] {
+						t.Error(fenced, project, name, read, out)
+					}
+				}
+				restore()
+			}
+		}
+	}
+	h.fenced.Store(false)
+	// A publication that cannot be asked stays unavailable.
+	h.absent = true
+	for read, out := range h.reads(h.tasks["one"], "create-one") {
+		if !strings.Contains(out, `"TASK_UNAVAILABLE"`) {
+			t.Error(read, out)
+		}
+	}
+	h.absent = false
+	refusals["deleted repository"]("one")
+	if out := h.ask("task.handoff.list", wire.TaskHandoffListRequest{}); !strings.Contains(out, h.tasks["two"]) || strings.Contains(out, h.tasks["one"]) {
+		t.Fatal(out)
+	}
+}
+
+func move(t *testing.T, from, to string) {
+	t.Helper()
+	if err := os.Rename(from, to); err != nil {
+		t.Fatal(err)
+	}
+}

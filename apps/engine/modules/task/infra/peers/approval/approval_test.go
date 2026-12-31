@@ -2,10 +2,13 @@ package approval
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"testing"
 	"time"
 
+	execution "github.com/legrch/farol/apps/engine/modules/computer/app/services/execution"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	approvalct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -35,5 +38,38 @@ func TestGrantMapsEveryValueInOrder(t *testing.T) {
 func TestProjectFailsClosedWithoutTheBoundSlot(t *testing.T) {
 	if _, err := Project(approvalct.Contract{})(context.Background(), publication.AgentProject{OwnerID: "owner", WorkspaceID: "work", Root: "/work", Sandbox: "read-only"}); err != task.ErrUnavailable {
 		t.Fatal(err)
+	}
+}
+
+type issued struct {
+	answer execution.AgentResult
+	err    error
+}
+
+func (i issued) Agent(context.Context, execution.AgentQuery) (*execution.AgentResult, error) {
+	return &i.answer, i.err
+}
+
+// Only a folder that the current approval does not let be read is refused as
+// that folder alone.
+func TestAFolderThatMayNotBeReadIsRefusedAsItsOwn(t *testing.T) {
+	const git = "/work/.git"
+	readable := authority.AgentAccess{Commands: authority.FullCommands, ShellVerified: true, Access: authority.WriteAccess}
+	excluded := readable
+	excluded.Excluded = true
+	for name, c := range map[string]struct {
+		issuer issued
+		want   error
+	}{
+		"excluded":           {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git, Access: excluded}}, task.ErrAgentWorkspace},
+		"not allowed":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: git}}, task.ErrAgentWorkspace},
+		"another generation": {issued{answer: execution.AgentResult{Generation: 2, GitCommonDirectory: git, Access: excluded}}, task.ErrUnavailable},
+		"another git":        {issued{answer: execution.AgentResult{Generation: 1, GitCommonDirectory: "/other/.git", Access: excluded}}, task.ErrIdentity},
+		"no issuer":          {issued{err: errors.New("gone")}, task.ErrUnavailable},
+	} {
+		_, err := Project(approvalct.New(c.issuer))(context.Background(), publication.AgentProject{OwnerID: "owner", Generation: 1, WorkspaceID: "work", Root: "/work", GitCommonDirectory: git, Sandbox: "read-only"})
+		if err != c.want {
+			t.Error(name, err)
+		}
 	}
 }

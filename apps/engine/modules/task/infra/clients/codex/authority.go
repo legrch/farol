@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -105,7 +106,7 @@ func (s AuthoritySnapshot) WithScratchIdentity(device, inode uint64) AuthoritySn
 }
 
 // WithServer names the server that listens at the selection's socket.
-func (s AuthoritySnapshot) WithServer(server ServerIdentity) AuthoritySnapshot {
+func (s AuthoritySnapshot) WithServer(server domain.ServerIdentity) AuthoritySnapshot {
 	return s.rebound(func(x *Selection) { x.Server = server })
 }
 

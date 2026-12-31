@@ -13,6 +13,8 @@ func TestNewNeedsEveryPort(t *testing.T) {
 		"journal":   func(d *Dependencies) { d.Journal = nil },
 		"lifetime":  func(d *Dependencies) { d.Lifetime = nil },
 		"grants":    func(d *Dependencies) { d.Grants = nil },
+		"work":      func(d *Dependencies) { d.Work = nil },
+		"agents":    func(d *Dependencies) { d.Agents = nil },
 		"revisions": func(d *Dependencies) { d.Revisions = nil },
 		"ids":       func(d *Dependencies) { d.IDs = nil },
 		"clock":     func(d *Dependencies) { d.Clock = nil },

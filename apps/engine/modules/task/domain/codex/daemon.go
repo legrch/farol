@@ -12,15 +12,26 @@ const (
 	DaemonStartUnknown     = "CODEX_DAEMON_START_UNKNOWN"
 )
 
+// AgentPreparing answers a caller that left while the agent's Codex was still
+// being prepared.
+const AgentPreparing = "CODEX_AGENT_PREPARING"
+
+// ServerIdentity names the socket one Codex server listens on. A server that was
+// replaced, restarted or stopped has another one. A file system may use an inode
+// again, so Made, the time the socket was made in nanoseconds since the epoch,
+// counts too. Zero means that none was measured.
+type ServerIdentity struct {
+	Device, Inode uint64
+	Made          int64
+}
+
 // Server is the shared server as it was just observed. It is never stored.
 // ManagedPath and ManagedDigest name the signed program: where the managed file
 // is the entry script of ChatGPT.app, it is the program that the script runs.
-// Device, Inode and Made, the time the socket was made in nanoseconds since the
-// epoch, tell one server from the next.
+// Its identity tells one server from the next.
 type Server struct {
 	Socket, ManagedPath, ManagedDigest, Version string
-	Device, Inode                               uint64
-	Made                                        int64
+	ServerIdentity
 }
 
 // DaemonOutput is how much one daemon command may say.

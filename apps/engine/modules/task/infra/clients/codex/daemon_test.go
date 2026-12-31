@@ -14,12 +14,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // daemonFixture is a stand-in Codex whose daemon commands run what a test
@@ -57,7 +59,7 @@ func standDaemon(t *testing.T) *daemonFixture {
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	f := &daemonFixture{t: t, root: root, home: filepath.Join(root, "h"), inspection: domain.Inspection{Verified: true, Trusted: true}}
 	f.daemon = NewDaemon(root, filepath.Join(root, "scratch"), f)
-	t.Cleanup(f.daemon.Close)
+	t.Cleanup(func() { f.closed() })
 	script := "#!/bin/sh\n" + `[ "$1 $2" = "app-server daemon" ] || exit 64` + "\n" + `echo "$3" >> "$0.asked"; env > "$0.environment"; . "$0.$3"` + "\n"
 	f.write(filepath.Join(root, "codex"), script)
 	sum := sha256.Sum256([]byte(script))
@@ -100,6 +102,14 @@ func (f *daemonFixture) write(path, text string) {
 	syscall.ForkLock.RUnlock()
 	if err != nil {
 		f.t.Fatal(err)
+	}
+}
+
+// closed ends the daemon and waits for all it began.
+func (f *daemonFixture) closed() {
+	f.t.Helper()
+	if err := f.daemon.Close(context.Background()); err != nil {
+		f.t.Error(err)
 	}
 }
 
@@ -159,7 +169,7 @@ func TestEnsureStartsOnlyWhatDoesNotRunAndProvesIt(t *testing.T) {
 			}
 			sum := sha256.Sum256([]byte("managed"))
 			want := domain.Server{Socket: domain.ControlSocket(f.home), ManagedPath: f.release() + "/bin/codex", ManagedDigest: hex.EncodeToString(sum[:]),
-				Version: "1", Device: uint64(socket.Dev), Inode: uint64(socket.Ino), Made: socketNode(t, domain.ControlSocket(f.home)).made}
+				Version: "1", ServerIdentity: domain.ServerIdentity{Device: uint64(socket.Dev), Inode: uint64(socket.Ino), Made: socketNode(t, domain.ControlSocket(f.home)).made}}
 			if err != nil || server != want || f.asked() != tc.asked {
 				t.Error(server, err, f.asked())
 			}
@@ -380,7 +390,7 @@ func TestEnsureIsNotHeldByWhatKeepsThePipesAndCloseLeavesTheServer(t *testing.T)
 	if _, err := f.ensure(); err != nil || time.Since(began) > 10*time.Second {
 		t.Fatal(err, time.Since(began))
 	}
-	f.daemon.Close()
+	f.closed()
 	raw, _ := os.ReadFile(f.host.Executable + ".server")
 	server, err := strconv.Atoi(strings.TrimSpace(string(raw)))
 	if err != nil || syscall.Kill(server, 0) != nil {
@@ -396,9 +406,43 @@ func TestCloseEndsTheCommandThatRuns(t *testing.T) {
 	go func() { _, err := f.ensure(); out <- err }()
 	f.reaches("version start")
 	began := time.Now()
-	f.daemon.Close()
+	f.closed()
 	if err := <-out; refusal(err).Code != domain.DaemonStartUnknown || time.Since(began) > 10*time.Second {
 		t.Error(err, time.Since(began))
+	}
+}
+
+// A command whose pipes are still held is not joined at once: what it did is not
+// known until a later Close sees its end.
+func TestCloseSaysUnknownOfACommandItCannotJoinInTime(t *testing.T) {
+	f := standDaemon(t)
+	f.daemon.bounds.drain = 2 * time.Second
+	f.does("start", `sleep 20 & echo $! > "$0.server"`+"\n"+`exec sleep 20`)
+	t.Cleanup(func() {
+		raw, _ := os.ReadFile(f.host.Executable + ".server")
+		if server, err := strconv.Atoi(strings.TrimSpace(string(raw))); err == nil {
+			_ = syscall.Kill(server, syscall.SIGKILL)
+		}
+	})
+	out := make(chan error, 1)
+	go func() { _, err := f.ensure(); out <- err }()
+	f.reaches("version start")
+	for end := time.Now().Add(5 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if raw, _ := os.ReadFile(f.host.Executable + ".server"); len(raw) != 0 {
+			break
+		} else if time.Now().After(end) {
+			t.Fatal("the command did not leave its child")
+		}
+	}
+	bounded, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer stop()
+	began := time.Now()
+	if err := f.daemon.Close(bounded); err != task.ErrUnknown || time.Since(began) > time.Second {
+		t.Fatal(err, time.Since(began))
+	}
+	f.closed()
+	if err := <-out; refusal(err).Code != domain.DaemonStartUnknown {
+		t.Fatal(err)
 	}
 }
 
@@ -683,5 +727,228 @@ func TestADaemonCommandIsNotStartedUnderAReplacedName(t *testing.T) {
 	}
 	if given, err := os.ReadFile(f.host.Executable + ".replacement"); err == nil {
 		t.Errorf("the replacement was asked %q", given)
+	}
+}
+
+// waits is a command that waits until the test lets it go.
+const waits = `while [ ! -e "$0.go" ]; do sleep 0.01; done; `
+
+type answered struct {
+	server domain.Server
+	found  bool
+	err    error
+}
+
+// joiner closes joined once the daemon first waits on the caller's context,
+// which it does only after it has joined or begun a flight.
+type joiner struct {
+	context.Context
+	once   *sync.Once
+	joined chan struct{}
+}
+
+func (j joiner) Done() <-chan struct{} {
+	j.once.Do(func() { close(j.joined) })
+	return j.Context.Done()
+}
+
+// join asks in the background and returns once the caller waits.
+func (f *daemonFixture) join(ctx context.Context, starts bool) <-chan answered {
+	f.t.Helper()
+	caller := joiner{ctx, &sync.Once{}, make(chan struct{})}
+	out := make(chan answered, 1)
+	go func() {
+		if starts {
+			server, err := f.daemon.Ensure(caller, f.host)
+			out <- answered{server, err == nil, err}
+			return
+		}
+		server, found, err := f.daemon.Find(caller, f.host)
+		out <- answered{server, found, err}
+	}()
+	select {
+	case <-caller.joined:
+	case <-time.After(5 * time.Second):
+		f.t.Fatal("did not wait")
+	}
+	return out
+}
+
+func (f *daemonFixture) let() { f.write(f.host.Executable+".go", "") }
+
+func TestFindStartsNothingWhereNothingRuns(t *testing.T) {
+	for name, version := range map[string]string{"not running by its status": `echo '{"status":"notRunning"}'`, "a missing socket": "exit 1"} {
+		t.Run(name, func(t *testing.T) {
+			f := standDaemon(t)
+			if version == "exit 1" {
+				if err := os.Remove(domain.ControlSocket(f.home)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.does("version", version)
+			server, found, err := f.daemon.Find(context.Background(), f.host)
+			if server != (domain.Server{}) || found || err != nil || f.asked() != "version" {
+				t.Error(server, found, err, f.asked())
+			}
+		})
+	}
+}
+
+func TestFindProvesARunningServerAsEnsureDoes(t *testing.T) {
+	f := standDaemon(t)
+	f.does("version", f.says("running"))
+	server, found, err := f.daemon.Find(context.Background(), f.host)
+	ensured, ensureErr := f.ensure()
+	if err != nil || ensureErr != nil || !found || server != ensured || f.asked() != "version version" {
+		t.Error(server, found, err, ensured, ensureErr, f.asked())
+	}
+	f.inspection = domain.Inspection{Verified: true, Team: "another"}
+	f.write(f.release()+"/bin/codex", "another")
+	if server, found, err := f.daemon.Find(context.Background(), f.host); found || server != (domain.Server{}) || refusal(err).Code != domain.DaemonIdentityMismatch {
+		t.Error(server, found, err)
+	}
+}
+
+func TestFindKeepsAnInconclusiveLookARefusal(t *testing.T) {
+	f := standDaemon(t)
+	f.does("version", "echo hello")
+	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != domain.DaemonStartUnknown || f.asked() != "version" {
+		t.Error(found, err, f.asked())
+	}
+}
+
+func TestAnEnsureThatSharedALookWithoutAServerStartsOne(t *testing.T) {
+	f := standDaemon(t)
+	f.does("version", f.after(waits+`echo '{"status":"notRunning"}'`))
+	find := f.join(context.Background(), false)
+	first, second := f.join(context.Background(), true), f.join(context.Background(), true)
+	f.let()
+	if got := <-find; got.found || got.err != nil {
+		t.Error("find: ", got)
+	}
+	for _, ensured := range []<-chan answered{first, second} {
+		if got := <-ensured; got.err != nil || got.server.Version != "1" {
+			t.Error("ensure: ", got)
+		}
+	}
+	if asked := f.asked(); !strings.HasPrefix(asked, "version version start version") || strings.Count(asked, "start") != 1 {
+		t.Error(asked)
+	}
+}
+
+func TestAnEnsureTakesAServerOrARefusalFromALook(t *testing.T) {
+	for name, tc := range map[string]struct{ status, code string }{
+		"a server":             {"running", ""},
+		"an inconclusive look": {"starting", domain.DaemonStartUnknown},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := standDaemon(t)
+			f.does("version", waits+f.says(tc.status))
+			find, ensured := f.join(context.Background(), false), f.join(context.Background(), true)
+			f.let()
+			for _, out := range []<-chan answered{find, ensured} {
+				got := <-out
+				if tc.code == "" && (got.err != nil || got.server.Version != "1") || tc.code != "" && refusal(got.err).Code != tc.code {
+					t.Error(got)
+				}
+			}
+			if f.asked() != "version" {
+				t.Error(f.asked())
+			}
+		})
+	}
+}
+
+func TestAFindSharesAStartingFlight(t *testing.T) {
+	for name, tc := range map[string]struct{ start, code, asked string }{
+		"that brings a server": {"", "", "version start version"},
+		"that fails":           {"exit 2", domain.DaemonUnavailable, "version start"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := standDaemon(t)
+			start := tc.start
+			if start == "" {
+				start = f.says("started")
+			}
+			f.does("start", waits+start)
+			ensured := f.join(context.Background(), true)
+			f.reaches("version start")
+			find := f.join(context.Background(), false)
+			f.let()
+			<-ensured
+			got := <-find
+			if tc.code == "" && (!got.found || got.server.Version != "1") || tc.code != "" && (got.found || refusal(got.err).Code != tc.code) {
+				t.Error(got)
+			}
+			if f.asked() != tc.asked {
+				t.Error(f.asked())
+			}
+		})
+	}
+}
+
+// Only a flight that a Find shared can have begun a start.
+func TestFindTellsALeavingCallerWhetherAStartWasBegun(t *testing.T) {
+	for name, tc := range map[string]struct {
+		shares      bool
+		code, asked string
+	}{
+		"its own look":   {false, domain.DaemonUnavailable, "version"},
+		"a shared start": {true, domain.DaemonStartUnknown, "version start"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := standDaemon(t)
+			var ensured <-chan answered
+			if tc.shares {
+				f.does("start", waits+f.says("started"))
+				ensured = f.join(context.Background(), true)
+			} else {
+				f.does("version", waits)
+			}
+			if tc.shares {
+				f.reaches(tc.asked)
+			}
+			ctx, leave := context.WithCancel(context.Background())
+			defer leave()
+			find := f.join(ctx, false)
+			f.reaches(tc.asked)
+			leave()
+			if got := <-find; got.found || refusal(got.err).Code != tc.code {
+				t.Error(got)
+			}
+			f.let()
+			if tc.shares {
+				<-ensured
+			}
+		})
+	}
+}
+
+func TestCloseEndsAFind(t *testing.T) {
+	f := standDaemon(t)
+	f.does("version", "exec sleep 20")
+	find := f.join(context.Background(), false)
+	f.reaches("version")
+	began := time.Now()
+	f.closed()
+	// A cut look is the refusal that it is for an Ensure.
+	if got := <-find; got.found || refusal(got.err).Code != domain.DaemonStartUnknown || time.Since(began) > 10*time.Second {
+		t.Error(got, time.Since(began))
+	}
+	if _, found, err := f.daemon.Find(context.Background(), f.host); found || refusal(err).Code != domain.DaemonUnavailable || f.asked() != "version" {
+		t.Error(found, err, f.asked())
+	}
+}
+
+func TestFindBeginsNothingForAContextThatHasEnded(t *testing.T) {
+	f := standDaemon(t)
+	ctx, leave := context.WithCancel(context.Background())
+	leave()
+	if _, found, err := f.daemon.Find(ctx, f.host); found || refusal(err).Code != domain.DaemonUnavailable {
+		t.Error(found, err)
+	}
+	f.closed()
+	if f.asked() != "" {
+		t.Error(f.asked())
 	}
 }

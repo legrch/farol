@@ -11,10 +11,7 @@ import (
 // enter asks the caller, then reads the live grant. Nothing is read for a caller
 // that may not see.
 func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*capability.HandoffGrant, error) {
-	if caller == nil {
-		return nil, task.ErrUnavailable
-	}
-	if err := caller(ctx); err != nil {
+	if err := asked(ctx, caller); err != nil {
 		return nil, err
 	}
 	grant, err := s.granted(ctx)
@@ -22,6 +19,11 @@ func (s *Service) enter(ctx context.Context, caller capability.HandoffCaller) (*
 		return nil, err
 	}
 	control, err := s.checkProject(ctx, grant)
+	// The saved route is the only folder here, so one that is refused for itself
+	// is no handoff at all.
+	if rowAlone(err) {
+		err = task.ErrUnavailable
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +40,7 @@ func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) 
 	b := g.Selection.Binding()
 	project := publication.AgentProject{
 		OwnerID: g.Origin.OwnerID, Generation: g.ComputerGeneration, WorkspaceID: b.WorkspaceID,
-		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox,
+		Root: b.Writer.Path, GitCommonDirectory: b.Writer.GitCommonDirectory, Sandbox: g.Sandbox, Stored: g.Stored,
 	}
 	if b.Project.GitCommonDirectory != project.GitCommonDirectory {
 		return false, task.ErrUnavailable
@@ -46,21 +48,26 @@ func (s *Service) checkProject(ctx context.Context, g *capability.HandoffGrant) 
 	return s.project(ctx, project)
 }
 
-// granted reads the live grant.
+// asked asks the caller. Nothing is read for one that may not ask.
+func asked(ctx context.Context, caller capability.HandoffCaller) error {
+	if caller == nil {
+		return task.ErrUnavailable
+	}
+	return caller(ctx)
+}
+
+// granted reads the live grant of the saved route.
 func (s *Service) granted(ctx context.Context) (*capability.HandoffGrant, error) {
 	grant, err := s.d.Grants.Current(ctx)
-	if err != nil || grant == nil || grant.Selection == nil || grant.Authority == nil || grant.Origin != s.d.Origin || !grant.See || !s.d.Clock.Now().Before(grant.ExpiresAt) {
+	if err != nil || !s.live(grant) {
 		return nil, task.ErrUnavailable
 	}
 	return grant, nil
 }
 
-// Stored rows need the same publication, participant and physical folder.
-// They carry no authority to open a provider connection.
-func (s *Service) discloseJournal(ctx context.Context, caller capability.HandoffCaller, grant *capability.HandoffGrant) error {
-	reader := *grant
-	reader.Control = false
-	return s.disclose(ctx, caller, &reader)
+// live reports a whole grant of this lifetime that may see and has not expired.
+func (s *Service) live(grant *capability.HandoffGrant) bool {
+	return grant != nil && grant.Selection != nil && grant.Authority != nil && grant.Origin == s.d.Origin && grant.See && s.d.Clock.Now().Before(grant.ExpiresAt)
 }
 
 // disclose rechecks the publication and the live slot after the read.

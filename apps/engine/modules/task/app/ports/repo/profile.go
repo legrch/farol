@@ -17,6 +17,9 @@ type ProfileJournal interface {
 	Owner(taskID string) (ProfileOwner, error)
 	// Unreadable is AdmissionJournal's: no new turn can ever work over it.
 	Unreadable() bool
+	// Fenced is AdmissionJournal's: the last write may or may not have arrived, so
+	// what is not found may still be there.
+	Fenced() bool
 	// List, Lookup and Read answer for every task of the journal and change
 	// nothing. The caller decides which of them it may name to anyone.
 	List(context.Context) ([]ProfileTask, error)

@@ -1,12 +1,16 @@
 package handoff
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/profile"
+	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -224,5 +228,131 @@ func TestCollectionReachesAnotherTaskBesideAReleasedStart(t *testing.T) {
 	op, err := e.store.Lookup(t.Context(), second)
 	if err != nil || op.Receipt.Result != "answer" {
 		t.Fatal(op, err)
+	}
+}
+
+func looked(t *testing.T, e *engine, c sweepCommand) *sweepResult {
+	t.Helper()
+	out, err := e.sweep(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func TestTheCollectorStartsNoCodexAndKeepsItsGrantWhileItHolds(t *testing.T) {
+	e := start(t)
+	e.created("op")
+	w := e.agents()
+	first := looked(t, e, sweepCommand{})
+	if !first.Unfinished || first.Grant == nil || !slices.Equal(w.begins, []bool{false}) || !slices.Equal(w.free, []bool{true}) {
+		t.Fatal(first, w.begins, w.free)
+	}
+	if next := looked(t, e, sweepCommand{Grant: first.Grant}); next.Grant != first.Grant || w.looks() != 1 {
+		t.Fatal(next, w.looks())
+	}
+	w.stale = task.ErrIdentity
+	if next := looked(t, e, sweepCommand{Grant: first.Grant}); next.Grant == first.Grant || w.looks() != 2 {
+		t.Fatal(next, w.looks())
+	}
+	w.stale = nil
+	expired := *first.Grant
+	expired.ExpiresAt = e.Now()
+	if next := looked(t, e, sweepCommand{Grant: &expired}); next.Grant == &expired || w.looks() != 3 {
+		t.Fatal(next, w.looks())
+	}
+	another := *first.Grant
+	chosen := another.Selection.(selection)
+	chosen.binding.Model = "another"
+	another.Selection = chosen
+	if next := looked(t, e, sweepCommand{Grant: &another}); next.Grant == &another || w.looks() != 4 {
+		t.Fatal(next, w.looks())
+	}
+}
+
+func TestARefusedRowDoesNotStarveTheNext(t *testing.T) {
+	for _, refusal := range []error{task.ErrAgentWorkspace, task.ErrIdentity, task.ErrAgentProject} {
+		e, one, two := elsewhere(t, false)
+		w := e.agents()
+		folder := map[string]string{one: "/fixture/project", two: "/fixture/other"}
+		ids := []string{min(one, two), max(one, two)}
+		refused := folder[ids[0]]
+		w.missing = func(b task.Binding) error {
+			if b.Writer.Path == refused {
+				return refusal
+			}
+			return nil
+		}
+		if out := looked(t, e, sweepCommand{}); out.Last != ids[1] || w.looks() != 2 {
+			t.Fatal(out, w.looks())
+		}
+		// Once round at most, and then the look sleeps.
+		w.missing = func(task.Binding) error { return refusal }
+		if out := looked(t, e, sweepCommand{}); out.Unfinished || w.looks() != 4 {
+			t.Fatal(out, w.looks())
+		}
+		// The next task settles beside the one that is refused.
+		w.missing = func(b task.Binding) error {
+			if b.Writer.Path == refused {
+				return refusal
+			}
+			return nil
+		}
+		e.codex.end(map[string]string{one: "op", two: "second"}[ids[1]], task.Completed, "done")
+		if out := looked(t, e, sweepCommand{}); out.Last != ids[1] {
+			t.Fatal(out)
+		}
+		if found, err := e.store.Read(t.Context(), ids[1]); err != nil || found.Task.Lifecycle != task.Completed {
+			t.Fatal("the next task did not settle", found, err)
+		}
+	}
+}
+
+func TestAMissingCodexEndsTheLook(t *testing.T) {
+	e, _, _ := elsewhere(t, false)
+	w := e.agents()
+	missing := &codexdomain.Failure{Code: codexdomain.DaemonUnavailable}
+	w.missing = func(task.Binding) error { return missing }
+	if _, err := e.sweep(context.Background(), sweepCommand{}); !errors.Is(err, missing) || w.looks() != 1 {
+		t.Fatal(err, w.looks())
+	}
+}
+
+func TestTheCollectorDoesNotPollForAMissingCodex(t *testing.T) {
+	e := start(t)
+	e.created("op")
+	w := e.agents()
+	w.missing = func(task.Binding) error { return &codexdomain.Failure{Code: codexdomain.DaemonUnavailable} }
+	c := collectingWith(t, e, &slotted{}, e)
+	if _, err := c.List(context.Background(), ListQuery{}); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); w.looks() == 0; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the reader never looked")
+		}
+	}
+	// The pause of these readers is a millisecond.
+	time.Sleep(50 * time.Millisecond)
+	if w.looks() != 1 {
+		t.Fatal("polled", w.looks())
+	}
+}
+
+// An approval that ran out refuses the kept grant and the making of a new one: the
+// look reads no Codex and writes nothing.
+func TestALookWithoutAGrantReadsNoCodexAndWritesNothing(t *testing.T) {
+	e := start(t)
+	e.created("op")
+	w := e.agents()
+	first := looked(t, e, sweepCommand{})
+	e.codex.end("op", task.Completed, "answer")
+	before, clients := e.bytes(), len(e.clients)
+	w.stale, w.missing = task.ErrUnavailable, func(task.Binding) error { return task.ErrUnavailable }
+	if out, err := e.sweep(context.Background(), sweepCommand{Grant: first.Grant}); err != task.ErrUnavailable || out != nil {
+		t.Fatal(out, err)
+	}
+	if !bytes.Equal(before, e.bytes()) || len(e.clients) != clients || w.looks() != 2 {
+		t.Fatal("read or wrote", len(e.clients), clients, w.looks())
 	}
 }
