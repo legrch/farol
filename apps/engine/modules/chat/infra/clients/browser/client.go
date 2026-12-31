@@ -7,14 +7,11 @@ import (
 	"math"
 	"reflect"
 	"time"
-	"unicode/utf8"
 
-	kerneldigest "github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 )
 
 type Code string
@@ -124,148 +121,6 @@ func validCode(s string) bool {
 }
 func validPrevious(user, reply string) bool {
 	return (user == "" && reply == "") || (opaque.Valid(user) && opaque.Valid(reply))
-}
-
-func (a *Client) Prepare(r client.PrepareRequest) (*client.PrepareResponse, error) {
-	if !a.validLease(r.Lease) || !r.Target.Valid() {
-		return nil, Invalid
-	}
-	raw, err := a.call(bridge.PrepareCommand{Target: targetFromPort(r.Target), Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
-	if err != nil {
-		return nil, err
-	}
-	reply, ok := raw.(bridge.PreparedReply)
-	if !ok {
-		return nil, Unsettled
-	}
-	b := bindingToPort(reply.Binding)
-	if !a.validBinding(b) || b.Lease != r.Lease || !validCode(reply.Code) {
-		return nil, Unsettled
-	}
-	switch client.Readiness(reply.Readiness) {
-	case client.Ready, client.OwnerRequired, client.SignInRequired, client.Unavailable:
-	default:
-		return nil, Unsettled
-	}
-	if r.Target.Mode == conversation.NewSaved && (reply.Saved || b.ProviderState != browser.ProviderHome) {
-		return nil, Unsettled
-	}
-	if (reply.Readiness == string(client.Ready) || reply.Readiness == string(client.OwnerRequired)) && r.Target.Mode == conversation.OwnedSaved && !reply.Saved {
-		return nil, Unsettled
-	}
-	if r.Target.Mode == conversation.OwnedSaved && (b.ProviderState != browser.ProviderBound || b.ConversationID != r.Target.ConversationID) {
-		return nil, Unsettled
-	}
-	return &client.PrepareResponse{Saved: reply.Saved, Readiness: client.Readiness(reply.Readiness), Binding: b, Code: reply.Code}, nil
-}
-func (a *Client) VerifySend(r browser.VerifySendRequest) (*browser.SendVerification, error) {
-	if !a.validBinding(r.Binding) || !r.Requested.Valid() || !r.Required.Valid(r.Requested) || !kerneldigest.Valid(r.IntentDigest) || !validPrevious(r.PreviousUserTurnID, r.PreviousReplyID) {
-		return nil, Invalid
-	}
-	raw, err := a.call(bridge.VerifySendCommand{Required: requiredFromPort(r.Required), Binding: bindingFromPort(r.Binding), Requested: selectionFromPort(r.Requested), PreviousUserTurnID: r.PreviousUserTurnID, PreviousReplyID: r.PreviousReplyID, IntentDigest: r.IntentDigest, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
-	if err != nil {
-		return nil, err
-	}
-	reply, ok := raw.(bridge.VerifiedReply)
-	if !ok {
-		return nil, Unsettled
-	}
-	proof := verificationToPort(reply.Verification)
-	if !browser.ValidVerification(r, &proof) || proof.Observed.ObservedAtMillis > a.clock.NowMillis() {
-		return nil, Unsettled
-	}
-	return &proof, nil
-}
-func (a *Client) Send(r client.SendRequest) (*client.SendResponse, error) {
-	v := r.Verification
-	expected := browser.VerifySendRequest{Binding: r.Binding, Requested: v.Pinned, Required: v.Required, PreviousUserTurnID: v.PreviousUserTurnID, PreviousReplyID: v.PreviousReplyID, IntentDigest: r.IntentDigest}
-	if !a.validBinding(r.Binding) || !kerneldigest.Valid(r.IntentDigest) || len(r.Prompt) < 1 || len(r.Prompt) > MaxPromptBytes || !utf8.ValidString(r.Prompt) || !validPrevious(v.PreviousUserTurnID, v.PreviousReplyID) || !browser.ValidVerification(expected, &v) || v.Observed.ObservedAtMillis > a.clock.NowMillis() {
-		return nil, Invalid
-	}
-	raw, err := a.call(bridge.SendCommand{Binding: bindingFromPort(r.Binding), Verification: verificationFromPort(v), IntentDigest: r.IntentDigest, Prompt: r.Prompt, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
-	if err != nil {
-		return nil, err
-	}
-	reply, ok := raw.(bridge.SentReply)
-	if !ok || bindingToPort(reply.Binding) != r.Binding || reply.VerificationID != v.EvidenceID || !validCode(reply.Code) {
-		return nil, Unsettled
-	}
-	switch client.SendStatus(reply.Status) {
-	case client.Submitted, client.NotSent, client.SendUnknown:
-	default:
-		return nil, Unsettled
-	}
-	return &client.SendResponse{Binding: r.Binding, VerificationID: reply.VerificationID, Status: client.SendStatus(reply.Status), Code: reply.Code}, nil
-}
-func (a *Client) Observe(r browser.ObserveRequest) (*browser.ObserveResponse, error) {
-	limit := r.Limit
-	if limit == 0 {
-		limit = browser.MaxObserveEvents
-	}
-	if !a.validBinding(r.Binding) || limit < 1 || limit > browser.MaxObserveEvents || r.AfterSequence == math.MaxUint64 {
-		return nil, Invalid
-	}
-	raw, err := a.call(bridge.ObserveCommand{Binding: bindingFromPort(r.Binding), AfterSequence: r.AfterSequence, Limit: limit, DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
-	if err != nil {
-		return nil, err
-	}
-	reply, ok := raw.(bridge.ObservedReply)
-	if !ok || len(reply.Events) > limit {
-		return nil, Unsettled
-	}
-	// Validate semantic byte/ID bounds BEFORE allocating the port event slice.
-	bytes := 0
-	for _, e := range reply.Events {
-		if len(e.Text) > browser.MaxObserveTextBytes || !utf8.ValidString(e.Text) || !validCode(e.Code) || (e.ProviderConversationID != "" && !opaque.Valid(e.ProviderConversationID)) || (e.UserTurnID != "" && !opaque.Valid(e.UserTurnID)) || (e.ReplyID != "" && !opaque.Valid(e.ReplyID)) || (e.SegmentID != "" && !opaque.Valid(e.SegmentID)) {
-			return nil, Unsettled
-		}
-		bytes += len(e.ProviderConversationID) + len(e.Text) + len(e.Code) + len(e.UserTurnID) + len(e.ReplyID) + len(e.SegmentID)
-		if bytes > browser.MaxObservePageBytes {
-			return nil, Unsettled
-		}
-	}
-	events := make([]browser.Observation, 0, len(reply.Events))
-	for _, e := range reply.Events {
-		events = append(events, browser.Observation{ProviderConversationID: e.ProviderConversationID, Binding: bindingToPort(e.Binding), Sequence: e.Sequence, ObservedAtMillis: e.ObservedAtMillis, Kind: browser.ObservationKind(e.Kind), Text: e.Text, Code: e.Code, UserTurnID: e.UserTurnID, ReplyID: e.ReplyID, SegmentID: e.SegmentID})
-	}
-	result := &browser.ObserveResponse{Events: events, Gap: reply.Gap}
-	if err := browser.ValidateObserveResponse(r, result); err != nil {
-		return nil, Unsettled
-	}
-	return result, nil
-}
-func (a *Client) Cancel(r client.CancelRequest) (*client.CancelResponse, error) {
-	if !a.validBinding(r.Binding) {
-		return nil, Invalid
-	}
-	raw, err := a.call(bridge.CancelCommand{Binding: bindingFromPort(r.Binding), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
-	if err != nil {
-		return nil, err
-	}
-	reply, ok := raw.(bridge.CancelledReply)
-	if !ok || bindingToPort(reply.Binding) != r.Binding || !validCode(reply.Code) {
-		return nil, Unsettled
-	}
-	switch client.CancelStatus(reply.Status) {
-	case client.CancelRequested, client.CancelConfirmed, client.AlreadyTerminal, client.CancelUnknown:
-	default:
-		return nil, Unsettled
-	}
-	return &client.CancelResponse{Binding: r.Binding, Status: client.CancelStatus(reply.Status), Code: reply.Code}, nil
-}
-func (a *Client) Dispose(r client.DisposeRequest) (*client.DisposeResponse, error) {
-	if !a.validLease(r.Lease) {
-		return nil, Invalid
-	}
-	raw, err := a.call(bridge.DisposeCommand{Lease: leaseFromPort(r.Lease), DeadlineMillis: r.DeadlineMillis}, r.DeadlineMillis)
-	if err != nil {
-		return nil, err
-	}
-	reply, ok := raw.(bridge.DisposedReply)
-	if !ok || leaseToPort(reply.Lease) != r.Lease || !validCode(reply.Code) {
-		return nil, Unsettled
-	}
-	return &client.DisposeResponse{Lease: r.Lease, Confirmed: reply.Confirmed, Code: reply.Code}, nil
 }
 
 func nilCapability(value any) bool {
