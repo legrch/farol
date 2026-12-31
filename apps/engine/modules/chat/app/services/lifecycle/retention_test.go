@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -49,14 +50,14 @@ func TestNotSentRetentionMetadataMismatchRemainsFenced(t *testing.T) {
 	c, _ := createPrepared(t, s)
 	b.sendReplyFault = "not-sent"
 	retained.fault = "conversation-missing"
-	if err := c.Send(context.Background(), 100); !errors.Is(err, Unsettled) {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("mismatched not-sent metadata accepted", err)
 	}
 	writes := j.count()
-	if _, err := c.Result(context.Background()); !errors.Is(err, Unsettled) {
+	if _, err := c.Result(context.Background()); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("uncertain not-sent retention became readable", err)
 	}
-	if err := c.Send(context.Background(), 100); !errors.Is(err, Unsettled) || j.count() != writes || retained.calls != 1 || len(b.sent) != 1 {
+	if err := c.Send(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes || retained.calls != 1 || len(b.sent) != 1 {
 		t.Fatal("not-sent uncertainty allowed another effect", err)
 	}
 }
@@ -104,13 +105,13 @@ func TestConversationRetentionMetadataMismatchFencesTerminal(t *testing.T) {
 			observeOK(t, c)
 			writes := j.count()
 			retained.fault = fault
-			if err := c.Observe(context.Background(), 100); !errors.Is(err, Unsettled) {
+			if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatalf("mismatched retention became terminal: %v", err)
 			}
-			if _, err := c.Result(context.Background()); !errors.Is(err, Unsettled) {
+			if _, err := c.Result(context.Background()); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatalf("uncertain result became readable: %v", err)
 			}
-			if err := c.Observe(context.Background(), 100); !errors.Is(err, Unsettled) || retained.calls != 1 || j.count() != writes || len(b.sent) != 1 {
+			if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) || retained.calls != 1 || j.count() != writes || len(b.sent) != 1 {
 				t.Fatal("uncertain retention was retried or journaled")
 			}
 		})

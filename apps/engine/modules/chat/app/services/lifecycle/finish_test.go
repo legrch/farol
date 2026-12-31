@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -29,14 +30,14 @@ func TestCompletionDuringPendingWriteFencesWithoutRetentionOrRetry(t *testing.T)
 		done <- err
 	}()
 	<-entered
-	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("private answer")); !errors.Is(err, Unsettled) {
+	if _, err := finishOn(s, context.Background(), h, b, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("private answer")); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal(err)
 	}
 	if results.calls != 0 {
 		t.Fatal("parallel result effect")
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, Unsettled) {
+	if err := <-done; !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("late delta resurrected completion", err)
 	}
 	expectUnavailable(t, h)
@@ -78,14 +79,14 @@ func TestUnknownRetentionCannotPublishTerminalAbsence(t *testing.T) {
 			binding := running(t, s, h)
 			r.fault = fault
 			writes := j.count()
-			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, Unsettled) {
+			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			if j.count() != writes {
 				t.Fatal("published unknown retention")
 			}
 			expectUnavailable(t, h)
-			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, Unsettled) || r.calls != 1 {
+			if _, err := finishOn(s, context.Background(), h, binding, turn.Result{ID: "result", Outcome: turn.Completed, Code: "COMPLETED"}, []byte("answer")); !errors.Is(err, domainlifecycle.Unsettled) || r.calls != 1 {
 				t.Fatal("retention retried", err)
 			}
 		})
@@ -106,11 +107,11 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 	}()
 	<-entered
 	expectUnavailable(t, h)
-	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal(err)
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, Unsettled) {
+	if err := <-done; !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("late retention reopened route", err)
 	}
 	expectUnavailable(t, h)
@@ -121,7 +122,7 @@ func TestRevocationWhileRetainingResultRejectsLateRetentionReply(t *testing.T) {
 
 func finishOn(s *Service, ctx context.Context, h *Handle, binding turn.Binding, result turn.Result, payload []byte) (*turn.Snapshot, error) {
 	if h.owner != s {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	return h.finish(ctx, binding, result, payload, nil)
 }

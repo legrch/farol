@@ -17,6 +17,7 @@ import (
 	domainapproval "github.com/legrch/farol/apps/engine/modules/chat/domain/approval"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/bridge"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
@@ -247,11 +248,11 @@ func (u unmodelled) Bind(cmd capability.BindConversationCommand) (capability.Sen
 type unissued struct{}
 
 func (unissued) AccountSnapshot(context.Context) (domainapproval.AccountObservation, error) {
-	return domainapproval.AccountObservation{}, lifecycle.Invalid
+	return domainapproval.AccountObservation{}, domainlifecycle.Invalid
 }
 
 func (unissued) WithCurrent(context.Context, func(turn.TurnBinding) error) error {
-	return lifecycle.Invalid
+	return domainlifecycle.Invalid
 }
 
 // refusing is a grant whose owner refuses it before any inspection: one it never
@@ -630,7 +631,7 @@ func TestChatAccountAuthorizationCapturesCallerValuesAndGuardsFacadeFollow(t *te
 				next.Selection.AccountID = strings.Repeat("d", 64)
 				next.Resolution.Resolved = next.Selection
 				follow, err := f.follow(ctx, h, next)
-				if follow != nil || !errors.Is(err, lifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
+				if follow != nil || !errors.Is(err, domainlifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) || err.Error() != "CHAT_LIFECYCLE_MISMATCH" || calls != 1 || f.physical.sends != 1 {
 					t.Fatal("Follow accepted a changed requested account", follow, err)
 				}
 				return

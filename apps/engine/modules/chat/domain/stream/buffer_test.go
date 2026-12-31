@@ -4,6 +4,8 @@ import (
 	"errors"
 	"math"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 func scope() Scope {
@@ -180,5 +182,12 @@ func TestCandidateCloneCannotPublishFramesOrACKToOriginal(t *testing.T) {
 	frames, err := original.Replay(scope)
 	if err != nil || string(frames[0].Data) != "one" {
 		t.Fatal("candidate shared content bytes")
+	}
+}
+
+func TestTheScopeOfATurnIsItsAdmissionWithoutTheOperation(t *testing.T) {
+	binding := turn.TurnBinding{ProfileID: "fixture-profile", BackendGeneration: "fixture-backend", OwnerID: "fixture-owner", SessionID: "fixture-session", TaskID: "fixture-task", TaskEpoch: 3, ParticipantID: "participant", TurnID: "fixture-turn", OperationID: "operation", TurnGeneration: 7}
+	if got := ScopeOf(binding); got != scope() {
+		t.Fatal(got)
 	}
 }

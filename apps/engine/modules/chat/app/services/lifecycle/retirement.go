@@ -11,6 +11,7 @@ import (
 	storeport "github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -21,7 +22,7 @@ import (
 // be retried or replaced by a new incarnation.
 func Retire(ctx context.Context, s *Service) (repo.CleanRetirement, error) {
 	if s == nil || ctx == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if err := s.settleNeverStarted(ctx); err != nil {
 		return nil, err
@@ -34,11 +35,11 @@ func Retire(ctx context.Context, s *Service) (repo.CleanRetirement, error) {
 	if s.revision >= math.MaxUint64-1 || s.fence >= math.MaxUint64-1 {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	if s.root.Device == 0 || s.root.Inode == 0 {
 		s.deps.Gate.Unlock()
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	turns, err := s.retirementTurns()
 	if err != nil {
@@ -65,7 +66,7 @@ func Retire(ctx context.Context, s *Service) (repo.CleanRetirement, error) {
 		s.deps.Gate.Lock()
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	s.deps.Gate.Lock()
 	current := ctx.Err() == nil && !s.unknown && s.retiring && s.pending == nil && s.fence == fence && s.revision == write.PreviousRevision
@@ -74,7 +75,7 @@ func Retire(ctx context.Context, s *Service) (repo.CleanRetirement, error) {
 	}
 	s.deps.Gate.Unlock()
 	if !current {
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 
 	// The journal receives its own copy; a port cannot mutate the owner's proof.
@@ -83,11 +84,11 @@ func Retire(ctx context.Context, s *Service) (repo.CleanRetirement, error) {
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil || s.unknown || !s.retiring || s.pending != nil || s.fence != fence || s.revision != write.PreviousRevision || err != nil || receipt == nil || !domainjournal.SameRetirement(receipt.Write, write) || receipt.PublicationDigest == ([32]byte{}) {
 		s.unknown = true
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	if write.Revision == math.MaxUint64 || fence == math.MaxUint64 {
 		s.unknown = true
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	known := *receipt
 	known.Write = domainjournal.CopyRetirement(write)
@@ -116,7 +117,7 @@ func (s *Service) settleNeverStarted(ctx context.Context) error {
 		if err != nil {
 			break
 		}
-		if h.conversation == nil || h.unqueued == Busy {
+		if h.conversation == nil || h.unqueued == domainlifecycle.Busy {
 			continue
 		}
 		var view turn.Snapshot
@@ -164,14 +165,14 @@ func (s *Service) verifyRetirementResults(ctx context.Context, retained []retire
 	for _, item := range retained {
 		expected := item.receipt
 		if !expected.Publication.Valid() || expected.Publication.Root != s.root {
-			return errMismatch
+			return domainlifecycle.Mismatch
 		}
 		read, err := s.deps.Results.Read(ctx, storeport.ResultRead{Binding: expected.Binding, Result: expected.Result, Publication: expected.Publication})
 		if err != nil || ctx.Err() != nil || read == nil || read.Binding != expected.Binding || read.Result != expected.Result || read.Conversation != expected.Conversation || len(read.Payload) != expected.Bytes || !read.Conversation.Valid(read.Result, read.Payload) {
-			return Unsettled
+			return domainlifecycle.Unsettled
 		}
 		if expected.Conversation != (conversation.Retained{}) && string(read.Payload) != item.text {
-			return errMismatch
+			return domainlifecycle.Mismatch
 		}
 	}
 	return nil
@@ -187,34 +188,23 @@ func (s *Service) retirementTurns() ([]domainjournal.RetirementTurn, error) {
 	for _, id := range ids {
 		h := s.handles[id]
 		if h.observing {
-			return nil, Busy
+			return nil, domainlifecycle.Busy
 		}
 		view, err := s.queue.Snapshot(h.fixed.Identity())
-		if err != nil || !h.closed || !view.HasResult || view.Phase == turn.Unknown || view.Result.Outcome == turn.UnknownOutcome || !view.DeliveryAcknowledged || !view.LifecycleSettled || view.OutstandingCallID != "" || h.ackRevision == 0 {
-			return nil, Unsettled
+		item := domainjournal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence}
+		if err != nil || !h.closed || !item.Settled() {
+			return nil, domainlifecycle.Unsettled
 		}
-		if view.Reserved {
-			if h.releasedRevision == 0 || h.settledRevision == 0 {
-				return nil, Unsettled
-			}
-			// Without a document nothing can settle the reservation.
-			if !view.Bound || !h.quiescence.Confirmed || h.quiescence.Binding != view.Binding || h.quiescence.ResultID != view.Result.ID || h.quiescence.Sequence <= view.LastSequence {
-				return nil, Unsettled
-			}
-		} else if view.SendIntent || view.Result.Outcome != turn.CancelledOutcome || view.Result.Code != "NOT_DISPATCHED" || h.settledRevision != 0 || h.releasedRevision != 0 || h.quiescence != (turn.QuiescenceEvidence{}) {
-			return nil, Unsettled
-		}
-		var publication domainjournal.ResultPublication
 		if h.retained != nil {
-			publication = h.retained.Publication
-			if publication != (domainjournal.ResultPublication{}) && view.Result.Outcome == turn.Completed {
+			item.ResultPublication = h.retained.Publication
+			if item.ResultPublication != (domainjournal.ResultPublication{}) && view.Result.Outcome == turn.Completed {
 				metadata := h.retained.Conversation
 				if h.conversation == nil || !metadata.Complete || metadata.ProviderConversationID != view.Binding.Document.ConversationID {
-					return nil, Unsettled
+					return nil, domainlifecycle.Unsettled
 				}
 			}
 		}
-		out = append(out, domainjournal.RetirementTurn{Binding: h.fixed, Snapshot: view, AcknowledgedRevision: h.ackRevision, SettledRevision: h.settledRevision, ReleasedRevision: h.releasedRevision, Quiescence: h.quiescence, ResultPublication: publication})
+		out = append(out, item)
 	}
 	return out, nil
 }
@@ -228,16 +218,16 @@ var _ repo.CleanRetirement = (*retirementProof)(nil)
 
 func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*domainjournal.RetirementReceipt) error) error {
 	if p == nil || p.owner == nil || ctx == nil || inspect == nil {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s := p.owner
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return errCancelled
+		return domainlifecycle.Cancelled
 	}
 	if s.retired != p || s.unknown || s.retiring || s.pending != nil {
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	copy := p.receipt
 	copy.Write = domainjournal.CopyRetirement(copy.Write)
@@ -245,7 +235,7 @@ func (p *retirementProof) WithRetirement(ctx context.Context, inspect func(*doma
 		return err
 	}
 	if ctx.Err() != nil {
-		return errCancelled
+		return domainlifecycle.Cancelled
 	}
 	return nil
 }

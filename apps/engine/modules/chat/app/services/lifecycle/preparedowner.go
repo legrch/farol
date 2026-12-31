@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -17,7 +18,7 @@ type PreparedOwnerResult struct{ Binding turn.TurnBinding }
 func (s *Service) PreparedOwner(ctx context.Context, query PreparedOwnerQuery) (*PreparedOwnerResult, error) {
 	binding := query.Binding
 	if s == nil || ctx == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
@@ -26,11 +27,11 @@ func (s *Service) PreparedOwner(ctx context.Context, query PreparedOwnerQuery) (
 	}
 	h := s.handles[binding.Lease.Identity.OperationID]
 	if h == nil {
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
-	if err != nil || h.closed || !view.Bound || browserBinding(view.Binding) != binding {
-		return nil, errMismatch
+	if err != nil || h.closed || !view.Bound || browser.BindingOf(view.Binding) != binding {
+		return nil, domainlifecycle.Mismatch
 	}
 	return &PreparedOwnerResult{Binding: h.fixed}, nil
 }

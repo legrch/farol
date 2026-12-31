@@ -17,6 +17,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
@@ -243,7 +244,7 @@ func TestRealOwnerPublishesHandleOnlyAfterAdapterKnownCommit(t *testing.T) {
 		}
 		h, err := admitOn(s, context.Background(), binding(), digest)
 		if lost {
-			if h != nil || !errors.Is(err, app.Unsettled) {
+			if h != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("owner minted uncertain admission", h, err)
 			}
 			continue

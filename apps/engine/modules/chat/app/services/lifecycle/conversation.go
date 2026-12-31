@@ -5,7 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
-	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -42,7 +42,7 @@ type observationKey struct{}
 
 func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
@@ -52,11 +52,11 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 	}
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	if h.observing {
 		s.deps.Gate.Unlock()
-		return Busy
+		return domainlifecycle.Busy
 	}
 	prompt := h.prompt
 	if prompt == "" {
@@ -75,17 +75,17 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 		s.deps.Gate.Lock()
 		defer s.deps.Gate.Unlock()
 		if !c.member() {
-			return errMismatch
+			return domainlifecycle.Mismatch
 		}
 		frames := h.frames.Clone()
 		if err := h.responses(frames).Failed(h.output, view.Result.Code); err != nil {
 			s.unknown = true
-			return Unsettled
+			return domainlifecycle.Unsettled
 		}
 		h.frames = frames
 	}
 	if sent.NotHandedOut {
-		return Unavailable
+		return domainlifecycle.Unavailable
 	}
 	return nil
 }
@@ -94,19 +94,19 @@ func (c *Conversation) Send(ctx context.Context, deadline uint64) error {
 // Callbacks cannot perform IO/mutation/reentry or mint admission.
 func (c *Conversation) WithConversation(ctx context.Context, inspect func(conversation.State) error) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || inspect == nil {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return err
 	}
 	if h.observing {
-		return Busy
+		return domainlifecycle.Busy
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
@@ -114,7 +114,7 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(conver
 	}
 	if err := inspect(conversation.State{
 		Binding: h.fixed, ProviderConversationID: c.providerID, Requested: h.target.Selection,
-		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: selectionEvidence(h),
+		Prepared: view.Bound && h.releasedRevision == 0, Phase: string(view.Phase), Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution),
 		HasResult:            view.HasResult,
 		Unsent:               view.Unsent(),
 		DeliveryAcknowledged: view.DeliveryAcknowledged, LifecycleSettled: view.LifecycleSettled,
@@ -124,45 +124,45 @@ func (c *Conversation) WithConversation(ctx context.Context, inspect func(conver
 		return err
 	}
 	if ctx.Err() != nil {
-		return errCancelled
+		return domainlifecycle.Cancelled
 	}
 	return nil
 }
 func (c *Conversation) Result(ctx context.Context) (*conversation.Result, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
 	}
 	if h.observing {
-		return nil, Busy
+		return nil, domainlifecycle.Busy
 	}
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil {
 		return nil, err
 	}
 	if !view.HasResult {
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
-	return &conversation.Result{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: selectionEvidence(h), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
+	return &conversation.Result{Binding: h.fixed, ProviderConversationID: c.providerID, ProviderUserTurnID: h.output.UserID, ProviderReplyID: h.output.ReplyID, ResultID: view.Result.ID, Requested: h.target.Selection, Observed: h.verification.Observed.Projection(), Text: h.output.Text(), Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution), Phase: string(view.Phase), Outcome: string(view.Result.Outcome), Code: view.Result.Code, Complete: view.Result.Outcome == turn.Completed && h.output.Complete, Acknowledged: view.DeliveryAcknowledged}, nil
 }
 func (c *Conversation) Acknowledge(ctx context.Context, resultID string) error {
 	if c == nil || c.owner == nil || c.handle == nil {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	member := c.member()
 	s.deps.Gate.Unlock()
 	if !member {
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	view, err := h.transition(ctx, acknowledge(resultID))
 	if err != nil {
@@ -190,13 +190,13 @@ func (h *Handle) releaseIfReady(ctx context.Context, view turn.Snapshot) error {
 // success/disconnect and result reads do not acknowledge business delivery.
 func (c *Conversation) Events(ctx context.Context, after uint64) ([]stream.Frame, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
@@ -205,46 +205,28 @@ func (c *Conversation) Events(ctx context.Context, after uint64) ([]stream.Frame
 	if h.staged != nil {
 		return nil, turn.Transition
 	}
-	return h.frames.After(streamScope(h.fixed), after)
+	return h.frames.After(stream.ScopeOf(h.fixed), after)
 }
 func (c *Conversation) AcknowledgeFrame(ctx context.Context, sequence uint64) (stream.AckStatus, error) {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil {
-		return "", Invalid
+		return "", domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if !c.member() {
-		return "", errMismatch
+		return "", domainlifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return "", err
 	}
 	if h.observing {
-		return "", Busy
+		return "", domainlifecycle.Busy
 	}
 	if h.staged != nil {
 		return "", turn.Transition
 	}
-	return h.frames.Acknowledge(streamScope(h.fixed), sequence)
-}
-func streamScope(b turn.TurnBinding) stream.Scope {
-	return stream.Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, TurnGeneration: b.TurnGeneration}
-}
-
-func selectionEvidence(h *Handle) selection.Evidence {
-	e := selection.Evidence{Requested: h.target.Selection, Resolution: h.target.Resolution, ResolutionSource: "unknown", AdmissionSource: "unknown", ObservationSource: "unknown", PinnedSource: "configured-pinned-scope", Observed: (selection.Facts{}).Projection()}
-	if h.target.Resolution != (selection.ModelResolution{}) {
-		e.ResolutionSource = "configured"
-	}
-	if h.verification.EvidenceID != "" {
-		e.Admitted = h.target.Selection
-		e.AdmissionSource = "chat-policy"
-		e.Observed = h.verification.Observed.Projection()
-		e.ObservationSource = "field-facts"
-		e.EvidenceID = h.verification.EvidenceID
-	}
-	return e
+	return h.frames.Acknowledge(stream.ScopeOf(h.fixed), sequence)
 }
 
 // AdmissionOwner captures the same successful lifecycle handle. The projection

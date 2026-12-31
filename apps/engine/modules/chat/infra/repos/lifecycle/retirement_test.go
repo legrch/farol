@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/gate"
 )
@@ -110,7 +111,7 @@ func TestActualKnownCleanRetirementAdmitsOnlyEmptySuccessor(t *testing.T) {
 	if err != nil || freshRecord.Retirement != nil || len(freshRecord.Writes) != 0 || len(freshRecord.Incarnations) != 2 {
 		t.Fatal("history restored as live state", freshRecord, err)
 	}
-	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, app.Code("CHAT_LIFECYCLE_MISMATCH")) {
+	if _, err := admitOn(newOwner, context.Background(), binding(), digest); !errors.Is(err, domainlifecycle.Code("CHAT_LIFECYCLE_MISMATCH")) {
 		t.Fatal("old incarnation admitted", err)
 	}
 	b := binding()
@@ -155,7 +156,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			case "close":
 				p.closeFault = true
 			}
-			if proof, err := retired(s, ctx); proof != nil || !errors.Is(err, app.Unsettled) {
+			if proof, err := retired(s, ctx); proof != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("unknown retirement minted proof", proof, err)
 			}
 			stored, err := decode(p.raw, r.owner.limits)
@@ -166,7 +167,7 @@ func TestRetirementPublicationLostReplyCancellationOrCloseUnknownStayFenced(t *t
 			if _, err := r.Retire(context.Background(), *stored.Retirement); !errors.Is(err, Unknown) || p.replaces != replaces {
 				t.Fatal("retirement replay", err)
 			}
-			if _, err := retired(s, context.Background()); !errors.Is(err, app.Unsettled) || p.replaces != replaces {
+			if _, err := retired(s, context.Background()); !errors.Is(err, domainlifecycle.Unsettled) || p.replaces != replaces {
 				t.Fatal("owner retry", err)
 			}
 			if _, err := claimFixture(t, p); !errors.Is(err, Refused) {
@@ -233,7 +234,7 @@ func TestFreshSuccessorLostReplyCannotUseOldRetirementProofAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.replaceFault = true
-	if newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: newRepo}); newOwner != nil || !errors.Is(err, app.Unsettled) {
+	if newOwner, err := app.New(context.Background(), next, app.Dependencies{Gate: gate.New(), Journal: newRepo}); newOwner != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("uncertain empty publication became live", newOwner, err)
 	}
 	if err := newRepo.Close(); err != nil {

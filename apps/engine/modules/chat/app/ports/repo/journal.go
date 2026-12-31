@@ -34,7 +34,7 @@ type JournalHead struct {
 // A pending effect remains in the journal until a second known settlement commit.
 type JournalEntry struct {
 	Binding                      turn.TurnBinding
-	Kind                         string
+	Kind                         journal.Kind
 	Before, After                turn.Snapshot
 	IntentDigest, CallID, Effect string
 	Closed                       bool

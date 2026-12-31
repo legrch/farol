@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -16,36 +18,36 @@ import (
 // queue it after the consumer has finished its own checks.
 func (o Owner) Stage(ctx context.Context, h *Handle, input conversation.Input, authorization capability.SendAuthorization) (*Conversation, error) {
 	if authorization == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s := o.Service
 	if s == nil || ctx == nil || h == nil || h.owner != s {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if input.Binding != h.fixed {
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	target := conversation.Target{Mode: conversation.NewSaved, Required: input.Required, Selection: input.Selection, Resolution: input.Resolution}
 	if !target.Valid() || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	if s.deps.Browser == nil {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
 	if err != nil {
 		return nil, err
 	}
 	if !hexdigest.Valid(digest) {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -75,7 +77,7 @@ func (o Owner) Stage(ctx context.Context, h *Handle, input conversation.Input, a
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	frames, err := stream.New(streamScope(h.fixed), stream.DefaultLimits())
+	frames, err := stream.New(stream.ScopeOf(h.fixed), stream.DefaultLimits())
 	if err != nil {
 		s.deps.Gate.Unlock()
 		return nil, err
@@ -101,13 +103,13 @@ func (o Owner) Stage(ctx context.Context, h *Handle, input conversation.Input, a
 // owner and is never repeated. Repeating Confirm after known writes does nothing.
 func (c *Conversation) Confirm(ctx context.Context, live func() bool) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || live == nil {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	if err := s.available(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -157,16 +159,16 @@ func (s *Service) stageWithdrawnPromotion(m *mutation) error {
 	before, err := s.queue.Snapshot(m.handle.fixed.Identity())
 	if err != nil {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	candidate := s.queue.Clone()
 	after, err := candidate.Cancel(m.handle.fixed.Identity(), m.handle.fixed.OperationID)
 	if err != nil {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	m.handle.closed = true
 	m.candidate = candidate
-	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: "cancel", Before: before, After: after, Closed: true}
+	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: journal.Cancel, Before: before, After: after, Closed: true}
 	return nil
 }

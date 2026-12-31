@@ -67,7 +67,7 @@ func (j *chatComputerJournal) Commit(_ context.Context, w repo.JournalWrite) (*r
 		j.hook = nil
 		hook()
 	}
-	if w.Entry.Kind == j.fail {
+	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil
@@ -454,7 +454,7 @@ func (f *chatComputerFixture) computer(t *testing.T) (*ComputerIngress, *chatCom
 func (f *chatComputerFixture) count(kind string) int {
 	n := 0
 	for _, e := range f.journal.entries {
-		if e.Kind == kind {
+		if string(e.Kind) == kind {
 			n++
 		}
 	}

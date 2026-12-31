@@ -7,6 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -22,13 +23,13 @@ func (s *Service) createConversation(ctx context.Context, input conversation.Inp
 
 func (s *Service) createConversationFrom(ctx context.Context, input conversation.Input, target conversation.Target, previous *Conversation, authorization capability.SendAuthorization) (*Conversation, error) {
 	if s == nil || ctx == nil || !target.Valid() || input.Selection != target.Selection || len(input.Prompt) == 0 || len(input.Prompt) > promptBytesLimit || !utf8.ValidString(input.Prompt) {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if s.deps.IntentDigests == nil || s.deps.ResultBytesLimit < OutputBytesLimit {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	if s.deps.Browser == nil {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	digest, err := s.intentDigest(input.Binding, target, input.Prompt)
 	if err != nil {
@@ -77,8 +78,8 @@ func (s *Service) createConversationFrom(ctx context.Context, input conversation
 // here, so another write that held the owner is not reported as Busy: that
 // would promise a queueing that nobody is doing.
 func (s *Service) keepUnqueued(h *Handle, err error) error {
-	if errors.Is(err, Busy) {
-		err = Unavailable
+	if errors.Is(err, domainlifecycle.Busy) {
+		err = domainlifecycle.Unavailable
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
@@ -89,15 +90,15 @@ func (s *Service) keepUnqueued(h *Handle, err error) error {
 }
 func (s *Service) intentDigest(binding turn.TurnBinding, target conversation.Target, prompt string) (string, error) {
 	if s.deps.IntentDigests == nil || s.deps.Codec == nil {
-		return "", Unavailable
+		return "", domainlifecycle.Unavailable
 	}
 	bytes, err := s.deps.Codec.TurnIntent(binding, target, prompt)
 	if err != nil {
-		return "", Invalid
+		return "", domainlifecycle.Invalid
 	}
 	digest, err := s.deps.IntentDigests.Digest(bytes)
 	if err != nil {
-		return "", Invalid
+		return "", domainlifecycle.Invalid
 	}
 	return digest, nil
 }

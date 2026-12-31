@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -14,12 +16,12 @@ import (
 func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 	s := o.Service
 	if s == nil || ctx == nil || h == nil || h.owner != s {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	if s.handles[h.fixed.OperationID] != h {
 		s.deps.Gate.Unlock()
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		s.deps.Gate.Unlock()
@@ -36,7 +38,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 		if known {
 			return nil
 		}
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	if h.closed || !before.Bare() {
 		s.deps.Gate.Unlock()
@@ -49,7 +51,7 @@ func (o Owner) Withdraw(ctx context.Context, h *Handle) error {
 		return err
 	}
 	h.closed, h.readWithdrawal = true, true
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: before, After: after, Closed: true})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: before, After: after, Closed: true})
 	m.readWithdrawal = true
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
@@ -68,9 +70,9 @@ func (s *Service) stageReadWithdrawalACK(m *mutation) error {
 	after, err := candidate.Acknowledge(m.handle.fixed.Identity(), m.entry.After.Result.ID)
 	if err != nil {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	m.candidate = candidate
-	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: "acknowledge", Before: m.entry.After, After: after, Closed: true}
+	m.entry = repo.JournalEntry{Binding: m.handle.fixed, Kind: journal.Acknowledge, Before: m.entry.After, After: after, Closed: true}
 	return nil
 }

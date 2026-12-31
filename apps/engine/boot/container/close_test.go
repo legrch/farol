@@ -20,8 +20,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/sys/unix"
-
 	handoffowner "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/handoff"
 	chathistory "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/history"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -32,6 +30,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -52,6 +51,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	desktoplifetime "github.com/legrch/farol/pkg/lifetime"
 	"github.com/legrch/farol/tests/support/memoryresults"
+	"golang.org/x/sys/unix"
 )
 
 func TestComputerConnectorRuntimeWithdrawsIngressBeforeDrain(t *testing.T) {
@@ -698,11 +698,11 @@ func TestRefusedRetirementLeavesChatAdmissionsFrozen(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &container{chats: chatOwners{lifecycle: chat}, computers: computerOwners{ingress: connector.root, connector: connector.Connector}}
-	if _, err := rt.freezeForRetirement(ctx); err != chatlifecycle.Unavailable {
+	if _, err := rt.freezeForRetirement(ctx); err != domainlifecycle.Unavailable {
 		t.Fatal("retirement of a journal without a root", err)
 	}
 	binding := turn.TurnBinding{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "turn", OperationID: "after-freeze", TurnGeneration: 1}
-	if _, err := chatlifecycle.For(chat).Admit(ctx, binding, strings.Repeat("a", 64)); err != chatlifecycle.Code("CHAT_LIFECYCLE_FROZEN") {
+	if _, err := chatlifecycle.For(chat).Admit(ctx, binding, strings.Repeat("a", 64)); err != domainlifecycle.Code("CHAT_LIFECYCLE_FROZEN") {
 		t.Fatal("admissions stayed open", err)
 	}
 }

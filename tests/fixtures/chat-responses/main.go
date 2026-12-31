@@ -90,7 +90,7 @@ func (s *state) Commit(ctx context.Context, w repo.JournalWrite) (*repo.JournalR
 		return nil, errors.New("fixture_revision_conflict")
 	}
 	s.revision = w.Revision
-	s.receipt.Commits[w.Entry.Kind]++
+	s.receipt.Commits[string(w.Entry.Kind)]++
 	return &repo.JournalReceipt{Write: w}, nil
 }
 

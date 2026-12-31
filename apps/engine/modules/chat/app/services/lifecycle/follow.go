@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -11,7 +12,7 @@ import (
 func (o Owner) Follow(ctx context.Context, previous *Conversation, input conversation.Input) (*Conversation, error) {
 	s := o.Service
 	if s == nil || ctx == nil || previous == nil || previous.owner != s || previous.handle == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
@@ -20,17 +21,17 @@ func (o Owner) Follow(ctx context.Context, previous *Conversation, input convers
 	}
 	if !previous.member() {
 		s.deps.Gate.Unlock()
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	h := previous.handle
 	view, err := s.queue.Snapshot(h.fixed.Identity())
 	if err != nil || !followSettled(h, view) {
 		s.deps.Gate.Unlock()
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	if !input.Follows(h.fixed, h.target) {
 		s.deps.Gate.Unlock()
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	target := input.After(previous.providerID, h.output.UserID, h.output.ReplyID)
 	s.deps.Gate.Unlock()
@@ -52,12 +53,12 @@ func (c *Conversation) followable() bool {
 	// nil once a queueing is published, Busy while the creator is still at it,
 	// and otherwise the refusal the creator gave up with.
 	refused := latest.handle.unqueued
-	return refused != nil && refused != Busy
+	return refused != nil && refused != domainlifecycle.Busy
 }
 
 // followSettled reads prerequisites under the owning gate. Follow keeps its
 // exact known successor replay; only a new admission requires a followable
 // handle.
 func followSettled(h *Handle, view turn.Snapshot) bool {
-	return !h.observing && view.HasResult && view.Result.Outcome == turn.Completed && h.output.Complete && view.DeliveryAcknowledged && view.LifecycleSettled && h.releasedRevision != 0 && view.OutstandingCallID == ""
+	return !h.observing && view.Followable() && h.output.Complete && h.releasedRevision != 0
 }

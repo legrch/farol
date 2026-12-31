@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -71,7 +72,7 @@ func TestConversationPromptByteBoundaries(t *testing.T) {
 				writes := journal.count()
 				c, err := createOn(s, ctx, in)
 				if size == 8193 {
-					if c != nil || !errors.Is(err, Invalid) {
+					if c != nil || !errors.Is(err, domainlifecycle.Invalid) {
 						t.Fatalf("oversized prompt admitted: conversation=%p err=%v", c, err)
 					}
 					if journal.count() != writes || len(browser.prepares) != 0 || len(browser.verifies) != 0 || len(browser.sent) != 0 || retained.calls != 0 {
@@ -120,13 +121,13 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		s, b, j, _ := conversationOwner(t)
 		refuseEnqueue(j)
 		c, err := createOn(s, context.Background(), input("1"))
-		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
+		if c == nil || !errors.Is(err, domainlifecycle.Unsettled) || len(b.prepares) != 0 || len(b.sent) != 0 {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
 		// The lost write fences the owner: a replay stays unknown, not softened.
 		// This pins the earlier fence; the refused queueing itself is tested below.
 		writes := j.count()
-		if again, err := createOn(s, context.Background(), input("1")); again != nil || err != Unsettled || j.count() != writes {
+		if again, err := createOn(s, context.Background(), input("1")); again != nil || err != domainlifecycle.Unsettled || j.count() != writes {
 			t.Fatal("lost queueing became known on replay", again, err)
 		}
 	})
@@ -136,11 +137,11 @@ func TestConversationRefusedQueueingKeepsTheAdmittedTurn(t *testing.T) {
 		prepares, sent := len(b.prepares), len(b.sent)
 		refuseEnqueue(j)
 		c, err := followOn(s, context.Background(), previous, next)
-		if c == nil || !errors.Is(err, Unsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
+		if c == nil || !errors.Is(err, domainlifecycle.Unsettled) || len(b.prepares) != prepares || len(b.sent) != sent {
 			t.Fatal(c, err, len(b.prepares), len(b.sent))
 		}
 		writes := j.count()
-		if again, err := followOn(s, context.Background(), previous, next); again != nil || err != Unsettled || j.count() != writes {
+		if again, err := followOn(s, context.Background(), previous, next); again != nil || err != domainlifecycle.Unsettled || j.count() != writes {
 			t.Fatal("lost queueing became known on replay", again, err)
 		}
 	})
@@ -155,7 +156,7 @@ func TestConversationReplayKeepsTheRefusedQueueing(t *testing.T) {
 			ctx := context.Background()
 			create := func() (*Conversation, error) { return createOn(s, ctx, input("1")) }
 			if kind == "authorized" {
-				guard := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return Unavailable })
+				guard := sendAuthorizationFunc(func(context.Context, capability.SendCurrent) error { return domainlifecycle.Unavailable })
 				create = func() (*Conversation, error) { return createAuthorized(s, ctx, input("1"), guard) }
 			}
 			if kind == "followup" {
@@ -240,7 +241,7 @@ func TestConversationReplayNeverSucceedsBeforeTheTurnIsQueued(t *testing.T) {
 					return
 				}
 				c, err := create()
-				if err != Busy || c != nil && c != h.conversation {
+				if err != domainlifecycle.Busy || c != nil && c != h.conversation {
 					t.Fatal("replay of a turn still being queued", c != nil, err)
 				}
 				if c == nil {
@@ -294,7 +295,7 @@ func TestConversationReplayKeepsAnotherWritersQueueing(t *testing.T) {
 	}
 	c, err := createOn(s, ctx, input("1"))
 	gate.released = nil
-	if held == nil || c == nil || err != Unavailable {
+	if held == nil || c == nil || err != domainlifecycle.Unavailable {
 		t.Fatal("creator was not refused by the other write", held != nil, c != nil, err)
 	}
 	if err := s.commit(ctx, held, true); err != nil {
@@ -385,13 +386,13 @@ func TestConversationCreatorThatGaveUpIsNotStillBusy(t *testing.T) {
 	}
 	c, err := createOn(s, ctx, input("1"))
 	gate.released = nil
-	if held == nil || c == nil || err != Unavailable {
+	if held == nil || c == nil || err != domainlifecycle.Unavailable {
 		t.Fatal("creator was not refused by the other write", held != nil, c != nil, err)
 	}
 	if err := s.commit(ctx, held, true); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := createOn(s, ctx, input("1")); again != c || err != Unavailable {
+	if again, err := createOn(s, ctx, input("1")); again != c || err != domainlifecycle.Unavailable {
 		t.Fatal("replay still promises that the turn is being queued", err)
 	}
 }

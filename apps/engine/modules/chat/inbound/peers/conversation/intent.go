@@ -5,6 +5,7 @@ import (
 
 	admissioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/admission"
 )
 
@@ -19,7 +20,7 @@ type ReadIntent struct {
 
 func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest string) (*ReadIntent, error) {
 	if f == nil || f.service == nil {
-		return nil, failure(lifecycle.Invalid)
+		return nil, failure(domainlifecycle.Invalid)
 	}
 	h, err := f.service.Admit(ctx, toBinding(binding), digest)
 	if err != nil {
@@ -35,14 +36,14 @@ func (f *Facade) AdmitReadIntent(ctx context.Context, binding Binding, digest st
 // Current returns the once-captured public admission guard, not a new owner.
 func (r *ReadIntent) Current() (*admission.Current, error) {
 	if r == nil || r.facade == nil || r.actual == nil || r.current == nil {
-		return nil, failure(lifecycle.Invalid)
+		return nil, failure(domainlifecycle.Invalid)
 	}
 	return r.current, nil
 }
 
 func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 	if f == nil || f.service == nil || r == nil || r.facade != f || r.actual == nil {
-		return failure(lifecycle.Invalid)
+		return failure(domainlifecycle.Invalid)
 	}
 	return failure(f.service.Withdraw(ctx, r.actual))
 }
@@ -51,11 +52,11 @@ func (f *Facade) WithdrawReadIntent(ctx context.Context, r *ReadIntent) error {
 // It neither admits work nor supplies Computer's separate permissions/leases.
 func (h *Handle) Admission() (*admission.Current, error) {
 	if h == nil || h.current == nil {
-		return nil, failure(lifecycle.Invalid)
+		return nil, failure(domainlifecycle.Invalid)
 	}
 	service, err := admissioncap.New(h.current.AdmissionOwner())
 	if err != nil {
-		return nil, failure(lifecycle.Unavailable)
+		return nil, failure(domainlifecycle.Unavailable)
 	}
 	return admission.New(service), nil
 }

@@ -9,7 +9,9 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -55,7 +57,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 		}
 	}
 	prepared, err := prepareOn(s, ctx, 100)
-	if err != nil || prepared.Lease.Identity != browserLease(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
+	if err != nil || prepared.Lease.Identity != browser.LeaseOf(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
 		t.Fatal(prepared, err)
 	}
 	b.events = observations("user-1", "reply-1", "useful fixture answer")
@@ -73,7 +75,7 @@ func TestReadIntentPromotionRetainsActualOwnerThroughUsefulResultAndFollow(t *te
 	if err != nil || !r.Complete || r.Binding != i.Binding || r.Text != "useful fixture answer" || retained.calls != 1 || h.fixed != i.Binding {
 		t.Fatal("result lost read owner", r, err)
 	}
-	if b.sent[0].IntentDigest != canonical || b.sent[0].Prompt != i.Prompt || b.sent[0].Binding.Lease.Identity != browserLease(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
+	if b.sent[0].IntentDigest != canonical || b.sent[0].Prompt != i.Prompt || b.sent[0].Binding.Lease.Identity != browser.LeaseOf(turn.Reservation{Identity: i.Binding.Identity()}).Identity {
 		t.Fatal("Send lost promoted intent")
 	}
 	if err := c.Acknowledge(ctx, r.ResultID); err != nil {
@@ -205,10 +207,10 @@ func TestReadIntentPromotionUnknownReceiptNeverPublishesOrRetries(t *testing.T) 
 			expectUnavailable(t, h)
 			writes := j.count()
 			j.fault = ""
-			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Unsettled) || j.count() != writes {
+			if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes {
 				t.Fatal("unknown promotion retried", c, err)
 			}
-			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
+			if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes || len(b.prepares)+len(b.sent) != 0 {
 				t.Fatal("unknown withdrawn", err)
 			}
 		})
@@ -223,10 +225,10 @@ func TestReadIntentPendingPromotionRefusesOtherMoves(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { _, err := promoteOn(s, context.Background(), h, input("1")); done <- err }()
 	<-entered
-	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Busy) {
+	if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domainlifecycle.Busy) {
 		t.Fatal("pending promotion replay", err)
 	}
-	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, Busy) {
+	if err := withdrawOn(s, context.Background(), h); !errors.Is(err, domainlifecycle.Busy) {
 		t.Fatal("pending withdrawal", err)
 	}
 	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, turn.Transition) {
@@ -250,7 +252,7 @@ func TestReadIntentPromotionRefusesBrokenInjectedDigest(t *testing.T) {
 		s, _, j, _ := conversationOwner(t)
 		h := admit(t, s, "1")
 		s.deps.IntentDigests = digester
-		if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, Invalid) || j.count() != 1 || h.conversation != nil {
+		if c, err := promoteOn(s, context.Background(), h, input("1")); c != nil || !errors.Is(err, domainlifecycle.Invalid) || j.count() != 1 || h.conversation != nil {
 			t.Fatal("broken digest admitted", c, err)
 		}
 	}
@@ -309,7 +311,7 @@ func TestReadIntentSendValidatesPromotionSnapshotInsideStage(t *testing.T) {
 		_, prepareErr = prepareOn(s, context.Background(), 100)
 	}
 	view, err := sendOn(s, context.Background(), h, "crossed prompt", 100, "failure")
-	if promotionErr != nil || prepareErr != nil || !errors.Is(err, errMismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
+	if promotionErr != nil || prepareErr != nil || !errors.Is(err, domainlifecycle.Mismatch) || view != nil || len(b.sent) != 0 || len(b.verifies) != 0 || j.count() != 4 {
 		t.Fatal("Send missed promotion before protected stage", view, err, promotionErr, prepareErr)
 	}
 	if err := h.conversation.Send(context.Background(), 100); err != nil || len(b.sent) != 1 || b.sent[0].Prompt != i.Prompt || b.sent[0].IntentDigest != h.digest {
@@ -343,7 +345,7 @@ func TestReadIntentCreateAndSendRaceWithPromotion(t *testing.T) {
 		}()
 		close(start)
 		wg.Wait()
-		if promotionErr != nil || promoted == nil || (createErr == nil && created != promoted) || (createErr != nil && !errors.Is(createErr, Busy) && !errors.Is(createErr, turn.Conflict)) || sendErr == nil || len(b.sent) != 0 || j.count() != 2 {
+		if promotionErr != nil || promoted == nil || (createErr == nil && created != promoted) || (createErr != nil && !errors.Is(createErr, domainlifecycle.Busy) && !errors.Is(createErr, turn.Conflict)) || sendErr == nil || len(b.sent) != 0 || j.count() != 2 {
 			t.Fatal("concurrent promotion lost coherent owner", promotionErr, createErr, sendErr)
 		}
 	}

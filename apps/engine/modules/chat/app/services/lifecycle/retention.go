@@ -5,6 +5,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -31,7 +32,7 @@ func (m *mutation) retainResult(ctx context.Context, result turn.Result, payload
 		if current != nil {
 			return current
 		}
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	copy := *receipt
 	m.retained = &copy
@@ -49,6 +50,6 @@ func retainedConversation(h *Handle, state output.State) conversation.Retained {
 		ProviderConversationID: h.conversation.providerID,
 		ProviderUserTurnID:     state.UserID, ProviderReplyID: state.ReplyID,
 		Requested: h.target.Selection, Observed: h.verification.Observed.Projection(),
-		Evidence: selectionEvidence(h), Complete: state.Complete,
+		Evidence: h.verification.Evidence(h.target.Selection, h.target.Resolution), Complete: state.Complete,
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -88,7 +89,7 @@ func TestAcceptedIdentityFailuresCannotPublishProviderOwnership(t *testing.T) {
 				b.events[0].SegmentID = "s"
 				b.events[0].Text = "text"
 			}
-			if err := c.Observe(context.Background(), 100); !errors.Is(err, Unsettled) {
+			if err := c.Observe(context.Background(), 100); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("false accepted result", err)
 			}
 			if c.providerID != "" || s.providerOwners["fixture-conversation"] == c.handle.fixed {

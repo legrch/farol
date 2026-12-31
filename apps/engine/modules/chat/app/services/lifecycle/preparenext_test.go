@@ -9,6 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -21,12 +22,12 @@ func TestBadPrepareLeavesReservationFencedWithoutRepeat(t *testing.T) {
 			h := admit(t, s, "1")
 			applyOK(t, s, h, enqueue())
 			b.prepareFault = fault
-			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Unsettled) {
+			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			expectUnavailable(t, h)
 			writes := j.count()
-			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Unsettled) || j.count() != writes {
+			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes {
 				t.Fatal("prepare retried", err)
 			}
 			if p, _ := b.counts(); p != 1 {
@@ -64,11 +65,11 @@ func TestRevokeDuringBrowserEffectRejectsLateSuccess(t *testing.T) {
 			}()
 			<-entered
 			writes := j.count()
-			if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
+			if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			close(release)
-			if err := <-done; !errors.Is(err, Unsettled) {
+			if err := <-done; !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("late browser success restored current", err)
 			}
 			expectUnavailable(t, h)
@@ -97,7 +98,7 @@ func TestAPreparationThatWasNotHandedOutEndsItsTurn(t *testing.T) {
 	}
 	b.unsent = "prepare"
 	out, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100})
-	if err != Unavailable || out == nil || out.Withdrawn != c.handle.fixed {
+	if err != domainlifecycle.Unavailable || out == nil || out.Withdrawn != c.handle.fixed {
 		t.Fatal(out, err)
 	}
 	view := queueView(t, s, c)
@@ -111,7 +112,7 @@ func TestAPreparationThatWasNotHandedOutEndsItsTurn(t *testing.T) {
 	if err := c.Send(ctx, 100); err == nil {
 		t.Fatal("an ended turn was sent")
 	}
-	if _, err := createOn(s, ctx, input("1")); err != Unavailable {
+	if _, err := createOn(s, ctx, input("1")); err != domainlifecycle.Unavailable {
 		t.Fatal("the creation is not refused", err)
 	}
 	result, err := c.Result(ctx)
@@ -141,7 +142,7 @@ func TestAnOwnerWithOnlyUnsentTurnsRetires(t *testing.T) {
 			}
 			if name != "queued" {
 				b.unsent = "prepare"
-				if _, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100}); err != Unavailable {
+				if _, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100}); err != domainlifecycle.Unavailable {
 					t.Fatal(err)
 				}
 			}
@@ -173,7 +174,7 @@ func TestAnUnconfirmedEndOfAnUnsentTurnStaysUnknown(t *testing.T) {
 			j.fault = "error"
 		}
 	}
-	if out, err := s.PrepareNext(context.Background(), PrepareNextCommand{DeadlineMillis: 100}); out != nil || !errors.Is(err, Unsettled) || !s.unknown {
+	if out, err := s.PrepareNext(context.Background(), PrepareNextCommand{DeadlineMillis: 100}); out != nil || !errors.Is(err, domainlifecycle.Unsettled) || !s.unknown {
 		t.Fatal(out, err, s.unknown)
 	}
 }
@@ -188,7 +189,7 @@ func TestAReadThatWasNotHandedOutChangesNothing(t *testing.T) {
 	}
 	before := j.count()
 	b.unsent = "observe"
-	if err := c.Observe(ctx, 100); err != Unavailable || j.count() != before || s.unknown {
+	if err := c.Observe(ctx, 100); err != domainlifecycle.Unavailable || j.count() != before || s.unknown {
 		t.Fatal(err, s.unknown)
 	}
 	b.unsent = ""
@@ -230,7 +231,7 @@ func TestAnUnsentTurnEndsTogetherWithItsFrame(t *testing.T) {
 		stateErr := c.WithConversation(ctx, func(v domainconversation.State) error { state = v; return nil })
 		result, resultErr := c.Result(ctx)
 		frames, framesErr := c.Events(ctx, 0)
-		if stateErr == Busy && resultErr == Busy && framesErr == Busy {
+		if stateErr == domainlifecycle.Busy && resultErr == domainlifecycle.Busy && framesErr == domainlifecycle.Busy {
 			busy++
 			return
 		}
@@ -252,7 +253,7 @@ func TestAnUnsentTurnEndsTogetherWithItsFrame(t *testing.T) {
 	_, err = s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100})
 	close(g.ask)
 	<-reader
-	if err != Unavailable || busy == 0 || ended == 0 || c.handle.prompt != "" {
+	if err != domainlifecycle.Unavailable || busy == 0 || ended == 0 || c.handle.prompt != "" {
 		t.Fatal(err, busy, ended)
 	}
 }
@@ -270,7 +271,7 @@ func TestAnUnsentTurnWithoutAFrameStaysUnknown(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.unsent = "prepare"
-	if out, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100}); out != nil || err != Unsettled || !s.unknown {
+	if out, err := s.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: 100}); out != nil || err != domainlifecycle.Unsettled || !s.unknown {
 		t.Fatal(out, err, s.unknown)
 	}
 	if last := j.writes[len(j.writes)-1].Entry; last.Kind != "reserve" || queueView(t, s, c).HasResult {

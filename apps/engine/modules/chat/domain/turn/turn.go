@@ -203,6 +203,12 @@ func (s Snapshot) Live() (bool, error) {
 // sent the message.
 const NotSent = "SEND_NOT_SENT"
 
+// Followable reports a completed turn that was delivered and settled, with no
+// call left open.
+func (s Snapshot) Followable() bool {
+	return s.HasResult && s.Result.Outcome == Completed && s.DeliveryAcknowledged && s.LifecycleSettled && s.OutstandingCallID == ""
+}
+
 // Bare reports an admission that nothing has moved yet: not queued, without a
 // page, a Send, a result or an outstanding call.
 func (s Snapshot) Bare() bool {

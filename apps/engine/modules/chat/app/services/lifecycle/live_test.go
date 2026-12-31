@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -18,7 +19,7 @@ var portSentinels = []error{capability.ErrBusy, capability.ErrFull, client.ErrNo
 // classedAs checks that err is original and, of the port's sentinels, only want.
 func classedAs(t *testing.T, err, original, want error) {
 	t.Helper()
-	var code Code
+	var code domainlifecycle.Code
 	if !errors.Is(err, original) || err.Error() != original.Error() || errors.As(original, &code) && !errors.As(err, &code) {
 		t.Fatal("the original error was lost", err, original)
 	}
@@ -127,7 +128,7 @@ func TestFollowRefusesAConversationOfAnotherOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, previous := range map[string]capability.LiveConversation{"none": nil, "foreign": foreignLive{}, "absent": Live{}, "another owner's": theirs} {
-		if live, err := NewConversations(s).Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, Invalid) && !errors.Is(err, errMismatch) || len(j.writes) != 0 {
+		if live, err := NewConversations(s).Follow(ctx, previous, followInput()); live != nil || !errors.Is(err, domainlifecycle.Invalid) && !errors.Is(err, domainlifecycle.Mismatch) || len(j.writes) != 0 {
 			t.Fatal(name, live, err)
 		}
 	}
@@ -175,7 +176,7 @@ func TestWhatNoBrowserWasGivenIsNamed(t *testing.T) {
 	if binding == nil || *binding != route("1") {
 		t.Fatal(binding)
 	}
-	classedAs(t, err, Unavailable, client.ErrNotHandedOut)
+	classedAs(t, err, domainlifecycle.Unavailable, client.ErrNotHandedOut)
 	b.unsent = ""
 	live, err := c.Create(ctx, input("2"))
 	if err != nil {
@@ -185,7 +186,7 @@ func TestWhatNoBrowserWasGivenIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.unsent = "send"
-	classedAs(t, live.Send(ctx, 100), Unavailable, client.ErrNotHandedOut)
+	classedAs(t, live.Send(ctx, 100), domainlifecycle.Unavailable, client.ErrNotHandedOut)
 }
 
 // Another turn's write holds the preparation and the Send off ahead of any write
@@ -202,7 +203,7 @@ func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
 		before := j.count()
 		w := newOtherWriter(t, s, j)
 		w.start()
-		classedAs(t, step(), Busy, capability.ErrBusy)
+		classedAs(t, step(), domainlifecycle.Busy, capability.ErrBusy)
 		w.finish()
 		j.hook = nil
 		if j.count() != before+1 {
@@ -230,7 +231,7 @@ func TestAStepThatWorkInFlightHeldOffIsTakenLater(t *testing.T) {
 	s.deps.Gate.Lock()
 	s.pending = nil
 	s.deps.Gate.Unlock()
-	classedAs(t, held, Busy, capability.ErrBusy)
+	classedAs(t, held, domainlifecycle.Busy, capability.ErrBusy)
 	if len(b.sent) != 0 {
 		t.Fatal("the held Send reached the page")
 	}
@@ -279,10 +280,10 @@ func TestAReadThatWorkInFlightHeldOffIsBusy(t *testing.T) {
 	acks := []error{live.Acknowledge(ctx, "result"), frame}
 	w.finish()
 	for name, err := range calls {
-		if !errors.Is(err, Busy) {
+		if !errors.Is(err, domainlifecycle.Busy) {
 			t.Fatal("not held off", name, err)
 		}
-		classedAs(t, err, Busy, capability.ErrBusy)
+		classedAs(t, err, domainlifecycle.Busy, capability.ErrBusy)
 	}
 	for _, err := range acks {
 		if errors.Is(err, capability.ErrBusy) {
@@ -297,6 +298,6 @@ func TestAnAbsentConversationRefusesEveryCall(t *testing.T) {
 	_, events := live.Events(ctx, 0)
 	_, frame := live.AcknowledgeFrame(ctx, 1)
 	for _, err := range []error{live.Send(ctx, 100), live.Observe(ctx, 100), result, events, frame, live.Acknowledge(ctx, "result"), live.WithConversation(ctx, func(domainconversation.State) error { return nil })} {
-		classedAs(t, err, Invalid, nil)
+		classedAs(t, err, domainlifecycle.Invalid, nil)
 	}
 }

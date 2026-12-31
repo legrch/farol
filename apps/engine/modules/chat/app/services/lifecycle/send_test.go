@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -71,7 +72,7 @@ func TestAPageThatIsGoneBeforeTheSendLeavesTheIntentPending(t *testing.T) {
 				b.gone, last = wait, "dispatch"
 				err = c.Send(context.Background(), 100)
 			}
-			if !errors.Is(err, Unsettled) || j.writes[len(j.writes)-1].Entry.Kind != last || r.calls != 0 || len(b.sent) != 0 {
+			if !errors.Is(err, domainlifecycle.Unsettled) || string(j.writes[len(j.writes)-1].Entry.Kind) != last || r.calls != 0 || len(b.sent) != 0 {
 				t.Fatal(err, j.writes[len(j.writes)-1].Entry.Kind, r.calls, len(b.sent))
 			}
 			if err := closes(s); err != nil {
@@ -106,7 +107,7 @@ func TestAPageThatIsGoneDuringTheSendWritesItAsUnknown(t *testing.T) {
 			if saved && (err != nil || closes(s) != nil) {
 				t.Fatal("a written outcome left a fault:", err)
 			}
-			if !saved && (err == nil || !errors.Is(closes(s), Unsettled)) {
+			if !saved && (err == nil || !errors.Is(closes(s), domainlifecycle.Unsettled)) {
 				t.Fatal("an unconfirmed write closes without a fault:", err)
 			}
 		})
@@ -119,7 +120,7 @@ func TestAMessageThatWasNotHandedOutIsSettledAsNotSent(t *testing.T) {
 		ctx := context.Background()
 		c, _ := createPrepared(t, s)
 		b.unsent = step
-		if err := c.Send(ctx, 100); err != Unavailable {
+		if err := c.Send(ctx, 100); err != domainlifecycle.Unavailable {
 			t.Fatal(step, err)
 		}
 		view := queueView(t, s, c)

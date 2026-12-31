@@ -10,6 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -25,10 +27,10 @@ type dispatch struct {
 func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64, failureResultID string) (*dispatch, error) {
 	s := h.owner
 	if s == nil || prompt == "" || !utf8.ValidString(prompt) || deadlineMillis == 0 || !opaque.Valid(failureResultID) {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if s.deps.Browser == nil {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	var target conversation.Target
 	var intentDigest string
@@ -39,7 +41,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		if target.Mode != "" {
 			digest, err := s.intentDigest(h.fixed, target, prompt)
 			if err != nil || digest != intentDigest {
-				return repo.JournalEntry{}, errMismatch
+				return repo.JournalEntry{}, domainlifecycle.Mismatch
 			}
 		}
 		binding, err := q.ActiveBinding(h.fixed.Identity())
@@ -47,7 +49,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 			return repo.JournalEntry{}, err
 		}
 		after, err := q.Dispatch(binding)
-		return repo.JournalEntry{Binding: h.fixed, Kind: "dispatch", Before: before, After: after, Effect: "send"}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Dispatch, Before: before, After: after, Effect: "send"}, err
 	})
 	if err != nil {
 		return nil, err
@@ -55,7 +57,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
 	}
-	binding := browserBinding(m.entry.After.Binding)
+	binding := browser.BindingOf(m.entry.After.Binding)
 	s.deps.Gate.Lock()
 	if err := s.current(ctx, m); err != nil {
 		s.deps.Gate.Unlock()
@@ -71,7 +73,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		proof, err := s.deps.Browser.VerifySend(request)
 		notHandedOut = errors.Is(err, client.ErrNotHandedOut)
 		if !notHandedOut && errors.Is(err, client.ErrPageGone) {
-			return nil, pageGone()
+			return nil, domainlifecycle.Unsettled
 		}
 		if !notHandedOut && (err != nil || !browser.ValidVerification(request, proof)) {
 			return nil, s.fail(m)
@@ -79,7 +81,7 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		s.deps.Gate.Lock()
 		err = s.current(ctx, m)
 		if err == nil && !notHandedOut && s.usedVerifications[proof.EvidenceID] {
-			err = Unsettled
+			err = domainlifecycle.Unsettled
 			s.unknown = true
 		}
 		if err == nil && !notHandedOut {
@@ -147,19 +149,10 @@ func (h *Handle) send(ctx context.Context, prompt string, deadlineMillis uint64,
 		if outcome != "" {
 			after, err = q.Finish(before.Binding, result)
 		}
-		return repo.JournalEntry{Binding: h.fixed, Kind: "send-settled", Before: before, After: after, Closed: outcome != ""}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: journal.SendSettled, Before: before, After: after, Closed: outcome != ""}, err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return &dispatch{Turn: m.entry.After, NotHandedOut: notHandedOut}, nil
-}
-
-func browserLease(r turn.Reservation) browser.Lease {
-	i := r.Identity
-	return browser.Lease{Identity: browser.RequestIdentity{ProfileID: i.ProfileID, OwnerID: i.OwnerID, SessionID: i.SessionID, TaskID: i.TaskID, TurnID: i.TurnID, OperationID: i.OperationID, TurnGeneration: i.Generation}, BackendGeneration: r.BackendGeneration, SlotOrdinal: r.Ordinal, SlotGeneration: r.Generation}
-}
-func browserBinding(b turn.Binding) browser.Binding {
-	d := b.Document
-	return browser.Binding{ProviderState: browser.ProviderState(d.ProviderState), Lease: browserLease(b.Reservation), ViewID: d.ViewID, ViewGeneration: d.ViewGeneration, DocumentGeneration: d.DocumentGeneration, ConversationID: d.ConversationID}
 }

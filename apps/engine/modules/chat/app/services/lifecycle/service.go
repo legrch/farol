@@ -10,6 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	domainowner "github.com/legrch/farol/apps/engine/modules/chat/domain/owner"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -50,13 +51,13 @@ type Service struct {
 // and real ports. A refused/unknown claim is not retried and returns no owner.
 func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Service, error) {
 	if ctx == nil || deps.Gate == nil || deps.Journal == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if ctx.Err() != nil {
-		return nil, errCancelled
+		return nil, domainlifecycle.Cancelled
 	}
 	if (deps.Browser != nil && (deps.Results == nil || deps.Codec == nil)) || (deps.Results != nil && deps.ResultBytesLimit < 1) {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	queue, err := turn.NewQueue(scope.ProfileID, scope.BackendGeneration)
 	if err != nil {
@@ -64,10 +65,10 @@ func New(ctx context.Context, scope journal.Scope, deps Dependencies) (*Service,
 	}
 	head, err := deps.Journal.OpenFresh(ctx, scope)
 	if err != nil || head == nil || head.Scope != scope || head.Revision != 0 {
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	if ctx.Err() != nil {
-		return nil, errCancelled
+		return nil, domainlifecycle.Cancelled
 	}
 	return &Service{scope: scope, root: head.Root, deps: deps, queue: queue, handles: make(map[string]*Handle), usedVerifications: make(map[string]bool), providerOwners: make(map[string]turn.TurnBinding)}, nil
 }

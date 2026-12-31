@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -26,7 +27,7 @@ func (s *Service) queueConversation(h *Handle, staged *stagedConversation) (*mut
 	if err != nil {
 		return nil, err
 	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: "promote-conversation", Before: before, After: after, IntentDigest: staged.digest})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.PromoteConversation, Before: before, After: after, IntentDigest: staged.digest})
 	m.promotion = staged
 	return m, nil
 }

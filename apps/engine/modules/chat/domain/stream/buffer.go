@@ -7,6 +7,7 @@ import (
 	"math"
 
 	opaque "github.com/legrch/farol/apps/engine/kernel/domain/id"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
 type Code string
@@ -34,6 +35,11 @@ type Scope struct {
 
 func (s Scope) valid() bool {
 	return opaque.Valid(s.ProfileID) && opaque.Valid(s.BackendGeneration) && opaque.Valid(s.OwnerID) && opaque.Valid(s.SessionID) && opaque.Valid(s.TaskID) && opaque.Valid(s.TurnID) && s.TurnGeneration > 0
+}
+
+// ScopeOf is the delivery scope of one admitted turn.
+func ScopeOf(b turn.TurnBinding) Scope {
+	return Scope{ProfileID: b.ProfileID, BackendGeneration: b.BackendGeneration, OwnerID: b.OwnerID, SessionID: b.SessionID, TaskID: b.TaskID, TurnID: b.TurnID, TurnGeneration: b.TurnGeneration}
 }
 
 type Kind string

@@ -17,6 +17,7 @@ import (
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/browser"
@@ -564,10 +565,10 @@ func TestRetentionCapacityDoesNotPublishFalseCompletedResultOrResend(t *testing.
 			t.Fatal(err)
 		}
 	}
-	if err := c.Observe(ctx, deadline); !errors.Is(err, lifecycle.Unsettled) {
+	if err := c.Observe(ctx, deadline); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("storage failure became known result", err)
 	}
-	if got, err := c.Result(ctx); got != nil || !errors.Is(err, lifecycle.Unsettled) {
+	if got, err := c.Result(ctx); got != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("false completed delivery", err)
 	}
 	before := len(exchange.calls)

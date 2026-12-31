@@ -17,6 +17,7 @@ import (
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -252,13 +253,13 @@ func TestVerificationMismatchNeverCallsSend(t *testing.T) {
 			s, b, _, _ := conversationOwner(t)
 			c, _ := createPrepared(t, s)
 			b.verifyFault = fault
-			if err := c.Send(context.Background(), 100); err != Unsettled {
+			if err := c.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
 				t.Fatalf("send=%v", err)
 			}
 			if len(b.sent) != 0 || len(b.verifies) != 1 {
 				t.Fatal("verification failure sent")
 			}
-			if err := c.Send(context.Background(), 100); err != Unsettled {
+			if err := c.Send(context.Background(), 100); err != domainlifecycle.Unsettled {
 				t.Fatal("unknown verification retried")
 			}
 			if len(b.verifies) != 1 || len(b.sent) != 0 {
@@ -331,7 +332,7 @@ func TestSemanticRedrawEqualBlocksAndChangedCommittedBlock(t *testing.T) {
 	if deltas != 2 || c.handle.output.Text() != "samesame" {
 		t.Fatal("text identity dedup lost repeated paragraph")
 	}
-	if err := c.Observe(context.Background(), 100); err != Unsettled {
+	if err := c.Observe(context.Background(), 100); err != domainlifecycle.Unsettled {
 		t.Fatal("mutated committed output published")
 	}
 	if len(b.sent) != 1 {
@@ -365,7 +366,7 @@ func TestFrameACKDoesNotAcknowledgeResultAndReplayIsExact(t *testing.T) {
 	if err != nil || len(replay) != len(frames)-3 || string(replay[0].Data) != string(frames[3].Data) {
 		t.Fatal("reconnect order changed")
 	}
-	if _, err := followOn(s, context.Background(), c, followInput()); err != Unsettled {
+	if _, err := followOn(s, context.Background(), c, followInput()); err != domainlifecycle.Unsettled {
 		t.Fatal("socket delivery released")
 	}
 }
@@ -391,7 +392,7 @@ func TestFrozenOwnerCanSettleButRetirementRefusesActiveObservation(t *testing.T)
 		t.Fatal(err)
 	}
 	b.observeHook = func(domainbrowser.ObserveRequest) {
-		if _, err := retired(s, context.Background()); err != Busy {
+		if _, err := retired(s, context.Background()); err != domainlifecycle.Busy {
 			t.Fatalf("retirement during Observe=%v", err)
 		}
 	}
@@ -406,7 +407,7 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 		t.Run(fmt.Sprint(ack), func(t *testing.T) {
 			s, b, j, _ := conversationOwner(t)
 			c, _ := createPrepared(t, s)
-			c.handle.frames, _ = stream.New(streamScope(c.handle.fixed), stream.Limits{Frames: 4, FrameBytes: 1024, Bytes: 4096})
+			c.handle.frames, _ = stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{Frames: 4, FrameBytes: 1024, Bytes: 4096})
 			block := domainbrowser.Observation{Kind: domainbrowser.AnswerDelta, UserTurnID: "user-1", ReplyID: "reply-1", SegmentID: "block", Text: "one"}
 			second := block
 			second.SegmentID = "second"
@@ -431,7 +432,7 @@ func TestBackpressureIsBoundedAndFrameACKAllowsContiguousReconnect(t *testing.T)
 			writes := j.count()
 			err := c.Observe(context.Background(), 100)
 			if !ack {
-				if err != Unsettled || j.count() != writes || c.handle.output.Text() != "one" {
+				if err != domainlifecycle.Unsettled || j.count() != writes || c.handle.output.Text() != "one" {
 					t.Fatal("overflow published partial state")
 				}
 				return
@@ -471,7 +472,7 @@ func TestPrivateBytesAndSelectionConflictBeforeEffects(t *testing.T) {
 	if _, err := prepareOn(s, ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != errMismatch {
+	if _, err := sendOn(s, ctx, c.handle, "changed prompt", 100, i.Binding.OperationID); err != domainlifecycle.Mismatch {
 		t.Fatalf("changed Send=%v", err)
 	}
 	if len(b.sent) != 0 || len(b.verifies) != 0 {
@@ -535,7 +536,7 @@ func TestMissingResolutionProofAndInvalidTranslationAreExplicit(t *testing.T) {
 	wrong := i
 	wrong.Resolution = selection.ModelResolution{RequestedAlias: "alias", RequestedExecutor: "farol", Resolved: i.Selection, ConfigSHA256: strings.Repeat("a", 64), TranslationID: "fixture"}
 	wrong.Resolution.Resolved.ModelID = "different"
-	if _, err := createOn(s, ctx, wrong); err != Invalid {
+	if _, err := createOn(s, ctx, wrong); err != domainlifecycle.Invalid {
 		t.Fatalf("crossed resolution=%v", err)
 	}
 	if len(b.prepares) != 0 || len(b.sent) != 0 {
@@ -624,7 +625,7 @@ func conversationBytePrefix(t *testing.T, s *Service, browser *conversationBrows
 			t.Fatal("prefix delivery published a terminal")
 		}
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, Unsettled) || retained.calls != 0 || len(retained.payload) != 0 {
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) || retained.calls != 0 || len(retained.payload) != 0 {
 		t.Fatalf("prefix became retained success: result=%+v err=%v retains=%d", result, err, retained.calls)
 	}
 	if err := c.WithConversation(ctx, func(state conversation.State) error {
@@ -682,7 +683,7 @@ func TestConversationOutputByteBoundaries(t *testing.T) {
 				if err != nil || conversationByteDeltas(t, frames) != text {
 					t.Fatalf("incremental output changed bytes: err=%v", err)
 				}
-				if result, err := c.Result(ctx); result != nil || !errors.Is(err, Unsettled) || retained.calls != 0 {
+				if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) || retained.calls != 0 {
 					t.Fatal("full text without Completed became success")
 				}
 				var captured store.RetainRequest
@@ -732,17 +733,17 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow did not fence observation: %v", err)
 	}
-	if result, err := c.Result(ctx); result != nil || !errors.Is(err, Unsettled) {
+	if result, err := c.Result(ctx); result != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow exposed truncated success: result=%+v err=%v", result, err)
 	}
-	if frames, err := c.Events(ctx, 0); frames != nil || !errors.Is(err, Unsettled) {
+	if frames, err := c.Events(ctx, 0); frames != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow exposed a stream after owner fencing: frames=%d err=%v", len(frames), err)
 	}
 	called := false
-	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, Unsettled) || called {
+	if err := c.WithConversation(ctx, func(conversation.State) error { called = true; return nil }); !errors.Is(err, domainlifecycle.Unsettled) || called {
 		t.Fatal("overflow granted a settled conversation projection")
 	}
 	if err := c.handle.WithCurrent(ctx, func(current *capability.CurrentTurn) error {
@@ -753,36 +754,36 @@ func conversationByteOverflow(t *testing.T, s *Service, c *Conversation, browser
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, Unsettled) {
+	if next, err := followOn(s, ctx, c, followInput()); next != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted Follow: conversation=%p err=%v", next, err)
 	}
-	if err := c.Acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, Unsettled) {
+	if err := c.Acknowledge(ctx, c.handle.fixed.OperationID); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted result ACK: %v", err)
 	}
-	if ack, err := c.AcknowledgeFrame(ctx, early[len(early)-1].Sequence); ack != "" || !errors.Is(err, Unsettled) {
+	if ack, err := c.AcknowledgeFrame(ctx, early[len(early)-1].Sequence); ack != "" || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted frame ACK: ack=%s err=%v", ack, err)
 	}
-	if err := c.Observe(ctx, 100); !errors.Is(err, Unsettled) {
+	if err := c.Observe(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted observation retry: %v", err)
 	}
-	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, Unsettled) {
+	if _, err := c.handle.transition(ctx, awaitOwner(before.Binding)); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted an owner wait: %v", err)
 	}
-	if err := c.Send(ctx, 100); !errors.Is(err, Unsettled) {
+	if err := c.Send(ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted replacement Send: %v", err)
 	}
-	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, Unsettled) {
+	if binding, err := prepareOn(s, ctx, 100); binding != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatalf("overflow granted Prepare: binding=%+v err=%v", binding, err)
 	}
 	for _, in := range []conversation.Input{input("1"), input("2")} {
-		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, Unsettled) {
+		if next, err := createOn(s, ctx, in); next != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 			t.Fatalf("overflow granted replay/replacement admission: conversation=%p err=%v", next, err)
 		}
 	}
 	// Public methods truthfully refuse reads after fencing. Inspect only the
 	// already committed candidate to exclude hidden terminal/truncated publication.
 	after, err := s.queue.Snapshot(c.handle.fixed.Identity())
-	stored, frameErr := c.handle.frames.After(streamScope(c.handle.fixed), 0)
+	stored, frameErr := c.handle.frames.After(stream.ScopeOf(c.handle.fixed), 0)
 	if err != nil || frameErr != nil || before != after || !reflect.DeepEqual(stored, early) || c.handle.frames.Snapshot().Terminal || c.handle.output.Text() != prefix || c.handle.output.Complete || c.handle.sourceSequence != 2 || c.handle.releasedRevision != 0 || !s.unknown {
 		t.Fatalf("overflow changed committed state: snapshot=%v frames=%v", err, frameErr)
 	}
@@ -798,7 +799,7 @@ func TestConversationEscapedFrameByteBudget(t *testing.T) {
 	c, early, observed := conversationBytePrefix(t, s, browser, retained, corpus.prefix)
 	// A bounded white-box budget injects a narrower delivery frame capacity;
 	// raw output still fits 8192 bytes, but each NUL encodes as six JSON bytes.
-	buffer, err := stream.New(streamScope(c.handle.fixed), stream.Limits{Frames: 128, FrameBytes: 8192, Bytes: 65536})
+	buffer, err := stream.New(stream.ScopeOf(c.handle.fixed), stream.Limits{Frames: 128, FrameBytes: 8192, Bytes: 65536})
 	if err != nil {
 		t.Fatal(err)
 	}

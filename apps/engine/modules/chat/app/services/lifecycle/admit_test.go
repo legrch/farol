@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -31,7 +32,7 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	}
 	changed = route("2")
 	changed.BackendGeneration = "other"
-	if _, err := admitOn(s, context.Background(), changed, intentDigest); !errors.Is(err, errMismatch) {
+	if _, err := admitOn(s, context.Background(), changed, intentDigest); !errors.Is(err, domainlifecycle.Mismatch) {
 		t.Fatal("wrong incarnation", err)
 	}
 	if _, err := admitOn(s, context.Background(), route("2"), "private body"); !errors.Is(err, turn.Invalid) {
@@ -49,11 +50,11 @@ func TestActualAdmissionMintsFixedHandleOnlyAfterKnownCommit(t *testing.T) {
 	}
 	expectCurrent(t, h, true)
 	other, _, _, _ := owner(t)
-	if _, err := other.stage(context.Background(), h, false, nil); !errors.Is(err, Invalid) {
+	if _, err := other.stage(context.Background(), h, false, nil); !errors.Is(err, domainlifecycle.Invalid) {
 		t.Fatal("foreign handle accepted", err)
 	}
 	forged := *h
-	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, errMismatch) {
+	if err := forged.WithCurrent(context.Background(), func(*capability.CurrentTurn) error { t.Fatal("copied handle became authority"); return nil }); !errors.Is(err, domainlifecycle.Mismatch) {
 		t.Fatal(err)
 	}
 }
@@ -64,13 +65,13 @@ func TestJournalPublicationBeforeLostReplyNeverMintsAdmission(t *testing.T) {
 			s, j, b, _ := owner(t)
 			j.fault = fault
 			h, err := admitOn(s, context.Background(), route("1"), intentDigest)
-			if h != nil || !errors.Is(err, Unsettled) || j.count() != 1 {
+			if h != nil || !errors.Is(err, domainlifecycle.Unsettled) || j.count() != 1 {
 				t.Fatal("unknown admission", h, err)
 			}
-			if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, Unsettled) || j.count() != 1 {
+			if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != 1 {
 				t.Fatal("journal retried", err)
 			}
-			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, Unsettled) {
+			if _, err := prepareOn(s, context.Background(), 1000); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal(err)
 			}
 			if prepares, sends := b.counts(); prepares != 0 || sends != 0 {

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -29,21 +30,21 @@ func TestPendingWriteWithdrawsBeforeIOAndLateCommitCannotUndoCancel(t *testing.T
 	if view, err := s.queue.Snapshot(h.fixed.Identity()); err != nil || view.Phase != turn.Admitted {
 		t.Fatal("uncommitted candidate published", view, err)
 	}
-	if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, Busy) {
+	if _, err := applyOn(s, context.Background(), h, enqueue()); !errors.Is(err, domainlifecycle.Busy) {
 		t.Fatal("parallel journal writer", err)
 	}
-	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, Unsettled) {
+	if _, err := cancelOn(s, context.Background(), h, "cancel"); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("pending cancel became settled absence", err)
 	}
 	close(release)
-	if err := <-done; !errors.Is(err, Unsettled) {
+	if err := <-done; !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("late commit won", err)
 	}
 	expectUnavailable(t, h)
 	if j.count() != 2 || s.revision != 1 {
 		t.Fatal("late commit changed live revision")
 	}
-	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, Unsettled) {
+	if _, err := admitOn(s, context.Background(), route("1"), intentDigest); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("rebound after revoke", err)
 	}
 }

@@ -2,6 +2,8 @@ package lifecycle
 
 import (
 	"context"
+
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 )
 
 // FreezeAdmissionsCommand takes nothing: the freeze covers the whole owner.
@@ -14,16 +16,16 @@ type FreezeAdmissionsResult struct{}
 // admission, reservation and Send are refused before any IO. There is no thaw.
 func (s *Service) FreezeAdmissions(ctx context.Context, _ FreezeAdmissionsCommand) (*FreezeAdmissionsResult, error) {
 	if s == nil || ctx == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if ctx.Err() != nil {
-		return nil, errCancelled
+		return nil, domainlifecycle.Cancelled
 	}
 	s.frozen = true
 	if s.unknown {
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	return &FreezeAdmissionsResult{}, nil
 }

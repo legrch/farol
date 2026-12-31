@@ -8,6 +8,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -27,10 +29,10 @@ type PrepareNextResult struct {
 func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*PrepareNextResult, error) {
 	deadlineMillis := cmd.DeadlineMillis
 	if s == nil || ctx == nil || deadlineMillis == 0 {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if s.deps.Browser == nil {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
@@ -47,7 +49,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	h := s.handles[reservation.Identity.OperationID]
 	if h == nil || h.closed || h.fixed.Identity() != reservation.Identity {
 		s.deps.Gate.Unlock()
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	before, err := s.queue.Snapshot(reservation.Identity)
 	if err != nil {
@@ -59,7 +61,7 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		s.deps.Gate.Unlock()
 		return nil, err
 	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: "reserve", Before: before, After: after, Effect: "prepare"})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: h.fixed, Kind: journal.Reserve, Before: before, After: after, Effect: "prepare"})
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, false); err != nil {
 		return nil, err
@@ -76,13 +78,18 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 	if frozen {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
-	lease := browserLease(reservation)
+	lease := browser.LeaseOf(reservation)
 	reply, err := s.deps.Browser.Prepare(client.PrepareRequest{Target: h.target, Lease: lease, DeadlineMillis: deadlineMillis})
 	if errors.Is(err, client.ErrNotHandedOut) {
 		return s.withdrawPrepare(ctx, m, queued)
 	}
 	if errors.Is(err, client.ErrPageGone) {
-		return nil, pageGone()
+		// The pipe to the desktop ended while this step still waited for the
+		// page. As after a passed deadline nothing is settled: the intent stays
+		// pending, in the journal and here, so no other write can follow. It is
+		// not the owner's fault state, because everything that had to be
+		// written is written.
+		return nil, domainlifecycle.Unsettled
 	}
 	if err != nil || reply == nil || reply.Binding.Lease != lease {
 		return nil, s.fail(m)
@@ -98,14 +105,14 @@ func (s *Service) PrepareNext(ctx context.Context, cmd PrepareNextCommand) (*Pre
 		if h.target.Mode == conversation.OwnedSaved {
 			owned, exists := s.providerOwners[binding.ConversationID]
 			if !exists || !conversation.SameOwner(owned, h.fixed) {
-				return repo.JournalEntry{}, errMismatch
+				return repo.JournalEntry{}, domainlifecycle.Mismatch
 			}
 		}
 		after, err := q.Bind(reservation, turn.Document{ProviderState: turn.ProviderState(binding.ProviderState), ViewID: binding.ViewID, ViewGeneration: binding.ViewGeneration, DocumentGeneration: binding.DocumentGeneration, ConversationID: binding.ConversationID})
 		if err == nil && reply.Readiness == client.OwnerRequired {
 			after, err = q.AwaitOwner(after.Binding)
 		}
-		return repo.JournalEntry{Binding: h.fixed, Kind: "prepared", Before: before, After: after}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Prepared, Before: before, After: after}, err
 	})
 	if err != nil {
 		return nil, err
@@ -135,19 +142,13 @@ func (s *Service) withdrawPrepare(ctx context.Context, m *mutation, before *turn
 	if err != nil {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	m.candidate, m.frames, m.undoes, h.closed = candidate, frames, true, true
-	m.entry = repo.JournalEntry{Binding: h.fixed, Kind: "cancel", Before: m.entry.Before, After: after, Closed: true}
+	m.entry = repo.JournalEntry{Binding: h.fixed, Kind: journal.Cancel, Before: m.entry.Before, After: after, Closed: true}
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err
 	}
-	return &PrepareNextResult{Withdrawn: h.fixed}, Unavailable
+	return &PrepareNextResult{Withdrawn: h.fixed}, domainlifecycle.Unavailable
 }
-
-// pageGone ends a step that was still waiting for the page when the pipe to the
-// desktop ended. As after a passed deadline nothing is settled: the intent stays
-// pending, in the journal and here, so no other write can follow. It is not the
-// owner's fault state, because everything that had to be written is written.
-func pageGone() error { return Unsettled }

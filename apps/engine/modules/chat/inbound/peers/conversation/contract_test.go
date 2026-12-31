@@ -12,6 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainbrowser "github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	domainjournal "github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -157,7 +158,7 @@ func TestFacadeRefusesTypedNilServiceLikeAMissingOne(t *testing.T) {
 		"withdraw": func() error { return f.WithdrawReadIntent(ctx, &conversation.ReadIntent{}) },
 	} {
 		var failure *conversation.Failure
-		if err := call(); !errors.As(err, &failure) || failure.Code != string(lifecycle.Invalid) || failure.Source != "chat-conversation" {
+		if err := call(); !errors.As(err, &failure) || failure.Code != string(domainlifecycle.Invalid) || failure.Source != "chat-conversation" {
 			t.Fatal(name, err)
 		}
 	}

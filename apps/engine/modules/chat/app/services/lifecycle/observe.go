@@ -6,6 +6,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -18,7 +19,7 @@ import (
 // nothing more to show: another observation may have come first.
 func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	if c == nil || c.owner == nil || c.handle == nil || ctx == nil || deadline == 0 {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	s, h := c.owner, c.handle
 	s.deps.Gate.Lock()
@@ -28,7 +29,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	}
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	before, err := s.queue.Snapshot(h.fixed.Identity())
 	if err == nil && before.SendIntent && (before.Phase == turn.Unknown || h.releasedRevision != 0) {
@@ -37,25 +38,25 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	}
 	if err != nil || !before.Bound || !before.SendIntent {
 		s.deps.Gate.Unlock()
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	if h.observing {
 		s.deps.Gate.Unlock()
-		return Busy
+		return domainlifecycle.Busy
 	}
-	request := browser.ObserveRequest{Binding: browserBinding(before.Binding), AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
+	request := browser.ObserveRequest{Binding: browser.BindingOf(before.Binding), AfterSequence: h.sourceSequence, Limit: 1, DeadlineMillis: deadline}
 	h.observing = true
 	s.deps.Gate.Unlock()
 	defer func() { s.deps.Gate.Lock(); h.observing = false; s.deps.Gate.Unlock() }()
 	reply, err := s.deps.Browser.Observe(request)
 	// No browser was asked, so nothing was read.
 	if errors.Is(err, client.ErrNotHandedOut) {
-		return Unavailable
+		return domainlifecycle.Unavailable
 	}
 	// A read that the end of the pipe cut leaves what is known as it is, and
 	// does not stand in the way of a Send that still has to be written.
 	if errors.Is(err, client.ErrPageGone) {
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	if err != nil {
 		return h.observationFailure()
@@ -66,23 +67,23 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	s.deps.Gate.Lock()
 	if !c.member() {
 		s.deps.Gate.Unlock()
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	current, snapshotErr := s.queue.Snapshot(h.fixed.Identity())
 	if s.unknown || s.retiring || s.retired != nil || snapshotErr != nil || current.Binding != before.Binding || h.sourceSequence != request.AfterSequence {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	if ctx.Err() != nil {
 		s.deps.Gate.Unlock()
-		return errCancelled
+		return domainlifecycle.Cancelled
 	}
 	// The event was only read, so another writer or a turn that moved under the
 	// read leaves nothing uncertain.
 	if s.pending != nil || current != before {
 		s.deps.Gate.Unlock()
-		return Busy
+		return domainlifecycle.Busy
 	}
 	state, frames, quiescence := h.output, h.frames.Clone(), h.quiescence
 	s.deps.Gate.Unlock()
@@ -115,11 +116,11 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		}
 	case browser.Quiescent:
 		if !before.HasResult || !state.Names(event.UserTurnID, event.ReplyID) {
-			err = errMismatch
+			err = domainlifecycle.Mismatch
 		}
 	case browser.Refused, browser.OutcomeUnknown:
 		if !state.Ends(event.UserTurnID, event.ReplyID) {
-			err = errMismatch
+			err = domainlifecycle.Mismatch
 			break
 		}
 		code := "PROVIDER_REFUSED"
@@ -131,7 +132,7 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	case browser.Status, browser.Commentary:
 		// No fabricated reasoning/token/tool events or private Activity text.
 	default:
-		err = Invalid
+		err = domainlifecycle.Invalid
 	}
 	if err != nil {
 		return h.observationFailure()
@@ -174,8 +175,8 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 		err = h.releaseIfReady(internal, *view)
 	}
 	// Only stage answers Busy, ahead of its journal write.
-	if errors.Is(err, Busy) {
-		return Busy
+	if errors.Is(err, domainlifecycle.Busy) {
+		return domainlifecycle.Busy
 	}
 	if err != nil {
 		return h.observationFailure()
@@ -185,11 +186,11 @@ func (c *Conversation) Observe(ctx context.Context, deadline uint64) error {
 	// The event is written by now, so another writer's pending entry does not
 	// keep it from being published.
 	if !c.member() {
-		return errMismatch
+		return domainlifecycle.Mismatch
 	}
 	if s.unknown || ctx.Err() != nil || s.retiring || s.retired != nil {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	h.output, h.frames, h.sourceSequence = state, frames, event.Sequence
 	return nil
@@ -207,5 +208,5 @@ func (h *Handle) observationFailure() error {
 	if s.handles[h.fixed.OperationID] == h {
 		s.unknown = true
 	}
-	return Unsettled
+	return domainlifecycle.Unsettled
 }

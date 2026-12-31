@@ -19,6 +19,7 @@ import (
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/handoff"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -680,7 +681,7 @@ func TestActualUnknownWithdrawalCannotSupplyHandoffOrigin(t *testing.T) {
 				t.Fatal("unknown withdrawal succeeded")
 			}
 			origin, err := retired(actual, ctx)
-			if origin != nil || !errors.Is(err, lifecycle.Unsettled) {
+			if origin != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("unknown minted origin", err)
 			}
 			m := &memoryStore{}

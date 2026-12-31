@@ -6,6 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/store"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -29,18 +31,18 @@ type mutation struct {
 // in flight, retaining coherent global queue/slot ownership without partial merge.
 func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive func(*turn.Queue, turn.Snapshot) (repo.JournalEntry, error)) (*mutation, error) {
 	if s == nil || ctx == nil || h == nil || h.owner != s {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	s.deps.Gate.Lock()
 	defer s.deps.Gate.Unlock()
 	if s.handles[h.fixed.OperationID] != h {
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	// Refused ahead of any closure: an Enqueue here would reserve and Send the
 	// turn past its check, and a Cancel would settle what its consumer holds.
 	if h.staged != nil {
 		if s.unknown {
-			return nil, Unsettled
+			return nil, domainlifecycle.Unsettled
 		}
 		return nil, turn.Transition
 	}
@@ -55,16 +57,16 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 		if closing {
 			h.closed = true
 			s.unknown = true
-			return nil, Unsettled
+			return nil, domainlifecycle.Unsettled
 		}
-		return nil, Busy
+		return nil, domainlifecycle.Busy
 	}
 	if closing && s.pending != nil && ctx.Value(rereadKey{}) != h {
 		h.closed = true
 		s.unknown = true
 		// Pointer plus monotonic closure invalidates the exact candidate even at
 		// counter saturation. No late success may publish it or re-open the route.
-		return nil, Unsettled
+		return nil, domainlifecycle.Unsettled
 	}
 	if err := s.settlementAvailable(ctx); err != nil {
 		return nil, err
@@ -78,15 +80,11 @@ func (s *Service) stage(ctx context.Context, h *Handle, closing bool, derive fun
 	if err != nil {
 		return nil, err
 	}
-	if h.replaced && entry.Kind == "enqueue" {
+	if h.replaced && entry.Kind == journal.Enqueue {
 		return nil, turn.Transition
 	}
-	if s.frozen {
-		switch entry.Kind {
-		case "cancel", "finish", "accept", "delta", "await-owner", "acknowledge", "settle", "release":
-		default:
-			return nil, errFrozen
-		}
+	if s.frozen && !entry.Kind.Settles() {
+		return nil, domainlifecycle.Frozen
 	}
 	if closing {
 		h.closed = true
@@ -106,24 +104,24 @@ func (s *Service) available(ctx context.Context) error {
 		return err
 	}
 	if s.frozen {
-		return errFrozen
+		return domainlifecycle.Frozen
 	}
 	return nil
 }
 
 func (s *Service) settlementAvailable(ctx context.Context) error {
 	if ctx.Err() != nil {
-		return errCancelled
+		return domainlifecycle.Cancelled
 	}
 	if s.unknown || s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	if s.pending != nil || s.retiring {
-		return Busy
+		return domainlifecycle.Busy
 	}
 	if s.retired != nil {
-		return errFrozen
+		return domainlifecycle.Frozen
 	}
 	return nil
 }
@@ -140,10 +138,10 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 		return err
 	}
 	if m.retained != nil {
-		if (m.entry.Kind != "finish" && m.entry.Kind != "send-settled") || !m.entry.After.HasResult || m.entry.After.Result != m.retained.Result || m.entry.Binding != m.retained.Binding {
+		if (m.entry.Kind != journal.Finish && m.entry.Kind != journal.SendSettled) || !m.entry.After.HasResult || m.entry.After.Result != m.retained.Result || m.entry.Binding != m.retained.Binding {
 			s.unknown = true
 			s.deps.Gate.Unlock()
-			return Unsettled
+			return domainlifecycle.Unsettled
 		}
 		m.entry.ResultPublication = m.retained.Publication
 	}
@@ -161,29 +159,29 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 	}
 	if err != nil || receipt == nil || receipt.Write != write || s.revision != at {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	s.revision, s.queue = write.Revision, m.candidate
 	if s.revision == math.MaxUint64 || s.fence == math.MaxUint64 {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	if publish {
 		switch m.entry.Kind {
-		case "enqueue":
+		case journal.Enqueue:
 			m.handle.unqueued = nil
-		case "finish", "send-settled":
+		case journal.Finish, journal.SendSettled:
 			if m.retained != nil {
 				copy := *m.retained
 				m.handle.retained = &copy
 			}
-		case "cancel":
+		case journal.Cancel:
 			if m.readWithdrawal {
 				return s.stageReadWithdrawalACK(m)
 			}
 			if m.undoes {
 				// Nothing will start it, as if its queueing had been refused.
-				m.handle.unqueued, m.handle.prompt = Unavailable, ""
+				m.handle.unqueued, m.handle.prompt = domainlifecycle.Unavailable, ""
 			}
 			if m.frames != nil {
 				m.handle.prompt, m.handle.frames = "", m.frames
@@ -192,9 +190,9 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 			if m.promotion != nil {
 				m.publishPromotion()
 			}
-		case "promote-conversation":
+		case journal.PromoteConversation:
 			m.publishPromotion()
-		case "admit":
+		case journal.Admit:
 			s.handles[m.handle.fixed.OperationID] = m.handle
 			if c := m.handle.conversation; c != nil {
 				// A latest turn that c does not follow was never queued.
@@ -203,22 +201,22 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 				}
 				c.root.latest = c
 			}
-		case "prepared", "accept":
+		case journal.Prepared, journal.Accept:
 			if c := m.handle.conversation; c != nil {
 				if cid := m.entry.After.Binding.Document.ConversationID; cid != "" {
 					c.providerID = cid
 					s.providerOwners[cid] = m.handle.fixed
 				}
 			}
-		case "acknowledge":
+		case journal.Acknowledge:
 			if m.handle.ackRevision == 0 {
 				m.handle.ackRevision = write.Revision
 			}
-		case "settle":
+		case journal.Settle:
 			if m.handle.settledRevision == 0 {
 				m.handle.quiescence, m.handle.settledRevision = m.entry.Quiescence, write.Revision
 			}
-		case "release":
+		case journal.Release:
 			m.handle.releasedRevision = write.Revision
 		}
 		s.pending = nil
@@ -229,18 +227,18 @@ func (s *Service) commit(ctx context.Context, m *mutation, publish bool) error {
 func (s *Service) current(ctx context.Context, m *mutation) error {
 	if ctx.Err() != nil {
 		s.unknown = true
-		return errCancelled
+		return domainlifecycle.Cancelled
 	}
 	// Admission alone starts with an empty slot. Every later write must
 	// still own the original handle, even after an unlocked call.
 	want := m.handle
-	if m.entry.Kind == "admit" {
+	if m.entry.Kind == journal.Admit {
 		want = nil
 	}
 	if s.unknown || s.pending != m || s.fence != m.fence || s.revision == math.MaxUint64 ||
 		m.handle.owner != s || m.handle.fixed != m.entry.Binding || s.handles[m.entry.Binding.OperationID] != want {
 		s.unknown = true
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	return nil
 }
@@ -251,7 +249,7 @@ func (s *Service) fail(m *mutation) error {
 	if s.pending == m {
 		s.unknown = true
 	}
-	return Unsettled
+	return domainlifecycle.Unsettled
 }
 
 func (s *Service) effectCurrent(ctx context.Context, m *mutation) error {
@@ -273,7 +271,7 @@ func (s *Service) settle(ctx context.Context, m *mutation, derive func(*turn.Que
 	if err != nil {
 		s.unknown = true
 		s.deps.Gate.Unlock()
-		return Unsettled
+		return domainlifecycle.Unsettled
 	}
 	m.candidate, m.entry = candidate, entry
 	if entry.Closed {

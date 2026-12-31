@@ -271,9 +271,9 @@ func (j *chatJournal) Commit(_ context.Context, w repo.JournalWrite) (*repo.Jour
 	j.revision = w.Revision
 	j.entries = append(j.entries, w.Entry)
 	if j.after != nil {
-		j.after(w.Entry.Kind)
+		j.after(string(w.Entry.Kind))
 	}
-	if w.Entry.Kind == j.fail {
+	if string(w.Entry.Kind) == j.fail {
 		return nil, errors.New("controlled publication ACK lost")
 	}
 	return &repo.JournalReceipt{Write: w}, nil

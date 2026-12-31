@@ -19,6 +19,7 @@ import (
 	app "github.com/legrch/farol/apps/engine/modules/chat/app/services/lifecycle"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -293,7 +294,7 @@ func nativeLostRetirementACK(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := nativeKnownTerminalTurn(t, owner, nativeRetirementScope(root, "lost-ack"))
-	if proof, err := retired(owner, context.Background()); proof != nil || !errors.Is(err, app.Unsettled) {
+	if proof, err := retired(owner, context.Background()); proof != nil || !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal("lost ACK minted a qualified live-owner proof", err)
 	}
 	value, before := nativeRetirementPublication(t, root, limits)
@@ -643,7 +644,7 @@ func TestNativeStagedPromotionJournalReopens(t *testing.T) {
 			kinds := []string{}
 			for _, w := range n.reopen(t) {
 				if w.Entry.Kind != "reserve" && w.Entry.Kind != "prepared" {
-					kinds = append(kinds, w.Entry.Kind)
+					kinds = append(kinds, string(w.Entry.Kind))
 				}
 			}
 			if !reflect.DeepEqual(kinds, c.kinds) {
@@ -666,7 +667,7 @@ func TestNativePromotionCrashBeforeItsCancelReplaysAsQueued(t *testing.T) {
 			t.Error(err)
 		}
 		return false
-	}); !errors.Is(err, app.Unsettled) {
+	}); !errors.Is(err, domainlifecycle.Unsettled) {
 		t.Fatal(err)
 	}
 	writes := n.reopen(t)

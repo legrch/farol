@@ -7,6 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/client"
 	domainconversation "github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -32,7 +33,7 @@ func (c *Conversations) Create(ctx context.Context, input domainconversation.Inp
 }
 
 func (c *Conversations) CreateAuthorized(ctx context.Context, input domainconversation.Input, authorization capability.SendAuthorization) (capability.LiveConversation, error) {
-	created, err := c.owner.Authorized(ctx, input, authorization)
+	created, err := c.owner.authorized(ctx, input, authorization)
 	if created == nil {
 		return nil, err
 	}
@@ -43,7 +44,7 @@ func (c *Conversations) CreateAuthorized(ctx context.Context, input domainconver
 func (c *Conversations) Follow(ctx context.Context, previous capability.LiveConversation, input domainconversation.Input) (capability.LiveConversation, error) {
 	live, ok := previous.(Live)
 	if !ok {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	followed, err := c.owner.Follow(ctx, live.Conversation, input)
 	if followed == nil {
@@ -59,7 +60,7 @@ func (c *Conversations) PrepareNext(ctx context.Context, deadline uint64) (*turn
 	prepared, err := c.owner.PrepareNext(ctx, PrepareNextCommand{DeadlineMillis: deadline})
 	if err != nil {
 		if prepared != nil {
-			return &prepared.Withdrawn, known(err, Unavailable, client.ErrNotHandedOut)
+			return &prepared.Withdrawn, known(err, domainlifecycle.Unavailable, client.ErrNotHandedOut)
 		}
 		return nil, busy(known(err, turn.Capacity, capability.ErrFull))
 	}
@@ -84,11 +85,11 @@ func (l Live) Admission() (turn.TurnBinding, bool) {
 }
 
 func (l Live) Send(ctx context.Context, deadline uint64) error {
-	return known(busy(l.Conversation.Send(ctx, deadline)), Unavailable, client.ErrNotHandedOut)
+	return known(busy(l.Conversation.Send(ctx, deadline)), domainlifecycle.Unavailable, client.ErrNotHandedOut)
 }
 
 func (l Live) Observe(ctx context.Context, deadline uint64) error {
-	return known(busy(l.Conversation.Observe(ctx, deadline)), Unavailable, client.ErrNotHandedOut)
+	return known(busy(l.Conversation.Observe(ctx, deadline)), domainlifecycle.Unavailable, client.ErrNotHandedOut)
 }
 
 func (l Live) WithConversation(ctx context.Context, inspect func(domainconversation.State) error) error {
@@ -105,7 +106,7 @@ func (l Live) Result(ctx context.Context) (*domainconversation.Result, error) {
 func (l Live) AcknowledgeResult(ctx context.Context, binding turn.TurnBinding, resultID string) error {
 	original, ok := l.Admission()
 	if !ok {
-		return Invalid
+		return domainlifecycle.Invalid
 	}
 	if original != binding {
 		return turn.Correlation
@@ -118,7 +119,7 @@ func (l Live) Events(ctx context.Context, after uint64) ([]stream.Frame, error) 
 	return frames, busy(err)
 }
 
-func busy(err error) error { return known(err, Busy, capability.ErrBusy) }
+func busy(err error) error { return known(err, domainlifecycle.Busy, capability.ErrBusy) }
 
 // known makes err also the port's sentinel when it is code, and leaves every
 // other error as it is.

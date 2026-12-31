@@ -4,6 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/stream"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
@@ -22,10 +24,10 @@ func (o Owner) Admit(ctx context.Context, binding turn.TurnBinding, digest strin
 
 func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest string, conversation *Conversation) (*Handle, error) {
 	if s == nil || ctx == nil {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	if !binding.Named() || binding.ProfileID != s.scope.ProfileID || binding.BackendGeneration != s.scope.BackendGeneration {
-		return nil, errMismatch
+		return nil, domainlifecycle.Mismatch
 	}
 	s.deps.Gate.Lock()
 	if err := s.available(ctx); err != nil {
@@ -61,15 +63,15 @@ func (s *Service) admit(ctx context.Context, binding turn.TurnBinding, digest st
 		h.sendAuthorization = conversation.sendAuthorization
 		conversation.input.Prompt = ""
 		conversation.handle = h
-		h.unqueued = Busy
+		h.unqueued = domainlifecycle.Busy
 		h.output = output.New(OutputBytesLimit, conversation.target.PreviousUserTurnID, conversation.target.PreviousReplyID)
-		h.frames, err = stream.New(streamScope(binding), stream.DefaultLimits())
+		h.frames, err = stream.New(stream.ScopeOf(binding), stream.DefaultLimits())
 		if err != nil {
 			s.deps.Gate.Unlock()
 			return nil, err
 		}
 	}
-	m := s.begin(candidate, h, repo.JournalEntry{Binding: binding, Kind: "admit", After: after, IntentDigest: digest})
+	m := s.begin(candidate, h, repo.JournalEntry{Binding: binding, Kind: journal.Admit, After: after, IntentDigest: digest})
 	s.deps.Gate.Unlock()
 	if err := s.commit(ctx, m, true); err != nil {
 		return nil, err

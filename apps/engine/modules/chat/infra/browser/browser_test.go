@@ -19,6 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/browser"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	domainselection "github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 	"github.com/legrch/farol/apps/engine/modules/chat/infra/codec"
@@ -606,7 +607,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			if moment == "prepare" {
 				expire()
 				out, err := s.PrepareNext(ctx, lifecycle.PrepareNextCommand{DeadlineMillis: deadline})
-				if err != lifecycle.Unavailable || out == nil || out.Withdrawn != i.Binding || len(e.calls) != 0 {
+				if err != domainlifecycle.Unavailable || out == nil || out.Withdrawn != i.Binding || len(e.calls) != 0 {
 					t.Fatal(out, err, len(e.calls))
 				}
 				if result, err := c.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" {
@@ -626,7 +627,7 @@ func TestACommandThatExpiredBeforeItsExchangeWasNotSent(t *testing.T) {
 			if _, err := prepareOn(s, ctx, deadline); err != nil {
 				t.Fatal(err)
 			}
-			wantErr, wantCode, wantCalls, wantSends := error(lifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
+			wantErr, wantCode, wantCalls, wantSends := error(domainlifecycle.Unavailable), "SEND_NOT_SENT", 2, 0
 			switch moment {
 			case "verify":
 				expire()

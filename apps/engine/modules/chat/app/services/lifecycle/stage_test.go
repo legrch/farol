@@ -9,6 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
 
@@ -89,7 +90,7 @@ func TestReadIntentStagedTurnKeepsRetirementUnsettled(t *testing.T) {
 	}
 	journal := &retirementJournal{}
 	s.deps.Journal = journal
-	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, Unsettled) || journal.retireCalls != 0 {
+	if proof, err := retired(s, context.Background()); proof != nil || !errors.Is(err, domainlifecycle.Unsettled) || journal.retireCalls != 0 {
 		t.Fatal("retired over a staged turn", err)
 	}
 }
@@ -98,7 +99,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 	s, _, j, _ := conversationOwner(t)
 	ctx := context.Background()
 	h := admit(t, s, "1")
-	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, Invalid) || h.staged != nil {
+	if c, err := stageConversation(ctx, s, h, input("1"), nil); c != nil || !errors.Is(err, domainlifecycle.Invalid) || h.staged != nil {
 		t.Fatal("unguarded stage", err)
 	}
 	created, err := createOn(s, ctx, input("2"))
@@ -113,7 +114,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := staged.Confirm(ctx, nil); !errors.Is(err, Invalid) || h.staged == nil {
+	if err := staged.Confirm(ctx, nil); !errors.Is(err, domainlifecycle.Invalid) || h.staged == nil {
 		t.Fatal("unanswerable confirmation", err)
 	}
 	forged := *staged
@@ -121,7 +122,7 @@ func TestReadIntentStageNeedsItsCheckAndItsOwner(t *testing.T) {
 		t.Fatal("a copy was confirmed", err)
 	}
 	var absent *Conversation
-	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, Invalid) || j.count() != writes {
+	if err := absent.Confirm(ctx, keepPromotion); !errors.Is(err, domainlifecycle.Invalid) || j.count() != writes {
 		t.Fatal(err)
 	}
 }
@@ -134,13 +135,13 @@ func TestReadIntentConfirmRefusalsWriteNothing(t *testing.T) {
 		ctx     context.Context
 		want    error
 	}{
-		"caller left": {func(*Service) {}, cancelled, errCancelled},
+		"caller left": {func(*Service) {}, cancelled, domainlifecycle.Cancelled},
 		"frozen": {func(s *Service) {
 			if err := freezeOn(s, context.Background()); err != nil {
 				t.Fatal(err)
 			}
-		}, context.Background(), errFrozen},
-		"writer busy": {func(s *Service) { s.pending = &mutation{} }, context.Background(), Busy},
+		}, context.Background(), domainlifecycle.Frozen},
+		"writer busy": {func(s *Service) { s.pending = &mutation{} }, context.Background(), domainlifecycle.Busy},
 	} {
 		s, _, j, _ := conversationOwner(t)
 		h := admit(t, s, "1")
@@ -184,24 +185,24 @@ func TestReadIntentLostConfirmationStaysFencedAndIsNeverRepeated(t *testing.T) {
 			default:
 				// Another conversation's Cancel overtakes the held writer.
 				live = func() bool {
-					if _, err := cancelOn(s, ctx, other.handle, other.handle.fixed.OperationID); !errors.Is(err, Unsettled) {
+					if _, err := cancelOn(s, ctx, other.handle, other.handle.fixed.OperationID); !errors.Is(err, domainlifecycle.Unsettled) {
 						t.Error(err)
 					}
 					return fault == "fenced kept"
 				}
 			}
-			if err := staged.Confirm(ctx, live); !errors.Is(err, Unsettled) {
+			if err := staged.Confirm(ctx, live); !errors.Is(err, domainlifecycle.Unsettled) {
 				t.Fatal("lost write confirmed", err)
 			}
 			writes := j.count()
 			j.fault = ""
-			if err := staged.Confirm(ctx, keepPromotion); !errors.Is(err, Unsettled) || j.count() != writes || h.conversation != nil {
+			if err := staged.Confirm(ctx, keepPromotion); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes || h.conversation != nil {
 				t.Fatal("lost write repeated", err)
 			}
-			if _, err := cancelOn(s, ctx, h, h.fixed.OperationID); !errors.Is(err, Unsettled) || j.count() != writes {
+			if _, err := cancelOn(s, ctx, h, h.fixed.OperationID); !errors.Is(err, domainlifecycle.Unsettled) || j.count() != writes {
 				t.Fatal("unknown owner answered a transition", err)
 			}
-			if _, err := prepareOn(s, ctx, 100); !errors.Is(err, Unsettled) || len(b.prepares) != 0 {
+			if _, err := prepareOn(s, ctx, 100); !errors.Is(err, domainlifecycle.Unsettled) || len(b.prepares) != 0 {
 				t.Fatal(err)
 			}
 		})
@@ -232,7 +233,7 @@ func TestReadIntentConfirmHoldsTheWriterUntilItsConsumerAnswers(t *testing.T) {
 					t.Error("asked before the queueing was written")
 				}
 				// A held gate would deadlock here.
-				if _, err := prepareOn(s, ctx, 100); !errors.Is(err, Busy) {
+				if _, err := prepareOn(s, ctx, 100); !errors.Is(err, domainlifecycle.Busy) {
 					t.Error("preparation before the answer", err)
 				}
 				if _, err := cancelOn(s, ctx, h, h.fixed.OperationID); !errors.Is(err, turn.Transition) || s.unknown {

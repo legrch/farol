@@ -5,6 +5,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/conversation"
+	"github.com/legrch/farol/apps/engine/modules/chat/domain/journal"
+	domainlifecycle "github.com/legrch/farol/apps/engine/modules/chat/domain/lifecycle"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/turn"
 )
@@ -14,10 +16,10 @@ import (
 func (h *Handle) finish(ctx context.Context, binding turn.Binding, result turn.Result, payload []byte, observed *output.State) (*turn.Snapshot, error) {
 	s := h.owner
 	if s == nil || s.deps.Results == nil {
-		return nil, Unavailable
+		return nil, domainlifecycle.Unavailable
 	}
 	if len(payload) > s.deps.ResultBytesLimit {
-		return nil, Invalid
+		return nil, domainlifecycle.Invalid
 	}
 	var metadata conversation.Retained
 	m, err := s.stage(ctx, h, true, func(q *turn.Queue, before turn.Snapshot) (repo.JournalEntry, error) {
@@ -25,19 +27,19 @@ func (h *Handle) finish(ctx context.Context, binding turn.Binding, result turn.R
 			return repo.JournalEntry{}, turn.Transition
 		}
 		if binding.Reservation.Identity != h.fixed.Identity() {
-			return repo.JournalEntry{}, errMismatch
+			return repo.JournalEntry{}, domainlifecycle.Mismatch
 		}
 		if h.conversation != nil {
 			if observed == nil || observed.Text() != string(payload) {
-				return repo.JournalEntry{}, Invalid
+				return repo.JournalEntry{}, domainlifecycle.Invalid
 			}
 			metadata = retainedConversation(h, *observed)
 			if !metadata.Valid(result, payload) {
-				return repo.JournalEntry{}, Invalid
+				return repo.JournalEntry{}, domainlifecycle.Invalid
 			}
 		}
 		after, err := q.Finish(binding, result)
-		return repo.JournalEntry{Binding: h.fixed, Kind: "finish", Before: before, After: after, Closed: true}, err
+		return repo.JournalEntry{Binding: h.fixed, Kind: journal.Finish, Before: before, After: after, Closed: true}, err
 	})
 	if err != nil {
 		return nil, err
