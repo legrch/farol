@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -130,5 +131,20 @@ func TestHostReportsUnknownBeforeContention(t *testing.T) {
 func TestReadyNeedsAnOpenHostAndEveryLiveEntry(t *testing.T) {
 	if Ready(true, true, true) || Ready(false, false, true) || Ready(false, true, false) || !Ready(false, true, true) {
 		t.Fatal("unexpected method availability")
+	}
+}
+
+func TestMergeAnswersTheConflictCode(t *testing.T) {
+	join := func(sets ...string) (string, error) {
+		if len(sets) == 2 && sets[0] == sets[1] {
+			return "partial", errors.New("named twice")
+		}
+		return strings.Join(sets, "+"), nil
+	}
+	if got, err := Merge(join, "a", "b"); got != "a+b" || err != nil {
+		t.Fatal(got, err)
+	}
+	if got, err := Merge(join, "a", "a"); got != "" || err == nil || err.Error() != "native_method_conflict" {
+		t.Fatal(got, err)
 	}
 }

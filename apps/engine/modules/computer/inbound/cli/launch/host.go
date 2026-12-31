@@ -6,7 +6,10 @@ import (
 	"slices"
 )
 
-var errRuntimeUnavailable = errors.New("native_runtime_unavailable")
+var (
+	errRuntimeUnavailable = errors.New("native_runtime_unavailable")
+	errMethodConflict     = errors.New("native_method_conflict")
+)
 
 // Application is the native application of one trusted launch: the method set
 // it serves and the release of everything it owns.
@@ -53,4 +56,15 @@ func Offer[A, M any](application *A, ready func(*A) bool, methods func(*A) (M, e
 // Ready allows an open host to offer its methods only with its live entries.
 func Ready(closed bool, entries ...bool) bool {
 	return !closed && !slices.Contains(entries, false)
+}
+
+// Merge is the one method set of several, as merge joins them. Sets that merge
+// refuses, which is where two name one method, offer nothing.
+func Merge[M any](merge func(...M) (M, error), sets ...M) (M, error) {
+	merged, err := merge(sets...)
+	if err != nil {
+		var none M
+		return none, errMethodConflict
+	}
+	return merged, nil
 }

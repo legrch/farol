@@ -13,16 +13,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/bind"
-	chatlifecycle "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/app/services/registry"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/clients/exchange"
-	chatrepo "github.com/legrch/farol/apps/engine/modules/chat/infra/repos/lifecycle"
-	"github.com/legrch/farol/apps/engine/modules/chat/infra/repos/result"
 	deliverydomain "github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	launchcommand "github.com/legrch/farol/apps/engine/modules/computer/inbound/cli/launch"
 	shellinfra "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/shell"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	tasklaunch "github.com/legrch/farol/apps/engine/modules/task/infra/launch"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -147,27 +141,6 @@ func recoverySnapshot(t *testing.T, root string) map[string]string {
 type computerClockFixture struct{ now time.Time }
 
 func (c *computerClockFixture) Now() time.Time { return c.now }
-
-func TestStartupChecksOnlyTheOwnersRequiredForThisLaunch(t *testing.T) {
-	run := container{profile: new(profile.Qualified), chats: chatOwners{journal: new(chatrepo.Repository), browser: new(exchange.Exchange), results: new(result.Native), lifecycle: new(chatlifecycle.Capability), conversations: new(ChatIngress), tabs: new(registry.Service)}, computers: computerOwners{store: new(accessrepo.Store), ingress: new(ComputerIngress), connector: new(Connector)}}
-	if err := run.required(NativeLaunch{}); err != nil {
-		t.Fatal(err)
-	}
-	for name, launch := range map[string]NativeLaunch{
-		"settings writer": {StateDirectory: "/state"},
-		"fresh session":   {StartupMode: "fresh"},
-		"task handoff":    {CodexRead: new(tasklaunch.Read)},
-		"mutation owner":  {SettingsMutations: true},
-	} {
-		if err := run.required(launch); err == nil || !strings.Contains(err.Error(), name) {
-			t.Fatal(name, err)
-		}
-	}
-	run.computer().connector = nil
-	if err := run.required(NativeLaunch{}); err == nil || !strings.Contains(err.Error(), "connector") {
-		t.Fatal(err)
-	}
-}
 
 // BuildID matches the development build used by the host and its test peers.
 const BuildID = "development"

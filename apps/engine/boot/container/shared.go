@@ -2,7 +2,6 @@ package container
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
@@ -172,11 +171,11 @@ func (r *container) methods() (map[string]envelope.Method, error) {
 	}
 	// Every set is conflict-checked against every other. The owner engine is reachable
 	// only through Go delivery policy: no second public edit/ACK path avoids it.
-	merged, err := envelope.Merge(typed,
+	merged, err := launchcommand.Merge(envelope.Merge, typed,
 		r.computer().ingress.Methods(),
 		r.computer().connector.Methods())
 	if err != nil {
-		return nil, errors.New("native_method_conflict")
+		return nil, err
 	}
 	admitted := sessionrpc.Admitted(r.chat().session, r.lifetime.Closed)
 	return envelope.GuardWhen(r.fresh != nil, merged, admitted, sessionrpc.Unconfirmed), nil

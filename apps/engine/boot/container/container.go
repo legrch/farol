@@ -25,10 +25,9 @@ type container struct {
 	tasks     taskOwners
 }
 
-// required checks the owners selected for this launch before it can serve.
-// No startup requires a live connection.
+// required checks the owners of this launch before it can serve.
 func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shellinfra.Config]) error {
-	stateless := launch.StateDirectory == ""
+	needs := launch.Required()
 	return assembly.Require(
 		assembly.Part{Name: "a qualified profile", Present: r.profile != nil},
 		assembly.Part{Name: "an access store", Present: r.computer().store != nil},
@@ -40,15 +39,15 @@ func (r *container) required(launch launchcommand.Launch[*tasklaunch.Read, *shel
 		assembly.Part{Name: "a Computer ingress", Present: r.computer().ingress != nil},
 		assembly.Part{Name: "a connector", Present: r.computer().connector != nil},
 		assembly.Part{Name: "a ChatGPT tab registry", Present: r.chat().tabs != nil},
-		assembly.Part{Name: "a fresh session", Present: r.fresh != nil, Optional: !launch.Fresh()},
-		assembly.Part{Name: "a settings writer", Present: r.computer().settings != nil, Optional: stateless},
-		assembly.Part{Name: "a folder service", Present: r.computer().folders != nil, Optional: stateless},
-		assembly.Part{Name: "a connection service", Present: r.computer().connection != nil, Optional: stateless},
-		assembly.Part{Name: "a mutation owner", Present: r.computer().mutations != nil, Optional: !launch.SettingsMutations},
-		assembly.Part{Name: "an operations ledger", Present: r.chat().operations != nil, Optional: stateless},
-		assembly.Part{Name: "a conversation store", Present: r.chat().savedChat != nil, Optional: stateless},
-		assembly.Part{Name: "a prepared task owner", Present: r.chat().prepared != nil, Optional: stateless},
-		assembly.Part{Name: "a read-only task owner", Present: r.chat().reads != nil, Optional: stateless},
-		assembly.Part{Name: "a task handoff", Present: r.task().handoff != nil, Optional: launch.CodexRead == nil},
+		assembly.Part{Name: "a fresh session", Present: r.fresh != nil, Optional: !needs.Session},
+		assembly.Part{Name: "a settings writer", Present: r.computer().settings != nil, Optional: !needs.State},
+		assembly.Part{Name: "a folder service", Present: r.computer().folders != nil, Optional: !needs.State},
+		assembly.Part{Name: "a connection service", Present: r.computer().connection != nil, Optional: !needs.State},
+		assembly.Part{Name: "a mutation owner", Present: r.computer().mutations != nil, Optional: !needs.Mutations},
+		assembly.Part{Name: "an operations ledger", Present: r.chat().operations != nil, Optional: !needs.State},
+		assembly.Part{Name: "a conversation store", Present: r.chat().savedChat != nil, Optional: !needs.State},
+		assembly.Part{Name: "a prepared task owner", Present: r.chat().prepared != nil, Optional: !needs.State},
+		assembly.Part{Name: "a read-only task owner", Present: r.chat().reads != nil, Optional: !needs.State},
+		assembly.Part{Name: "a task handoff", Present: r.task().handoff != nil, Optional: !needs.Read},
 	)
 }

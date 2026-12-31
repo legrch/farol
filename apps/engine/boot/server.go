@@ -50,9 +50,9 @@ func serve(ctx context.Context, profileID string, launch *launchcommand.Launch[*
 		return runtime, nil
 	}
 	return launchcommand.Host(ctx, launch, generation, compose, func(native map[string]envelope.Method) error {
-		methods, err := envelope.Merge(own, native)
+		methods, err := launchcommand.Merge(envelope.Merge, own, native)
 		if err != nil {
-			return launchcommand.Unconfirmed(errors.New("native_method_conflict"))
+			return launchcommand.Unconfirmed(err)
 		}
 		server, err := desktopserver.New(desktopserver.Config{BuildID: BuildID, ProfileID: profileID, Generation: generation, Methods: methods, SavedSettings: launch != nil && launch.SavedSettings, ProfileMutations: launch.Mutations()})
 		if err != nil {
