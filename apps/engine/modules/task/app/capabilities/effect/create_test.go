@@ -323,7 +323,7 @@ func TestCreateLooksForTheProjectBeforeItTakesItsTurn(t *testing.T) {
 }
 
 func TestCreateFailsUnderTheCodeOfWhatKeptTheProject(t *testing.T) {
-	preparing := &codex.Failure{Code: codex.AgentPreparing}
+	preparing := &domain.CodexFailure{Code: codex.AgentPreparing}
 	for _, failed := range []error{preparing, domain.ErrFullAccess} {
 		e := start(t)
 		e.ListFail = failed
@@ -433,10 +433,10 @@ func TestAStoredStartIsAnsweredOverTheRouteThatStillCoversIt(t *testing.T) {
 func TestAStoredStartWhoseCodexIsGoneAnswersUnknown(t *testing.T) {
 	e := start(t)
 	e.Created("op")
-	e.Ways().Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
+	e.Ways().Missing = func(task.Binding) error { return &domain.CodexFailure{Code: codex.DaemonUnavailable} }
 	e.Grant.Control = false // The saved route covers nothing now.
 	out, err := e.call(handofffixture.Allowed).Create(context.Background(), creating("op"))
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	if out != nil || !errors.Is(err, domain.ErrUnknown) || errors.As(err, &failed) || e.Codex.Sent() != 1 {
 		t.Fatal(out, err)
 	}

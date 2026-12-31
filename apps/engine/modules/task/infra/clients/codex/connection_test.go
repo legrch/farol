@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -205,10 +206,10 @@ func (r *running) clean() {
 	}
 }
 
-func refusal(err error) codex.Failure {
-	var failed *codex.Failure
+func refusal(err error) domain.CodexFailure {
+	var failed *domain.CodexFailure
 	if !errors.As(err, &failed) {
-		return codex.Failure{Code: fmt.Sprint("another error: ", err)}
+		return domain.CodexFailure{Code: fmt.Sprint("another error: ", err)}
 	}
 	return *failed
 }

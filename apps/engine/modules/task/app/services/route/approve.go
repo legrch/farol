@@ -10,6 +10,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -51,7 +52,7 @@ func (s *Service) Approve(ctx context.Context, command ApproveCommand) (*Approve
 		err = checking.Err()
 	}
 	if err != nil {
-		var failed *codex.Failure
+		var failed *domain.CodexFailure
 		if errors.As(err, &failed) {
 			return &ApproveResult{Outcome: Outcome{Status: Refused, Code: failed.Code, Detail: failed.Detail}}, nil
 		}
@@ -72,27 +73,27 @@ type proof struct {
 	revision uint64
 }
 
-// prove makes every check that needs no write. Its error is a *codex.Failure, or
+// prove makes every check that needs no write. Its error is a *domain.CodexFailure, or
 // what ended the call.
 func (s *Service) prove(ctx context.Context, choice codex.Choice, shown peer.RouteFacts) (*proof, error) {
 	if code, err := s.d.Settings.Admits(ctx); err != nil {
-		return nil, &codex.Failure{Code: codex.SettingsUnavailable}
+		return nil, &domain.CodexFailure{Code: codex.SettingsUnavailable}
 	} else if code != "" {
-		return nil, &codex.Failure{Code: code}
+		return nil, &domain.CodexFailure{Code: code}
 	}
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
 	facts, err := s.d.Decoder.Decode(slices.Clone(shown.Settings))
 	if err != nil || facts.Status != "parsed" {
-		return nil, &codex.Failure{Code: codex.SettingsUnavailable}
+		return nil, &domain.CodexFailure{Code: codex.SettingsUnavailable}
 	}
 	model, err := s.d.Models.ResolveTaskSourceModel(ctx, slices.Clone(facts.Tasks))
 	if err != nil || model.Status != "ready" {
 		return nil, codex.RefuseRoute(codex.ModelPolicy)
 	}
 	if member(facts.NativeHosts.Host, "localVerification") == nil {
-		return nil, &codex.Failure{Code: codex.HostNotConfigured}
+		return nil, &domain.CodexFailure{Code: codex.HostNotConfigured}
 	}
 	folder, err := admitted(facts, choice)
 	if err != nil {
@@ -108,14 +109,14 @@ func (s *Service) prove(ctx context.Context, choice codex.Choice, shown peer.Rou
 	}
 	selected, ok := selection(facts)
 	if !ok {
-		return nil, &codex.Failure{Code: codex.HostRecheck}
+		return nil, &domain.CodexFailure{Code: codex.HostRecheck}
 	}
 	probed, err := s.d.Probe.Probe(ctx, selected)
 	if err != nil {
 		return nil, err
 	}
 	if !probed.Proves(selected) {
-		return nil, &codex.Failure{Code: codex.HostRecheck}
+		return nil, &domain.CodexFailure{Code: codex.HostRecheck}
 	}
 	computer, _ := strconv.ParseUint(facts.Computer.Generation, 10, 64)
 	host, _ := strconv.ParseUint(facts.NativeHosts.Generation, 10, 64)
@@ -132,7 +133,7 @@ func (s *Service) prove(ctx context.Context, choice codex.Choice, shown peer.Rou
 	}
 	// Until its end was seen the proxy may still speak to Codex.
 	if attached.Close() != nil {
-		return nil, &codex.Failure{Code: codex.RouteUnavailable}
+		return nil, &domain.CodexFailure{Code: codex.RouteUnavailable}
 	}
 	if err != nil {
 		return nil, err
@@ -160,7 +161,7 @@ func (s *Service) followed(ctx context.Context, attached client.CodexConnection,
 			return "", task.Root{}, err
 		}
 		if thread.ID != choice.ThreadID || thread.Directory != writer.Path || id != "" && thread.ProjectID != id {
-			return "", task.Root{}, &codex.Failure{Code: codex.ObservationRefused}
+			return "", task.Root{}, &domain.CodexFailure{Code: codex.ObservationRefused}
 		}
 		id = thread.ProjectID
 	}

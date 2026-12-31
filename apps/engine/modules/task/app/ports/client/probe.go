@@ -12,7 +12,7 @@ import (
 // at the saved path has the saved bytes: another one is HostRecheck. Each run is bounded in time
 // and output and everything it started has ended when Probe returns. It starts
 // no task, opens no connection and reads no profile. Its errors are
-// *codex.Failure.
+// *domain.CodexFailure.
 type CodexProbe interface {
 	Probe(ctx context.Context, selected codex.Selected) (codex.Probed, error)
 }
@@ -21,7 +21,7 @@ type CodexProbe interface {
 // saved: the name may be a link, and expected is what a search read there, nil
 // where none did. Anything else is CandidateStale and does not run. Only the
 // bytes that were read run, under the bounds of CodexProbe. Its errors are
-// *codex.Failure.
+// *domain.CodexFailure.
 type CodexPick interface {
 	Pick(ctx context.Context, name string, expected *codex.Expected) (codex.Probed, error)
 }
@@ -35,7 +35,7 @@ type CodexHost struct {
 }
 
 // CodexConnections attaches to a Codex that already runs and starts none. Its
-// errors, and those of the connection, are *codex.Failure.
+// errors, and those of the connection, are *domain.CodexFailure.
 type CodexConnections interface {
 	Attach(ctx context.Context, host CodexHost) (CodexConnection, error)
 }

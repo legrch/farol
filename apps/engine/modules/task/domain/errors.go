@@ -45,3 +45,30 @@ var (
 	ErrConfigChanged   = errors.New("config changed since read")
 	ErrConfigLink      = errors.New("MODEL_CONFIG_SYMLINK")
 )
+
+// CodexFailure is one closed code. Detail narrows it by another closed word: the
+// check that refused a route, or the baseline check that found a Codex
+// incompatible. Version is the refused one, where it was read. No path, process
+// output or provider payload is in any of them.
+type CodexFailure struct{ Code, Detail, Version string }
+
+func (f *CodexFailure) Error() string {
+	if f == nil {
+		// codex.ProbeFailed; this package imports no entity.
+		return "CODEX_HOST_PROBE_FAILED"
+	}
+	return f.Code
+}
+
+// TaskFailure carries a public task code as its text. Composition refuses with it
+// too, so a refusal keeps its code and type through every adapter.
+type TaskFailure struct{ Code string }
+
+func (e *TaskFailure) Error() string { return e.Code }
+
+// Refused says that a composition failure is a plain refusal, so that nothing of
+// it is left in doubt. Whoever composes over this package asks it by that name
+// without importing it.
+func (e *TaskFailure) Refused() bool {
+	return e.Code != "TASK_RUNTIME_OUTCOME_UNKNOWN"
+}

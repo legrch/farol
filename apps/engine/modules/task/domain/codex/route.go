@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/uuid"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 )
 
 // The codes of the approval of a Task route, as the desktop has always spelled
@@ -57,8 +58,8 @@ const (
 )
 
 // RefuseRoute is the refusal of a route by one of its checks.
-func RefuseRoute(check string) *Failure {
-	return &Failure{Code: RouteRefused, Detail: check}
+func RefuseRoute(check string) *domain.CodexFailure {
+	return &domain.CodexFailure{Code: RouteRefused, Detail: check}
 }
 
 // ControlSocket is where the Codex of that home listens for its proxies.

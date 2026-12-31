@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -104,7 +105,7 @@ func TestTheCollectorDoesNotPollForAMissingCodex(t *testing.T) {
 	e := handofffixture.Start(t)
 	e.Created("op")
 	w := e.Ways()
-	w.Missing = func(task.Binding) error { return &codex.Failure{Code: codex.DaemonUnavailable} }
+	w.Missing = func(task.Binding) error { return &domain.CodexFailure{Code: codex.DaemonUnavailable} }
 	c := collecting(t, e, e)
 	opening(t, c)
 	for deadline := time.Now().Add(5 * time.Second); w.Looks() == 0; time.Sleep(time.Millisecond) {

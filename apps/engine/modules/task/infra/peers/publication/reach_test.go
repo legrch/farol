@@ -195,7 +195,7 @@ func TestAStopLooksAgainOnceTheReachedProgramWasReplaced(t *testing.T) {
 	}
 	// Without a Codex to find, what is refused is no way.
 	write("a third")
-	f.err = &codex.Failure{Code: codex.DaemonUnavailable}
+	f.err = &domain.CodexFailure{Code: codex.DaemonUnavailable}
 	if got, err := s.way.Stopping(ctx, s.binding); got != nil || err != domain.ErrUnavailable || f.asked != 3 {
 		t.Fatal(got, err, f.asked)
 	}
@@ -210,7 +210,7 @@ func TestAStopThatFindsNoCodexHasNoWay(t *testing.T) {
 		return scratch(ctx)
 	}
 	for name, fail := range map[string]func(){
-		"no server": func() { f.err = &codex.Failure{Code: codex.DaemonUnavailable} },
+		"no server": func() { f.err = &domain.CodexFailure{Code: codex.DaemonUnavailable} },
 		"unmade":    func() { f.err, f.unmade = nil, errors.New("unmade") },
 	} {
 		fail()

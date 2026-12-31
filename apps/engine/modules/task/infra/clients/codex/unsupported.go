@@ -68,7 +68,7 @@ func NewRouteConnections(string) *Connections {
 }
 
 func (*Connections) Attach(context.Context, client.CodexHost) (client.CodexConnection, error) {
-	return nil, &codex.Failure{Code: codex.RouteUnavailable}
+	return nil, &domain.CodexFailure{Code: codex.RouteUnavailable}
 }
 
 // Daemon asks nothing here.
@@ -79,11 +79,11 @@ func NewDaemon(string, string, client.Signatures) *Daemon {
 }
 
 func (*Daemon) Ensure(context.Context, client.CodexHost) (codex.Server, error) {
-	return codex.Server{}, &codex.Failure{Code: codex.DaemonUnavailable}
+	return codex.Server{}, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 }
 
 func (*Daemon) Find(context.Context, client.CodexHost) (codex.Server, bool, error) {
-	return codex.Server{}, false, &codex.Failure{Code: codex.DaemonUnavailable}
+	return codex.Server{}, false, &domain.CodexFailure{Code: codex.DaemonUnavailable}
 }
 
 func (*Daemon) Close(context.Context) error {

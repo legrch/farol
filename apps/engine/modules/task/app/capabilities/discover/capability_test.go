@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -178,7 +179,7 @@ type program struct {
 	identity  codex.Identity
 	signature codex.Inspection
 	proof     codex.Probed
-	refusal   *codex.Failure
+	refusal   *domain.CodexFailure
 }
 
 // machine stands for the files, the signatures and the probe.
@@ -224,7 +225,7 @@ func (m *machine) Pick(_ context.Context, name string, expected *codex.Expected)
 	}
 	file := m.files[name]
 	if expected == nil || *expected != (codex.Expected{Path: name, SHA256: file.identity.Digest}) {
-		return codex.Probed{}, &codex.Failure{Code: codex.CandidateStale}
+		return codex.Probed{}, &domain.CodexFailure{Code: codex.CandidateStale}
 	}
 	m.ran = append(m.ran, name)
 	if file.refusal != nil {
@@ -257,7 +258,7 @@ func resolved(t *testing.T, s *Capability, saved codex.Expected) string {
 	if err == nil {
 		return probed.Path
 	}
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	if !errors.As(err, &failed) {
 		t.Fatal(err)
 	}

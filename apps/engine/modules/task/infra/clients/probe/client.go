@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -146,11 +147,11 @@ func (read source) inspect(root, output string) (string, error) {
 // incompatible names the baseline check that refused and the version it refused.
 func incompatible(err error, output string) error {
 	detail := codex.Incompatible
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	if errors.As(err, &failed) {
 		detail = failed.Code
 	}
-	return &codex.Failure{Code: codex.Incompatible, Detail: detail, Version: versionOf(output)}
+	return &domain.CodexFailure{Code: codex.Incompatible, Detail: detail, Version: versionOf(output)}
 }
 
 // folder is a new private one, by its canonical path.

@@ -51,7 +51,7 @@ func NewRouteConnections(stateDirectory string) *Connections {
 }
 
 func failure(code string) error {
-	return &codex.Failure{Code: code}
+	return &domain.CodexFailure{Code: code}
 }
 
 // socket is the verified control socket of that path, or why there is none.
@@ -159,7 +159,7 @@ func (c *connection) within(parent context.Context, exchange func() error) error
 	if ctx.Err() != nil {
 		return failure(codex.RouteUnavailable)
 	}
-	var known *codex.Failure
+	var known *domain.CodexFailure
 	if errors.As(err, &known) {
 		return known
 	}

@@ -35,7 +35,7 @@ var failures = []struct {
 	{domain.ErrUnavailable, "unavailable"},
 }
 
-// preflight are the codes of a *codex.Failure that preparing agent work gives
+// preflight are the codes of a *domain.CodexFailure that preparing agent work gives
 // before anything of a task is sent: each is unavailable under its own code. A
 // failure of any other code can come after a native effect.
 var preflight = []string{
@@ -60,7 +60,7 @@ func refusal(err error) (*envelope.Outcome, error) {
 	if !errors.Is(err, domain.ErrUnknown) {
 		// Only the code of a failure is told, also where it is wrapped with
 		// domain.ErrUnavailable.
-		var failed *codex.Failure
+		var failed *domain.CodexFailure
 		if errors.As(err, &failed) && failed != nil && slices.Contains(preflight, failed.Code) {
 			return &envelope.Outcome{Status: "unavailable", Code: failed.Code}, nil
 		}

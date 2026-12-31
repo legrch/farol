@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -48,7 +49,7 @@ func TestStoppingRefusesAProgramWithoutTheInterruptAsSelectDoes(t *testing.T) {
 	file := standing("a")
 	file.proof.Interrupt = lacks
 	s := agents(&machine{files: map[string]*program{npm: file}}, npm)
-	var failed *codex.Failure
+	var failed *domain.CodexFailure
 	got, err := s.Stopping(context.Background(), codex.Expected{})
 	if got.Path != "" || !errors.As(err, &failed) || failed.Code != lacks.Code {
 		t.Fatal(got, err)

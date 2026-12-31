@@ -92,7 +92,7 @@ func TestReachRefusesAProgramWithoutTheInterruptProof(t *testing.T) {
 			return out, nil
 		}
 		got, err := w.capability(t).Reach(context.Background(), stored())
-		var failure *codex.Failure
+		var failure *domain.CodexFailure
 		if got != (publication.Candidate{}) || !errors.As(err, &failure) || failure.Code != code {
 			t.Error(code, got, err)
 		}

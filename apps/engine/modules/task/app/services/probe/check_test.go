@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -33,12 +34,12 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 		t.Error(got, err)
 	}
 	for _, code := range []string{codex.SelectionInvalid, codex.ExecutableUnsafe, codex.CandidateStale, codex.ProbeFailed, codex.Incompatible} {
-		got, err := New(Deps{Probe: &pick{err: &codex.Failure{Code: code}}}).Check(context.Background(), CheckQuery{})
+		got, err := New(Deps{Probe: &pick{err: &domain.CodexFailure{Code: code}}}).Check(context.Background(), CheckQuery{})
 		if err != nil || got.Refused == nil || got.Refused.Code != code {
 			t.Error(code, got, err)
 		}
 	}
-	for _, unknown := range []error{errors.New("private"), &codex.Failure{Code: codex.HostRecheck}} {
+	for _, unknown := range []error{errors.New("private"), &domain.CodexFailure{Code: codex.HostRecheck}} {
 		if got, err := New(Deps{Probe: &pick{err: unknown}}).Check(context.Background(), CheckQuery{}); got != nil || err != unknown {
 			t.Error(got, err)
 		}
@@ -47,7 +48,7 @@ func TestCheckAnswersProofOrClosedRefusal(t *testing.T) {
 
 func TestCheckOfACallerThatLeftAnswersNothing(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	picked := &pick{err: &codex.Failure{Code: codex.ProbeFailed}, during: cancel}
+	picked := &pick{err: &domain.CodexFailure{Code: codex.ProbeFailed}, during: cancel}
 	if got, err := New(Deps{Probe: picked}).Check(ctx, CheckQuery{}); got != nil || !errors.Is(err, context.Canceled) {
 		t.Error(got, err)
 	}

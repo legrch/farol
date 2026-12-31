@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
@@ -87,16 +88,16 @@ func TestProbeRefusals(t *testing.T) {
 	for name, tc := range map[string]struct {
 		text   string
 		change func(generated)
-		want   codex.Failure
+		want   domain.CodexFailure
 	}{
-		"a crash":              {`kill -9 $$`, nil, codex.Failure{Code: codex.ProbeFailed}},
-		"a failed schema":      {printsVersion + "\nexit 1", nil, codex.Failure{Code: codex.ProbeFailed}},
-		"too much output":      {`while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done`, nil, codex.Failure{Code: codex.ProbeFailed}},
-		"another program":      {`if [ "$1" = --version ]; then echo "other 1"; exit; fi` + "\n" + generates, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.VersionInvalid}},
-		"no schema":            {printsVersion, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
-		"a linked schema":      {printsVersion + "\n" + `ln -s "$0.schema" "$5"`, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
-		"an older app server":  {both, withoutTools, codex.Failure{Code: codex.Incompatible, Detail: codex.DynamicToolsLacking, Version: "0.153.4"}},
-		"a schema of no files": {printsVersion + "\n" + `mkdir -p "$5/v2"`, nil, codex.Failure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+		"a crash":              {`kill -9 $$`, nil, domain.CodexFailure{Code: codex.ProbeFailed}},
+		"a failed schema":      {printsVersion + "\nexit 1", nil, domain.CodexFailure{Code: codex.ProbeFailed}},
+		"too much output":      {`while :; do echo xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; done`, nil, domain.CodexFailure{Code: codex.ProbeFailed}},
+		"another program":      {`if [ "$1" = --version ]; then echo "other 1"; exit; fi` + "\n" + generates, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.VersionInvalid}},
+		"no schema":            {printsVersion, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+		"a linked schema":      {printsVersion + "\n" + `ln -s "$0.schema" "$5"`, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
+		"an older app server":  {both, withoutTools, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.DynamicToolsLacking, Version: "0.153.4"}},
+		"a schema of no files": {printsVersion + "\n" + `mkdir -p "$5/v2"`, nil, domain.CodexFailure{Code: codex.Incompatible, Detail: codex.SchemaUnsafe, Version: "0.153.4"}},
 	} {
 		files := compatible(t)
 		if tc.change != nil {
@@ -104,7 +105,7 @@ func TestProbeRefusals(t *testing.T) {
 		}
 		i := install(t, files, tc.text)
 		got, err := i.probe(context.Background())
-		if failed, _ := err.(*codex.Failure); failed == nil || *failed != tc.want || got != (codex.Probed{}) {
+		if failed, _ := err.(*domain.CodexFailure); failed == nil || *failed != tc.want || got != (codex.Probed{}) {
 			t.Errorf("%s: %+v %#v", name, got, err)
 		}
 		i.clean(t)

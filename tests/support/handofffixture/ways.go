@@ -69,7 +69,7 @@ func (w *Ways) Stored(ctx context.Context, binding task.Binding, begin bool) (pu
 	if w.Slow {
 		select {
 		case <-ctx.Done():
-			return publication.Candidate{}, &codex.Failure{Code: codex.AgentPreparing}
+			return publication.Candidate{}, &domain.CodexFailure{Code: codex.AgentPreparing}
 		case <-time.After(5 * time.Second):
 			w.Outlived = true
 		}

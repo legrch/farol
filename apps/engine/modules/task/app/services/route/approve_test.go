@@ -71,24 +71,26 @@ func TestApproveRefusals(t *testing.T) {
 		w.on[call] = func() { root := w.folders[path]; root.Inode = "99"; w.folders[path] = root }
 	}
 	fails := func(call, code string) func(*world, *ApproveCommand) {
-		return func(w *world, _ *ApproveCommand) { w.failures[call] = &codex.Failure{Code: code, Detail: "detail"} }
+		return func(w *world, _ *ApproveCommand) {
+			w.failures[call] = &domain.CodexFailure{Code: code, Detail: "detail"}
+		}
 	}
 	type row struct {
 		change func(*world, *ApproveCommand)
-		want   codex.Failure
+		want   domain.CodexFailure
 		// last is the last call that was still made.
 		last string
 	}
 	rows := map[string]row{
-		"no choice":              {func(_ *world, c *ApproveCommand) { c.ProjectID = "" }, codex.Failure{Code: "SETTINGS_INPUT_INVALID"}, ""},
-		"a connector runs":       {func(w *world, _ *ApproveCommand) { w.admits = "CONNECTOR_STOP_REQUIRED" }, codex.Failure{Code: "CONNECTOR_STOP_REQUIRED"}, "admits"},
-		"no admission":           {func(w *world, _ *ApproveCommand) { w.failures["admits"] = errors.New("x") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
-		"no settings":            {func(w *world, _ *ApproveCommand) { w.failures["facts"] = errors.New("x") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "facts"},
-		"unreadable settings":    {func(w *world, _ *ApproveCommand) { delete(w.facts, "computer") }, codex.Failure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
+		"no choice":              {func(_ *world, c *ApproveCommand) { c.ProjectID = "" }, domain.CodexFailure{Code: "SETTINGS_INPUT_INVALID"}, ""},
+		"a connector runs":       {func(w *world, _ *ApproveCommand) { w.admits = "CONNECTOR_STOP_REQUIRED" }, domain.CodexFailure{Code: "CONNECTOR_STOP_REQUIRED"}, "admits"},
+		"no admission":           {func(w *world, _ *ApproveCommand) { w.failures["admits"] = errors.New("x") }, domain.CodexFailure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
+		"no settings":            {func(w *world, _ *ApproveCommand) { w.failures["facts"] = errors.New("x") }, domain.CodexFailure{Code: "SETTINGS_UNAVAILABLE"}, "facts"},
+		"unreadable settings":    {func(w *world, _ *ApproveCommand) { delete(w.facts, "computer") }, domain.CodexFailure{Code: "SETTINGS_UNAVAILABLE"}, "admits"},
 		"no model":               {func(w *world, _ *ApproveCommand) { w.model = "model-missing" }, *codex.RefuseRoute("model_policy"), "model"},
 		"an unread model":        {func(w *world, _ *ApproveCommand) { w.failures["model"] = errors.New("x") }, *codex.RefuseRoute("model_policy"), "model"},
-		"no Codex":               {func(w *world, _ *ApproveCommand) { w.facts["nativeHosts"].(map[string]any)["host"] = nil }, codex.Failure{Code: "CODEX_HOST_NOT_CONFIGURED"}, "model"},
-		"an unverified Codex":    {func(w *world, _ *ApproveCommand) { host(w)["localVerification"] = nil }, codex.Failure{Code: "CODEX_HOST_NOT_CONFIGURED"}, "model"},
+		"no Codex":               {func(w *world, _ *ApproveCommand) { w.facts["nativeHosts"].(map[string]any)["host"] = nil }, domain.CodexFailure{Code: "CODEX_HOST_NOT_CONFIGURED"}, "model"},
+		"an unverified Codex":    {func(w *world, _ *ApproveCommand) { host(w)["localVerification"] = nil }, domain.CodexFailure{Code: "CODEX_HOST_NOT_CONFIGURED"}, "model"},
 		"another folder":         {func(_ *world, c *ApproveCommand) { c.WorkspaceID = projectID }, *codex.RefuseRoute("workspace_identity"), "model"},
 		"a folder not measured":  {func(w *world, _ *ApproveCommand) { folder(w)["rootIdentity"] = nil }, *codex.RefuseRoute("workspace_identity"), "model"},
 		"a folder without Git":   {func(w *world, _ *ApproveCommand) { folder(w)["gitMetadata"] = nil }, *codex.RefuseRoute("workspace_identity"), "model"},
@@ -106,20 +108,20 @@ func TestApproveRefusals(t *testing.T) {
 		"another repository": {func(w *world, _ *ApproveCommand) {
 			w.folders[writer] = task.Root{Path: writer, Device: "5", Inode: "10", GitCommonDirectory: "/else"}
 		}, *codex.RefuseRoute("git_identity"), "shares " + writer},
-		"a proof of another generation": {func(w *world, _ *ApproveCommand) { host(w)["taskSource"].(map[string]any)["hostGeneration"] = 6 }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "shares " + writer},
-		"no Task source":                {func(w *world, _ *ApproveCommand) { host(w)["taskSource"] = nil }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "shares " + writer},
-		"a Codex that fails":            {fails("probe /fixture/codex", codex.Incompatible), codex.Failure{Code: "CODEX_HOST_INCOMPATIBLE", Detail: "detail"}, "probe /fixture/codex"},
-		"a replaced Codex":              {fails("probe /fixture/codex", codex.HostRecheck), codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED", Detail: "detail"}, "probe /fixture/codex"},
-		"an updated Codex":              {func(w *world, _ *ApproveCommand) { w.probed.SHA256 = sha("e") }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
-		"a wrong version":               {func(w *world, _ *ApproveCommand) { w.probed.Version = "0.153.5" }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
-		"replaced while it was read":    {func(w *world, _ *ApproveCommand) { w.probed.Handoff = codex.Witness{Code: codex.TaskSourceChanged} }, codex.Failure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
+		"a proof of another generation": {func(w *world, _ *ApproveCommand) { host(w)["taskSource"].(map[string]any)["hostGeneration"] = 6 }, domain.CodexFailure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "shares " + writer},
+		"no Task source":                {func(w *world, _ *ApproveCommand) { host(w)["taskSource"] = nil }, domain.CodexFailure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "shares " + writer},
+		"a Codex that fails":            {fails("probe /fixture/codex", codex.Incompatible), domain.CodexFailure{Code: "CODEX_HOST_INCOMPATIBLE", Detail: "detail"}, "probe /fixture/codex"},
+		"a replaced Codex":              {fails("probe /fixture/codex", codex.HostRecheck), domain.CodexFailure{Code: "CODEX_HOST_RECHECK_REQUIRED", Detail: "detail"}, "probe /fixture/codex"},
+		"an updated Codex":              {func(w *world, _ *ApproveCommand) { w.probed.SHA256 = sha("e") }, domain.CodexFailure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
+		"a wrong version":               {func(w *world, _ *ApproveCommand) { w.probed.Version = "0.153.5" }, domain.CodexFailure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
+		"replaced while it was read":    {func(w *world, _ *ApproveCommand) { w.probed.Handoff = codex.Witness{Code: codex.TaskSourceChanged} }, domain.CodexFailure{Code: "CODEX_HOST_RECHECK_REQUIRED"}, "probe /fixture/codex"},
 		"a thread not answered": {func(w *world, c *ApproveCommand) {
 			c.ThreadID = threadID
 			fails("thread", codex.ObservationRefused)(w, c)
-		}, codex.Failure{Code: "CODEX_TASK_OBSERVATION_REFUSED", Detail: "detail"}, "close"},
-		"a thread elsewhere":          {func(w *world, c *ApproveCommand) { c.ThreadID = threadID; w.thread.Directory = project }, codex.Failure{Code: "CODEX_TASK_OBSERVATION_REFUSED"}, "close"},
-		"a thread of another project": {func(w *world, c *ApproveCommand) { c.ThreadID = threadID; w.thread.ProjectID = folderID }, codex.Failure{Code: "CODEX_TASK_OBSERVATION_REFUSED"}, "close"},
-		"another thread":              {func(w *world, c *ApproveCommand) { c.ThreadID = threadID; w.thread.ID = "x" }, codex.Failure{Code: "CODEX_TASK_OBSERVATION_REFUSED"}, "close"},
+		}, domain.CodexFailure{Code: "CODEX_TASK_OBSERVATION_REFUSED", Detail: "detail"}, "close"},
+		"a thread elsewhere":          {func(w *world, c *ApproveCommand) { c.ThreadID = threadID; w.thread.Directory = project }, domain.CodexFailure{Code: "CODEX_TASK_OBSERVATION_REFUSED"}, "close"},
+		"a thread of another project": {func(w *world, c *ApproveCommand) { c.ThreadID = threadID; w.thread.ProjectID = folderID }, domain.CodexFailure{Code: "CODEX_TASK_OBSERVATION_REFUSED"}, "close"},
+		"another thread":              {func(w *world, c *ApproveCommand) { c.ThreadID = threadID; w.thread.ID = "x" }, domain.CodexFailure{Code: "CODEX_TASK_OBSERVATION_REFUSED"}, "close"},
 		"a project that is not saved": {func(w *world, c *ApproveCommand) {
 			c.ProjectID, c.ThreadID = "", threadID
 			w.thread.ProjectID = "local"
@@ -132,14 +134,14 @@ func TestApproveRefusals(t *testing.T) {
 		"a project outside the folder":      {func(w *world, _ *ApproveCommand) { w.listed[0].Roots = []string{"/fixture/other"} }, *codex.RefuseRoute("git_identity"), "close"},
 		"the folder replaced meanwhile":     {func(w *world, _ *ApproveCommand) { moved(w, "projects", writer) }, *codex.RefuseRoute("workspace_identity"), "shares " + writer},
 		"the project replaced meanwhile":    {func(w *world, _ *ApproveCommand) { moved(w, "same", project) }, *codex.RefuseRoute("project_root"), "shares " + project},
-		"the socket replaced meanwhile":     {fails("same", codex.SocketInvalid), codex.Failure{Code: "CODEX_SHARED_SOCKET_INVALID_TARGET", Detail: "detail"}, "close"},
-		"a proxy that was not seen to end":  {func(w *world, _ *ApproveCommand) { w.failures["close"] = domain.ErrUnknown }, codex.Failure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "close"},
-		"an unlisted catalogue":             {fails("projects", codex.ProxyRPCError), codex.Failure{Code: "CODEX_SHARED_PROXY_RPC_ERROR", Detail: "detail"}, "close"},
-		"a failure that is no code of ours": {func(w *world, _ *ApproveCommand) { w.failures["attach"] = errors.New("private") }, codex.Failure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "attach"},
+		"the socket replaced meanwhile":     {fails("same", codex.SocketInvalid), domain.CodexFailure{Code: "CODEX_SHARED_SOCKET_INVALID_TARGET", Detail: "detail"}, "close"},
+		"a proxy that was not seen to end":  {func(w *world, _ *ApproveCommand) { w.failures["close"] = domain.ErrUnknown }, domain.CodexFailure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "close"},
+		"an unlisted catalogue":             {fails("projects", codex.ProxyRPCError), domain.CodexFailure{Code: "CODEX_SHARED_PROXY_RPC_ERROR", Detail: "detail"}, "close"},
+		"a failure that is no code of ours": {func(w *world, _ *ApproveCommand) { w.failures["attach"] = errors.New("private") }, domain.CodexFailure{Code: "CODEX_TASK_ROUTE_UNAVAILABLE"}, "attach"},
 	}
 	for _, code := range []string{codex.SocketNotFound, codex.SocketAccessDenied, codex.SocketAlias, codex.SocketInvalid, codex.SocketUnchecked, codex.ProxyLaunchFailed,
 		codex.ProxyPipeFailed, codex.ProxyExited, codex.ProxyTimeout, codex.ProxyInvalidIdentity, codex.ProxyProtocolError, codex.ProxyRPCError, codex.RouteUnavailable} {
-		rows["attach "+code] = row{fails("attach", code), codex.Failure{Code: code, Detail: "detail"}, "attach"}
+		rows["attach "+code] = row{fails("attach", code), domain.CodexFailure{Code: code, Detail: "detail"}, "attach"}
 	}
 	for name, row := range rows {
 		s, w := open(t)

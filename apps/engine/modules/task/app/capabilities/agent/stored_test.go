@@ -67,7 +67,7 @@ func (w *world) looking(runs bool, err error) (entered, release chan struct{}) {
 }
 
 func unavailable(err error) bool {
-	var failure *codex.Failure
+	var failure *domain.CodexFailure
 	return errors.As(err, &failure) && failure.Code == codex.DaemonUnavailable
 }
 
@@ -169,7 +169,7 @@ func TestStoredAnswersTheEndOfTheCallerWhileItsFolderIsMeasured(t *testing.T) {
 }
 
 func TestStoredWithoutBeginStartsNoServer(t *testing.T) {
-	broken := &codex.Failure{Code: codex.DaemonStartUnknown}
+	broken := &domain.CodexFailure{Code: codex.DaemonStartUnknown}
 	for name, c := range map[string]struct {
 		err  error
 		want func(error) bool
@@ -246,7 +246,7 @@ func TestACallerThatMayStartDoesNotTakeNoServerFromOneThatMayNot(t *testing.T) {
 }
 
 func TestACallerThatMayStartTakesAServerOrARefusalFromOneThatMayNot(t *testing.T) {
-	broken := &codex.Failure{Code: codex.DaemonStartUnknown}
+	broken := &domain.CodexFailure{Code: codex.DaemonStartUnknown}
 	for name, c := range map[string]struct {
 		runs bool
 		err  error
