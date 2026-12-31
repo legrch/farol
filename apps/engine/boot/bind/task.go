@@ -5,6 +5,7 @@ import (
 
 	handoffapp "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/model"
+	ownerapp "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	routeapp "github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	codexrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/codex"
 	handoffrpc "github.com/legrch/farol/apps/engine/modules/task/inbound/rpc/handoff"
@@ -85,7 +86,7 @@ func Handoff(tasks *handoffapp.Service) invocation.Group {
 }
 
 // HandoffOwner is the same tasks for their owner, where this launch has a handoff.
-func HandoffOwner(owned *handoffapp.Desktop) invocation.Group {
+func HandoffOwner(owned *ownerapp.Service) invocation.Group {
 	return invocation.Group{
 		Register:   func(server *connect.Server) { handoffrpc.NewOwner(owned).Register(server) },
 		Procedures: []string{taskv1connect.OwnerServiceListProcedure, taskv1connect.OwnerServiceReleaseProcedure, taskv1connect.OwnerServiceStopProcedure},

@@ -1,11 +1,11 @@
-package handoff
+package owner
 
 import (
 	"bytes"
-	"context"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
 )
@@ -13,12 +13,12 @@ import (
 func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	e := start(t)
 	e.Codex.Lost = "thread"
-	out, err := e.call(handofffixture.Allowed).Create(t.Context(), creating("op"))
+	out, err := e.connector().Create(t.Context(), creating("op"))
 	if err != nil || out.Receipt.State != task.Uncertain {
 		t.Fatal(out, err)
 	}
 	o := e.switchedOff().owner(&handofffixture.OwnerWay{E: e.Engine})
-	rows, err := o.List(t.Context())
+	rows, err := rowsOf(t.Context(), o)
 	if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "op" {
 		t.Fatal(rows, err)
 	}
@@ -27,7 +27,7 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if busy, err := o.List(t.Context()); err != nil || len(busy) != 1 || busy[0].Release != (task.Release{}) {
+	if busy, err := rowsOf(t.Context(), o); err != nil || len(busy) != 1 || busy[0].Release != (task.Release{}) {
 		t.Fatal("offered a release during dispatch", busy, err)
 	}
 	before := e.Bytes()
@@ -45,10 +45,6 @@ func TestReleaseUsesNoGrantAndCannotOvertakeDispatch(t *testing.T) {
 	}
 }
 
-func (o *ownerScript) Release(context.Context, ReleaseCommand) (*ReleaseResult, error) {
-	return nil, task.ErrUnavailable
-}
-
 func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 	for _, action := range []task.Action{task.Create, task.Continue} {
 		for _, release := range []bool{false, true} {
@@ -56,12 +52,12 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 				ctx := t.Context()
 				e := start(t)
 				id := e.TaskID("late")
-				call := e.call(handofffixture.Allowed)
+				call := e.connector()
 				if action == task.Continue {
 					id = e.created("first")
 					e.Codex.End("first", task.Completed, "")
 					e.Codex.Lost = "turn"
-					if out, err := call.Continue(ctx, ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
+					if out, err := call.Continue(ctx, handoffsvc.ContinueCommand(following(id, "first", "late"))); err != nil || out.Receipt.State != task.Uncertain {
 						t.Fatal(out, err)
 					}
 				} else {
@@ -71,7 +67,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					}
 				}
 				o := e.owner(&handofffixture.OwnerWay{E: e.Engine})
-				rows, err := o.List(ctx)
+				rows, err := rowsOf(ctx, o)
 				if err != nil || len(rows) != 1 || rows[0].Release.OperationID != "late" {
 					t.Fatal(rows, err)
 				}
@@ -92,7 +88,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					t.Fatal(op, err)
 				}
 				o = e.owner(&handofffixture.OwnerWay{E: e.Engine})
-				if rows, err := o.List(ctx); err != nil || len(rows) != 1 || rows[0].Release != (task.Release{}) || rows[0].ReleasedAt != 0 {
+				if rows, err := rowsOf(ctx, o); err != nil || len(rows) != 1 || rows[0].Release != (task.Release{}) || rows[0].ReleasedAt != 0 {
 					t.Fatal(rows, err)
 				}
 				again, err := o.Release(ctx, command)
@@ -100,7 +96,7 @@ func TestLateProofEndsReleaseBeforeObservation(t *testing.T) {
 					t.Fatal(again, err)
 				}
 				sent := e.Codex.Sent()
-				if _, err := e.call(handofffixture.Allowed).Create(ctx, creating("other")); err != task.ErrBusy || e.Codex.Sent() != sent {
+				if _, err := e.connector().Create(ctx, creating("other")); err != task.ErrBusy || e.Codex.Sent() != sent {
 					t.Fatal(err, e.Codex.Sent())
 				}
 				e.Codex.ObserveFails = false

@@ -5,17 +5,17 @@ import (
 	"slices"
 	"testing"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestOwnerStopCarriesItsNamesAndTellsItsReceipt(t *testing.T) {
 	owned := &ownerScript{}
-	owned.stopped = handoffsvc.StopResult{TaskID: "t-000000000000000000000001", Requested: true, Receipt: task.Receipt{State: task.Uncertain}}
+	owned.stopped = ownersvc.StopResult{TaskID: "t-000000000000000000000001", Requested: true, Receipt: task.Receipt{State: task.Uncertain}}
 	asked := press()
 	out := owner(t, owned, "task.owner.stop", "press", asked)
 	if out.Status != "unknown" || len(out.Data) == 0 ||
-		!slices.Equal(owned.stops, []handoffsvc.OwnerStop{{OperationID: "press", TaskID: "t-000000000000000000000001", DispatchID: "dispatch-1", DeadlineMillis: asked.DeadlineMillis}}) {
+		!slices.Equal(owned.stops, []ownersvc.StopCommand{{OperationID: "press", TaskID: "t-000000000000000000000001", DispatchID: "dispatch-1", DeadlineMillis: asked.DeadlineMillis}}) {
 		t.Fatal(out.Status, out.Code, owned.stops)
 	}
 	for _, c := range []struct {

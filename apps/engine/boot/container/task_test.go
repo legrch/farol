@@ -171,7 +171,7 @@ func TestNativeLaunchWithoutACodexReadComposesNoHandoff(t *testing.T) {
 	if r.task().handoff != nil || r.computer().ingress.handoff.Run != nil {
 		t.Fatal("composed without a selection")
 	}
-	if r.task().front.Owner() != nil {
+	if r.task().owner != nil {
 		t.Fatal("host pipe")
 	}
 	used := func(context.Context) (time.Time, func(context.Context) error, error) {
@@ -404,7 +404,7 @@ func TestTaskOwnerMethodsNeedNoRightOfTheConnector(t *testing.T) {
 	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
 		t.Run(name, func(t *testing.T) {
 			h := composeHandoff(t, func(h *handoffRun) { h.rights = &rights })
-			methods, err := invocation.Open(bind.HandoffOwner(h.run.task().front.Owner()))
+			methods, err := invocation.Open(bind.HandoffOwner(h.run.task().owner))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -879,7 +879,7 @@ func TestComposingTheHandoffStartsNothing(t *testing.T) {
 	home, directory, temporary := t.TempDir(), t.TempDir(), t.TempDir()
 	tasks := &taskArea{lifetime: context.Background(), owned: &container{computers: computerOwners{ingress: &ComputerIngress{}}},
 		home: home, directory: directory, read: tasklaunch.Read{HostID: "codex", TrustedTemp: temporary, Handoff: task.HandoffRights{See: true, Create: true}}}
-	if run, served, front := tasks.handoff(nil); run == nil || served.Run == nil || front == nil {
+	if run, served, owner := tasks.handoff(nil); run == nil || served.Run == nil || owner == nil {
 		t.Fatal("no handoff")
 	}
 	for _, folder := range []string{home, directory, temporary} {

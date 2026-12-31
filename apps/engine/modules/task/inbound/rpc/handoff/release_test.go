@@ -5,15 +5,15 @@ import (
 	"strings"
 	"testing"
 
-	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func (o *ownerScript) Release(_ context.Context, c handoffsvc.ReleaseCommand) (*handoffsvc.ReleaseResult, error) {
+func (o *ownerScript) Release(_ context.Context, c ownersvc.ReleaseCommand) (*ownersvc.ReleaseResult, error) {
 	o.called++
 	o.release = c.Target
-	return &handoffsvc.ReleaseResult{ReleasedAt: millis("2026-12-30T12:00:00Z")}, o.err
+	return &ownersvc.ReleaseResult{ReleasedAt: millis("2026-12-30T12:00:00Z")}, o.err
 }
 
 func TestReleaseEchoesExactlyTheRowAndReturnsTheRecordedTime(t *testing.T) {

@@ -1,0 +1,288 @@
+package owner
+
+import (
+	"context"
+	"errors"
+	"strconv"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	handoffsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/handoff"
+	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
+	"github.com/legrch/farol/tests/support/handofffixture"
+)
+
+// engine is one run of the fixture with the ports the service is composed over.
+type engine struct {
+	*handofffixture.Engine
+	parts capability.HandoffParts
+}
+
+// composed takes the ports of a run of the fixture.
+func composed(run *handofffixture.Engine) *engine {
+	run.T.Helper()
+	return &engine{Engine: run,
+		parts: capability.HandoffParts{Origin: run.Grant.Origin, Journal: run.Records, Lifetime: run.Served, Access: run.Access, Observation: run.Observation, Effects: run.Effects}}
+}
+
+func start(t *testing.T) *engine   { t.Helper(); return composed(handofffixture.Start(t)) }
+func (e *engine) restart() *engine { e.T.Helper(); return composed(e.Engine.Restart()) }
+
+// serving is the service of the owner over the given ports.
+func serving(e *engine, parts *capability.HandoffParts, ways capability.HandoffOwners) *Service {
+	return New(Dependencies{Run: &handofffixture.Run{Parts: parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
+}
+
+func (e *engine) owner(ways capability.HandoffOwners) *Service { return serving(e, &e.parts, ways) }
+
+// switchedOff takes everything from the connector: no right and no route.
+func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
+
+// connector is the connector's service of the same run, over a slot that may ask
+// everything: it makes the tasks an owner is told of.
+func (e *engine) connector() *handoffsvc.Service {
+	end := time.Now().Add(time.Hour)
+	lease := func(context.Context) (time.Time, func(context.Context) error, error) {
+		return end, handofffixture.Allowed, nil
+	}
+	return handoffsvc.New(handoffsvc.Dependencies{Rights: task.HandoffRights{See: true, Create: true, Control: true}, Run: &handofffixture.Run{Parts: &e.parts},
+		Grants: e.Saved, Budget: handofffixture.Deadlines(), Revisions: e, Clock: e,
+		// The engine's clock stands still, so a look ends after its share of it.
+		WithDeadline: func(ctx context.Context, until time.Time) (context.Context, context.CancelFunc) {
+			if until.Equal(end) {
+				return context.WithCancel(ctx)
+			}
+			return e.Within(ctx, until)
+		},
+		Slot: capability.HandoffSlot{Read: lease, Write: lease, Published: handofffixture.Allowed,
+			Project: func(ctx context.Context, project projectdomain.AgentProject) (bool, error) {
+				return e.Project(ctx, project)
+			},
+			Stopped: func(context.Context) func(context.Context) bool {
+				return func(context.Context) bool { return false }
+			}}})
+}
+
+func creating(operation string) handoffsvc.CreateCommand {
+	return handoffsvc.CreateCommand{OperationID: operation, DeadlineMillis: deadline(), ProjectID: "project", ExpectedRevision: handofffixture.Head, Message: "do the work"}
+}
+
+func (e *engine) created(operation string) string {
+	e.T.Helper()
+	before := e.Codex.Sent()
+	out, err := e.connector().Create(context.Background(), creating(operation))
+	if err != nil || !out.Accepted || out.Receipt.State != task.Known || out.DispatchID != operation {
+		e.T.Fatal("create", out, err)
+	}
+	if e.Codex.Sent() == before {
+		return out.TaskID
+	}
+	if err := e.Codex.Report(operation, task.ExecutionEvent{EventID: "tool", Kind: task.ToolStarted, ItemID: "item"}); err != nil {
+		e.T.Fatal("the running turn lost its connection", err)
+	}
+	return out.TaskID
+}
+
+func (e *engine) status(taskID string) *handoffsvc.StatusResult {
+	e.T.Helper()
+	out, err := e.connector().Status(context.Background(), handoffsvc.StatusQuery{TaskID: taskID})
+	if err != nil {
+		e.T.Fatal("status", err)
+	}
+	return out
+}
+
+func following(taskID, dispatchID, operation string) handoffsvc.MessageCommand {
+	return handoffsvc.MessageCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID, Message: "and this"}
+}
+
+func stopping(taskID, dispatchID, operation string) handoffsvc.StopCommand {
+	return handoffsvc.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: dispatchID}
+}
+
+// rowsOf is the rows of the owner's list.
+func rowsOf(ctx context.Context, o *Service) ([]Row, error) {
+	out, err := o.List(ctx, ListQuery{})
+	if out == nil {
+		return nil, err
+	}
+	return out.Rows, err
+}
+
+func pressing(taskID, operation string) StopCommand {
+	return StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: "op"}
+}
+
+const named = "t-0123456789abcdef01234567"
+
+func deadline() string {
+	return strconv.FormatInt(time.Now().Add(15*time.Second).UnixMilli(), 10)
+}
+
+type wall struct{}
+
+func (wall) Now() time.Time { return time.Now() }
+
+func press() StopCommand {
+	return StopCommand{OperationID: "press", TaskID: named, DispatchID: "dispatch", DeadlineMillis: deadline()}
+}
+
+func TestNewNeedsEveryPort(t *testing.T) {
+	e := start(t)
+	whole := Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: &handofffixture.OwnerWay{E: e.Engine}, Budget: handofffixture.Deadlines(), Clock: e}
+	if New(whole) == nil {
+		t.Fatal("not composed")
+	}
+	for name, without := range map[string]func(*Dependencies){
+		"run": func(d *Dependencies) { d.Run = nil }, "ways": func(d *Dependencies) { d.Ways = nil },
+		"budget": func(d *Dependencies) { d.Budget = nil }, "clock": func(d *Dependencies) { d.Clock = nil },
+	} {
+		d := whole
+		without(&d)
+		if New(d) != nil {
+			t.Fatal("composed without", name)
+		}
+	}
+}
+
+// The owner has their operations whatever the connector is granted.
+func TestTheOwnerNeedsNoRight(t *testing.T) {
+	for name, rights := range map[string]task.HandoffRights{"off": {}, "see": {See: true}, "control": {See: true, Control: true}} {
+		s := ownedOver(t, rights, &handofffixture.OwnerWay{})
+		if rows, err := rowsOf(context.Background(), s.Service); err != nil || len(rows) != 0 {
+			t.Fatal(name, rows, err)
+		}
+	}
+	// Without the owner nothing changes.
+	if ownedOver(t, task.HandoffRights{}, nil).Service != nil {
+		t.Fatal("the owner's operations without an owner")
+	}
+}
+
+// told is the journal and the effects of the parts, with what a test put there.
+type told struct {
+	repo.ProfileJournal
+	capability.HandoffEffects
+	rows    []repo.ProfileTask
+	stopped capability.HandoffStopped
+	err     error
+	stops   []capability.HandoffEffect
+	// bounded says whether a stop came with a deadline.
+	bounded bool
+}
+
+func (o *told) List(context.Context) ([]repo.ProfileTask, error) { return o.rows, o.err }
+
+func (o *told) Read(context.Context, string) (*repo.Snapshot, error) {
+	found := &repo.Snapshot{Task: task.Task{ID: named}}
+	found.Task.Admission.Binding.OwnerID = "owner"
+	return found, nil
+}
+
+func (o *told) Lookup(context.Context, string) (*repo.Operation, error) { return nil, nil }
+
+func (o *told) Stop(ctx context.Context, _ capability.HandoffParty, c capability.HandoffEffect) (capability.HandoffStopped, error) {
+	o.stops = append(o.stops, c)
+	_, o.bounded = ctx.Deadline()
+	return o.stopped, o.err
+}
+
+func TestAnOwnersCallIsBoundedAndTellsWhatItsOperationDid(t *testing.T) {
+	e := start(t)
+	found := repo.ProfileTask{Snapshot: repo.Snapshot{Task: task.Task{ID: named, Binding: e.Grant.Selection.Binding()}}}
+	found.Snapshot.Task.Admission.Binding.OwnerID = "owner"
+	op := &told{rows: []repo.ProfileTask{found}, stopped: capability.HandoffStopped{Receipt: task.Receipt{State: task.Uncertain}}}
+	parts := e.parts
+	parts.Journal, parts.Effects = op, op
+	s := serving(e, &parts, &handofffixture.OwnerWay{E: e.Engine})
+	if rows, err := rowsOf(context.Background(), s); err != nil || len(rows) != 1 || rows[0].Folder != found.Snapshot.Task.Binding.Writer.Path {
+		t.Fatal(rows, err)
+	}
+	asked := press()
+	out, err := s.Stop(context.Background(), asked)
+	want := StopResult{TaskID: named, Requested: true, Receipt: op.stopped.Receipt}
+	effect := capability.HandoffEffect{Action: task.Cancel, OperationID: asked.OperationID, TaskID: asked.TaskID, DispatchID: asked.DispatchID}
+	if err != nil || *out != want || !op.bounded || len(op.stops) != 1 || op.stops[0] != effect {
+		t.Fatal(out, err, op.stops)
+	}
+	for _, want := range []error{task.ErrUnavailable, task.ErrNotFound, errors.Join(task.ErrUnknown, task.ErrNotFound)} {
+		op.err = want
+		if out, err := s.Stop(context.Background(), press()); out != nil || err != want {
+			t.Fatal(out, err)
+		}
+		// A journal that does not read says nothing of its own.
+		if rows, err := rowsOf(context.Background(), s); rows != nil || err != task.ErrUnknown {
+			t.Fatal(rows, err)
+		}
+	}
+}
+
+func TestAnOwnersStopOutOfTimeOpensNothing(t *testing.T) {
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
+	late := press()
+	late.DeadlineMillis = "1"
+	if out, err := s.Stop(context.Background(), late); out != nil || !errors.Is(err, task.ErrInvalid) || s.opens != 0 {
+		t.Fatal(out, err, s.opens)
+	}
+	// Nothing was called, so the end of the run has no lifetime to end.
+	if err := s.lifetime.Retire(context.Background()); err != nil || s.retired.Load() != 0 {
+		t.Fatal(err, s.retired.Load())
+	}
+	if rows, err := rowsOf(context.Background(), s.Service); rows != nil || err != task.ErrUnavailable || s.opens != 0 {
+		t.Fatal("answered after the end", rows, err)
+	}
+}
+
+func TestTheEndOfTheRunEndsWhatTheOwnerOpened(t *testing.T) {
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
+	if _, err := rowsOf(context.Background(), s.Service); err != nil || s.opens != 1 {
+		t.Fatal(err, s.opens)
+	}
+	if err := s.lifetime.Retire(context.Background()); err != nil || s.retired.Load() != 1 {
+		t.Fatal(err, s.retired.Load())
+	}
+}
+
+// An opening that was not plainly refused may hide what this call repeats.
+func TestAnOwnersCallOverAnUnprovedOpeningIsUnknown(t *testing.T) {
+	s := ownedOver(t, task.HandoffRights{}, &handofffixture.OwnerWay{})
+	s.opening = errors.New("journal said nothing")
+	if out, err := s.Stop(context.Background(), press()); out != nil || err != task.ErrUnknown {
+		t.Fatal(out, err)
+	}
+}
+
+// running is the owner's service over the real run, whose lifetime a test counts.
+type running struct {
+	*Service
+	lifetime *handoffcap.Capability
+	opens    int
+	opening  error
+	retired  atomic.Int32
+}
+
+func ownedOver(t *testing.T, rights task.HandoffRights, ways capability.HandoffOwners) *running {
+	t.Helper()
+	e := handofffixture.Start(t)
+	s := &running{}
+	s.lifetime = handoffcap.New(handoffcap.Dependencies{Rights: rights, Clock: wall{}, WithDeadline: context.WithDeadline,
+		Open: func(func()) (capability.HandoffParts, error) {
+			s.opens++
+			if s.opening != nil {
+				return capability.HandoffParts{}, s.opening
+			}
+			return e.Ports(e.Saved, func() {}), nil
+		},
+		Retire: func(ctx context.Context, join func(context.Context) bool) error {
+			s.retired.Add(1)
+			join(ctx)
+			return nil
+		}})
+	s.Service = New(Dependencies{Run: s.lifetime, Ways: ways, Budget: handofffixture.Deadlines(), Clock: wall{}})
+	return s
+}

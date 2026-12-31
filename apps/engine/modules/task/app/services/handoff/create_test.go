@@ -186,7 +186,7 @@ func TestUnstartedCreateAfterGrantChange(t *testing.T) {
 				g.Selection = next
 			}
 			e = e.run(g)
-			release, err := e.Served.Claim("lost", owner)
+			release, err := e.Served.Claim("lost", handofffixture.Allowed)
 			if err != nil {
 				t.Fatal(err)
 			}

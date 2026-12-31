@@ -1,4 +1,4 @@
-package handoff
+package owner
 
 import (
 	"context"
@@ -13,27 +13,28 @@ type ReleaseResult struct{ ReleasedAt uint64 }
 
 // Release cannot race the original dispatch. It opens no provider route,
 // changes no receipt and sends no stop.
-func (o *ownerCalls) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult, error) {
+func (s *Service) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult, error) {
+	parts, leave, err := s.entered(true)
+	if err != nil {
+		return nil, err
+	}
+	defer leave()
 	target := c.Target
 	if !task.ID(target.OperationID) || !task.ID(target.TaskID) || target.Revision == 0 || target.Binding == "" {
 		return nil, task.ErrInvalid
 	}
-	done, err := o.d.Lifetime.Claim(target.OperationID, owner)
+	done, err := parts.Lifetime.Claim(target.OperationID, owner)
 	if err != nil {
 		return nil, err
 	}
 	defer done()
-	at := o.d.Clock.Now().UnixMilli()
+	at := s.d.Clock.Now().UnixMilli()
 	if at <= 0 {
 		return nil, task.ErrUnavailable
 	}
-	recorded, err := o.d.Journal.Release(ctx, o.d.Origin.OwnerID, target, uint64(at))
+	recorded, err := parts.Journal.Release(ctx, parts.Origin.OwnerID, target, uint64(at))
 	if err != nil {
 		return nil, err
 	}
 	return &ReleaseResult{ReleasedAt: recorded}, nil
-}
-
-func (d *Desktop) Release(ctx context.Context, c ReleaseCommand) (*ReleaseResult, error) {
-	return own(d.run, true, func(owned ownedTasks) (*ReleaseResult, error) { return owned.Release(ctx, c) })
 }

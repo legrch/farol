@@ -17,6 +17,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	ownersvc "github.com/legrch/farol/apps/engine/modules/task/app/services/owner"
 	projectdomain "github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -161,38 +162,13 @@ func following(taskID, dispatchID, operation string) MessageCommand {
 // switchedOff takes everything from the connector: no right and no route.
 func (e *engine) switchedOff() *engine { e.SwitchedOff(); return e }
 
-func (e *engine) owner(ways capability.HandoffOwners) *ownerCalls {
-	e.T.Helper()
-	o, err := newOwner(&e.parts, e, ways)
-	if err != nil {
-		e.T.Fatal(err)
-	}
-	return o
+// owner is the service of the owner over the same run.
+func (e *engine) owner(ways capability.HandoffOwners) *ownersvc.Service {
+	return ownersvc.New(ownersvc.Dependencies{Run: &handofffixture.Run{Parts: &e.parts}, Ways: ways, Budget: handofffixture.Deadlines(), Clock: e})
 }
 
-func pressing(taskID, operation string) OwnerStop {
-	return OwnerStop{OperationID: operation, TaskID: taskID, DispatchID: "op"}
-}
-
-// ownerScript answers the owner's operations with what the test put there.
-type ownerScript struct {
-	rows    []OwnedRow
-	stopped StopResult
-	err     error
-	stops   []OwnerStop
-	// bounded says whether a stop came with a deadline.
-	bounded bool
-}
-
-func (o *ownerScript) List(context.Context) ([]OwnedRow, error) { return o.rows, o.err }
-
-func (o *ownerScript) Stop(ctx context.Context, c OwnerStop) (*StopResult, error) {
-	o.stops = append(o.stops, c)
-	_, o.bounded = ctx.Deadline()
-	if o.err != nil {
-		return nil, o.err
-	}
-	return &o.stopped, nil
+func pressing(taskID, operation string) ownersvc.StopCommand {
+	return ownersvc.StopCommand{OperationID: operation, DeadlineMillis: deadline(), TaskID: taskID, DispatchID: "op"}
 }
 
 const named = "t-0123456789abcdef01234567"
