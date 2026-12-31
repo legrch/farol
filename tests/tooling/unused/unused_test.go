@@ -56,16 +56,22 @@ var admitted = []row{
 		"The codex client's tests take one native boundary by itself, while a program shares what was read through nativeBoundaries."},
 }
 
+func isAdmitted(function Function) bool {
+	return slices.ContainsFunc(admitted, func(entry row) bool {
+		return entry.name == function.Name && entry.within == function.Package
+	})
+}
+
 // wrong are the functions that both platforms report, and those that one reports
 // in a file that the other does not build.
-func wrong(first, second result) []Function {
+func wrong(first, second result, of func(result) []Function) []Function {
 	var found []Function
 	for _, pair := range [][2]result{{first, second}, {second, first}} {
 		reported := map[Function]bool{}
-		for _, function := range pair[1].functions {
+		for _, function := range of(pair[1]) {
 			reported[function] = true
 		}
-		for _, function := range pair[0].functions {
+		for _, function := range of(pair[0]) {
 			if (reported[function] || !pair[1].files[function.File]) && !slices.Contains(found, function) {
 				found = append(found, function)
 			}
@@ -82,7 +88,7 @@ func TestEveryProductionFunctionHasAProductionCaller(t *testing.T) {
 	for index, goos := range platforms {
 		searches.Go(func() {
 			results[index], failures[index] = search(
-				filepath.Join("..", "..", ".."), goos, []string{"./apps/engine/cmd/..."})
+				filepath.Join("..", "..", ".."), goos, []string{"./apps/engine/cmd/..."}, isAdmitted)
 		})
 	}
 	searches.Wait()
@@ -91,20 +97,15 @@ func TestEveryProductionFunctionHasAProductionCaller(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	kept := map[row]bool{}
-	for _, function := range wrong(results[0], results[1]) {
-		index := slices.IndexFunc(admitted, func(entry row) bool {
-			return entry.name == function.Name && entry.within == function.Package
-		})
-		if index < 0 {
-			t.Errorf("%s: %s of %s has no production caller: delete it, or read the fact in the test another way",
-				function.File, function.Name, function.Package)
-			continue
-		}
-		kept[admitted[index]] = true
+	for _, function := range wrong(results[0], results[1], func(r result) []Function { return r.beside }) {
+		t.Errorf("%s: %s of %s has no production caller: delete it, or read the fact in the test another way",
+			function.File, function.Name, function.Package)
 	}
+	unreached := wrong(results[0], results[1], func(r result) []Function { return r.functions })
 	for _, entry := range admitted {
-		if !kept[entry] {
+		if !slices.ContainsFunc(unreached, func(function Function) bool {
+			return entry.name == function.Name && entry.within == function.Package
+		}) {
 			t.Errorf("%s of %s is admitted, but it is gone or has a caller: remove the row", entry.name, entry.within)
 		}
 		if entry.reason == "" {
@@ -135,6 +136,8 @@ func TestFind(t *testing.T) {
 
 import (
 	"fmt"
+	"net/http"
+	"time"
 
 	"example.test/m/gen"
 	"example.test/m/lib"
@@ -166,7 +169,24 @@ func main() {
 	apply(passed)
 	gen.Used()
 	local()
+	_ = http.NewResponseController(&wrapped{}).SetReadDeadline(time.Time{})
 }
+
+type wrapped struct{ http.ResponseWriter }
+
+func (*wrapped) SetReadDeadline(time.Time) error { return nil }
+
+func ping(n int) {
+	if n > 0 {
+		pong(n - 1)
+	}
+}
+
+func pong(n int) { ping(n) }
+
+func first() { second() }
+
+func second() {}
 
 type putter[T any] interface {
 	Take(T)
@@ -249,6 +269,10 @@ func Unused() {}
 	}
 	want := []Function{
 		{Name: "alone.Close", Package: "", File: "main.go"},
+		{Name: "first", Package: "", File: "main.go"},
+		{Name: "ping", Package: "", File: "main.go"},
+		{Name: "pong", Package: "", File: "main.go"},
+		{Name: "second", Package: "", File: "main.go"},
 		{Name: "(*Box).Dropped", Package: "lib", File: "lib/lib.go"},
 		{Name: "File.Forgotten", Package: "lib", File: "lib/lib.go"},
 		{Name: "Itself", Package: "lib", File: "lib/lib.go"},
@@ -257,6 +281,19 @@ func Unused() {}
 	}
 	if !slices.Equal(found, want) {
 		t.Errorf("found %v, want %v", found, want)
+	}
+}
+
+func TestWhatAKeptFunctionCallsIsReachedAndItselfIsNot(t *testing.T) {
+	dir := module(t, map[string]string{
+		"main.go": "package main\n\nfunc main() {}\n\nfunc kept() { helper() }\n\nfunc helper() {}\n\nfunc dead() {}\n",
+	})
+	found, err := search(dir, "linux", []string{"."}, func(f Function) bool { return f.Name == "kept" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(found.functions) != 3 || len(found.beside) != 1 || found.beside[0].Name != "dead" {
+		t.Errorf("all %v, beside the kept %v", found.functions, found.beside)
 	}
 }
 
@@ -275,14 +312,14 @@ func TestWrongNeedsBothPlatformsWhenBothBuildTheFile(t *testing.T) {
 	})
 	var results []result
 	for _, goos := range []string{"darwin", "linux"} {
-		found, err := search(dir, goos, []string{"."})
+		found, err := search(dir, goos, []string{"."}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		results = append(results, found)
 	}
 	var names []string
-	for _, function := range wrong(results[0], results[1]) {
+	for _, function := range wrong(results[0], results[1], func(r result) []Function { return r.functions }) {
 		names = append(names, function.Name)
 	}
 	if want := []string{"neither", "onlyDarwin"}; !slices.Equal(names, want) {

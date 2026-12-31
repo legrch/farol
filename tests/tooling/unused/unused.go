@@ -13,6 +13,7 @@ import (
 	"go/token"
 	"go/types"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,12 +32,13 @@ type Function struct {
 // Find lists the unused functions of this module in the packages that the
 // patterns reach, as they are built for goos without cgo.
 func Find(dir, goos string, patterns ...string) ([]Function, error) {
-	found, err := search(dir, goos, patterns)
+	found, err := search(dir, goos, patterns, nil)
 	return found.functions, err
 }
 
 type result struct {
 	functions []Function
+	beside    []Function      // those that the kept functions do not call either
 	files     map[string]bool // every file of this module that was read
 }
 
@@ -44,7 +46,6 @@ type listed struct {
 	ImportPath string
 	Dir        string
 	GoFiles    []string
-	CgoFiles   []string
 	Export     string
 	Standard   bool
 	ImportMap  map[string]string
@@ -58,7 +59,7 @@ type listed struct {
 
 func list(dir, goos string, patterns []string) ([]listed, error) {
 	arguments := []string{"list", "-export", "-deps",
-		"-json=ImportPath,Dir,GoFiles,Export,Standard,Module,ImportMap,CgoFiles"}
+		"-json=ImportPath,Dir,GoFiles,Export,Standard,Module,ImportMap"}
 	command := exec.Command("go", append(arguments, patterns...)...)
 	command.Dir = dir
 	command.Env = append(os.Environ(), "GOOS="+goos, "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0")
@@ -112,7 +113,8 @@ type program struct {
 	root       string
 	files      map[string]bool
 	declared   []*ast.FuncDecl
-	used       map[*types.Func]bool
+	used       map[*types.Func]bool // called by no function: the walk starts here
+	calls      map[*types.Func][]*types.Func
 	anyNamed   map[string]bool // used whatever type declares it
 	interfaces []*types.Interface
 	generic    []*types.Interface
@@ -132,9 +134,13 @@ func load(dir, goos string, patterns []string) (*program, []*ast.File, error) {
 		},
 		files: map[string]bool{},
 		used:  map[*types.Func]bool{},
+		calls: map[*types.Func][]*types.Func{},
 		// Methods that the standard library asks for through an interface that no
-		// export data shows: the ones of errors, and flag's IsBoolFlag.
-		anyNamed: map[string]bool{"Is": true, "As": true, "Unwrap": true, "IsBoolFlag": true},
+		// export data shows: errors, flag, encoding/json and net/http.
+		anyNamed: map[string]bool{
+			"Is": true, "As": true, "Unwrap": true, "IsBoolFlag": true, "IsZero": true,
+			"SetReadDeadline": true, "SetWriteDeadline": true, "EnableFullDuplex": true, "FlushError": true,
+		},
 	}
 	exports := map[string]string{}
 	for _, entry := range packages {
@@ -160,8 +166,9 @@ func load(dir, goos string, patterns []string) (*program, []*ast.File, error) {
 			loaded.imported = append(loaded.imported, imported)
 			continue
 		}
-		if len(entry.CgoFiles) > 0 {
-			return nil, nil, fmt.Errorf("%s uses cgo, which the search does not read", entry.ImportPath)
+		// Go's test cache learns from this which folder a new file would change.
+		if _, err := os.ReadDir(entry.Dir); err != nil {
+			return nil, nil, err
 		}
 		loaded.module, loaded.root = entry.Module.Path, entry.Module.Dir
 		var parsed []*ast.File
@@ -199,33 +206,75 @@ func (p *program) relative(path string) (string, error) {
 	return filepath.ToSlash(relative), err
 }
 
-// calls marks every function that the code names, but for a function that names
-// itself.
-func (p *program) calls(files []*ast.File) {
-	bodies := map[*types.Func]*ast.FuncDecl{}
+// connect records which function names which. What is named outside a function
+// is used as it is.
+func (p *program) connect(files []*ast.File) {
 	for _, file := range files {
 		for _, declaration := range file.Decls {
-			function, ok := declaration.(*ast.FuncDecl)
-			if !ok {
-				continue
-			}
-			p.declared = append(p.declared, function)
-			if object, ok := p.info.Defs[function.Name].(*types.Func); ok {
-				bodies[object] = function
+			if function, ok := declaration.(*ast.FuncDecl); ok {
+				p.declared = append(p.declared, function)
 			}
 		}
 	}
+	slices.SortFunc(p.declared, func(a, b *ast.FuncDecl) int { return int(a.Pos() - b.Pos()) })
 	for name, object := range p.info.Uses {
 		function, ok := object.(*types.Func)
 		if !ok {
 			continue
 		}
 		function = function.Origin()
-		if body := bodies[function]; body != nil && body.Pos() <= name.Pos() && name.Pos() < body.End() {
+		after, _ := slices.BinarySearchFunc(p.declared, name.Pos(), func(declaration *ast.FuncDecl, at token.Pos) int {
+			if declaration.Pos() <= at {
+				return -1
+			}
+			return 1
+		})
+		if after == 0 || name.Pos() >= p.declared[after-1].End() {
+			p.used[function] = true
 			continue
 		}
-		p.used[function] = true
+		caller, ok := p.info.Defs[p.declared[after-1].Name].(*types.Func)
+		if !ok || p.starts(caller) {
+			p.used[function] = true
+			continue
+		}
+		p.calls[caller] = append(p.calls[caller], function)
 	}
+}
+
+// starts tells whether Go itself, or a method name that the standard library
+// asks for, calls the function.
+func (p *program) starts(function *types.Func) bool {
+	name := function.Name()
+	if function.Signature().Recv() != nil {
+		return p.anyNamed[name]
+	}
+	return name == "_" || name == "init" || name == "main" || p.generated(function)
+}
+
+func (p *program) within(function *types.Func) string {
+	return strings.TrimPrefix(strings.TrimPrefix(function.Pkg().Path(), p.module), "/")
+}
+
+func (p *program) generated(function *types.Func) bool {
+	within := p.within(function)
+	return within == "gen" || strings.HasPrefix(within, "gen/")
+}
+
+// reached are the functions that the program comes to, from what is used as it
+// is and from the ones given.
+func (p *program) reached(from []*types.Func) map[*types.Func]bool {
+	found := map[*types.Func]bool{}
+	next := slices.AppendSeq(slices.Clone(from), maps.Keys(p.used))
+	for len(next) > 0 {
+		function := next[len(next)-1]
+		next = next[:len(next)-1]
+		if !found[function] {
+			found[function] = true
+			next = append(next, p.calls[function]...)
+		}
+	}
+	return found
 }
 
 // collect keeps an interface with methods. A generic one cannot be asked whether
@@ -403,60 +452,71 @@ func (p *program) byName(named *types.Named) {
 	}
 }
 
-func (p *program) unused() ([]Function, error) {
-	var found []Function
-	for _, declaration := range p.declared {
-		object, ok := p.info.Defs[declaration.Name].(*types.Func)
-		name := declaration.Name.Name
+// describe names a declared function as a report shows it.
+func (p *program) describe(declaration *ast.FuncDecl, function *types.Func) (Function, error) {
+	name := function.Name()
+	if receiver := function.Signature().Recv(); receiver != nil {
+		holder, pointer := types.Unalias(receiver.Type()), false
+		if to, ok := holder.(*types.Pointer); ok {
+			holder, pointer = types.Unalias(to.Elem()), true
+		}
+		named, ok := holder.(*types.Named)
 		if !ok {
-			// The checker records no object for init.
-			continue
+			return Function{}, fmt.Errorf("method %s has no named receiver", function.FullName())
 		}
-		receiver := object.Signature().Recv()
-		if name == "_" || receiver == nil && (name == "main" || name == "init") || p.used[object] {
-			continue
+		if pointer {
+			name = "(*" + named.Obj().Name() + ")." + name
+		} else {
+			name = named.Obj().Name() + "." + name
 		}
-		if receiver != nil {
-			if p.anyNamed[name] {
-				continue
-			}
-			holder, pointer := types.Unalias(receiver.Type()), false
-			if to, ok := holder.(*types.Pointer); ok {
-				holder, pointer = types.Unalias(to.Elem()), true
-			}
-			named, ok := holder.(*types.Named)
-			if !ok {
-				return nil, fmt.Errorf("method %s has no named receiver", object.FullName())
-			}
-			if pointer {
-				name = "(*" + named.Obj().Name() + ")." + name
-			} else {
-				name = named.Obj().Name() + "." + name
-			}
-		}
-		within := strings.TrimPrefix(strings.TrimPrefix(object.Pkg().Path(), p.module), "/")
-		if within == "gen" || strings.HasPrefix(within, "gen/") {
-			continue
-		}
-		file, err := p.relative(p.fset.Position(declaration.Pos()).Filename)
-		if err != nil {
-			return nil, err
-		}
-		found = append(found, Function{Name: name, Package: within, File: file})
 	}
-	slices.SortFunc(found, func(a, b Function) int {
-		return strings.Compare(a.Package+" "+a.Name+" "+a.File, b.Package+" "+b.Name+" "+b.File)
-	})
-	return found, nil
+	file, err := p.relative(p.fset.Position(declaration.Pos()).Filename)
+	return Function{Name: name, Package: p.within(function), File: file}, err
 }
 
-func search(dir, goos string, patterns []string) (result, error) {
+// unused answers what the program does not reach, and what is left of it when
+// the functions that keep names count as reached.
+func (p *program) unused(keep func(Function) bool) (all, beside []Function, err error) {
+	described := map[*types.Func]Function{}
+	var kept []*types.Func
+	for _, declaration := range p.declared {
+		// The checker records no object for init.
+		function, ok := p.info.Defs[declaration.Name].(*types.Func)
+		if !ok || p.starts(function) || p.generated(function) {
+			continue
+		}
+		shown, err := p.describe(declaration, function)
+		if err != nil {
+			return nil, nil, err
+		}
+		described[function] = shown
+		if keep != nil && keep(shown) {
+			kept = append(kept, function)
+		}
+	}
+	left := func(from []*types.Func) []Function {
+		var found []Function
+		reached := p.reached(from)
+		for function, shown := range described {
+			if !reached[function] {
+				found = append(found, shown)
+			}
+		}
+		slices.SortFunc(found, func(a, b Function) int {
+			return strings.Compare(a.Package+" "+a.Name+" "+a.File, b.Package+" "+b.Name+" "+b.File)
+		})
+		return found
+	}
+	return left(nil), left(kept), nil
+}
+
+func search(dir, goos string, patterns []string, keep func(Function) bool) (result, error) {
 	loaded, files, err := load(dir, goos, patterns)
 	if err != nil {
 		return result{}, err
 	}
-	loaded.calls(files)
+	loaded.connect(files)
 	loaded.satisfied()
-	functions, err := loaded.unused()
-	return result{functions: functions, files: loaded.files}, err
+	all, beside, err := loaded.unused(keep)
+	return result{functions: all, beside: beside, files: loaded.files}, err
 }
