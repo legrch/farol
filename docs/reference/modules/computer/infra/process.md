@@ -511,7 +511,7 @@ start; repeating Start observes the same selected outcome or handle.
 Permission is checked before reservation, after reservation, after native
 preparation immediately before Start, and for final output disclosure. IO never
 runs inside Computer or peer inspect callbacks. The root injects the selected
-published current Chat/Task peer through the existing execution lease; there is
+published current Chat peer through the existing execution lease; there is
 no process-specific authority system or latest-task lookup.
 
 The fixed deadline remains the original lease deadline. Root-scoped Shell has

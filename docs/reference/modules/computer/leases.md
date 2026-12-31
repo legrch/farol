@@ -48,7 +48,7 @@ original elapsed execution budget. Current owner checks can still refuse early.
 
 `peer.CurrentTaskAdmission` is a consumer-owned projection port, not an owner of
 Task/Turn lifecycle or consent. Its real adapter must be supplied by the existing
-trusted Task/Chat owner and bound to the exact route admission. `authority.Binding`
+trusted Chat owner and bound to the exact route admission. `authority.Binding`
 projects the existing authority identity, participant ID and trusted turn ID.
 Request-body generation/turn/call IDs remain correlation until their existing
 owner binds them. An ambient latest-task lookup or body-built binding is invalid.
@@ -76,7 +76,7 @@ unqualified:
 
 ```text
 Computer AccessRepository.WithSnapshot callback
-  -> existing current Task/Turn admission callback
+  -> existing current Chat admission callback
     -> synchronous admission or response construction
 ```
 
@@ -84,9 +84,9 @@ Computer's native state qualification finishes before its inspect callback;
 therefore it also finishes before entering the task gate. The task projection
 must perform no native IO anywhere in `WithCurrent`, including before its callback.
 Both callbacks forbid reentrancy, owner mutation, unrelated waits and native IO.
-The owning Task/Chat adapter must never acquire Computer while holding its task
+The owning Chat adapter must never acquire Computer while holding its task
 gate. Native workspace IO runs after initial callbacks return and before final
-callbacks. Native Store qualification must never run under a Task-held gate.
+callbacks. Native Store qualification must never run under a Chat-held gate.
 A revocation completed before disclosure wins; one completed after disclosure
 does not retract admitted bytes. The adapter must honor this order for every
 cross-owner operation; a reverse acquisition is not supported.
@@ -94,11 +94,11 @@ cross-owner operation; a reverse acquisition is not supported.
 Task completion/revoke first invalidates admission under its own gate and
 releases it before any separate Computer revoke/update. While persistence or
 both coordinated effects are unsettled, it must never expose stale positive
-admission or claim successful coordinated revocation. The real Task/Chat owners
-must validate their lifecycle, persistence and unknown semantics. Computer owns
-none of those effects. Published Chat/Task callback contracts and the Computer
-[peer adapters](admission.md) now supply the source mapping. Their concrete real
-owners and persistence are still missing; a provider/journal `Status` call, independently copied startup
+admission or claim successful coordinated revocation. The real Chat owner
+must validate its lifecycle, persistence and unknown semantics. Computer owns
+none of those effects. The published Chat callback contract and the Computer
+[peer adapter](admission.md) now supply the source mapping. The concrete real
+owner and persistence are still missing; a provider/journal `Status` call, independently copied startup
 state or cache is insufficient.
 
 A root/contract assembler can admit a lease for the parsed owning operation and
@@ -113,7 +113,7 @@ executor or claim that a timed-out child was stopped.
 
 The implemented cross-module mapping belongs in infra/peers/admission and
 consumes only the existing owner's published contract. Core owns shared transport/schema;
-Task/Chat owns the actual admitted turn binding; root composition owns lifetimes.
+Chat owns the actual admitted turn binding; root composition owns lifetimes.
 The proposed port is not a license to import another module's app/domain or add
 common commands here. Lead owns the shared contract/lock-order decision.
 

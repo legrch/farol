@@ -104,8 +104,8 @@ A terminal result is retained by dispatch before the latest task view advances.
 `infra/repos/task.Owner` is the concrete lifecycle/persistence publisher for one
 selected coding task. It wraps the existing Task journal port and adds atomic
 admission revoke through `repo.AdmissionJournal.Invalidate`. The same selected
-`Route` is injected into `app/capabilities/turn` `Build` and the published
-`inbound/peers/admission` controller. There is one owner per TaskID and backend/profile
+`Route` is injected into `app/capabilities/turn` `Build` and answers every
+inspection of the current admission. There is one owner per TaskID and backend/profile
 lifetime; all writes for that task must pass through it. This is an owner of Task
 state, with no Computer grant issuer or provider/process engine.
 
@@ -122,9 +122,8 @@ The turn prepares `Task.Admission` in the existing aggregate. Journal
 Admit atomically persists it with the complete intention and global operation
 binding. A positive projection is published only after that new launch intention
 has a known successful persistence acknowledgement. The provider effect has not
-necessarily settled at this point: native execution during the provider turn
-uses this admission, while the pending operation independently fences task
-redispatch. Reads, replay, lookup, status and provider progress never issue a
+necessarily settled at this point: the admission stands during the provider
+turn, while the pending operation independently fences task redispatch. Reads, replay, lookup, status and provider progress never issue a
 positive projection. Old result identity remains retained during follow-up.
 Terminal/needs-input/refused state closes admission; a cancellation request
 revokes it without claiming provider termination. Unknown effect or persistence
@@ -175,20 +174,16 @@ A turn built without effects only answers what is stored and cannot produce
 admission through the concrete selected journal. Zero
 admission fields remain omitted from legacy intention fingerprints.
 
-The callback path performs no journal/provider reads, native IO, polling or
-Computer calls. Its value is copied under the owner gate and inspected once
-synchronously. Missing/closed/revoked (`nil`) and unavailable (error) differ.
-The contract copies DTOs and sanitizes owner failures; callback refusals are
-preserved. Computer maps this published DTO in its consumer-owned `infra/peers`.
-Ordinary Chat turns use the separate Chat owner contract. Lock order remains
-Computer's qualified `AccessRepository.WithSnapshot` then Task `WithCurrent`.
-Neither callback may reenter/mutate an owner. Task releases its gate before a
-caller performs any separate Computer update; no Task-held path acquires
-Computer.
+The callback path performs no journal/provider reads, native IO or polling. Its
+value is copied under the owner gate and inspected once synchronously.
+Missing/closed/revoked (`nil`) and unavailable (error) differ. The callback must
+not reenter or mutate an owner. `app/capabilities/profile` is what asks
+`WithCurrent` in production; no neighbor module inspects a coding task, and
+Computer admits none.
 
 `ExampleCapability_Build` in `app/capabilities/turn/send_test.go` is an executable
-composition path: selected owner route -> turn plus admission controller -> published
-contract, false before launch / true during running / false after result. The
+composition path: selected owner route -> turn -> the route's `WithCurrent`,
+false before launch / true during running / false after result. The
 memory journal/provider in that example prove source policy only. Production
 composition requires these explicit inputs from Core/Lead:
 
@@ -199,7 +194,7 @@ composition requires these explicit inputs from Core/Lead:
    follow durable writes and must remain unknown. Memory fixtures prove none of
    the filesystem ownership, mode, fsync, locking or crash-window obligations.
 2. One owner per TaskID with trusted selections from the existing authority
-   lifecycle; the same selected route for `Build` and the admission contract.
+   lifecycle; the same selected route for `Build` and every inspection.
    No alternate/raw journal writers, cache, latest-task lookup or request owner
    selection. Unknown/restart state needs explicit reconciliation before native
    authority is accepted. `Authority.Recheck` must qualify the same saved
@@ -424,14 +419,14 @@ accepted integration tree; it is absent at this checkpoint's base. Full CI/nativ
 GUI/package runs require the canonical Lead slot. Targeted Go checks do not
 qualify provider CLI/process behavior or replace full CI.
 
-| Evidence                                  | Cases / limit                                                                                                                                                                                                  |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pure domain                               | Provider distinction, exact lineage extension, terminal/approval-blocked/unknown control policy                                                                                                                |
-| Fake provider + atomic memory journal     | Bound create/replay, settings drift, concurrent claim, admission/provider/finish ACK loss, exact follow-up, unsupported control, cancellation requested vs terminal, revocation, result persistence loss       |
-| Progress infra + admission owner/contract | Callback serialization/sealing, settled launch publication, no-IO gate, blocked write/revoke, stale finish, exact follow-up selection, authority/ACK loss, restart/reconnect nonactivation; memory-only policy |
-| Parent delivery                           | Completion alone does not send; exact parent, lost ACK, reconnect, different-key duplicate refusal                                                                                                             |
-| Real journal/native provider              | Not run; memory fixtures do not prove fsync, private file constraints, process cleanup, native session persistence or host capabilities                                                                        |
-| Packaged/installed workflow               | Not run; no catalogue restoration or live acceptance is claimed                                                                                                                                                |
+| Evidence                              | Cases / limit                                                                                                                                                                                                  |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pure domain                           | Provider distinction, exact lineage extension, terminal/approval-blocked/unknown control policy                                                                                                                |
+| Fake provider + atomic memory journal | Bound create/replay, settings drift, concurrent claim, admission/provider/finish ACK loss, exact follow-up, unsupported control, cancellation requested vs terminal, revocation, result persistence loss       |
+| Progress infra + admission owner      | Callback serialization/sealing, settled launch publication, no-IO gate, blocked write/revoke, stale finish, exact follow-up selection, authority/ACK loss, restart/reconnect nonactivation; memory-only policy |
+| Parent delivery                       | Completion alone does not send; exact parent, lost ACK, reconnect, different-key duplicate refusal                                                                                                             |
+| Real journal/native provider          | Not run; memory fixtures do not prove fsync, private file constraints, process cleanup, native session persistence or host capabilities                                                                        |
+| Packaged/installed workflow           | Not run; no catalogue restoration or live acceptance is claimed                                                                                                                                                |
 
 Remaining Lead seams: production durable backing/boot for the concrete Task
 lifecycle owner and Computer peer/route composition; Computer authority/recheck

@@ -8,12 +8,10 @@ import (
 	"sync"
 	"testing"
 
-	admissioncap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
-	admissioncontract "github.com/legrch/farol/apps/engine/modules/task/inbound/peers/admission"
 	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
@@ -114,21 +112,16 @@ func TestOwnedAdmissionPublishesOnlyAfterSettledIntentAndClosesOnResult(t *testi
 			_, r := ownerRoute(t, store)
 			s := ownedService(t, r, a, f)
 			requireAbsent(t, r, false)
-			// The published contract and service use the same owning route.
-			controller, err := admissioncap.New(r, r.Selection())
-			if err != nil {
-				t.Fatal(err)
-			}
-			contract := admissioncontract.New(controller)
+			// The inspection and the service use the same owning route.
 			f.dispatch = func(func(task.Reference) error) {
-				if err := contract.WithCurrent(ctx, func(b *admissioncontract.Binding) error {
+				if err := r.WithCurrent(ctx, func(b *task.CurrentBinding) error {
 					if b == nil || b.TaskID != "task-1" || b.TurnID != "initiating-turn" || b.SessionID != "authority-session" {
 						return task.ErrIdentity
 					}
 					b.TurnID = "mutated-copy"
 					return nil
 				}); err != nil {
-					t.Errorf("published contract: %v", err)
+					t.Errorf("owning route: %v", err)
 				}
 			}
 			done := make(chan error, 1)
@@ -432,10 +425,8 @@ func ExampleCapability_Build() {
 	a := &fakeAuthority{binding: binding(task.Codex)}
 	f := &fakeProvider{caps: task.Capabilities{Create: true}, receipt: task.Receipt{State: task.Known, Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Running}, observation: client.Observation{Reference: reference(task.Codex, "turn-1"), Lifecycle: task.Completed, Result: "final"}}
 	s, _ := build(r, a, f, true)
-	controller, _ := admissioncap.New(r, r.Selection())
-	contract := admissioncontract.New(controller)
 	show := func() {
-		_ = contract.WithCurrent(ctx, func(b *admissioncontract.Binding) error { fmt.Println(b != nil); return nil })
+		_ = r.WithCurrent(ctx, func(b *task.CurrentBinding) error { fmt.Println(b != nil); return nil })
 	}
 	show()
 	_, _ = s.Create(ctx, request(task.Codex))

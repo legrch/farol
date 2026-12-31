@@ -11,7 +11,7 @@ lifetime. Root alone supplies the original bounded approval/policy and freshly
 minted SessionID, work-scope TaskID, owner TaskEpoch, participant/authority IDs and
 TurnCorrelation. They are opaque Computer execution correlations in the existing
 `authority.Binding`/authority shape, never provider thread/turn identifiers. Existing
-Task/Chat consumers keep their original semantics through the one
+Chat consumers keep their original semantics through the one
 `peer.CurrentTaskAdmission` port.
 
 Root supplies a distinct `gate.Gate` for this owner; its synchronous

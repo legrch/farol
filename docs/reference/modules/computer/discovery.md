@@ -15,7 +15,7 @@ positive current admission proof. Capture it once. Catalogue/bootstrap refuse
 ordinary `workspace.New` construction or missing/invalid binding. Existing
 Read/List/Context constructors and contracts stay compatible.
 
-The trusted route, owned by Task/Chat and Core, must select this operation's
+The trusted route, owned by Chat and Core, must select this operation's
 existing admission before calling Computer. It must restore the original seal on
 reconnect/restart; request IDs, a startup config and an ambient latest-task lookup
 cannot select or create authority. Compare owner/session/task/epoch/participant/

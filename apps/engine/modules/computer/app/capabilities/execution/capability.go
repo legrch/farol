@@ -22,7 +22,7 @@ import (
 // current task and Computer owners. A restart must restore the original admitted
 // seal.
 //
-// A route captures the selected live Task/Chat owner and native Computer owner;
+// A route captures the selected live Chat owner and native Computer owner;
 // wire IDs select neither. It owns no positive admission cache and never opens,
 // restores or repairs state.
 type Capability struct {
