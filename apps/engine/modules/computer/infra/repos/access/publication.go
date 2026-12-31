@@ -15,17 +15,21 @@ type Held interface {
 	Status(context.Context) (Status, error)
 	UpdateApproval(context.Context, uint64, authority.Approval) error
 	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
+	RevokeParticipant(context.Context, uint64, string) error
+	WithdrawOriginalStopParticipant(context.Context, string, string) error
 	WithOwnerApproval(context.Context, func(Status, *authority.Approval) error) error
 	UpdateApprovalWithPublication(context.Context, uint64, authority.Approval, func(func() error) error) error
 }
 
 var (
-	_ Held                  = (*Store)(nil)
+	_ Held                  = (*Repo)(nil)
 	_ repo.PublicationStore = Publication{}
 	_ repo.IntentStore      = Publication{}
+	_ repo.MemberStore      = Publication{}
 )
 
-// Publication is the held access Store as the publication service uses it.
+// Publication is the held access Store as the publication service and the owner
+// of the connector's participant use it.
 // Each call asks held, so it follows the Store the composition holds now.
 type Publication struct{ held func() Held }
 
@@ -46,6 +50,16 @@ func (p Publication) WithSnapshot(ctx context.Context, participantID string, ins
 // Admit records one participant admission at revision.
 func (p Publication) Admit(ctx context.Context, revision uint64, admission authority.Admission, participant authority.ParticipantAdmission) (*authority.Participant, error) {
 	return p.held().Admit(ctx, revision, admission, participant)
+}
+
+// RevokeParticipant revokes one participant at revision.
+func (p Publication) RevokeParticipant(ctx context.Context, revision uint64, participantID string) error {
+	return p.held().RevokeParticipant(ctx, revision, participantID)
+}
+
+// WithdrawOriginalStopParticipant withdraws the participant of one original Stop.
+func (p Publication) WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error {
+	return p.held().WithdrawOriginalStopParticipant(ctx, parentID, participantID)
 }
 
 // Status is the protected approval state.

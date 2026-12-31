@@ -3,7 +3,6 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -31,7 +30,7 @@ type Profile interface {
 	// so read then runs again over a new one unless it had that already. Its context
 	// ends with the call: whoever uses the route takes one that does not, for a
 	// write or a read of the journal that is cut short fences it.
-	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, repo.SelectedJournal) error) error
+	Read(ctx context.Context, scope HandoffScope, read func(context.Context, HandoffTurn, SelectedJournal) error) error
 	// Evidence reads what one exact ended turn reported, over a client opened for
 	// this read alone and closed after it. It takes no turn at the turnstile.
 	Evidence(ctx context.Context, scope HandoffScope, at task.Reference) (task.TurnEvidence, error)
@@ -39,7 +38,7 @@ type Profile interface {
 	// outcome ends it for the run, also when the outcome is learned later.
 	Standing(context.Context, task.CurrentBinding) bool
 	// Journal is the one journal of the lifetime.
-	Journal() repo.ProfileJournal
+	Journal() ProfileJournal
 	// Close fences every route, closes each client once and the journal last. It
 	// answers every caller with that one outcome, and task.ErrUnknown to one that
 	// leaves before it is there.

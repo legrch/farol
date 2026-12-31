@@ -3,52 +3,17 @@ package repo
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
-// ConnectorLaunch is constructor-only input. Root mints the admission SessionID,
-// work-scope TaskID, owner TaskEpoch, participant and TurnCorrelation; no provider
-// thread/turn IDs are mapped here. Root alone selects the bounded policy/role.
-// Approval is the original trusted owner policy, not a persisted liveness proof.
-type ConnectorLaunch struct {
-	Host            connector.Host
-	Admission       authority.Admission
-	Participant     authority.ParticipantAdmission
-	TurnCorrelation string
-	Approval        authority.Approval
-}
-
-// ConnectorPublication contains known readback of a NEW original participant
-// publication, or of a live participant resumed by ResumeConnector. Neither
-// restores positive liveness by itself: a fresh owner still has to pass its own
-// host guard. An error or incomplete result is unavailable even if bytes may
-// have committed.
-type ConnectorPublication struct {
-	Revision          uint64
-	OriginalPublished bool
-	Participant       authority.Participant
-	Approval          authority.Approval
-}
-
-// ConnectorJournal adapts the existing sole access Store. It owns no registry,
-// journal or retry engine. Publish is one-shot CAS with exact original readback.
-// Withdraw uses known revision/readback; all calls run OUTSIDE the connector gate.
-//
-// ResumeConnector serves a later owner in the SAME backend lifetime and
-// connector generation. It writes nothing: it reads back the exact live,
-// unrevoked participant that an earlier owner published, under unchanged approval
-// policy. A revoked, missing or differently sealed participant is refused, never
-// re-admitted or restored.
-//
-// WithdrawConnectorForStop consumes a participant for a single matching C7
-// parent in the SAME runtime. It cannot replace WithdrawConnector or allow
-// generic Status while original-stop custody is pending.
-type ConnectorJournal interface {
+// MemberStore is the access Store as the owner of the connector's participant
+// uses it. Admit and RevokeParticipant write at one revision;
+// WithdrawOriginalStopParticipant is bound to its original Stop.
+type MemberStore interface {
 	AccessRepository
-	PublishConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
-	ResumeConnector(context.Context, ConnectorLaunch) (ConnectorPublication, error)
-	WithdrawConnector(context.Context, string) error
-	WithdrawConnectorForStop(ctx context.Context, parentID, participantID string) error
+	Status(context.Context) (ApprovalStatus, error)
+	Admit(context.Context, uint64, authority.Admission, authority.ParticipantAdmission) (*authority.Participant, error)
+	WithOwnerApproval(context.Context, func(ApprovalStatus, *authority.Approval) error) error
+	RevokeParticipant(ctx context.Context, revision uint64, participantID string) error
+	WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error
 }

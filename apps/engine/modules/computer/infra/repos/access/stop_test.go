@@ -47,7 +47,7 @@ func admittedStop(t *testing.T, f stateFixture, n int) journal.StopRequest {
 
 // refuseStop records that original Stop id was refused before any effect, the
 // terminal entry that a saved ledger may hold.
-func refuseStop(ctx context.Context, s *Store, id string) error {
+func refuseStop(ctx context.Context, s *Repo, id string) error {
 	entry, _ := s.stops.Find(id)
 	entry.Phase, entry.Refusal = journal.StopRefusedBeforeDispatch, "cancelled_before_dispatch"
 	return s.AdvanceStop(ctx, id, entry)

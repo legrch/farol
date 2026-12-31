@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -87,7 +88,7 @@ func TestTheListOffersStopAfterARestartWithoutLookingForCodex(t *testing.T) {
 }
 
 type listed struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	rows []repo.ProfileTask
 }
 

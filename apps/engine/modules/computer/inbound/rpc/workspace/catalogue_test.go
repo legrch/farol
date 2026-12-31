@@ -14,13 +14,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	desktopserver "github.com/legrch/farol/pkg/server"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 // catalogues answers with what fill adds to a plain answer.
@@ -223,7 +223,7 @@ func TestDiscoveryAdmitsNoAuthorityFromItsBody(t *testing.T) {
 // In-memory access and workspace doubles only. No native filesystem, process,
 // provider, production owner or durable fixed lease is qualified by this fixture.
 type discoveryAccess struct {
-	*access.Repo
+	*memorygrants.Grants
 	binding authority.Binding
 }
 
@@ -271,11 +271,11 @@ func discoveryContract(t *testing.T) (workspaces, *discoveryWorkspace) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := access.New()
+	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &discoveryWorkspace{}
-	selected := discoveryAccess{Repo: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
+	selected := discoveryAccess{Grants: store, binding: authority.Binding{Identity: grant.Identity, ParticipantID: "participant", TurnID: "turn"}}
 	return contracted(t, selected, native, now), native
 }
 

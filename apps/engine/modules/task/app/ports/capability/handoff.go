@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -110,7 +109,7 @@ type HandoffTurn interface {
 // HandoffTurns composes a turn. Over an effect client the turn owns the
 // route's admission; over the observing client it only reads and replays.
 type HandoffTurns interface {
-	Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
+	Build(route SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (HandoffTurn, error)
 }
 
 // HandoffScope is the turn a call is about, under the grant it was read with.

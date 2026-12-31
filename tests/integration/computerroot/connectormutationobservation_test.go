@@ -74,7 +74,7 @@ func TestConnectorMutationReadGuardRefusesChangedScope(t *testing.T) {
 				journal.afterLoad = connectorSlotHandle(t, s).Attachment().Guard.Close
 			case "revoked":
 				participant := connectorEndpointOf(t, s).opened(t).Execution.ParticipantID
-				journal.afterLoad = func() { access.RevokeParticipant(participant) }
+				journal.afterLoad = func() { access.Grants.RevokeParticipant(participant) }
 			case "excluded":
 				journal.afterLoad = func() {
 					access.approval.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: "/disposable/note.md"}}

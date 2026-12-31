@@ -15,6 +15,7 @@ import (
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
+	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/workspacefixture"
 )
 
@@ -47,7 +48,7 @@ func publishedSettingsFixture(t *testing.T, renewable bool) (*ComputerIngress, *
 	a := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3,
 		Workspaces:   []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
 		Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Repo: access.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	store := &settingsStoreFixture{chatComputerStore: &chatComputerStore{Grants: memorygrants.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	native := &workspacefixture.Settings{}
 	publication := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	root := withClaims(&ComputerIngress{store: store, native: native, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})

@@ -24,7 +24,7 @@ type fixtureSelection struct {
 func (s fixtureSelection) Binding() task.Binding { return s.binding }
 
 type fixtureRoute struct {
-	repo.SelectedJournal
+	capability.SelectedJournal
 	f       *fixture
 	scope   task.CurrentBinding
 	op      *repo.Operation
@@ -82,7 +82,7 @@ type fixtureOwner struct {
 	id string
 }
 
-func (o *fixtureOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, error) {
+func (o *fixtureOwner) Select(b task.CurrentBinding) (capability.SelectedJournal, error) {
 	if o.f.routeErr != nil {
 		return nil, o.f.routeErr
 	}
@@ -165,7 +165,7 @@ func (f *fixture) held() {
 	}
 }
 
-func (f *fixture) Owner(id string) (repo.ProfileOwner, error) {
+func (f *fixture) Owner(id string) (capability.ProfileOwner, error) {
 	if f.ownerErr != nil {
 		return nil, f.ownerErr
 	}
@@ -264,7 +264,7 @@ func (f *fixture) dependencies() Deps {
 	return Deps{OwnerID: "owner", ProfileID: "profile", BackendGeneration: "generation",
 		Bound:   func() bool { return f.bound },
 		Journal: f, Clients: f, Gate: &f.gate, Closed: &f.closed,
-		Turns: buildFunc(func(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+		Turns: buildFunc(func(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 			return f.build(route, over, authority, effects)
 		}),
 		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} },
@@ -293,9 +293,9 @@ func (f *fixture) retained(t *testing.T) held {
 }
 
 // buildFunc stands for the turns of composition.
-type buildFunc func(repo.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
+type buildFunc func(capability.SelectedJournal, client.ProfileClient, peer.Authority, bool) (capability.HandoffTurn, error)
 
-func (b buildFunc) Build(route repo.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
+func (b buildFunc) Build(route capability.SelectedJournal, over client.ProfileClient, authority peer.Authority, effects bool) (capability.HandoffTurn, error) {
 	return b(route, over, authority, effects)
 }
 
@@ -329,7 +329,7 @@ func newHandoffOver(t *testing.T, over *fixture) *handoffFixture {
 	f.apply = func(context.Context, capability.HandoffEffect) (task.Receipt, error) {
 		return task.Receipt{State: task.Known}, nil
 	}
-	f.build = func(_ repo.SelectedJournal, over client.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
+	f.build = func(_ capability.SelectedJournal, over client.ProfileClient, _ peer.Authority, effects bool) (capability.HandoffTurn, error) {
 		f.built, f.effects = append(f.built, over), append(f.effects, effects)
 		return handoffTurn{f: f}, nil
 	}

@@ -25,7 +25,7 @@ func (c *Capability) Refresh(ctx context.Context, grant *capability.HandoffGrant
 		return before, true, nil
 	}
 	var storeErr error
-	failed := c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: before.Task.Admission.Binding.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route repo.SelectedJournal) error {
+	failed := c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: before.Task.Admission.Binding.Current()}, func(ctx context.Context, turn capability.HandoffTurn, route capability.SelectedJournal) error {
 		seen, err := look(ctx, turn, grant.Selection.Binding(), before.Task.Reference)
 		if err != nil {
 			return err

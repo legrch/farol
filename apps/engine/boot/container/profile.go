@@ -13,17 +13,19 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/launch"
 	lifecyclerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	profilecap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/profile"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/peers/parent"
 	publicationpeer "github.com/legrch/farol/apps/engine/modules/task/infra/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/child"
-	"github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
+	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
@@ -42,13 +44,14 @@ func OpenProfile(qualified *profile.Qualified, peer wire.Context, owner string, 
 	if err != nil {
 		return nil, err
 	}
-	journal, err := child.Open(parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID), peer.ProfileId, qualified, task.OpenSelected)
+	journal, err := child.Open(parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID), peer.ProfileId, qualified, taskrepo.OpenSelected)
 	if err != nil {
 		return nil, err
 	}
 	opened, err := profilecap.New(profilecap.Deps{OwnerID: owner, ProfileID: peer.ProfileId, BackendGeneration: peer.BackendGeneration,
-		Bound:   func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
-		Journal: &task.Profile{Journal: journal, Retire: journal.Close}, Clients: clients, Turns: turns,
+		Bound: func() bool { return parent.Bound(peer, owner, chat, envelope.ValidateValue, envelope.ValidID) },
+		Journal: &admission.Profile{Journal: journal, Retire: journal.Close,
+			NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}, Clients: clients, Turns: turns,
 		Gate: &sync.Mutex{}, Closed: &atomic.Bool{},
 		NewFlag: func() client.ProfileFlag { return &atomic.Bool{} },
 		Missing: child.Missing})

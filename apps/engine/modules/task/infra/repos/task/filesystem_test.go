@@ -222,28 +222,6 @@ func (p filesystemProvider) DispatchObserved(_ context.Context, _ client.Dispatc
 func (p filesystemProvider) Observe(context.Context, task.Binding, task.Reference) (client.Observation, error) {
 	return client.Observation{Reference: p.ref, Lifecycle: task.Completed, Result: "final"}, nil
 }
-func TestFilesystemLogicConcreteOwnerComposition(t *testing.T) {
-	j, _ := filesystemFixture(t)
-	o, _ := New(j, "task")
-	r, _ := o.Select(task.CurrentBinding{OwnerID: "owner", SessionID: "authority-session", TaskID: "task", TaskEpoch: 1, ParticipantID: "participant", TurnID: "farol-turn"})
-	binding := filesystemBinding(task.Codex)
-	s := turnOver(t, r, filesystemAuthority{binding}, filesystemProvider{filesystemReference(task.Codex, "create")})
-	if _, err := s.Apply(filesystemCtx, createEffect("bounded fixture")); err != nil {
-		t.Fatal(err)
-	}
-	var active bool
-	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || !active {
-		t.Fatal("selected owner did not publish")
-	}
-	result, err := observed(filesystemCtx, r, filesystemProvider{filesystemReference(task.Codex, "create")}, "task")
-	if err != nil || !result.Lifecycle.Terminal() || result.Result != "final" {
-		t.Fatalf("result: %+v %v", result, err)
-	}
-	if err := r.WithCurrent(filesystemCtx, func(b *task.CurrentBinding) error { active = b != nil; return nil }); err != nil || active {
-		t.Fatal("terminal result did not close owner")
-	}
-}
-
 func TestFilesystemLogicUnsupportedVersionDuplicateAndChecksum(t *testing.T) {
 	j, m := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)

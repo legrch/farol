@@ -696,7 +696,7 @@ func TestCancelReceiptCannotPretendTerminalProof(t *testing.T) {
 }
 
 type deliveryAdmissionBarrier struct {
-	repo.SelectedJournal
+	capability.SelectedJournal
 	entered, release chan struct{}
 }
 

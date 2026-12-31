@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/lifetime"
@@ -202,7 +203,7 @@ func (a *approved) Open(_ client.ProfileSelection, _ func(context.Context, task.
 	return c, nil
 }
 
-func journal(t *testing.T) *taskrepo.Profile {
+func journal(t *testing.T) *admission.Profile {
 	t.Helper()
 	path, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -220,7 +221,7 @@ func journal(t *testing.T) *taskrepo.Profile {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &taskrepo.Profile{Journal: store, Retire: store.Close}
+	return &admission.Profile{Journal: store, Retire: store.Close, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 }
 
 // engine is one run over the real journal, lifetime, services and server.
@@ -261,7 +262,7 @@ func running(t *testing.T) *engine {
 		Sandbox:   "workspace-write", ApprovalPolicy: "on-request", ExpiresAt: time.Now().Add(time.Hour), See: true, Control: true,
 		Capabilities: task.Capabilities{Create: true, Continue: true, Message: true, Cancel: true},
 	}}
-	var kept *taskrepo.Profile
+	var kept *admission.Profile
 	e.shared = lifetime.New(nil, func() (capability.Profile, error) {
 		e.opens++
 		kept = journal(t)

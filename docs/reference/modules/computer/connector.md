@@ -30,10 +30,12 @@ invalidates this owner; resetting a cached guard cannot reopen it.
 
 `Publish` attempts original participant publication once. Pending or publishing
 projects no admission. Known original participant, policy and revision readback
-are required before positive liveness. The adapter wraps the existing access
-`Store.Admit`, `Status`, `RevokeParticipant`, `WithOwnerApproval` and
-`WithSnapshot`. The Store remains the sole authority journal. Existing or revoked
-participants cannot restore a new owner's liveness. Duplicate/conflicting
+are required before positive liveness. `app/capabilities/grant` owns that
+participant over `repo.MemberStore`: the existing access `Store.Admit`, `Status`,
+`RevokeParticipant`, `WithOwnerApproval`, `WithSnapshot` and
+`WithdrawOriginalStopParticipant`, which `access.Publication` adapts. The Store
+remains the sole authority journal. Existing or revoked participants cannot
+restore a new owner's liveness. Duplicate/conflicting
 publication, error, lost reply or incomplete readback never authorize replay.
 
 `Release` and `Resume` keep one durable participant per connector generation
@@ -42,7 +44,7 @@ liveness negative and writes nothing, leaving the participant live in the Store.
 A later owner whose launch carries that same identity calls `Resume` instead of
 `Publish`: once, under the same guard, it reads back the exact live, unrevoked
 participant and unchanged approval policy through
-`repo.ConnectorJournal`, and writes nothing. Admission expiry is time only and
+`capability.ConnectorJournal`, and writes nothing. Admission expiry is time only and
 is not compared. A revoked, missing or differently sealed participant leaves
 the new owner unavailable; nothing is re-admitted or restored.
 

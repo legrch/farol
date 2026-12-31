@@ -7,7 +7,7 @@ import (
 // ForgetReleasedStop drops the released Stop: the owner has connected over what
 // it left, so no later start asks him again. Nothing of it is acknowledged or
 // repeated.
-func (s *Store) ForgetReleasedStop(ctx context.Context) error {
+func (s *Repo) ForgetReleasedStop(ctx context.Context) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {

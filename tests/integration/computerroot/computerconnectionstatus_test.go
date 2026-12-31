@@ -42,7 +42,7 @@ func TestConnectorSocketObservationRechecksCurrentAuthority(t *testing.T) {
 			ctx := context.Background()
 			switch mode {
 			case "revoked":
-				journal.RevokeParticipant(opened.Execution.ParticipantId)
+				journal.Grants.RevokeParticipant(opened.Execution.ParticipantId)
 			case "host-withdrawn":
 				_, _ = s.root.rootState().Withdraw()
 			case "expired":

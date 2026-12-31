@@ -4,16 +4,17 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/turn"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/provider"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 func TestTaskRequestBudgetOnlyRefusesBeforeDelegation(t *testing.T) {
@@ -131,7 +132,7 @@ func TestTaskRequestBudgetAdmissionWaitSettlesKnownPreEffectRefusal(t *testing.T
 	binding := task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "selected-host", ProjectID: "saved-project", WorkspaceID: "writer", Project: task.Root{Path: "/fixture/project", Device: "1", Inode: "2", GitCommonDirectory: "/fixture/project/.git"}, Writer: task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/project/.git"}, ModelAlias: "selected-alias", Model: "selected-runtime-model", Effort: "high", ConfigDigest: "config-A"}
 	deadline := time.Now().Add(2100 * time.Millisecond).Truncate(time.Millisecond)
 	journal := &taskBudgetJournalTest{t: t, settlement: deadline, execution: deadline.Add(-2 * time.Second)}
-	owner, err := taskrepo.New(journal, "task")
+	owner, err := admission.New(journal, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}

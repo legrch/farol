@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
 
@@ -64,7 +64,7 @@ func (f *taskProfileTestFixture) scope(epoch uint64) task.CurrentBinding {
 	return scope
 }
 
-func (f *taskProfileTestFixture) route(t *testing.T, scope task.CurrentBinding) *taskrepo.Route {
+func (f *taskProfileTestFixture) route(t *testing.T, scope task.CurrentBinding) *admission.Route {
 	t.Helper()
 	return f.profile.routes[scope]
 }

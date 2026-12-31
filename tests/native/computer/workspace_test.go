@@ -16,8 +16,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/memorygrants"
 	"golang.org/x/sys/unix"
 )
 
@@ -41,7 +41,7 @@ func (w revokeAfterRead) List(ctx context.Context, r client.ListRequest) (*clien
 }
 
 // admittedLease is the one admission of a fixture over its in-memory owner.
-type admittedLease struct{ *access.Repo }
+type admittedLease struct{ *memorygrants.Grants }
 
 func (admittedLease) Binding() authority.Binding {
 	return authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993}, ParticipantID: "participant", TurnID: "turn"}
@@ -52,7 +52,7 @@ type leasedReads interface {
 	List(context.Context, workspacesvc.ListQuery) (*workspacesvc.ListResult, error)
 }
 
-func leased(t *testing.T, grants *access.Repo, native client.Workspace, at clock) leasedReads {
+func leased(t *testing.T, grants *memorygrants.Grants, native client.Workspace, at clock) leasedReads {
 	t.Helper()
 	service, err := workspacesvc.For(workspacesvc.New(workspacesvc.Deps{Workspace: native, Clock: at}), admittedLease{grants})
 	if err != nil {
@@ -61,7 +61,7 @@ func leased(t *testing.T, grants *access.Repo, native client.Workspace, at clock
 	return service
 }
 
-func admittedFixture(t *testing.T) (string, *access.Repo, clock, workspacesvc.ReadQuery) {
+func admittedFixture(t *testing.T) (string, *memorygrants.Grants, clock, workspacesvc.ReadQuery) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -89,7 +89,7 @@ func admittedFixture(t *testing.T) (string, *access.Repo, clock, workspacesvc.Re
 		t.Fatal(err)
 	}
 	request := workspacesvc.ReadQuery{WorkspaceID: "workspace", RelativePath: "note.md"}
-	store := access.New()
+	store := memorygrants.New()
 	store.PutParticipant(*participant)
 	store.PutApproval(a)
 	return root, store, clock{at: now}, request

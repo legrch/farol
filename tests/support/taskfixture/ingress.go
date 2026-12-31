@@ -21,10 +21,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
-	taskrepo "github.com/legrch/farol/apps/engine/modules/task/infra/repos/task"
 )
 
 type TaskIngressTestRPC struct {
@@ -359,8 +359,8 @@ func (f *TaskIngressTestPipe) Complete(id string) {
 
 type TaskIngressTestFixture struct {
 	Store     *TaskRuntimeTestMemory
-	owner     *taskrepo.Repo
-	Route     *taskrepo.Route
+	owner     *admission.Capability
+	Route     *admission.Route
 	Authority *TaskRuntimeTestAuthority
 	Client    *codex.Client
 	Pipe      *TaskIngressTestPipe
@@ -390,7 +390,7 @@ func TaskIngressTestSetupProfile(t *testing.T, drop bool, profile string, option
 		}
 	})
 	store := &TaskRuntimeTestMemory{Ops: map[string]repo.Operation{}}
-	owner, err := taskrepo.New(store, "task")
+	owner, err := admission.New(store, "task", &atomic.Pointer[task.Standing]{})
 	if err != nil {
 		t.Fatal(err)
 	}

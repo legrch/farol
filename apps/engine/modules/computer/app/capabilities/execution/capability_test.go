@@ -15,8 +15,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 // A trusted task-owner projection is modeled here, not implemented as a second
@@ -54,7 +54,7 @@ func (c *testClock) advance(d time.Duration) { c.ms.Add(d.Milliseconds()) }
 
 type fixture struct {
 	issuer  *Capability
-	access  *access.Repo
+	access  *memorygrants.Grants
 	tasks   *taskOwner
 	clock   *testClock
 	ceiling connector.ExecutionCeiling
@@ -81,7 +81,7 @@ func newFixtureWith(t *testing.T, change func(*authority.Approval)) fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := access.New()
+	r := memorygrants.New()
 	r.PutParticipant(*p)
 	r.PutApproval(a)
 	tasks := &taskOwner{binding: &authority.Binding{Identity: n.Identity, ParticipantID: p.ParticipantID, TurnID: "turn-1"}}

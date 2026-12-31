@@ -58,7 +58,7 @@ func (*opening) EncodeLaunch(connector.Opened, string) ([]byte, error) {
 func (*opening) Guard(connector.Host, wire.Publication, uint64) (*Parts[methods], capability.ConnectorRevocation) {
 	return &Parts[methods]{}, revocation{}
 }
-func (o *opening) Owner(*Parts[methods], repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
+func (o *opening) Owner(*Parts[methods], capability.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	return o, nil
 }
 func (o *opening) Route(_ *Parts[methods], slot *session.Slot[*Parts[methods]], _ connector.ExecutionCeiling) error {

@@ -2,14 +2,16 @@ package access
 
 import (
 	"context"
+	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 )
 
 // ValidateOriginalStopConnector is a read-only pre-effect check. It requires
 // the still-owned first C7 Stop intent and the ORIGINAL connector binding;
 // an inherited marker, arbitrary parent UUID or same-looking root is not enough.
-func (s *Store) ValidateOriginalStopConnector(ctx context.Context, parentID, buildID, backendGeneration, runtimeID, connectorGeneration string) error {
+func (s *Repo) ValidateOriginalStopConnector(ctx context.Context, parentID, buildID, backendGeneration, runtimeID, connectorGeneration string) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -31,7 +33,7 @@ func (s *Store) ValidateOriginalStopConnector(ctx context.Context, parentID, bui
 // C7 Stop intent. Ordinary Status/Revoke remain closed during pending custody.
 // This is the original connector's existing Store participant withdrawal, NOT
 // approval revocation or permission to change an unrelated participant.
-func (s *Store) WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error {
+func (s *Repo) WithdrawOriginalStopParticipant(ctx context.Context, parentID, participantID string) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -47,7 +49,7 @@ func (s *Store) WithdrawOriginalStopParticipant(ctx context.Context, parentID, p
 		return journal.ErrStopRefused
 	}
 	// Consume the in-memory original withdrawal BEFORE the first state effect.
-	// Failure of a native/Store receipt cannot be retried by a replacement UUID,
+	// Failure of a native/store receipt cannot be retried by a replacement UUID,
 	// even if the original protected bytes remain unchanged.
 	s.stopWithdrawn = true
 	next, err := s.nextState(s.current.Revision)
@@ -87,4 +89,10 @@ func (s *Store) WithdrawOriginalStopParticipant(ctx context.Context, parentID, p
 		}
 	}
 	return nil
+}
+
+// committedUnknown is for a failure after the Store committed a participant
+// withdrawal: the write stands whatever the cause says, so it is always unknown.
+func committedUnknown(cause error) error {
+	return errors.Join(authority.Fail("COMPUTER_CONNECTOR_PUBLICATION_UNKNOWN", "authority-store"), cause)
 }

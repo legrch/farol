@@ -1,16 +1,18 @@
-package task
+package admission
 
 import (
 	"errors"
+	"sync/atomic"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 func TestProfileHandsOutTheOriginalOwnerAndRoute(t *testing.T) {
 	j, _ := filesystemFixture(t)
-	p := &Profile{Journal: j}
+	p := &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 	if o, err := p.Owner(""); o != nil || !errors.Is(err, task.ErrInvalid) {
 		t.Fatal(o, err)
 	}
@@ -51,11 +53,11 @@ func TestProfileRetiresOnlyWhatItWasGiven(t *testing.T) {
 
 func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 	j, m := filesystemFixture(t)
-	p := &Profile{Journal: j}
+	p := &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 	if p.Unreadable() {
 		t.Fatal("fresh journal unreadable")
 	}
-	m.unreadable = true
+	m.damage([]byte("{"))
 	_, _ = j.Read(filesystemCtx, "task")
 	if !p.Unreadable() {
 		t.Fatal("read failure not reported")
@@ -65,7 +67,7 @@ func TestProfileReportsTheJournalItCannotRead(t *testing.T) {
 func TestProfileListsAndReadsItsJournal(t *testing.T) {
 	j, _ := filesystemFixture(t)
 	filesystemLaunch(t, j, task.Codex)
-	var profile repo.ProfileJournal = &Profile{Journal: j}
+	var profile capability.ProfileJournal = &Profile{Journal: j, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 	if rows, err := profile.List(filesystemCtx); err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
 	}

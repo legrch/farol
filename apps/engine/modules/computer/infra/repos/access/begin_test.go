@@ -135,7 +135,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 	for name, entry := range map[string]struct {
 		witnessed witnessed
 		write     func(stateFixture) error
-		stands    func(*Store) bool
+		stands    func(*Repo) bool
 	}{
 		"stop": {
 			stopJournal,
@@ -143,7 +143,7 @@ func TestAFailureAfterTheWitnessKeepsTheFirstWrite(t *testing.T) {
 				_, _, err := f.store.BeginStop(ctx, stopStoreRequest(f, 1))
 				return err
 			},
-			func(s *Store) bool {
+			func(s *Repo) bool {
 				status, err := s.StopStatus(ctx)
 				return err == nil && status.Restricted && len(status.Ledger.Entries) == 1
 			},

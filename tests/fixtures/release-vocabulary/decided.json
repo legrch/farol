@@ -323,6 +323,20 @@
         "WORKSPACE_TRANSITION_PENDING",
         "WORKSPACE_TRANSITION_REFUSED"
       ]
+    },
+    {
+      "why": "The launch of a connector and its host in memory (connector.Host, ConnectorLaunch, ConnectorPublication). They moved out of the store's package with the owner of the connector's participant; no codec of any release wrote them.",
+      "gone": [
+        "Admission",
+        "BackendGeneration",
+        "BuildID",
+        "ConnectorGeneration",
+        "Host",
+        "LaunchDigest",
+        "OriginalPublished",
+        "RuntimeID",
+        "TurnCorrelation"
+      ]
     }
   ],
   "config": [
@@ -1398,10 +1412,6 @@
     {
       "why": "A refusal or an error that is answered to the caller, and not written into the store.",
       "added": ["TASK_PROJECT_BUSY"]
-    },
-    {
-      "why": "The stored types reachable from the codec were compared with the release's: no member is new; the profile's fields are an input. Names of the domain packages the codec imports, which declare more than it writes: refusals, inputs, hashed and in-memory types.",
-      "added": ["Journal", "Retire"]
     },
     {
       "why": "Codes of a stored refusal. The release takes any code there, so its journal opens (state.go, filesystemReceipt). TASK_NOT_SENT and TASK_TURN_NOT_STARTED remain refusals. The existing code for a create without a thread is now declared in the domain. TASK_OUTCOME_NEVER_KNOWN is an unknown outcome that the release would call a refusal; only a task without a Chat turn gets it, and the release has no service that tells of such a task.",

@@ -39,7 +39,7 @@ func (digested) ApprovalDigest(authority.Approval) (string, error) {
 type publishing struct {
 	*publicationcap.Capability
 	native    client.Folders
-	access    *access.Store
+	access    *access.Repo
 	home      string
 	operation int
 }

@@ -57,13 +57,13 @@ type computerConnector struct {
 	root *ComputerIngress
 }
 
-func composeConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, now clock.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
+func composeConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
 	return composeTimedConnector(ctx, composed, journal, now, systemclock.System{}, start, originalStop, restriction)
 }
 
 // composeTimedConnector is composeConnector over the timers of the session's
 // renewal that the test chooses.
-func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal repo.ConnectorJournal, now clock.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
+func composeTimedConnector(ctx context.Context, composed *ComputerIngress, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*computerConnector, error) {
 	opened, err := container.ComputerConnector(ctx, composed.shared(), composed.root, composed.typed, composed.lateEdits, composed.lateCommands, composed.lateShell,
 		func(taskport.HandoffSlot) *handoff.Service { return nil }, BuildID, journal, now, timers, start, originalStop, holding.Restriction(restriction))
 	if err != nil {
@@ -230,37 +230,37 @@ type connectorJournalFixture struct {
 	// readbackErr is a failure after Admit already committed the participant.
 	preAdmitErr, readbackErr error
 	// onPublish observes the exact launch the connector publishes.
-	onPublish func(repo.ConnectorLaunch)
+	onPublish func(computercapabilityport.ConnectorLaunch)
 }
 
-func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
+func (j *connectorJournalFixture) PublishConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
 	j.publications++
 	if j.onPublish != nil {
 		j.onPublish(in)
 	}
 	if j.preAdmitErr != nil {
-		return repo.ConnectorPublication{}, j.preAdmitErr
+		return computercapabilityport.ConnectorPublication{}, j.preAdmitErr
 	}
 	p, err := j.Admit(ctx, j.revision, in.Admission, in.Participant)
 	if err != nil {
-		return repo.ConnectorPublication{}, err
+		return computercapabilityport.ConnectorPublication{}, err
 	}
 	if j.readbackErr != nil {
-		return repo.ConnectorPublication{}, j.readbackErr
+		return computercapabilityport.ConnectorPublication{}, j.readbackErr
 	}
 	if j.lost {
-		return repo.ConnectorPublication{}, errors.New("lost publication response")
+		return computercapabilityport.ConnectorPublication{}, errors.New("lost publication response")
 	}
-	return repo.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
+	return computercapabilityport.ConnectorPublication{Revision: j.revision, OriginalPublished: true, Participant: p.Clone(), Approval: j.approval.Clone()}, nil
 }
 
-func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in repo.ConnectorLaunch) (repo.ConnectorPublication, error) {
-	var out repo.ConnectorPublication
+func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in computercapabilityport.ConnectorLaunch) (computercapabilityport.ConnectorPublication, error) {
+	var out computercapabilityport.ConnectorPublication
 	err := j.WithSnapshot(ctx, in.Participant.ParticipantID, func(v authority.Snapshot) error {
 		if v.Participant == nil || v.Approval == nil {
 			return errors.New("fixture participant not live")
 		}
-		out = repo.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
+		out = computercapabilityport.ConnectorPublication{Revision: j.revision, Participant: v.Participant.Clone(), Approval: v.Approval.Clone()}
 		return nil
 	})
 	return out, err
@@ -268,7 +268,7 @@ func (j *connectorJournalFixture) ResumeConnector(ctx context.Context, in repo.C
 
 func (j *connectorJournalFixture) WithdrawConnector(_ context.Context, id string) error {
 	j.withdrawals++
-	j.RevokeParticipant(id)
+	j.Grants.RevokeParticipant(id)
 	return nil
 }
 
@@ -1258,8 +1258,8 @@ func TestComputerConnectorStartWindowHandlersNeverSeeAHalfBuiltSlot(t *testing.T
 		selections.Add(1)
 		return nil, nil, errors.New("fixture has no shell producer")
 	}
-	var launched repo.ConnectorLaunch
-	access.onPublish = func(launch repo.ConnectorLaunch) { launched = launch }
+	var launched computercapabilityport.ConnectorLaunch
+	access.onPublish = func(launch computercapabilityport.ConnectorLaunch) { launched = launch }
 	id := func(n int) string { return fmt.Sprintf("%032x", n) }
 	digest := strings.Repeat("d", 64)
 	type probeCall struct {
@@ -2058,7 +2058,7 @@ func TestConnectorVerificationWithoutFoldersUnderFullCommands(t *testing.T) {
 					return nil, nil, errors.New("unexpected shell")
 				}
 			}
-			access.onPublish = func(launch repo.ConnectorLaunch) {
+			access.onPublish = func(launch computercapabilityport.ConnectorLaunch) {
 				// Full commands need no restricted shell.
 				if !launch.Admission.Policy.WithoutFolders() || launch.Admission.Policy.NoAccess() {
 					t.Fatal("wrong participant policy")

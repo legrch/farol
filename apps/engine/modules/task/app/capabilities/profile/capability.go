@@ -10,7 +10,6 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -25,7 +24,7 @@ type Deps struct {
 	OwnerID, ProfileID, BackendGeneration string
 	// Bound reports that composition still joins this owner, backend and Chat.
 	Bound   func() bool
-	Journal repo.ProfileJournal
+	Journal capability.ProfileJournal
 	Clients client.ProfileClients
 	// Gate serializes retained state. Production supplies a mutex.
 	Gate   gate.Gate
@@ -45,7 +44,7 @@ type Capability struct {
 	d         Deps
 	tasks     map[string]*owned
 	clients   map[client.ProfileClient]registration
-	routes    []repo.SelectedJournal
+	routes    []capability.SelectedJournal
 	closeDone chan struct{}
 	closeErr  error
 	// unclosed keeps the failed closes of clients that were never registered,
@@ -63,7 +62,7 @@ type Capability struct {
 var _ capability.Profile = (*Capability)(nil)
 
 type owned struct {
-	owner     repo.ProfileOwner
+	owner     capability.ProfileOwner
 	selection client.ProfileSelection
 	turns     map[task.CurrentBinding]turn
 	served    *served
@@ -86,7 +85,7 @@ type served struct {
 }
 
 type turn struct {
-	route     repo.SelectedJournal
+	route     capability.SelectedJournal
 	authority authority
 }
 

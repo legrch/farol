@@ -29,8 +29,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/approval"
 	publicationapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
-	accessrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/access"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/budget"
 	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/effect"
 	handoffcap "github.com/legrch/farol/apps/engine/modules/task/app/capabilities/handoff"
@@ -58,6 +58,7 @@ import (
 	"github.com/legrch/farol/pkg/id"
 	"github.com/legrch/farol/pkg/invocation"
 	"github.com/legrch/farol/tests/support/handofffixture"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 // host is one approved folder with two repositories in it, each with one task of
@@ -89,7 +90,7 @@ func (h *host) Agent(ctx context.Context, q execution.AgentQuery) (*execution.Ag
 	if h.excluded || h.after != 0 && h.answers > h.after {
 		participant.Grant.ExcludedPaths = []authority.Exclusion{{WorkspaceID: "work", Path: q.Root}}
 	}
-	stored := accessrepo.New()
+	stored := memorygrants.New()
 	stored.PutParticipant(participant)
 	stored.PutApproval(grant)
 	asked := hostTurn{authority.Binding{Identity: participant.Grant.Identity, ParticipantID: participant.ParticipantID, TurnID: "turn"}}
@@ -235,7 +236,7 @@ func (unjoined) Joined(context.Context, *publication.Facts, publication.Grant) (
 }
 
 type wrapped struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	on *atomic.Bool
 }
 
@@ -304,7 +305,7 @@ func hosted(t *testing.T) *host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	journal := &taskrepo.Profile{Journal: stored, Retire: stored.Close}
+	journal := &admission.Profile{Journal: stored, Retire: stored.Close, NewStanding: func() client.AdmissionStanding { return &atomic.Pointer[task.Standing]{} }}
 	limits := budget.New(time.Now, context.WithDeadline)
 	turns, err := turn.New(provider.NewProgress, limits)
 	if err != nil {

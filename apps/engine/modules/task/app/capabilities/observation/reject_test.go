@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 	"github.com/legrch/farol/tests/support/handofffixture"
@@ -23,7 +24,7 @@ func TestACreateOfAnotherOwnerIsNotRejected(t *testing.T) {
 
 // leaving is a journal whose caller goes as the rejection of a create begins.
 type leaving struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	leave    context.CancelFunc
 	rejected int
 }

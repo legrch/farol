@@ -80,7 +80,7 @@ type Connector struct {
 	Lifetime context.Context
 	Cancel   context.CancelFunc
 	Native   func() client.Files
-	Journal  repo.ConnectorJournal
+	Journal  computercapabilityport.ConnectorJournal
 	Clock    clock.Clock
 	Dial     func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)
 	// AuditFilter is selected by trusted composition only; nil makes audit
@@ -112,7 +112,7 @@ type Connector struct {
 
 // connector is the one connector of this root. The late parts are read from the
 // root when called.
-func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal repo.ConnectorJournal, now clock.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*Connector, error) {
+func (s *ComputerIngress) connector(ctx context.Context, buildID string, journal computercapabilityport.ConnectorJournal, now clock.Clock, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error), originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*Connector, error) {
 	return ComputerConnector(ctx, s.held, s.root, s.typed,
 		func() write.Writer { return s.mutations.EditWriter(mutationcap.RootOf(s.root)) },
 		func() command.Writer { return s.mutations.CommandWriter() },
@@ -130,7 +130,7 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 
 	edits func() write.Writer, commands func() command.Writer, outer func() computercapabilityport.ShellSelection,
 	transfer func(taskport.HandoffSlot) *handoff.Service,
-	buildID string, journal repo.ConnectorJournal, now clock.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error),
+	buildID string, journal computercapabilityport.ConnectorJournal, now clock.Clock, timers client.Timers, start func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error),
 	originalStop repo.OriginalStopValidator, restriction repo.StopRestriction) (*Connector, error) {
 	lifetime, cancel := context.WithCancel(ctx)
 	c := &Connector{Lifetime: lifetime, Cancel: cancel, Native: held.Native, Journal: journal, Clock: now, Dial: start,
@@ -142,7 +142,7 @@ func ComputerConnector(ctx context.Context, held access.Root, base *publication.
 			Slot: func(p *root.Parts[map[string]envelope.Method]) *publication.Renewals { return &p.Renewals }}},
 		connectorOwners: connectorOwners{connectorcap.Session[*root.Parts[map[string]envelope.Method]]{Owner: func(p *root.Parts[map[string]envelope.Method]) *connectorcap.Capability { return p.Owner }, Unavailable: workspace.Unavailable}}}
 	c.Capability = root.New(root.Deps[map[string]envelope.Method]{Publications: base, Lifetime: lifetime,
-		Journal: func() repo.ConnectorJournal { return c.Journal }, Clock: func() clock.Clock { return c.Clock },
+		Journal: func() computercapabilityport.ConnectorJournal { return c.Journal }, Clock: func() clock.Clock { return c.Clock },
 		Claim: func(operation string) error { return c.claims(operation) }, Edits: edits,
 		Gate:        func() publication.Gate { return &sync.Mutex{} },
 		Sessions:    func() *session.Capability[*root.Parts[map[string]envelope.Method]] { return c.Service },

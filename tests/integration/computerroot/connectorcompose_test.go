@@ -41,7 +41,7 @@ type connectorInputs struct {
 	commands func() command.Writer
 	shell    func() computercapabilityport.ShellSelection
 	handoff  func(taskport.HandoffSlot) *handoff.Service
-	journal  repo.ConnectorJournal
+	journal  computercapabilityport.ConnectorJournal
 	clock    clock.Clock
 	timers   client.Timers
 	start    func(context.Context, wire.ComputerConnectorBinding, map[string]envelope.Method) (client.ConnectorTransport, error)

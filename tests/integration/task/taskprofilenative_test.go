@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
@@ -300,7 +301,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 				t.Fatal("opening changed fixed directory identity")
 			}
 		}
-		profiled, ok := owned.profile.Journal().(*taskrepo.Profile)
+		profiled, ok := owned.profile.Journal().(*admission.Profile)
 		if !ok || profiled.Retire == nil {
 			t.Fatal("original native journal composition missing")
 		}
@@ -326,7 +327,7 @@ func TestNativeTaskProfileStorageQualification(t *testing.T) {
 		if _, err := held.Lookup(ctx, "unclaimed-operation"); !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal("original journal remained available after Close", err)
 		}
-		if admission, err := held.Admit(ctx, task.Intent{}, 0, task.Task{}); admission != nil || !errors.Is(err, task.ErrUnavailable) {
+		if admitted, err := held.Admit(ctx, task.Intent{}, 0, task.Task{}); admitted != nil || !errors.Is(err, task.ErrUnavailable) {
 			t.Fatal("original closed journal accepted admission", err)
 		}
 		if err := held.Invalidate(ctx, repo.Snapshot{}); !errors.Is(err, task.ErrUnavailable) {

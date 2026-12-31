@@ -7,7 +7,7 @@ import (
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 )
 
@@ -50,7 +50,7 @@ func TestPublicationFailureAfterAcknowledgementAndResumeClassification(t *testin
 	h := newFixture(t)
 	publish(t, h)
 	r = &lostResumeJournal{journal: h.journal}
-	h.journal.changeResult = func(v *repo.ConnectorPublication) { v.OriginalPublished = true }
+	h.journal.changeResult = func(v *capability.ConnectorPublication) { v.OriginalPublished = true }
 	owner, err = connector.New(&sync.Mutex{}, r, h.guard, h.clock, h.launch)
 	if err != nil {
 		t.Fatal(err)

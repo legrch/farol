@@ -21,6 +21,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/grant"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
@@ -146,7 +147,7 @@ func TestNativeComputerRenewalSameSocketStoreSettingsAndRetainedMutation(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	j, err := access.NewConnectorJournal(store)
+	j, err := grant.New(grant.Deps{Store: access.NewPublication(func() access.Held { return store }), ProfileID: profileID, Clock: clock})
 	if err != nil {
 		t.Fatal(err)
 	}

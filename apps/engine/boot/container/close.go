@@ -111,7 +111,7 @@ func (r *container) ending() *drain.Capability {
 			})()
 		}},
 		Store: drain.Store{Close: func(context.Context) error {
-			return desktoplifetime.Owned(computers.store, (*access.Store).Close)()
+			return desktoplifetime.Owned(computers.store, (*access.Repo).Close)()
 		}},
 		Claims: drain.Claims{
 			Handoff: func(context.Context) error {

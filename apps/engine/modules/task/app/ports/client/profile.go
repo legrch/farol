@@ -33,6 +33,14 @@ type ProfileClients interface {
 	Open(ProfileSelection, func(context.Context, task.Binding) error, func(context.Context, task.Intent) error) (ProfileClient, error)
 }
 
+// AdmissionStanding is an atomic cell for what the owner of a task's admission
+// published last. Neither method waits, also not for the other. It is empty until
+// the first Store.
+type AdmissionStanding interface {
+	Load() *task.Standing
+	Store(*task.Standing)
+}
+
 // ProfileFlag is an atomic boolean that never waits for the profile gate.
 type ProfileFlag interface {
 	Load() bool

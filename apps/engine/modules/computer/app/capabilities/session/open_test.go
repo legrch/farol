@@ -51,7 +51,7 @@ type openPorts struct {
 	closeErr                       error // the endpoint's Close
 	startNil                       bool
 	participant                    *participantDouble
-	launch                         repo.ConnectorLaunch
+	launch                         capability.ConnectorLaunch
 	routeSlot                      *Slot[parts]
 	startLifetime                  context.Context
 	encoded                        []byte
@@ -160,7 +160,7 @@ func (p *openPorts) Guard(host connector.Host, publication wire.Publication, fen
 	return parts{"opened"}, guardDouble{p.calls}
 }
 
-func (p *openPorts) Owner(_ parts, launch repo.ConnectorLaunch) (capability.ConnectorParticipant, error) {
+func (p *openPorts) Owner(_ parts, launch capability.ConnectorLaunch) (capability.ConnectorParticipant, error) {
 	p.step("owner %s", launch.Participant.ParticipantID)
 	p.launch = launch
 	if p.ownerErr != nil {

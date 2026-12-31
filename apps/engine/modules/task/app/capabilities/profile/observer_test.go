@@ -39,7 +39,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	scope := f.scope("task")
 	result := make(chan error, 1)
 	go func() {
-		result <- f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+		result <- f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 			close(observing)
 			<-resume
 			if first.closes.Load() != 0 {
@@ -51,7 +51,7 @@ func TestAReplayLeavesAFreshObservationUninterrupted(t *testing.T) {
 	<-observing
 	replay := scope
 	replay.Turn.TurnID = "stored"
-	err := f.profile.Read(ctx, replay, func(_ context.Context, _ capability.HandoffTurn, route repo.SelectedJournal) error {
+	err := f.profile.Read(ctx, replay, func(_ context.Context, _ capability.HandoffTurn, route capability.SelectedJournal) error {
 		stored := &repo.Operation{Intent: task.Intent{OperationID: "stored-operation", TaskID: scope.Turn.TaskID}, Settled: true}
 		f.routes[1].op = stored
 		got, err := route.Lookup(ctx, stored.Intent.OperationID)
@@ -83,7 +83,7 @@ func TestCloseEndsAReadThatStillRuns(t *testing.T) {
 	f.open = func(client.ProfileClient) (client.ProfileClient, error) { return c, nil }
 	result := make(chan error, 1)
 	go func() {
-		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+		result <- f.profile.Read(ctx, f.scope("task"), func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 			close(reading)
 			<-closed
 			return task.ErrUnknown
@@ -102,9 +102,9 @@ func TestOnlyTheLastBorrowerRetiresADetachedObserver(t *testing.T) {
 	f := newHandoffFixture(t)
 	ctx := context.Background()
 	scope := f.scope("task")
-	err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+	err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 		calls := 0
-		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, repo.SelectedJournal) error {
+		err := f.profile.Read(ctx, scope, func(context.Context, capability.HandoffTurn, capability.SelectedJournal) error {
 			calls++
 			if calls == 1 {
 				return task.ErrUnknown

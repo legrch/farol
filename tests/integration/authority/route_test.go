@@ -33,7 +33,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	routeapi "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/route"
-	policypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/route"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/source"
@@ -48,7 +48,7 @@ import (
 
 var (
 	taskModels = policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
-	models     = policypeer.Models{Policy: policyapi.New(taskModels)}
+	models     = model.New(policyapi.New(taskModels))
 )
 
 // approving is one owner with a folder, a project beside it in the same

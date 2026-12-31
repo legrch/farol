@@ -11,10 +11,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/root"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/session"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	holding "github.com/legrch/farol/tests/support/admission"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 // connectorParts are the parts of one slot as composition makes them.
@@ -120,7 +120,7 @@ func claimConnector(t *testing.T, renewable bool) (*computerConnector, *renewalS
 		a.Capabilities = append(a.Capabilities, authority.Read)
 		a.ExpiresAt = clock.Now().Add(authority.TaskGrantLifetime)
 	}
-	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{Repo: access.New(), approval: a.Clone(), clock: clock, revision: 4}}
+	base := &taskPublicationStore{chatComputerStore: &chatComputerStore{Grants: memorygrants.New(), approval: a.Clone(), clock: clock, revision: 4}}
 	base.PutApproval(a)
 	receipt := wire.ComputerAuthorityPublication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationId: "publication"}
 	top := withClaims(&ComputerIngress{store: base, native: &computerWorkspaceFixture{}, clock: clock, ownerID: "owner", computerID: "computer", peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}})

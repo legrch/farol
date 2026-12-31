@@ -6,7 +6,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -43,7 +42,7 @@ type retirement struct {
 
 // prepare builds the inert turn under the gate. Only a complete route may
 // publish its client. The write guard retains this exact association.
-func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, slot **bound, route repo.SelectedJournal, auth authority, effects bool) (capability.HandoffTurn, error) {
+func (c *Capability) prepare(ctx context.Context, in capability.HandoffScope, slot **bound, route capability.SelectedJournal, auth authority, effects bool) (capability.HandoffTurn, error) {
 	if c.d.Closed.Load() {
 		return nil, task.ErrUnavailable
 	}

@@ -14,11 +14,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/ipc"
 	"github.com/legrch/farol/tests/support/files"
+	"github.com/legrch/farol/tests/support/memorygrants"
 )
 
 var listBody = naming(`"workspaceId":"workspace","relativePath":"a <b>/🌊"`)
@@ -125,7 +125,7 @@ func (w *listNativeFixture) List(context.Context, client.ListRequest) (*client.L
 	}
 	return &w.result, nil
 }
-func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *access.Repo, wire.ComputerListRequest, *int) {
+func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *memorygrants.Grants, wire.ComputerListRequest, *int) {
 	t.Helper()
 	now := time.UnixMilli(1791000000000)
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 7, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "workspace", Root: "/fixture", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: now.Add(time.Hour)}
@@ -137,11 +137,11 @@ func listFixture(t *testing.T) (envelope.Method, *listNativeFixture, *access.Rep
 	if err != nil {
 		t.Fatal(err)
 	}
-	store := access.New()
+	store := memorygrants.New()
 	store.PutApproval(approval)
 	store.PutParticipant(*participant)
 	native := &listNativeFixture{result: client.ListResponse{Entries: []string{"AGENTS.md", "one space.md", "日本語.md", "folder/"}, Truncated: true}}
-	contract := contracted(t, discoveryAccess{Repo: store, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
+	contract := contracted(t, discoveryAccess{Grants: store, binding: authority.Binding{Identity: participant.Grant.Identity, ParticipantID: "participant", TurnID: "turn"}}, native, now)
 	calls := new(int)
 	method := List(opened(t))(Route{take: func(_ context.Context, expected authority.Binding, _ authority.Capability) (workspaces, error) {
 		*calls++

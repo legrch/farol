@@ -1,3 +1,5 @@
+// Package task keeps one profile's Task journal in a file. It stores and reads;
+// app/capabilities/admission decides what a turn may do over it.
 package task
 
 import (

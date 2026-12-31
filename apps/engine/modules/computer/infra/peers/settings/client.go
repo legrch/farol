@@ -1,6 +1,5 @@
-// Package policy asks Task, in process and over its published contracts, what a
-// saved settings document means to it.
-package policy
+// Package settings asks Task to compare what two documents give it.
+package settings
 
 import (
 	"context"
@@ -14,25 +13,30 @@ import (
 
 var errSettingsUnavailable = errors.New("TASK_CURRENT_SETTINGS_UNAVAILABLE")
 
-// Comparison is Task's published comparison of two documents' facts.
-type Comparison interface {
+// comparison is Task's published comparison of two documents' facts.
+type comparison interface {
 	Compare(context.Context, settingsapi.Request) (*settingsapi.Response, error)
 }
 
-// Tasks compares what two documents give running Tasks.
-type Tasks struct{ Settings Comparison }
+// Client compares what two documents give running Tasks.
+type Client struct{ owner comparison }
 
-var _ peer.DocumentTasks = Tasks{}
+var _ peer.DocumentTasks = Client{}
+
+// New makes a client of owner.
+func New(owner comparison) Client {
+	return Client{owner: owner}
+}
 
 // Changed reports that the second document gives running Tasks something else.
-func (t Tasks) Changed(ctx context.Context, before, after *document.Object) (bool, error) {
+func (t Client) Changed(ctx context.Context, before, after *document.Object) (bool, error) {
 	return t.compared(ctx, document.Compact(settings.TaskFacts(before)), document.Compact(settings.TaskFacts(after)))
 }
 
 // compared asks over the facts. A failure of the owner is an error, never
 // equality.
-func (t Tasks) compared(ctx context.Context, before, candidate []byte) (bool, error) {
-	result, err := t.Settings.Compare(ctx, settingsapi.Request{Before: before, Candidate: candidate})
+func (t Client) compared(ctx context.Context, before, candidate []byte) (bool, error) {
+	result, err := t.owner.Compare(ctx, settingsapi.Request{Before: before, Candidate: candidate})
 	if err != nil || result == nil {
 		return false, errSettingsUnavailable
 	}

@@ -130,7 +130,7 @@ func (c *Capability) replay(ctx context.Context, grant *capability.HandoffGrant,
 		return task.Receipt{}, task.ErrConflict
 	}
 	effect.Selection, effect.Expected = selected(i.Binding), i.Expected
-	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: i.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, _ repo.SelectedJournal) error {
+	err = c.d.Lifetime.Read(ctx, capability.HandoffScope{Grant: grant, Turn: i.Admission.Current()}, func(ctx context.Context, turn capability.HandoffTurn, _ capability.SelectedJournal) error {
 		receipt, err = turn.Apply(context.WithoutCancel(ctx), effect)
 		return err
 	})

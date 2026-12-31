@@ -9,7 +9,7 @@ import (
 // AdvanceStop is the protected Go-side original-phase publication. A future
 // trusted composition layer must validate each native/Settings original ACK
 // against its effect owner; this low-level repository is not an RPC handler.
-func (s *Store) AdvanceStop(ctx context.Context, id string, next journal.StopEntry) error {
+func (s *Repo) AdvanceStop(ctx context.Context, id string, next journal.StopEntry) error {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 	if err := s.checkStorage(ctx); err != nil {
@@ -21,7 +21,7 @@ func (s *Store) AdvanceStop(ctx context.Context, id string, next journal.StopEnt
 	}
 	// A retained phase is observation-only after restart or a repeated Begin.
 	// The right to advance belongs exclusively to the successful first BeginStop
-	// of this Store lifetime. Visible identical protected bytes cannot mint it.
+	// of this store lifetime. Visible identical protected bytes cannot mint it.
 	if !s.stopPresent || s.activeStopID != id {
 		return journal.ErrStopRefused
 	}

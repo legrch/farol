@@ -10,7 +10,7 @@ import (
 // are supplied only by disposable tests; the app depends on its consumer port.
 type Clock = kitclock.System
 
-func (s *Store) now() (time.Time, error) {
+func (s *Repo) now() (time.Time, error) {
 	now := s.clock.Now()
 	ms := now.UnixMilli()
 	if ms <= 0 || ms > 9007199254740991 {

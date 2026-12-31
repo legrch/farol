@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -56,7 +55,7 @@ type ConnectorParticipant interface {
 // root's current one, and Renew makes one bounded renewal attempt.
 type ConnectorParts[A, S any] interface {
 	Guard(host connector.Host, publication wire.Publication, fence uint64) (A, ConnectorRevocation)
-	Owner(A, repo.ConnectorLaunch) (ConnectorParticipant, error)
+	Owner(A, ConnectorLaunch) (ConnectorParticipant, error)
 	Route(A, S, connector.ExecutionCeiling) error
 	Start(context.Context, A, wire.Binding) (client.ConnectorTransport, error)
 	AttachRenewal(A)

@@ -21,11 +21,11 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/filesystem"
-	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/envelope"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/netgex/rpc"
 	"golang.org/x/sys/unix"
 )
@@ -36,7 +36,7 @@ func (c clock) Now() time.Time { return c.at }
 
 type observedWorkspace struct {
 	*filesystem.Client
-	grant  *access.Repo
+	grant  *memorygrants.Grants
 	revoke bool
 	race   bool
 }
@@ -109,7 +109,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	grants := access.New()
+	grants := memorygrants.New()
 	grants.PutApproval(approval)
 	grants.PutParticipant(*participant)
 	native := observedWorkspace{Client: filesystem.New(root + "-home"), grant: grants, revoke: *revoke, race: *race}

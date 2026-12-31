@@ -4,7 +4,7 @@ import (
 	"context"
 
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -41,7 +41,7 @@ func publicationUnknown(cause error) error {
 // anything else is a refusal. A publication whose result acknowledges the
 // original write is unknown whatever error comes with it; otherwise the rule of
 // publicationUnknown applies.
-func journalFailure(resume bool, result repo.ConnectorPublication, err error) error {
+func journalFailure(resume bool, result capability.ConnectorPublication, err error) error {
 	switch {
 	case resume && err != nil && kernel.Marked(err):
 		return err
@@ -82,7 +82,7 @@ func (c *Capability) publish(ctx context.Context, resume bool) error {
 	c.phase = publishing
 	input := cloneLaunch(c.launch)
 	c.gate.Unlock()
-	var result repo.ConnectorPublication
+	var result capability.ConnectorPublication
 	var err error
 	if resume {
 		result, err = c.journal.ResumeConnector(ctx, input)

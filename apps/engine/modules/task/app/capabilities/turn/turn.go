@@ -6,13 +6,12 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
 // turn is one turn over one client.
 type turn struct {
-	route repo.SelectedJournal
+	route capability.SelectedJournal
 	// provider is the client inside the execution budget.
 	provider  client.Provider
 	client    client.ProfileClient

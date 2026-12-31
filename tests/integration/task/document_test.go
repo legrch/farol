@@ -25,7 +25,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
-	policypeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/policy"
+	"github.com/legrch/farol/apps/engine/modules/computer/infra/peers/model"
+	settingspeer "github.com/legrch/farol/apps/engine/modules/computer/infra/peers/settings"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/repos/access"
 	settingsrepo "github.com/legrch/farol/apps/engine/modules/computer/infra/repos/settings"
 	"github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
@@ -88,7 +89,7 @@ func checkedDocument(t *testing.T) *document.Object {
 
 // writtenRoot is a private directory and a composed ingress of the computer the
 // documents name, over a real access Store.
-func writtenRoot(t *testing.T) (*ComputerIngress, *access.Store, func(string) string, *chatComputerFixture) {
+func writtenRoot(t *testing.T) (*ComputerIngress, *access.Repo, func(string) string, *chatComputerFixture) {
 	t.Helper()
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -120,10 +121,10 @@ type idleConnector struct{ capability.AuthorityStarts }
 
 func (idleConnector) State() connector.Process { return connector.Process{} }
 
-func taskReaders() (policypeer.Tasks, policypeer.Models) {
+func taskReaders() (settingspeer.Client, model.Client) {
 	rules := policy.New(policyclient.JSONDecoder{}, policyclient.SHA256Digester{}, []string{"codex"})
 	current := settingsapi.New(settings.New(settingsclient.JSONDecoder{}, policy.Identities{Policy: rules}, settingsclient.JSONComparator{}))
-	return policypeer.Tasks{Settings: current}, policypeer.Models{Policy: policyapi.New(rules)}
+	return settingspeer.New(current), model.New(policyapi.New(rules))
 }
 
 // A narrowing is written and never read back. Until the file is read again no

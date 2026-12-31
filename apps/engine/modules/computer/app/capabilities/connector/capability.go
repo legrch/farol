@@ -12,7 +12,6 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -31,9 +30,9 @@ type Capability struct {
 	// gate serializes one connector owner. Trusted root supplies a distinct one with
 	// synchronous, no-IO Lock/Unlock; never share it with Store or guard.
 	gate                 gate.Gate
-	journal              repo.ConnectorJournal
+	journal              capability.ConnectorJournal
 	guard                capability.CurrentConnectorGuard
-	launch               repo.ConnectorLaunch
+	launch               capability.ConnectorLaunch
 	ceiling              connector.ExecutionCeiling
 	binding              authority.Binding
 	phase                phase
@@ -52,7 +51,7 @@ var (
 // New is for trusted root, never a wire handler. It performs no persistence and
 // starts pending even when the journal already contains this participant. Root
 // must supply freshly minted lifetime correlations and a qualified host guard.
-func New(ownerGate gate.Gate, journal repo.ConnectorJournal, guard capability.CurrentConnectorGuard, now clock.Clock, launch repo.ConnectorLaunch) (*Capability, error) {
+func New(ownerGate gate.Gate, journal capability.ConnectorJournal, guard capability.CurrentConnectorGuard, now clock.Clock, launch capability.ConnectorLaunch) (*Capability, error) {
 	h := launch.Host
 	i := launch.Admission
 	if ownerGate == nil || journal == nil || guard == nil || now == nil || h.ProfileID == "" || h.BackendGeneration == "" || h.BuildID == "" || h.RuntimeID == "" || h.LaunchDigest == "" || h.ConnectorGeneration == 0 || i.OwnerID == "" || i.SessionID == "" || i.TaskID == "" || i.TaskEpoch == 0 || i.AuthorityID == "" || launch.Participant.ParticipantID == "" || launch.TurnCorrelation == "" {
@@ -73,7 +72,7 @@ func New(ownerGate gate.Gate, journal repo.ConnectorJournal, guard capability.Cu
 	return c, nil
 }
 
-func cloneLaunch(v repo.ConnectorLaunch) repo.ConnectorLaunch {
+func cloneLaunch(v capability.ConnectorLaunch) capability.ConnectorLaunch {
 	v.Approval = v.Approval.Clone()
 	v.Admission.Policy = (authority.Grant{Policy: v.Admission.Policy}).Clone().Policy
 	return v

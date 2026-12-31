@@ -267,7 +267,7 @@ func TestAListAsksOnceForEachBindingAndKeepsTheRowsBesideAGoneFolder(t *testing.
 
 // stubbed is a journal with one row that no create of these tests could store.
 type stubbed struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	row repo.Snapshot
 }
 
@@ -312,7 +312,7 @@ func TestAFolderWithdrawnDuringAReadWithholdsTheAnswer(t *testing.T) {
 
 // fencedJournal is a journal whose last write may or may not have arrived: what it
 // does not find may still be there.
-type fencedJournal struct{ repo.ProfileJournal }
+type fencedJournal struct{ capability.ProfileJournal }
 
 func (fencedJournal) Fenced() bool { return true }
 func (j fencedJournal) Read(ctx context.Context, id string) (*repo.Snapshot, error) {

@@ -97,7 +97,7 @@ func layJournal(t *testing.T, f stateFixture, raw []byte, marked bool) {
 	}
 }
 
-func openLaid(t *testing.T, f stateFixture, name string) *Store {
+func openLaid(t *testing.T, f stateFixture, name string) *Repo {
 	t.Helper()
 	layJournal(t, f, storedJournal(t, name), true)
 	s, err := Open(f.root, testBinding, f.clock)

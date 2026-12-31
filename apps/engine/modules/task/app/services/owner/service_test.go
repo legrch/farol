@@ -166,7 +166,7 @@ func TestTheOwnerNeedsNoRight(t *testing.T) {
 
 // told is the journal and the effects of the parts, with what a test put there.
 type told struct {
-	repo.ProfileJournal
+	capability.ProfileJournal
 	capability.HandoffEffects
 	rows    []repo.ProfileTask
 	stopped capability.HandoffStopped

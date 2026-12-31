@@ -1,8 +1,10 @@
-package task
+package admission
 
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -12,10 +14,15 @@ import (
 type Profile struct {
 	Journal repo.AdmissionJournal
 	Retire  func() error
+	// NewStanding makes an empty cell for one owner.
+	NewStanding func() client.AdmissionStanding
 }
 
-func (p *Profile) Owner(taskID string) (repo.ProfileOwner, error) {
-	owner, err := New(p.Journal, taskID)
+func (p *Profile) Owner(taskID string) (capability.ProfileOwner, error) {
+	if p.NewStanding == nil {
+		return nil, task.ErrUnavailable
+	}
+	owner, err := New(p.Journal, taskID, p.NewStanding())
 	if err != nil {
 		return nil, err
 	}
@@ -58,9 +65,9 @@ func (p *Profile) Close() error {
 }
 
 // profileOwner is comparable, so its identity is that of the original Owner.
-type profileOwner struct{ owner *Repo }
+type profileOwner struct{ owner *Capability }
 
-func (o profileOwner) Select(b task.CurrentBinding) (repo.SelectedJournal, error) {
+func (o profileOwner) Select(b task.CurrentBinding) (capability.SelectedJournal, error) {
 	route, err := o.owner.Select(b)
 	if err != nil {
 		return nil, err

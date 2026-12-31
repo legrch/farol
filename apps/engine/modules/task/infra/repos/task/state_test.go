@@ -10,9 +10,11 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	"github.com/legrch/farol/apps/engine/modules/task/app/capabilities/admission"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
@@ -116,7 +118,7 @@ func TestExactGuardCanonicalReopenKnownRefusedAndUnknown(t *testing.T) {
 				if err != nil {
 					t.Fatal("guarded canonical image did not reopen", err)
 				}
-				owner, err := New(reopened, "task")
+				owner, err := admission.New(reopened, "task", &atomic.Pointer[task.Standing]{})
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -221,7 +223,7 @@ func TestExactGuardRejectsInvalidCrossedAndPreparedTargets(t *testing.T) {
 func goldenImage(t *testing.T) *filesystemImage {
 	t.Helper()
 	const odd = "a<b>&c\u2028ж"
-	admission := task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "farol-turn"}
+	bound := task.AdmissionBinding{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: 9007199254740993, ParticipantID: "participant", TurnID: "farol-turn"}
 	binding := task.Binding{Provider: task.Codex, ProfileID: "dev", HostID: "host", ProjectID: "project", WorkspaceID: "writer",
 		Project:    task.Root{Path: "/fixture/" + odd, Device: "1", Inode: "18446744073709551615", GitCommonDirectory: "/fixture/git"},
 		Writer:     task.Root{Path: "/fixture/writer", Device: "1", Inode: "3", GitCommonDirectory: "/fixture/git"},
@@ -230,18 +232,18 @@ func goldenImage(t *testing.T) *filesystemImage {
 	bare.Provider, bare.Effort = task.Claude, "high"
 	parent := task.Parent{ThreadID: "parent", TurnID: "parent-turn"}
 	ref := task.Reference{ThreadID: "thread", TurnID: "turn"}
-	create := task.Intent{Admission: admission, OperationID: "create", TaskID: "task", Digest: strings.Repeat("a", 64), Action: task.Create, Binding: binding, Parent: parent}
-	cancel := task.Intent{Admission: admission, OperationID: "cancel", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: binding, Parent: parent, Expected: ref, ExactDispatchID: "create"}
+	create := task.Intent{Admission: bound, OperationID: "create", TaskID: "task", Digest: strings.Repeat("a", 64), Action: task.Create, Binding: binding, Parent: parent}
+	cancel := task.Intent{Admission: bound, OperationID: "cancel", TaskID: "task", Digest: strings.Repeat("b", 64), Action: task.Cancel, Binding: binding, Parent: parent, Expected: ref, ExactDispatchID: "create"}
 	first := task.Intent{OperationID: "bare-create", TaskID: "bare", Digest: strings.Repeat("c", 64), Action: task.Create, Binding: bare}
 	event := task.ExecutionEvent{RunID: "task", DispatchID: "create", EventID: "event", StreamID: "stream", Generation: 1, SourceSequence: 1, Sequence: 1, TimestampMillis: 9007199254740991, Kind: task.ProviderStarted, Source: task.RuntimeEvidence, Reference: ref}
 	return &filesystemImage{ProfileID: "dev", Version: 1, Revision: 18446744073709551615,
 		Tasks: map[string]repo.Snapshot{
-			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: admission, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}}},
+			"task": {Revision: 9007199254740993, Pending: "cancel", Task: task.Task{Admission: task.ExecutionAdmission{Binding: bound, State: task.AdmissionClosed}, ID: "task", Binding: binding, Parent: parent, Run: task.Run{Reference: ref, Lifecycle: task.Completed, Result: odd, DispatchID: "create"}}},
 			"bare": {Revision: 1, Pending: "bare-create", Task: task.Task{ID: "bare", Binding: bare, Run: task.Run{Lifecycle: task.Unknown}}},
 		},
 		Operations: map[string]filesystemOperation{
 			"create": {
-				Reservation: task.NativeReservation{OperationID: "create", Admission: admission, DeadlineUnixNano: 9223372036854775807, Seal: task.NativeSeal{Digest: strings.Repeat("d", 64), WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer/sub", RootIdentity: task.NativeRootIdentity{Device: "1", Inode: "3"}, Write: true}},
+				Reservation: task.NativeReservation{OperationID: "create", Admission: bound, DeadlineUnixNano: 9223372036854775807, Seal: task.NativeSeal{Digest: strings.Repeat("d", 64), WorkspaceID: "writer", Root: "/fixture/writer", Cwd: "/fixture/writer/sub", RootIdentity: task.NativeRootIdentity{Device: "1", Inode: "3"}, Write: true}},
 				Events:      task.EventLog{StreamID: "stream", Generation: 1, LastSource: 1, LastSequence: 1, Events: []task.ExecutionEvent{event}},
 				Intent:      create, Lineage: ref, Settled: true,
 				Receipt: task.Receipt{State: task.Known, Reference: ref, Lifecycle: task.Completed, Result: odd},

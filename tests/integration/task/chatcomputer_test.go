@@ -37,6 +37,7 @@ import (
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
 	desktopserver "github.com/legrch/farol/pkg/server"
+	"github.com/legrch/farol/tests/support/memorygrants"
 	"github.com/legrch/farol/tests/support/memoryresults"
 	"github.com/legrch/farol/tests/support/taskfixture"
 )
@@ -350,7 +351,7 @@ func (f *chatComputerFixture) finish(t *testing.T, h heldTurn) *conversation.Res
 // Only native publication/Store persistence is doubled. Derive/Create, the
 // actual repository snapshot, execution lease and workspace service all run.
 type chatComputerStore struct {
-	*access.Repo
+	*memorygrants.Grants
 	approval   authority.Approval
 	clock      *computerClockFixture
 	revision   uint64
@@ -360,6 +361,16 @@ type chatComputerStore struct {
 	entries    []authority.Admission
 	// onStatus runs once, inside the next approval status read.
 	onStatus func()
+}
+
+// RevokeParticipant revokes in the grants, whatever the revision.
+func (s *chatComputerStore) RevokeParticipant(_ context.Context, _ uint64, id string) error {
+	s.Grants.RevokeParticipant(id)
+	return nil
+}
+
+func (*chatComputerStore) WithdrawOriginalStopParticipant(context.Context, string, string) error {
+	return errors.New("unexpected original stop")
 }
 
 // StopStatus models a fresh store with no outstanding original Stop custody.
@@ -447,7 +458,7 @@ func (f *chatComputerFixture) unpublished(t *testing.T) (*ComputerIngress, *chat
 	t.Helper()
 	clock := &computerClockFixture{now: time.UnixMilli(1900000000000)}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, Workspaces: []authority.ApprovedWorkspace{{WorkspaceID: "work", Root: "/disposable", Access: authority.ReadAccess, RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}}, Capabilities: []authority.Capability{authority.List, authority.Read}, Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: clock.Now().Add(time.Hour)}
-	store := &chatComputerStore{Repo: access.New(), approval: approval, clock: clock, revision: 1}
+	store := &chatComputerStore{Grants: memorygrants.New(), approval: approval, clock: clock, revision: 1}
 	store.PutApproval(approval)
 	native := &computerWorkspaceFixture{}
 	ingress := withClaims(&ComputerIngress{store: store, native: native, clock: clock, peer: wire.Context{ProfileId: "profile", BackendGeneration: "backend"}, ownerID: "owner", computerID: "computer"})

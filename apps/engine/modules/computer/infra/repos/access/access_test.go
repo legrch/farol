@@ -29,7 +29,7 @@ import (
 // This bounded witness uses disposable native Store persistence and actual
 // Mutable link/swap. It does not qualify
 // boot activation/host guards, sockets, providers or an installed application.
-type nativePublicationApproval struct{ store *Store }
+type nativePublicationApproval struct{ store *Repo }
 
 func (a nativePublicationApproval) WithCurrent(ctx context.Context, inspect func(*authority.Approval) error) error {
 	return a.store.WithOwnerApproval(ctx, func(_ Status, a *authority.Approval) error { return inspect(a) })
@@ -78,7 +78,7 @@ func (j *nativePublicationRecords) Save(_ context.Context, s *mutation.State) er
 
 type nativePublicationBoundary struct {
 	producer *filesystem.Mutable
-	store    *Store
+	store    *Repo
 	t        *testing.T
 	revision uint64
 	done     chan error

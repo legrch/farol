@@ -7,7 +7,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/task/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -98,7 +97,7 @@ func (c *Capability) leave(record *owned, scope task.CurrentBinding, unbegun, un
 		return
 	}
 	route := record.turns[scope].route
-	c.routes = slices.DeleteFunc(c.routes, func(r repo.SelectedJournal) bool { return r == route })
+	c.routes = slices.DeleteFunc(c.routes, func(r capability.SelectedJournal) bool { return r == route })
 	delete(record.turns, scope)
 	record.served.spent = max(record.served.spent, scope.TaskEpoch)
 	if uncreated {
