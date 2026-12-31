@@ -367,8 +367,8 @@ func TestConnectorProcessWireCancelAfterPublicationClaimsNothing(t *testing.T) {
 				want.Code = "PROCESS_UNAVAILABLE"
 			}
 			connectorExactOutcome(t, mode, connectorMutationInvoke(t, s, "computer.process.cancel", "late-cancel", processWireCancel(t, s)), want)
-			record, snapshot := processSnapshot(s, "wire-process")
-			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || snapshot.Cancelling || snapshot.CancelUnknown || !record.Settled || publisher.publishes != 1 {
+			record, _ := processSnapshot(s, "wire-process")
+			if operationClaimed(s.root, "late-cancel") || n.cancels != 0 || record.Process.Process().Busy || record.Process.CancelUnknown() || !record.Settled || publisher.publishes != 1 {
 				t.Fatal("late cancel claimed, signalled or changed settlement")
 			}
 		})

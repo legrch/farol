@@ -3,28 +3,50 @@ package computerroot_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
-	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	processct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/process"
 )
 
 func TestConnectorProcessBusyCaptureRefusesCancelWithoutUnknownEffect(t *testing.T) {
 	for _, busy := range []string{"capture", "cancel"} {
 		t.Run(busy, func(t *testing.T) {
-			s, _, child, _ := processWireFixture(t)
+			s, journal, child, _ := processWireFixture(t)
+			publisher := &connectorProcessPublisherDouble{connectorProcessJournalDouble: journal, s: s, digest: strings.Repeat("a", 64)}
+			s.mutations().dependencies.Repository = publisher
 			start := processWireStarted(t, s)
-			s.mutations().fixture().Gate().Lock()
 			p := s.mutations().fixture().Records()[start.OperationId].Process
-			processsvc.Edit(p, func(f *processsvc.Fixture) { f.Capturing, f.Cancelling = busy == "capture", busy == "cancel" })
-			s.mutations().fixture().Gate().Unlock()
-			out, err := s.cancelProcess(context.Background(), connectorSlotHandle(t, s), "cancel-busy", start.OperationId, start.Handle)
+			entered, release := make(chan struct{}), make(chan struct{})
+			held := func() { close(entered); <-release }
+			slot := connectorSlotHandle(t, s)
+			// finished is the outcome of the original owner of the attempt.
+			finished := make(chan error, 1)
+			signals := 0
+			if busy == "capture" {
+				publisher.after = held
+				child.terminal = true
+				done := processCollectionDone(s, start.OperationId)
+				close(child.completed)
+				go func() { <-done; finished <- p.CollectionErr() }()
+			} else {
+				child.cancelIO, signals = held, 1
+				go func() {
+					_, err := s.cancelProcess(context.Background(), slot, "cancel-held", start.OperationId, start.Handle)
+					finished <- err
+				}()
+			}
+			<-entered
+			out, err := s.cancelProcess(context.Background(), slot, "cancel-busy", start.OperationId, start.Handle)
 			var failure *processct.Failure
-			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != 0 {
-				t.Fatal("unadmitted control became unknown or reached the child", out, err)
+			if out != nil || !errors.As(err, &failure) || failure.Outcome != "refused" || child.cancels != signals {
+				t.Error("unadmitted control became unknown or reached the child", out, err)
+			}
+			close(release)
+			if err := <-finished; err != nil {
+				t.Fatal("busy refusal disturbed the original owner", err)
 			}
 			s.mutations().fixture().Gate().Lock()
-			processsvc.Edit(p, func(f *processsvc.Fixture) { f.Capturing, f.Cancelling = false, false })
 			unknown := p.CancelUnknown()
 			s.mutations().fixture().Gate().Unlock()
 			if unknown {

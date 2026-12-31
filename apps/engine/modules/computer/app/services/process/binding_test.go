@@ -245,9 +245,9 @@ func (h *connectorHarness) stage(operation string, p *Attempt, settled bool) {
 }
 
 // inspect reads p under the ledger gate, as a release may be writing it.
-func (h *connectorHarness) inspect(p *Attempt) Fixture {
-	var out Fixture
-	h.l.With(func(repo.LedgerHeld[*Attempt]) { out = Inspect(p) })
+func (h *connectorHarness) inspect(p *Attempt) staged {
+	var out staged
+	h.l.With(func(repo.LedgerHeld[*Attempt]) { out = inspectAttempt(p) })
 	return out
 }
 

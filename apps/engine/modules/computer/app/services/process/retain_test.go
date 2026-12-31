@@ -28,7 +28,7 @@ func capturedFixture(t *testing.T) (*connectorHarness, *Attempt, *publisherDoubl
 	h := newConnectorHarness(t)
 	f := newOwnedFixture(t, []byte("out"), nil, true)
 	completeOwned(t, f)
-	p := Fixture{Origin: *f.s.connector, Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{Origin: *f.s.connector, Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	h.stage("operation", p, false)
 	publisher := &publisherDouble{digest: strings.Repeat("c", 64), l: h.l}
 	h.d.Journal = publisher
@@ -66,7 +66,7 @@ func TestRetainLostAcknowledgementStaysUnknown(t *testing.T) {
 
 func TestRetainRefusesAReplacedOrUnreadyAttempt(t *testing.T) {
 	h, p, publisher := capturedFixture(t)
-	if err := (Fixture{}).Attempt().retain(context.Background(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
+	if err := (staged{}).Attempt().retain(context.Background(), h.c, "operation"); failureOf(t, err).Code != "PROCESS_UNAVAILABLE" {
 		t.Fatal("replaced attempt")
 	}
 	h.l.state.Frozen = true

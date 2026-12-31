@@ -600,11 +600,6 @@
     {
       "code": "GO_INTERNAL_EXPORT",
       "file": "apps/engine/modules/computer/app/services/process",
-      "detail": "No other production package uses Edit"
-    },
-    {
-      "code": "GO_INTERNAL_EXPORT",
-      "file": "apps/engine/modules/computer/app/services/process",
       "detail": "No other production package uses Fixture"
     },
     {

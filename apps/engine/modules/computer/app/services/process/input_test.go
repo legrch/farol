@@ -39,7 +39,7 @@ func liveFull(t *testing.T) (*connectorHarness, *Attempt, *pipeDouble) {
 	start(t, f.s)
 	h.slot.commands = authority.FullCommands
 	h.slot.lease = f.lease
-	p := Fixture{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
+	p := staged{Owner: h.slot, Origin: connectorScopeDouble(), Service: f.s, CollectionDone: make(chan struct{})}.Attempt()
 	p.full, p.inputOpen, p.handle = true, true, pipe.Handle()
 	h.stage("operation", p, false)
 	return h, p, pipe

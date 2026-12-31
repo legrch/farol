@@ -11,9 +11,11 @@ import (
 // disclose, then changes only its acknowledgement or one reference field.
 func TestAuditDisclosesOnlyAnAcknowledgedOriginal(t *testing.T) {
 	for name, change := range map[string]func(h *connectorHarness, p *Attempt, q *AuditQuery){
-		"unacknowledged": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) { Edit(p, func(f *Fixture) { f.Publication = "" }) },
+		"unacknowledged": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) {
+			editAttempt(p, func(f *staged) { f.Publication = "" })
+		},
 		"foreign-origin": func(_ *connectorHarness, p *Attempt, _ *AuditQuery) {
-			Edit(p, func(f *Fixture) { f.Origin.Host.BuildID = "foreign" })
+			editAttempt(p, func(f *staged) { f.Origin.Host.BuildID = "foreign" })
 		},
 		// The same acknowledged attempt held under another operation ID.
 		"foreign-operation": func(h *connectorHarness, p *Attempt, q *AuditQuery) {

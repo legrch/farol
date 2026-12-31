@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -268,21 +269,22 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 	done := processCollectionDone(s, "audit-a")
 	close(child.completed)
 	awaitProcessCollectionDone(t, done)
-	// A second retained original: the first's published result under another
-	// operation ID with its own output and command.
-	s.mutations().fixture().Gate().Lock()
-	first := s.mutations().fixture().Records()["audit-a"].Process
-	result := first.Result().Clone()
-	result.Intent.OperationID = "audit-b"
-	result.Observation.Stdout, result.Observation.Stderr = []byte("beta-out"), []byte("beta-err")
-	result.Observation.StdoutNext, result.Observation.StdoutBytes = 8, 8
-	result.Observation.StderrNext, result.Observation.StderrBytes = 8, 8
+	// A second retained original under another operation ID with its own
+	// output, exit and command.
+	awaitProcessReleased(t, s, "audit-a")
 	code := 3
-	result.Observation.ExitCode = &code
-	s.mutations().fixture().Put("audit-b", &settingsMutationOperation{ConnectorScope: true, Settled: true, Process: processsvc.Fixture{
-		Origin: processsvc.Inspect(first).Origin, Result: &result, Publication: strings.Repeat("b", 64), CollectionDone: processsvc.Inspect(first).CollectionDone,
-		AuditCommand: processsvc.ProjectAuditCommand("ls -la", s.AuditFilter)}.Attempt()})
-	s.mutations().fixture().Gate().Unlock()
+	journal.reserves = 0
+	child.completed, child.waiting, child.waitingOnce = make(chan struct{}), make(chan struct{}), sync.Once{}
+	child.terminal, child.terminalCode = false, &code
+	child.stdoutData, child.stderrData = []byte("beta-out"), []byte("beta-err")
+	start, err = s.startProcessWithAudit(context.Background(), connectorSlotHandle(t, s), "audit-b", "call", child.selectLaunch, processsvc.ProjectAuditCommand("ls -la", s.AuditFilter))
+	if err != nil || start == nil {
+		t.Fatal("process did not start", err)
+	}
+	child.terminal = true
+	done = processCollectionDone(s, "audit-b")
+	close(child.completed)
+	awaitProcessCollectionDone(t, done)
 	build, runtime := journal.scope.Host.BuildID, journal.scope.Host.RuntimeID
 	fact := func(id, exit, command, stdout, stderr string) string {
 		return `{"operationId":"` + id + `","buildId":"` + build + `","runtimeId":"` + runtime + `","exitCode":` + exit +
@@ -299,7 +301,8 @@ func TestProcessEndExactBytesPerOperation(t *testing.T) {
 			t.Fatalf("%s: %s, want %s", tc.name, got, tc.want)
 		}
 	}
-	if child.spawns != 1 || publisher.publishes != 1 {
+	// One spawn and one publication for each of the two processes.
+	if child.spawns != 2 || publisher.publishes != 2 {
 		t.Fatal("audit repeated an effect", child.spawns, publisher.publishes)
 	}
 }

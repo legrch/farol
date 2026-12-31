@@ -73,7 +73,7 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 		t.Fatal("an owner with its journal is not ready")
 	}
 	h.d.Journal = nil
-	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
+	h.stage("operation", staged{CollectionDone: make(chan struct{})}.Attempt(), false)
 	root := rootOver(h, &rootRecords{view: h.l})
 	if root.Connector().ready() {
 		t.Fatal("an owner without a journal is ready")
@@ -89,7 +89,7 @@ func TestAnOwnerWithoutAJournalRefusesAndStillCounts(t *testing.T) {
 // answer otherwise.
 func TestADrainReadsTheLedgerOnce(t *testing.T) {
 	h := newConnectorHarness(t)
-	h.stage("operation", Fixture{CollectionDone: make(chan struct{})}.Attempt(), false)
+	h.stage("operation", staged{CollectionDone: make(chan struct{})}.Attempt(), false)
 	records := &rootRecords{view: h.l, once: true}
 	bounded, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()

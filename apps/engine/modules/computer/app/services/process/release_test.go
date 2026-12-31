@@ -31,7 +31,7 @@ func TestStoredReadRefusesAlteredJournalBytes(t *testing.T) {
 		h := newConnectorHarness(t)
 		f := newOwnedFixture(t, []byte("out"), nil, true)
 		completeOwned(t, f)
-		p := Fixture{Origin: *f.s.connector, Service: f.s, Workspace: workspaceFixture(f.s, h.slot.lease.(*execution)), CollectionDone: make(chan struct{})}.Attempt()
+		p := staged{Origin: *f.s.connector, Service: f.s, Workspace: workspaceFixture(f.s, h.slot.lease.(*execution)), CollectionDone: make(chan struct{})}.Attempt()
 		h.stage("operation", p, true)
 		journal := &storedOutputDouble{stored: []byte(tc.stored)}
 		h.d.Journal = journal

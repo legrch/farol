@@ -33,7 +33,7 @@ func TestColdReadClassifiesTheStoredResult(t *testing.T) {
 		t.Fatal("stored lookup crossed its identity", stored.loads)
 	}
 	// Any original owner beats cold disk bytes.
-	h.stage("operation", Fixture{}.Attempt(), true)
+	h.stage("operation", staged{}.Attempt(), true)
 	if f := failureOf(t, func() error { _, err := NewConnector(h.d).cold(context.Background(), lease, query); return err }()); f.Code != "PROCESS_OUTCOME_UNKNOWN" || len(stored.loads) != 2 {
 		t.Fatal("cold read passed a retained owner")
 	}

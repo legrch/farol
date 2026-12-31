@@ -156,7 +156,7 @@ func TestConnectorRecoverySettledProcessRetainsResultAndBlocksControl(t *testing
 	go func() { out, err := s.Open(context.Background(), "automatic", in); done <- openResult{out, err} }()
 	<-entered
 	if out, err := s.cancelProcess(context.Background(), originalSlot, "reserved-cancel", started.OperationId, started.Handle); out != nil || err == nil ||
-		processsvc.Inspect(original).CancelDone != nil || processsvc.Inspect(original).Cancelling || s.root.claims().State("reserved-cancel") != fence.Absent {
+		processsvc.Inspect(original).CancelDone != nil || original.Process().Busy || s.root.claims().State("reserved-cancel") != fence.Absent {
 		t.Error("control entered during recovery reservation", out, err)
 	}
 	close(release)
