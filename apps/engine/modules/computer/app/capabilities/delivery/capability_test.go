@@ -408,7 +408,7 @@ func TestDeliveryReadsAgainAfterAFailedReconciliation(t *testing.T) {
 		// Retirement reads the record again and judges what it finds there.
 		t.Run(name+", then retirement", func(t *testing.T) {
 			f, pending := under(t)
-			f.outcomes.out = unknownResult(pending)
+			f.outcomes.out = pending.Unknown()
 			if err := f.freeze(); !errors.Is(err, errEffectUnsettled) {
 				t.Fatal(err)
 			}

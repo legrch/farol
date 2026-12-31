@@ -35,7 +35,7 @@ func (m *memoryStore) Load(ctx context.Context) (delivery.Snapshot, error) {
 	if m.loadHook != nil {
 		m.loadHook(ctx)
 	}
-	return cloneSnapshot(m.snapshot), nil
+	return m.snapshot.Clone(), nil
 }
 func (m *memoryStore) CompareAndSet(ctx context.Context, c delivery.Change) (SaveResult, error) {
 	m.saves++
@@ -59,16 +59,16 @@ func approved() map[string]string {
 }
 
 func (m *memoryStore) commit(c delivery.Change) SaveResult {
-	if !sameSnapshot(c.Expected, m.snapshot) {
+	if !c.Expected.Same(m.snapshot) {
 		return SaveResult{Publication: delivery.NotWritten}
 	}
 	m.snapshot.Revision++
-	m.snapshot.Pending = clonePending(c.Next)
+	m.snapshot.Pending = c.Next.Clone()
 	m.snapshot.VerificationInvalidated = m.snapshot.VerificationInvalidated || c.InvalidateVerification
 	if c.InvalidateVerification {
 		m.snapshot.Checked = ""
 	}
-	readback := cloneSnapshot(m.snapshot)
+	readback := m.snapshot.Clone()
 	return SaveResult{Publication: delivery.Committed, Readback: &readback}
 }
 
@@ -264,13 +264,13 @@ func TestBeginRefusesExistingAndStaleCAS(t *testing.T) {
 					return store.commit(c), nil
 				}
 			}
-			before := clonePending(store.snapshot.Pending)
+			before := store.snapshot.Pending.Clone()
 			permit, err := s.begin(context.Background(), selected(s, "new"), request())
 			if permit != nil || err == nil || o.executes != 0 {
 				t.Fatalf("admitted refusal: %v %v", permit, err)
 			}
 			if mode == "existing" || mode == "foreign-profile" {
-				if !samePending(before, store.snapshot.Pending) || store.saves != 1 {
+				if !before.Same(store.snapshot.Pending) || store.saves != 1 {
 					t.Fatal("existing pending overwritten")
 				}
 			}
@@ -547,10 +547,10 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 				o.out.Receipt = nil
 				o.out.Failure = &state.OutcomeFailure{Code: "WORKSPACE_EDIT_NO_MATCH", Source: "native-workspace"}
 			case "durable-unknown":
-				o.out = unknownResult(p.Binding())
+				o.out = p.Binding().Unknown()
 				o.out.Publication = "durable"
 			case "memory-unknown":
-				o.out = unknownResult(p.Binding())
+				o.out = p.Binding().Unknown()
 			case "error":
 				o.err = errors.New("transport failure")
 			}
@@ -558,7 +558,7 @@ func TestOutcomeRetentionAndUIACKCannotSettleEffectFence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			exact := cloneResult(out)
+			exact := out.Clone()
 			if mode == "missing" || mode == "error" {
 				if out.Phase != "outcome_unknown" || out.Publication != "memory_only" {
 					t.Fatal("missing/error became not_admitted")
@@ -626,7 +626,7 @@ func TestAFolderCheckLiftsNoFenceOfAnUnreadOutcome(t *testing.T) {
 	for _, read := range []bool{false, true} {
 		s, store, o := setup(t)
 		p := begin(t, s, "op")
-		o.out = unknownResult(p.Binding())
+		o.out = p.Binding().Unknown()
 		if _, err := s.execute(context.Background(), p); err != nil {
 			t.Fatal(err)
 		}
@@ -651,7 +651,7 @@ func TestAFolderCheckLiftsNoFenceOfAnUnreadOutcome(t *testing.T) {
 func TestTheCheckOfAnotherFolderSettlesNothingOfThisOne(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	o.out = unknownResult(p.Binding())
+	o.out = p.Binding().Unknown()
 	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
@@ -693,7 +693,7 @@ func lost(t *testing.T, s *owner, o *outcomePort, id, folder string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o.out = unknownResult(p.Binding())
+	o.out = p.Binding().Unknown()
 	if _, err = s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
@@ -751,7 +751,7 @@ func TestEachLostEditIsSettledByItsOwnFolder(t *testing.T) {
 func TestAnUnreadFolderCheckKeepsRetirementFenced(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	o.out = unknownResult(p.Binding())
+	o.out = p.Binding().Unknown()
 	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
@@ -779,7 +779,7 @@ func TestRestoredMissingRecordUnknownNotAdmissionProof(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(out, unknownResult(p.Binding())) || o.executes != 0 {
+	if !reflect.DeepEqual(out, p.Binding().Unknown()) || o.executes != 0 {
 		t.Fatal("missing record authorized not_admitted/execution")
 	}
 }
@@ -1003,7 +1003,7 @@ func TestInvalidationBeforeOfferingReceiptAndACKPreservesIt(t *testing.T) {
 	calls := 0
 	store.saveHook = func(_ context.Context, c delivery.Change) (SaveResult, error) {
 		calls++
-		if calls == 1 && (!c.InvalidateVerification || !samePending(c.Next, &before) || !samePending(c.Expected.Pending, &before)) {
+		if calls == 1 && (!c.InvalidateVerification || !c.Next.Same(&before) || !c.Expected.Pending.Same(&before)) {
 			t.Fatal("unknown receipt did not request exact one-way invalidation")
 		}
 		if calls == 2 && (c.InvalidateVerification || c.Next != nil || !c.Expected.VerificationInvalidated) {
@@ -1045,7 +1045,7 @@ func TestOnlyAnInvalidationMayMoveTheGenerationByOne(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, store, o := setup(t)
 			p := begin(t, s, "op")
-			o.out = unknownResult(p.Binding())
+			o.out = p.Binding().Unknown()
 			if _, err := s.execute(context.Background(), p); err != nil {
 				t.Fatal(err)
 			}
@@ -1078,7 +1078,7 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 		t.Run(mode, func(t *testing.T) {
 			s, store, o := setup(t)
 			p := begin(t, s, "op")
-			o.out = unknownResult(p.Binding())
+			o.out = p.Binding().Unknown()
 			if _, err := s.execute(context.Background(), p); err != nil {
 				t.Fatal(err)
 			}
@@ -1152,7 +1152,7 @@ func TestInvalidationRefusalAmbiguityAndCancellationOfferNoReceipt(t *testing.T)
 func TestAlreadyInvalidatedWarningDoesNotSaveAgain(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	o.out = unknownResult(p.Binding())
+	o.out = p.Binding().Unknown()
 	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
@@ -1217,7 +1217,7 @@ func TestLateCancelledExecutionRequiresInvalidationBeforeDelivery(t *testing.T) 
 func TestWarningACKRefusesLostInvalidationWithoutAnotherSave(t *testing.T) {
 	s, store, o := setup(t)
 	p := begin(t, s, "op")
-	o.out = unknownResult(p.Binding())
+	o.out = p.Binding().Unknown()
 	if _, err := s.execute(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}

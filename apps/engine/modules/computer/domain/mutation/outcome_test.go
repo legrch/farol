@@ -138,3 +138,14 @@ func TestOutcomeOfTellsWhatTheRecordHolds(t *testing.T) {
 		}
 	}
 }
+
+func TestACloneOfAnOutcomeSharesNothing(t *testing.T) {
+	var none *Outcome
+	hash := "before"
+	o := &Outcome{OperationID: "op", Receipt: &EffectReceipt{RelativePath: "a", BeforeSHA256: &hash}, Failure: &OutcomeFailure{Code: "code"}}
+	c := o.Clone()
+	c.Receipt.RelativePath, *c.Receipt.BeforeSHA256, c.Failure.Code = "b", "other", "else"
+	if none.Clone() != nil || o.Receipt.RelativePath != "a" || hash != "before" || o.Failure.Code != "code" || c.OperationID != "op" {
+		t.Fatal(o.Receipt, o.Failure)
+	}
+}

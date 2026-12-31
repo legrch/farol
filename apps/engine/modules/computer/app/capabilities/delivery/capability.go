@@ -72,7 +72,7 @@ func (d *Capability) initialize(ctx context.Context) error {
 		return err
 	}
 	identity := d.dependencies.Identity
-	if snapshot.Current.ProfileID != identity.ProfileID || snapshot.Current.OwnerID != identity.OwnerID || snapshot.Current.ComputerID != identity.ComputerID {
+	if !snapshot.Current.Same(identity) {
 		d.initialAttempted, d.initialErr = true, errFenced
 		return d.initialErr
 	}
@@ -150,6 +150,5 @@ func (r reservation) Observe(ctx context.Context, selected Selection, request Ob
 }
 
 func (r reservation) owns(selected Selection) bool {
-	identity := r.delivery.dependencies.Identity
-	return selected.ProfileID == identity.ProfileID && selected.OwnerID == identity.OwnerID && selected.ComputerID == identity.ComputerID
+	return r.delivery.dependencies.Identity.Same(Identity{ProfileID: selected.ProfileID, OwnerID: selected.OwnerID, ComputerID: selected.ComputerID})
 }

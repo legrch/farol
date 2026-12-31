@@ -51,6 +51,24 @@ func OutcomeOf(record *State, publication string) *Outcome {
 	return out
 }
 
+// Clone is a copy that shares nothing with o, nil of none.
+func (o *Outcome) Clone() *Outcome {
+	if o == nil {
+		return nil
+	}
+	copy := *o
+	if o.Receipt != nil {
+		v := *o.Receipt
+		v.BeforeSHA256 = cloneHash(v.BeforeSHA256)
+		copy.Receipt = &v
+	}
+	if o.Failure != nil {
+		v := *o.Failure
+		copy.Failure = &v
+	}
+	return &copy
+}
+
 // Asked is the exact original edit an outcome is asked for.
 type Asked struct {
 	OperationID, WorkspaceID, RelativePath string
