@@ -2,7 +2,6 @@ package folder
 
 import (
 	"context"
-	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -75,13 +74,6 @@ func (s *Service) Preview(ctx context.Context, command PreviewCommand) (*Preview
 	s.preview = next
 	shown := next.Preview
 	return &PreviewResult{Outcome: connector.Succeeded(), Preview: &shown}, nil
-}
-
-// preview is the one edit the owner may still approve.
-type preview struct {
-	rules.Preview
-	generation uint64
-	until      time.Time
 }
 
 // bound reports the folder still approved at the path and generation the file

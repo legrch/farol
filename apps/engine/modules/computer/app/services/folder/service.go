@@ -21,7 +21,10 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	rules "github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
 
 // Dependencies are the owners around the folder commands.
@@ -75,4 +78,92 @@ func New(deps Dependencies) *Service {
 // caller's: a caller that has gone changes nothing of what is found.
 func (s *Service) readBound(ctx context.Context) (context.Context, context.CancelFunc) {
 	return s.deps.WithTimeout(context.WithoutCancel(ctx), rules.ReadLimit)
+}
+
+// preview is the one edit the owner may still approve.
+type preview struct {
+	rules.Preview
+	generation uint64
+	until      time.Time
+}
+
+// state is what the saved document says, false where it cannot be shown.
+func (s *Service) state(ctx context.Context) (settings.State, bool) {
+	return settings.Shown(s.deps.Records.Current(ctx))
+}
+
+// verified is a folder usable now: the Computer step verified it at this
+// generation and it carries the identity that verification bound. The code is
+// empty where it is.
+func (s *Service) verified(ctx context.Context, workspaceID string) (snapshot.Workspace, settings.State, string) {
+	state, shown := s.state(ctx)
+	if !shown {
+		return snapshot.Workspace{}, state, rules.CodeNotFound
+	}
+	w, code := state.Usable(workspaceID)
+	return w, state, code
+}
+
+// busy reports an edit under way. It is called with mu held.
+func (s *Service) busy(facts rules.Facts) bool { return s.editing || facts.Editing }
+
+// pending is the undelivered edit of the document, false without one.
+func (s *Service) pending(ctx context.Context) (rules.Pending, bool) {
+	return rules.PendingOf(s.deps.Records.Current(ctx))
+}
+
+// undelivered is the pending edit an operation names, with the refusal where it
+// may not be asked about.
+func (s *Service) undelivered(ctx context.Context, facts rules.Facts, operationID string) (rules.Pending, string) {
+	s.mu.lock()
+	busy := s.busy(facts)
+	s.mu.unlock()
+	if busy {
+		return rules.Pending{}, rules.CodeInProgress
+	}
+	if _, shown := s.state(ctx); !shown {
+		return rules.Pending{}, rules.CodeUnavailable
+	}
+	held, found := s.pending(ctx)
+	if !found || held.OperationID != operationID {
+		return rules.Pending{}, rules.CodeNotPending
+	}
+	return held, ""
+}
+
+// marked reports that nothing is left to mark for an edit in this folder: the
+// Computer carries the mark, or the folder is no longer approved, and removing
+// it ended what the mark ends. The rule of the mark refuses such a folder, so
+// waiting for it would keep the record for good. shown is false where no
+// document can be read, and marked with it.
+func (s *Service) marked(ctx context.Context, workspaceID string) (marked, shown bool) {
+	state, shown := s.state(ctx)
+	return shown && (state.Step.OutcomeUnknown || state.Folder(workspaceID) == nil), shown
+}
+
+// delivered is one offered outcome as the owner is shown it, with its receipt
+// kept for the acknowledgement.
+func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (connector.Outcome, *rules.Mutation) {
+	if offer.Phase == "" {
+		return connector.Uncertain(rules.CodeInProgress), nil
+	}
+	if offer.Receipt.ID != "" {
+		s.mu.lock()
+		s.receipts[offer.OperationID] = offer.Receipt
+		s.mu.unlock()
+	}
+	switch {
+	case offer.Phase == "completed" && offer.Written != nil:
+		return connector.Succeeded(), &rules.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
+			ResultRetention: offer.Retention, Redelivered: redelivered}
+	case offer.Phase == "completed":
+		return connector.Uncertain(rules.CodeMutationUnknown), nil
+	}
+	// Only a proven failure is settled: any other phase stays unknown under the
+	// code the desktop showed for it.
+	code := rules.Mutations.Code(offer.Failure)
+	if offer.Phase != "failed" || code == rules.CodeMutationUnknown {
+		return connector.Uncertain(code), nil
+	}
+	return connector.Outcome{Status: connector.RecordDone, Code: code}, nil
 }

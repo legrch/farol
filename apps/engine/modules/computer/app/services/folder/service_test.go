@@ -582,3 +582,50 @@ func TestNoEditIsSentIntoARootThatHangs(t *testing.T) {
 		t.Fatal(w.calls)
 	}
 }
+
+// previewed prepares and chooses one file of folder A.
+func previewed(t *testing.T, s *Service) string {
+	t.Helper()
+	ctx := context.Background()
+	admitted := must[*PrepareResult](t)(s.Prepare(ctx, PrepareCommand{WorkspaceID: folderA}))
+	expect(t, admitted.Outcome, connector.RecordDone, "")
+	result := must[*PreviewResult](t)(s.Preview(ctx, PreviewCommand{WorkspaceID: folderA, Answer: rules.PickChosen, Path: admitted.Root + "/a.txt"}))
+	expect(t, result.Outcome, connector.RecordDone, "")
+	return result.Preview.OperationID
+}
+
+func apply(t *testing.T, s *Service, id string) *ApplyResult {
+	t.Helper()
+	return must[*ApplyResult](t)(s.Apply(context.Background(), ApplyCommand{OperationID: id, OldText: "a", NewText: "b"}))
+}
+
+func TestOnlyAVerifiedFolderIsRead(t *testing.T) {
+	ctx := context.Background()
+	w, s := opened(t, "ready")
+	for id, code := range map[string]string{"absent": rules.CodeNotFound, folderC: rules.CodeUnverified} {
+		expect(t, must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
+		expect(t, must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: id})).Outcome, connector.RecordRefused, code)
+	}
+	if len(w.calls) != 0 {
+		t.Fatal(w.calls)
+	}
+	list := must[*ListResult](t)(s.List(ctx, ListQuery{WorkspaceID: folderA, RelativePath: "."}))
+	found := must[*SearchResult](t)(s.Search(ctx, SearchQuery{WorkspaceID: folderA, RelativePath: ".", Pattern: "x"}))
+	if len(list.Entries) != 1 || len(found.Matches) != 1 {
+		t.Fatal(list.Code, found.Code)
+	}
+}
+
+// Only a record that may have taken effect holds its acknowledgement back.
+func TestASettledHistoricalRecordNeedsNoMark(t *testing.T) {
+	for name, record := range map[string]*capability.FolderRecorded{
+		"never admitted": nil, "failed": {Phase: "failed", Failure: "WORKSPACE_MUTATION_CONFLICT"},
+	} {
+		w, s := opened(t, "legacy")
+		w.journal = record
+		got := must[*AcknowledgeResult](t)(s.Acknowledge(context.Background(), AcknowledgeCommand{OperationID: pendedA})).Outcome
+		if got.Status != connector.RecordDone || w.doc.Flag(marked) {
+			t.Error(name, got, w.calls)
+		}
+	}
+}

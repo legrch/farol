@@ -8,11 +8,15 @@ each of them answers `SETTINGS_UNAVAILABLE`.
 
 - `domain/folder` holds the refusal codes and their mapping, the lifetime of a
   pick (5 minutes) and of an edit preview (10 minutes) and the input rules.
-- `app/services/folder` is the one owner from the click to the saved result:
-  discard and pick, add, check, verify, the withdrawal of vanished folders, list,
-  search, the preview, approval and cancel of one edit, its observation and
-  acknowledgement. It answers done, refused (nothing was written or sent) or
+- `app/capabilities/folder` owns what is picked, added and measured of a folder:
+  discard and pick, add, check, verify, identification and the withdrawal of
+  vanished folders, with the bounded reads and the account of the roots that
+  hang. The authority's owner, the connection, the guide and the resume have it
+  through their ports. It answers done, refused (nothing was written or sent) or
   unknown.
+- `app/services/folder` owns list, search, and the preview, approval, cancel,
+  observation and acknowledgement of one edit. It reads folders through the port
+  `FolderReads`, which the capability answers.
 - `inbound/rpc/folder` serves it, one `computer.folder.*` method per operation, under
   the contract `api/proto/computer/v1/folder.proto`.
 - The owners answer its other ports: `app/services/settings` and
@@ -123,7 +127,7 @@ again so the window can offer Disconnect.
 
 A file system call on a dead network volume never returns and cannot be
 cancelled. A command reads folders within one bound of 20 seconds
-(`app/services/folder/read.go`) and then answers. The read runs on beside it;
+(`app/capabilities/folder`) and then answers. The read runs on beside it;
 what it finds later is dropped, and it writes nothing: no record and no renewal
 of the approval, for the read is told to end. Nothing is withdrawn because of a
 time-out, and the reservation and the connector's slot are given back with the

@@ -98,30 +98,3 @@ func (s *Service) unfit(ctx context.Context, waiting preview) string {
 	}
 	return ""
 }
-
-// delivered is one offered outcome as the owner is shown it, with its receipt
-// kept for the acknowledgement.
-func (s *Service) delivered(offer capability.FolderOffer, redelivered bool) (connector.Outcome, *rules.Mutation) {
-	if offer.Phase == "" {
-		return connector.Uncertain(rules.CodeInProgress), nil
-	}
-	if offer.Receipt.ID != "" {
-		s.mu.lock()
-		s.receipts[offer.OperationID] = offer.Receipt
-		s.mu.unlock()
-	}
-	switch {
-	case offer.Phase == "completed" && offer.Written != nil:
-		return connector.Succeeded(), &rules.Mutation{OperationID: offer.OperationID, WorkspaceID: offer.WorkspaceID, Written: *offer.Written,
-			ResultRetention: offer.Retention, Redelivered: redelivered}
-	case offer.Phase == "completed":
-		return connector.Uncertain(rules.CodeMutationUnknown), nil
-	}
-	// Only a proven failure is settled: any other phase stays unknown under the
-	// code the desktop showed for it.
-	code := rules.Mutations.Code(offer.Failure)
-	if offer.Phase != "failed" || code == rules.CodeMutationUnknown {
-		return connector.Uncertain(code), nil
-	}
-	return connector.Outcome{Status: connector.RecordDone, Code: code}, nil
-}

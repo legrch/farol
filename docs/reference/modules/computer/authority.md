@@ -265,7 +265,7 @@ save-and-connect alike, and releases it after the settlement
 folder commands that change what is approved run under the same reservation: an
 approval and a verification are a `computer.authority.change` with `add` or
 `verify`. The withdrawal of the folders that are gone holds it from before its
-first look to its last write, inside the launch of the connection: `app/services/folder`
+first look to its last write, inside the launch of the connection: `app/capabilities/folder`
 takes it itself, over the port `ChangeReservation`, and gives it back before
 anything starts. No host asks for that withdrawal by itself.
 

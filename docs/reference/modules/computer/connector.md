@@ -990,7 +990,7 @@ at launch, after a command and after a delay over an unknown file mark.
   answers the record port as `Resumes`. Its folder check is the owner's ordinary
   `computer.verify-workspace`: admitted by the
   [authority's owner](authority.md) as every change that rebinds the authority,
-  then made by `app/services/folder`; the authority's owner answers it as
+  then made by `app/capabilities/folder`; the authority's owner answers it as
   `Resumes`. `app/services/settings` records the withdrawal of a check as
   `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot: the authority's
