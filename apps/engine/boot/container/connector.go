@@ -25,7 +25,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/mutation"
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/output"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -252,7 +252,7 @@ func (c *Connector) Route(parts *root.Parts[map[string]envelope.Method], slot *s
 }
 
 // Start starts the slot's endpoint with its socket methods.
-func (c *Connector) Start(lifetime context.Context, parts *root.Parts[map[string]envelope.Method], binding computerwire.Binding) (client.ConnectorTransport, error) {
+func (c *Connector) Start(lifetime context.Context, parts *root.Parts[map[string]envelope.Method], binding identity.Binding) (client.ConnectorTransport, error) {
 	return c.Dial(lifetime, connectorclient.BindingToWire(binding), parts.Methods)
 }
 
@@ -309,7 +309,7 @@ func SlotConnectorCalls[A any](attached *session.Capability[A], slot session.Slo
 }
 
 // MutationCalls is the writes of one connector slot.
-func MutationCalls(owner func() *mutation.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error) invocation.Group {
+func MutationCalls(owner func() *mutation.Service, slot computercapabilityport.Slot, check func(context.Context, identity.Execution) error) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { mutationrpc.New(owner, slot, check).Register(server) },
 		Procedures: []string{
@@ -326,12 +326,12 @@ func MutationCalls(owner func() *mutation.Service, slot computercapabilityport.S
 
 // SlotMutationCalls opens the writes of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotMutationCalls(owner func() *mutation.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error) (map[string]envelope.Method, error) {
+func SlotMutationCalls(owner func() *mutation.Service, slot computercapabilityport.Slot, check func(context.Context, identity.Execution) error) (map[string]envelope.Method, error) {
 	return invocation.Open(MutationCalls(owner, slot, check))
 }
 
 // ProcessCalls is the commands of one connector slot over its selected shell.
-func ProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error, selected computercapabilityport.ShellSelection) invocation.Group {
+func ProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.Slot, check func(context.Context, identity.Execution) error, selected computercapabilityport.ShellSelection) invocation.Group {
 	return invocation.Group{
 		Register: func(server *connect.Server) { processrpc.New(owner, slot, check, selected).Register(server) },
 		Procedures: []string{
@@ -349,6 +349,6 @@ func ProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.
 
 // SlotProcessCalls opens the commands of one slot on a registry of their own, which
 // lives as long as the slot.
-func SlotProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.Slot, check func(context.Context, computerwire.Execution) error, selected computercapabilityport.ShellSelection) (map[string]envelope.Method, error) {
+func SlotProcessCalls(owner func() *processsvc.Service, slot computercapabilityport.Slot, check func(context.Context, identity.Execution) error, selected computercapabilityport.ShellSelection) (map[string]envelope.Method, error) {
 	return invocation.Open(ProcessCalls(owner, slot, check, selected))
 }

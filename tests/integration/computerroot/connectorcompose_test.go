@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	workspacerpc "github.com/legrch/farol/apps/engine/modules/computer/inbound/rpc/workspace"
@@ -148,7 +148,7 @@ func TestConnectorReadsItsRootWhenCalled(t *testing.T) {
 	if c.Edits().Identity().OwnerID != in.held.ownerID {
 		t.Fatal("root facts", c.Edits().Identity())
 	}
-	if c.SettingsCurrent(context.Background(), computerwire.Publication{}) == nil || c.WithApproval(context.Background(), computerwire.Publication{}, nil) == nil {
+	if c.SettingsCurrent(context.Background(), identity.Publication{}) == nil || c.WithApproval(context.Background(), identity.Publication{}, nil) == nil {
 		t.Fatal("a publication without authority was accepted")
 	}
 	if got := c.Methods(); len(got) != 0 {

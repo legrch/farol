@@ -21,8 +21,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/catalogue"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	connectorclient "github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
 )
 
@@ -252,7 +252,7 @@ type log struct {
 	closed  bool
 }
 
-func (j journal) Open(context.Context, client.Member, wire.Binding) (client.MemberJournal, error) {
+func (j journal) Open(context.Context, client.Member, identity.Binding) (client.MemberJournal, error) {
 	return j, nil
 }
 
@@ -357,8 +357,8 @@ func openCommands(t testing.TB, capabilities []string, exchanges []exchange, ref
 	t.Helper()
 	e := &engine{t: t, binder: &binder{map[string]string{}, map[string]string{}}, capabilities: capabilities, exchanges: exchanges}
 	launch := client.MemberLaunch{Opened: connector.Opened{Commands: commands, ShellRefusal: refusal,
-		Endpoint:  connector.Endpoint{Binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
-		Execution: wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
+		Endpoint:  connector.Endpoint{Binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}},
+		Execution: identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"},
 	}}
 	s := session{engine: e, clock: &paced{now: time.UnixMilli(1700000000000)}, labels: map[string]string{},
 		gate: &gate{engine: e, sent: map[string]bool{}, over: make(chan struct{})}, log: &log{}}

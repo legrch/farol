@@ -295,7 +295,7 @@ it was sent with an ID, and the ID in the turn is the proof. A known turn needs
 the follow-up witness, which covers the newest-first order.
 
 Not found is a complete, valid read without exactly one such turn. A lookup that
-could not be made or read is an error that wraps `task.ErrUnknown`, never "not
+could not be made or read is an error that wraps `domain.ErrUnknown`, never "not
 found": an unavailable client, a lost connection or an elapsed budget, another
 thread, a page without rows or cursor, a malformed or
 repeated row, a thread that ends without its known turn, a page that holds no
@@ -331,8 +331,8 @@ where the client has the witness; without it the steer is sent as ever. `Steered
 the turn's items oldest first until a user message has it or the pages end. Not
 found is a read of the whole turn without it. A page that cannot be read or
 trusted, a repeated cursor and a history longer than `maxPages` pages are errors
-that wrap `task.ErrUnknown`; a client without the witness reads nothing and
-answers `task.ErrUnsupported`.
+that wrap `domain.ErrUnknown`; a client without the witness reads nothing and
+answers `domain.ErrUnsupported`.
 
 The host probe reads the message witness and the interrupt witness beside the
 handoff one and saves neither. The desktop states them with the record of the

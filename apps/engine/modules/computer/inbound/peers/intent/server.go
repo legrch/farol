@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -71,7 +71,7 @@ func (c *Server) Admit(ctx context.Context, request AdmitRequest) (*AdmitRespons
 	if c == nil || c.owner == nil {
 		return nil, errAbsent
 	}
-	out, err := c.owner.Admit(ctx, intentsvc.AdmitCommand{OperationID: request.OperationID, Publication: wire.Publication(request.Publication),
+	out, err := c.owner.Admit(ctx, intentsvc.AdmitCommand{OperationID: request.OperationID, Publication: identity.Publication(request.Publication),
 		SessionID: request.SessionID, TaskID: request.TaskID, TurnID: request.TurnID, WorkspaceIDs: []string{request.WorkspaceID}, Digest: request.Digest})
 	if err != nil {
 		return nil, classified(err)

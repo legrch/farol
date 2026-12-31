@@ -19,7 +19,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
@@ -54,7 +54,7 @@ func ownerDependencies(t *testing.T) ownerInputs {
 			return authority.PublicationIdentity{ProfileID: "profile", OwnerID: "owner", ComputerID: "computer"}
 		},
 		Renew: func(context.Context) error { return nil },
-		Authority: func(context.Context, wire.Publication) (capability.CurrentOwnerApproval, error) {
+		Authority: func(context.Context, identity.Publication) (capability.CurrentOwnerApproval, error) {
 			return nil, errors.New("authority")
 		},
 		Clock: func() clock.Clock { return nil }, Fallback: ownerClock{time.Unix(1, 0)}, Writes: ownerWrites()},
@@ -156,8 +156,8 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 		return authority.PublicationIdentity{ProfileID: "profile", OwnerID: name, ComputerID: "computer"}
 	}
 	d.Clock = func() clock.Clock { return now }
-	var requested wire.Publication
-	d.Authority = func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
+	var requested identity.Publication
+	d.Authority = func(_ context.Context, publication identity.Publication) (capability.CurrentOwnerApproval, error) {
 		requested = publication
 		return nil, nil
 	}
@@ -170,7 +170,7 @@ func TestOwnerReadsItsRootWhenCalled(t *testing.T) {
 	if !ok {
 		t.Fatal("the writer's engine makes no settings edit")
 	}
-	want := wire.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
+	want := identity.Publication{Fence: "1", StoreRevision: "2", SettingsRevision: "3", Generation: "4", ApprovalDigest: "5", PublishOperationID: "6"}
 	// The authority answers no approval, so the engine opens nothing.
 	if out, err := m.Open(context.Background(), "op", 4, want); out != nil || err == nil || requested != want {
 		t.Fatal("authority of an edit", out, requested, err)
@@ -217,7 +217,7 @@ func TestComposedEditsRefuseWithoutTheDigester(t *testing.T) {
 		t.Fatal(err)
 	}
 	edits := owner.Edits()
-	edit := capability.EditInput{Authority: wire.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
+	edit := capability.EditInput{Authority: identity.Publication{Fence: "1", StoreRevision: "1", SettingsRevision: "1", Generation: "1",
 		ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publish"}, WorkspaceID: "work",
 		Operation: mutation.Edit{RelativePath: "note.md", ExpectedSHA256: strings.Repeat("b", 64), Edits: []mutation.TextEdit{{OldText: "a", NewText: "b"}}}}
 	owner.Writes.Digester = nil

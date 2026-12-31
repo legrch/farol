@@ -1,16 +1,15 @@
-package command
+package process
 
 import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Execution keeps the original scope and the one terminal capture under the
 // ledger gate. An attempted publication without its acknowledgement stays
 // uncertain even if the journal contains the output.
 type Execution struct {
-	Origin      process.ConnectorScope
-	Result      *process.Completion
+	Origin      ConnectorScope
+	Result      *Completion
 	Attempted   bool
 	Publication string
 }
@@ -25,7 +24,7 @@ func (e Execution) Unacknowledged() bool {
 }
 
 // Capture takes a private copy before the one publication attempt.
-func (e *Execution) Capture(operation string, result process.Completion) bool {
+func (e *Execution) Capture(operation string, result Completion) bool {
 	if e.Attempted || !result.Valid() || result.Scope != e.Origin || result.Intent.OperationID != operation {
 		return false
 	}

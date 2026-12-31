@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
@@ -54,7 +54,7 @@ func (s *Capability) recover(
 
 // transport is one admitted tunnel runtime as it was captured.
 type transport struct {
-	Binding                                 wire.Binding
+	Binding                                 identity.Binding
 	Revision                                uint64
 	ComputerGeneration, ConnectorGeneration uint64
 	RuntimeGeneration                       string

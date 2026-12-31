@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -96,7 +96,7 @@ func (e *Capability) shaped(operation string, in capability.EditInput) bool {
 	return true
 }
 
-func (e *Capability) published(p wire.Publication) bool {
+func (e *Capability) published(p identity.Publication) bool {
 	return decimal(p.Fence) && decimal(p.StoreRevision) && decimal(p.SettingsRevision) && decimal(p.Generation) &&
 		mutation.SHA256(p.ApprovalDigest) && e.d.Valid(p.PublishOperationID)
 }
@@ -121,7 +121,7 @@ func (e *Capability) bound(in capability.EditInput) (uint64, error) {
 }
 
 // publicationSize is the encoded size of a publication.
-func publicationSize(p wire.Publication) int {
+func publicationSize(p identity.Publication) int {
 	return publicationFrame + len(p.Fence) + len(p.StoreRevision) + len(p.SettingsRevision) + len(p.Generation) + len(p.ApprovalDigest) + len(p.PublishOperationID)
 }
 

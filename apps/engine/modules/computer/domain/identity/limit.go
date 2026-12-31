@@ -1,5 +1,5 @@
-// Package wire defines the connector identities and receipts admitted on the desktop wire.
-package wire
+// Package identity defines the connector identities and receipts admitted on the desktop wire.
+package identity
 
 import (
 	"regexp"

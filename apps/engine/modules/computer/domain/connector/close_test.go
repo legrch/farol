@@ -3,7 +3,7 @@ package connector
 import (
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestAcknowledgesAnswersLikeTheDesktop(t *testing.T) {
@@ -19,7 +19,7 @@ func TestAcknowledgesAnswersLikeTheDesktop(t *testing.T) {
 		Acknowledged stored `json:"acknowledged"`
 		Original     stored `json:"original"`
 	}) any {
-		return map[string]any{"acknowledged": Acknowledges(input.Closed, wire.Binding(input.Acknowledged), wire.Binding(input.Original))}
+		return map[string]any{"acknowledged": Acknowledges(input.Closed, identity.Binding(input.Acknowledged), identity.Binding(input.Original))}
 	})
 }
 

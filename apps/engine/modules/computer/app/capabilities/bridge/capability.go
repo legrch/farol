@@ -14,7 +14,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // The bounds of the desktop's own requests, and of what is composed beside
@@ -55,7 +55,7 @@ type Deps struct {
 	Home client.ConnectorHome
 	// Publication is the acknowledged settings publication of one Computer
 	// generation.
-	Publication func(ctx context.Context, generation uint64) (wire.Publication, error)
+	Publication func(ctx context.Context, generation uint64) (identity.Publication, error)
 	// LifecycleRoot is the folder the launch contract is written for.
 	LifecycleRoot string
 	// NewID names one close, which the journal of an original stop takes as a UUID
@@ -82,7 +82,7 @@ type Capability struct {
 	// pending: an open is being asked. blocked: an open or a close ended unknown,
 	// which the owner's Stop alone can settle.
 	pending, blocked bool
-	current          *wire.Binding
+	current          *identity.Binding
 	// closure is the last acknowledged close; one open after it consumes it.
 	closure  *connector.CloseReceipt
 	consumed bool

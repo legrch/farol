@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestKnownFenceIsAbsentWithoutARecord(t *testing.T) {
@@ -12,7 +12,7 @@ func TestKnownFenceIsAbsentWithoutARecord(t *testing.T) {
 	if fence, published := absent.Fence(); published || fence != "" {
 		t.Fatal(fence, published)
 	}
-	if fence, published := (&Known{Publication: wire.Publication{Fence: "7"}}).Fence(); !published || fence != "7" {
+	if fence, published := (&Known{Publication: identity.Publication{Fence: "7"}}).Fence(); !published || fence != "7" {
 		t.Fatal(fence, published)
 	}
 	if fence, published := (&Known{}).Fence(); !published || fence != "" {
@@ -47,9 +47,9 @@ func TestCloneSharesOnlyTheSelection(t *testing.T) {
 
 // A receipt matches only the record in force at its own fence, on a known root.
 func TestMatchesOnlyTheReceiptInForce(t *testing.T) {
-	receipt := wire.Publication{Fence: "1"}
+	receipt := identity.Publication{Fence: "1"}
 	in := Current{Revision: 1, Known: &Known{Publication: receipt}}
-	if !in.Matches(receipt) || in.Matches(wire.Publication{Fence: "2"}) {
+	if !in.Matches(receipt) || in.Matches(identity.Publication{Fence: "2"}) {
 		t.Fatal("receipt")
 	}
 	for name, edit := range map[string]func(*Current){

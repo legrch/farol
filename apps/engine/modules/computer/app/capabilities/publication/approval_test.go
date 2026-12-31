@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -18,7 +18,7 @@ func TestSourceNeedsItsNativeBeforeThePublication(t *testing.T) {
 		t.Fatal("native", lease, err)
 	}
 	h.unmounted = false
-	if lease, err := h.svc.Approval(t.Context(), wire.Publication{Fence: "1"}); lease != nil || !errors.As(err, &refusal) {
+	if lease, err := h.svc.Approval(t.Context(), identity.Publication{Fence: "1"}); lease != nil || !errors.As(err, &refusal) {
 		t.Fatal("unpublished receipt", lease, err)
 	}
 	if lease, err := h.svc.Approval(t.Context(), leasePublication); lease == nil || err != nil {

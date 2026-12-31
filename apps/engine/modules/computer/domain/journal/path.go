@@ -1,6 +1,4 @@
-// Package observation holds the lexical rule of a workspace path. It does not
-// grant access, refresh an approval, or replace live descriptor dev/inode checks.
-package observation
+package journal
 
 import (
 	"strings"

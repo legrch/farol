@@ -12,9 +12,9 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/gate"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/delivery"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -46,7 +46,7 @@ type Capability struct {
 	owner                    *owner
 	initialAttempted, frozen bool
 	initialErr               error
-	publications             map[string]wire.Publication
+	publications             map[string]identity.Publication
 	receipts                 map[string]*receipt
 	receiptIDs               map[string]string
 }
@@ -58,7 +58,7 @@ func New(d DeliveryDeps) (*Capability, error) {
 	if d.Gate == nil || d.Store == nil || d.Outcomes == nil || d.Publication == nil || d.Clock == nil || d.NewID == nil {
 		return nil, errInvalid
 	}
-	return &Capability{dependencies: d, publications: make(map[string]wire.Publication), receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
+	return &Capability{dependencies: d, publications: make(map[string]identity.Publication), receipts: make(map[string]*receipt), receiptIDs: make(map[string]string)}, nil
 }
 
 // initialize reads the store, and reconciles a retained pending over a second
@@ -74,8 +74,8 @@ func (d *Capability) initialize(ctx context.Context) error {
 		// A load is a pure read, so its failure says nothing lasting.
 		return err
 	}
-	identity := d.dependencies.Identity
-	if !snapshot.Current.Same(identity) {
+	named := d.dependencies.Identity
+	if !snapshot.Current.Same(named) {
 		d.initialAttempted, d.initialErr = true, errFenced
 		return d.initialErr
 	}

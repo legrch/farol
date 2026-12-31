@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/browse"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestAListingAnswersExactBytes(t *testing.T) {
@@ -24,7 +24,7 @@ func TestAListingAnswersExactBytes(t *testing.T) {
 			t.Fatalf("%+v %v\n%s", got, err, got.Data)
 		}
 		if len(owner.asked) != 1 || owner.asked[0] != (browse.ListQuery{WorkspaceID: "work", RelativePath: ".",
-			Publication: wire.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}) {
+			Publication: identity.Publication{Fence: "1", StoreRevision: "4", SettingsRevision: "8", Generation: "3", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}) {
 			t.Fatal("asked", owner.asked)
 		}
 	}

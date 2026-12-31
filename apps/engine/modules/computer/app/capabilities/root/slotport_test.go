@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/write"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func TestSlotPortKeepsItsRootAndSlot(t *testing.T) {
@@ -45,8 +45,8 @@ func TestSlotPortAnswersFromItsRootAndParts(t *testing.T) {
 			t.Fatal("writes", tc)
 		}
 	}
-	foreign, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, wire.Publication{}, 1)
-	own, _ := c.Guard(connector.Host{}, wire.Publication{}, 1)
+	foreign, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, identity.Publication{}, 1)
+	own, _ := c.Guard(connector.Host{}, identity.Publication{}, 1)
 	parts.Guard = foreign.Guard
 	if !home.Guarded(parts) || home.Joins(parts) {
 		t.Fatal("guard of another root")

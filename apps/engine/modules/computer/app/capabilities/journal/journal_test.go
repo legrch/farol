@@ -10,8 +10,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -94,7 +94,7 @@ func (n *names) NewID() (string, error) {
 
 var began = time.UnixMilli(1700000000000)
 
-var bound = wire.Binding{BuildID: "build", RuntimeID: "runtime", BackendGeneration: "backend"}
+var bound = identity.Binding{BuildID: "build", RuntimeID: "runtime", BackendGeneration: "backend"}
 
 func opened(t *testing.T, o *owner) (*journal, *fake.Timers, *names) {
 	t.Helper()

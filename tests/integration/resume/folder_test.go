@@ -26,10 +26,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -109,9 +109,9 @@ type connectorOwner struct {
 	a *around
 }
 
-func (c connectorOwner) State() connector.Process      { return connector.Process{Running: c.a.running} }
-func (c connectorOwner) Busy() bool                    { return false }
-func (c connectorOwner) Binding() (wire.Binding, bool) { return wire.Binding{}, false }
+func (c connectorOwner) State() connector.Process          { return connector.Process{Running: c.a.running} }
+func (c connectorOwner) Busy() bool                        { return false }
+func (c connectorOwner) Binding() (identity.Binding, bool) { return identity.Binding{}, false }
 
 func (c connectorOwner) StopIdle(context.Context) (bool, error) {
 	c.a.asked = append(c.a.asked, "begin")

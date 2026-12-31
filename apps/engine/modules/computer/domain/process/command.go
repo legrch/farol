@@ -1,22 +1,20 @@
-// Package command owns the launch and output of a folder command.
-package command
+package process
 
 import (
 	"strings"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 // Command fixes the input a selected launch must match. Only the producer
 // chooses the physical root. The raw input is not kept with the execution: a
 // restricted command may leave a filtered excerpt for Activity, a Full one none.
 type Command struct {
-	input process.ShellInput
+	input ShellInput
 	full  bool
 }
 
-func New(in process.ShellInput, full bool) (Command, bool) {
+func New(in ShellInput, full bool) (Command, bool) {
 	if strings.ContainsRune(in.Command, 0) || !authority.CommandCwd(in.RelativeCwd, full) ||
 		in.KeepStdinOpen && (!full || in.Stdin != "") {
 		return Command{}, false
@@ -25,13 +23,13 @@ func New(in process.ShellInput, full bool) (Command, bool) {
 }
 
 // Input classifies every Full launch as a write.
-func (c Command) Input() process.ShellInput {
+func (c Command) Input() ShellInput {
 	in := c.input
 	in.Write = in.Write || c.full
 	return in
 }
 
-func (c Command) Matches(seal process.Seal) bool {
+func (c Command) Matches(seal Seal) bool {
 	in := c.Input()
 	cwd := seal.Root
 	if in.RelativeCwd != "." {

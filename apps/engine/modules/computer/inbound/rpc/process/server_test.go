@@ -16,7 +16,7 @@ import (
 	processsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	wire "github.com/legrch/farol/gen/desktop/v1"
@@ -31,11 +31,11 @@ type slotStub struct{ commands authority.Commands }
 
 func (slotStub) Background(capability.Execution) capability.Execution { return nil }
 func (slotStub) Host() connector.Host                                 { return connector.Host{} }
-func (slotStub) Publication() computerwire.Publication                { return computerwire.Publication{} }
-func (slotStub) Execution() computerwire.Execution {
-	return computerwire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
+func (slotStub) Publication() identity.Publication                    { return identity.Publication{} }
+func (slotStub) Execution() identity.Execution {
+	return identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "2"}
 }
-func (slotStub) Binding() computerwire.Binding                   { return computerwire.Binding{} }
+func (slotStub) Binding() identity.Binding                       { return identity.Binding{} }
 func (s slotStub) Commands() authority.Commands                  { return s.commands }
 func (s slotStub) Sealed() authority.Approval                    { return authority.Approval{Commands: s.commands} }
 func (slotStub) Routed() bool                                    { return false }
@@ -64,7 +64,7 @@ func routeWith(t *testing.T, slot slotStub) *routed {
 	New(func() *processsvc.Service {
 		r.built++
 		return processsvc.New(processsvc.Deps{Valid: envelope.ValidID})
-	}, slot, func(context.Context, computerwire.Execution) error {
+	}, slot, func(context.Context, identity.Execution) error {
 		r.checked++
 		return r.fails
 	}, func(context.Context, capability.Execution, process.ShellInput) (client.Prepared, client.ObservationWorkspace, error) {

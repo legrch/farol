@@ -1,4 +1,4 @@
-package policy
+package request
 
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"

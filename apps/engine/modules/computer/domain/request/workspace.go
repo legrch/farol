@@ -1,4 +1,4 @@
-package policy
+package request
 
 import (
 	"encoding/json"
@@ -9,10 +9,10 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
-type choice func(facts, json.RawMessage) (settings.Delta, error)
+type selection func(facts, json.RawMessage) (settings.Delta, error)
 
 // over decodes the input of one settings rule.
-func over[T any](rule func(facts, T) (settings.Delta, error)) choice {
+func over[T any](rule func(facts, T) (settings.Delta, error)) selection {
 	return func(read facts, raw json.RawMessage) (settings.Delta, error) {
 		var input T
 		if strict(raw, &input) != nil {
@@ -55,7 +55,7 @@ type verified struct {
 }
 
 // choices are the settings rules by the name a command gives them.
-var choices = map[string]choice{
+var choices = map[string]selection{
 	"add": over(func(f facts, in struct {
 		ID           string           `json:"id"`
 		Home         string           `json:"home"`

@@ -7,8 +7,8 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -32,7 +32,7 @@ func (d *Capability) Apply(ctx context.Context, edit capability.FolderEdit) (*ca
 // renews the approval and takes the lease of this receipt itself, so a
 // withdrawal after the look is refused there. A refusal here is before anything
 // is saved or sent.
-func (d *Capability) published(ctx context.Context, generation uint64) (wire.Publication, error) {
+func (d *Capability) published(ctx context.Context, generation uint64) (identity.Publication, error) {
 	found, err := d.dependencies.Publication.Acknowledged(ctx, generation)
 	err = folder.Unpublished(err)
 	var refusal *folder.Failure
@@ -43,7 +43,7 @@ func (d *Capability) published(ctx context.Context, generation uint64) (wire.Pub
 }
 
 // send is the part of Apply under Gate.
-func (d *Capability) send(ctx context.Context, edit capability.FolderEdit, publication wire.Publication) (*capability.FolderOffer, error) {
+func (d *Capability) send(ctx context.Context, edit capability.FolderEdit, publication identity.Publication) (*capability.FolderOffer, error) {
 	d.dependencies.Gate.Lock()
 	defer d.dependencies.Gate.Unlock()
 	if d.frozen {
@@ -66,8 +66,8 @@ func (d *Capability) send(ctx context.Context, edit capability.FolderEdit, publi
 	// Reserve before asking the owner of the attempts; a refused original Apply cannot be
 	// silently repaired by another payload with the same operation identity.
 	d.publications[edit.OperationID] = publication
-	identity := d.dependencies.Identity
-	selection := capability.EditSelection{OperationID: edit.OperationID, ProfileID: identity.ProfileID, OwnerID: identity.OwnerID, ComputerID: identity.ComputerID, ComputerGeneration: generation}
+	named := d.dependencies.Identity
+	selection := capability.EditSelection{OperationID: edit.OperationID, ProfileID: named.ProfileID, OwnerID: named.OwnerID, ComputerID: named.ComputerID, ComputerGeneration: generation}
 	permit, err := d.owner.begin(ctx, selection, capability.EditInput{WorkspaceID: edit.WorkspaceID, Operation: mutation.Edit{RelativePath: edit.RelativePath,
 		ExpectedSHA256: edit.BeforeSHA256, Edits: []mutation.TextEdit{{OldText: edit.OldText, NewText: edit.NewText}}}})
 	if err != nil {

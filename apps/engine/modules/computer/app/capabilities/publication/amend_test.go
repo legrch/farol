@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // An amendment replaces what one publication carries for another owner. The
@@ -26,7 +26,7 @@ func TestAmendReplacesOnlyTheCarriedSelection(t *testing.T) {
 		}
 		return &selection{name: "amended"}, nil
 	}
-	amend := func(publication wire.Publication, sel func(context.Context, authority.Approval) (any, error)) (bool, error) {
+	amend := func(publication identity.Publication, sel func(context.Context, authority.Approval) (any, error)) (bool, error) {
 		return h.svc.Amend(context.Background(), publication, sel)
 	}
 	other := out

@@ -3,7 +3,7 @@ package capability
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -32,7 +32,7 @@ type EditInput struct {
 	Operation   mutation.Edit
 	// Authority is the publication the original Apply reserved. The delivery
 	// sets it at dispatch and the edit is made under it alone.
-	Authority wire.Publication
+	Authority identity.Publication
 }
 
 // EditObservation names the original edit whose outcome is read.

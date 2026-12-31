@@ -1,5 +1,4 @@
-// Package host checks the authority of an already scheme-validated address.
-package host
+package conversation
 
 import (
 	"net/netip"
@@ -119,7 +118,7 @@ func numbered(labels []string) bool {
 		labels = labels[:count-1]
 	}
 	last := labels[len(labels)-1]
-	if _, number := part(last); !number && (last == "" || strings.Trim(last, "0123456789") != "") {
+	if _, number := octet(last); !number && (last == "" || strings.Trim(last, "0123456789") != "") {
 		return true
 	}
 	if len(labels) > 4 {
@@ -130,16 +129,16 @@ func numbered(labels []string) bool {
 		if index == len(labels)-1 {
 			limit = 1<<(8*(5-len(labels))) - 1
 		}
-		if value, ok := part(label); !ok || value > limit {
+		if value, ok := octet(label); !ok || value > limit {
 			return false
 		}
 	}
 	return true
 }
 
-// part reads one part of an IPv4 address: decimal, hexadecimal behind `0x` or
+// octet reads one part of an IPv4 address: decimal, hexadecimal behind `0x` or
 // octal behind a zero. One too large for 64 bits is still a number.
-func part(label string) (uint64, bool) {
+func octet(label string) (uint64, bool) {
 	base := 10
 	switch {
 	case label == "0x":

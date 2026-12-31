@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
@@ -36,7 +36,7 @@ func TestTransportOfAStartedListenerIsTheEndpointOfItsBinding(t *testing.T) {
 	held := &listening{path: "/fixture.sock", token: "token"}
 	transport := transportOf(binding, held)
 	want := connector.Endpoint{SocketPath: "/fixture.sock", Token: "token",
-		Binding: computerwire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}}
+		Binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "9007199254740993"}}
 	if got := transport.Endpoint(); got != want {
 		t.Fatal("endpoint", got)
 	}

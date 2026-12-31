@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 const (
@@ -21,7 +21,7 @@ const (
 type journal struct {
 	deps    Deps
 	member  client.Member
-	binding wire.Binding
+	binding identity.Binding
 	// writer names this process in the log.
 	writer string
 	ctx    context.Context

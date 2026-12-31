@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -104,7 +104,7 @@ func (s *Capability[A]) open(ctx context.Context, cmd connector.OpenCommand, pub
 }
 
 // currentApproval copies the approval behind the publication under its hold.
-func (s *Capability[A]) currentApproval(ctx context.Context, publication wire.Publication) (authority.Approval, error) {
+func (s *Capability[A]) currentApproval(ctx context.Context, publication identity.Publication) (authority.Approval, error) {
 	var approval authority.Approval
 	err := s.settings.WithApproval(ctx, publication, func(value *authority.Approval) error {
 		if value == nil {
@@ -214,7 +214,7 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		return connector.Opened{}, err
 	}
 	host := slot.host
-	binding := wire.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID,
+	binding := identity.Binding{BuildID: host.BuildID, ProfileID: host.ProfileID, BackendGeneration: host.BackendGeneration, RuntimeID: host.RuntimeID,
 		ConnectorGeneration: cmd.ConnectorGeneration}
 	if err = s.checkRecovery(ctx, origin); err != nil {
 		return connector.Opened{}, err
@@ -230,7 +230,7 @@ func (s *Capability[A]) start(ctx context.Context, cmd connector.OpenCommand, or
 		return connector.Opened{}, s.unavailable()
 	}
 	slot.opened.Endpoint, slot.opened.AdmissionOperationID = endpoint, cmd.OperationID
-	slot.opened.Execution = wire.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
+	slot.opened.Execution = identity.Execution{OwnerID: launch.Approval.OwnerID, SessionID: launch.Admission.SessionID, TaskID: launch.Admission.TaskID,
 		TaskEpoch: "1", ParticipantID: launch.Participant.ParticipantID, TurnID: launch.TurnCorrelation, Generation: "1"}
 	if launch.Approval.Commands == authority.WorkspaceCommands && launch.Admission.Policy.Commands == authority.NoCommands {
 		word := string(process.ParseNativeRefusalReason(string(reason)))

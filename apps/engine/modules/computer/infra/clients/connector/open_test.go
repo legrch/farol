@@ -16,7 +16,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 	"github.com/legrch/farol/pkg/clock"
 	"github.com/legrch/farol/pkg/ipc"
@@ -40,7 +40,7 @@ func listen(t *testing.T) (net.Listener, connector.Endpoint) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = listener.Close() })
-	return listener, connector.Endpoint{SocketPath: path, Token: secret, Binding: computerwire.Binding{BuildID: "build", ProfileID: "profile",
+	return listener, connector.Endpoint{SocketPath: path, Token: secret, Binding: identity.Binding{BuildID: "build", ProfileID: "profile",
 		BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "1"}}
 }
 
@@ -179,7 +179,7 @@ func TestOpenRefusesAWrongPeer(t *testing.T) {
 			p.send(encoded(p.t, response))
 		}
 	}
-	identity := func(change func(*wire.Identity)) func(*wire.Response) {
+	named := func(change func(*wire.Identity)) func(*wire.Response) {
 		return func(r *wire.Response) {
 			changed := identityOf()
 			change(&changed)
@@ -198,9 +198,9 @@ func TestOpenRefusesAWrongPeer(t *testing.T) {
 		"no identity":     {func(p *peer) { p.read(); p.send(encoded(p.t, peerBinding)); p.read() }, failure.Unavailable},
 		"wrong id":        {handshake(func(r *wire.Response) { r.Id = &wrong }), failure.Refused},
 		"wrong context":   {handshake(func(r *wire.Response) { r.Result.Context.BackendGeneration = "old" }), failure.Refused},
-		"wrong build":     {handshake(identity(func(i *wire.Identity) { i.BuildId = "other" })), failure.Refused},
-		"wrong protocol":  {handshake(identity(func(i *wire.Identity) { i.ProtocolMajor++ })), failure.Refused},
-		"wrong frame":     {handshake(identity(func(i *wire.Identity) { i.MaxFrameBytes-- })), failure.Refused},
+		"wrong build":     {handshake(named(func(i *wire.Identity) { i.BuildId = "other" })), failure.Refused},
+		"wrong protocol":  {handshake(named(func(i *wire.Identity) { i.ProtocolMajor++ })), failure.Refused},
+		"wrong frame":     {handshake(named(func(i *wire.Identity) { i.MaxFrameBytes-- })), failure.Refused},
 		"refused outcome": {handshake(func(r *wire.Response) { r.Result.Status = "refused" }), failure.Refused},
 		"fault": {handshake(func(r *wire.Response) {
 			r.Result, r.Error = nil, &wire.Fault{Code: -32003, Message: secret}

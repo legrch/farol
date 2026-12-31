@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/observation"
 )
 
 // StopLedger is original prerequisite custody, not Computer authority. Native
@@ -54,7 +53,7 @@ func stopDecimal(s string, zero bool) bool {
 
 func validStopRoot(root string) bool {
 	// Share the migration's canonical path predicate without consulting a host.
-	return observation.CanonicalPath(root)
+	return CanonicalPath(root)
 }
 
 func stopRank(p StopPhase) int {

@@ -4,13 +4,13 @@ import (
 	"context"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // JournalEntry opens the operations log of one connection that has joined.
 type JournalEntry interface {
-	Open(context.Context, Member, wire.Binding) (MemberJournal, error)
+	Open(context.Context, Member, identity.Binding) (MemberJournal, error)
 }
 
 // MemberJournal is what the calls of a connector need of the operations log

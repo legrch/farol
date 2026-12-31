@@ -1,4 +1,4 @@
-package policy
+package request
 
 import (
 	"encoding/json"
@@ -75,7 +75,7 @@ func TestChangeAppliesARuleToTheDocument(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rename, err := Change("rename", "", object(t, `{"name":"Desk"}`))
+	rename, err := Decide("rename", "", object(t, `{"name":"Desk"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestChangeAppliesARuleToTheDocument(t *testing.T) {
 	if err != nil || after.Text("computer.name") != "Desk" || after.Count("revision") != 2 || before.Text("computer.name") != "This Mac" {
 		t.Fatalf("%v %s", err, document.Compact(after))
 	}
-	same, _ := Change("commands", "", object(t, `{"commands":"none"}`))
+	same, _ := Decide("commands", "", object(t, `{"commands":"none"}`))
 	if got, err := same(before); err != nil || got != before {
 		t.Fatalf("an unchanged choice must answer the given document: %v", err)
 	}
@@ -102,12 +102,12 @@ func TestAChangeOutsideTheSetIsNotRead(t *testing.T) {
 		"half of a pair":    {"rename", object(t, `{"name":"a\\\ud83d"}`)},
 		"half in an object": {"rename", object(t, `{"name":{"\udc00":1}}`)},
 	} {
-		if read, err := Change(c.kind, "", c.input); read != nil || !errors.Is(err, domain.ErrPolicyInput) {
+		if read, err := Decide(c.kind, "", c.input); read != nil || !errors.Is(err, domain.ErrPolicyInput) {
 			t.Error(name, err)
 		}
 	}
 	for _, name := range []string{`\\ud83d`, `\ud83d\ude00`} {
-		if _, err := Change("rename", "", object(t, `{"name":"`+name+`"}`)); err != nil {
+		if _, err := Decide("rename", "", object(t, `{"name":"`+name+`"}`)); err != nil {
 			t.Error(name, err)
 		}
 	}
@@ -120,7 +120,7 @@ func TestADocumentWithHalfOfAPairReachesNoRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	change, err := Change("commands", "", object(t, `{"commands":"workspace"}`))
+	change, err := Decide("commands", "", object(t, `{"commands":"workspace"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

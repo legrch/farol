@@ -87,8 +87,8 @@ func foldersChecked(d *document.Object, buildID string) bool {
 // current generation. A folder saved before folders had checks of their own has
 // no member for one: it stands on the verification, where that named it.
 func folderChecked(d, folder *document.Object, selected bool, buildID string) bool {
-	identity, check := folder.At("rootIdentity"), folder.At("accessCheck")
-	if identity == nil {
+	named, check := folder.At("rootIdentity"), folder.At("accessCheck")
+	if named == nil {
 		return false
 	}
 	if _, stated := folder.Member("accessCheck"); !stated {
@@ -96,6 +96,6 @@ func folderChecked(d, folder *document.Object, selected bool, buildID string) bo
 	}
 	return check != nil && check.Text("buildId") == buildID &&
 		check.Count("computerGeneration") == d.Count("computer.generation") &&
-		check.Text("rootIdentity.device") == identity.Text("device") &&
-		check.Text("rootIdentity.inode") == identity.Text("inode")
+		check.Text("rootIdentity.device") == named.Text("device") &&
+		check.Text("rootIdentity.inode") == named.Text("inode")
 }

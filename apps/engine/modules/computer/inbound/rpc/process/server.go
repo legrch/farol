@@ -13,7 +13,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/services/process"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
 	"github.com/legrch/farol/pkg/envelope"
 	"github.com/legrch/farol/pkg/invocation"
@@ -29,12 +29,12 @@ type Server struct {
 	commands func() process.Slotted
 	slot     capability.Slot
 	// check confirms that a request's execution still names the live slot.
-	check func(context.Context, wire.Execution) error
+	check func(context.Context, identity.Execution) error
 }
 
 // New returns the server of slot. connector returns the command operations over
 // the root's current state, and selected is the qualified shell producer.
-func New(connector func() *process.Service, slot capability.Slot, check func(context.Context, wire.Execution) error, selected capability.ShellSelection) *Server {
+func New(connector func() *process.Service, slot capability.Slot, check func(context.Context, identity.Execution) error, selected capability.ShellSelection) *Server {
 	return &Server{commands: func() process.Slotted { return process.For(connector(), slot, selected) }, slot: slot, check: check}
 }
 

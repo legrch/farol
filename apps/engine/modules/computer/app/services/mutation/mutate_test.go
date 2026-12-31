@@ -15,7 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
@@ -108,13 +108,13 @@ func (s *mutationSlot) Host() connector.Host {
 	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
 
-func (s *mutationSlot) Publication() wire.Publication {
-	return wire.Publication{Generation: "7"}
+func (s *mutationSlot) Publication() identity.Publication {
+	return identity.Publication{Generation: "7"}
 }
 
-func (s *mutationSlot) Execution() wire.Execution { return wire.Execution{Generation: "90"} }
+func (s *mutationSlot) Execution() identity.Execution { return identity.Execution{Generation: "90"} }
 
-func (s *mutationSlot) Binding() wire.Binding { return wire.Binding{} }
+func (s *mutationSlot) Binding() identity.Binding { return identity.Binding{} }
 
 func (s *mutationSlot) Commands() authority.Commands { return authority.NoCommands }
 
@@ -147,12 +147,12 @@ func newMutationHarness(t *testing.T) *mutationHarness {
 	t.Helper()
 	f := newExecutionFixture(t)
 	l := &mutationLedger{records: map[string]*mutationRecord{}}
-	d := Deps{Writes: writes(l), Identity: identity("owner"), Engine: engineOf(f.engine(testDigest{})),
+	d := Deps{Writes: writes(l), Identity: identityOf("owner"), Engine: engineOf(f.engine(testDigest{})),
 		Digester: digesterOf(testDigest{}), Clock: func() clock.Clock { return f.clock }, Valid: func(v string) bool { return v != "" && v != "bad id" }}
 	return &mutationHarness{f: f, l: l, d: d, c: New(d), slot: &mutationSlot{lease: f.lease, ready: true}}
 }
 
-func identity(owner string) func() client.ConnectorIdentity {
+func identityOf(owner string) func() client.ConnectorIdentity {
 	return func() client.ConnectorIdentity {
 		return client.ConnectorIdentity{OwnerID: owner, ComputerID: "computer", ProfileID: "profile"}
 	}
@@ -360,7 +360,7 @@ func (*mutationSlot) ConnectionID() string { return "chatgpt" }
 // known to hold nothing of it.
 func TestARefusedEngineLeavesAnUnranAttempt(t *testing.T) {
 	h := newMutationHarness(t)
-	h.d.Identity = identity("other")
+	h.d.Identity = identityOf("other")
 	_, err := For(New(h.d), h.slot).Mutate(context.Background(), h.command("op"))
 	requireCode(t, err, "AUTHORITY_TASK_MISMATCH")
 	if r := h.l.records["op"]; r.pending || !r.settled || !r.attempt.Unran() || h.f.store.admissions != 0 {

@@ -7,7 +7,7 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 )
 
@@ -23,7 +23,7 @@ type attempt struct {
 	nth uint64
 	// from and observed are a recovery's: the closed binding, and whether what
 	// it saw still stands, which decides up to the launch.
-	from     *wire.Binding
+	from     *identity.Binding
 	observed func() bool
 	// effected says that something was sent or written, sent that the tunnel
 	// client may have been started.

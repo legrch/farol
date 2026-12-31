@@ -1,4 +1,4 @@
-package command
+package process
 
 import (
 	"strings"
@@ -7,19 +7,18 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestExecutionKeepsOnlyTheOriginalCapture(t *testing.T) {
 	hash := strings.Repeat("a", 64)
-	result := process.Completion{
-		Scope: process.ConnectorScope{OwnerID: "owner", ComputerID: "computer", CallID: "call",
+	result := Completion{
+		Scope: ConnectorScope{OwnerID: "owner", ComputerID: "computer", CallID: "call",
 			Host: connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", LaunchDigest: hash, ConnectorGeneration: 1}},
-		Intent: process.Intent{OperationID: "op", Deadline: time.Unix(1, 0),
+		Intent: Intent{OperationID: "op", Deadline: time.Unix(1, 0),
 			Binding: authority.Binding{Identity: authority.Identity{OwnerID: "owner", SessionID: "session", TaskID: "task"}, ParticipantID: "participant", TurnID: "turn"},
-			Seal:    process.Seal{Digest: hash, WorkspaceID: "work", Root: "/work", Cwd: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
-		Observation: process.Observation{Handle: "child", Root: process.RootExited, Waited: true, ExitCode: new(int),
-			GroupCleanup: process.CleanupConfirmed, DescendantCleanup: process.CleanupConfirmed, OutputDrained: true,
+			Seal:    Seal{Digest: hash, WorkspaceID: "work", Root: "/work", Cwd: "/work", RootIdentity: authority.RootIdentity{Device: "1", Inode: "2"}}},
+		Observation: Observation{Handle: "child", Root: RootExited, Waited: true, ExitCode: new(int),
+			GroupCleanup: CleanupConfirmed, DescendantCleanup: CleanupConfirmed, OutputDrained: true,
 			Stdout: []byte("out"), StdoutNext: 3, StdoutBytes: 3},
 	}
 	e := Execution{Origin: result.Scope}

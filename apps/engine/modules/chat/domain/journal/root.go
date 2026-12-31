@@ -1,5 +1,4 @@
-// Package root holds the numeric physical identity of a trusted storage root.
-package root
+package journal
 
 // Identity names one directory by device, inode and owning user. It carries no
 // path. String wire forms of the same facts stay in their contracts.

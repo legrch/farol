@@ -10,12 +10,12 @@ import (
 	connectioncap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/exchange"
 )
 
 func TestAnObservationAnswersWhatWasSeen(t *testing.T) {
-	bound := wire.Binding{BuildID: "build", ProfileID: "00000000-0000-4000-8000-000000000001",
+	bound := identity.Binding{BuildID: "build", ProfileID: "00000000-0000-4000-8000-000000000001",
 		BackendGeneration: "00000000-0000-4000-8000-000000000002", RuntimeID: "00000000-0000-4000-8000-000000000003", ConnectorGeneration: "3"}
 	const named = `"binding":{"buildId":"build","profileId":"00000000-0000-4000-8000-000000000001",` +
 		`"backendGeneration":"00000000-0000-4000-8000-000000000002","runtimeId":"00000000-0000-4000-8000-000000000003","connectorGeneration":"3"}`

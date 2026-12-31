@@ -8,7 +8,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 )
 
@@ -20,8 +20,8 @@ import (
 // ledger the Close named; Retired is set with OwnerStopped by an acknowledged
 // owner stop.
 type Closed[A any] struct {
-	Binding      wire.Binding
-	Publication  wire.Publication
+	Binding      identity.Binding
+	Publication  identity.Publication
 	OwnerID      string
 	ComputerID   string
 	Ledger       repo.ConnectorLedger

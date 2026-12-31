@@ -30,9 +30,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -123,7 +123,7 @@ type desktop struct {
 	slotHeld, reservationHeld  bool
 	// cancel ends the context of the command that runs.
 	cancel  context.CancelFunc
-	binding *wire.Binding
+	binding *identity.Binding
 	stops   int
 }
 
@@ -354,14 +354,14 @@ func (s session) Open(_ context.Context, asked capability.OpenRequest) (capabili
 	default:
 		return capability.Opened{}, &connector.OpenError{Code: how}
 	}
-	d.binding = &wire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
+	d.binding = &identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "successor",
 		RuntimeID: asked.RuntimeID, ConnectorGeneration: "1"}
 	return capability.Opened{LaunchFile: "/controlled/launch/computer-go-launch.json", LaunchSHA256: buildID}, nil
 }
 
-func (s session) Binding() (wire.Binding, bool) {
+func (s session) Binding() (identity.Binding, bool) {
 	if s.d.binding == nil {
-		return wire.Binding{}, false
+		return identity.Binding{}, false
 	}
 	return *s.d.binding, true
 }
@@ -547,7 +547,7 @@ func open(t *testing.T, script row, text string) *desktop {
 		Connectors struct{ SecureMcp struct{ Generation uint64 } }
 	}
 	must(t, json.Unmarshal([]byte(text), &held))
-	d.binding = &wire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+	d.binding = &identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID:           "00000000-0000-4000-8000-000000000999",
 		ConnectorGeneration: fmt.Sprint(held.Connectors.SecureMcp.Generation)}
 	return d

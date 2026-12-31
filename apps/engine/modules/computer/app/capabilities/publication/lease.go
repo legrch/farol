@@ -7,13 +7,13 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 // Lease checks whether the receipt can be pinned, even after withdrawal.
 // Only the lease retains the approval and checks it at every use.
-func (s *Capability) Lease(ctx context.Context, record wire.Publication) (capability.CurrentOwnerApproval, error) {
+func (s *Capability) Lease(ctx context.Context, record identity.Publication) (capability.CurrentOwnerApproval, error) {
 	leased, err := s.lease(ctx, record)
 	if err != nil {
 		return nil, err
@@ -21,7 +21,7 @@ func (s *Capability) Lease(ctx context.Context, record wire.Publication) (capabi
 	return leased, nil
 }
 
-func (s *Capability) lease(ctx context.Context, record wire.Publication) (*lease, error) {
+func (s *Capability) lease(ctx context.Context, record identity.Publication) (*lease, error) {
 	if ctx == nil || ctx.Err() != nil {
 		return nil, s.disclosed(false, s.unavailable())
 	}
@@ -39,7 +39,7 @@ func (s *Capability) lease(ctx context.Context, record wire.Publication) (*lease
 // created for a Settings action, and no request path becomes an approval.
 type lease struct {
 	root        *Capability
-	publication wire.Publication
+	publication identity.Publication
 	approval    authority.Approval
 	revision    uint64
 	observed    bool
@@ -70,10 +70,10 @@ func (l *lease) WithCurrent(ctx context.Context, inspect func(*authority.Approva
 	return s.store.WithOwnerApproval(ctx, func(status repo.ApprovalStatus, current *authority.Approval) error {
 		// Access owner -> activation -> root state, matching the existing join.
 		return s.WithCurrent(ctx, func(held publication.Current) error {
-			identity := s.identity()
+			named := s.identity()
 			if !held.Matches(l.publication) ||
 				!status.ApprovalPresent || status.Revision < published || current == nil ||
-				current.OwnerID != identity.OwnerID || current.ComputerID != identity.ComputerID ||
+				current.OwnerID != named.OwnerID || current.ComputerID != named.ComputerID ||
 				status.Generation != l.approval.Generation ||
 				!authority.SameApprovalPolicy(*current, l.approval) ||
 				!current.ExpiresAt.Equal(held.Known.Expiry()) || ctx.Err() != nil {

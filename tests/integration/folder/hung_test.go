@@ -22,8 +22,8 @@ import (
 	authoritysvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -66,11 +66,11 @@ type quiet struct {
 	s *slot.Capability
 }
 
-func (quiet) Facts() host.Facts                     { return host.Facts{} }
-func (quiet) QuietForUpdate() (func(), bool)        { return func() {}, true }
-func (quiet) Running() bool                         { return false }
-func (quiet) State() connector.Process              { return connector.Process{} }
-func (quiet) Binding() (computerwire.Binding, bool) { return computerwire.Binding{}, false }
+func (quiet) Facts() host.Facts                 { return host.Facts{} }
+func (quiet) QuietForUpdate() (func(), bool)    { return func() {}, true }
+func (quiet) Running() bool                     { return false }
+func (quiet) State() connector.Process          { return connector.Process{} }
+func (quiet) Binding() (identity.Binding, bool) { return identity.Binding{}, false }
 
 func (quiet) StopIdle(context.Context) (bool, error)           { return true, nil }
 func (quiet) HasUnconfirmedStop(context.Context) (bool, error) { return false, nil }

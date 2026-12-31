@@ -8,7 +8,6 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/tests/support/kinds"
 )
 
@@ -99,12 +98,12 @@ func TestTheRawInputIsReadOnce(t *testing.T) {
 // Every kind that a rule decides has its rule, and no edit of the write has one.
 func TestEveryRuledKindHasItsRule(t *testing.T) {
 	for kind := range ruled {
-		if !policy.Known(kind) {
+		if !Known(kind) {
 			t.Error("no rule for", kind)
 		}
 	}
 	for kind := range edits {
-		if policy.Known(kind) {
+		if Known(kind) {
 			t.Error("two ways to make", kind)
 		}
 	}

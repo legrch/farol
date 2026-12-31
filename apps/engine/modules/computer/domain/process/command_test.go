@@ -1,15 +1,13 @@
-package command
+package process
 
 import (
 	"testing"
-
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
 func TestCommandBindsWorkspaceModeAndDirectory(t *testing.T) {
-	in := process.ShellInput{WorkspaceID: "work", RelativeCwd: "."}
+	in := ShellInput{WorkspaceID: "work", RelativeCwd: "."}
 	cmd, ok := New(in, false)
-	seal := process.Seal{WorkspaceID: "work", Root: "/root", Cwd: "/root"}
+	seal := Seal{WorkspaceID: "work", Root: "/root", Cwd: "/root"}
 	if !ok || !cmd.Matches(seal) {
 		t.Fatal("wrong workspace binding")
 	}
@@ -22,10 +20,10 @@ func TestCommandBindsWorkspaceModeAndDirectory(t *testing.T) {
 	if !cmd.Matches(seal) {
 		t.Fatal("matching launch refused")
 	}
-	for _, change := range []func(*process.Seal){
-		func(s *process.Seal) { s.WorkspaceID = "other" },
-		func(s *process.Seal) { s.Full = true },
-		func(s *process.Seal) { s.Write = true },
+	for _, change := range []func(*Seal){
+		func(s *Seal) { s.WorkspaceID = "other" },
+		func(s *Seal) { s.Full = true },
+		func(s *Seal) { s.Write = true },
 	} {
 		other := seal
 		change(&other)
@@ -36,7 +34,7 @@ func TestCommandBindsWorkspaceModeAndDirectory(t *testing.T) {
 }
 
 func TestCommandChecksInputBeforeSelection(t *testing.T) {
-	for _, in := range []process.ShellInput{
+	for _, in := range []ShellInput{
 		{RelativeCwd: "../other"},
 		{RelativeCwd: ".", Command: "a\x00b"},
 		{RelativeCwd: ".", KeepStdinOpen: true},
@@ -45,9 +43,9 @@ func TestCommandChecksInputBeforeSelection(t *testing.T) {
 			t.Fatal("accepted invalid workspace input")
 		}
 	}
-	in := process.ShellInput{RelativeCwd: "/outside", KeepStdinOpen: true}
+	in := ShellInput{RelativeCwd: "/outside", KeepStdinOpen: true}
 	cmd, ok := New(in, true)
-	if !ok || !cmd.Input().Write || !cmd.Matches(process.Seal{Full: true, Write: true}) {
+	if !ok || !cmd.Input().Write || !cmd.Matches(Seal{Full: true, Write: true}) {
 		t.Fatal("Full mode lost write access or required a workspace root")
 	}
 	in.Stdin = "input"

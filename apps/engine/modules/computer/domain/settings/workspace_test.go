@@ -38,12 +38,12 @@ func TestExcludeKeepsItsOwnCopy(t *testing.T) {
 }
 
 func TestAddKeepsItsOwnIdentity(t *testing.T) {
-	identity := authority.RootIdentity{Device: "1", Inode: "2"}
-	d, err := Add(State{}, AddCommand{WorkspaceID: "new", Root: "/new", Access: authority.ReadAccess, Home: "/home/owner", RootIdentity: &identity})
+	named := authority.RootIdentity{Device: "1", Inode: "2"}
+	d, err := Add(State{}, AddCommand{WorkspaceID: "new", Root: "/new", Access: authority.ReadAccess, Home: "/home/owner", RootIdentity: &named})
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity.Inode = "9"
+	named.Inode = "9"
 	if d.Added.RootIdentity.Inode != "2" {
 		t.Fatal("the answer aliases the caller's identity")
 	}
@@ -119,7 +119,7 @@ func TestExclusionsAreBoundedInAll(t *testing.T) {
 // bind or by the owner's verification, adds it to what is served, so both are
 // held to the limits of a publication.
 func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
-	identity := authority.RootIdentity{Device: "1", Inode: "2"}
+	named := authority.RootIdentity{Device: "1", Inode: "2"}
 	paths := func(n int) []string {
 		return slices.Repeat([]string{"/p"}, n)
 	}
@@ -139,18 +139,18 @@ func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
 	} {
 		folders := make([]snapshot.Workspace, row.bound)
 		for i := range folders {
-			folders[i] = snapshot.Workspace{WorkspaceID: fmt.Sprint("w", i), Root: fmt.Sprint("/w", i), RootIdentity: &identity}
+			folders[i] = snapshot.Workspace{WorkspaceID: fmt.Sprint("w", i), Root: fmt.Sprint("/w", i), RootIdentity: &named}
 		}
 		folders[0].ExcludedPaths = paths(row.others)
 		folders = append(folders, snapshot.Workspace{WorkspaceID: "old", Root: "/old", ExcludedPaths: paths(row.own)})
 		state := State{Computer: snapshot.Computer{Workspaces: folders}}
-		_, bind := Bind(state, BindCommand{WorkspaceID: "old", ExpectedRoot: "/old", RootIdentity: identity})
-		_, verify := Verify(state, VerifyCommand{WorkspaceID: "old", RootIdentity: identity})
+		_, bind := Bind(state, BindCommand{WorkspaceID: "old", ExpectedRoot: "/old", RootIdentity: named})
+		_, verify := Verify(state, VerifyCommand{WorkspaceID: "old", RootIdentity: named})
 		if bind != row.want || verify != row.want {
 			t.Error(name, bind, verify)
 		}
 		// A folder that is bound already is judged as before.
-		if _, err := Verify(state, VerifyCommand{WorkspaceID: "w0", RootIdentity: identity}); err != nil {
+		if _, err := Verify(state, VerifyCommand{WorkspaceID: "w0", RootIdentity: named}); err != nil {
 			t.Error(name, "a bound folder", err)
 		}
 	}

@@ -7,18 +7,18 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 	computerv1 "github.com/legrch/farol/gen/computer/v1"
 	wire "github.com/legrch/farol/gen/desktop/v1"
 )
 
-func execution(in *computerv1.ConnectorExecution) computerwire.Execution {
-	return computerwire.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
+func execution(in *computerv1.ConnectorExecution) identity.Execution {
+	return identity.Execution{OwnerID: in.GetOwnerId(), SessionID: in.GetSessionId(), TaskID: in.GetTaskId(), TaskEpoch: in.GetTaskEpoch(),
 		ParticipantID: in.GetParticipantId(), TurnID: in.GetTurnId(), Generation: in.GetGeneration()}
 }
 
-func executionMessage(held computerwire.Execution) *computerv1.ConnectorExecution {
+func executionMessage(held identity.Execution) *computerv1.ConnectorExecution {
 	return &computerv1.ConnectorExecution{OwnerId: held.OwnerID, SessionId: held.SessionID, TaskId: held.TaskID, TaskEpoch: held.TaskEpoch,
 		ParticipantId: held.ParticipantID, TurnId: held.TurnID, Generation: held.Generation}
 }
@@ -38,7 +38,7 @@ func mustOffset(value string) uint64 {
 // wire's offsets and totals count the bytes the output dropped too. A
 // window that does not match the request, or a value outside the wire's bounds, is
 // an unknown outcome. Whether the facts allow the state is the service's answer.
-func ProcessResult(current computerwire.Execution, in *computerv1.ConnectorProcessRead, out *process.Reading) (*computerv1.ConnectorProcessResult, error) {
+func ProcessResult(current identity.Execution, in *computerv1.ConnectorProcessRead, out *process.Reading) (*computerv1.ConnectorProcessResult, error) {
 	invalid := func() (*computerv1.ConnectorProcessResult, error) { return nil, unknown() }
 	if out == nil {
 		return invalid()

@@ -8,13 +8,13 @@ import (
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 	kernel "github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Endpoint is the exact socket a connector listens on and the token that
 // admits it, under its binding.
 type Endpoint struct {
-	Binding    wire.Binding
+	Binding    identity.Binding
 	SocketPath string
 	Token      string
 }
@@ -23,7 +23,7 @@ type Endpoint struct {
 // optional pointers are absent until the owner that sets them has run.
 type Opened struct {
 	Endpoint             Endpoint
-	Execution            wire.Execution
+	Execution            identity.Execution
 	AdmissionOperationID string
 	Commands             authority.Commands
 	ShellRefusal         *string
@@ -86,7 +86,7 @@ func ParseGeneration(text string) (uint64, bool) {
 // PublicationFence is the activation fence a publication was acknowledged
 // under, exactly as strconv reads it: text that is not decimal reads as zero
 // and an overflowing value as the largest one.
-func PublicationFence(p wire.Publication) uint64 {
+func PublicationFence(p identity.Publication) uint64 {
 	fence, _ := strconv.ParseUint(p.Fence, 10, 64)
 	return fence
 }

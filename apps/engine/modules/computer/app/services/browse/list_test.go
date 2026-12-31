@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // settingsProbe is one root that records what a listing asks of it.
@@ -37,7 +37,7 @@ func (p *settingsProbe) settings() *Service {
 		Clock: func() clock.Clock { return p.clock }})
 	return New(Deps{Folders: folders,
 		Renew: func(context.Context) error { p.calls = append(p.calls, "renew"); return p.renew },
-		Lease: func(_ context.Context, publication wire.Publication) (capability.CurrentOwnerApproval, error) {
+		Lease: func(_ context.Context, publication identity.Publication) (capability.CurrentOwnerApproval, error) {
 			p.calls = append(p.calls, "lease "+publication.PublishOperationID)
 			return p.current, p.lease
 		}})
@@ -45,7 +45,7 @@ func (p *settingsProbe) settings() *Service {
 
 func TestSettingsReadUnderTheRenewedPublication(t *testing.T) {
 	cause := errors.New("cause")
-	held := ListQuery{Publication: wire.Publication{PublishOperationID: "publish"}, WorkspaceID: "work", RelativePath: "."}
+	held := ListQuery{Publication: identity.Publication{PublishOperationID: "publish"}, WorkspaceID: "work", RelativePath: "."}
 	for name, test := range map[string]struct {
 		change func(*settingsProbe, *ListQuery)
 		calls  []string

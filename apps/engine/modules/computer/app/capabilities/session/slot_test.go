@@ -9,7 +9,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 func hostOf(runtime string) connector.Host { return connector.Host{RuntimeID: runtime} }
@@ -43,7 +43,7 @@ func TestSlotAccessorsReturnCopies(t *testing.T) {
 func TestSlotNarrowReadsKeepTheirValueAcrossTheLaunchRecord(t *testing.T) {
 	h := newHarness(t)
 	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Owner: h.owner, Attachment: parts{"first"}})
-	execution := wire.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
+	execution := identity.Execution{OwnerID: "owner", TurnID: "turn", Generation: "1"}
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint, Execution: execution}
 	file, digest := "launch.json", "digest"
 	slot.opened.LaunchFile, slot.opened.LaunchSHA256 = &file, &digest
@@ -138,8 +138,8 @@ func TestSlotPortReadsItsFactsInOrder(t *testing.T) {
 func TestSlotPortAsksItsRootOfItsOwnSlot(t *testing.T) {
 	refused := errors.New("refused")
 	host := hostOf("runtime")
-	slot := &Slot[parts]{host: host, publication: wire.Publication{Fence: "1"}, attachment: parts{"first"},
-		opened: connector.Opened{Commands: authority.WorkspaceCommands, Execution: wire.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: wire.Binding{RuntimeID: "runtime"}}}}
+	slot := &Slot[parts]{host: host, publication: identity.Publication{Fence: "1"}, attachment: parts{"first"},
+		opened: connector.Opened{Commands: authority.WorkspaceCommands, Execution: identity.Execution{OwnerID: "owner"}, Endpoint: connector.Endpoint{Binding: identity.Binding{RuntimeID: "runtime"}}}}
 	var kind authority.Capability = "read"
 	home := &SlotHome[parts]{
 		Sealed: func(p parts) authority.Approval { return authority.Approval{OwnerID: p.name} },

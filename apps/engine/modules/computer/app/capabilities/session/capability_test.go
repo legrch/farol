@@ -13,7 +13,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -148,7 +148,7 @@ type harness struct {
 	observer  *observerDouble
 	lifetime  context.Context
 	service   *Capability[parts]
-	binding   wire.Binding
+	binding   identity.Binding
 }
 
 func newHarness(t *testing.T) *harness {
@@ -157,7 +157,7 @@ func newHarness(t *testing.T) *harness {
 	h := &harness{t: t, calls: c, admission: fake.NewAdmission(), clock: &clockDouble{now: time.UnixMilli(1900000000000)},
 		root: &rootDouble{calls: c}, stop: &stopDouble{calls: c},
 		owner:   &ownerDouble{calls: c},
-		binding: wire.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
+		binding: identity.Binding{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: "7"}}
 	h.transport = &transportDouble{calls: c, endpoint: connector.Endpoint{Binding: h.binding, SocketPath: "/fixture.sock", Token: "token"}}
 	h.ports = newOpenPorts(c, h.clock.now)
 	h.observer = &observerDouble{calls: c, admission: h.admission}
@@ -215,7 +215,7 @@ func (h *harness) started(name string, renewal func(context.Context)) *Slot[part
 	}
 	defer h.service.admission.Leave()
 	slot := h.service.install(slotSpec[parts]{Guard: guardDouble{h.calls}, Host: connector.Host{RuntimeID: h.binding.RuntimeID},
-		Publication: wire.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, Attachment: parts{name}})
+		Publication: identity.Publication{Fence: "1", Generation: "3"}, Owner: h.owner, Attachment: parts{name}})
 	slot.transport = h.transport
 	slot.opened = connector.Opened{Endpoint: h.transport.endpoint}
 	slot.startupUncertain = false
@@ -559,12 +559,12 @@ func TestCloseAndShutdownJoinARenewalInFlight(t *testing.T) {
 
 func TestIdentityOfReadsTheBuildAndTheRootWhenCalled(t *testing.T) {
 	build, owner := "early", "early"
-	identity := IdentityOf(func() string { return build }, func() authority.PublicationIdentity {
+	named := IdentityOf(func() string { return build }, func() authority.PublicationIdentity {
 		return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: owner, ComputerID: "computer"}
 	})
 	build, owner = "build", "owner"
 	want := client.ConnectorIdentity{BuildID: "build", ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
-	if got := identity(); got != want {
+	if got := named(); got != want {
 		t.Fatal(got)
 	}
 }
@@ -594,9 +594,9 @@ func (h *harness) recoveryCommand() connector.OpenCommand {
 	return cmd
 }
 
-func (h *harness) closedPublication() wire.Publication {
+func (h *harness) closedPublication() identity.Publication {
 	if h.service.closed == nil {
-		return wire.Publication{Fence: "1"}
+		return identity.Publication{Fence: "1"}
 	}
 	return h.service.closed.Publication
 }

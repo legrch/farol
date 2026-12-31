@@ -1,4 +1,4 @@
-package wire
+package identity
 
 // VerificationState discloses only the current socket binding.
 type VerificationState struct {

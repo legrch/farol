@@ -12,7 +12,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // methods stands for the socket methods of a slot, which the root only carries.
@@ -107,7 +107,7 @@ func (f *fixture) dependencies() Deps[methods] {
 
 func TestNewAsksNothingOfItsDependencies(t *testing.T) {
 	c := New(Deps[methods]{})
-	parts, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, wire.Publication{}, 1)
+	parts, _ := New(newFixture(t).dependencies()).Guard(connector.Host{}, identity.Publication{}, 1)
 	if c == nil || parts.Owner != nil || parts.Route != nil || parts.Methods != nil || parts.Built != nil || parts.Renewal != nil {
 		t.Fatal("parts written before their port", parts)
 	}

@@ -10,8 +10,8 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
 )
 
@@ -32,7 +32,7 @@ func (j *journal) Begin(call client.JournalCall) func(*document.Object) {
 type lifecycle struct {
 	id      string
 	call    client.JournalCall
-	binding wire.Binding
+	binding identity.Binding
 	began   time.Time
 }
 

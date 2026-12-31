@@ -9,7 +9,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -39,7 +39,7 @@ func TestPublishInstallsTheAcknowledgedRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := wire.Publication{Fence: "1", StoreRevision: "5", SettingsRevision: "9", Generation: "3", ApprovalDigest: "digest-3", PublishOperationID: "op"}
+	want := identity.Publication{Fence: "1", StoreRevision: "5", SettingsRevision: "9", Generation: "3", ApprovalDigest: "digest-3", PublishOperationID: "op"}
 	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3}
 	known := h.svc.known
 	if out != want || known == nil || known.Publication != want || !reflect.DeepEqual(known.Approval, approval) ||
@@ -85,7 +85,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 		"revision":             {prepare: edit(func(p *publication.Prepared) { p.ExpectedRevision = "-1" }), want: syntax, called: true},
 		"not withdrawn":        {prepare: edit(func(p *publication.Prepared) { p.Fence = "2" }), want: unavailable, called: true},
 		"active":               {edit: func(h *harness) { h.svc.activation.Active = true }, want: unavailable, called: true},
-		"republished": {edit: func(h *harness) { h.svc.known = &publication.Known{Publication: wire.Publication{Fence: "1"}} },
+		"republished": {edit: func(h *harness) { h.svc.known = &publication.Known{Publication: identity.Publication{Fence: "1"}} },
 			want: unavailable, called: true},
 		"claim": {edit: func(h *harness) { h.refuse = errStatus }, want: func(err error) bool { return errors.Is(err, errStatus) }, called: true},
 	} {
@@ -111,7 +111,7 @@ func TestPublishRefusesBeforeTheClaim(t *testing.T) {
 			}
 			before := h.svc.known
 			out, err := h.svc.Publish(ctx, "op", wrapped)
-			if out != (wire.Publication{}) || !tc.want(err) || called != tc.called || (called && !held) {
+			if out != (identity.Publication{}) || !tc.want(err) || called != tc.called || (called && !held) {
 				t.Fatal(out, err, called, held)
 			}
 			if len(h.claimed) != 0 || len(h.updates) != 0 || h.statuses != 0 || h.svc.known != before || h.svc.unknown {
@@ -165,7 +165,7 @@ func TestPublishClassifiesTheStoreOutcome(t *testing.T) {
 			h, prepare := publishable(t)
 			tc.edit(h)
 			out, err := h.svc.Publish(context.Background(), "op", prepare)
-			if out != (wire.Publication{}) || !errors.Is(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
+			if out != (identity.Publication{}) || !errors.Is(err, tc.want) || h.svc.unknown != tc.poison || h.svc.known != nil || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.svc.known, h.claimed)
 			}
 		})
@@ -189,7 +189,7 @@ func TestPublishOutcomeUnknownStaysUnknown(t *testing.T) {
 			fence := h.svc.activation.Revision
 			again := edit(func(p *publication.Prepared) { p.Fence = strconv.FormatUint(fence, 10) })(prepare)
 			out, err := h.svc.Publish(context.Background(), "again", again)
-			if out != (wire.Publication{}) || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
+			if out != (identity.Publication{}) || !errors.Is(err, errUnavailable) || !h.svc.unknown || h.svc.known != nil || len(h.updates) != 1 || len(h.claimed) != 1 {
 				t.Fatal(out, err, h.svc.unknown, h.updates, h.claimed)
 			}
 			if _, err := h.svc.refreshOnce(context.Background(), refreshCommand{}, nil); err == nil || len(h.claimed) != 1 {
@@ -206,7 +206,7 @@ func TestPublishNeverConfirmsAWrappedRevision(t *testing.T) {
 	h.status.Revision = 0
 	wrapped := edit(func(p *publication.Prepared) { p.ExpectedRevision = "18446744073709551615" })(prepare)
 	out, err := h.svc.Publish(context.Background(), "op", wrapped)
-	if out != (wire.Publication{}) || !errors.Is(err, errPubUnknown) || !h.svc.unknown || h.svc.known != nil {
+	if out != (identity.Publication{}) || !errors.Is(err, errPubUnknown) || !h.svc.unknown || h.svc.known != nil {
 		t.Fatal(out, err, h.svc.unknown)
 	}
 }

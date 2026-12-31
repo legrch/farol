@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings/access"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
 )
 
 func TestGuideUsesOnlyMatchingOwnerCommands(t *testing.T) {

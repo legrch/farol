@@ -1,8 +1,8 @@
 package settings
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Write says how one change is admitted into the document.
@@ -74,13 +74,13 @@ func erases(before, candidate *document.Object, proven bool) bool {
 	runtime := candidate.Get("connectors.secureMcp.runtime")
 	// A new file mark, and access taken away, move only the runtime's Computer
 	// generation: the same uncertain write is still recorded.
-	identity := func(value any) string {
+	named := func(value any) string {
 		if held, _ := value.(*document.Object); held != nil && (marks(before, candidate) || narrows(before, candidate)) {
 			value = held.With("computerGeneration", 0.0)
 		}
 		return string(document.Compact(value))
 	}
-	changed := identity(runtime) != identity(original)
+	changed := named(runtime) != named(original)
 	unknown := before.Flag("setup.connect.outcomeUnknown")
 	cleared := unknown && !candidate.Flag("setup.connect.outcomeUnknown")
 	if before.Text("connectors.secureMcp.runtime.state") == "outcome_unknown" && (changed || cleared) {
@@ -127,5 +127,5 @@ const (
 // explicit empty approval, or one that grants folders.
 type Served struct {
 	Kind        string
-	Publication *wire.Publication
+	Publication *identity.Publication
 }

@@ -4,7 +4,6 @@ package request
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/policy"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
@@ -23,7 +22,7 @@ func (asked Asked) Command(buildID string) (Change, error) {
 	}
 	var command Change
 	if isRule {
-		if command.Rule, err = policy.Change(asked.Kind, asked.Now, input); err != nil {
+		if command.Rule, err = Decide(asked.Kind, asked.Now, input); err != nil {
 			return Change{}, domain.ErrPolicyInput
 		}
 		if option != nil {

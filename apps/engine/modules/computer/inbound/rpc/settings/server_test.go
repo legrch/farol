@@ -11,8 +11,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	settingscap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 	"github.com/legrch/farol/gen/computer/v1/computerv1connect"
@@ -116,7 +116,7 @@ func bodies() map[string]string {
 
 // granted is what a published approval of one folder serves.
 func granted() settings.Served {
-	return settings.Served{Kind: settings.ServedGranted, Publication: &wire.Publication{Fence: "4", StoreRevision: "6", SettingsRevision: "5",
+	return settings.Served{Kind: settings.ServedGranted, Publication: &identity.Publication{Fence: "4", StoreRevision: "6", SettingsRevision: "5",
 		Generation: "2", ApprovalDigest: strings.Repeat("a", 64), PublishOperationID: "publication"}}
 }
 

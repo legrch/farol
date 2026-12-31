@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
@@ -18,9 +18,9 @@ type DocumentPublication interface {
 	// revision and the Store revision.
 	DeactivateAfterAdmission(ctx context.Context, operation string) (fence, revision uint64, err error)
 	// Amend replaces what the publication carries, and reports whether it did.
-	Amend(ctx context.Context, publication wire.Publication, choose func(context.Context, authority.Approval) (any, error)) (bool, error)
+	Amend(ctx context.Context, publication identity.Publication, choose func(context.Context, authority.Approval) (any, error)) (bool, error)
 	// Publish publishes what prepare returns, under the operation.
-	Publish(ctx context.Context, operation string, prepare func(context.Context) (*publication.Prepared, error)) (wire.Publication, error)
+	Publish(ctx context.Context, operation string, prepare func(context.Context) (*publication.Prepared, error)) (identity.Publication, error)
 	// Identity is the identity the root was built for.
 	Identity() authority.PublicationIdentity
 }

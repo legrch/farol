@@ -35,9 +35,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/journal"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -266,8 +266,8 @@ func (d *bench) Claim() (func(), bool) {
 // The connector of a row's desktop: the tunnel owner and the session owner
 // under the real owner of the connector's stops.
 
-func (d *bench) Binding() (computerwire.Binding, bool) {
-	return computerwire.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
+func (d *bench) Binding() (identity.Binding, bool) {
+	return identity.Binding{BuildID: buildID, ProfileID: "profile", BackendGeneration: "backend",
 		RuntimeID: "runtime", ConnectorGeneration: cmp.Or(d.generation, "1")}, d.plan.Binding != "none"
 }
 func (d *bench) close() (connector.Closure, error) {
@@ -291,7 +291,7 @@ func (d *bench) close() (connector.Closure, error) {
 	sum := sha256.Sum256(raw)
 	// "open" is a close that answered that it did not close.
 	return connector.Closure{Closed: d.plan.Closure != "open", OperationID: id("c1"), Digest: hex.EncodeToString(sum[:]),
-		Binding: computerwire.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
+		Binding: identity.Binding{BackendGeneration: reply.Binding.BackendGeneration, RuntimeID: reply.Binding.RuntimeId}}, nil
 }
 
 type authorityTunnel struct {
@@ -310,7 +310,7 @@ type session struct {
 	d *bench
 }
 
-func (s session) Binding() (computerwire.Binding, bool)        { return s.d.Binding() }
+func (s session) Binding() (identity.Binding, bool)            { return s.d.Binding() }
 func (session) LimitReached(context.Context) (time.Time, bool) { return time.Time{}, false }
 func (s session) Last() connector.Session {
 	binding, open := s.Binding()

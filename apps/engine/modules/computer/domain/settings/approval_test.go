@@ -8,10 +8,10 @@ import (
 )
 
 func bound(generation uint64) State {
-	identity := authority.RootIdentity{Device: "1", Inode: "2"}
+	named := authority.RootIdentity{Device: "1", Inode: "2"}
 	return State{Revision: 1, Computer: snapshot.Computer{ComputerID: "computer", Generation: 3, Commands: authority.VerificationCommands, Workspaces: []snapshot.Workspace{{
-		WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: &identity,
-		AccessCheck: &snapshot.AccessCheck{ComputerGeneration: generation, RootIdentity: identity},
+		WorkspaceID: "work", Root: "/work", Access: authority.ReadAccess, RootIdentity: &named,
+		AccessCheck: &snapshot.AccessCheck{ComputerGeneration: generation, RootIdentity: named},
 	}}}, Step: snapshot.Readiness{Verified: &snapshot.Verification{ConfigRevision: generation, WorkspaceID: new("work")}}}
 }
 

@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 )
 
 var (
 	guardHost        = connector.Host{ProfileID: "profile", BackendGeneration: "backend", RuntimeID: "runtime", ConnectorGeneration: 1}
-	guardPublication = wire.Publication{Fence: "1", SettingsRevision: "2"}
+	guardPublication = identity.Publication{Fence: "1", SettingsRevision: "2"}
 )
 
 // guarded is a root with the publication the guard is bound to, at revision 1.

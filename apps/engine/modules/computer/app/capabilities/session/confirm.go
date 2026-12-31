@@ -3,7 +3,7 @@ package session
 import (
 	"context"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Confirmation is the session as the edits and the commands of one slot ask
@@ -16,7 +16,7 @@ type Confirmation[A any] struct {
 // Confirm selects neither an owner nor a write lease: the slot is compared under
 // the admission, which is released before repository or native IO. The original
 // execution lease rechecks authority at the effect and disclosure gates.
-func (c Confirmation[A]) Confirm(ctx context.Context, current wire.Execution) error {
+func (c Confirmation[A]) Confirm(ctx context.Context, current identity.Execution) error {
 	var named SlotHandle // stays nil for a nil slot; a typed nil is not nil
 	if c.Slot != nil {
 		named = c.Slot
@@ -35,7 +35,7 @@ func (c Confirmation[A]) Confirm(ctx context.Context, current wire.Execution) er
 // IO, so a confirmation proves the slot only as of the comparison. Every
 // refusal is the Capability's refusal and changes nothing. named is the slot the
 // request was routed to, nil for none, and execution the one it carries.
-func (s *Capability[A]) confirmMutationSlot(ctx context.Context, named SlotHandle, execution wire.Execution) error {
+func (s *Capability[A]) confirmMutationSlot(ctx context.Context, named SlotHandle, execution identity.Execution) error {
 	if err := s.enter(ctx); err != nil {
 		return err
 	}

@@ -22,7 +22,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/ledger"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/process"
@@ -525,15 +525,15 @@ func (s Slot) Background(lease capability.Execution) capability.Execution { retu
 
 func (s Slot) Host() connector.Host { return s.Served }
 
-func (s Slot) Publication() wire.Publication {
-	return wire.Publication{Generation: "4"}
+func (s Slot) Publication() identity.Publication {
+	return identity.Publication{Generation: "4"}
 }
 
-func (s Slot) Execution() wire.Execution {
-	return wire.Execution{Generation: "7", ParticipantID: "participant"}
+func (s Slot) Execution() identity.Execution {
+	return identity.Execution{Generation: "7", ParticipantID: "participant"}
 }
 
-func (s Slot) Binding() wire.Binding { return wire.Binding{} }
+func (s Slot) Binding() identity.Binding { return identity.Binding{} }
 
 func (s Slot) Commands() authority.Commands { return s.Level }
 func (s Slot) Sealed() authority.Approval   { return authority.Approval{Commands: s.Level} }

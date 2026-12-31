@@ -3,7 +3,7 @@
 package connection
 
 import (
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Sample contains detached, normalized observations, not authority.
@@ -167,7 +167,7 @@ func pending(observation Observation, facts Facts, reason Reason) Observation {
 type Polling struct {
 	ComputerGeneration uint64
 	Runtime            string
-	Binding            wire.Binding
+	Binding            identity.Binding
 	State              string
 	ObservedAtMillis   uint64
 }
@@ -188,7 +188,7 @@ type Evidence struct {
 
 // Report is the content-free account of one recovery.
 type Report struct {
-	Binding                                 wire.Binding
+	Binding                                 identity.Binding
 	ComputerGeneration, ConnectorGeneration uint64
 	Code, Disposition                       string
 }

@@ -15,9 +15,9 @@ var pair = authority.RootIdentity{Device: "1", Inode: "2"}
 // two is a saved Computer with Shell available in the folders "a" and "b".
 func two() State {
 	folder := func(id string) snapshot.Workspace {
-		identity := pair
-		return snapshot.Workspace{WorkspaceID: id, Root: "/" + id, Label: id, Access: authority.ReadAccess, ExcludedPaths: []string{}, RootIdentity: &identity,
-			AccessCheck: &snapshot.AccessCheck{BuildID: "build", ComputerGeneration: 3, RootIdentity: identity}}
+		named := pair
+		return snapshot.Workspace{WorkspaceID: id, Root: "/" + id, Label: id, Access: authority.ReadAccess, ExcludedPaths: []string{}, RootIdentity: &named,
+			AccessCheck: &snapshot.AccessCheck{BuildID: "build", ComputerGeneration: 3, RootIdentity: named}}
 	}
 	return State{Revision: 1, Computer: snapshot.Computer{ComputerID: "computer", Generation: 3, Commands: authority.WorkspaceCommands, FilePolicy: authority.RootScopedFiles, Workspaces: []snapshot.Workspace{folder("a"), folder("b")}},
 		Step: snapshot.Readiness{Configured: true, Reachable: snapshot.Reachable, Verified: &snapshot.Verification{ConfigRevision: 3, WorkspaceID: new("a"), BuildID: "build"}}}

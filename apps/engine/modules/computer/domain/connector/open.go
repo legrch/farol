@@ -1,6 +1,6 @@
 package connector
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+import "github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 
 // OpenCommand opens the backend lifetime's connector slot. The caller has
 // already validated the request's wire shape; the caller supplies exact
@@ -9,18 +9,18 @@ import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wi
 // slot an automatic recovery Open replaces.
 type OpenCommand struct {
 	OperationID         string
-	Publication         wire.Publication
+	Publication         identity.Publication
 	RuntimeID           string
 	ConnectorGeneration string
 	LaunchDigest        string
 	LifecycleRoot       *string
-	RecoveryFrom        *wire.Binding
+	RecoveryFrom        *identity.Binding
 }
 
 // Shaped reports a command within the limits of the values it names. A
 // lifecycle root has none: the codec judges it.
 func (c OpenCommand) Shaped() bool {
-	return c.Publication.Valid() && wire.ValidID(c.RuntimeID) && wire.ValidDecimal(c.ConnectorGeneration) &&
+	return c.Publication.Valid() && identity.ValidID(c.RuntimeID) && identity.ValidDecimal(c.ConnectorGeneration) &&
 		ValidDigest(c.LaunchDigest) &&
 		(c.RecoveryFrom == nil || c.RecoveryFrom.Valid())
 }

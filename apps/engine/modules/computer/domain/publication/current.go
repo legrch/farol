@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // Current is the root state one currentness check reads: the fence, the
@@ -21,7 +21,7 @@ type Current struct {
 
 // Matches checks the receipt under the borrowed fence and state gates.
 // Settings needs no active Chat admission.
-func (held Current) Matches(publication wire.Publication) bool {
+func (held Current) Matches(publication identity.Publication) bool {
 	return !held.Unknown && !held.Exhausted && !held.Withdrawing && held.Revision != 0 &&
 		publication.Fence == strconv.FormatUint(held.Revision, 10) &&
 		held.Known != nil && held.Known.Publication == publication
@@ -33,7 +33,7 @@ func (held Current) Matches(publication wire.Publication) bool {
 // stores the selection and hands it back. It keeps the record; every reader
 // gets a copy.
 type Known struct {
-	Publication  wire.Publication
+	Publication  identity.Publication
 	Approval     authority.Approval
 	Task         any
 	Renewable    bool

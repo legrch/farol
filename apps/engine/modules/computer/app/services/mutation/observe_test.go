@@ -124,19 +124,19 @@ func TestObserveReadsTheRecordAfterARefusedRepeat(t *testing.T) {
 func TestObservationNeedsARoutedSlot(t *testing.T) {
 	h := newMutationHarness(t)
 	h.slot.ready = false
-	if _, err := For(h.c, h.slot).observation(context.Background(), identity("owner")()); err == nil {
+	if _, err := For(h.c, h.slot).observation(context.Background(), identityOf("owner")()); err == nil {
 		t.Fatal("unrouted slot admitted a read")
 	}
 	unavailable := errors.New("unavailable")
 	h.d.Unavailable = func() error { return unavailable }
-	if _, err := For(New(h.d), h.slot).observation(context.Background(), identity("owner")()); err != unavailable {
+	if _, err := For(New(h.d), h.slot).observation(context.Background(), identityOf("owner")()); err != unavailable {
 		t.Fatal("composition's refusal was not used", err)
 	}
 }
 
 func TestObservationRefusesAForeignIdentity(t *testing.T) {
 	h := newMutationHarness(t)
-	out, err := For(h.c, h.slot).observation(context.Background(), identity("owner")())
+	out, err := For(h.c, h.slot).observation(context.Background(), identityOf("owner")())
 	if err != nil {
 		t.Fatal(err)
 	}

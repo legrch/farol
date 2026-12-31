@@ -12,7 +12,7 @@ import (
 
 	publicationcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	computerwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/publication"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/clients/connector"
@@ -701,7 +701,7 @@ func TestComputerRenewalSlotAndOwnerRefreshNameDifferentScopes(t *testing.T) {
 			parts := connectorSlotHandle(t, s).Attachment()
 			other := *parts.Renewal
 			if attached == "foreign-publication" {
-				other.Publication = computerwire.Publication{}
+				other.Publication = identity.Publication{}
 			}
 			publicationcap.Session[*publicationcap.Renewals]{Publications: s.root.root, Slot: func(held *publicationcap.Renewals) *publicationcap.Renewals { return held }}.
 				AttachRenewal(&publicationcap.Renewals{Built: &other})

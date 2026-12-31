@@ -7,7 +7,7 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/pkg/fake"
 )
 
@@ -58,7 +58,7 @@ func (l leaseDouble) WithSnapshot(_ context.Context, participant string, inspect
 }
 
 // checkExecution is what the checked slot runs for.
-var checkExecution = wire.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
+var checkExecution = identity.Execution{OwnerID: "owner", SessionID: "session", TaskID: "task", TaskEpoch: "1", ParticipantID: "participant", TurnID: "turn", Generation: "1"}
 
 type checkHarness struct {
 	*harness
@@ -102,13 +102,13 @@ func (c *checkHarness) waits(call func() error) error {
 }
 
 // disclosed is what one observation answered.
-type disclosed struct{ State wire.VerificationState }
+type disclosed struct{ State identity.VerificationState }
 
 // observe observes the current slot.
 func (c *checkHarness) observe(handle SlotHandle) (*disclosed, error) {
 	state, err := c.service.ObserveVerification(context.Background(), handle, c.binding)
 	if err != nil {
-		if state != (wire.VerificationState{}) {
+		if state != (identity.VerificationState{}) {
 			panic("a refusal disclosed a state")
 		}
 		return nil, err

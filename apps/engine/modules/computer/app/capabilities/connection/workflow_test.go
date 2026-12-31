@@ -9,9 +9,9 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/host"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
@@ -50,7 +50,7 @@ func (h helper) SampleHealth(context.Context, string) (*tunnel.Polling, string) 
 	return &tunnel.Polling{RuntimeGeneration: "run"}, ""
 }
 
-func (h helper) Polling(context.Context, wire.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error) {
+func (h helper) Polling(context.Context, identity.Binding, *uint64, *uint64, *uint64) (*client.ConnectorPolling, error) {
 	h.note("poll")
 	return &client.ConnectorPolling{State: "recent", ObservedAtMillis: 1}, nil
 }

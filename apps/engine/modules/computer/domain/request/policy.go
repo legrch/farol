@@ -1,7 +1,4 @@
-// Package policy is what a change of the saved settings means: the closed set of
-// kinds that a domain rule decides, each with its one rule. It is pure: a change
-// is given the document and answers the next one.
-package policy
+package request
 
 import (
 	"bytes"
@@ -25,9 +22,9 @@ func Known(kind string) bool {
 	return records[kind] != nil || choices[kind] != nil
 }
 
-// Change reads one command of the closed set as a change of the settings. An
+// Decide reads one command of the closed set as a change of the settings. An
 // answer that changes nothing is the given document.
-func Change(kind, now string, input *document.Object) (settings.Change, error) {
+func Decide(kind, now string, input *document.Object) (settings.Change, error) {
 	if !Known(kind) || input == nil {
 		return nil, domain.ErrPolicyInput
 	}

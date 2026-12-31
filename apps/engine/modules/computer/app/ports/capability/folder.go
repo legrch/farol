@@ -6,8 +6,8 @@ import (
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
 
 // FolderRecords is the settings document's owner as the folder commands use it.
@@ -49,12 +49,12 @@ type FolderReads interface {
 type FolderPublication interface {
 	// Acknowledged is the receipt of the publication in force at the generation.
 	// It renews nothing.
-	Acknowledged(ctx context.Context, generation uint64) (wire.Publication, error)
+	Acknowledged(ctx context.Context, generation uint64) (identity.Publication, error)
 	// Refresh renews the owner approval.
 	Refresh(context.Context) error
 	// Lease takes the approval of exactly that publication, so it reads nothing
 	// once the publication is withdrawn or replaced.
-	Lease(context.Context, wire.Publication) (CurrentOwnerApproval, error)
+	Lease(context.Context, identity.Publication) (CurrentOwnerApproval, error)
 }
 
 // FolderConnector says whether the connector process is running.
