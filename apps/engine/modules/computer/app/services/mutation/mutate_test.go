@@ -64,6 +64,7 @@ func (h mutationHeld) Attempt(id string) (*Attempt, bool) {
 	}
 	return r.attempt, true
 }
+
 func (h mutationHeld) Entry(id string) ledger.Entry {
 	r := h.l.records[id]
 	if r == nil {
@@ -71,16 +72,24 @@ func (h mutationHeld) Entry(id string) ledger.Entry {
 	}
 	return ledger.Entry{Phase: ledger.PhaseOf(r.pending, r.settled), Earlier: r.rested || r.attempt.Earlier(), Rested: r.rested}
 }
+
 func (h mutationHeld) Failure(id string) error { return h.l.records[id].failure }
+
 func (h mutationHeld) Finish(id string, o ledger.Outcome) {
 	r := h.l.records[id]
 	r.failure, r.pending, r.settled = o.Failure, false, o.Settled
 }
-func (h mutationHeld) Fail(id string, err error)      { h.l.records[id].failure = err }
+
+func (h mutationHeld) Fail(id string, err error) { h.l.records[id].failure = err }
+
 func (h mutationHeld) Settle(id string, settled bool) { h.l.records[id].settled = settled }
-func (h mutationHeld) State() *ledger.State           { return &h.l.state }
-func (h mutationHeld) Len() int                       { return len(h.l.records) }
-func (h mutationHeld) Entries() ledger.Entries        { return func(func(ledger.Entry) bool) {} }
+
+func (h mutationHeld) State() *ledger.State { return &h.l.state }
+
+func (h mutationHeld) Len() int { return len(h.l.records) }
+
+func (h mutationHeld) Entries() ledger.Entries { return func(func(ledger.Entry) bool) {} }
+
 func (h mutationHeld) Attempts() func(func(string, *Attempt) bool) {
 	return func(func(string, *Attempt) bool) {}
 }
@@ -95,18 +104,27 @@ type mutationSlot struct {
 func (s *mutationSlot) Host() connector.Host {
 	return connector.Host{ProfileID: "profile", BackendGeneration: "backend", BuildID: "build", RuntimeID: "runtime", ConnectorGeneration: 2}
 }
+
 func (s *mutationSlot) Publication() wire.Publication {
 	return wire.Publication{Generation: "7"}
 }
-func (s *mutationSlot) Execution() wire.Execution    { return wire.Execution{Generation: "90"} }
-func (s *mutationSlot) Binding() wire.Binding        { return wire.Binding{} }
+
+func (s *mutationSlot) Execution() wire.Execution { return wire.Execution{Generation: "90"} }
+
+func (s *mutationSlot) Binding() wire.Binding { return wire.Binding{} }
+
 func (s *mutationSlot) Commands() authority.Commands { return authority.NoCommands }
-func (s *mutationSlot) Sealed() authority.Approval   { return authority.Approval{} }
-func (s *mutationSlot) Routed() bool                 { return s.ready }
-func (s *mutationSlot) Ready() bool                  { return s.ready }
+
+func (s *mutationSlot) Sealed() authority.Approval { return authority.Approval{} }
+
+func (s *mutationSlot) Routed() bool { return s.ready }
+
+func (s *mutationSlot) Ready() bool { return s.ready }
+
 func (s *mutationSlot) Current(_ context.Context, inspect func(bool) error) error {
 	return inspect(true)
 }
+
 func (s *mutationSlot) Admit(context.Context, authority.Capability) (capability.Execution, error) {
 	if s.denied != nil {
 		return nil, s.denied
@@ -193,16 +211,6 @@ func TestMutateFinishesSettledBeforeTheEngine(t *testing.T) {
 	h.slot.denied = nil
 	if _, err := For(h.c, h.slot).Mutate(context.Background(), h.command("claimed")); err != h.l.claim || !h.l.records["claimed"].settled {
 		t.Fatal("claim refusal", err)
-	}
-}
-
-func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
-	cause := errors.New("cause")
-	if !errors.Is(&Unsettled{Cause: &Boundary{Err: cause}}, cause) || (&Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
-		t.Fatal("markers")
-	}
-	if settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
-		t.Fatal("settlement")
 	}
 }
 

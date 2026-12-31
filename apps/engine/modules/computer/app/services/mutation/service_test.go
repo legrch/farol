@@ -15,6 +15,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	storeport "github.com/legrch/farol/apps/engine/modules/computer/app/ports/store"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
+	domain "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 	state "github.com/legrch/farol/apps/engine/modules/computer/domain/mutation"
 )
 
@@ -182,3 +183,33 @@ func requireCode(t *testing.T, err error, code string) {
 
 // writtenHash is that of the text "new", which these tests write.
 const writtenHash = "11507a0e2f5e69d5dfa40a62a1bd7b6ee57e6bcd85c67c9b8431b36fff21c437"
+
+func TestUnsettledAndBoundaryUnwrap(t *testing.T) {
+	cause := errors.New("cause")
+	if !errors.Is(&Unsettled{Cause: &Boundary{Err: cause}}, cause) || (&Boundary{}).Error() == "" || (&Unsettled{}).Error() != "connector_mutation_unsettled" {
+		t.Fatal("markers")
+	}
+	if settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "durable", Phase: "completed"}}, nil) != true || settled(&domain.ConnectorOutcome{Outcome: domain.Outcome{Publication: "memory", Phase: "completed"}}, nil) {
+		t.Fatal("settlement")
+	}
+}
+
+func TestFixtureBuildsTheAttempt(t *testing.T) {
+	engine := &struct{ capability.MutationAttempt }{}
+	a := Fixture{Workspace: "work", Path: "note.md", Generation: 7, Engine: engine}.Attempt()
+	if a.Workspace() != "work" || a.Path() != "note.md" || a.Generation() != 7 || a.Engine() != engine || (*Attempt)(nil).Engine() != nil {
+		t.Fatal("fixture attempt differs")
+	}
+}
+
+// Fixture supplies ledger records without running the engine.
+type Fixture struct {
+	Workspace, Path string
+	Generation      uint64
+	Engine          capability.MutationAttempt
+}
+
+// Attempt is a new attempt in the fixture's state.
+func (f Fixture) Attempt() *Attempt {
+	return &Attempt{workspace: f.Workspace, path: f.Path, generation: f.Generation, engine: f.Engine}
+}
