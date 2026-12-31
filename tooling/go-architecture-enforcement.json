@@ -285,6 +285,18 @@
       "release",
       "task",
       "transport"
+    ],
+    "GO_INFRA_SHAPE": [
+      "boot",
+      "chat",
+      "cmd",
+      "command",
+      "computer",
+      "gen",
+      "pkg",
+      "release",
+      "task",
+      "transport"
     ]
   },
   "exceptions": [],

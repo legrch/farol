@@ -300,7 +300,20 @@ const migrationCodes = [
   "GO_INTERNAL_EXPORT",
   // ADR-0002: a function is not written on one line.
   "GO_ONE_LINE",
+  // ADR-0002: infra of a module is the mirror of app/ports.
+  "GO_INFRA_SHAPE",
 ];
+// The folders below a module's infra, each one level deep. The exceptions are
+// named one by one and may only shrink.
+const infraKinds = new Set(["clients", "peers", "repos"]);
+const infraExceptions = new Set([
+  // Waits for the container packets.
+  "modules/computer/infra/root",
+  // Goes to repos/lifecycle: it writes what that journal keeps.
+  "modules/chat/infra/codec",
+  // Is split: the value to domain, the flags to inbound/cli.
+  "modules/task/infra/launch",
+]);
 const scopes = [
   "boot",
   "chat",
@@ -3470,6 +3483,19 @@ export function checkGoArchitecture(root, options = {}) {
         "GO_KERNEL_LAYOUT",
         file,
         `Kernel admits only ${kernelRoot}/domain/<word>, ${kernelRoot}/app/port/<topic> and ${kernelRoot}/infra/peers`,
+      );
+    const held = inEngine(path.posix.dirname(file));
+    const [top, , layer, kind, ...rest] = held.split("/");
+    if (
+      top === "modules" &&
+      layer === "infra" &&
+      !(infraKinds.has(kind) && rest.length === 1) &&
+      !infraExceptions.has(held)
+    )
+      report(
+        "GO_INFRA_SHAPE",
+        path.posix.dirname(file),
+        "infra holds only clients/<name>, peers/<name> and repos/<name>",
       );
     // Tests may use filesystem doubles; they never grant production exceptions.
     if (file.endsWith("_test.go")) {

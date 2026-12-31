@@ -110,6 +110,10 @@ type with behavior, including an error type with an `Error` method, belongs to
 An interface holds the methods its consumer calls. It is split by consumer only
 when the consumers need different rights or methods.
 
+The adapters mirror these kinds: a module's `infra` holds only `clients/<name>`,
+`peers/<name>` and `repos/<name>` (`GO_INFRA_SHAPE`, ADR-0002). What is state in
+memory without IO is a capability and lies in `app/capabilities`.
+
 ### 2. Capabilities
 
 - `capability.go` holds the public `Capability` and `New`; each public method has
