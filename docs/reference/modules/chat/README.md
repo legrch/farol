@@ -339,8 +339,10 @@ new directory is synced into its parent before anything in it is answered done.
 A sweep deletes only when the caller states that the task registry was loaded.
 
 The admission lease covers one compaction. The other writers, deletion and
-retention among them, are serialized inside one process only, so one process may
-own a state root. The store also takes, repairs and releases a lease under a
+retention among them, are serialized inside one opened store only, so one process may
+own a state root and opens one store over it (`Contexts` of the container). A
+lease whose release failed is taken back by the next admission of that same
+store. The store also takes, repairs and releases a lease under a
 kernel lock on that root, so a slow reclaimer cannot remove the lease of its
 successor. `tests/fixtures/context-{record,file,tree}-rows.json` hold the
 verdicts, the bytes and one whole tree recorded from the replaced TypeScript
