@@ -113,3 +113,90 @@ var (
 	ErrStopCapacity = errors.New("COMPUTER_STOP_PREREQUISITE_CAPACITY")
 	ErrStopUnknown  = errors.New("COMPUTER_STOP_PREREQUISITE_UNKNOWN")
 )
+
+// ConnectorRefusal is a refusal of a connector rule; its text is the code itself.
+type ConnectorRefusal string
+
+func (c ConnectorRefusal) Error() string {
+	return string(c)
+}
+
+const (
+	// ErrConnectorInput: the value does not fit the saved connector any more.
+	ErrConnectorInput ConnectorRefusal = "SETTINGS_INPUT_INVALID"
+	// ErrConnectorUnknown: the write would run over, or erase, an unknown outcome.
+	ErrConnectorUnknown ConnectorRefusal = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
+	// ErrConnectorAuthority: another authority change holds or landed first.
+	ErrConnectorAuthority ConnectorRefusal = "AUTHORITY_CHANGE_IN_PROGRESS"
+	// ErrConnectorAppUnknown: an app choice over an unknown outcome.
+	ErrConnectorAppUnknown ConnectorRefusal = "CONNECTOR_APP_VERIFICATION_OUTCOME_UNKNOWN"
+	// ErrConnectorAppChanged: the app was chosen for another tunnel or generation.
+	ErrConnectorAppChanged ConnectorRefusal = "CONNECTOR_APP_VERIFICATION_STATE_CHANGED"
+	// ErrConnectorAppNotReady: no ready runtime of this build and these settings.
+	ErrConnectorAppNotReady ConnectorRefusal = "CONNECTOR_APP_VERIFICATION_NOT_READY"
+	// ErrConnectorExited: the tunnel client of the runtime ended.
+	ErrConnectorExited ConnectorRefusal = "CONNECTOR_TUNNEL_EXITED"
+	// ErrConnectorStop: the tunnel client runs, and what was asked needs it stopped.
+	ErrConnectorStop ConnectorRefusal = "CONNECTOR_STOP_REQUIRED"
+	// ErrConnectorClientStale and ErrConnectorClientUnsafe say why a stopped connector
+	// cannot be resumed with the saved tunnel client.
+	ErrConnectorClientStale  ConnectorRefusal = "TUNNEL_CLIENT_DISCOVERY_CANDIDATE_STALE"
+	ErrConnectorClientUnsafe ConnectorRefusal = "TUNNEL_CLIENT_EXECUTABLE_UNSAFE"
+	// Why a start stops.
+	ErrConnectorRunning ConnectorRefusal = "CONNECTOR_ALREADY_RUNNING"
+	ErrConnectorFence   ConnectorRefusal = "COMPUTER_FENCE_UNHELD"
+	// ErrConnectorWithheld: a change of the access is not known as saved, so nothing
+	// is served until the owner makes it again.
+	ErrConnectorWithheld        ConnectorRefusal = "SETTINGS_CHANGE_NOT_SAVED"
+	ErrConnectorConfigure       ConnectorRefusal = "CONNECTOR_CONFIGURE_FAILED"
+	ErrConnectorCredential      ConnectorRefusal = "CONNECTOR_CREDENTIAL_REQUIRED"
+	ErrConnectorCredentialStore ConnectorRefusal = "CONNECTOR_CREDENTIAL_STORE_FAILED"
+	ErrConnectorStart           ConnectorRefusal = "CONNECTOR_START_FAILED"
+	ErrConnectorStopUnconfirmed ConnectorRefusal = "CONNECTOR_STOP_UNCONFIRMED"
+	// ErrConnectorDisconnected: the owner stopped the connector and did not start it
+	// since, so a folder change gives nothing back.
+	ErrConnectorDisconnected   ConnectorRefusal = "CONNECTOR_STOPPED_BY_OWNER"
+	ErrConnectorWorkspace      ConnectorRefusal = "CONNECTOR_WORKSPACE_REQUIRED"
+	ErrConnectorWorkspaceLimit ConnectorRefusal = "CONNECTOR_WORKSPACE_LIMIT"
+	ErrConnectorDoctor         ConnectorRefusal = "CONNECTOR_DOCTOR_FAILED"
+	ErrConnectorUnreachable    ConnectorRefusal = "CONNECTOR_RUNTIME_UNREACHABLE"
+	// Why a confirmed close did not settle recovery.
+	ErrConnectorRecoveryPending   ConnectorRefusal = "CONNECTOR_RECOVERY_PENDING_OPERATION"
+	ErrConnectorRecoveryAuthority ConnectorRefusal = "CONNECTOR_RECOVERY_AUTHORITY_UNAVAILABLE"
+	ErrConnectorRecovery          ConnectorRefusal = "CONNECTOR_RECOVERY_UNAVAILABLE"
+)
+
+// IntentRefusal is a refusal of a read intent: nothing was granted, sent or changed; its text is the code itself.
+type IntentRefusal string
+
+func (c IntentRefusal) Error() string {
+	return string(c)
+}
+
+// SettingsRefusal is a refusal of the settings, which are unchanged; its text is the code itself.
+type SettingsRefusal string
+
+func (c SettingsRefusal) Error() string {
+	return string(c)
+}
+
+const (
+	ErrSettingsInput SettingsRefusal = "SETTINGS_INPUT_INVALID"
+	ErrRootProtected SettingsRefusal = "WORKSPACE_SELECTION_PROTECTED"
+	ErrFolderMissing SettingsRefusal = "WORKSPACE_NOT_FOUND"
+	ErrRootChanged   SettingsRefusal = "WORKSPACE_ROOT_CHANGED"
+	// ErrCheckOutdated refuses the record of a check that a file effect of unknown
+	// outcome overtook. The folder is checked again.
+	ErrCheckOutdated SettingsRefusal = "WORKSPACE_VERIFICATION_FAILED"
+	// ErrFoldersFull refuses a folder past the number a publication serves.
+	ErrFoldersFull SettingsRefusal = "WORKSPACE_LIMIT_REACHED"
+	// ErrSettingsConnectorUnknown refuses a change that would clear a connector outcome
+	// which is still unknown.
+	ErrSettingsConnectorUnknown SettingsRefusal = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
+	// ErrAuthorityMoved refuses a change that was decided over settings which are no
+	// longer the saved ones.
+	ErrAuthorityMoved SettingsRefusal = "AUTHORITY_CHANGE_IN_PROGRESS"
+	// ErrHostIncompatible refuses a Codex that proves less than the saved one, which
+	// is still there.
+	ErrHostIncompatible SettingsRefusal = "CODEX_HOST_INCOMPATIBLE"
+)

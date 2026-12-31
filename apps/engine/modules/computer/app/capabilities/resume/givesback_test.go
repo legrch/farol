@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -12,10 +14,10 @@ import (
 func TestOnlyWhatAChangeEndedIsGivenBackToTheFolderFlow(t *testing.T) {
 	gone, cancel := context.WithCancel(context.Background())
 	cancel()
-	const none, his = connector.RefusedStart, connector.RefusedDisconnected
+	const none, his = domain.ErrConnectorStart, domain.ErrConnectorDisconnected
 	for name, row := range map[string]struct {
 		before func(*world)
-		want   connector.Refusal
+		want   domain.ConnectorRefusal
 	}{
 		"nothing ended":               {func(*world) {}, none},
 		"a change":                    {func(w *world) { w.changed() }, ""},

@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -42,8 +43,8 @@ const (
 	RuntimeUnknown     Runtime = "outcome_unknown"
 )
 
-// Connector is what withdrawal needs to know about the connector record.
-type Connector struct {
+// ConnectorRuntime is what withdrawal needs to know about the connector record.
+type ConnectorRuntime struct {
 	Runtime Runtime
 	// ConnectUnknown says the connect step holds an unknown outcome.
 	ConnectUnknown bool
@@ -54,9 +55,9 @@ type Connector struct {
 // It never rebinds, and it keeps each approval and ID. It applies only while
 // the saved values are those the observation was made against, so a newer check
 // is never erased by an older finding.
-func Withdraw(state State, observations []Observation, connector Connector) (Delta, error) {
+func Withdraw(state State, observations []Observation, connector ConnectorRuntime) (Delta, error) {
 	if len(observations) == 0 {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	ids := map[string]bool{}
 	checked := false
@@ -64,7 +65,7 @@ func Withdraw(state State, observations []Observation, connector Connector) (Del
 		current := state.Folder(o.WorkspaceID)
 		if !o.matches(current) ||
 			next(state.Step.Verified, o.Verified, sameVerification) != nil {
-			return Delta{}, RootChanged
+			return Delta{}, domain.ErrRootChanged
 		}
 		ids[o.WorkspaceID] = true
 		checked = checked || current.AccessCheck != nil
@@ -79,7 +80,7 @@ func Withdraw(state State, observations []Observation, connector Connector) (Del
 	// Dropping the runtime must not erase what is still unknown about it.
 	if connector.Runtime != NoRuntime &&
 		(connector.Runtime == RuntimeUnknown || connector.ConnectUnknown) {
-		return Delta{}, ConnectorUnknown
+		return Delta{}, domain.ErrSettingsConnectorUnknown
 	}
 	after := revise(state)
 	after.Computer.Workspaces = each(after.Computer.Workspaces, func(w snapshot.Workspace) snapshot.Workspace {

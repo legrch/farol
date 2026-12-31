@@ -107,7 +107,7 @@ func (c Change) Ruled(before *document.Object) (*document.Object, error) {
 	case c.Holds != nil && !c.Holds(next, before):
 		return nil, domain.ErrSettingsUnheld
 	case c.Closed:
-		return nil, settings.AuthorityMoved
+		return nil, domain.ErrAuthorityMoved
 	}
 	return next, nil
 }
@@ -126,11 +126,11 @@ func (c Change) Superseded(write settings.Change) settings.Change {
 func (c Change) Applied(before *document.Object) (*document.Object, error) {
 	switch {
 	case !c.Formed():
-		return nil, settings.InputInvalid
+		return nil, domain.ErrSettingsInput
 	case !c.Current(before):
-		return nil, settings.AuthorityMoved
+		return nil, domain.ErrAuthorityMoved
 	case !c.Required(before):
-		return nil, settings.InputInvalid
+		return nil, domain.ErrSettingsInput
 	case before == nil:
 		return nil, domain.ErrSettingsUnheld
 	}

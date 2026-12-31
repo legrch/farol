@@ -3,6 +3,8 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -40,7 +42,7 @@ func intent(asked capability.ConnectionStart) connector.StartIntent {
 func (s *Capability) startFor(ctx context.Context, intent connector.StartIntent) capability.ConnectionAnswer {
 	// Only a recovery with the original binding may skip the Stop revision.
 	if !intent.Requestable() {
-		return refused(connector.RefusedAuthority)
+		return refused(domain.ErrConnectorAuthority)
 	}
 	// Registered before the reservation is asked: a withdraw from here on
 	// cancels this attempt, and its channel waits for the attempt's end.
@@ -50,7 +52,7 @@ func (s *Capability) startFor(ctx context.Context, intent connector.StartIntent)
 	}
 	ended := s.row(ctx, intent)
 	if !begun {
-		return ended(refused(connector.RefusedRunning), false)
+		return ended(refused(domain.ErrConnectorRunning), false)
 	}
 	outcome := s.admitted(ctx, run, intent)
 	outcome.Begun = run.nth
@@ -76,16 +78,16 @@ func (s *Capability) waits(nth uint64, code string) {
 func (s *Capability) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) capability.ConnectionAnswer {
 	if !intent.Reserved() {
 		if s.deps.Slot.Busy() {
-			return refused(connector.RefusedRunning)
+			return refused(domain.ErrConnectorRunning)
 		}
 		end, held := s.deps.Reservation.HoldStart(ctx)
 		if !held {
-			return refused(connector.RefusedAuthority)
+			return refused(domain.ErrConnectorAuthority)
 		}
 		defer end()
 		release, claimed := s.deps.Slot.Claim()
 		if !claimed {
-			return refused(connector.RefusedRunning)
+			return refused(domain.ErrConnectorRunning)
 		}
 		defer release()
 	}

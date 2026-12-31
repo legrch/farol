@@ -137,7 +137,7 @@ func SavedCodexOf(d *document.Object) SavedCodex {
 func StillOf(saved *SavedCodex, change Change) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		if saved != nil && SavedCodexOf(d) != *saved {
-			return nil, AuthorityMoved
+			return nil, domain.ErrAuthorityMoved
 		}
 		return change(d)
 	}
@@ -149,7 +149,7 @@ func WhileOf(saved *SavedCodex, change Change) Change {
 	still := StillOf(saved, change)
 	return func(d *document.Object) (*document.Object, error) {
 		next, err := still(d)
-		if errors.Is(err, AuthorityMoved) {
+		if errors.Is(err, domain.ErrAuthorityMoved) {
 			return d, nil
 		}
 		return next, err

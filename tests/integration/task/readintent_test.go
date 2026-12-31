@@ -14,20 +14,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/legrch/farol/apps/engine/modules/chat/domain"
-
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/lifecycle"
 	selectioncap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/app/services/read"
+	chatdomain "github.com/legrch/farol/apps/engine/modules/chat/domain"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain/selection"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/rpc/turn"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/claim"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
+	computerdomain "github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/workspace"
 	chatv1 "github.com/legrch/farol/gen/chat/v1"
@@ -926,7 +926,7 @@ func readIntentPrepared(t *testing.T, f *chatComputerFixture) string {
 
 func readIntentNothingQueued(t *testing.T, f *chatComputerFixture) {
 	t.Helper()
-	if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, domain.ErrTurnNotFound) {
+	if handle, err := readIntentPrepare(f); handle != "" || !errors.Is(err, chatdomain.ErrTurnNotFound) {
 		t.Fatal("a turn was still queued", handle, err)
 	}
 }
@@ -1142,7 +1142,7 @@ func TestReadIntentPromotionInterruptedBeforeTheHandleStaysUnconfirmed(t *testin
 				readIntentNothingQueued(t, f)
 				if wait == "registry" {
 					// Nothing is queued, so the question for its page finds no turn.
-					if err := actual.Send(ctx); !errors.Is(err, domain.ErrTurnNotFound) {
+					if err := actual.Send(ctx); !errors.Is(err, chatdomain.ErrTurnNotFound) {
 						t.Fatal("staged turn sent", err)
 					}
 				} else if result, err := actual.Result(ctx); err != nil || result.Code != "NOT_DISPATCHED" || result.Outcome != "cancelled" {
@@ -1293,7 +1293,7 @@ func (s *ComputerIngress) withdrawRead(ctx context.Context, operation string, in
 // readAccountOutcome renders what came of a call as its caller may rely on it:
 // only an explicit refusal is known, and any other failure stays unknown.
 func readAccountOutcome(err error) (*envelope.Outcome, error) {
-	var refusal intent.Refusal
+	var refusal computerdomain.IntentRefusal
 	if errors.As(err, &refusal) {
 		return &envelope.Outcome{Status: "refused", Code: refusal.Error()}, nil
 	}

@@ -1,6 +1,7 @@
 package connection
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
@@ -10,7 +11,7 @@ const BindingChanged = "CONNECTOR_SETUP_BINDING_CHANGED"
 
 // Admit checks the settings shown when the owner clicked Connect. Only the
 // exact pending key change may enter over an uncertain record.
-func Admit(origin *document.Object, binding connector.KeyBinding, tunnel string, key *connector.Secret, recovery *connector.KeyRecovery) (connector.Settings, connector.Refusal) {
+func Admit(origin *document.Object, binding connector.KeyBinding, tunnel string, key *connector.Secret, recovery *connector.KeyRecovery) (connector.Settings, domain.ConnectorRefusal) {
 	if origin == nil || binding.Revision == 0 || binding.ComputerID == "" || origin.Text("computer.computerId") != binding.ComputerID {
 		return connector.Settings{}, BindingChanged
 	}
@@ -21,9 +22,9 @@ func Admit(origin *document.Object, binding connector.KeyBinding, tunnel string,
 		key == nil && (recovery != nil || !sameTunnel(held, tunnel)):
 		return connector.Settings{}, BindingChanged
 	case held.Uncertain() && recovery == nil:
-		return connector.Settings{}, connector.RefusedUnknown
+		return connector.Settings{}, domain.ErrConnectorUnknown
 	case key == nil && held.Connector.Credential != connector.CredentialStored:
-		return connector.Settings{}, connector.RefusedCredential
+		return connector.Settings{}, domain.ErrConnectorCredential
 	case recovery != nil && (!held.CredentialFenced() || recovery.Revision != binding.Revision || recovery.Generation != held.Connector.Generation):
 		return connector.Settings{}, "CONNECTOR_RECOVERY_STALE"
 	}

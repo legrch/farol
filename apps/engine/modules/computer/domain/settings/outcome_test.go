@@ -130,7 +130,7 @@ var keeps = map[string]func(State) (Delta, error){
 	"another unknown write": func(s State) (Delta, error) { return MarkUnknown(s, "b") },
 	"drift": func(s State) (Delta, error) {
 		folder := s.Computer.Workspaces[1]
-		return Withdraw(s, []Observation{{WorkspaceID: "b", Root: folder.Root, RootIdentity: *folder.RootIdentity, AccessCheck: folder.AccessCheck, Verified: s.Step.Verified}}, Connector{})
+		return Withdraw(s, []Observation{{WorkspaceID: "b", Root: folder.Root, RootIdentity: *folder.RootIdentity, AccessCheck: folder.AccessCheck, Verified: s.Step.Verified}}, ConnectorRuntime{})
 	},
 	"reload": func(s State) (Delta, error) { return settle(s, s), nil },
 	"reload a verification of an unbound folder": func(s State) (Delta, error) {

@@ -3,6 +3,8 @@ package settings
 import (
 	"slices"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -21,7 +23,7 @@ func General(general *document.Object) Change {
 func Visit(id string) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		if !slices.Contains(steps, id) {
-			return nil, InputInvalid
+			return nil, domain.ErrSettingsInput
 		}
 		return step(bumped(d), id, kv("visited", true)), nil
 	}
@@ -32,7 +34,7 @@ func Visit(id string) Change {
 func Journey(current string, dismissed bool) Change {
 	return func(d *document.Object) (*document.Object, error) {
 		if !slices.Contains(steps, current) {
-			return nil, InputInvalid
+			return nil, domain.ErrSettingsInput
 		}
 		next := step(bumped(d), d.Text("setup.journey.currentStep"), kv("visited", true))
 		next = next.With("setup.journey", document.New(kv("currentStep", current),

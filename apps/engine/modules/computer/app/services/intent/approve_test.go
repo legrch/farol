@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -86,7 +88,7 @@ func TestApproveRefusalsAndUnknownOutcomes(t *testing.T) {
 			w.fail["claim"] = failure
 		}, "failure", true, false},
 		"policy": {func(w *world, _ *ApproveCommand, _ *context.Context, _ context.CancelFunc) {
-			w.fail["approve-0"] = intent.Refusal("POLICY")
+			w.fail["approve-0"] = domain.IntentRefusal("POLICY")
 		}, "refused POLICY", true, false},
 		"late cancel": {func(w *world, _ *ApproveCommand, _ *context.Context, stop context.CancelFunc) {
 			w.hooks["approve-0"] = stop

@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -130,7 +132,7 @@ type ConnectionResume interface {
 	Supersede()
 	Started(context.Context)
 	Ended(live bool)
-	GivesBack() connector.Refusal
+	GivesBack() domain.ConnectorRefusal
 	// Stop takes a Stop at once and waits for the start under way; Stopped ends
 	// it, also after an error.
 	Stop(context.Context) error

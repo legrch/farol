@@ -3,6 +3,8 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -26,12 +28,12 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 	s.mu.lock()
 	// Looked at under the lock which admits a start: none comes between.
 	if since := command.Since; since != nil {
-		var refusal connector.Refusal
+		var refusal domain.ConnectorRefusal
 		switch {
 		case s.running != nil || s.stop != nil:
-			refusal = connector.RefusedRunning
+			refusal = domain.ErrConnectorRunning
 		case s.acted > *since:
-			refusal = connector.RefusedAuthority
+			refusal = domain.ErrConnectorAuthority
 		}
 		if refusal != "" {
 			s.mu.unlock()
@@ -65,14 +67,14 @@ func (s *Capability) Stop(ctx context.Context, command capability.ConnectionStop
 			}
 			return other.result
 		case <-ctx.Done():
-			return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(connector.RefusedStopUnconfirmed))}
+			return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))}
 		}
 	}
 	mine := &stopping{done: make(chan struct{}), source: stopSource(command), finishes: command.Since != nil}
 	s.stop = mine
 	begun := s.begun
 	s.mu.unlock()
-	mine.result.ConnectionAnswer = answer(connector.RecordUnknown, string(connector.RefusedStopUnconfirmed))
+	mine.result.ConnectionAnswer = answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))
 	defer func() {
 		s.mu.lock()
 		s.stop = nil
@@ -148,20 +150,20 @@ func (s *Capability) stopNow(until context.Context, command capability.Connectio
 		case haltUntouched:
 			// A start under way was withdrawn: something did happen.
 			if !under {
-				return capability.ConnectionStopped{ConnectionAnswer: refused(connector.RefusedStopUnconfirmed)}
+				return capability.ConnectionStopped{ConnectionAnswer: refused(domain.ErrConnectorStopUnconfirmed)}
 			}
 		}
 	}
-	return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(connector.RefusedStopUnconfirmed))}
+	return capability.ConnectionStopped{ConnectionAnswer: answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))}
 }
 
 // barred is why an original stop refuses this Stop, empty where none does.
-func (s *Capability) barred(ctx context.Context, owner bool) connector.Refusal {
+func (s *Capability) barred(ctx context.Context, owner bool) domain.ConnectorRefusal {
 	if !s.restricting(ctx) {
 		return ""
 	}
 	if !owner || s.deps.Reservation.Held(ctx) {
-		return connector.RefusedStopUnconfirmed
+		return domain.ErrConnectorStopUnconfirmed
 	}
 	// No change is under way now. One may have ended between the two looks, so
 	// the journal is read again.

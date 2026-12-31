@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -57,15 +59,15 @@ func TestPublicationRefusesWhatWouldLoseAnUnknownOutcome(t *testing.T) {
 		write  Write
 		want   error
 	}{
-		"runtime dropped":                {unknown, setting("connectors.secureMcp.runtime", nil), Write{}, ConnectorUnknown},
-		"flag cleared":                   {unknown, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, ConnectorUnknown},
-		"made stale":                     {unknown, setting("computer.generation", uint64(5)), Write{}, ConnectorUnknown},
-		"send cleared":                   {pending, setting("setup.connect.outcomeUnknown", false), Write{}, ConnectorUnknown},
+		"runtime dropped":                {unknown, setting("connectors.secureMcp.runtime", nil), Write{}, domain.ErrSettingsConnectorUnknown},
+		"flag cleared":                   {unknown, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, domain.ErrSettingsConnectorUnknown},
+		"made stale":                     {unknown, setting("computer.generation", uint64(5)), Write{}, domain.ErrSettingsConnectorUnknown},
+		"send cleared":                   {pending, setting("setup.connect.outcomeUnknown", false), Write{}, domain.ErrSettingsConnectorUnknown},
 		"send proven":                    {pending, setting("setup.connect.outcomeUnknown", false), Write{Proven: true}, nil},
-		"runtime dropped under the flag": {pending, setting("connectors.secureMcp.runtime", nil), Write{}, ConnectorUnknown},
+		"runtime dropped under the flag": {pending, setting("connectors.secureMcp.runtime", nil), Write{}, domain.ErrSettingsConnectorUnknown},
 		"unrelated":                      {unknown, setting("general.openAtLaunch", "computer"), Write{}, nil},
-		"not a document":                 {d, setting("computer.name", ""), Write{}, InputInvalid},
-		"the rule refused":               {d, func(*document.Object) (*document.Object, error) { return nil, FolderMissing }, Write{}, InputInvalid},
+		"not a document":                 {d, setting("computer.name", ""), Write{}, domain.ErrSettingsInput},
+		"the rule refused":               {d, func(*document.Object) (*document.Object, error) { return nil, domain.ErrFolderMissing }, Write{}, domain.ErrSettingsInput},
 	} {
 		if _, err := Publication(row.before, row.change, row.write); !errors.Is(err, row.want) {
 			t.Error(name, err)
@@ -118,11 +120,11 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 		want   error
 	}{
 		"the stop":                 {unknown, stopped(false), nil},
-		"the flag kept by nothing": {unknown, stopped(true), ConnectorUnknown},
-		"the flag alone":           {unknown, setting("setup.connect.outcomeUnknown", false), ConnectorUnknown},
-		"a runtime put in place":   {unknown, setting("connectors.secureMcp.runtime.state", "ready"), ConnectorUnknown},
+		"the flag kept by nothing": {unknown, stopped(true), domain.ErrSettingsConnectorUnknown},
+		"the flag alone":           {unknown, setting("setup.connect.outcomeUnknown", false), domain.ErrSettingsConnectorUnknown},
+		"a runtime put in place":   {unknown, setting("connectors.secureMcp.runtime.state", "ready"), domain.ErrSettingsConnectorUnknown},
 		"no unknown runtime": {d.With("setup.connect.outcomeUnknown", true), setting("setup.connect.outcomeUnknown", false),
-			ConnectorUnknown},
+			domain.ErrSettingsConnectorUnknown},
 	} {
 		next, err := Publication(row.before, row.change, Write{Settling: true})
 		if !errors.Is(err, row.want) {
@@ -132,7 +134,7 @@ func TestPublicationSettlesOnlyTheStopOfAnUnknownRuntime(t *testing.T) {
 			t.Error(name, "still unknown")
 		}
 		// No other proof admits any write over an unknown runtime.
-		if _, err := Publication(row.before, row.change, Write{Proven: true}); Unsettled(row.before) && !errors.Is(err, ConnectorUnknown) {
+		if _, err := Publication(row.before, row.change, Write{Proven: true}); Unsettled(row.before) && !errors.Is(err, domain.ErrSettingsConnectorUnknown) {
 			t.Error(name, "admitted without the settling proof", err)
 		}
 	}
@@ -165,12 +167,12 @@ func TestPublicationKeepsAnUnknownOutcomeWhereAccessIsTakenAway(t *testing.T) {
 		narrow := before.With("computer.commands", "none")
 		if _, err := Publication(narrow, Ruled(func(s State) (Delta, error) {
 			return SetCommands(s, authority.WorkspaceCommands)
-		}), Write{}); !errors.Is(err, ConnectorUnknown) {
+		}), Write{}); !errors.Is(err, domain.ErrSettingsConnectorUnknown) {
 			t.Error(name, "commands given", err)
 		}
 		if _, err := Publication(before, Ruled(func(s State) (Delta, error) {
 			return SetPolicy(s, authority.LegacyProtectedFiles)
-		}), Write{}); !errors.Is(err, ConnectorUnknown) {
+		}), Write{}); !errors.Is(err, domain.ErrSettingsConnectorUnknown) {
 			t.Error(name, "another file policy", err)
 		}
 	}

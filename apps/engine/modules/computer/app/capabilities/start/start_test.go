@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
@@ -45,7 +47,7 @@ func TestASecondStartIsRefusedAtOnce(t *testing.T) {
 		t.Fatal(first.Code)
 	}
 	for _, outcome := range []capability.ConnectionAnswer{second, held} {
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedRunning) {
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorRunning) {
 			t.Fatal(outcome.Status, outcome.Code)
 		}
 	}
@@ -156,7 +158,7 @@ func TestAStartAndARepairHaveARowOfTheirOwn(t *testing.T) {
 // The log reads an end without a code as done.
 func TestWhatWasNotDoneIsNeverToldAsDone(t *testing.T) {
 	for _, status := range []connector.RecordStatus{connector.RecordRefused, connector.RecordUnknown} {
-		if end := startEnd(capability.ConnectionAnswer{Status: status}); end.code != string(connector.RefusedStart) {
+		if end := startEnd(capability.ConnectionAnswer{Status: status}); end.code != string(domain.ErrConnectorStart) {
 			t.Fatal(status, end)
 		}
 	}
@@ -166,7 +168,7 @@ func TestStartRequiresRecoveryEvidenceForARecoveryAndRefusesAnUnknownIntent(t *t
 	for _, intent := range []connector.StartIntent{connector.RecoverAfterLoss, 255} {
 		w, s := newWorld(t, "stopped")
 		got := run(t, s, intent)
-		if got.Status != connector.RecordRefused || got.Code != string(connector.RefusedAuthority) || len(w.calls()) != 0 {
+		if got.Status != connector.RecordRefused || got.Code != string(domain.ErrConnectorAuthority) || len(w.calls()) != 0 {
 			t.Fatalf("intent %d: %v %v %v", intent, got.Status, got.Code, w.calls())
 		}
 	}

@@ -41,6 +41,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -61,7 +63,7 @@ const (
 )
 
 // errStopUnconfirmed answers a halt which did not end confirmed.
-var errStopUnconfirmed = errors.New(string(connector.RefusedStopUnconfirmed))
+var errStopUnconfirmed = errors.New(string(domain.ErrConnectorStopUnconfirmed))
 
 var (
 	_ capability.ConnectionStarts = (*Capability)(nil)
@@ -284,7 +286,7 @@ func answer(status connector.RecordStatus, code string) capability.ConnectionAns
 	return capability.ConnectionAnswer{Status: status, Code: code}
 }
 
-func refused(code connector.Refusal) capability.ConnectionAnswer {
+func refused(code domain.ConnectorRefusal) capability.ConnectionAnswer {
 	return answer(connector.RecordRefused, string(code))
 }
 

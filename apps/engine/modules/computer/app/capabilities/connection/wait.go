@@ -3,6 +3,8 @@ package connection
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -115,7 +117,7 @@ func (s *Capability) askAgain() {
 	halted := s.deps.Starts.Stop(s.ctx, capability.ConnectionStop{Owner: owed.owner, Since: &owed.since})
 	switch {
 	// An attempt under way may yet do nothing: that is asked about again.
-	case halted.Code == client.TunnelEarlierClient, halted.Code == string(connector.RefusedRunning):
+	case halted.Code == client.TunnelEarlierClient, halted.Code == string(domain.ErrConnectorRunning):
 		s.asked(owed)
 	case halted.Status != Done:
 		s.paid(owed, false)

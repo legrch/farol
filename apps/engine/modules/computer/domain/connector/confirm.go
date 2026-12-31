@@ -1,6 +1,9 @@
 package connector
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
 
 // Confirmation records that ChatGPT reached Farol over this tunnel with this
 // key. It grants nothing: every call is authorised on its own.
@@ -22,7 +25,7 @@ func (c Connector) Confirmed() bool {
 func Confirm(settings Settings, now string) (Delta, error) {
 	connector := settings.Connector
 	if connector.TunnelID == nil {
-		return Delta{}, RefusedInput
+		return Delta{}, domain.ErrConnectorInput
 	}
 	if connector.Confirmed() {
 		return Delta{}, nil

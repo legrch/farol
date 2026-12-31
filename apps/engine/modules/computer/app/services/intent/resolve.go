@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
@@ -27,44 +29,44 @@ func (r resolution) Resolve(ctx context.Context, cmd ResolveCommand) (*ResolveRe
 	s.deps.Effects.Lock()
 	defer s.deps.Effects.Unlock()
 	if ctx == nil || ctx.Err() != nil {
-		return nil, intent.Refusal("read_intent_selection_invalid")
+		return nil, domain.IntentRefusal("read_intent_selection_invalid")
 	}
 	c, err := s.lookup(cmd.Receipt)
 	if err != nil {
 		return nil, err
 	}
 	if c.withdrawn || c.account == nil || c.accountReceipt == nil {
-		return nil, intent.Refusal("read_intent_account_not_approved")
+		return nil, domain.IntentRefusal("read_intent_account_not_approved")
 	}
 	if c.modelCapture != nil {
 		if c.modelInput != cmd.Digest {
-			return nil, intent.Refusal("read_intent_selection_conflict")
+			return nil, domain.IntentRefusal("read_intent_selection_conflict")
 		}
 		return &ResolveResult{Capture: *c.modelCapture}, nil
 	}
 	if c.promoted != nil {
-		return nil, intent.Refusal("read_intent_already_promoted")
+		return nil, domain.IntentRefusal("read_intent_already_promoted")
 	}
 	if !s.deps.Root.Active(c.fence) {
-		return nil, intent.Refusal("read_intent_authority_withdrawn")
+		return nil, domain.IntentRefusal("read_intent_authority_withdrawn")
 	}
 	catalogue, err := r.catalogue()
 	if err != nil {
-		return nil, intent.Refusal("read_intent_selection_invalid")
+		return nil, domain.IntentRefusal("read_intent_selection_invalid")
 	}
 	capture, err := catalogue.Resolve(cmd.Request, c.accountReceipt.PrincipalKey)
 	if err != nil {
-		return nil, intent.Refusal(err.Error())
+		return nil, domain.IntentRefusal(err.Error())
 	}
 	if ctx.Err() != nil {
-		return nil, intent.Refusal("read_intent_selection_expired")
+		return nil, domain.IntentRefusal("read_intent_selection_expired")
 	}
 	if err = s.deps.Claim(cmd.OperationID); err != nil {
 		return nil, err
 	}
 	out := *capture
 	if !r.valid(out) {
-		return nil, intent.Refusal("read_intent_selection_invalid")
+		return nil, domain.IntentRefusal("read_intent_selection_invalid")
 	}
 	// Retain the detached output and canonical request digest, not another full
 	// configuration snapshot per preview. Wire arrays retain order in the digest.

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"reflect"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestPublishStopAnswersLikeTheDesktop(t *testing.T) {
@@ -85,12 +87,12 @@ func TestSettlingChangesNothingWithoutAnUnknownRuntime(t *testing.T) {
 // the flag beside an unknown runtime has that runtime alone as its cause.
 func TestNoKeyChangeStandsBesideAnUnknownRuntime(t *testing.T) {
 	unknown := observed(t, fresh(), RuntimeUnknown)
-	if _, err := BeginCredential(unknown); !errors.Is(err, RefusedUnknown) {
+	if _, err := BeginCredential(unknown); !errors.Is(err, domain.ErrConnectorUnknown) {
 		t.Fatal("a key change over an unknown runtime", err)
 	}
 	fenced := wrote(t, fresh())(BeginCredential(fresh()))
 	for _, state := range []RuntimeState{RuntimeUnknown, RuntimeReady} {
-		if _, err := ObserveRuntime(fenced, RuntimeObservation{State: state, ComputerGeneration: 7}, recordNow); !errors.Is(err, RefusedUnknown) {
+		if _, err := ObserveRuntime(fenced, RuntimeObservation{State: state, ComputerGeneration: 7}, recordNow); !errors.Is(err, domain.ErrConnectorUnknown) {
 			t.Fatal("a runtime over a key change", state, err)
 		}
 	}

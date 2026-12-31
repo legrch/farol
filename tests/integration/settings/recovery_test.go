@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/boot/container"
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	authoritycap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/authority"
@@ -662,7 +664,7 @@ func TestDirectCommandConsent(t *testing.T) {
 	c.off("withdraw")
 	for id, generation := range map[string]*uint64{"missing": nil, "stale": &old} {
 		got := c.commands(id, "workspace", generation)
-		if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) {
+		if got.Status != "refused" || got.Code == nil || *got.Code != string(domain.ErrAuthorityMoved) {
 			t.Fatal(id, got.Status, got.Code)
 		}
 		c.assertOff()
@@ -802,7 +804,7 @@ func TestCommandWithdrawalRereadsAfterUnknownSave(t *testing.T) {
 	}
 	c.unconfirmed = true
 	got := c.commands("workspace", "workspace", new(shown.Document.Count("computer.commandGeneration")))
-	if got.Status != "refused" || got.Code == nil || *got.Code != string(settings.AuthorityMoved) || !document.Same(c.saved(), before) {
+	if got.Status != "refused" || got.Code == nil || *got.Code != string(domain.ErrAuthorityMoved) || !document.Same(c.saved(), before) {
 		t.Fatal(got.Status, got.Code, c.saved().Text("computer.commands"))
 	}
 	if current := c.owner.Snapshot(ctx); current.Unread || current.Document.Text("computer.commands") != "none" {

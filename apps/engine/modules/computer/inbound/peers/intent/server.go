@@ -13,6 +13,8 @@ import (
 	"errors"
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -126,7 +128,7 @@ func (c *Server) Withdraw(ctx context.Context, request WithdrawRequest) (*Withdr
 
 // classified names a known refusal by its kind and keeps every other error.
 func classified(err error) error {
-	var refusal intent.Refusal
+	var refusal domain.IntentRefusal
 	if errors.As(err, &refusal) {
 		return failure.Wrap(failure.Refused, refusal.Error(), err)
 	}

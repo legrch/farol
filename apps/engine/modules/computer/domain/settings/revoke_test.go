@@ -3,6 +3,8 @@ package settings
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -126,7 +128,7 @@ func TestOnlyAChosenLossIsAnnounced(t *testing.T) {
 		lowers bool
 	}{
 		"nothing":   {func(d *document.Object) (*document.Object, error) { return d, nil }, false},
-		"refused":   {func(*document.Object) (*document.Object, error) { return nil, InputInvalid }, false},
+		"refused":   {func(*document.Object) (*document.Object, error) { return nil, domain.ErrSettingsInput }, false},
 		"read only": {func(d *document.Object) (*document.Object, error) { return refolded(d, "access", "read"), nil }, true},
 	} {
 		got := Lowers(d, row.change, 0)

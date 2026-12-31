@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -27,10 +28,10 @@ type CheckCommand struct {
 func Check(state State, cmd CheckCommand) (Delta, error) {
 	current := state.Folder(cmd.WorkspaceID)
 	if current == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	if state.Computer.Generation != cmd.ExpectedGeneration || !cmd.Expected.matches(current) {
-		return Delta{}, RootChanged
+		return Delta{}, domain.ErrRootChanged
 	}
 	updated := *current
 	updated.AccessCheck = nil
@@ -73,9 +74,9 @@ func bindable(computer snapshot.Computer, workspace *snapshot.Workspace) error {
 	}
 	switch {
 	case served >= authority.ApprovedWorkspaces:
-		return FoldersFull
+		return domain.ErrFoldersFull
 	case len(workspace.ExcludedPaths) > 0 && excluded > authority.ApprovedExclusions:
-		return InputInvalid
+		return domain.ErrSettingsInput
 	}
 	return nil
 }
@@ -85,10 +86,10 @@ func bindable(computer snapshot.Computer, workspace *snapshot.Workspace) error {
 func Bind(state State, cmd BindCommand) (Delta, error) {
 	current := state.Folder(cmd.WorkspaceID)
 	if current == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	if state.Revision != cmd.ExpectedRevision || current.Root != cmd.ExpectedRoot || current.RootIdentity != nil {
-		return Delta{}, RootChanged
+		return Delta{}, domain.ErrRootChanged
 	}
 	if err := bindable(state.Computer, current); err != nil {
 		return Delta{}, err
@@ -123,14 +124,14 @@ type VerifyCommand struct {
 func Verify(state State, cmd VerifyCommand) (Delta, error) {
 	current := state.Folder(cmd.WorkspaceID)
 	if current == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	if cmd.Unmarked && state.Step.OutcomeUnknown {
-		return Delta{}, CheckOutdated
+		return Delta{}, domain.ErrCheckOutdated
 	}
 	if cmd.ExpectedGeneration != nil && state.Computer.Generation != *cmd.ExpectedGeneration ||
 		cmd.ExpectedRoot != nil && current.Root != *cmd.ExpectedRoot {
-		return Delta{}, RootChanged
+		return Delta{}, domain.ErrRootChanged
 	}
 	if err := bindable(state.Computer, current); err != nil {
 		return Delta{}, err

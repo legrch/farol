@@ -3,6 +3,8 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -27,7 +29,7 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 	// withdrawal ends it.
 	told, err := deps.Desktop.Resources(a.ctx)
 	if err != nil {
-		return a.unreachable(runtime, "configure", connector.RefusedConfigure)
+		return a.unreachable(runtime, "configure", domain.ErrConnectorConfigure)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
@@ -42,11 +44,11 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 			// The effect is unknown whether or not it can be recorded.
 			runtime.Phase = "configure"
 			a.record(connector.RuntimeUnknown, runtime.Generation(), computer)
-			return a.unknown(connector.RefusedUnknown)
+			return a.unknown(domain.ErrConnectorUnknown)
 		}
 		// A refused step wrote nothing: it is recorded whatever refused it,
 		// which withdraws the live proof.
-		return a.unreachable(runtime, "configure", connector.RefusedConfigure)
+		return a.unreachable(runtime, "configure", domain.ErrConnectorConfigure)
 	}
 	if !a.permitted() {
 		return a.withdrawn()
@@ -55,7 +57,7 @@ func (a *attempt) tunnel(held connector.Settings, selected tunnel.Executable, re
 	if err := deps.Tunnel.Doctor(a.ctx, client.TunnelDoctor{Executable: selected, Check: question(a.permitted)}); err != nil {
 		// The doctor only reads, so a lost answer of it leaves no effect to keep
 		// as unknown: it is unreachable too.
-		return a.unreachable(runtime, "doctor", connector.RefusedDoctor)
+		return a.unreachable(runtime, "doctor", domain.ErrConnectorDoctor)
 	}
 	// Nothing is launched once the drain of a Quit or a Stop began.
 	if !a.permitted() {

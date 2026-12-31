@@ -9,6 +9,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/reservation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/slot"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
@@ -531,7 +533,7 @@ func TestTakingAccessAwayWaitsForNoStop(t *testing.T) {
 		"a runtime of unknown outcome": {func(w *world) {
 			w.saved = w.saved.With("connectors.secureMcp.runtime.state", "outcome_unknown").
 				With("connectors.secureMcp.attachment", nil)
-		}, []any{Refused, settings.ConnectorUnknown.Error()}},
+		}, []any{Refused, domain.ErrSettingsConnectorUnknown.Error()}},
 		"a connector write of unknown outcome": {func(w *world) {
 			w.saved, w.running = w.saved.With("setup.connect.outcomeUnknown", true), true
 		}, refused},

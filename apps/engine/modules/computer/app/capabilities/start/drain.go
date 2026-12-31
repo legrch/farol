@@ -3,6 +3,8 @@ package start
 import (
 	"context"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -18,16 +20,16 @@ func (s *Capability) Drain(ctx context.Context) capability.ConnectionAnswer {
 	kept := context.WithoutCancel(ctx)
 	// An original stop that is pending is not crossed.
 	if !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) || !s.stopClear(kept) {
-		return refused(connector.RefusedAuthority)
+		return refused(domain.ErrConnectorAuthority)
 	}
 	switch _, end := s.turned(kept, order{ended: connector.EndedByChange, source: logOwner, own: true}, new(connector.StartRevision)); end {
 	case haltConfirmed:
 		return answer(connector.RecordDone, "")
 	// The look which counts is the halt's own: what it did not begin is refused.
 	case haltUntouched:
-		return refused(connector.RefusedAuthority)
+		return refused(domain.ErrConnectorAuthority)
 	case haltHeld:
 		return answer(connector.RecordUnknown, string(end.unconfirmed()))
 	}
-	return answer(connector.RecordUnknown, string(connector.RefusedStopUnconfirmed))
+	return answer(connector.RecordUnknown, string(domain.ErrConnectorStopUnconfirmed))
 }

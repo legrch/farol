@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -62,7 +64,7 @@ type world struct {
 	// record is what the resume was last told of the owner's Stop.
 	record connector.StopRecord
 	// keeps is why the resume gives nothing back to the folder flow.
-	keeps connector.Refusal
+	keeps domain.ConnectorRefusal
 	// halting, where set, is entered by a Stop's halt, which then waits for halted.
 	halting, halted chan struct{}
 	// haltTaken says that a Stop has taken the two.
@@ -296,7 +298,7 @@ func (r resumes) Ended(live bool) {
 	}
 }
 
-func (r resumes) GivesBack() connector.Refusal { r.note("gives back"); return r.keeps }
+func (r resumes) GivesBack() domain.ConnectorRefusal { r.note("gives back"); return r.keeps }
 
 func (r resumes) Stop(context.Context) error {
 	r.note("resume stop")

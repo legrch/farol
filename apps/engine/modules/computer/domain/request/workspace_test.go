@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/settings"
 )
 
 // The desktop rows through the table's own decoding and spelling. The rows
@@ -43,7 +42,7 @@ func TestSettingsRowsThroughTheTable(t *testing.T) {
 			facts["connect"] = map[string]any{"outcomeUnknown": connector["connectUnknown"]}
 		}
 		answer, err := apply(t, facts, kind, row.Command)
-		var refusal settings.Refusal
+		var refusal domain.SettingsRefusal
 		if errors.As(err, &refusal) {
 			if string(refusal) != row.Refusal {
 				t.Error(row.Name, refusal, row.Refusal)

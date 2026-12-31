@@ -1,6 +1,7 @@
 package connector
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -26,13 +27,13 @@ func RecoveryRefusal(recovery string) error {
 	case "settled":
 		return nil
 	case "pending_operation":
-		return RefusedRecoveryPending
+		return domain.ErrConnectorRecoveryPending
 	case "operation_unknown":
-		return RefusedUnknown
+		return domain.ErrConnectorUnknown
 	case "authority_unknown":
-		return RefusedRecoveryAuthority
+		return domain.ErrConnectorRecoveryAuthority
 	}
-	return RefusedRecovery
+	return domain.ErrConnectorRecovery
 }
 
 // SessionEnd is why Farol closed a connector session.

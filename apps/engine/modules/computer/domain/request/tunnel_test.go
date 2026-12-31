@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/domain"
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
 // widen spells the facts of a connector row as the table reads them.
@@ -45,7 +44,7 @@ func TestConnectorRowsThroughTheTable(t *testing.T) {
 		ran[row.Op] = true
 		delta, err := apply(t, widen(row.Settings), row.Op, row.Input)
 		answer := any(map[string]any{"delta": delta})
-		var refusal connector.Refusal
+		var refusal domain.ConnectorRefusal
 		if errors.As(err, &refusal) {
 			answer = map[string]any{"refusal": string(refusal)}
 		} else if err != nil {

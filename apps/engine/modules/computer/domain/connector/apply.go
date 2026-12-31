@@ -1,6 +1,10 @@
 package connector
 
-import "encoding/json"
+import (
+	"encoding/json"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
 
 // Apply settles a connector write the way the Settings writer commits it: live
 // records the write left stale are withdrawn, and a write that would erase an
@@ -12,7 +16,7 @@ func Apply(before, next Settings, proven bool) (Delta, error) {
 		after.Revision++
 	}
 	if erasesUnknown(before, after, proven) {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	return diff(before, after), nil
 }

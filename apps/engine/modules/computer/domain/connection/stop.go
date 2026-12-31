@@ -1,6 +1,6 @@
 package connection
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
+import "github.com/legrch/farol/apps/engine/modules/computer/domain"
 
 // Stopper is who asks for a Stop.
 type Stopper string
@@ -25,7 +25,7 @@ const CodeEarlierClient = "CONNECTOR_EARLIER_CLIENT_ENDING"
 // Withdrawn reports the code of a start that a Stop can speak for.
 func Withdrawn(code string) bool {
 	switch code {
-	case CodeEarlierClient, string(connector.RefusedUnknown), string(connector.RefusedStart):
+	case CodeEarlierClient, string(domain.ErrConnectorUnknown), string(domain.ErrConnectorStart):
 		return true
 	}
 	return false

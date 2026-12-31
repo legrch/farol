@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -129,7 +131,7 @@ func TestACheckOfTheSavedCodexIsNoneOfAnother(t *testing.T) {
 		"the same one again": d.With("nativeHosts.codex.verifiedAt", "2030-01-01T00:00:00.000Z"),
 		"none":               d.With("nativeHosts.codex", nil),
 	} {
-		if _, err := keep(other); !errors.Is(err, AuthorityMoved) {
+		if _, err := keep(other); !errors.Is(err, domain.ErrAuthorityMoved) {
 			t.Error(name, err)
 		}
 	}

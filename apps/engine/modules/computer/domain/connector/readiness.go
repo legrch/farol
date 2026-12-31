@@ -1,5 +1,7 @@
 package connector
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 // Configured reports that the connector has everything a start needs.
 func (c Connector) Configured() bool {
 	return c.TunnelClient != nil && c.TunnelID != nil && c.Credential == CredentialStored
@@ -69,7 +71,7 @@ func withdrawn(connector Connector) Connector {
 func ObserveRuntime(settings Settings, observed RuntimeObservation, now string) (Delta, error) {
 	connector := settings.Connector
 	if !connector.Configured() || observed.ComputerGeneration != settings.Computer.Generation {
-		return Delta{}, RefusedInput
+		return Delta{}, domain.ErrConnectorInput
 	}
 	next := settings
 	next.Revision++

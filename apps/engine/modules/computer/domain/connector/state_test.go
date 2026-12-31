@@ -10,10 +10,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 const (
@@ -110,7 +116,7 @@ func replay[I any](t *testing.T, op string, rule func(Settings, I) (Delta, error
 			before := generic(t, row.Settings)
 			delta, err := rule(row.Settings, input)
 			answer := map[string]any{"delta": delta}
-			var refusal Refusal
+			var refusal domain.ConnectorRefusal
 			if errors.As(err, &refusal) {
 				if !delta.Unchanged() {
 					t.Errorf("a refusal carries a change")
@@ -211,7 +217,7 @@ func refused(t *testing.T, err error) any {
 	if err == nil {
 		return map[string]any{}
 	}
-	var refusal Refusal
+	var refusal domain.ConnectorRefusal
 	if !errors.As(err, &refusal) {
 		t.Fatalf("unclassified: %v", err)
 	}
@@ -241,5 +247,70 @@ func TestAnOutcomeSaysWhatWasWritten(t *testing.T) {
 		if got != want {
 			t.Error(got, want)
 		}
+	}
+}
+
+// declaredRefusals reads the constants of ConnectorRefusal from the source of the errors, so a
+// new code cannot be added without a row that records TypeScript's side of it.
+func declaredRefusals(t *testing.T) []string {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), "../errors.go", nil, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	ast.Inspect(file, func(node ast.Node) bool {
+		value, ok := node.(*ast.ValueSpec)
+		if !ok {
+			return true
+		}
+		if kind, ok := value.Type.(*ast.Ident); !ok || kind.Name != "ConnectorRefusal" {
+			return true
+		}
+		for _, expression := range value.Values {
+			literal, ok := expression.(*ast.BasicLit)
+			if !ok {
+				t.Fatal("a refusal is not a literal")
+			}
+			code, err := strconv.Unquote(literal.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			codes = append(codes, code)
+		}
+		return true
+	})
+	slices.Sort(codes)
+	return codes
+}
+
+func TestEveryRefusalHasARow(t *testing.T) {
+	// Withheld access and the owner's Disconnect over a folder change are Go's
+	// own: the desktop never decided over them.
+	// The health check and the choice of a client moved here with their own tables.
+	recorded := []string{string(domain.ErrConnectorWithheld), string(domain.ErrConnectorDisconnected),
+		string(domain.ErrConnectorAppNotReady), string(domain.ErrConnectorExited), string(domain.ErrConnectorStop)}
+	note := func(value any) {
+		if object, ok := value.(map[string]any); ok {
+			if code, ok := object["refusal"].(string); ok && !slices.Contains(recorded, code) {
+				recorded = append(recorded, code)
+			}
+		}
+	}
+	for _, row := range recordRows(t) {
+		var input any
+		decodeExact(t, row.Input, &input)
+		note(input)
+		note(row.Answer)
+	}
+	for _, row := range verdictRows(t) {
+		note(row.Answer)
+	}
+	slices.Sort(recorded)
+	if declared := declaredRefusals(t); !slices.Equal(declared, recorded) {
+		t.Fatalf("declared %v\nrecorded %v", declared, recorded)
+	}
+	if domain.ErrConnectorInput.Error() != "SETTINGS_INPUT_INVALID" {
+		t.Fatal("a refusal reads as its code")
 	}
 }

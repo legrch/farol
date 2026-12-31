@@ -1,4 +1,4 @@
-package intent
+package domain
 
 import (
 	"errors"
@@ -7,8 +7,8 @@ import (
 )
 
 func TestIntentRefusalReportsItsTextThroughAWrap(t *testing.T) {
-	refusal := Refusal("busy")
-	var found Refusal
+	refusal := IntentRefusal("busy")
+	var found IntentRefusal
 	if refusal.Error() != "busy" || !errors.As(fmt.Errorf("promote: %w", refusal), &found) || found != refusal || !errors.Is(found, refusal) {
 		t.Fatal(refusal.Error(), found)
 	}

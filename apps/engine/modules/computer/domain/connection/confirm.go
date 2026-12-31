@@ -3,6 +3,8 @@ package connection
 import (
 	"strconv"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -33,7 +35,7 @@ func Capture(c connector.Connector, generation string) *Call {
 // Returning to the same selection is allowed, even at a later revision.
 func (call Call) Confirm(current connector.Settings, at string) (connector.Delta, error) {
 	if current.Connector.TunnelID == nil || identified(current.Connector) != call {
-		return connector.Delta{}, connector.RefusedAppChanged
+		return connector.Delta{}, domain.ErrConnectorAppChanged
 	}
 	return connector.Confirm(current, at)
 }

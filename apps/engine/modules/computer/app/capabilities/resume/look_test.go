@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -37,7 +39,7 @@ func TestAStartBeyondTheLimitIsOwed(t *testing.T) {
 }
 
 func TestALaunchRefusedForWhatHoldsNowIsAskedAgain(t *testing.T) {
-	for _, code := range []connector.Refusal{connector.RefusedRunning, connector.RefusedAuthority} {
+	for _, code := range []domain.ConnectorRefusal{domain.ErrConnectorRunning, domain.ErrConnectorAuthority} {
 		t.Run(string(code), func(t *testing.T) {
 			busy := func(context.Context) capability.ConnectionAnswer {
 				return capability.ConnectionAnswer{Status: connector.RecordRefused, Code: string(code)}

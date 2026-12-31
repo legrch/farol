@@ -3,6 +3,7 @@ package start
 import (
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/request"
@@ -10,7 +11,7 @@ import (
 
 // unreachable records a step that failed in a known way. A step that a
 // withdrawal overtook and that did nothing says nothing about the runtime.
-func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal connector.Refusal) capability.ConnectionAnswer {
+func (a *attempt) unreachable(runtime connector.Attempt, phase string, refusal domain.ConnectorRefusal) capability.ConnectionAnswer {
 	if !a.permitted() {
 		return a.withdrawn()
 	}
@@ -34,7 +35,7 @@ func (a *attempt) observeClient(runtime connector.Attempt, started *client.Tunne
 		return a.withdrawn()
 	}
 	if err != nil && !a.sent {
-		return a.unreachable(runtime, "start", connector.RefusedStart)
+		return a.unreachable(runtime, "start", domain.ErrConnectorStart)
 	}
 	if err != nil || started == nil {
 		running := deps.Tunnel.State().RuntimeGeneration
@@ -52,7 +53,7 @@ func (a *attempt) observeClient(runtime connector.Attempt, started *client.Tunne
 		if earlierClient(err) {
 			return a.unknown(refusedEarlierClient)
 		}
-		return a.unknown(connector.RefusedUnknown)
+		return a.unknown(domain.ErrConnectorUnknown)
 	}
 	if recorded.Status != connector.RecordDone {
 		return a.unrecorded(recorded)

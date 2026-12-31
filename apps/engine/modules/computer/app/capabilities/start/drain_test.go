@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -64,7 +66,7 @@ func TestADrainThatIsNotConfirmedIsUnknown(t *testing.T) {
 		w.running, w.reserved, w.claimed = true, true, true
 		w.answers[fails] = "fail"
 		outcome := drained(t, s, context.Background())
-		if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedStopUnconfirmed) {
+		if outcome.Status != connector.RecordUnknown || outcome.Code != string(domain.ErrConnectorStopUnconfirmed) {
 			t.Fatal(fails, outcome.Status, outcome.Code)
 		}
 	}
@@ -88,7 +90,7 @@ func TestADrainThatBeganNothingIsRefused(t *testing.T) {
 		w.running, w.reserved, w.claimed = true, true, true
 		w.hooks["original-stop"] = func() { w.answers["original-stop"] = second }
 		outcome := drained(t, s, context.Background())
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorAuthority) || !w.running ||
 			!slices.Equal(w.calls(), []string{"original-stop", "original-stop"}) {
 			t.Fatal(second, outcome.Status, outcome.Code, w.calls())
 		}
@@ -109,7 +111,7 @@ func TestADrainWithoutItsHoldsStopsNothing(t *testing.T) {
 		w.running = true
 		given(w)
 		outcome := drained(t, s, context.Background())
-		if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedAuthority) || !w.running ||
+		if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorAuthority) || !w.running ||
 			w.called("begin-stop") || w.called("close-session") {
 			t.Fatal(name, outcome.Status, outcome.Code, w.calls())
 		}

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestRecordCredentialAnswersLikeTheDesktop(t *testing.T) {
@@ -109,16 +111,16 @@ func TestAnotherClientIsRefusedOverAnUnknownOutcomeAndUnderARunningOne(t *testin
 		want     error
 	}{
 		"nothing is open":                      {func(*testing.T) Settings { return fresh() }, false, nil},
-		"a client runs":                        {func(*testing.T) Settings { return fresh() }, true, RefusedStop},
-		"a key change of unknown outcome":      {fenced, false, RefusedUnknown},
-		"a start of unknown outcome":           {lost, false, RefusedUnknown},
-		"the unknown comes before the running": {lost, true, RefusedUnknown},
+		"a client runs":                        {func(*testing.T) Settings { return fresh() }, true, domain.ErrConnectorStop},
+		"a key change of unknown outcome":      {fenced, false, domain.ErrConnectorUnknown},
+		"a start of unknown outcome":           {lost, false, domain.ErrConnectorUnknown},
+		"the unknown comes before the running": {lost, true, domain.ErrConnectorUnknown},
 	} {
 		settings := row.settings(t)
 		if got := AdmitClient(settings, row.running); got != row.want {
 			t.Errorf("%s: %v, want %v", name, got, row.want)
 		}
-		if _, err := SelectClient(settings, ClientSelection{Version: "2"}, recordNow); (err == nil) != (row.want != error(RefusedUnknown)) {
+		if _, err := SelectClient(settings, ClientSelection{Version: "2"}, recordNow); (err == nil) != (row.want != error(domain.ErrConnectorUnknown)) {
 			t.Errorf("%s: the record says %v", name, err)
 		}
 	}

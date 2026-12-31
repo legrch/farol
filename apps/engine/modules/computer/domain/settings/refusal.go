@@ -3,35 +3,7 @@ package settings
 import (
 	"errors"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
-)
-
-// Refusal is a known refusal: the settings are unchanged.
-type Refusal string
-
-func (r Refusal) Error() string {
-	return string(r)
-}
-
-const (
-	InputInvalid  Refusal = "SETTINGS_INPUT_INVALID"
-	RootProtected Refusal = "WORKSPACE_SELECTION_PROTECTED"
-	FolderMissing Refusal = "WORKSPACE_NOT_FOUND"
-	RootChanged   Refusal = "WORKSPACE_ROOT_CHANGED"
-	// CheckOutdated refuses the record of a check that a file effect of unknown
-	// outcome overtook. The folder is checked again.
-	CheckOutdated Refusal = "WORKSPACE_VERIFICATION_FAILED"
-	// FoldersFull refuses a folder past the number a publication serves.
-	FoldersFull Refusal = "WORKSPACE_LIMIT_REACHED"
-	// ConnectorUnknown refuses a change that would clear a connector outcome
-	// which is still unknown.
-	ConnectorUnknown Refusal = "CONNECTOR_RUNTIME_OUTCOME_UNKNOWN"
-	// AuthorityMoved refuses a change that was decided over settings which are no
-	// longer the saved ones.
-	AuthorityMoved Refusal = "AUTHORITY_CHANGE_IN_PROGRESS"
-	// HostIncompatible refuses a Codex that proves less than the saved one, which
-	// is still there.
-	HostIncompatible Refusal = "CODEX_HOST_INCOMPATIBLE"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 // CodeUnavailable is the code of an error that no rule ruled.
@@ -40,16 +12,16 @@ const CodeUnavailable = "SETTINGS_UNAVAILABLE"
 // refusals are what a rule may answer with. Another one means the rule
 // could not read the request: no rule ruled.
 var refusals = map[string]bool{
-	string(InputInvalid): true, string(AuthorityMoved): true, string(ConnectorUnknown): true,
-	string(RootProtected): true, string(FolderMissing): true, string(RootChanged): true,
-	string(FoldersFull): true, string(CheckOutdated): true, string(HostIncompatible): true,
-	string(connector.RefusedAppUnknown): true, string(connector.RefusedAppChanged): true,
+	string(domain.ErrSettingsInput): true, string(domain.ErrAuthorityMoved): true, string(domain.ErrSettingsConnectorUnknown): true,
+	string(domain.ErrRootProtected): true, string(domain.ErrFolderMissing): true, string(domain.ErrRootChanged): true,
+	string(domain.ErrFoldersFull): true, string(domain.ErrCheckOutdated): true, string(domain.ErrHostIncompatible): true,
+	string(domain.ErrConnectorAppUnknown): true, string(domain.ErrConnectorAppChanged): true,
 }
 
 // RuleCode is the refusal of a rule as the desktop knows it.
 func RuleCode(err error) string {
-	var choice Refusal
-	var record connector.Refusal
+	var choice domain.SettingsRefusal
+	var record domain.ConnectorRefusal
 	switch {
 	case errors.As(err, &choice) && refusals[string(choice)]:
 		return string(choice)

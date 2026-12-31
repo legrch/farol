@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
 )
@@ -25,7 +26,7 @@ func Rename(state State, name string) (Delta, error) {
 // history grant: it was given under the previous authority.
 func SetCommands(state State, commands authority.Commands) (Delta, error) {
 	if !commands.Valid() {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	if state.Computer.Commands == commands {
 		return Delta{}, nil
@@ -43,7 +44,7 @@ func SetCommands(state State, commands authority.Commands) (Delta, error) {
 // SetPolicy changes the file-permission policy. It rewrites no restriction.
 func SetPolicy(state State, policy authority.FilePolicy) (Delta, error) {
 	if !policy.Valid() {
-		return Delta{}, InputInvalid
+		return Delta{}, domain.ErrSettingsInput
 	}
 	if state.Computer.FilePolicy == policy {
 		return Delta{}, nil

@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -48,7 +50,7 @@ func TestTunnelJudgeCarriesTheOwnersRefusal(t *testing.T) {
 	if admission, err := judge.Admit(ctx, "run"); err != nil || admission.Refused != codeUnavailable {
 		t.Fatal(admission, err)
 	}
-	if answer, err := judge.Judge(ctx, connector.HealthSample{}); err != nil || answer.Refused != string(connector.RefusedAppChanged) || answer.Evidence {
+	if answer, err := judge.Judge(ctx, connector.HealthSample{}); err != nil || answer.Refused != string(domain.ErrConnectorAppChanged) || answer.Evidence {
 		t.Fatal(answer, err)
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
@@ -65,7 +67,7 @@ func question(yes func() bool) func(context.Context) error {
 
 // end answers code: refused while nothing was sent or written, unknown after.
 // The package comment names the one record that does not count (withdrawSaved).
-func (a *attempt) end(code connector.Refusal) capability.ConnectionAnswer {
+func (a *attempt) end(code domain.ConnectorRefusal) capability.ConnectionAnswer {
 	status := connector.RecordRefused
 	if a.effected {
 		status = connector.RecordUnknown
@@ -73,7 +75,7 @@ func (a *attempt) end(code connector.Refusal) capability.ConnectionAnswer {
 	return answer(status, string(code))
 }
 
-func (a *attempt) unknown(code connector.Refusal) capability.ConnectionAnswer {
+func (a *attempt) unknown(code domain.ConnectorRefusal) capability.ConnectionAnswer {
 	a.effected = true
 	return a.end(code)
 }
@@ -84,12 +86,12 @@ func (a *attempt) unknown(code connector.Refusal) capability.ConnectionAnswer {
 func (a *attempt) withdrawn() capability.ConnectionAnswer {
 	if a.sent {
 		a.left = true
-		return a.unknown(connector.RefusedUnknown)
+		return a.unknown(domain.ErrConnectorUnknown)
 	}
 	if !a.recovered() {
-		return a.end(connector.RefusedAuthority)
+		return a.end(domain.ErrConnectorAuthority)
 	}
-	return a.end(connector.RefusedStart)
+	return a.end(domain.ErrConnectorStart)
 }
 
 // note marks a record that wrote, or may have.
@@ -105,13 +107,13 @@ func (a *attempt) failed(recorded connector.Recorded) capability.ConnectionAnswe
 	if recorded.Status != connector.RecordRefused {
 		a.effected = true
 	}
-	return a.end(connector.Refusal(recorded.Code))
+	return a.end(domain.ConnectorRefusal(recorded.Code))
 }
 
 // gone ends a start whose client is proven gone, with that recorded. It says so
 // beside the status, which is unknown after what was written: nothing of this
 // start is still open, and Connect may be pressed again.
-func (a *attempt) gone(code connector.Refusal) capability.ConnectionAnswer {
+func (a *attempt) gone(code domain.ConnectorRefusal) capability.ConnectionAnswer {
 	// Its session stays open over nothing: the next start ends it first.
 	if binding, open := a.s.deps.Session.Binding(); open {
 		a.s.spent = binding
@@ -126,10 +128,10 @@ func (a *attempt) gone(code connector.Refusal) capability.ConnectionAnswer {
 // only where it already reads as unknown.
 func (a *attempt) unrecorded(recorded connector.Recorded) capability.ConnectionAnswer {
 	switch recorded.Code {
-	case codeWrite, codeAppUnknown, string(connector.RefusedUnknown):
-		return a.unknown(connector.Refusal(recorded.Code))
+	case codeWrite, codeAppUnknown, string(domain.ErrConnectorUnknown):
+		return a.unknown(domain.ConnectorRefusal(recorded.Code))
 	}
-	return a.unknown(connector.RefusedUnknown)
+	return a.unknown(domain.ErrConnectorUnknown)
 }
 
 // record saves what became of the runtime. An unknown one that cannot be saved

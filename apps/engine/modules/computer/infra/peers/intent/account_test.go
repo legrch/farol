@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 
@@ -100,7 +102,7 @@ func TestAccountApprovalRefusalIsKnown(t *testing.T) {
 	stale := seen
 	stale.ExpiresAtMillis = 1
 	err := account.Approve(ctx, "approval", 0, stale)
-	var refusal intent.Refusal
+	var refusal domain.IntentRefusal
 	if !errors.As(err, &refusal) || refusal.Error() == "" {
 		t.Fatal(err)
 	}

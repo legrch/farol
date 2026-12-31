@@ -5,6 +5,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -22,7 +24,7 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 	}
 	outcome := run(t, s, connector.StartByOwner)
 	<-settled
-	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedUnknown) {
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(domain.ErrConnectorUnknown) {
 		t.Fatal(outcome.Status, outcome.Code)
 	}
 	// What was sent is recorded.
@@ -46,7 +48,7 @@ func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
 	w, s = newWorld(t, "stopped")
 	w.hooks["start"] = func() { abandon(s) }
 	outcome := run(t, s, connector.StartByOwner)
-	if outcome.Status != connector.RecordUnknown || outcome.Code != string(connector.RefusedUnknown) {
+	if outcome.Status != connector.RecordUnknown || outcome.Code != string(domain.ErrConnectorUnknown) {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}
 	if runtime := w.runtime(t); runtime != nil && runtime.State == connector.RuntimeReady {
@@ -89,7 +91,7 @@ func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 		}
 		w.hooks[step] = func() { withdraw(t, w, s) }
 		outcome := run(t, s, connector.StartByOwner)
-		if outcome.Code != string(connector.RefusedStart) || w.runtime(t) != nil || w.called(never) {
+		if outcome.Code != string(domain.ErrConnectorStart) || w.runtime(t) != nil || w.called(never) {
 			t.Fatal(step, outcome.Status, outcome.Code, w.calls())
 		}
 	}
@@ -109,7 +111,7 @@ func TestALostUnknownRecordRestrictsLaterStarts(t *testing.T) {
 	}
 	w.events = nil
 	again := run(t, s, connector.RepairByOwner)
-	if again.Status != connector.RecordRefused || again.Code != string(connector.RefusedUnknown) || w.called("open") {
+	if again.Status != connector.RecordRefused || again.Code != string(domain.ErrConnectorUnknown) || w.called("open") {
 		t.Fatal(again.Status, again.Code, w.calls())
 	}
 }

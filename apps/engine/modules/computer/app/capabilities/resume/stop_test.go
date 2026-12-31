@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -171,7 +173,7 @@ func (w *world) changed() {
 	w.service.Ended(true)
 }
 
-func (w *world) givesBack() connector.Refusal {
+func (w *world) givesBack() domain.ConnectorRefusal {
 	w.t.Helper()
 	return w.service.GivesBack()
 }

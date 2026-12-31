@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 )
 
 func TestWithdrawClosesTheCapturedOwnerOnce(t *testing.T) {
@@ -39,7 +39,7 @@ func TestWithdrawFailuresStayUnknown(t *testing.T) {
 			w.fail["chat-withdraw"] = errors.New("x")
 		}, "read_intent_withdrawal_unconfirmed", true},
 		"refused": {func(w *world, _ *WithdrawCommand, _ context.CancelFunc) {
-			w.fail["chat-withdraw"] = intent.Refusal("CHAT_LIFECYCLE_BUSY")
+			w.fail["chat-withdraw"] = domain.IntentRefusal("CHAT_LIFECYCLE_BUSY")
 		}, "refused CHAT_LIFECYCLE_BUSY", false},
 	} {
 		w, receipt := admitted(t)
@@ -57,7 +57,7 @@ func TestWithdrawFailuresStayUnknown(t *testing.T) {
 // Nothing is begun by a refusal, so the same preview is withdrawn later.
 func TestARefusedWithdrawalMayBeAskedAgain(t *testing.T) {
 	w, receipt := admitted(t)
-	w.fail["chat-withdraw"] = intent.Refusal("CHAT_LIFECYCLE_BUSY")
+	w.fail["chat-withdraw"] = domain.IntentRefusal("CHAT_LIFECYCLE_BUSY")
 	if _, err := w.service.Withdraw(context.Background(), WithdrawCommand{OperationID: "first", Receipt: receipt}); err == nil {
 		t.Fatal("a refusal was answered as done")
 	}

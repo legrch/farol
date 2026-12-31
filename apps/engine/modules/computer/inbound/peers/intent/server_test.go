@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	intentsvc "github.com/legrch/farol/apps/engine/modules/computer/app/services/intent"
@@ -45,7 +47,7 @@ func (r *recorded) Resolve(_ context.Context, cmd intentsvc.ResolveCommand) (*in
 	}
 	out, err := catalogue.Resolve(intent.Request{}, "key")
 	if err != nil {
-		return nil, intent.Refusal(err.Error())
+		return nil, domain.IntentRefusal(err.Error())
 	}
 	if !r.valid(*out) {
 		return nil, errors.New("invalid")
@@ -120,7 +122,7 @@ func TestEveryCallReachesTheOwnerWhole(t *testing.T) {
 // Only the service's own refusals say that nothing changed; a withdrawal has
 // none.
 func TestOnlyAKnownRefusalIsOne(t *testing.T) {
-	refusal, lost := intent.Refusal("read_intent_no"), errors.New("lost")
+	refusal, lost := domain.IntentRefusal("read_intent_no"), errors.New("lost")
 	owner := &recorded{}
 	for name, call := range every(New(owner)) {
 		owner.err = refusal

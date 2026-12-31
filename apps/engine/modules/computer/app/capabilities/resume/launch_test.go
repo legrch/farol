@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -146,7 +148,7 @@ func TestTheConnectionIsAnsweredByTheResumeOwner(t *testing.T) {
 	}
 	w.idle()
 	// Nothing was ended for a change, so nothing is given back.
-	if refusal := connection.GivesBack(); refusal != connector.RefusedStart {
+	if refusal := connection.GivesBack(); refusal != domain.ErrConnectorStart {
 		t.Fatal(refusal)
 	}
 	if check, restoring := connection.View(ctx); check == connector.FailedFolder || restoring {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -249,7 +251,7 @@ func TestACommandOfTheOwnerCancelsWhatWasOwed(t *testing.T) {
 // for: nothing is recorded and nothing more is asked.
 func TestAStartBegunSinceEndsWhatWasOwed(t *testing.T) {
 	w := held(func(w *world) {
-		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(connector.RefusedAuthority)}
+		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(domain.ErrConnectorAuthority)}
 	})
 	s := serve(t, w)
 	stopBy(t, s, connection.Owner)
@@ -329,7 +331,7 @@ func TestARepairThatAnsweredDuringAStopIsToldClosed(t *testing.T) {
 // An attempt under way at the question may yet do nothing: the Stop stays owed.
 func TestAnAttemptUnderWayKeepsTheStopOwed(t *testing.T) {
 	w := held(func(w *world) {
-		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(connector.RefusedRunning)}
+		w.earlier, w.again = false, capability.ConnectionAnswer{Status: Refused, Code: string(domain.ErrConnectorRunning)}
 	})
 	s := serve(t, w)
 	stopBy(t, s, connection.Owner)

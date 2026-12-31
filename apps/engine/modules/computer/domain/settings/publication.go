@@ -1,6 +1,7 @@
 package settings
 
 import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/identity"
 )
@@ -31,11 +32,11 @@ type Write struct {
 func Publication(before *document.Object, change Change, write Write) (*document.Object, error) {
 	answered, err := change(before)
 	if err != nil {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	transformed, err := document.Parse(answered)
 	if err != nil {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	candidate, moved := transformed, false
 	// A step that has nothing to do answers the document it was given.
@@ -53,16 +54,16 @@ func Publication(before *document.Object, change Change, write Write) (*document
 		step(source(candidate), nil) &&
 		(write.Fresh || step(Floored(candidate, write.Floor), nil))
 	if !ok {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	if moved && candidate.Get("revision") == before.Get("revision") {
 		candidate = candidate.With("revision", before.Count("revision")+1)
 	}
 	if candidate, err = document.Parse(candidate); err != nil {
-		return nil, InputInvalid
+		return nil, domain.ErrSettingsInput
 	}
 	if !(write.Settling && settles(before, candidate)) && erases(before, candidate, write.Proven) {
-		return nil, ConnectorUnknown
+		return nil, domain.ErrSettingsConnectorUnknown
 	}
 	return candidate, nil
 }

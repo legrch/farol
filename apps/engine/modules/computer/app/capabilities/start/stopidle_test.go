@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
@@ -58,7 +60,7 @@ func TestAnUnconfirmedIdleStopIsNotForgotten(t *testing.T) {
 			t.Fatal(fails, got, w.calls())
 		}
 		w.reserved = false
-		if next := run(t, s, connector.StartByOwner); next.Code != string(connector.RefusedStopUnconfirmed) || w.called("open") {
+		if next := run(t, s, connector.StartByOwner); next.Code != string(domain.ErrConnectorStopUnconfirmed) || w.called("open") {
 			t.Fatal(fails, next.Status, next.Code, w.calls())
 		}
 	}

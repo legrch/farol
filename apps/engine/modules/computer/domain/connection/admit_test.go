@@ -3,6 +3,8 @@ package connection
 import (
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
@@ -14,7 +16,7 @@ func TestSavedConnectionFollowsOnlyItsOwnPublication(t *testing.T) {
 	}
 	d = d.With("connectors.secureMcp.tunnelId", "one")
 	binding := connector.KeyBinding{Revision: d.Count("revision"), ComputerID: d.Text("computer.computerId")}
-	if _, refusal := Admit(d, binding, "one", nil, nil); refusal != connector.RefusedCredential {
+	if _, refusal := Admit(d, binding, "one", nil, nil); refusal != domain.ErrConnectorCredential {
 		t.Fatal(refusal)
 	}
 	d = d.With("connectors.secureMcp.credential", "stored")
@@ -36,7 +38,7 @@ func TestSavedConnectionFollowsOnlyItsOwnPublication(t *testing.T) {
 	if _, refusal := Admit(fenced, binding, "two", nil, nil); refusal != BindingChanged {
 		t.Fatal("binding must be checked before uncertainty", refusal)
 	}
-	if _, refusal := Admit(fenced, binding, "one", nil, nil); refusal != connector.RefusedUnknown {
+	if _, refusal := Admit(fenced, binding, "one", nil, nil); refusal != domain.ErrConnectorUnknown {
 		t.Fatal("replayed a key change", refusal)
 	}
 	key := connector.NewSecret("fixture-key-00000000000000000000")

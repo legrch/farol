@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/access"
@@ -137,7 +139,7 @@ func TestWithdrawalSurvivesRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := grant(asOwner(t.Context())); err != nil || got.Status != connector.RecordRefused || got.Code != string(settings.AuthorityMoved) || saved.file.Text("computer.commands") != "none" {
+		if got, err := grant(asOwner(t.Context())); err != nil || got.Status != connector.RecordRefused || got.Code != string(domain.ErrAuthorityMoved) || saved.file.Text("computer.commands") != "none" {
 			t.Fatal(level, got, err)
 		}
 	}

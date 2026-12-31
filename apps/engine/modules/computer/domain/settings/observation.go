@@ -1,6 +1,9 @@
 package settings
 
-import "github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+import (
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
+)
 
 // Sighting is what the isolated ChatGPT window showed: authenticated,
 // signed_out, unreachable, unsupported or outcome_unknown. Only an
@@ -36,7 +39,7 @@ func Observe(observed Sighting, now string, preserve bool) Change {
 			configured, reachable, unknown = true, "unknown", true
 			needs = "Inspect the isolated ChatGPT window before starting another task."
 		default:
-			return nil, InputInvalid
+			return nil, domain.ErrSettingsInput
 		}
 		return step(bumped(d), "chatgpt", kv("visited", true), kv("skipped", false), kv("configured", configured),
 			kv("reachable", reachable), kv("verified", verified), kv("needsAction", needs),

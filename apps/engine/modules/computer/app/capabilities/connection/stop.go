@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connection"
@@ -128,12 +130,12 @@ func (s *Capability) stop(ctx context.Context, command StopCommand, keep *begun,
 		recorded = s.deps.Records.Record(kept, request.Stopped(connector.Stop{Purpose: connector.StopRequested, Revision: revision}, s.deps.Now()))
 	}
 	if recorded.Status != Done {
-		code := connector.RefusedStopUnconfirmed
+		code := domain.ErrConnectorStopUnconfirmed
 		// An unknown outcome that no end of a client settles outlives the Stop.
 		// This one ended what runs and settled the Stops before it, and says
 		// what stays unknown.
-		if recorded.Code == string(connector.RefusedUnknown) {
-			code = connector.RefusedUnknown
+		if recorded.Code == string(domain.ErrConnectorUnknown) {
+			code = domain.ErrConnectorUnknown
 		}
 		result.Outcome = connection.Outcome{Status: Unknown, Code: string(code)}
 		return result
@@ -188,7 +190,7 @@ func (s *Capability) final(mine *begun, out connection.Outcome) connection.Outco
 	if mine.stop != nil {
 		out.Evidence = nil
 		if out.Status == Unknown && connection.Withdrawn(out.Code) && s.confirmed(mine.stop) {
-			return connection.Refused(connector.RefusedStart)
+			return connection.Refused(domain.ErrConnectorStart)
 		}
 	}
 	if out.Gone && out.Status == Unknown {

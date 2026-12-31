@@ -1,6 +1,10 @@
 package connector
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+)
 
 func TestAdmissionAnswersLikeTheDesktop(t *testing.T) {
 	answers(t, "admit", func(t *testing.T, input struct {
@@ -19,20 +23,20 @@ func TestWithheldAccessAdmitsNoStart(t *testing.T) {
 	gate := StartGate{OriginalStopClear: true, Fence: &FenceRecovery{Status: "reconciled"}, Withheld: true}
 	for _, repair := range []bool{false, true} {
 		gate.Repair, gate.Running = repair, repair
-		if err := AdmitStart(Settings{}, gate); err != error(RefusedWithheld) {
+		if err := AdmitStart(Settings{}, gate); err != error(domain.ErrConnectorWithheld) {
 			t.Error(repair, err)
 		}
 	}
 	// What may still run is told first.
 	gate.Unresolved = true
-	if err := AdmitStart(Settings{}, gate); err != error(RefusedUnknown) {
+	if err := AdmitStart(Settings{}, gate); err != error(domain.ErrConnectorUnknown) {
 		t.Error(err)
 	}
 }
 
 func TestAdmitLaunchRefusesAnUncertainConnectorByItself(t *testing.T) {
 	// The start asks AdmitStart first; a repair asks this one again later.
-	if err := AdmitLaunch(Settings{Connect: Readiness{OutcomeUnknown: true}}); err != error(RefusedUnknown) {
+	if err := AdmitLaunch(Settings{Connect: Readiness{OutcomeUnknown: true}}); err != error(domain.ErrConnectorUnknown) {
 		t.Fatal(err)
 	}
 }
@@ -47,7 +51,7 @@ func TestClassifyStartAnswersLikeTheDesktop(t *testing.T) {
 }
 
 func TestAnUnclassifiedStartEndsUnknown(t *testing.T) {
-	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
+	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: domain.ErrConnectorUnknown}
 	for _, fault := range []StartFault{{}, {Stage: "later"}, {Stage: StageObserved}, {Stage: StageObserved, Observed: "later"}} {
 		if got := ClassifyStart(fault); got != want {
 			t.Errorf("%+v: %+v", fault, got)
@@ -58,7 +62,7 @@ func TestAnUnclassifiedStartEndsUnknown(t *testing.T) {
 // Whatever else a step reported, an effect it says may have happened stays
 // unknown.
 func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
-	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: RefusedUnknown}
+	want := StartOutcome{Runtime: RuntimeUnknown, Refusal: domain.ErrConnectorUnknown}
 	for _, fault := range []StartFault{
 		{Stage: StageOpen},
 		{Stage: StageOpen, Classified: true},
@@ -66,7 +70,7 @@ func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
 		{Stage: StageOpen, Code: "SECURE_MCP_WORKSPACE_REQUIRED"},
 		{Stage: StageOpen, Code: "SECURE_MCP_WORKSPACE_LIMIT"},
 		{Stage: StageConfigure},
-		{Stage: StageConfigure, Code: string(RefusedConfigure)},
+		{Stage: StageConfigure, Code: string(domain.ErrConnectorConfigure)},
 		{Stage: StageDoctor},
 		{Stage: StageDoctor, Classified: true, Observed: RuntimeReady},
 		{Stage: StageLaunch},
@@ -84,7 +88,7 @@ func TestAnExplicitUnknownOutranksEveryKnownEnd(t *testing.T) {
 	}
 	// A withdrawn launch publishes nothing: the owner's Stop decides closure.
 	withdrawn := StartFault{Stage: StageLaunch, Withdrawn: true, Unknown: true}
-	if got := ClassifyStart(withdrawn); got != (StartOutcome{Refusal: RefusedStart}) {
+	if got := ClassifyStart(withdrawn); got != (StartOutcome{Refusal: domain.ErrConnectorStart}) {
 		t.Errorf("withdrawn: %+v", got)
 	}
 }

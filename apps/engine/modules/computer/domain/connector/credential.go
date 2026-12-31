@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
 )
 
@@ -79,7 +81,7 @@ func ValidTunnelID(value string) bool {
 // RecordCredential saves what the key store holds.
 func RecordCredential(settings Settings, credential Credential) (Delta, error) {
 	if settings.Uncertain() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	connector := settings.Connector
 	if connector.Credential == credential {
@@ -96,7 +98,7 @@ func RecordCredential(settings Settings, credential Credential) (Delta, error) {
 func BeginCredential(settings Settings) (Delta, error) {
 	connector := settings.Connector
 	if settings.Connect.OutcomeUnknown || connector.runtimeUnknown() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	next := settings
 	next.Revision++
@@ -123,7 +125,7 @@ func (s Settings) CredentialFenced() bool {
 func CompleteCredential(settings Settings, tunnelID string, generation uint64, revision *uint64) (Delta, error) {
 	if !settings.Connect.OutcomeUnknown || settings.Connector.Generation != generation ||
 		revision != nil && settings.Revision != *revision || settings.Connector.runtimeUnknown() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	connector := withdrawn(settings.Connector)
 	connector.TunnelID = &tunnelID
@@ -138,7 +140,7 @@ func ReleaseCredential(settings Settings, generation, revision uint64) (Delta, e
 	if !settings.Connect.OutcomeUnknown ||
 		settings.Connector.Generation != generation || settings.Revision != revision ||
 		settings.Connector.runtimeUnknown() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	return release(settings, settings.Connector)
 }
@@ -159,9 +161,9 @@ func release(settings Settings, connector Connector) (Delta, error) {
 func AdmitClient(settings Settings, running bool) error {
 	switch {
 	case settings.Uncertain():
-		return RefusedUnknown
+		return domain.ErrConnectorUnknown
 	case running:
-		return RefusedStop
+		return domain.ErrConnectorStop
 	}
 	return nil
 }
@@ -170,7 +172,7 @@ func AdmitClient(settings Settings, running bool) error {
 // again changes nothing.
 func SelectClient(settings Settings, client ClientSelection, now string) (Delta, error) {
 	if settings.Uncertain() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	connector := settings.Connector
 	if connector.TunnelClient != nil && connector.TunnelClient.ClientSelection == client {
@@ -190,7 +192,7 @@ func SelectClient(settings Settings, client ClientSelection, now string) (Delta,
 // SelectTunnel saves the tunnel ID. The saved ID again changes nothing.
 func SelectTunnel(settings Settings, tunnelID string) (Delta, error) {
 	if settings.Uncertain() {
-		return Delta{}, RefusedUnknown
+		return Delta{}, domain.ErrConnectorUnknown
 	}
 	connector := settings.Connector
 	if connector.TunnelID != nil && *connector.TunnelID == tunnelID {

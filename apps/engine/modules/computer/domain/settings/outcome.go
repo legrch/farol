@@ -1,5 +1,7 @@
 package settings
 
+import "github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 // What the folder step says while Farol checks an unknown file effect. The
 // delivery slot recognizes the withdrawal by these words.
 const checkingNeeds = "Farol is checking folder access."
@@ -12,7 +14,7 @@ const checkingNeeds = "Farol is checking folder access."
 // same one.
 func MarkUnknown(state State, workspaceID string) (Delta, error) {
 	if state.Folder(workspaceID) == nil {
-		return Delta{}, FolderMissing
+		return Delta{}, domain.ErrFolderMissing
 	}
 	next := revise(state)
 	next.Step = changedAuthority(next.Step, checkingNeeds)

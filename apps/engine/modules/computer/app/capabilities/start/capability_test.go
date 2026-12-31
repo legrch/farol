@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
@@ -446,7 +448,7 @@ func (c tunnels) Configure(ctx context.Context, configuration client.TunnelConfi
 	switch answer := c.w.call("configure"); answer {
 	case "":
 	case "refused":
-		return failure.New(failure.Refused, string(connector.RefusedConfigure))
+		return failure.New(failure.Refused, string(domain.ErrConnectorConfigure))
 	default:
 		return errors.New(answer)
 	}

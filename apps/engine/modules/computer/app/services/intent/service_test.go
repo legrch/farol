@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/kernel/app/pkg/clock"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
@@ -420,7 +422,7 @@ func (w *world) order(t *testing.T, names ...string) {
 
 // outcome is the error text, marking a known refusal.
 func outcome(err error) string {
-	var refusal intent.Refusal
+	var refusal domain.IntentRefusal
 	switch {
 	case err == nil:
 		return "ok"

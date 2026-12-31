@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
 )
 
@@ -44,7 +46,7 @@ func (s *Service) Withdraw(ctx context.Context, cmd WithdrawCommand) (*WithdrawR
 	}
 	err = c.owner.Withdraw(context.WithoutCancel(ctx))
 	// A refusal began nothing: the preview may still be withdrawn.
-	var refused intent.Refusal
+	var refused domain.IntentRefusal
 	if errors.As(err, &refused) {
 		return nil, refused
 	}

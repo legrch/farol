@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/chat/inbound/peers/conversation"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/peer"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/intent"
@@ -63,7 +65,7 @@ func (o *owner) Promote(ctx context.Context, in intent.Promotion, authorize func
 	})
 	if busy(err) {
 		// Busy precedes any capture, so the preview is as it was.
-		return nil, intent.Refusal(conversation.BusyCode)
+		return nil, domain.IntentRefusal(conversation.BusyCode)
 	}
 	if err != nil || h == nil {
 		return nil, err
@@ -77,7 +79,7 @@ func (o *owner) Promote(ctx context.Context, in intent.Promotion, authorize func
 func (o *owner) Withdraw(ctx context.Context) error {
 	err := o.chat.facade.WithdrawReadIntent(ctx, o.actual)
 	if busy(err) {
-		return intent.Refusal(conversation.BusyCode)
+		return domain.IntentRefusal(conversation.BusyCode)
 	}
 	return err
 }

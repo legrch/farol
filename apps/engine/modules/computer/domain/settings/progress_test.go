@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
 )
 
@@ -24,7 +26,7 @@ func TestSetupProgress(t *testing.T) {
 		t.Fatal("a finished setup was revoked")
 	}
 	for _, change := range []Change{Visit("x"), Journey("x", false)} {
-		if _, err := change(d); !errors.Is(err, InputInvalid) {
+		if _, err := change(d); !errors.Is(err, domain.ErrSettingsInput) {
 			t.Fatal(err)
 		}
 	}

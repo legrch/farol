@@ -62,7 +62,7 @@ func (s *Capability) store(ctx context.Context, w writing) Outcome {
 	candidate, err := settings.Publication(before, w.change, settings.Write{Floor: floor, Fresh: w.fresh, Proven: w.proven, Settling: w.settling,
 		Unstopped: ctx.Value(capability.NothingStopped{}) != nil})
 	switch {
-	case errors.Is(err, settings.ConnectorUnknown):
+	case errors.Is(err, domain.ErrSettingsConnectorUnknown):
 		return s.refused(codeUncertain)
 	case err != nil:
 		return s.refused(codeInvalid)

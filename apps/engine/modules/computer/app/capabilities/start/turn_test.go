@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
@@ -86,7 +88,7 @@ func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
 		s.withdraw()
 	}
 	outcome := run(t, s, connector.RepairByOwner)
-	if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStart) ||
+	if outcome.Status != connector.RecordRefused || outcome.Code != string(domain.ErrConnectorStart) ||
 		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
 		t.Fatal(outcome.Status, outcome.Code, w.calls())
 	}

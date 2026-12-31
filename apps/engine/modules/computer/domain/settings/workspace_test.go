@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/computer/domain"
+
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/authority"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/folder"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/snapshot"
@@ -51,7 +53,7 @@ func TestAddKeepsItsOwnIdentity(t *testing.T) {
 
 func TestARefusalCarriesNoChange(t *testing.T) {
 	d, err := Remove(bound(3), "absent")
-	if !errors.Is(err, FolderMissing) || d.Revision != nil || d.Removed != "" {
+	if !errors.Is(err, domain.ErrFolderMissing) || d.Revision != nil || d.Removed != "" {
 		t.Fatal(d, err)
 	}
 }
@@ -71,7 +73,7 @@ func TestAFullListOfFoldersRefusesAnother(t *testing.T) {
 		t.Fatal("the last place was refused", err)
 	}
 	for _, full := range [][]snapshot.Workspace{saved, append(slices.Clone(saved), snapshot.Workspace{WorkspaceID: "more", Root: "/more"})} {
-		if d, err := add(full, "/new"); !errors.Is(err, FoldersFull) || d.Revision != nil {
+		if d, err := add(full, "/new"); !errors.Is(err, domain.ErrFoldersFull) || d.Revision != nil {
 			t.Fatal(len(full), d, err)
 		}
 		if d, err := add(full, "/w0"); err != nil || d.Added != nil {
@@ -109,7 +111,7 @@ func TestExclusionsAreBoundedInAll(t *testing.T) {
 		"as long as before while over it": {12, 30, 12, false},
 		"grown while over it":             {1, 32, 2, true},
 	} {
-		if _, err := exclude(row.mine, row.others, row.asked); errors.Is(err, InputInvalid) != row.refused || !row.refused && err != nil {
+		if _, err := exclude(row.mine, row.others, row.asked); errors.Is(err, domain.ErrSettingsInput) != row.refused || !row.refused && err != nil {
 			t.Error(name, err)
 		}
 	}
@@ -130,12 +132,12 @@ func TestAFolderIsNotBoundPastWhatAPublicationHolds(t *testing.T) {
 		want               error
 	}{
 		"the last place":                     {31, 0, 0, nil},
-		"a full list":                        {32, 0, 0, FoldersFull},
-		"an over-long list":                  {40, 0, 0, FoldersFull},
+		"a full list":                        {32, 0, 0, domain.ErrFoldersFull},
+		"an over-long list":                  {40, 0, 0, domain.ErrFoldersFull},
 		"exclusions up to the limit":         {1, 30, 2, nil},
-		"exclusions past the limit":          {1, 30, 3, InputInvalid},
+		"exclusions past the limit":          {1, 30, 3, domain.ErrSettingsInput},
 		"a folder that adds none while over": {1, 40, 0, nil},
-		"a folder that adds some while over": {1, 40, 1, InputInvalid},
+		"a folder that adds some while over": {1, 40, 1, domain.ErrSettingsInput},
 	} {
 		folders := make([]snapshot.Workspace, row.bound)
 		for i := range folders {
@@ -167,7 +169,7 @@ func TestHistoryNeedsExplicitApprovalAfterChangingCommands(t *testing.T) {
 				if err != nil || len(d.Folders) != 1 || d.Folders[0].GitHistoryApproved == nil || !*d.Folders[0].GitHistoryApproved {
 					t.Fatal(commands, generation, d, err)
 				}
-			} else if !errors.Is(err, InputInvalid) || d.Revision != nil {
+			} else if !errors.Is(err, domain.ErrSettingsInput) || d.Revision != nil {
 				t.Fatal(commands, generation, d, err)
 			}
 		}
