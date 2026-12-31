@@ -45,7 +45,8 @@ func TestChatStartResolvesApprovesAndFollowsOnlyAfterACKAndSettlement(t *testing
 		t.Fatal("start changed identity or dispatched before admission returned", started, f.effects())
 	}
 	first := f.owned(t, started.Handle)
-	if f.consents.capture(t, 0).Approval().Revision != 1 {
+	f.consents.capture(t, 0)
+	if f.models.asked[0].approval.Revision != 1 {
 		t.Fatal("ordinary admission lacks actual private approval")
 	}
 	chatStartAssertNoComputer(t, f)
@@ -501,7 +502,7 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	started := f.startOrdinary(t, "model-capture-first")
 	first := f.prepare(t, started.Handle)
 	captured := f.consents.capture(t, 0)
-	original, granted := captured.Original().Resolved(), captured.Approval()
+	original, granted := f.models.asked[0].model.Resolved(), f.models.asked[0].approval
 	pin := original.Pin()
 	if pin.AccountID != started.Selection.AccountId || pin.Model != started.Selection.ModelId || pin.Effort != started.Selection.Effort || pin.Revision != started.Resolution.ConfigSHA256 || pin.CapabilityRevision != started.Resolution.TranslationId || pin.Epoch != 1 || pin.Route.Backend != "browser-chat" {
 		t.Fatal("model policy lost original app/account mapping", pin)
@@ -523,8 +524,14 @@ func TestChatStartUsesModelsWithOriginalGrantAndFreshFollowObservation(t *testin
 	if err := second.Send(ctx); err != nil || f.physical.sends != 2 {
 		t.Fatal("fresh Follow observation falsely rejected", err, f.effects())
 	}
-	if captured.Approval() != granted || captured.Original().Resolved() != original {
-		t.Fatal("Follow renewed the approval or changed startup capture", captured.Approval())
+	for _, later := range f.models.asked[1:] {
+		if later.approval != granted || later.model.Resolved().Pin() != original.Pin() {
+			t.Fatal("Follow renewed the approval or changed the model", later.approval)
+		}
+	}
+	// A capture answers only its own approval and only while its pin still holds.
+	if _, err := captured.Dispatch(granted, f.models.asked[len(f.models.asked)-1].observation); err != nil {
+		t.Fatal("Follow changed the startup capture", err)
 	}
 }
 
@@ -533,7 +540,7 @@ func TestChatBrowserModelFinalGateDoesNotRenewPerTurnObservation(t *testing.T) {
 	started := f.startOrdinary(t, "model-gate-wait")
 	f.owned(t, started.Handle)
 	m := f.consents.capture(t, 0)
-	granted, observation := m.Approval(), m.Observation()
+	granted, observation := f.models.asked[0].approval, f.models.asked[0].observation
 	check, err := m.Dispatch(granted, observation)
 	if err != nil {
 		t.Fatal(err)

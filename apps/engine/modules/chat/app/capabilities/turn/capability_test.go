@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/kernel/domain/fence"
 	"github.com/legrch/farol/apps/engine/modules/chat/domain"
 
 	approvalcap "github.com/legrch/farol/apps/engine/modules/chat/app/capabilities/approval"
@@ -47,14 +48,20 @@ func TestNewRefusesAMissingDependency(t *testing.T) {
 	}
 }
 
-// retained counts the retained turns and the operations spent.
-type retained struct{ Retained, Claimed int }
-
-func (r *registry) counts(t *testing.T) retained {
+// retained counts the retained turns.
+func (r *registry) retained(t *testing.T) int {
 	t.Helper()
 	r.parts.Gate.Lock()
 	defer r.parts.Gate.Unlock()
-	return retained{Retained: len(r.entries), Claimed: r.used.Len()}
+	return len(r.entries)
+}
+
+// spent reports whether operation was claimed. It claims one that was not.
+func (r *registry) spent(t *testing.T, operation string) bool {
+	t.Helper()
+	r.parts.Gate.Lock()
+	defer r.parts.Gate.Unlock()
+	return errors.Is(r.used.Claim(operation), fence.ErrReused)
 }
 
 // page is a labelled double of the turns' page: it answers the question for a page

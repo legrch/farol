@@ -134,8 +134,8 @@ func TestAFailureAfterTheSessionIsUnproven(t *testing.T) {
 			s.disk.around = nil
 			loaded, _, err := s.Load(ctx, binding)
 			check(t, err)
-			if loaded.Epoch() != 2 {
-				t.Errorf("epoch %d", loaded.Epoch())
+			if loaded.SourceEpoch() != 2 {
+				t.Errorf("epoch %d", loaded.SourceEpoch())
 			}
 		})
 	}

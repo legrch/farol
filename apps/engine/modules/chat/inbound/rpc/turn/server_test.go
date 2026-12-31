@@ -469,6 +469,7 @@ type chatStartFixture struct {
 	*chatFixture
 	clock         *accountClock
 	consents      *recordedConsent
+	models        *recordedModels
 	verifications int
 	verify        func()
 }
@@ -487,12 +488,31 @@ func (r *recordedConsent) Capture(ctx context.Context, cmd capability.CaptureMod
 	return captured, err
 }
 
-// consentCapture is what these tests read of a capture that consent made. The
+// recordedModels keeps every mapping the consent asked for, with the approval and
+// the observation it asked under. The first of a capture is what it keeps.
+type recordedModels struct {
+	client.BrowserModels
+	mutex sync.Mutex
+	asked []correlation
+}
+
+type correlation struct {
+	approval    account.Approval
+	observation approval.AccountObservation
+	model       client.BrowserModel
+}
+
+func (r *recordedModels) Correlate(capture selection.Capture, granted account.Approval, observation approval.AccountObservation, nowMillis uint64) (client.BrowserModel, error) {
+	out, err := r.BrowserModels.Correlate(capture, granted, observation, nowMillis)
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	r.asked = append(r.asked, correlation{granted, observation, out})
+	return out, err
+}
+
+// consentCapture is what these tests ask of a capture that consent made. The
 // type itself is private to it.
 type consentCapture interface {
-	Approval() account.Approval
-	Observation() approval.AccountObservation
-	Original() client.BrowserModel
 	Dispatch(account.Approval, approval.AccountObservation) (func() error, error)
 }
 
@@ -518,7 +538,8 @@ func newChatStartFixture(t *testing.T, choose ...func(*turncap.Deps)) *chatStart
 
 func newChatStartFixtureGate(t *testing.T, ctx context.Context, holder owner.Gate, choose ...func(*turncap.Deps)) *chatStartFixture {
 	t.Helper()
-	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}}
+	f := &chatStartFixture{clock: &accountClock{now: 1}, consents: &recordedConsent{}, models: &recordedModels{BrowserModels: model.Client{}}}
+	choose = append([]func(*turncap.Deps){func(d *turncap.Deps) { d.Consent = consent.New(f.models) }}, choose...)
 	choose = append(choose, func(d *turncap.Deps) {
 		d.Clock = f.clock
 		f.consents.Consent, d.Consent = d.Consent, f.consents

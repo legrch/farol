@@ -6,7 +6,7 @@ import (
 )
 
 func TestAcknowledgeHandsTheValuesOn(t *testing.T) {
-	held := &journal{granted: true}
+	held := &journal{}
 	s := over(t, held)
 	got, err := s.Acknowledge(background, AcknowledgeCommand{ID: "id"})
 	if err != nil || got.Record != stored || !slices.Equal(held.asked, []any{"id"}) {

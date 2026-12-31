@@ -104,8 +104,10 @@ func (h *harness) envelope(s session.Session) session.Envelope {
 func (h *harness) stands(phase session.Phase, code string) {
 	h.t.Helper()
 	s, got := h.store.sessions[binding], ""
-	if s.BlockedCode() != nil {
-		got = *s.BlockedCode()
+	for _, member := range s.Value() {
+		if member.Name == "blockedCode" {
+			got, _ = member.Value.(string)
+		}
 	}
 	if s.Phase() != phase || got != code || len(h.store.leased) != 0 {
 		h.t.Errorf("%s %q %v want %s %q", s.Phase(), got, h.store.leased, phase, code)
@@ -261,7 +263,7 @@ func TestRetired(t *testing.T) {
 				t.Fatal(err)
 			}
 			h.stands(session.Active, "")
-			if s := h.store.sessions[binding]; s.Epoch() != 2 || *s.LastCheckpointID() != "checkpoint-1" ||
+			if s := h.store.sessions[binding]; s.SourceEpoch() != 2 || *s.LastCheckpointID() != "checkpoint-1" ||
 				!slices.Equal(h.effects(), []string{"conclude"}) {
 				t.Errorf("%+v %v", s, h.effects())
 			}

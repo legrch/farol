@@ -19,7 +19,7 @@ func (c *Capability) Capture(ctx context.Context, cmd capability.CaptureModelCom
 	if ctx == nil || c == nil || c.models == nil || principal == nil || principal.Grant == nil || cmd.Clock == nil {
 		return nil, errCaptureInvalid
 	}
-	model := &capturedModel{owner: c, clock: cmd.Clock, capture: cmd.Capture, observation: cmd.Observation}
+	model := &capturedModel{owner: c, clock: cmd.Clock, capture: cmd.Capture}
 	err := principal.Grant.WithCurrent(ctx, cmd.Scope, principal.ApprovalID, cmd.Observation, func(granted account.Approval) error {
 		var err error
 		model.approval = granted
@@ -45,21 +45,12 @@ var (
 // discovery result or SIWC entitlement. The private account grant remains the
 // authority; no model value can reconstruct it.
 type capturedModel struct {
-	owner       *Capability
-	clock       client.AccountClock
-	capture     selection.Capture
-	approval    account.Approval
-	observation approval.AccountObservation
-	original    client.BrowserModel
+	owner    *Capability
+	clock    client.AccountClock
+	capture  selection.Capture
+	approval account.Approval
+	original client.BrowserModel
 }
-
-// Approval and Observation are the facts the capture was made against.
-func (m *capturedModel) Approval() account.Approval { return m.approval }
-
-func (m *capturedModel) Observation() approval.AccountObservation { return m.observation }
-
-// Original is the mapping captured at admission.
-func (m *capturedModel) Original() client.BrowserModel { return m.original }
 
 // Dispatch runs under the SAME account gate. It mints only a per-turn detached
 // model correlation value from fresh verification facts; it cannot change the

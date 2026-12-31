@@ -40,7 +40,6 @@ func New(id string, kind operation.Kind) (Task, error) {
 }
 
 func (t Task) Kind() operation.Kind { return t.kind }
-func (t Task) Origin() Origin       { return t.origin }
 func (t Task) Until() time.Time     { return t.until }
 
 // ReadFrom records what the preview is read from.

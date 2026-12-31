@@ -18,8 +18,7 @@ func TestBrowserCaptureConsumesExistingResolverAndOriginalAccountOwner(t *testin
 	f := existingOwners(t)
 	captured := prepare(t, f)
 	pin := captured.Resolved().Pin()
-	if captured.Capture() != f.capture || captured.Source() != f.source ||
-		pin.Route != (selection.Route{Provider: "farol", Backend: selection.BrowserChat, Billing: selection.Plan}) ||
+	if pin.Route != (selection.Route{Provider: "farol", Backend: selection.BrowserChat, Billing: selection.Plan}) ||
 		pin.AccountID != f.source.Approval.PrincipalKey || pin.Epoch != f.source.Approval.Revision ||
 		pin.Revision != f.capture.Resolution.ConfigSHA256 || pin.Model != f.capture.Selection.ModelID ||
 		pin.Effort != "low" || pin.CapabilityRevision != f.capture.Resolution.TranslationID {
@@ -195,15 +194,9 @@ func TestModelsCaptureNeverReplacesPrivateAccountGrant(t *testing.T) {
 	}
 }
 
-func TestDetachedCopiesAndParallelRechecksDoNotRetargetCapture(t *testing.T) {
+func TestParallelRechecksDoNotRetargetCapture(t *testing.T) {
 	f := existingOwners(t)
 	captured := prepare(t, f)
-	copyCapture, copySource := captured.Capture(), captured.Source()
-	copyCapture.Selection.ModelID = "caller-change"
-	copySource.Approval.Revision++
-	if captured.Capture() != f.capture || captured.Source() != f.source {
-		t.Fatal("getters share mutable account or mapping state")
-	}
 	var wg sync.WaitGroup
 	for range 32 {
 		wg.Go(func() {

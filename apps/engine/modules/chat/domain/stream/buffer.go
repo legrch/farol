@@ -181,22 +181,6 @@ func (b *Buffer) Acknowledge(scope Scope, sequence uint64) (AckStatus, error) {
 	return Missing, nil
 }
 
-// Replay retains legacy full-history behavior, including acknowledged frames.
-// Reading a result, reconnecting and successful socket writes acknowledge nothing.
-func (b *Buffer) Replay(scope Scope) ([]Frame, error) {
-	if scope != b.scope {
-		return nil, domain.ErrStreamCorrelation
-	}
-	if b.failed {
-		return nil, domain.ErrStreamOverflow
-	}
-	frames := make([]Frame, 0, len(b.frames))
-	for _, item := range b.frames {
-		frames = append(frames, clone(item.frame))
-	}
-	return frames, nil
-}
-
 // After is an observation-only primitive for Core's future snapshot/gap path.
 // It cannot silently promise a contiguous replay after acknowledged eviction.
 func (b *Buffer) After(scope Scope, sequence uint64) ([]Frame, error) {

@@ -114,11 +114,6 @@ func unknown(err error) bool {
 	return err != nil && failure.Of(err) == failure.Unknown
 }
 
-// failureOf is an unproven failure named by code that keeps its cause.
-func failureOf(code Code, cause error) error {
-	return failure.Wrap(failure.Unknown, string(code), cause)
-}
-
 func begin(ctx context.Context) error {
 	return refused(ctx.Err())
 }

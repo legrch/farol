@@ -51,8 +51,8 @@ func TestOneOfTwoConcurrentAdmissionsOfAnOperationAdmits(t *testing.T) {
 				both.Go(func() { errs[i] = admit(r) })
 			}
 			both.Wait()
-			if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs[:]...), capability.ErrOperationRefused) || len(r.chats.calls) != 1 || r.counts(t) != (retained{Retained: 1, Claimed: 1}) {
-				t.Fatal(errs, r.chats.calls, r.counts(t))
+			if (errs[0] == nil) == (errs[1] == nil) || !errors.Is(errors.Join(errs[:]...), capability.ErrOperationRefused) || len(r.chats.calls) != 1 || r.retained(t) != 1 || !r.spent(t, "operation") {
+				t.Fatal(errs, r.chats.calls, r.retained(t))
 			}
 		})
 	}
@@ -75,8 +75,8 @@ func TestACallerThatLeftSpendsNoOperation(t *testing.T) {
 	gone, leave := context.WithCancel(context.Background())
 	leave()
 	for _, ctx := range []context.Context{nil, gone} {
-		if _, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation"}); err != capability.ErrOperationRefused || r.counts(t) != (retained{}) {
-			t.Fatal(err, r.counts(t))
+		if _, _, err := r.Create(ctx, capability.NewTurn{OperationID: "operation"}); err != capability.ErrOperationRefused || r.retained(t) != 0 {
+			t.Fatal(err, r.retained(t))
 		}
 	}
 	r.create(t, "operation")
@@ -126,8 +126,8 @@ func TestAConversationReturnedWithAnErrorIsRetained(t *testing.T) {
 func TestAnAdmissionWithoutAConversationIsUnknown(t *testing.T) {
 	r := newRegistry(t)
 	r.chats.live = nil
-	if out, _, err := r.Create(context.Background(), capability.NewTurn{OperationID: "operation"}); out != "" || err != errAdmissionUnknown || r.counts(t) != (retained{Claimed: 1}) {
-		t.Fatal(out, err, r.counts(t))
+	if out, _, err := r.Create(context.Background(), capability.NewTurn{OperationID: "operation"}); out != "" || err != errAdmissionUnknown || r.retained(t) != 0 || !r.spent(t, "operation") {
+		t.Fatal(out, err, r.retained(t))
 	}
 }
 

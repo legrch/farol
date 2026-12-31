@@ -15,12 +15,11 @@ type Saved interface {
 	Recover(ctx context.Context, fixtureOrigin string) (*SavedRecovery, error)
 	// Remove is the owner's reset.
 	Remove(ctx context.Context) (*SavedRemoval, error)
-	// Retain keeps what a finished task leaves of its conversation.
-	Retain(ctx context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error)
 }
 
 // Retainer is the saved conversation as a finished task leaves it.
 type Retainer interface {
+	// Retain keeps what a finished task leaves of its conversation.
 	Retain(ctx context.Context, id string, outcome conversation.Outcome, page conversation.Shown) (conversation.Known, error)
 }
 

@@ -45,7 +45,7 @@ func TestReplayCopiesAndExactAcknowledgement(t *testing.T) {
 	}
 	data[0] = 'X'
 	first.Data[0] = 'Y'
-	replay, err := b.Replay(scope())
+	replay, err := b.After(scope(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestReplayCopiesAndExactAcknowledgement(t *testing.T) {
 		if _, err := b.Acknowledge(foreign, 1); !errors.Is(err, domain.ErrStreamCorrelation) {
 			t.Fatal(err)
 		}
-		if _, err := b.Replay(foreign); !errors.Is(err, domain.ErrStreamCorrelation) {
+		if _, err := b.After(foreign, 0); !errors.Is(err, domain.ErrStreamCorrelation) {
 			t.Fatal(err)
 		}
 	}
@@ -70,7 +70,7 @@ func TestReplayCopiesAndExactAcknowledgement(t *testing.T) {
 	if status, err := b.Acknowledge(scope(), 2); err != nil || status != Missing {
 		t.Fatal(status, err)
 	}
-	replay, err = b.Replay(scope())
+	replay, err = b.After(scope(), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestOverflowKeepsUnacknowledgedResultsAndFailsClosed(t *testing.T) {
 	if !s.Failed || s.LastSequence != 2 || s.RetainedFrames != 2 || s.RetainedBytes != 6 {
 		t.Fatalf("lost result on overflow: %+v", s)
 	}
-	if _, err := b.Replay(scope()); !errors.Is(err, domain.ErrStreamOverflow) {
+	if _, err := b.After(scope(), 0); !errors.Is(err, domain.ErrStreamOverflow) {
 		t.Fatal(err)
 	}
 	if _, err := b.Append(Terminal, []byte("end")); !errors.Is(err, domain.ErrStreamOverflow) {
@@ -110,11 +110,7 @@ func TestEvictionNeedsAckAndReportsReconnectGap(t *testing.T) {
 	if _, err := b.After(scope(), 0); !errors.Is(err, domain.ErrStreamGap) {
 		t.Fatal("silent reconnect gap")
 	}
-	replay, err := b.Replay(scope())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(replay) != 2 || replay[0].Sequence != 2 {
+	if len(b.frames) != 2 || b.frames[0].frame.Sequence != 2 {
 		t.Fatal("incorrect retained history")
 	}
 	if _, err := b.After(scope(), 4); !errors.Is(err, domain.ErrStreamGap) {
@@ -155,7 +151,7 @@ func TestTerminalIsLastButRemainsAvailableForDelivery(t *testing.T) {
 	if s := b.Snapshot(); !s.Terminal || s.Failed || s.LastSequence != terminal.Sequence {
 		t.Fatalf("terminal result changed: %+v", s)
 	}
-	replay, err := b.Replay(scope())
+	replay, err := b.After(scope(), 0)
 	if err != nil || len(replay) != 2 {
 		t.Fatal(replay, err)
 	}
@@ -181,7 +177,7 @@ func TestCandidateCloneCannotPublishFramesOrACKToOriginal(t *testing.T) {
 		t.Fatal("candidate mutated original")
 	}
 	candidate.frames[0].frame.Data[0] = 'X'
-	frames, err := original.Replay(scope)
+	frames, err := original.After(scope, 0)
 	if err != nil || string(frames[0].Data) != "one" {
 		t.Fatal("candidate shared content bytes")
 	}

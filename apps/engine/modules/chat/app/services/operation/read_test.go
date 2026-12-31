@@ -6,7 +6,7 @@ import (
 )
 
 func TestReadHandsTheValuesOn(t *testing.T) {
-	held := &journal{granted: true}
+	held := &journal{}
 	s := over(t, held)
 	got, err := s.Read(background, ReadQuery{})
 	if err != nil || got.Record != stored || !got.Found || !slices.Equal(held.asked, []any{}) {

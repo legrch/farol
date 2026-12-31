@@ -17,21 +17,41 @@ func roundTripPublication(v any, b session.Binding) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	data, again, err := EncodePublication(p, contentBudget)
+	data, again, err := publicationLine(p)
 	if again != sum {
 		return nil, Code("digest changed")
 	}
 	return data, err
 }
 
-func TestCheckPublicationRefusesAShapeItCannotRead(t *testing.T) {
+// publicationLine is the record of a publication intent as an earlier engine
+// stored it, and the digest of its request.
+func publicationLine(p Publication) ([]byte, string, error) {
+	value := p.Value()
+	sum := Digest(value)
+	data, err := line(publicationCode, publicationKind,
+		codec.Member{Name: "request", Value: value},
+		codec.Member{Name: "requestSHA256", Value: sum})
+	return data, sum, err
+}
+
+func publicationRecord(t *testing.T, p Publication) ([]byte, string) {
+	t.Helper()
+	data, sum, err := publicationLine(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data, sum
+}
+
+func TestAPublicationShapeItCannotReadIsRefused(t *testing.T) {
 	for _, value := range []any{nil, codec.Object{}, codec.Object{{Name: "checkpoint", Value: nil}, {Name: "expected", Value: nil}}} {
-		if _, err := CheckPublication(value, contentBudget); err != publicationInvalid {
-			t.Errorf("%s: %v", session.Encode(value), err)
+		if _, ok := readPublication(value); ok {
+			t.Errorf("%s accepted", session.Encode(value))
 		}
 	}
-	if _, _, err := EncodePublication(Publication{}, contentBudget); err != publicationInvalid {
-		t.Errorf("empty: %v", err)
+	if _, ok := readPublication(Publication{}.Value()); ok {
+		t.Error("empty accepted")
 	}
 	if _, err := EncodeCheckpoint(session.Envelope{}, contentBudget); err != domain.ErrCheckpointEnvelopeInvalid {
 		t.Errorf("checkpoint: %v", err)
@@ -49,9 +69,9 @@ func publicationRow(t *testing.T) string {
 	return ""
 }
 
-// Nothing outside the ordered JSON representation is written or digested: it
+// Nothing outside the ordered JSON representation is read as a request: it
 // would be spelled as null, or read back as another value.
-func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
+func TestOnlyTheOrderedRepresentationIsRead(t *testing.T) {
 	cycle := []any{nil}
 	cycle[0] = cycle
 	text := "s"
@@ -71,18 +91,18 @@ func TestOnlyTheOrderedRepresentationIsWritten(t *testing.T) {
 		if name != "a cycle" {
 			request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
 		}
-		if data, sum, err := EncodePublication(request, contentBudget); data != nil || sum != "" || err != publicationInvalid {
-			t.Errorf("publication %s: %v", name, err)
-		}
-		if _, err := CheckPublication(request.Value(), contentBudget); err != publicationInvalid {
-			t.Errorf("check %s: %v", name, err)
+		if _, ok := readPublication(request.Value()); ok {
+			t.Errorf("%s accepted", name)
 		}
 	}
 	legitimate := []any{nil, "\xed\xa0\x80", codec.Object{{Name: "1", Value: nil}, {Name: "a", Value: false}}, []any(nil)}
 	request := valid
 	request.Expected.Source.History = legitimate
 	request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
-	data, _, err := EncodePublication(request, contentBudget)
+	if _, ok := readPublication(request.Value()); !ok {
+		t.Error("legitimate refused")
+	}
+	data, _, err := publicationLine(request)
 	if err != nil || !strings.Contains(string(data), `"history":[null,"\ud800",{"1":null,"a":false},[]]`) {
 		t.Errorf("legitimate: %s %v", data, err)
 	}
@@ -132,14 +152,15 @@ func TestDecodedRecordsOwnTheirHistory(t *testing.T) {
 	request.Expected.Source.History = history()
 	request.Expected.SourceSHA256 = Digest(originalValue(request.Expected.Source))
 	value := request.Value()
-	checked, err := CheckPublication(value, contentBudget)
+	shaped, ok := readPublication(value)
+	if !ok {
+		t.Fatal("request does not read")
+	}
+	checked, err := shaped.check(contentBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
-	record, sum, err := EncodePublication(request, contentBudget)
-	if err != nil {
-		t.Fatal(err)
-	}
+	record, sum := publicationRecord(t, request)
 	wire := parsed(t, string(record))
 	read, _, err := DecodePublication(wire, binding, contentBudget)
 	if err != nil {

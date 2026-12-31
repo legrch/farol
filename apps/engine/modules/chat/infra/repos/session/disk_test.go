@@ -665,10 +665,9 @@ func TestWritesTheTreeTypeScriptWrites(t *testing.T) {
 	save(current.RecordValidatedCheckpoint(envelope.Identity()))
 
 	checkpoints := in(layout.Checkpoints(binding))
-	intent, _, err := EncodePublication(Publication{envelope, Expected{
-		Source: original, SourceSHA256: Digest(originalValue(original)), SourceEpoch: 1, Policy: limits.Policy(),
-	}}, limits.Content)
-	check(t, err)
+	intent, _ := publicationRecord(t, Publication{envelope, Expected{
+		Source: original, SourceSHA256: Digest(originalValue(original)), SourceEpoch: 1, Policy: Policy{limits},
+	}})
 	check(t, disk.Create(layout.Publication(binding, envelope.OperationID), limits.PublicationClass(), intent, nil))
 	check(t, disk.Create(Keyed(checkpoints, envelope.CheckpointID), limits.CheckpointClass(),
 		must(EncodeCheckpoint(envelope, limits.Content))(t), nil))

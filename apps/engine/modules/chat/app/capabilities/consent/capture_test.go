@@ -3,6 +3,7 @@ package consent
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/legrch/farol/apps/engine/modules/chat/app/ports/capability"
@@ -121,7 +122,7 @@ func TestCaptureCorrelatesUnderTheAccountGate(t *testing.T) {
 	trace := []string{}
 	m := &models{trace: &trace}
 	out := capture(t, New(m), m.trace, &clock{now: 1})
-	if out.Approval() != approved || out.Observation() != observation || out.Original() == nil {
+	if out.approval != approved || !slices.Equal(m.observed, []approval.AccountObservation{observation}) || out.original == nil {
 		t.Fatal("captured facts", out)
 	}
 	if got := len(trace); got != 3 || trace[0] != "account+" || trace[1] != "correlate" || trace[2] != "account-" {

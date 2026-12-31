@@ -66,14 +66,11 @@ func TestARecordNestsNoDeeperThanItIsRead(t *testing.T) {
 		p.Expected.SourceSHA256 = Digest(originalValue(p.Expected.Source))
 		return p
 	}
-	data, _, err := EncodePublication(publication(deep(bound-2)), contentBudget)
-	if err != nil {
-		t.Fatal(err)
-	}
+	data, _ = publicationRecord(t, publication(deep(bound-2)))
 	if _, ok := codec.Parse(data); !ok {
 		t.Fatal("a publication at the bound does not read")
 	}
-	if data, _, err := EncodePublication(publication(deep(bound-1)), contentBudget); err != publicationInvalid || data != nil {
+	if data, _, err := publicationLine(publication(deep(bound - 1))); err != publicationInvalid || data != nil {
 		t.Errorf("publication past the bound: %v", err)
 	}
 }

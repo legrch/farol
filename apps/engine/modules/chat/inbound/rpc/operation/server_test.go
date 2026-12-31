@@ -42,7 +42,7 @@ func (silent) Println(...any) {}
 // restart.
 type host struct {
 	t       *testing.T
-	ledger  *operationsvc.Service
+	ledger  *ledger.Capability
 	methods map[string]envelope.Method
 }
 
@@ -70,34 +70,38 @@ func serve(t *testing.T, directory string) host {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service, err := over(ledger.Deps{
+	journal, err := ledger.New(ledger.Deps{
 		SaveObservation: savedObservation, Gate: &sync.Mutex{}, Records: repository, Lease: held, Clock: clock.Client{}, Log: silent{},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return host{t, service, served(t, service)}
+	service, err := operationsvc.New(operationsvc.Deps{Ledger: journal})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return host{t, journal, served(t, service)}
 }
 
 // preview, sent and retained write a journal as the owners of the operations do:
 // in process.
 func (h host) preview(id string) {
 	h.t.Helper()
-	if _, err := h.ledger.Prepare(context.Background(), operationsvc.PrepareCommand{ID: id, Kind: operation.Readonly}); err != nil {
+	if _, err := h.ledger.Prepare(context.Background(), id, operation.Readonly); err != nil {
 		h.t.Fatal(err)
 	}
 }
 
 func (h host) sent(id string) {
 	h.t.Helper()
-	if got, err := h.ledger.Intent(context.Background(), operationsvc.IntentCommand{ID: id}); err != nil || !got.Granted {
-		h.t.Fatal(got, err)
+	if got, granted, err := h.ledger.Intent(context.Background(), id); err != nil || !granted {
+		h.t.Fatal(got, granted, err)
 	}
 }
 
 func (h host) retained() {
 	h.t.Helper()
-	if _, err := h.ledger.Retain(context.Background(), operationsvc.RetainCommand{ID: one, Result: operation.Result{State: operation.Completed}}); err != nil {
+	if _, err := h.ledger.Retain(context.Background(), one, operation.Result{State: operation.Completed}, false); err != nil {
 		h.t.Fatal(err)
 	}
 }

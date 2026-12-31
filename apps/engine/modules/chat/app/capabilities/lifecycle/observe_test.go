@@ -38,7 +38,7 @@ func TestLateObservationCancellationCannotPublish(t *testing.T) {
 	if err := c.Observe(context.Background(), 100); err != domain.ErrLifecycleUnsettled {
 		t.Fatal("late observation published")
 	}
-	if c.handle.output.Accepted() || c.handle.frames.Snapshot().LastSequence != 0 || len(b.sent) != 1 {
+	if c.handle.output.UserID() != "" || c.handle.frames.Snapshot().LastSequence != 0 || len(b.sent) != 1 {
 		t.Fatal("late observation reopened")
 	}
 }
@@ -54,12 +54,12 @@ func TestCancelledObservationLeavesAnotherWriterAndCursorAlone(t *testing.T) {
 	}
 	err := c.Observe(ctx, 100)
 	w.finish()
-	if err != domain.ErrLifecycleCancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted() || c.handle.frames.Snapshot().LastSequence != 0 {
+	if err != domain.ErrLifecycleCancelled || s.unknown || c.handle.sourceSequence != 0 || c.handle.output.UserID() != "" || c.handle.frames.Snapshot().LastSequence != 0 {
 		t.Fatalf("Observe=%v unknown=%v cursor=%d", err, s.unknown, c.handle.sourceSequence)
 	}
 	b.observeHook = nil
 	observeOK(t, c)
-	if c.handle.sourceSequence != 1 || !c.handle.output.Accepted() {
+	if c.handle.sourceSequence != 1 || c.handle.output.UserID() == "" {
 		t.Fatal("the cancelled read consumed the first event")
 	}
 }
@@ -285,7 +285,7 @@ func TestObservationOfAMovedTurnIsBusyAndTakesNothing(t *testing.T) {
 	if err := c.Observe(context.Background(), 100); !errors.Is(err, domain.ErrLifecycleBusy) {
 		t.Fatalf("Observe of a moved turn = %v", err)
 	}
-	if s.unknown || c.handle.sourceSequence != 0 || c.handle.output.Accepted() || j.count() != writes {
+	if s.unknown || c.handle.sourceSequence != 0 || c.handle.output.UserID() != "" || j.count() != writes {
 		t.Fatal("a moved turn took the answer")
 	}
 }

@@ -28,7 +28,6 @@ func New(limit int, previousUser, previousReply string) State {
 }
 func (s State) UserID() string  { return s.userID }
 func (s State) ReplyID() string { return s.replyID }
-func (s State) Accepted() bool  { return s.accepted }
 func (s State) Complete() bool  { return s.complete }
 func (s State) Text() string    { return s.text }
 func (s State) Accept(user string) (State, bool, error) {

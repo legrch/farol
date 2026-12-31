@@ -74,7 +74,6 @@ func New(binding Binding) Session {
 
 // What a getter points to is a copy, so that a session changes only by a move.
 func (s Session) Binding() Binding { return s.binding }
-func (s Session) Epoch() int64     { return s.epoch }
 func (s Session) Phase() Phase     { return s.phase }
 
 func (s Session) LastCheckpointID() *string {
@@ -85,24 +84,12 @@ func (s Session) LastCompletedOperationID() *string {
 	return owned(s.lastCompletedOperationID)
 }
 
-func (s Session) BlockedCode() *string {
-	return owned(s.blockedCode)
-}
-
 func (s Session) Operation() *Operation {
 	if s.operation == nil {
 		return nil
 	}
 	copy := *s.operation
 	copy.CheckpointID, copy.HostContextRef = owned(copy.CheckpointID), owned(copy.HostContextRef)
-	return &copy
-}
-
-func (s Session) LastCompletedRequest() *Request {
-	if s.lastCompletedRequest == nil {
-		return nil
-	}
-	copy := *s.lastCompletedRequest
 	return &copy
 }
 
