@@ -28,11 +28,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/lifecycle"
+	"github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	"github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	connectorwire "github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/document"
@@ -324,7 +324,7 @@ func (onDesktop) Facts() host.Facts { return host.Facts{} }
 // starts is the real owner of the connector's stops. A start under way and an
 // effect of unknown outcome are the row's.
 type starts struct {
-	*start.Service
+	*start.Capability
 	d       *bench
 	stopped capability.StartTunnel
 }
@@ -756,7 +756,7 @@ func TestAnOwnerStopOverlappingAStoppedChange(t *testing.T) {
 		d := open(t, plan{}, text)
 		lifetime := &overlapped{Capability: launchRoot(t, d.root)}
 		idle := over(d, lifetime, tunnel{d: d}, session{d: d})
-		stops := idle.Service
+		stops := idle.Capability
 		changes := service.New(service.Dependencies{Records: owner.Authorities{Settings: d.owner}, Stops: d,
 			Continuity: d, Lifecycle: lifetime, Starts: idle, Session: d, Slot: benchSlot{bench: d}, Ended: func(bool) {}, Desktop: d,
 			Now: clock{}.Now, NewID: func() string { return id("01") }})

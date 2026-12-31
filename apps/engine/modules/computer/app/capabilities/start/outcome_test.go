@@ -34,7 +34,7 @@ func TestAWithdrawnStartWaitsForWhatItSent(t *testing.T) {
 // A desktop that is gone admits nothing more: a start under way sends nothing
 // further and waits for no client, and no later one begins an effect.
 func TestAnAbandonedStartSendsNothingAndWaitsForNoClient(t *testing.T) {
-	abandon := func(s *Service) {
+	abandon := func(s *Capability) {
 		s.Signal(context.Background(), capability.ConnectionAbandoned)
 	}
 	w, s := newWorld(t, "stopped")
@@ -95,7 +95,7 @@ func TestAStepRefusedByAWithdrawalRecordsNothing(t *testing.T) {
 	}
 }
 
-func withdraw(t *testing.T, _ *world, s *Service) {
+func withdraw(t *testing.T, _ *world, s *Capability) {
 	t.Helper()
 	s.withdraw()
 }

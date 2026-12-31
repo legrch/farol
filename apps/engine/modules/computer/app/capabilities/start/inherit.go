@@ -6,7 +6,7 @@ import connector "github.com/legrch/farol/apps/engine/modules/computer/domain/co
 // made with this core's own: the limit is one, whichever core made them. With
 // successor the launch's own start takes the place of one of theirs. It is asked
 // before the launch starts anything.
-func (s *Service) Inherit(restarts connector.Restarts, successor bool) {
+func (s *Capability) Inherit(restarts connector.Restarts, successor bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.supervision.Inherit(restarts, s.deps.Now())

@@ -17,19 +17,19 @@ import (
 var wholeStop = []string{"original-stop", "original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop",
 	"close-session", "confirm-stop"}
 
-func stop(t *testing.T, s *Service, ctx context.Context, command capability.ConnectionStop) capability.ConnectionAnswer {
+func stop(t *testing.T, s *Capability, ctx context.Context, command capability.ConnectionStop) capability.ConnectionAnswer {
 	t.Helper()
 	return s.Stop(ctx, command).ConnectionAnswer
 }
 
-func stopAside(t *testing.T, s *Service, ctx context.Context, command capability.ConnectionStop) <-chan capability.ConnectionAnswer {
+func stopAside(t *testing.T, s *Capability, ctx context.Context, command capability.ConnectionStop) <-chan capability.ConnectionAnswer {
 	t.Helper()
 	done := make(chan capability.ConnectionAnswer, 1)
 	go func() { done <- stop(t, s, ctx, command) }()
 	return done
 }
 
-func connected(t *testing.T) (*world, *Service) {
+func connected(t *testing.T) (*world, *Capability) {
 	t.Helper()
 	w, s := newWorld(t, "ready")
 	w.running = true
@@ -364,30 +364,6 @@ func TestAStopThatCannotEndWhatIsOwnedIsUnknown(t *testing.T) {
 	}
 }
 
-// A halt which waits for another gives up once its caller is withdrawn, and a
-// free turn is taken whatever became of the caller.
-func TestAHaltThatWaitsYieldsToItsWithdrawal(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		w, s := connected(t)
-		ctx, cancel := context.WithCancel(context.Background())
-		s.turn.lock()
-		yielded := make(chan halting, 1)
-		go func() {
-			_, end := s.halt(ctx, connector.EndedByLoss, new(connector.StartRevision))
-			yielded <- end
-		}()
-		synctest.Wait()
-		cancel()
-		if end := <-yielded; end != haltYielded || len(w.calls()) != 0 {
-			t.Fatal(end, w.calls())
-		}
-		s.turn.unlock()
-		if _, end := s.halt(ctx, connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed {
-			t.Fatal(end, w.calls())
-		}
-	})
-}
-
 // A repair which finds the Stop's turn taken opens nothing.
 func TestARepairYieldsToTheStop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -430,122 +406,6 @@ func TestAStopDoesNotRunBetweenTheRecordOfAnOriginalStopAndItsClose(t *testing.T
 			t.Fatal(got.Confirmed, outcome.Status, outcome.Code, w.calls())
 		}
 	})
-}
-
-func TestAStopIsConfirmedOnlyWhenEveryStepAnswered(t *testing.T) {
-	// The closing is announced before the durable Stop and taken back where the
-	// stop failed.
-	whole := []string{"original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop", "close-session",
-		"confirm-stop"}
-	failed := func(calls []string) []string { return append(slices.Clone(calls), "closing-back") }
-	for _, c := range []struct {
-		fails   string
-		stopped bool
-		calls   []string
-	}{
-		{"", true, whole},
-		{"begin-stop", false, []string{"original-stop", "closing", "begin-stop", "tunnel-stop", "close-session",
-			"closing-back"}},
-		{"wait-stop", false, failed(whole[:6])},
-		{"tunnel-stop", false, failed(whole[:6])},
-		{"close-session", false, failed(whole[:6])},
-		{"confirm-stop", false, failed(whole)},
-		{"original-stop", true, whole},
-	} {
-		w, s := newWorld(t, "ready")
-		if c.fails != "" {
-			w.answers[c.fails] = "fail"
-		}
-		want := haltUnconfirmed
-		if c.stopped {
-			want = haltConfirmed
-		}
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != want || !slices.Equal(w.calls(), c.calls) {
-			t.Fatal(c.fails, end, w.calls())
-		}
-	}
-}
-
-func TestAFreshSessionClosesOnlyItsOwnSession(t *testing.T) {
-	for running, want := range map[bool][]string{
-		false: {"original-stop", "close-session"},
-		true:  {"original-stop", "closing", "begin-stop", "wait-stop", "tunnel-stop", "close-session", "confirm-stop"},
-	} {
-		w, s := newWorld(t, "ready")
-		w.fresh, w.running = true, running
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed || !slices.Equal(w.calls(), want) {
-			t.Fatal(running, w.calls())
-		}
-		// The close is told that the endpoint has no reader left, however the
-		// session came to halt.
-		if len(w.orders) != 1 || !w.orders[0].ClientGone {
-			t.Fatal(running, w.orders)
-		}
-	}
-}
-
-// A halt which is not the ordinary Stop asks nothing of the tunnel: the client's
-// lock alone says whether the endpoint's files have a reader, and no file goes
-// over an unresolved tunnel. Its own end does not hang on either.
-func TestAFreshSessionsHaltKeepsAnEndpointWhichMayHaveAReader(t *testing.T) {
-	for name, arrange := range map[string]func(*world){
-		"a client that holds the lock": func(w *world) { w.held = true },
-		"an unresolved tunnel":         func(w *world) { w.unresolved = true },
-	} {
-		w, s := newWorld(t, "ready")
-		w.fresh = true
-		arrange(w)
-		if _, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision)); end != haltConfirmed ||
-			!slices.Equal(w.calls(), []string{"original-stop", "close-session"}) {
-			t.Fatal(name, end, w.calls())
-		}
-		if len(w.orders) != 1 || w.orders[0].ClientGone {
-			t.Fatal(name, w.orders)
-		}
-	}
-}
-
-func TestHaltProbesOnlyAKnownHostWithAResolvedTunnel(t *testing.T) {
-	for _, test := range []struct {
-		known, unresolved, probed bool
-	}{
-		{false, false, false},
-		{true, true, false},
-		{true, false, true},
-	} {
-		w, s := newWorld(t, "ready")
-		w.fresh, w.unresolved = true, test.unresolved
-		asked, probed := false, false
-		s.deps.Root = func() (string, bool) {
-			asked = true
-			return "root", test.known
-		}
-		s.deps.Held = func(root string) bool {
-			probed = true
-			if root != "root" {
-				t.Fatalf("unexpected root %q", root)
-			}
-			return false
-		}
-		_, end := s.halt(context.Background(), connector.EndedByLoss, new(connector.StartRevision))
-		if end != haltConfirmed || asked == test.unresolved || probed != test.probed ||
-			len(w.orders) != 1 || w.orders[0].ClientGone != test.probed {
-			t.Fatalf("%+v: asked=%v probed=%v end=%v orders=%v", test, asked, probed, end, w.orders)
-		}
-	}
-}
-
-// The close is told that the endpoint has no reader left only when the members
-// have left and the tunnel's owner has proven its client gone.
-func TestAnUnprovenHaltKeepsTheEndpoint(t *testing.T) {
-	for _, step := range []string{"wait-stop", "tunnel-stop"} {
-		w, s := connected(t)
-		w.answers[step] = "fail"
-		unconfirmedStop(t, step, stop(t, s, context.Background(), capability.ConnectionStop{Owner: true}))
-		if len(w.orders) != 1 || w.orders[0].ClientGone {
-			t.Fatal(step, w.orders)
-		}
-	}
 }
 
 // A fresh session owns no tunnel, and yet an earlier run may have left a client:

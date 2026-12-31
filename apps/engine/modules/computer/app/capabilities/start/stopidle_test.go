@@ -12,7 +12,7 @@ import (
 // idleStop is what one Stop of an idle connector answered.
 type idleStop struct{ Asked, Confirmed bool }
 
-func stoppedIdle(t *testing.T, s *Service) idleStop {
+func stoppedIdle(t *testing.T, s *Capability) idleStop {
 	t.Helper()
 	asked, err := s.StopIdle(context.Background())
 	if err != nil && !errors.Is(err, errStopUnconfirmed) {

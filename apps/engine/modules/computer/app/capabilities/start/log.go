@@ -68,7 +68,7 @@ type healthTold struct {
 // observed one, once. A row that cannot be written is left out; the log counts
 // it and nothing else happens. The log waits for a row only shortly, so a disk
 // that does not answer holds back no start and no stop.
-func (s *Service) beginRow(ctx context.Context, operation connectorOperation) func(context.Context, connectorEnd) {
+func (s *Capability) beginRow(ctx context.Context, operation connectorOperation) func(context.Context, connectorEnd) {
 	id, begun := s.deps.RowID(), s.deps.Now()
 	s.deps.Log.Write(ctx, audit.Own{Source: operation.source, Kind: operation.kind, Outcome: audit.OutcomePending, Lifecycle: &audit.Lifecycle{ID: id, Phase: "started"}})
 	// Filled by the first end told; there is no second.
@@ -86,7 +86,7 @@ func (s *Service) beginRow(ctx context.Context, operation connectorOperation) fu
 
 // sampled writes a row where the health of this connector changed. Every
 // connector begins as healthy.
-func (s *Service) sampled(ctx context.Context, sample connectorSample) {
+func (s *Capability) sampled(ctx context.Context, sample connectorSample) {
 	var code string
 	switch sample.state {
 	case sampleHealthy:
@@ -113,7 +113,7 @@ func (s *Service) sampled(ctx context.Context, sample connectorSample) {
 // row opens the row of a start or a repair and answers what writes its end, or
 // leaves it to a halt where left says so. A start under a key change is part of its
 // caller's change, which has a row of its own.
-func (s *Service) row(ctx context.Context, intent connector.StartIntent) func(outcome capability.ConnectionAnswer, left bool) capability.ConnectionAnswer {
+func (s *Capability) row(ctx context.Context, intent connector.StartIntent) func(outcome capability.ConnectionAnswer, left bool) capability.ConnectionAnswer {
 	if intent.Reserved() {
 		return func(outcome capability.ConnectionAnswer, _ bool) capability.ConnectionAnswer { return outcome }
 	}
@@ -157,7 +157,7 @@ func haltedEnd(end halting) connectorEnd {
 
 // leaveRow leaves the end of the row of the attempt under way to a halt. One
 // which ran since the client was sent decides it at once.
-func (s *Service) leaveRow(told func(halting)) {
+func (s *Capability) leaveRow(told func(halting)) {
 	s.mu.lock()
 	var ran halting
 	if s.running != nil {
@@ -175,7 +175,7 @@ func (s *Service) leaveRow(told func(halting)) {
 }
 
 // sending forgets the halts before the client is sent: none of them closes it.
-func (s *Service) sending() {
+func (s *Capability) sending() {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.running != nil {
@@ -185,7 +185,7 @@ func (s *Service) sending() {
 
 // endLeft ends the rows left to a halt as this one came out, and notes it for
 // the attempt under way, whose end may come after it.
-func (s *Service) endLeft(end halting) {
+func (s *Capability) endLeft(end halting) {
 	s.mu.lock()
 	left := s.left
 	s.left = nil
@@ -199,9 +199,9 @@ func (s *Service) endLeft(end halting) {
 }
 
 // endLeftOnClose ends as unknown the rows that no halt is to come for, once this
-// service is closed. A Quit's Stop closes the supervision before it halts, so the
+// capability is closed. A Quit's Stop closes the supervision before it halts, so the
 // first close of a quitting desktop leaves them to that halt.
-func (s *Service) endLeftOnClose() {
+func (s *Capability) endLeftOnClose() {
 	s.mu.lock()
 	nothing := s.closes == 0 || len(s.left) == 0
 	s.mu.unlock()
@@ -221,7 +221,7 @@ func (s *Service) endLeftOnClose() {
 }
 
 // haltRow opens the row of a halt that has one of its own and answers what ends it.
-func (s *Service) haltRow(ctx context.Context, asked order) func(halting) {
+func (s *Capability) haltRow(ctx context.Context, asked order) func(halting) {
 	source := asked.source
 	if stop := asked.ordinary; stop != nil {
 		s.mu.lock()

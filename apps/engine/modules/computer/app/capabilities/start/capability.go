@@ -9,13 +9,13 @@
 // for the starts made lately has already stopped the lost connector and recorded
 // that: only its new start is not sent.
 //
-// Cancelling a command, or Withdraw, ends the waiting and not the ownership:
+// Cancelling a command, or withdraw, ends the waiting and not the ownership:
 // what was dispatched gets a context the cancellation does not end and is waited
 // for within its owner's bound. What it came to is recorded, save for a
 // withdrawn start that did not end ready: the Stop that withdrew it decides
 // closure.
 //
-// It is also the one owner of every stop of the connector (stop.go): a repair,
+// It is also the one owner of every stop of the connector (turn.go): a repair,
 // a recovery, a drain, an original stop, the owner's Stop and Quit run the same
 // ordered halt, one at a time. A change of the authority which finds no tunnel
 // running raises the lifecycle's Stop under the same turn.
@@ -32,7 +32,7 @@
 // the session's, the tunnel's, the key's, the receipt's or the operations log's.
 // The turn is waited for: the Stop takes it with no hold, and waits inside it for
 // the start under way, so whatever a start asks of it gives up once the start is
-// withdrawn. mu guards this service's own memory and is held across no port call.
+// withdrawn. mu guards this capability's own memory and is held across no port call.
 // No lock is held over an effect except the slot and the turn.
 package start
 
@@ -64,10 +64,10 @@ const (
 var errStopUnconfirmed = errors.New(string(connector.RefusedStopUnconfirmed))
 
 var (
-	_ capability.ConnectionStarts = (*Service)(nil)
-	_ capability.ResumeConnector  = (*Service)(nil)
-	_ capability.ConnectorProcess = (*Service)(nil)
-	_ capability.AuthorityStarts  = (*Service)(nil)
+	_ capability.ConnectionStarts = (*Capability)(nil)
+	_ capability.ResumeConnector  = (*Capability)(nil)
+	_ capability.ConnectorProcess = (*Capability)(nil)
+	_ capability.AuthorityStarts  = (*Capability)(nil)
 )
 
 // gate is a lock held by filling it.
@@ -117,8 +117,8 @@ type Dependencies struct {
 	Wait func(context.Context, time.Duration) error
 }
 
-// Service is the one owner of a start of the connector.
-type Service struct {
+// Capability is the one owner of a start of the connector.
+type Capability struct {
 	deps Dependencies
 	// mu guards the rest.
 	mu gate
@@ -142,7 +142,7 @@ type Service struct {
 	// before it.
 	abandoned bool
 	// left ends the rows of withdrawn starts that await a halt, and closes counts
-	// the signals which closed this service.
+	// the signals which closed this capability.
 	left   []func(halting)
 	closes int
 	// unproven says that the last whole halt of this process, or its Stop of an
@@ -175,15 +175,15 @@ type underway struct {
 }
 
 // New composes the owner. Nothing is read or written.
-func New(deps Dependencies) *Service {
-	return &Service{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{}),
+func New(deps Dependencies) *Capability {
+	return &Capability{deps: deps, mu: make(gate, 1), turn: make(gate, 1), wake: make(chan struct{}),
 		last: healthTold{gate: make(gate, 1)}}
 }
 
-// begin registers the one attempt, before it is admitted, so that Withdraw
+// begin registers the one attempt, before it is admitted, so that withdraw
 // finds it; false where there is one, or the ordinary Stop runs. The returned
 // function ends it.
-func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
+func (s *Capability) begin(ctx context.Context) (*attempt, func(), bool) {
 	s.mu.lock()
 	defer s.mu.unlock()
 	if s.running != nil || s.stop != nil {
@@ -208,62 +208,62 @@ func (s *Service) begin(ctx context.Context) (*attempt, func(), bool) {
 }
 
 // unheard reports that the desktop is gone: no answer of it comes any more.
-func (s *Service) unheard() bool {
+func (s *Capability) unheard() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.abandoned
 }
 
-func (s *Service) starting() bool {
+func (s *Capability) starting() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.running != nil
 }
 
 // recovery marks the attempt under way, its caller's own, as a recovery.
-func (s *Service) recovery() {
+func (s *Capability) recovery() {
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.running.recovers = true
 }
 
-func (s *Service) recovering() bool {
+func (s *Capability) recovering() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.running != nil && s.running.recovers && s.stop == nil
 }
 
-func (s *Service) keepsStopping() bool {
+func (s *Capability) keepsStopping() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.gaveUp
 }
 
-func (s *Service) restarts() connector.Restarts {
+func (s *Capability) restarts() connector.Restarts {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.supervision.Restarts()
 }
 
-func (s *Service) lose() {
+func (s *Capability) lose() {
 	s.mu.lock()
 	defer s.mu.unlock()
 	s.lost = true
 }
 
 // unresolved reports an earlier effect whose outcome nothing recorded or ended.
-func (s *Service) unresolved() bool {
+func (s *Capability) unresolved() bool {
 	return s.deps.Tunnel.State().Unresolved || s.unrecorded()
 }
 
-func (s *Service) unrecorded() bool {
+func (s *Capability) unrecorded() bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.lost
 }
 
 // held is the connector record of the shown document, false where none is.
-func (s *Service) held(ctx context.Context) (connector.Settings, *document.Object, bool) {
+func (s *Capability) held(ctx context.Context) (connector.Settings, *document.Object, bool) {
 	shown := s.deps.Records.Current(ctx)
 	if shown == nil {
 		return connector.Settings{}, nil, false
@@ -284,7 +284,7 @@ func refused(code connector.Refusal) capability.ConnectionAnswer {
 }
 
 // fence is what the launch recovery of the execution fence left.
-func (s *Service) fence() *connector.FenceRecovery {
+func (s *Capability) fence() *connector.FenceRecovery {
 	if s.deps.Recovery == nil {
 		return nil
 	}

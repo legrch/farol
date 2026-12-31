@@ -11,7 +11,7 @@ import (
 )
 
 // lost is a world whose saved runtime the open session and the tunnel serve.
-func lost(t *testing.T) (*world, *Service, transport) {
+func lost(t *testing.T) (*world, *Capability, transport) {
 	t.Helper()
 	w, s := newWorld(t, "ready")
 	w.running = true
@@ -29,13 +29,13 @@ type recovered struct {
 	Disposition string
 }
 
-func recovery(t *testing.T, s *Service, original transport) recovered {
+func recovery(t *testing.T, s *Capability, original transport) recovered {
 	t.Helper()
 	return recoverOnce(t, s, nil, nil, original)
 }
 
 func recoverOnce(
-	t *testing.T, s *Service, observed func() bool, resumed func(context.Context) func() bool, original transport,
+	t *testing.T, s *Capability, observed func() bool, resumed func(context.Context) func() bool, original transport,
 ) recovered {
 	t.Helper()
 	answer, disposition := s.recover(context.Background(), original, observed, resumed)

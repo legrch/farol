@@ -11,7 +11,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/tunnel"
 )
 
-func run(t *testing.T, s *Service, intent connector.StartIntent) capability.ConnectionAnswer {
+func run(t *testing.T, s *Capability, intent connector.StartIntent) capability.ConnectionAnswer {
 	t.Helper()
 	return s.startFor(context.Background(), intent)
 }
@@ -78,7 +78,7 @@ func TestEveryEffectIsAskedAbout(t *testing.T) {
 			[][2]string{{"client", "probe"}, {"credential", "key"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			world := func() (*world, *Service) {
+			world := func() (*world, *Capability) {
 				w, s := newWorld(t, c.document)
 				w.running = c.command.Repairs()
 				maps.Copy(w.answers, c.answers)

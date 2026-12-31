@@ -23,11 +23,11 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/failure"
+	service "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	owner "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	service "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -113,7 +113,7 @@ type desktop struct {
 	root       string
 	row        row
 	owner      *owner.Service
-	service    *service.Service
+	service    *service.Capability
 	events     []string
 	ids        int
 

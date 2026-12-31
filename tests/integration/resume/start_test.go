@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
+	startcap "github.com/legrch/farol/apps/engine/modules/computer/app/capabilities/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/capability"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/client"
 	"github.com/legrch/farol/apps/engine/modules/computer/app/ports/repo"
 	authorityapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/authority"
 	app "github.com/legrch/farol/apps/engine/modules/computer/app/services/settings"
-	startapp "github.com/legrch/farol/apps/engine/modules/computer/app/services/start"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/audit"
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 	"github.com/legrch/farol/apps/engine/modules/computer/domain/connector/wire"
@@ -170,7 +170,7 @@ func (c tunnel) State() tunneldomain.State {
 
 // starts is the real start owner over the real settings owner and a stopped
 // connection of the desktop's rows.
-func starts(t *testing.T) (*startapp.Service, *outside, app.Starts) {
+func starts(t *testing.T) (*startcap.Capability, *outside, app.Starts) {
 	t.Helper()
 	records := saved(t, "document stopped", strings.NewReplacer())
 	c, around := startsOver(records, authorityapp.New(authorityapp.Dependencies{}), &admission.Slot{})
@@ -208,9 +208,9 @@ func saved(t *testing.T, name string, edit *strings.Replacer) app.Starts {
 
 // startsOver is the real start owner over the records and the two holds of a
 // test.
-func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (*startapp.Service, *outside) {
+func startsOver(records app.Starts, holder *authorityapp.Service, slot *admission.Slot) (*startcap.Capability, *outside) {
 	around := &outside{reservation: authorityapp.Reservation{Authority: holder}, slot: slot}
-	service := startapp.New(startapp.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
+	service := startcap.New(startcap.Dependencies{Records: records, Reservation: around.reservation, Slot: around.slot,
 		Stops: around, Lifecycle: around, Session: around, Tunnel: tunnel{around}, Samples: around,
 		Keys: around, Desktop: around, Recovery: around, Log: around, RowID: func() string { return "row" }, BuildID: strings.Repeat("a", 64),
 		Now:   func() time.Time { return time.Date(2026, 10, 4, 9, 0, 0, 0, time.UTC) },

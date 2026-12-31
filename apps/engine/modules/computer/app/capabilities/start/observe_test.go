@@ -11,7 +11,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func observe(t *testing.T, s *Service) []connection.Report {
+func observe(t *testing.T, s *Capability) []connection.Report {
 	t.Helper()
 	return s.Observe(context.Background())
 }
@@ -26,7 +26,7 @@ func unknowns(w *world) (count int) {
 	return count
 }
 
-func signal(t *testing.T, s *Service, event capability.ConnectionEvent) {
+func signal(t *testing.T, s *Capability, event capability.ConnectionEvent) {
 	t.Helper()
 	s.Signal(context.Background(), event)
 }

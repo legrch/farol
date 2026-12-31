@@ -14,7 +14,7 @@ import (
 // admission: it is not registered as what is under way, so that an attempt which
 // has not taken them yet, and will be refused there, does not turn the drain into
 // one that was never tried. Once begun it runs to its end.
-func (s *Service) Drain(ctx context.Context) capability.ConnectionAnswer {
+func (s *Capability) Drain(ctx context.Context) capability.ConnectionAnswer {
 	kept := context.WithoutCancel(ctx)
 	// An original stop that is pending is not crossed.
 	if !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) || !s.stopClear(kept) {

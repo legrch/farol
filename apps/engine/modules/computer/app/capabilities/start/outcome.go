@@ -12,7 +12,7 @@ import (
 
 // attempt is one start under way.
 type attempt struct {
-	s *Service
+	s *Capability
 	// ctx ends with a withdrawal; kept does not, and is what every owner is
 	// asked with.
 	ctx, kept context.Context

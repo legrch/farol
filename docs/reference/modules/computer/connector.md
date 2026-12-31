@@ -467,12 +467,13 @@ again a minute later removes the rest.
 
 ## The Go owner of a start
 
-`app/services/start` owns the start of the connector, its repair, the recovery of
+`app/capabilities/start` owns the start of the connector, its repair, the recovery of
 a lost transport, the supervision that decides one and
 [every stop](#one-owner-of-every-stop). Its ports are in
 `app/ports/capability/start.go`; `app/services/settings` answers the record port
-as `Starts`. `app/services/start` itself answers what the key's owner and the
-resume ask of it (`Process`, `Resumes`). `app/services/authority` answers the
+as `Starts`. The capability itself answers what the connection, the key's owner,
+the resume and a change of the authority ask of it, through the ports each of
+them declares. `app/services/authority` answers the
 reservation port as `Reservation`, and `app/services/custody` the key port as
 `Keys`, which the tunnel's configuration already asks.
 `app/services/session` answers the session port as `Starts`, which stands where
@@ -517,16 +518,16 @@ the stop of the lost session. The folder command currently asks only to start.
   revision before its first one, or from the Stop it asked itself, so a Stop
   asked later refuses the preparation. One runs at a time, under the
   authority reservation and the connector's slot, which a key change passes in
-  (`Held`); a second is refused at once. `Withdraw` finds a key change only once
+  (`Held`); a second is refused at once. A withdrawal finds a key change only once
   it calls `Start`, so that caller passes a context which its own withdrawal
   cancels.
-- `Withdraw` ends the waiting of what is under way and keeps the ownership: what
+- A withdrawal ends the waiting of what is under way and keeps the ownership: what
   was dispatched is waited for, save for the client's probe and doctor, which only
   read and are ended. What it came to is recorded, save for a withdrawn
   start that did not end ready, and for a step that the withdrawal refused or that
   failed beside it without an effect. Whoever withdraws stops the connector afterwards:
   a tunnel still running refuses the next plain start until then.
-- `Recover` proves the old session closed, records it stopped at the expected
+- A recovery proves the old session closed, records it stopped at the expected
   revision and starts from the old binding. Sleep may pause it only between that
   record and the open. What the supervision saw decides up to the launch: once
   the client is started, an expiry ends nothing, and the successor is recorded
@@ -633,7 +634,7 @@ Where Go differs, on purpose:
 
 A repair, a recovery, the resume's drain, an authority
 change's original stop, the owner's Stop and Quit run one ordered halt, one at a
-time (`app/services/start/stop.go`): begin the lifecycle's Stop, wait for the
+time (`app/capabilities/start/turn.go`): begin the lifecycle's Stop, wait for the
 members, stop the tunnel, close the session, and confirm under
 the revision of that Stop. A step that fails ends the confirmation, not the halt:
 the tunnel is stopped and the session closed whatever the lifecycle said.
@@ -995,7 +996,7 @@ at launch, after a command and after a delay over an unknown file mark.
   `Folders`, `infra/repos/folder` measures the root and `pkg/clock` is the timer.
   Its two holds are the start's reservation and slot: the authority's
   `Reservation` answers the first, `infra/admission` the second. Its connector is
-  `app/services/start`, which answers it as `Resumes`: `State` from memory, a
+  `app/capabilities/start`: `State` from memory, a
   `Start` under its own admissions, and `Drain`, the confirmed stop under the
   holds the resume has. It is refused where it asked nothing, without them or
   over an original stop, and records nothing of the runtime.

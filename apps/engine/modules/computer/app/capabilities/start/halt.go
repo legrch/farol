@@ -11,7 +11,7 @@ import (
 // the original stop whose admission must run under the halt lock. The caller
 // holds the reservation and the slot. An ordinary halt has no admission. An
 // error is a stop that is not confirmed. Once begun it runs to its end.
-func (s *Service) Halt(ctx context.Context, asked capability.OriginalHalt) (capability.Halted, error) {
+func (s *Capability) Halt(ctx context.Context, asked capability.OriginalHalt) (capability.Halted, error) {
 	kept := context.WithoutCancel(ctx)
 	if (asked.Parent == "") != (asked.Admit == nil) || !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(kept) {
 		return capability.Halted{}, errStopUnconfirmed

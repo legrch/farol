@@ -92,7 +92,7 @@ type world struct {
 	rows []string
 }
 
-func newWorld(t *testing.T, name string) (*world, *Service) {
+func newWorld(t *testing.T, name string) (*world, *Capability) {
 	t.Helper()
 	w := &world{document: recorded(t, name), answers: map[string]string{}, hooks: map[string]func(){}}
 	w.binding = &wire.Binding{BuildID: build, ProfileID: "profile", BackendGeneration: "backend",
@@ -101,7 +101,7 @@ func newWorld(t *testing.T, name string) (*world, *Service) {
 }
 
 // service is one process's owner over the world.
-func (w *world) service() *Service {
+func (w *world) service() *Capability {
 	return New(Dependencies{
 		Records: w, Reservation: w, Slot: w, Stops: w, Lifecycle: w, Session: sessions{w}, Tunnel: tunnels{w},
 		Samples: w, Keys: w, Desktop: w, Recovery: w, Log: w,
@@ -419,7 +419,7 @@ func (s sessions) Close(_ context.Context, order capability.CloseOrder) (connect
 	defer s.w.mu.Unlock()
 	closure := connector.Closure{}
 	if answer != "nothing" && s.w.binding != nil {
-		closure = connector.Closure{Closed: true, Binding: *s.w.binding, Recovery: "settled"}
+		closure = connector.Closure{Closed: true, OperationID: "closed", Digest: "digest", Binding: *s.w.binding, Recovery: "settled"}
 		if answer == "crossed" {
 			closure.Binding.BackendGeneration = "other"
 		} else if answer != "" {
@@ -591,79 +591,6 @@ func (w *world) runtime(t *testing.T) *connector.Runtime {
 		t.Fatal(err)
 	}
 	return held.Connector.Runtime
-}
-
-// A Stop may come before the reservation or the slot is taken. The attempt it
-// finds there is cancelled, and Settled closes only after it ended.
-func TestAWithdrawalBeforeAdmissionEndsTheAttempt(t *testing.T) {
-	start := func(intent connector.StartIntent) func(*testing.T, *Service, transport) capability.ConnectionAnswer {
-		return func(t *testing.T, s *Service, _ transport) capability.ConnectionAnswer { return run(t, s, intent) }
-	}
-	recover := func(t *testing.T, s *Service, original transport) capability.ConnectionAnswer {
-		return recovery(t, s, original).ConnectionAnswer
-	}
-	for name, c := range map[string]struct {
-		during string
-		held   bool
-		run    func(*testing.T, *Service, transport) capability.ConnectionAnswer
-	}{
-		"a start at its reservation":    {"hold", false, start(connector.RepairByOwner)},
-		"a start at its slot":           {"claim", false, start(connector.RepairByOwner)},
-		"a held start":                  {"held", true, start(connector.RepairWithKey)},
-		"a recovery at its first look":  {"held", false, recover},
-		"a recovery at its reservation": {"hold", false, recover},
-		"a recovery at its slot":        {"claim", false, recover},
-	} {
-		t.Run(name, func(t *testing.T) {
-			w, s, original := lost(t)
-			w.reserved, w.claimed = c.held, c.held
-			var settled <-chan struct{}
-			w.hooks[c.during] = func() {
-				if settled != nil {
-					return
-				}
-				settled = s.withdraw()
-				select {
-				case <-settled:
-					t.Error("settled before the attempt ended")
-				default:
-				}
-			}
-			outcome := c.run(t, s, original)
-			if settled == nil {
-				t.Fatal("nothing was withdrawn", w.calls())
-			}
-			select {
-			case <-settled:
-			default:
-				t.Error("not settled after the attempt ended")
-			}
-			// The original stop may be read; nothing is sent or written.
-			sent := slices.DeleteFunc(w.calls(), func(event string) bool { return event == "original-stop" })
-			if outcome.Status != connector.RecordRefused || len(sent) != 0 {
-				t.Fatal(outcome.Status, outcome.Code, sent)
-			}
-			clear(w.hooks)
-			w.reserved, w.claimed = false, false
-			if later := run(t, s, connector.RepairByOwner); later.Status != connector.RecordDone {
-				t.Fatal("a later start is not admitted", later.Status, later.Code)
-			}
-		})
-	}
-}
-
-// The limit question waits behind the session's work. A Stop withdraws the
-// start and so ends the wait: nothing is stopped and nothing is opened.
-func TestAWithdrawalEndsAWaitingLimitQuestion(t *testing.T) {
-	w, s, _ := lost(t)
-	w.hooks["limit"] = func() {
-		s.withdraw()
-	}
-	outcome := run(t, s, connector.RepairByOwner)
-	if outcome.Status != connector.RecordRefused || outcome.Code != string(connector.RefusedStart) ||
-		!w.running || len(w.orders) != 0 || len(w.opened) != 0 {
-		t.Fatal(outcome.Status, outcome.Code, w.calls())
-	}
 }
 
 // concluded is a labelled double of what the launch concluded.

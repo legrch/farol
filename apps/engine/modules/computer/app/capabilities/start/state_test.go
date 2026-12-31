@@ -10,7 +10,7 @@ import (
 	"github.com/legrch/farol/apps/engine/modules/computer/infra/admission"
 )
 
-func state(t *testing.T, s *Service) connector.Process {
+func state(t *testing.T, s *Capability) connector.Process {
 	t.Helper()
 	return s.State()
 }
@@ -63,10 +63,10 @@ func TestASessionIsToldWithItsOwnTunnelAlone(t *testing.T) {
 // Every way to stop the connector says why it closed the session.
 func TestASessionKeepsWhyItEnded(t *testing.T) {
 	ctx := context.Background()
-	for want, end := range map[connector.SessionEnd]func(*world, *Service){
-		connector.EndedByOwner: func(_ *world, s *Service) { stop(t, s, ctx, capability.ConnectionStop{Owner: true}) },
-		connector.EndedByQuit:  func(_ *world, s *Service) { stop(t, s, ctx, capability.ConnectionStop{}) },
-		connector.EndedByChange: func(w *world, s *Service) {
+	for want, end := range map[connector.SessionEnd]func(*world, *Capability){
+		connector.EndedByOwner: func(_ *world, s *Capability) { stop(t, s, ctx, capability.ConnectionStop{Owner: true}) },
+		connector.EndedByQuit:  func(_ *world, s *Capability) { stop(t, s, ctx, capability.ConnectionStop{}) },
+		connector.EndedByChange: func(w *world, s *Capability) {
 			w.reserved, w.claimed = true, true
 			if result := s.Drain(ctx); result.Status != connector.RecordDone {
 				t.Fatal(result)

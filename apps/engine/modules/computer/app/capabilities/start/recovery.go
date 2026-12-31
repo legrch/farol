@@ -15,7 +15,7 @@ import (
 // still stands. Only a sleep between the recorded stop and the next open asks
 // resumed for a fresh observation; a nil answer ends the attempt. disposition is
 // the closure's own word, empty where the session was not closed.
-func (s *Service) recover(
+func (s *Capability) recover(
 	ctx context.Context, original transport, observed func() bool, resumed func(context.Context) func() bool,
 ) (outcome capability.ConnectionAnswer, disposition string) {
 	if observed == nil {
@@ -24,7 +24,7 @@ func (s *Service) recover(
 	busy := func() (capability.ConnectionAnswer, string) {
 		return refused(connector.RefusedAuthority), ""
 	}
-	// Registered before anything is asked, so that a Withdraw from here on
+	// Registered before anything is asked, so that a withdraw from here on
 	// cancels this attempt. It is also the first look at whether one is under
 	// way, so the look below does not see itself.
 	run, done, begun := s.begin(ctx)
@@ -140,7 +140,7 @@ func (a *attempt) recover(original transport, observed func() bool, resumed func
 
 // steady is the document over which a transport may be supervised: nothing
 // closed or changing, nothing of unknown outcome, a saved key and a held fence.
-func (s *Service) steady(ctx context.Context) (connector.Settings, *document.Object, bool) {
+func (s *Capability) steady(ctx context.Context) (connector.Settings, *document.Object, bool) {
 	desktop := s.deps.Desktop
 	if desktop.Facts().Closed || desktop.Facts().Configuring || s.unresolved() {
 		return connector.Settings{}, nil, false
@@ -155,7 +155,7 @@ func (s *Service) steady(ctx context.Context) (connector.Settings, *document.Obj
 }
 
 // ready reports the saved runtime of this build and of the present generations.
-func (s *Service) ready(held connector.Settings) bool {
+func (s *Capability) ready(held connector.Settings) bool {
 	runtime := held.Connector.Runtime
 	return runtime != nil && runtime.State != connector.RuntimeUnknown && runtime.BuildID == s.deps.BuildID &&
 		runtime.ComputerGeneration == held.Computer.Generation &&
@@ -163,7 +163,7 @@ func (s *Service) ready(held connector.Settings) bool {
 }
 
 // capture is the transport to supervise, false where nothing may be.
-func (s *Service) capture(ctx context.Context) (transport, bool) {
+func (s *Capability) capture(ctx context.Context) (transport, bool) {
 	if s.deps.Slot.Busy() || s.starting() || s.deps.Reservation.Held(ctx) {
 		return transport{}, false
 	}
@@ -178,14 +178,14 @@ func (s *Service) capture(ctx context.Context) (transport, bool) {
 }
 
 // free reports that nobody holds the reservation or the slot.
-func (s *Service) free(ctx context.Context) bool {
+func (s *Capability) free(ctx context.Context) bool {
 	return !s.deps.Slot.Busy() && !s.deps.Reservation.Held(ctx)
 }
 
 // current reports that the captured transport still stands. Admitted is asked
 // by the holder of the reservation and the slot, and anybody else requires both
 // free and nothing under way.
-func (s *Service) current(ctx context.Context, original transport, revision uint64, stopped, admitted bool) bool {
+func (s *Capability) current(ctx context.Context, original transport, revision uint64, stopped, admitted bool) bool {
 	if admitted {
 		if !s.deps.Slot.Claimed() || !s.deps.Reservation.Stands(ctx) {
 			return false
@@ -198,7 +198,7 @@ func (s *Service) current(ctx context.Context, original transport, revision uint
 
 // stands reports that the captured transport is still what there is: running
 // before its stop, stopped with no session after it.
-func (s *Service) stands(ctx context.Context, original transport, revision uint64, stopped bool) bool {
+func (s *Capability) stands(ctx context.Context, original transport, revision uint64, stopped bool) bool {
 	held, _, steady := s.steady(ctx)
 	if !steady || held.Revision != revision || held.Computer.Generation != original.ComputerGeneration ||
 		held.Connector.Generation != original.ConnectorGeneration {
@@ -210,4 +210,22 @@ func (s *Service) stands(ctx context.Context, original transport, revision uint6
 	}
 	return s.ready(held) && held.Connector.Runtime.RuntimeGeneration == original.RuntimeGeneration &&
 		open && binding == original.Binding
+}
+
+func (s *Capability) restart() bool {
+	s.mu.lock()
+	defer s.mu.unlock()
+	allowed := s.supervision.Restart(s.deps.Now())
+	s.gaveUp = !allowed
+	return allowed
+}
+
+// succession counts an automatic start made in the place of one that a lost core
+// ran, once; false where it may not be made.
+func (s *Capability) succession() bool {
+	s.mu.lock()
+	succeeds := s.succeeds
+	s.succeeds = false
+	s.mu.unlock()
+	return !succeeds || s.restart()
 }

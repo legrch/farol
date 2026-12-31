@@ -10,7 +10,7 @@ import (
 // Start runs one start or repair to its recorded end. Ending ctx withdraws it:
 // the owner still records what it sent before it answers. A key change holds
 // both admissions and passes a context canceled by its own withdrawal.
-func (s *Service) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
+func (s *Capability) Start(ctx context.Context, asked capability.ConnectionStart) capability.ConnectionAnswer {
 	return s.startFor(ctx, intent(asked))
 }
 
@@ -37,12 +37,12 @@ func intent(asked capability.ConnectionStart) connector.StartIntent {
 }
 
 // startFor runs the start of one intent.
-func (s *Service) startFor(ctx context.Context, intent connector.StartIntent) capability.ConnectionAnswer {
+func (s *Capability) startFor(ctx context.Context, intent connector.StartIntent) capability.ConnectionAnswer {
 	// Only a recovery with the original binding may skip the Stop revision.
 	if !intent.Requestable() {
 		return refused(connector.RefusedAuthority)
 	}
-	// Registered before the reservation is asked: a Withdraw from here on
+	// Registered before the reservation is asked: a withdraw from here on
 	// cancels this attempt, and its channel waits for the attempt's end.
 	run, done, begun := s.begin(ctx)
 	if begun {
@@ -62,7 +62,7 @@ func (s *Service) startFor(ctx context.Context, intent connector.StartIntent) ca
 
 // waits keeps the count of an attempt of Farol's own that only waited for an
 // earlier client, for Waited to hand over.
-func (s *Service) waits(nth uint64, code string) {
+func (s *Capability) waits(nth uint64, code string) {
 	if code != string(refusedEarlierClient) {
 		return
 	}
@@ -73,7 +73,7 @@ func (s *Service) waits(nth uint64, code string) {
 
 // admitted takes the reservation and the slot, unless the caller holds them,
 // and runs the start under them.
-func (s *Service) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) capability.ConnectionAnswer {
+func (s *Capability) admitted(ctx context.Context, run *attempt, intent connector.StartIntent) capability.ConnectionAnswer {
 	if !intent.Reserved() {
 		if s.deps.Slot.Busy() {
 			return refused(connector.RefusedRunning)

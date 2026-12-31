@@ -2,7 +2,7 @@
 // the window sees it: start and repair, saving the key and connecting, the three
 // Stops, the events of the host, and what the window shows. It decides the order
 // of the owners around one command; each effect stays with its owner: the
-// connector's starts and stops (app/services/start), what Farol does by itself
+// connector's starts and stops (app/capabilities/start), what Farol does by itself
 // (app/capabilities/resume), the key (app/services/custody) and the authority's
 // reservation (app/services/authority).
 //

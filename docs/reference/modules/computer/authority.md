@@ -252,10 +252,11 @@ No step of a drain may call back into the desktop, so the facts are pushed.
 
 Two owners of the composition are there. `app/capabilities/lifecycle`
 answers `ExecutionLifecycle`: a proof counts only where it is
-of the revision the asker's own Stop answered. `Connector` of `app/services/start`
-answers `ExecutionConnector` over the tunnel owner, the slot, the session's
-`Starts` and the start owner, whose [one halt](connector.md#one-owner-of-every-stop) stops the
-connector under the original stop. `Admissions` is answered by the
+of the revision the asker's own Stop answered. `app/capabilities/start`, the
+start owner, answers `AuthorityStarts`: its state, and the
+[one halt](connector.md#one-owner-of-every-stop) which stops the connector under
+the original stop. `AuthoritySlot` is answered by the connector's one slot,
+`AuthoritySession` by the session, and `Admissions` by the
 [desktop's facts](#the-desktops-facts).
 
 The key change has one owner of its reservation: `Configure` of the custody

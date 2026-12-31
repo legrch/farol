@@ -8,7 +8,7 @@ import (
 
 // Signal applies one event to the supervision, which refuses none. It starts no
 // observation.
-func (s *Service) Signal(ctx context.Context, event capability.ConnectionEvent) {
+func (s *Capability) Signal(ctx context.Context, event capability.ConnectionEvent) {
 	s.mu.lock()
 	switch event {
 	// ConnectionSuspended expires what was observed; an admitted recovery waits.

@@ -28,7 +28,7 @@ var (
 )
 
 // sentAndWithdrawn runs a start which is withdrawn while its client starts.
-func sentAndWithdrawn(t *testing.T) (*world, *Service) {
+func sentAndWithdrawn(t *testing.T) (*world, *Capability) {
 	t.Helper()
 	w, s := newWorld(t, "stopped")
 	w.hooks["start"] = func() { withdraw(t, w, s) }
@@ -40,7 +40,7 @@ func sentAndWithdrawn(t *testing.T) (*world, *Service) {
 	return w, s
 }
 
-func signalClosed(t *testing.T, s *Service) {
+func signalClosed(t *testing.T, s *Capability) {
 	t.Helper()
 	s.Signal(context.Background(), capability.ConnectionClosed)
 }
@@ -169,7 +169,7 @@ type kept struct{ rows []audit.Own }
 func (k *kept) Write(_ context.Context, own audit.Own) { k.rows = append(k.rows, own) }
 
 // reporting is a service that only tells its rows.
-func reporting(now func() time.Time) (*Service, *kept) {
+func reporting(now func() time.Time) (*Capability, *kept) {
 	log, next := &kept{}, 0
 	return New(Dependencies{Log: log, Now: now, RowID: func() string {
 		next++

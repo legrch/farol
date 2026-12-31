@@ -19,10 +19,10 @@ func TestAStartOfUnknownFateIsRecordedAsUnknown(t *testing.T) {
 // A withdrawn start without a known end records nothing, which nothing could
 // clear: the Stop decides closure. Until it is confirmed the process refuses.
 func TestAWithdrawnStartOfUnknownEndIsSettledByTheStop(t *testing.T) {
-	quit := func(_ *testing.T, w *world, _ *Service) { w.closed = true }
+	quit := func(_ *testing.T, w *world, _ *Capability) { w.closed = true }
 	for name, c := range map[string]struct {
 		answer string
-		during func(*testing.T, *world, *Service)
+		during func(*testing.T, *world, *Capability)
 	}{
 		"withdrawn":                  {"lost", withdraw},
 		"a Quit no longer waits on":  {"", quit},

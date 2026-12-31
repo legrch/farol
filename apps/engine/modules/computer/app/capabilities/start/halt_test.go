@@ -16,7 +16,7 @@ type haltedAnswer struct {
 	Confirmed bool
 }
 
-func halted(t *testing.T, s *Service, command capability.OriginalHalt) haltedAnswer {
+func halted(t *testing.T, s *Capability, command capability.OriginalHalt) haltedAnswer {
 	t.Helper()
 	result, err := s.Halt(context.Background(), command)
 	if err != nil && !errors.Is(err, errStopUnconfirmed) {
@@ -56,9 +56,11 @@ func TestAHaltUnderAnOriginalStop(t *testing.T) {
 	}
 	w, s := connected(t)
 	w.reserved, w.claimed = true, true
+	closure := capability.Closure{Closed: true, OperationID: "closed", Digest: "digest",
+		BackendGeneration: w.binding.BackendGeneration, RuntimeID: w.binding.RuntimeID}
 	got := halted(t, s, capability.OriginalHalt{Parent: "parent", Admit: admitted})
 	// The journal restricts by itself: it is not read for its own stop.
-	if !got.Confirmed || got.Revision != w.revision() || !got.Closure.Closed ||
+	if !got.Confirmed || got.Revision != w.revision() || got.Closure != closure ||
 		!slices.Equal(w.calls(), wholeStop[2:]) ||
 		!slices.Equal(w.orders, []capability.CloseOrder{{Ended: connector.EndedByChange, OriginalStopParent: "parent", ClientGone: true}}) {
 		t.Fatal(got, w.calls(), w.orders)

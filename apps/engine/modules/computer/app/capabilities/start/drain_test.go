@@ -9,7 +9,7 @@ import (
 	connector "github.com/legrch/farol/apps/engine/modules/computer/domain/connector"
 )
 
-func drained(t *testing.T, s *Service, ctx context.Context) capability.ConnectionAnswer {
+func drained(t *testing.T, s *Capability, ctx context.Context) capability.ConnectionAnswer {
 	t.Helper()
 	return s.Drain(ctx)
 }

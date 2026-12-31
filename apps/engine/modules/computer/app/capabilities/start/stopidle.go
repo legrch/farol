@@ -9,7 +9,7 @@ import (
 // the reservation, over an original stop or beside a tunnel that runs. It takes
 // the turn of a halt, so that no other stop begins between its Stop and the
 // confirmation. Once begun it runs to its end.
-func (s *Service) StopIdle(ctx context.Context) (asked bool, err error) {
+func (s *Capability) StopIdle(ctx context.Context) (asked bool, err error) {
 	kept := context.WithoutCancel(ctx)
 	if !s.deps.Reservation.Stands(kept) {
 		return false, nil

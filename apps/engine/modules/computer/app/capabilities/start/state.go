@@ -7,7 +7,7 @@ import (
 // State answers from memory. It waits for nothing that is under way. A session
 // is opened before its tunnel runs and closed after it, and none comes back: one
 // that stayed the same around the look at the tunnel is that tunnel's.
-func (s *Service) State() connector.Process {
+func (s *Capability) State() connector.Process {
 	for session := s.deps.Session.Last(); ; {
 		tunnel := s.deps.Tunnel.State()
 		seen := connector.Process{

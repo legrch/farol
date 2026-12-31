@@ -11,7 +11,7 @@ import (
 // on a sleeping host. It answers the recoveries it ran; a call that joined one
 // already under way answers nothing. Beside one under way it waits for it, and
 // owes one more where that one began before a sleep or an invalidation.
-func (s *Service) Observe(ctx context.Context) []connection.Report {
+func (s *Capability) Observe(ctx context.Context) []connection.Report {
 	reports := []connection.Report{}
 	s.mu.lock()
 	if s.supervision.Closed() || s.supervision.Suspended() {
@@ -50,38 +50,20 @@ func (s *Service) Observe(ctx context.Context) []connection.Report {
 const codeRecovered = "recovered_attachment_check_needed"
 
 // standing reports that the observation made under epoch was not expired.
-func (s *Service) standing(epoch connector.Epoch) bool {
+func (s *Capability) standing(epoch connector.Epoch) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.supervision.Current(epoch)
 }
 
-func (s *Service) spend(key string) bool {
+func (s *Capability) spend(key string) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.supervision.Spend(key)
 }
 
-func (s *Service) restart() bool {
-	s.mu.lock()
-	defer s.mu.unlock()
-	allowed := s.supervision.Restart(s.deps.Now())
-	s.gaveUp = !allowed
-	return allowed
-}
-
-// succession counts an automatic start made in the place of one that a lost core
-// ran, once; false where it may not be made.
-func (s *Service) succession() bool {
-	s.mu.lock()
-	succeeds := s.succeeds
-	s.succeeds = false
-	s.mu.unlock()
-	return !succeeds || s.restart()
-}
-
 // check is one capture with its samples.
-func (s *Service) check(ctx context.Context, reports *[]connection.Report) {
+func (s *Capability) check(ctx context.Context, reports *[]connection.Report) {
 	s.mu.lock()
 	epoch, asleep := s.supervision.Epoch(), s.supervision.Suspended()
 	s.mu.unlock()
@@ -153,16 +135,16 @@ func health(verdict connector.Verdict) string {
 
 // claim spends a runtime for the observation made under epoch, unless that
 // expired meanwhile.
-func (s *Service) claim(epoch connector.Epoch, key string) bool {
+func (s *Capability) claim(epoch connector.Epoch, key string) bool {
 	s.mu.lock()
 	defer s.mu.unlock()
 	return s.supervision.Current(epoch) && s.supervision.Spend(key)
 }
 
 // uncertain saves a transport whose state nobody can tell as unknown. It is an
-// attempt like a start, so Withdraw finds it and waits for it, and the runtime
+// attempt like a start, so withdraw finds it and waits for it, and the runtime
 // is spent only once the record is about to be written.
-func (s *Service) uncertain(ctx context.Context, original transport, epoch connector.Epoch) {
+func (s *Capability) uncertain(ctx context.Context, original transport, epoch connector.Epoch) {
 	run, done, begun := s.begin(ctx)
 	if !begun {
 		return
@@ -195,7 +177,7 @@ func (s *Service) uncertain(ctx context.Context, original transport, epoch conne
 }
 
 // resumed waits out a sleep for the recovery admitted under epoch.
-func (s *Service) resumed(epoch connector.Epoch) func(context.Context) func() bool {
+func (s *Capability) resumed(epoch connector.Epoch) func(context.Context) func() bool {
 	return func(ctx context.Context) func() bool {
 		for {
 			s.mu.lock()
