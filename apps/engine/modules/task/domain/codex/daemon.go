@@ -3,7 +3,6 @@ package codex
 import (
 	"bytes"
 	"encoding/json"
-	"strings"
 )
 
 // The codes of the shared server that Codex runs for one account.
@@ -16,11 +15,12 @@ const (
 // Server is the shared server as it was just observed. It is never stored.
 // ManagedPath and ManagedDigest name the signed program: where the managed file
 // is the entry script of ChatGPT.app, it is the program that the script runs.
+// Device, Inode and Made, the time the socket was made in nanoseconds since the
+// epoch, tell one server from the next.
 type Server struct {
 	Socket, ManagedPath, ManagedDigest, Version string
-	// PID is zero where Codex named none.
-	PID           int
-	Device, Inode uint64
+	Device, Inode                               uint64
+	Made                                        int64
 }
 
 // DaemonOutput is how much one daemon command may say.
@@ -29,6 +29,10 @@ const DaemonOutput = 64 << 10
 // DaemonPackage is the folder of that home in which Codex keeps the server it
 // runs.
 func DaemonPackage(home string) string { return home + "/packages/app-server-daemon" }
+
+// DaemonManaged is the name under which that folder holds the server's current
+// release.
+func DaemonManaged(home string) string { return DaemonPackage(home) + "/current/bin/codex" }
 
 // DaemonAnswer is what a daemon command said of the server, not yet judged.
 type DaemonAnswer struct{ members map[string]json.RawMessage }
@@ -108,16 +112,22 @@ func (a DaemonAnswer) Running() bool {
 	return false
 }
 
+// Stopped reports a status that says no server runs.
+func (a DaemonAnswer) Stopped() bool {
+	switch a.text("status") {
+	case "stopped", "notRunning":
+		return true
+	}
+	return false
+}
+
 // Judge is the server that a running answer names, as far as words can show it:
 // the one of this home, kept by its own process, whose server and managed
 // executable have one version. ManagedPath is as it was said.
 func (a DaemonAnswer) Judge(home string) (Server, bool) {
 	server := Server{Socket: a.text("socketPath"), ManagedPath: a.text("managedCodexPath"), Version: a.text("appServerVersion")}
-	if raw, said := a.members["pid"]; said && (json.Unmarshal(raw, &server.PID) != nil || server.PID <= 0) {
-		return Server{}, false
-	}
 	if !a.Running() || a.text("backend") != "pid" || server.Socket != ControlSocket(home) ||
-		strings.Contains(server.ManagedPath, "/../") || !strings.HasPrefix(server.ManagedPath, DaemonPackage(home)+"/") ||
+		server.ManagedPath != DaemonManaged(home) ||
 		server.Version == "" || server.Version != a.text("managedCodexVersion") {
 		return Server{}, false
 	}

@@ -201,17 +201,17 @@ func itemRows(schema any) bool {
 
 // itemVariants are all that the item of an entry may be. An entry holds a
 // ThreadItem, or a definition that is any of exactly ThreadItem and objects
-// whose variants each name their type. False for an item that could be anything
-// else.
+// whose variants each name their type, as ThreadItem's own do. False for an item
+// that could be anything else.
 func itemVariants(schema any) (variants []any, known bool) {
 	row := child(schema, "definitions", referred(child(schema, "properties", "data", "items", "$ref")))
 	item := child(row, "properties", "item")
 	variants = slices.Clone(list(child(schema, "definitions", "ThreadItem", "oneOf")))
+	if slices.ContainsFunc(variants, func(variant any) bool { return !itemVariant(variant) }) {
+		return nil, false
+	}
 	if shaped(item, "ref:ThreadItem") {
 		return variants, true
-	}
-	composed := func(value any) bool {
-		return slices.ContainsFunc([]string{"$ref", "allOf", "anyOf", "oneOf"}, func(keyword string) bool { return present(child(value, keyword)) })
 	}
 	items := 0
 	for _, member := range list(child(schema, "definitions", referred(child(item, "$ref")), "anyOf")) {
@@ -227,13 +227,27 @@ func itemVariants(schema any) (variants []any, known bool) {
 			beside = list(child(member, "oneOf"))
 		}
 		for _, variant := range beside {
-			if child(variant, "type") != any("object") || len(list(child(variant, "properties", "type", "enum"))) == 0 || composed(variant) {
+			if !itemVariant(variant) {
 				return nil, false
 			}
 			variants = append(variants, variant)
 		}
 	}
 	return variants, items == 1
+}
+
+// itemVariant is an object that names its type, always carries it and takes
+// nothing from elsewhere. The one composition it may have is an anyOf that asks
+// for more of the same object, as the image of an imageGeneration item does.
+func itemVariant(variant any) bool {
+	composed := func(value any, keywords ...string) bool {
+		return slices.ContainsFunc(keywords, func(keyword string) bool { return present(child(value, keyword)) })
+	}
+	return child(variant, "type") == any("object") && len(list(child(variant, "properties", "type", "enum"))) != 0 && required(variant, "type") &&
+		!composed(variant, "$ref", "allOf", "oneOf") &&
+		!slices.ContainsFunc(list(child(variant, "anyOf")), func(part any) bool {
+			return child(part, "type") != any("object") || present(child(part, "properties", "type")) || composed(part, "$ref", "allOf", "anyOf", "oneOf")
+		})
 }
 
 // everyItem reports that every variant of this type holds, wherever it stands.
@@ -249,19 +263,30 @@ func identified(item any) bool {
 }
 
 func sandboxes(schema any) bool {
-	variant := func(name string) any {
-		for _, candidate := range list(child(schema, "oneOf")) {
-			if child(candidate, "type") == any("object") && includes(child(candidate, "properties", "type", "enum"), name) &&
-				child(candidate, "properties", "type", "type") == any("string") && required(candidate, "type") {
-				return candidate
-			}
-		}
-		return missing{}
-	}
-	reading, writing := variant("readOnly"), variant("workspaceWrite")
-	return shaped(child(reading, "properties", "networkAccess"), "boolean") &&
+	writing := writingSandbox(schema)
+	return slices.ContainsFunc(list(child(schema, "oneOf")), func(variant any) bool {
+		return sandboxVariant(variant, "readOnly") && shaped(child(variant, "properties", "networkAccess"), "boolean")
+	}) &&
 		shaped(child(writing, "properties", "networkAccess"), "boolean") &&
 		shaped(child(writing, "properties", "writableRoots"), "array:AbsolutePathBuf")
+}
+
+// sandboxVariant is an object that is typed by that mode.
+func sandboxVariant(variant any, mode string) bool {
+	return child(variant, "type") == any("object") && includes(child(variant, "properties", "type", "enum"), mode) &&
+		child(variant, "properties", "type", "type") == any("string") && required(variant, "type")
+}
+
+// writingSandbox is the one variant that names workspaceWrite, which everything
+// asked of that mode is read from. It is missing where two name it.
+func writingSandbox(schema any) any {
+	named := slices.DeleteFunc(slices.Clone(list(child(schema, "oneOf"))), func(variant any) bool {
+		return !includes(child(variant, "properties", "type", "enum"), "workspaceWrite")
+	})
+	if len(named) != 1 || !sandboxVariant(named[0], "workspaceWrite") {
+		return missing{}
+	}
+	return named[0]
 }
 
 func values(client any, read schemas) bool {
@@ -293,9 +318,7 @@ func values(client any, read schemas) bool {
 // closes reports a workspace-write sandbox that can be told to leave both
 // temporary directories closed.
 func closes(schema any) bool {
-	return slices.ContainsFunc(list(child(schema, "oneOf")), func(variant any) bool {
-		return includes(child(variant, "properties", "type", "enum"), "workspaceWrite") &&
-			shaped(child(variant, "properties", "excludeTmpdirEnvVar"), "boolean") &&
-			shaped(child(variant, "properties", "excludeSlashTmp"), "boolean")
-	})
+	writing := writingSandbox(schema)
+	return shaped(child(writing, "properties", "excludeTmpdirEnvVar"), "boolean") &&
+		shaped(child(writing, "properties", "excludeSlashTmp"), "boolean")
 }

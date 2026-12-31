@@ -10,9 +10,13 @@ import (
 )
 
 // ServerIdentity names the socket one Codex server listens on. A server that was
-// replaced, restarted or stopped has another one. Zero means that none was
-// measured.
-type ServerIdentity struct{ Device, Inode uint64 }
+// replaced, restarted or stopped has another one. A file system may use an inode
+// again, so Made, the time the socket was made in nanoseconds since the epoch,
+// counts too. Zero means that none was measured.
+type ServerIdentity struct {
+	Device, Inode uint64
+	Made          int64
+}
 
 // Selection is supplied by the trusted composition from the current selected
 // route and qualified host schema. Paths are never discovered by this adapter.

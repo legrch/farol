@@ -3,6 +3,7 @@ package probe
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"testing"
@@ -222,5 +223,60 @@ func TestMessageProofAsksEveryUserMessageForItsClientID(t *testing.T) {
 		if got := witness(read.control(output, message)); got != (codex.Witness{Code: codex.MessageLacking}) {
 			t.Error(place, got)
 		}
+	}
+}
+
+// The variants of ThreadItem itself are held to what those beside it are.
+func TestItemsListRefusesAThreadItemThatCouldBeSomethingElse(t *testing.T) {
+	const typed = `"type":{"enum":["later"],"type":"string"}`
+	own := func(g generated, variant string) {
+		definition := record(child(g["v2/ThreadItemsListResponse.json"], "definitions", "ThreadItem"))
+		definition["oneOf"] = append(list(definition["oneOf"]), value(t, variant))
+	}
+	narrowed := listing(t)
+	own(narrowed, `{"type":"object","properties":{`+typed+`},"required":["type"],"anyOf":[{"type":"object","required":["fileId"],"properties":{"fileId":{"type":"string"}}}]}`)
+	if !witness(narrowed.source().handoff(output)).Supported() {
+		t.Error("an item that asks for more of itself was refused")
+	}
+	for name, variant := range map[string]string{
+		"no object":                 `{"properties":{` + typed + `},"required":["type"]}`,
+		"a variant of any type":     `{"type":"object","properties":{},"required":["type"]}`,
+		"a type that may be absent": `{"type":"object","properties":{` + typed + `}}`,
+		"a reference":               `{"type":"object","properties":{` + typed + `},"required":["type"],"$ref":"#/definitions/Other"}`,
+		"all of another":            `{"type":"object","properties":{` + typed + `},"required":["type"],"allOf":[{"$ref":"#/definitions/Other"}]}`,
+		"one of several":            `{"type":"object","properties":{` + typed + `},"required":["type"],"oneOf":[{"type":"object"}]}`,
+		"any of another type":       `{"type":"object","properties":{` + typed + `},"required":["type"],"anyOf":[{"type":"object","properties":{"type":{"type":"string"}}}]}`,
+		"any of a reference":        `{"type":"object","properties":{` + typed + `},"required":["type"],"anyOf":[{"$ref":"#/definitions/Other"}]}`,
+	} {
+		g := listing(t)
+		own(g, variant)
+		lacks(t, g, name)
+	}
+}
+
+// One variant proves the workspace-write sandbox, so no other may name it.
+func TestASandboxNamedTwiceIsNotProven(t *testing.T) {
+	// twice names the mode in a second variant, in every file that has the policy:
+	// the copies of one definition have to agree.
+	twice := func(change func(first, second map[string]any)) generated {
+		g := unattendable(t)
+		for _, schema := range g {
+			policy := record(child(schema, "definitions", "SandboxPolicy"))
+			for _, variant := range list(child(schema, "definitions", "SandboxPolicy", "oneOf")) {
+				if includes(child(variant, "properties", "type", "enum"), "workspaceWrite") {
+					second := maps.Clone(record(variant))
+					second["properties"] = maps.Clone(record(second["properties"]))
+					change(record(child(variant, "properties")), record(second["properties"]))
+					policy["oneOf"] = append(list(policy["oneOf"]), second)
+				}
+			}
+		}
+		return g
+	}
+	lacks(t, twice(func(_, second map[string]any) { delete(second, "writableRoots") }), "two sandboxes of one name")
+	// Closed temporary directories of another variant say nothing of this one.
+	g := twice(func(first, _ map[string]any) { delete(first, "excludeSlashTmp") })
+	if closes(child(g["ClientRequest.json"], "definitions", "SandboxPolicy")) {
+		t.Error("closed by another variant than the one that is proven")
 	}
 }

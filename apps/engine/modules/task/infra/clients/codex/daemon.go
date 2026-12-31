@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -43,14 +44,17 @@ type Daemon struct {
 	}
 }
 
-type daemonBounds struct{ flight, version, start, drain time.Duration }
+type daemonBounds struct{ flight, version, start, drain, connect time.Duration }
 
 // flight is one observation, which every caller that asks during it shares.
 type flight struct {
-	host   client.CodexHost
-	done   chan struct{}
-	server domain.Server
-	err    error
+	host client.CodexHost
+	done chan struct{}
+	// starting is set before the start command: from then on a caller that does
+	// not see the end of the flight does not know whether a server was started.
+	starting atomic.Bool
+	server   domain.Server
+	err      error
 }
 
 var _ client.CodexDaemon = (*Daemon)(nil)
@@ -63,15 +67,18 @@ const chatGPTEntry = "50ab38ba21d0d9f8346f32f41848382f15b556190f3c7a07e885a4fb73
 func NewDaemon(account, scratch string, signatures client.Signatures) *Daemon {
 	d := &Daemon{account: account, scratch: scratch, signatures: signatures, sockets: socketsOf(uint32(os.Getuid())),
 		// The first start copies the whole of Codex into its home.
-		bounds: daemonBounds{flight: time.Minute, version: 10 * time.Second, start: 30 * time.Second, drain: time.Second}}
+		bounds: daemonBounds{flight: time.Minute, version: 10 * time.Second, start: 30 * time.Second, drain: time.Second, connect: time.Second}}
 	d.life, d.end = context.WithCancel(context.Background())
 	return d
 }
 
 // Ensure observes anew on every call. A caller that leaves ends only its own
-// waiting.
+// waiting, and one whose context has ended begins and joins nothing.
 func (d *Daemon) Ensure(ctx context.Context, host client.CodexHost) (domain.Server, error) {
 	for {
+		if ctx.Err() != nil {
+			return domain.Server{}, failure(domain.DaemonUnavailable)
+		}
 		d.mu.Lock()
 		if d.life.Err() != nil {
 			d.mu.Unlock()
@@ -87,6 +94,9 @@ func (d *Daemon) Ensure(ctx context.Context, host client.CodexHost) (domain.Serv
 		select {
 		case <-current.done:
 		case <-ctx.Done():
+			if current.host == host && current.starting.Load() {
+				return domain.Server{}, failure(domain.DaemonStartUnknown)
+			}
 			return domain.Server{}, failure(domain.DaemonUnavailable)
 		}
 		if current.host == host {
@@ -109,7 +119,7 @@ func (d *Daemon) Close() {
 func (d *Daemon) fly(f *flight) {
 	ctx, cancel := context.WithTimeout(d.life, d.bounds.flight)
 	defer cancel()
-	f.server, f.err = d.observe(ctx, f.host)
+	f.server, f.err = d.observe(ctx, f)
 	d.mu.Lock()
 	d.flight = nil
 	d.mu.Unlock()
@@ -121,58 +131,124 @@ var (
 	errCut = errors.New("codex daemon command was cut")
 	// errExit is a command that ended and said no.
 	errExit = errors.New("codex daemon command failed")
+	// errRenamed is a command that was not started, because the executable's name
+	// no longer has the proven file; errReplaced one during which that happened.
+	errRenamed  = errors.New("codex daemon executable was replaced")
+	errReplaced = errors.New("codex daemon executable was replaced while it ran")
 )
 
-// observe asks first and starts only where Codex says that nothing runs, so a
-// start whose end was not seen is never followed by another on a guess.
-func (d *Daemon) observe(ctx context.Context, host client.CodexHost) (domain.Server, error) {
+// sight is what one look found of the server.
+type sight int
+
+const (
+	unsure sight = iota
+	runs
+	absent
+)
+
+// standing is what the names of the server lead to now. A part is zero where its
+// name leads to nothing that is admitted.
+type standing struct {
+	socket  controlSocket
+	managed string
+}
+
+func (d *Daemon) standing(home string) standing {
+	var now standing
+	now.socket, _ = d.sockets.find(domain.ControlSocket(home))
+	now.managed, _ = filepath.EvalSymlinks(domain.DaemonManaged(home))
+	return now
+}
+
+// observe looks first and starts only on evidence that nothing runs, so a start
+// whose end was not seen is never followed by another on a guess. The next call
+// looks again, and may start once that look finds nothing: Codex holds a startup
+// lock, so this leaves one server even where the former start still runs.
+func (d *Daemon) observe(ctx context.Context, f *flight) (domain.Server, error) {
 	refuse := func(code string) (domain.Server, error) { return domain.Server{}, failure(code) }
+	host := f.host
 	if !canonical(d.account) || !canonical(host.Home) {
 		return refuse(domain.DaemonUnavailable)
 	}
-	if _, err := executable(ctx, host); err != nil {
+	proven, err := executable(ctx, host)
+	if err != nil {
 		return refuse(unproven(ctx))
 	}
 	if private(d.scratch) != nil {
 		return refuse(domain.DaemonUnavailable)
 	}
-	said, err := d.command(ctx, host, "version", d.bounds.version)
+	found, server, err := d.look(ctx, host, proven)
+	if found != absent {
+		return server, err
+	}
+	f.starting.Store(true)
+	said, err := d.command(ctx, host, proven, "start", d.bounds.start)
 	switch {
-	case errors.Is(err, errExit):
-	case errors.Is(err, errCut):
+	case errors.Is(err, errRenamed):
+		return refuse(domain.DaemonIdentityMismatch)
+	case errors.Is(err, errReplaced), errors.Is(err, errCut):
 		return refuse(domain.DaemonStartUnknown)
 	case err != nil:
 		return refuse(domain.DaemonUnavailable)
-	default:
-		answer, read := domain.ReadDaemon(said)
-		if !read {
-			return refuse(domain.DaemonStartUnknown)
-		}
-		if answer.Running() {
-			return d.prove(ctx, host.Home, answer)
-		}
 	}
-	said, err = d.command(ctx, host, "start", d.bounds.start)
+	// The answer of start is only a sign that it ran: what is proven is what the
+	// same look finds afterwards.
+	answer, read := domain.ReadDaemon(said)
 	switch {
+	case read && answer.Stopped():
+		return refuse(domain.DaemonUnavailable)
+	case !read || !answer.Running():
+		return refuse(domain.DaemonStartUnknown)
+	}
+	found, server, err = d.look(ctx, host, proven)
+	if found == absent {
+		return refuse(domain.DaemonUnavailable)
+	}
+	return server, err
+}
+
+// look asks Codex once, and proves what it says where that is a running server.
+// The server's names have to lead to the same before the question and after the
+// proof: otherwise what was proven is not one server, and the caller may ask
+// again. The error is why there is no server, unless it is absent.
+func (d *Daemon) look(ctx context.Context, host client.CodexHost, proven gitMetadataStamp) (sight, domain.Server, error) {
+	refuse := func(code string) (sight, domain.Server, error) { return unsure, domain.Server{}, failure(code) }
+	before := d.standing(host.Home)
+	said, err := d.command(ctx, host, proven, "version", d.bounds.version)
+	switch {
+	case errors.Is(err, errRenamed), errors.Is(err, errReplaced):
+		return refuse(domain.DaemonIdentityMismatch)
+	case errors.Is(err, errExit):
+		// Codex's words for it are not read: Farol looks itself.
+		if d.sockets.silent(ctx, domain.ControlSocket(host.Home), d.bounds.connect) {
+			return absent, domain.Server{}, nil
+		}
+		return refuse(domain.DaemonStartUnknown)
 	case errors.Is(err, errCut):
 		return refuse(domain.DaemonStartUnknown)
 	case err != nil:
 		return refuse(domain.DaemonUnavailable)
 	}
 	answer, read := domain.ReadDaemon(said)
-	if !read {
+	switch {
+	case read && answer.Stopped():
+		return absent, domain.Server{}, nil
+	case !read || !answer.Running():
 		return refuse(domain.DaemonStartUnknown)
 	}
-	if !answer.Running() {
+	server, err := d.prove(ctx, host.Home, answer)
+	if d.standing(host.Home) != before {
 		return refuse(domain.DaemonUnavailable)
 	}
-	return d.prove(ctx, host.Home, answer)
+	return runs, server, err
 }
 
 // command runs one daemon command and answers all that it said, on either
-// stream. At its bound only the command itself is killed: what it started may
-// hold its pipes, which are drained for a moment after its exit and then closed.
-func (d *Daemon) command(ctx context.Context, host client.CodexHost, verb string, bound time.Duration) ([]byte, error) {
+// stream. The executable's name has to have the proven file before the command
+// and after it. At its bound only the command itself is killed: what it started
+// may hold its pipes, which are drained for a moment after its exit and then
+// closed.
+func (d *Daemon) command(ctx context.Context, host client.CodexHost, proven gitMetadataStamp, verb string, bound time.Duration) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, bound)
 	defer cancel()
 	command := exec.CommandContext(ctx, host.Executable, "app-server", "daemon", verb)
@@ -180,10 +256,20 @@ func (d *Daemon) command(ctx context.Context, host client.CodexHost, verb string
 	command.Env = []string{"HOME=" + d.account, "CODEX_HOME=" + host.Home, "PATH=" + childPath, "NO_COLOR=1", "TERM=dumb"}
 	said := &kept{}
 	command.Stdout, command.Stderr, command.WaitDelay = said, said, d.bounds.drain
+	unchanged := func() bool {
+		now, err := stamped(host.Executable)
+		return err == nil && now == proven
+	}
+	if !unchanged() {
+		return nil, errRenamed
+	}
 	if err := command.Start(); err != nil {
 		return nil, err
 	}
 	err := command.Wait()
+	if !unchanged() {
+		return nil, errReplaced
+	}
 	switch state := command.ProcessState; {
 	case state != nil && state.Success():
 		return said.data, nil
@@ -215,7 +301,7 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 	if err != nil {
 		return domain.Server{}, mismatch
 	}
-	server.Device, server.Inode = socket.device, socket.inode
+	server.Device, server.Inode, server.Made = socket.device, socket.inode, socket.made
 	// Codex names its current release through a link; what it leads to counts.
 	managed, err := filepath.EvalSymlinks(server.ManagedPath)
 	if err != nil || !strings.HasPrefix(managed, domain.DaemonPackage(home)+"/") {

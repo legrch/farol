@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -316,5 +317,55 @@ func TestProxyLeavesWhenItsEngineIsGone(t *testing.T) {
 	other := exec.CommandContext(ctx, f.selection.ExecutablePath, "app-server", "--sock", f.selection.SocketPath)
 	if err := other.Run(); !errors.As(err, &exit) || exit.ExitCode() != 64 {
 		t.Fatal("accepted another command line: ", err)
+	}
+}
+
+// The last check of the caller may wait, and the server is replaced meanwhile
+// while the connections to the former one stay open: nothing is written on them.
+func TestAServerReplacedDuringTheLastCheckGetsNothing(t *testing.T) {
+	f := newFixture(t)
+	selected := func() {
+		f.selection.Server = codex.ServerOf(f.selection.SocketPath)
+		f.followup.Selection, f.interrupt.Selection, f.message.Selection = f.selection, f.selection, f.selection
+	}
+	selected()
+	former, _ := f.client(t)
+	ref := create(t, former, f)
+	arrived, release := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f.stall = func(intent task.Intent) {
+		if intent.Action == task.Message {
+			once.Do(func() { close(arrived); <-release })
+		}
+	}
+	open := f.server.peers()
+	answer := make(chan task.Receipt, 1)
+	// A handed off task has no parent, and is told that nothing was sent.
+	message := f.dispatch(task.Message, "message-1", "correction", ref)
+	message.Intent.Parent = task.Parent{}
+	go func() {
+		receipt, _ := former.Dispatch(context.Background(), message, keep)
+		answer <- receipt
+	}()
+	select {
+	case <-arrived:
+	case <-time.After(lease):
+		t.Fatal("the steer never reached its last check")
+	}
+	f.server.replace(t, f.selection.SocketPath)
+	if len(open) == 0 || f.server.left(open) {
+		t.Fatal("no connection to the former server stays open")
+	}
+	close(release)
+	receipt := <-answer
+	// Both servers count what reaches them in one place.
+	if n := f.server.mutations()["turn/steer"]; receipt.State != task.Rejected || receipt.Code != task.NotSent || n != 0 {
+		t.Fatal(receipt, n)
+	}
+	selected()
+	next, _ := f.client(t)
+	steered, err := next.Dispatch(context.Background(), f.dispatch(task.Message, "message-2", "another correction", ref), keep)
+	if err != nil || steered.State != task.Known || f.server.mutations()["turn/steer"] != 1 {
+		t.Fatal(steered, err, f.server.mutations())
 	}
 }

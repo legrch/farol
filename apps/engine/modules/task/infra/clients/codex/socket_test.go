@@ -152,11 +152,31 @@ var codexLinkCases = map[string]struct {
 	}, fs.ErrNotExist},
 	"repointed between the two reads": {func(t *testing.T, l codexLink, s *controlSockets) {
 		reads := 0
-		s.readlink = func(path string) (string, error) {
+		s.readlink = func(path string) (controlLink, error) {
 			if reads++; reads == 2 {
 				relink(t, path, l.temporary+"/s")
 			}
-			return os.Readlink(path)
+			return readControlLink(path)
+		}
+	}, errAlias},
+	"a link of another account": {func(_ *testing.T, _ codexLink, s *controlSockets) {
+		s.readlink = func(path string) (controlLink, error) {
+			link, err := readControlLink(path)
+			link.owner++
+			return link, err
+		}
+	}, errAlias},
+	"a new link with the same text between the two reads": {func(t *testing.T, l codexLink, s *controlSockets) {
+		reads := 0
+		s.readlink = func(path string) (controlLink, error) {
+			// Every look reads the link twice. The former link stands while the next is
+			// made, so it has another inode.
+			if reads++; reads%2 == 0 {
+				if err := errors.Join(os.Symlink(l.target, path+".n"), os.Rename(path+".n", path)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			return readControlLink(path)
 		}
 	}, errAlias},
 }
@@ -167,7 +187,11 @@ func socketNode(t *testing.T, path string) controlSocket {
 	if err := syscall.Lstat(path, &native); err != nil {
 		t.Fatal(err)
 	}
-	return controlSocket{path: path, device: uint64(native.Dev), inode: native.Ino}
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return controlSocket{path: path, device: uint64(native.Dev), inode: native.Ino, made: info.ModTime().UnixNano()}
 }
 
 // standSocket is a socket at a short path of its own.
@@ -316,7 +340,7 @@ func TestEnsureProvesTheSocketBehindCodexsLink(t *testing.T) {
 			}
 			server, err := f.ensure()
 			want := socketNode(t, l.target)
-			if err != nil || server.Socket != l.link || server.Device != want.device || server.Inode != want.inode {
+			if err != nil || server.Socket != l.link || server.Device != want.device || server.Inode != want.inode || server.Made != want.made {
 				t.Error(server, err)
 			}
 		})
@@ -327,8 +351,19 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	path := standSocket(t)
 	node := socketNode(t, path)
 	first := ServerOf(path)
-	if first != (ServerIdentity{Device: node.device, Inode: node.inode}) {
+	if first != (ServerIdentity{Device: node.device, Inode: node.inode, Made: node.made}) || node.made == 0 {
 		t.Fatal(first)
+	}
+	// The same inode with a socket that was made at another time is another server.
+	later := time.Unix(0, node.made).Add(time.Second)
+	if err := os.Chtimes(path, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if got := ServerOf(path); got == first || got.Device != first.Device || got.Inode != first.Inode || got.Made != later.UnixNano() {
+		t.Error("made at another time: ", got, first)
+	}
+	if found := socketNode(t, path); found.identity() == node.identity() {
+		t.Error("the boundary takes it for the same: ", found.identity())
 	}
 	// The old one keeps its inode, so the next cannot be given it again.
 	if err := os.Rename(path, path+".o"); err != nil {

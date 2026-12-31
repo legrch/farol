@@ -46,9 +46,11 @@ func (f Folders) Shares(ctx context.Context, root task.Root) error {
 	return nil
 }
 
-// Repository is a folder that Git keeps in its own .git directory and has a
-// commit in: no linked worktree, submodule or bare repository. Both directories
-// are measured before and after the reading of Git, and have to be the same.
+// Repository is a folder that Git keeps in its own .git directory and whose HEAD
+// names a commit: no linked worktree, submodule or bare repository. That the
+// commit's object is there is not read; a Codex turn fails by itself where it is
+// missing. Both directories are measured before and after the reading of Git,
+// and have to be the same.
 func (f Folders) Repository(ctx context.Context, path string) (task.Root, error) {
 	root, history, err := f.ordinary(path)
 	if err != nil {

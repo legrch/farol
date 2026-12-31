@@ -674,7 +674,7 @@ func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	if err := s.check(); err != nil {
 		t.Fatal(err)
 	}
-	for name, now := range map[string]ServerIdentity{"gone": {}, "replaced": {Device: 1, Inode: 3}} {
+	for name, now := range map[string]ServerIdentity{"gone": {}, "replaced": {Device: 1, Inode: 3}, "made again": {Device: 1, Inode: 2, Made: 1}} {
 		for _, at := range []int{1, 2} {
 			current := s
 			physical := &journalCPU{}

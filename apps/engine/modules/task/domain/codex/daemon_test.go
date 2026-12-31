@@ -17,7 +17,7 @@ func TestReadDaemonTakesTheOneObjectWithAStatus(t *testing.T) {
 	} {
 		answer, read := ReadDaemon([]byte(output))
 		server, admitted := answer.Judge("/h")
-		want := Server{Socket: "/h/app-server-control/app-server-control.sock", ManagedPath: "/h/packages/app-server-daemon/current/bin/codex", Version: "0.180.0", PID: 5724}
+		want := Server{Socket: "/h/app-server-control/app-server-control.sock", ManagedPath: "/h/packages/app-server-daemon/current/bin/codex", Version: "0.180.0"}
 		if !read || !admitted || server != want {
 			t.Error(name, read, admitted, server)
 		}
@@ -54,8 +54,7 @@ func TestJudgeAdmitsOnlyTheServerOfThisHome(t *testing.T) {
 	for name, change := range map[string][2]string{
 		"stopped":          {`"started"`, `"stopped"`},
 		"another backend":  {`"pid","pid"`, `"launchd","pid"`},
-		"no process":       {`5724`, `0`},
-		"no number":        {`5724`, `"5724"`},
+		"another name":     {`current/bin/codex`, `releases/one/bin/codex`},
 		"another socket":   {`app-server-control.sock`, `other.sock`},
 		"outside":          {`/h/packages/app-server-daemon/current`, `/h/packages/other`},
 		"a way outside":    {`app-server-daemon/current`, `app-server-daemon/../other`},
@@ -77,7 +76,12 @@ func TestJudgeAdmitsOnlyTheServerOfThisHome(t *testing.T) {
 			t.Error(status)
 		}
 	}
-	if server, admitted := changed(`"pid":5724,`, ``).Judge("/h"); !admitted || server.PID != 0 {
+	if server, admitted := changed(`"pid":5724,`, ``).Judge("/h"); !admitted {
 		t.Error("without a process number", server, admitted)
+	}
+	for status, stopped := range map[string]bool{"stopped": true, "notRunning": true, "running": false, "starting": false} {
+		if answer := changed(`"started"`, `"`+status+`"`); answer.Stopped() != stopped {
+			t.Error(status)
+		}
 	}
 }

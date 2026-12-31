@@ -105,6 +105,9 @@ type fixture struct {
 	followup  codex.FollowupQualification
 	interrupt codex.InterruptQualification
 	message   codex.MessageQualification
+	// stall, where it is set, is waited in by the last check of the caller, once
+	// that has passed.
+	stall func(task.Intent)
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -199,7 +202,13 @@ func (f *fixture) client(t *testing.T) (*codex.Client, *codex.Native) {
 		t.Fatal(err)
 	}
 	handle, err := native.Clients.Open(codex.ProfileSelection{Selection: s, Followup: f.followup, Interrupt: f.interrupt, Message: f.message}, authority.Recheck,
-		func(ctx context.Context, intent task.Intent) error { return authority.Recheck(ctx, intent.Binding) })
+		func(ctx context.Context, intent task.Intent) error {
+			err := authority.Recheck(ctx, intent.Binding)
+			if f.stall != nil {
+				f.stall(intent)
+			}
+			return err
+		})
 	if err != nil {
 		t.Fatal(err)
 	}
