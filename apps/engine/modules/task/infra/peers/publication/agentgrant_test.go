@@ -59,7 +59,9 @@ func agentGrants(t *testing.T) *agentCase {
 	c.approval.Workspaces[0].Root = "/work"
 	c.source, _ = selected()
 	c.publish()
-	c.grants = &AgentGrants{Agents: agents(c.source), HostID: "host", Home: home, Scratch: c.scratch,
+	reader := agents(c.source)
+	reader.Now = func() time.Time { return c.now }
+	c.grants = &AgentGrants{Agents: reader, HostID: "host", Home: home, Scratch: c.scratch,
 		Verifier: func() codexclient.SelectionVerifier { c.made++; return c.verifier }, Now: func() time.Time { return c.now }}
 	c.candidate = publication.Candidate{
 		Binding: task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "project", WorkspaceID: "work",
@@ -67,7 +69,7 @@ func agentGrants(t *testing.T) *agentCase {
 		Program: codex.Probed{Path: "/opt/codex", SHA256: strings.Repeat("b", 64), Protocol: codex.Protocol,
 			Handoff:  codex.Witness{BaseSchemaSHA256: strings.Repeat("d", 64), SchemaSHA256: strings.Repeat("c", 64)},
 			Followup: witness, Message: witness, Interrupt: witness, Unattended: witness},
-		Socket: socket, HostGeneration: 4, ComputerGeneration: 9,
+		Socket: socket, Server: codexclient.ServerOf(socket), HostGeneration: 4, ComputerGeneration: 9,
 	}
 	return c
 }
@@ -82,7 +84,7 @@ func (c *agentCase) publish() {
 	if err != nil {
 		c.t.Fatal(err)
 	}
-	c.source.current = publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried}
+	c.source.current = publicationct.Current{Published: true, Fence: "3", Revision: 3, Carried: carried, ExpiresAt: c.approval.ExpiresAt}
 }
 
 func (c *agentCase) execute() (*capability.HandoffGrant, error) {
@@ -159,6 +161,9 @@ func TestAgentGrantRefusesWhatTheCandidateDoesNotName(t *testing.T) {
 		"host generation":       {func(c *agentCase) { c.candidate.HostGeneration++ }, task.ErrIdentity},
 		"computer generation":   {func(c *agentCase) { c.candidate.ComputerGeneration++ }, task.ErrIdentity},
 		"another socket":        {func(c *agentCase) { c.candidate.Socket += "x" }, task.ErrIdentity},
+		"no server identity":    {func(c *agentCase) { c.candidate.Server = codex.ServerIdentity{} }, task.ErrIdentity},
+		"server replaced":       {func(c *agentCase) { c.server(true) }, task.ErrIdentity},
+		"server stopped":        {func(c *agentCase) { c.server(false) }, task.ErrIdentity},
 		"another workspace":     {func(c *agentCase) { c.candidate.Binding.WorkspaceID = "other" }, task.ErrIdentity},
 		"project is not writer": {func(c *agentCase) { c.candidate.Binding.Project.Inode = "7" }, task.ErrIdentity},
 		"another profile":       {func(c *agentCase) { c.candidate.Binding.ProfileID = "other" }, task.ErrIdentity},
@@ -232,6 +237,30 @@ func TestAgentGrantsShareOneWindow(t *testing.T) {
 	}
 	if err := first.Authority.Recheck(context.Background(), first.Selection.Binding()); err != nil {
 		t.Fatal("a grant lost its own window", err)
+	}
+}
+
+// A renewal at the same generation keeps a grant alive past the expiry it was
+// made under, and an expired approval refuses it until then.
+func TestAgentGrantStandsWhileTheApprovalLives(t *testing.T) {
+	ctx := context.Background()
+	c := agentGrants(t)
+	c.source.current.ExpiresAt = c.now.Add(time.Hour)
+	grant := c.granted()
+	binding := grant.Selection.Binding()
+	if err := grant.Authority.Recheck(ctx, binding); err != nil {
+		t.Fatal(err)
+	}
+	c.now = c.now.Add(time.Hour)
+	if err := grant.Authority.Recheck(ctx, binding); !errors.Is(err, task.ErrUnavailable) {
+		t.Fatal("the grant outlived the approval", err)
+	}
+	if made, err := c.execute(); err != task.ErrUnavailable || made != nil {
+		t.Fatal("a grant of an expired approval", made, err)
+	}
+	c.source.current.ExpiresAt = c.now.Add(time.Hour)
+	if err := grant.Authority.Recheck(ctx, binding); err != nil {
+		t.Fatal("a renewal ended the grant", err)
 	}
 }
 

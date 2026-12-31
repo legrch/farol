@@ -34,7 +34,8 @@ func (s *Service) Projects(ctx context.Context, _ ProjectsQuery) (*ProjectsResul
 		return nil, err
 	}
 	connection, err := s.d.Connections.Attach(ctx, client.CodexHost{Executable: prepared.Program.Path, SHA256: prepared.Program.SHA256,
-		Socket: prepared.Server.Socket, Home: s.d.Home})
+		Socket: prepared.Server.Socket, Home: s.d.Home,
+		Server: prepared.Server.ServerIdentity})
 	if err != nil {
 		return nil, err
 	}
@@ -75,7 +76,8 @@ func (s *Service) survey(ctx context.Context, start publication.AgentFacts, prep
 		return nil, task.ErrUnavailable
 	}
 	for i := range candidates {
-		candidates[i].Program, candidates[i].Socket = prepared.Program, prepared.Server.Socket
+		candidates[i].Program = prepared.Program
+		candidates[i].Socket, candidates[i].Server = prepared.Server.Socket, prepared.Server.ServerIdentity
 	}
 	slices.SortFunc(candidates, func(a, b publication.Candidate) int {
 		return cmp.Or(cmp.Compare(a.Binding.Project.Path, b.Binding.Project.Path), cmp.Compare(a.Binding.ProjectID, b.Binding.ProjectID))

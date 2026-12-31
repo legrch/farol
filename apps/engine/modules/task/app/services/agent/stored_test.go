@@ -83,7 +83,7 @@ func TestStoredProvesTheBindingAnewAndAsksCodexForNoList(t *testing.T) {
 		fresh.Writer = fresh.Project
 		candidate := got.Candidate
 		if candidate.Binding != fresh || candidate.Program.Path != served.Path || candidate.Program.SHA256 != served.SHA256 ||
-			candidate.Socket != w.server.Socket || candidate.HostGeneration != 5 || candidate.ComputerGeneration != 3 ||
+			candidate.Socket != w.server.Socket || candidate.Server != w.server.ServerIdentity || candidate.HostGeneration != 5 || candidate.ComputerGeneration != 3 ||
 			!candidate.ExpiresAt.Equal(time.Unix(99, 0)) {
 			t.Fatal(candidate)
 		}

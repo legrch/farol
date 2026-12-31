@@ -38,3 +38,37 @@ func TestCloseCutsThePreparationWaitsForItAndRefusesLaterCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestCloseSaysUnknownOfAPreparationThatDoesNotEnd(t *testing.T) {
+	w := newWorld()
+	entered, release := make(chan struct{}), make(chan struct{})
+	w.ensure = func(context.Context) error {
+		close(entered)
+		<-release
+		return nil
+	}
+	service := w.service(t)
+	first := ask(t, context.Background(), service)
+	await(t, entered)
+	ended, stop := context.WithCancel(context.Background())
+	stop()
+	closing := func() <-chan error {
+		out := make(chan error, 1)
+		go func() {
+			_, err := service.Close(ended, agent.CloseCommand{})
+			out <- err
+		}()
+		return out
+	}
+	for range 2 {
+		if err := await(t, closing()); err != task.ErrUnknown {
+			close(release)
+			t.Fatal(err)
+		}
+	}
+	close(release)
+	await(t, first)
+	if _, err := service.Close(context.Background(), agent.CloseCommand{}); err != nil {
+		t.Fatal(err)
+	}
+}

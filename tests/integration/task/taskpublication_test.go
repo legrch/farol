@@ -1334,7 +1334,7 @@ func TestComputerPublishesWithoutACodexHostOrAModelPolicy(t *testing.T) {
 	if err != nil || out == nil {
 		t.Fatal(out, err)
 	}
-	agent, err := publicationpeer.Agents{Publication: publicationpeer.New(p.ingress.published, envelope.ValidID), Settings: settingsnative.JSONDecoder{}}.Facts(ctx)
+	agent, err := publicationpeer.Agents{Publication: publicationpeer.New(p.ingress.published, envelope.ValidID), Settings: settingsnative.JSONDecoder{}, Now: time.Now}.Facts(ctx)
 	if err != nil || agent.Host.Path != "" || agent.Policy != nil || agent.HostGeneration != 1 || agent.Grant.Generation != p.approval.Generation {
 		t.Fatal(agent, err)
 	}

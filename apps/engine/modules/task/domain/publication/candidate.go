@@ -20,9 +20,11 @@ const (
 // Candidate is one project that an agent may be started in now. It is an
 // observation, not a permission.
 type Candidate struct {
-	Binding                            task.Binding
-	Program                            codex.Probed
-	Socket                             string
+	Binding task.Binding
+	Program codex.Probed
+	Socket  string
+	// Server is the one that was proven to listen at Socket. It is no part of ID.
+	Server                             codex.ServerIdentity
 	HostGeneration, ComputerGeneration uint64
 	ExpiresAt                          time.Time
 }

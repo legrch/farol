@@ -13,7 +13,7 @@ import (
 type unavailableBoundary struct{}
 
 // ServerOf measures no server here.
-func ServerOf(string) ServerIdentity { return ServerIdentity{} }
+func ServerOf(string) domain.ServerIdentity { return domain.ServerIdentity{} }
 
 func NativeBoundary() Boundary                                      { return unavailableBoundary{} }
 func nativeBoundaries() (func() Boundary, func() int)               { return NativeBoundary, func() int { return 0 } }
@@ -58,4 +58,4 @@ func (*Daemon) Find(context.Context, client.CodexHost) (domain.Server, bool, err
 	return domain.Server{}, false, &domain.Failure{Code: domain.DaemonUnavailable}
 }
 
-func (*Daemon) Close() {}
+func (*Daemon) Close(context.Context) error { return nil }

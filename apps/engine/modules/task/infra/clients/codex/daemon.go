@@ -123,15 +123,27 @@ func (d *Daemon) share(ctx context.Context, host client.CodexHost, starts bool) 
 	}
 }
 
-// Close ends the flight and the command it runs, and waits for it.
-func (d *Daemon) Close() {
+// Close refuses every later call, ends the flight and the command it runs, and
+// waits for the flight until ctx ends. Then what was begun may still run, which
+// is task.ErrUnknown; a later Close waits for the same flight again.
+func (d *Daemon) Close(ctx context.Context) error {
 	d.mu.Lock()
 	d.end()
 	current := d.flight
 	d.mu.Unlock()
-	if current != nil {
-		<-current.done
+	if current == nil {
+		return nil
 	}
+	select {
+	case <-current.done:
+	case <-ctx.Done():
+		select {
+		case <-current.done:
+		default:
+			return task.ErrUnknown
+		}
+	}
+	return nil
 }
 
 func (d *Daemon) fly(f *flight) {
@@ -323,7 +335,7 @@ func (d *Daemon) prove(ctx context.Context, home string, answer domain.DaemonAns
 	if err != nil {
 		return domain.Server{}, mismatch
 	}
-	server.Device, server.Inode, server.Made = socket.device, socket.inode, socket.made
+	server.ServerIdentity = socket.server()
 	// Codex names its current release through a link; what it leads to counts.
 	managed, err := filepath.EvalSymlinks(server.ManagedPath)
 	if err != nil || !strings.HasPrefix(managed, domain.DaemonPackage(home)+"/") {

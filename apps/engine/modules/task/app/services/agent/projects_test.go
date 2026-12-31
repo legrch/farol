@@ -38,10 +38,11 @@ func TestProjectsBindTheRepositoryToTheManagedProgramAndTheApproval(t *testing.T
 	want := task.Binding{Provider: task.Codex, ProfileID: "profile", HostID: "host", ProjectID: "one", WorkspaceID: "work",
 		Project: root, Writer: root, ModelAlias: "default", Model: "model", Effort: "high", ConfigDigest: "digest"}
 	if candidate.Binding != want || !candidate.Binding.Valid() || candidate.Program.Path != served.Path || candidate.Program.SHA256 != served.SHA256 ||
-		candidate.Socket != w.server.Socket || candidate.HostGeneration != 5 || candidate.ComputerGeneration != 3 || !candidate.ExpiresAt.Equal(time.Unix(99, 0)) {
+		candidate.Socket != w.server.Socket || candidate.Server != w.server.ServerIdentity || candidate.HostGeneration != 5 || candidate.ComputerGeneration != 3 || !candidate.ExpiresAt.Equal(time.Unix(99, 0)) {
 		t.Fatal(candidate)
 	}
-	host := client.CodexHost{Executable: served.Path, SHA256: served.SHA256, Socket: w.server.Socket, Home: home}
+	host := client.CodexHost{Executable: served.Path, SHA256: served.SHA256, Socket: w.server.Socket, Home: home,
+		Server: w.server.ServerIdentity}
 	if len(w.attached) != 1 || w.attached[0] != host || w.count("model policy") != 1 || w.count("same") != 1 || w.count("close") != 1 {
 		t.Fatal(w.attached, w.calls)
 	}

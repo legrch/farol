@@ -260,3 +260,61 @@ func TestCarriedDropsTheAnswerOfAFailedRead(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// renewed is the Store of one owner approval that takes its renewal.
+type renewed struct {
+	unused
+	approval authority.Approval
+	revision uint64
+}
+
+func (r *renewed) WithOwnerApproval(_ context.Context, inspect func(repo.ApprovalStatus, *authority.Approval) error) error {
+	approval := r.approval.Clone()
+	return inspect(repo.ApprovalStatus{Revision: r.revision, Generation: approval.Generation, ApprovalPresent: true}, &approval)
+}
+
+func (r *renewed) UpdateApprovalWithPublication(_ context.Context, _ uint64, approval authority.Approval, publish func(func() error) error) error {
+	return publish(func() error {
+		r.approval, r.revision = approval, r.revision+1
+		return nil
+	})
+}
+
+// The expiry is that of the latest acknowledged approval, read with the rest of
+// the publication: the published one, then the renewed one.
+func TestCurrentTellsWhenTheLiveApprovalEnds(t *testing.T) {
+	approval := authority.Approval{OwnerID: "owner", ComputerID: "computer", Generation: 3, FilePolicy: authority.RootScopedFiles,
+		Network: authority.NoNetwork, Commands: authority.NoCommands, ExpiresAt: time.Now().Truncate(time.Millisecond).Add(time.Minute)}
+	store := &renewed{approval: approval, revision: 4}
+	refused := errors.New("root unavailable")
+	service, err := app.New(app.Dependencies{Effects: &sync.Mutex{}, Projection: &sync.RWMutex{}, Fence: &sync.Mutex{}, State: &sync.Mutex{},
+		Claims: func(app.Gate, func() bool) (app.Claims, error) {
+			return app.ClaimFunc(func(string) error { return nil }), nil
+		},
+		Store: store, Codec: unused{}, Timers: clock.System{},
+		Identity: func() authority.PublicationIdentity {
+			return authority.PublicationIdentity{ProfileID: "profile", BackendGeneration: "backend", OwnerID: "owner", ComputerID: "computer"}
+		},
+		Clock: func() port.Clock { return clock.System{} }, NewID: func() (string, error) { return "refresh", nil },
+		Unavailable: func() error { return refused }, PublicationUnknown: func() error { return refused }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixture := app.FixtureOf(service)
+	fixture.SetRevision(1)
+	fixture.SetKnown(&app.Known{Publication: wire.Publication{Fence: "1", PublishOperationID: "publication"}, Approval: approval.Clone(), Renewable: true})
+	c := New(app.Borrow(service))
+	if got := current(t, c).ExpiresAt; !got.Equal(approval.ExpiresAt) {
+		t.Fatal("published", got)
+	}
+	if _, err := service.Refresh(context.Background(), app.RefreshCommand{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := current(t, c).ExpiresAt; !got.Equal(store.approval.ExpiresAt) || !got.After(approval.ExpiresAt) {
+		t.Fatal("renewed", got, store.approval.ExpiresAt)
+	}
+	fixture.SetKnown(nil)
+	if got := current(t, c).ExpiresAt; !got.IsZero() {
+		t.Fatal("without a publication", got)
+	}
+}

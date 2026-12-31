@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -48,5 +49,16 @@ func TestCandidateIDNamesTheChoice(t *testing.T) {
 			t.Error(name, "has the ID of", was)
 		}
 		seen[other.ID()] = name
+	}
+}
+
+// The identity of the proven server is no part of the choice: a restarted server
+// keeps the row's name.
+func TestCandidateIDKeepsOverAnotherServer(t *testing.T) {
+	c := Candidate{Binding: task.Binding{ProjectID: "project"}}
+	id := c.ID()
+	c.Server = codex.ServerIdentity{Device: 1, Inode: 2, Made: 3}
+	if c.ID() != id {
+		t.Fatal("the ID moved with the server")
 	}
 }

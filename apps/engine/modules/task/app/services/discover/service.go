@@ -39,16 +39,18 @@ type Dependencies struct {
 }
 
 // Service keeps no search: each call looks again. It remembers the reads that
-// still hang and, for the engine's life, the proofs that qualified.
+// still run and, for the engine's life, the proofs that qualified.
 type Service struct {
 	d  Dependencies
 	mu gate
-	// left are the reads a search stopped waiting for that still run.
-	left      map[*begun]bool
+	// reads are all that still run, true once their search stopped waiting.
+	reads map[*begun]bool
+	// closed begins no further read.
+	closed    bool
 	qualified map[measurement]codex.Probed
 }
 
 // New is inert.
 func New(d Dependencies) *Service {
-	return &Service{d: d, mu: make(gate, 1), left: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
+	return &Service{d: d, mu: make(gate, 1), reads: map[*begun]bool{}, qualified: map[measurement]codex.Probed{}}
 }

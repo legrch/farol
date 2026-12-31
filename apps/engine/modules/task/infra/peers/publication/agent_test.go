@@ -35,7 +35,7 @@ func carriedFor(t *testing.T, snapshot []byte, approval approvalct.Response) *sc
 		t.Fatal(err)
 	}
 	source, _ := selected()
-	source.current.Carried = carried
+	source.current.Carried, source.current.ExpiresAt = carried, approval.ExpiresAt
 	return source
 }
 
@@ -46,7 +46,8 @@ func agentApproval() approvalct.Response {
 }
 
 func agents(source *scripted) Agents {
-	return Agents{Publication: New(source, admitted), Settings: settings.JSONDecoder{}}
+	return Agents{Publication: New(source, admitted), Settings: settings.JSONDecoder{},
+		Now: func() time.Time { return time.Unix(1000, 0) }}
 }
 
 func TestFactsNeedNoRoute(t *testing.T) {
@@ -90,14 +91,35 @@ func TestFactsAreTheCallersOwnCopies(t *testing.T) {
 	}
 }
 
-// The grant is what was published: the publication says nothing of an expiry, so
-// one past is carried as it is and left to Computer's live approval.
-func TestFactsCarryThePublishedExpiry(t *testing.T) {
-	approval := agentApproval()
-	approval.ExpiresAt = time.Unix(1, 0)
-	got, err := agents(carriedFor(t, agentSettings("null", "null"), approval)).Facts(context.Background())
-	if err != nil || !got.Grant.ExpiresAt.Equal(approval.ExpiresAt) {
+// The expiry is that of the live publication, which a renewal moves at the same
+// generation; what was published with the settings is not asked.
+func TestFactsCarryTheLiveExpiry(t *testing.T) {
+	source := carriedFor(t, agentSettings("null", "null"), agentApproval())
+	source.current.ExpiresAt = time.Unix(2000, 0)
+	got, err := agents(source).Facts(context.Background())
+	if err != nil || !got.Grant.ExpiresAt.Equal(time.Unix(2000, 0)) {
 		t.Fatal(got, err)
+	}
+}
+
+func TestFactsRefuseAnExpiredApprovalUntilItIsRenewed(t *testing.T) {
+	source := carriedFor(t, agentSettings("null", "null"), agentApproval())
+	reader := agents(source)
+	now := time.Unix(1000, 0)
+	reader.Now = func() time.Time { return now }
+	source.current.ExpiresAt = time.Unix(2000, 0)
+	for _, step := range []struct {
+		at, expires int64
+		want        error
+	}{
+		{1999, 2000, nil}, {2000, 2000, task.ErrUnavailable}, {2001, 2000, task.ErrUnavailable},
+		{2001, 3000, nil}, {3000, 3000, task.ErrUnavailable},
+	} {
+		now, source.current.ExpiresAt = time.Unix(step.at, 0), time.Unix(step.expires, 0)
+		got, err := reader.Facts(context.Background())
+		if err != step.want || err == nil && (got.Grant.Generation != 9 || got.Grant.ExpiresAt.Unix() != step.expires) {
+			t.Fatal(step, got, err)
+		}
 	}
 }
 
@@ -143,8 +165,9 @@ func TestFactsRefuseBeforeAVisitAndOnUnreadableSettings(t *testing.T) {
 	}{
 		"cancelled":  {agents(source), cancelled},
 		"no context": {agents(source), nil},
-		"no decoder": {Agents{Publication: New(source, admitted)}, context.Background()},
-		"no root":    {Agents{Settings: settings.JSONDecoder{}}, context.Background()},
+		"no decoder": {Agents{Publication: New(source, admitted), Now: time.Now}, context.Background()},
+		"no root":    {Agents{Settings: settings.JSONDecoder{}, Now: time.Now}, context.Background()},
+		"no clock":   {Agents{Publication: New(source, admitted), Settings: settings.JSONDecoder{}}, context.Background()},
 	} {
 		if _, err := c.reader.Facts(c.ctx); err != task.ErrUnavailable {
 			t.Error(name, err)

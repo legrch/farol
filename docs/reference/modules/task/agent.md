@@ -6,7 +6,13 @@ not a route is saved. It grants nothing and starts no task. A launch of the
 the first use and starts nothing by itself. It works in the Codex home of the
 account, `.codex`, and keeps the folders of its checks and server commands in
 `codex-agent` of the state directory. Retiring the handoff closes it, then the
-daemon, before the lifetime of the handoff ends.
+daemon, then its search for Codex, before the lifetime of the handoff ends. Each
+refuses everything new, cancels what runs and waits for it, together for at most
+2 seconds; what did not end by then is reported as unknown, and the lifetime
+ends all the same.
+
+Everything here reads the publication's facts, whose expiry is that of the live
+approval: without a renewal they end with it.
 
 `Prepare` reads what the publication says to agents. Facts that refuse agent
 work are that refusal, and no host is touched. Then one preparation serves all
@@ -26,6 +32,11 @@ at most 100 rows by root path and then project, and says when more were left
 out for that reason. It is refused as `TASK_UNAVAILABLE` when the approval,
 host, policy or permission moved during the call. `Close` ends the preparation
 and refuses every later call.
+
+A row also carries the identity of the proven server, its socket's device, inode
+and time, which is no part of its ID. `Projects` attaches to that server alone:
+another one at the path is `CODEX_DAEMON_IDENTITY_MISMATCH` before a proxy
+starts.
 
 `Stored` answers what the reading of a stored agent task stands on. The binding
 has to be a Codex one of this profile and host with one folder, the longest
@@ -63,10 +74,11 @@ a Codex.
 generations are those of the row, that the longest approved folder around the
 repository gives write access under the row's workspace ID, that the row is of
 this profile, host and home, and that the program proves handoff, message ID,
-interrupt and an unattended turn. The grant is `workspace-write` with no
-questions. Every check of its authority reads the facts again and asks the same,
-and that the saved host, policy and origin are unmoved, and measures the server
-that listens. A change refuses the grant; nothing is adopted.
+interrupt and an unattended turn, and that the server proven for the row still
+listens at its socket. The grant is `workspace-write` with no questions. Every
+check of its authority reads the facts again and asks the same, and that the
+saved host, policy and origin are unmoved. A change refuses the grant; nothing is
+adopted: after a replaced server the next look prepares anew.
 
 `Journal` needs no full access. The workspace that holds the repository may give
 read access alone, but carries no excluded path. It grants no control and no
@@ -75,7 +87,6 @@ which checks the publication and the folders of the binding. A folder is bound b
 its path and Git common directory: the device and inode are measured anew, since a
 reboot may renumber the volume. A linked worktree of a saved route is read too.
 
-A grant lives 12 hours from the start of one window that all grants share and
-that moves an hour before it ends. The expiry of the published approval judges
-nothing here: whether the approval still stands is asked of Computer for each
-call.
+A grant's selection lives 12 hours from the start of one window that all grants
+share and that moves an hour before it ends. The grant also ends with the live
+approval, which each check reads; a renewal at the same generation keeps it.

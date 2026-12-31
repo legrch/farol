@@ -109,6 +109,10 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 		facts.HostGeneration != candidate.HostGeneration, facts.Grant.Generation != candidate.ComputerGeneration,
 		candidate.Socket != codex.ControlSocket(g.Home):
 		return none, task.ErrIdentity
+	// The proven server has to be the one at the path still: a replaced one ends
+	// the grant, and the next look prepares anew.
+	case candidate.Server == (codex.ServerIdentity{}), codexclient.ServerOf(candidate.Socket) != candidate.Server:
+		return none, task.ErrIdentity
 	case candidate.Program.Joined().Delegable() != nil:
 		return none, task.ErrUnavailable
 	}
@@ -116,7 +120,7 @@ func (g *AgentGrants) fit(ctx context.Context, origin codex.ProfileOrigin, candi
 }
 
 // composed is the snapshot of the candidate over the window, with the server
-// that listens now.
+// that was proven for it.
 func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, scratch store.SelectedScratch) codexclient.AuthoritySnapshot {
 	program := candidate.Program.Joined()
 	control := func(kind string, witness codex.Witness) *publication.Control {
@@ -142,7 +146,7 @@ func (g *AgentGrants) composed(candidate publication.Candidate, from time.Time, 
 			BaseSchemaSHA256: program.Followup.BaseSchemaSHA256, SchemaSHA256: program.Followup.SchemaSHA256}
 	}
 	return codexclient.Published(composed).WithRoute(g.HostID, scratch.Path).
-		WithScratchIdentity(scratch.Device, scratch.Inode).WithServer(codexclient.ServerOf(candidate.Socket))
+		WithScratchIdentity(scratch.Device, scratch.Inode).WithServer(candidate.Server)
 }
 
 // Journal is the grant to read the stored work of a binding, under any approval

@@ -11,6 +11,7 @@ import (
 	"errors"
 	clientport "github.com/legrch/farol/apps/engine/modules/task/app/ports/client"
 	agentsvc "github.com/legrch/farol/apps/engine/modules/task/app/services/agent"
+	discoverapp "github.com/legrch/farol/apps/engine/modules/task/app/services/discover"
 	modelapp "github.com/legrch/farol/apps/engine/modules/task/app/services/policy"
 	codexdomain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	codexclient "github.com/legrch/farol/apps/engine/modules/task/infra/clients/codex"
@@ -689,7 +690,7 @@ func TestRetirementClosesAPreparationUnderWayBeforeTheLifetime(t *testing.T) {
 		return nil
 	}
 	daemon := codexclient.NewDaemon("/fixture", "/fixture/work", nil)
-	retire := retireAgents(func() (*agentsvc.Service, error) { return agent, nil }, daemon, next)
+	retire := retireAgents(func() (*agentsvc.Service, error) { return agent, nil }, daemon, codexDiscovery(nil), next)
 	if err := retire(context.Background(), func(context.Context) bool { return true }); err != nil || !ended {
 		t.Fatal(err, ended)
 	}
@@ -700,5 +701,51 @@ func TestRetirementClosesAPreparationUnderWayBeforeTheLifetime(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the preparation outlives retirement")
+	}
+}
+
+// hangingListing answers no listing until it is let go.
+type hangingListing struct {
+	clientport.Executables
+	entered, release chan struct{}
+}
+
+func (h hangingListing) Versions(string) []string {
+	close(h.entered)
+	<-h.release
+	return nil
+}
+
+func TestRetirementBoundsTheDrainAndStillEndsTheLifetime(t *testing.T) {
+	files := hangingListing{entered: make(chan struct{}), release: make(chan struct{})}
+	discovery := discoverapp.New(discoverapp.Dependencies{Places: codexdomain.Places{Listings: []codexdomain.Listing{{Directory: "/versions"}}},
+		Files: files, WithTimeout: context.WithTimeout})
+	caller, leave := context.WithCancel(context.Background())
+	searched := make(chan struct{})
+	go func() {
+		defer close(searched)
+		_, _ = discovery.Discover(caller, discoverapp.DiscoverQuery{})
+	}()
+	<-files.entered
+	leave()
+	<-searched
+	ran := 0
+	next := func(ctx context.Context, _ func(context.Context) bool) error {
+		ran++
+		if ctx.Err() != nil {
+			t.Error("the lifetime is ended under a context that ran out", ctx.Err())
+		}
+		return nil
+	}
+	refused := func() (*agentsvc.Service, error) { return nil, task.ErrUnavailable }
+	retire := retireAgents(refused, codexclient.NewDaemon("/fixture", "/fixture/work", nil), discovery, next)
+	began := time.Now()
+	err := retire(context.Background(), func(context.Context) bool { return true })
+	if !errors.Is(err, task.ErrUnknown) || ran != 1 || time.Since(began) < agentDrain || time.Since(began) > 2*agentDrain {
+		t.Error(err, ran, time.Since(began))
+	}
+	close(files.release)
+	if err := retire(context.Background(), func(context.Context) bool { return true }); err != nil || ran != 2 {
+		t.Error(err, ran)
 	}
 }

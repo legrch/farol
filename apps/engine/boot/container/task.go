@@ -296,22 +296,23 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 	grants := taskPublication(current.published).Handoff(a.read, shared.Scratch(), a.codexOf().native.Verifier, a.codexOf().read.Now)
 	deadlines := budget.New(time.Now, context.WithDeadline)
 	turns := tasksvc.Turns{Fingerprint: intent.Fingerprint, Progress: progress.NewProgress, Budget: deadlines}
-	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}}
+	published := publicationpeer.Agents{Publication: taskPublication(current.published), Settings: settingsnative.JSONDecoder{}, Now: time.Now}
 	// The commands of the daemon and the checks and connections of Codex work in
 	// folders of their own: the scratch of the reads has to stay empty.
 	work, codexHome := filepath.Join(a.directory, "codex-agent"), filepath.Join(a.home, ".codex")
 	daemon := codexclient.NewDaemon(a.home, work, signature.New())
+	discovery := codexDiscovery(probe.New(work))
 	// Both openings share one agent service, which is inert until a read asks it.
 	agents := sync.OnceValues(func() (*agentsvc.Service, error) {
 		return agentsvc.New(a.lifetime, agentsvc.Dependencies{Publication: published,
-			Hosts:  discoverapp.Selector{Discover: codexDiscovery(probe.New(work))},
+			Hosts:  discoverapp.Selector{Discover: discovery},
 			Daemon: daemon, Connections: codexclient.NewConnections(work), Folders: codexclient.Folders{},
 			Models:    modelapp.AgentModels{Policy: modelPolicy()},
 			ProfileID: parentpeer.Origin(chats).ProfileID, HostID: a.read.HostID, Home: codexHome, WithTimeout: context.WithTimeout})
 	})
 	granting := &publicationpeer.AgentGrants{Agents: published, HostID: a.read.HostID, Home: codexHome, Scratch: shared.Scratch(),
 		Verifier: a.codexOf().native.Verifier, Now: a.codexOf().read.Now, Retained: grants.Retained}
-	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: retireAgents(agents, daemon, shared.Retire),
+	return handoffsvc.NewRun(handoffsvc.RunDependencies{Rights: handoffsvc.Rights(a.read.Handoff), Grants: grants, Budget: deadlines, Retire: retireAgents(agents, daemon, discovery, shared.Retire),
 		Clock: systemclock.System{}, WithDeadline: context.WithDeadline,
 		Ways: grants.Owners(measured),
 		Open: func() (none handoffsvc.Dependencies, err error) {
@@ -332,18 +333,29 @@ func (a *taskArea) handoff(measured func() *sourcect.Controls) *handoffsvc.Run {
 		}})
 }
 
+// agentDrain bounds the wait for the end of the agents' side: the handoff's
+// whole retirement has 9 seconds, of which changes may take 5.
+const agentDrain = 2 * time.Second
+
 // retireAgents ends the agents' side of the handoff before next ends the lifetime
-// and its clients: the preparation under way first, then the daemon's commands.
-func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.Daemon,
+// and its clients: the preparation under way first, then the daemon's commands,
+// then the reads of the search for Codex, all within agentDrain. next runs under
+// ctx also where that end was not confirmed.
+func retireAgents(agents func() (*agentsvc.Service, error), daemon *codexclient.Daemon, discovery *discoverapp.Service,
 	next func(context.Context, func(context.Context) bool) error) func(context.Context, func(context.Context) bool) error {
 	return func(ctx context.Context, join func(context.Context) bool) error {
+		bounded, cancel := context.WithTimeout(ctx, agentDrain)
+		defer cancel()
 		agent, err := agents()
 		if err != nil {
-			daemon.Close()
-			return next(ctx, join)
+			// An agent service that could not be made has nothing to end.
+			stopped := daemon.Close(bounded)
+			_, drained := discovery.Close(bounded, discoverapp.CloseCommand{})
+			return errors.Join(stopped, drained, next(ctx, join))
 		}
-		_, closed := agent.Close(ctx, agentsvc.CloseCommand{})
-		daemon.Close()
-		return errors.Join(closed, next(ctx, join))
+		_, closed := agent.Close(bounded, agentsvc.CloseCommand{})
+		stopped := daemon.Close(bounded)
+		_, drained := discovery.Close(bounded, discoverapp.CloseCommand{})
+		return errors.Join(closed, stopped, drained, next(ctx, join))
 	}
 }

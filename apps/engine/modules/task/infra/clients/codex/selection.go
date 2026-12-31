@@ -6,17 +6,9 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/kernel/domain/digest"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
-
-// ServerIdentity names the socket one Codex server listens on. A server that was
-// replaced, restarted or stopped has another one. A file system may use an inode
-// again, so Made, the time the socket was made in nanoseconds since the epoch,
-// counts too. Zero means that none was measured.
-type ServerIdentity struct {
-	Device, Inode uint64
-	Made          int64
-}
 
 // Selection is supplied by the trusted composition from the current selected
 // route and qualified host schema. Paths are never discovered by this adapter.
@@ -29,7 +21,7 @@ type Selection struct {
 	FullShell bool `json:"-"`
 	// Server is the one this selection was made over. It is live authority like
 	// FullShell, and only stored work is read without regard to it.
-	Server                                                                       ServerIdentity `json:"-"`
+	Server                                                                       domain.ServerIdentity `json:"-"`
 	Binding                                                                      task.Binding
 	ExecutablePath, ExecutableSHA256, SocketPath, ExpectedCodexHome, ScratchRoot string
 	Protocol, SchemaSHA256                                                       string

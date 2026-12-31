@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 )
 
 // The control socket of a Codex server, as every reader of it sees it: the path
@@ -77,16 +79,16 @@ func (c controlSocket) identity() string {
 
 // ServerOf measures the server that listens at the socket's path now. It is zero
 // where that path leads to no control socket that find admits.
-func ServerOf(path string) ServerIdentity {
+func ServerOf(path string) domain.ServerIdentity {
 	found, err := socketsOf(uint32(os.Getuid())).find(path)
 	if err != nil {
-		return ServerIdentity{}
+		return domain.ServerIdentity{}
 	}
 	return found.server()
 }
 
-func (c controlSocket) server() ServerIdentity {
-	return ServerIdentity{Device: c.device, Inode: c.inode, Made: c.made}
+func (c controlSocket) server() domain.ServerIdentity {
+	return domain.ServerIdentity{Device: c.device, Inode: c.inode, Made: c.made}
 }
 
 // silent is positive evidence that no server listens at the path: the socket is

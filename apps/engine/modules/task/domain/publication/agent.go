@@ -9,8 +9,8 @@ import (
 
 // AgentFacts is what one publication says to agents, with or without a saved
 // route. A host or a model policy that is not saved is the zero value. Grant is
-// that of the publication as it was made: a renewal of the approval does not
-// move its ExpiresAt.
+// that of the publication as it was made, but for its ExpiresAt: a renewal of
+// the approval moves it at the same generation.
 type AgentFacts struct {
 	Grant          Grant
 	HostGeneration uint64

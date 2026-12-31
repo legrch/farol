@@ -130,6 +130,9 @@ func (c *Connections) Attach(ctx context.Context, host client.CodexHost) (client
 	if err != nil {
 		return nil, err
 	}
+	if host.Server != (domain.ServerIdentity{}) && socket.server() != host.Server {
+		return nil, failure(domain.DaemonIdentityMismatch)
+	}
 	folder, err := c.folder()
 	if err != nil {
 		return nil, failure(domain.RouteUnavailable)

@@ -1,6 +1,7 @@
 package handoff
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"slices"
@@ -321,5 +322,23 @@ func TestTheCollectorDoesNotPollForAMissingCodex(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if w.looks() != 1 {
 		t.Fatal("polled", w.looks())
+	}
+}
+
+// An approval that ran out refuses the kept grant and the making of a new one: the
+// look reads no Codex and writes nothing.
+func TestALookWithoutAGrantReadsNoCodexAndWritesNothing(t *testing.T) {
+	e := start(t)
+	e.created("op")
+	w := e.agents()
+	first := looked(t, e, sweepCommand{})
+	e.codex.end("op", task.Completed, "answer")
+	before, clients := e.bytes(), len(e.clients)
+	w.stale, w.missing = task.ErrUnavailable, func(task.Binding) error { return task.ErrUnavailable }
+	if out, err := e.sweep(context.Background(), sweepCommand{Grant: first.Grant}); err != task.ErrUnavailable || out != nil {
+		t.Fatal(out, err)
+	}
+	if !bytes.Equal(before, e.bytes()) || len(e.clients) != clients || w.looks() != 2 {
+		t.Fatal("read or wrote", len(e.clients), clients, w.looks())
 	}
 }

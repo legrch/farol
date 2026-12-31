@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"time"
 
 	publicationct "github.com/legrch/farol/apps/engine/modules/computer/inbound/peers/publication"
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/capability"
@@ -19,17 +20,21 @@ import (
 type Agents struct {
 	Publication Publication
 	Settings    client.TaskCurrentSettingsDecoder
+	// Now judges whether the approval still lives.
+	Now func() time.Time
 }
 
 var _ capability.AgentPublication = Agents{}
 
 // Facts copies what the current publication says to agents in one visit and
-// decodes its settings after the gates are released.
+// decodes its settings after the gates are released. The grant's expiry is that
+// of the live approval: once it is over there are no facts, so nothing stands on
+// them.
 func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 	var none publication.AgentFacts
 	p := a.Publication
 	origin := p.Origin()
-	if origin == (codex.ProfileOrigin{}) || a.Settings == nil || ctx == nil || ctx.Err() != nil {
+	if origin == (codex.ProfileOrigin{}) || a.Settings == nil || a.Now == nil || ctx == nil || ctx.Err() != nil {
 		return none, task.ErrUnavailable
 	}
 	var saved agentSaved
@@ -39,6 +44,7 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 			return err
 		}
 		saved = agent.copied()
+		saved.grant.ExpiresAt = held.ExpiresAt
 		return nil
 	})
 	if errors.Is(err, publicationct.ErrUnavailable) {
@@ -49,6 +55,9 @@ func (a Agents) Facts(ctx context.Context) (publication.AgentFacts, error) {
 	}
 	if p.Origin() != origin {
 		return none, task.ErrIdentity
+	}
+	if !a.Now().Before(saved.grant.ExpiresAt) {
+		return none, task.ErrUnavailable
 	}
 	return a.decoded(saved)
 }

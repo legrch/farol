@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/legrch/farol/apps/engine/modules/task/app/ports/peer"
+	domain "github.com/legrch/farol/apps/engine/modules/task/domain/codex"
 	"github.com/legrch/farol/apps/engine/modules/task/domain/task"
 )
 
@@ -664,7 +665,7 @@ func TestWithScratchIdentityKeepsABoundFollowupWitnessBound(t *testing.T) {
 
 func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	ctx := context.Background()
-	first := ServerIdentity{Device: 1, Inode: 2}
+	first := domain.ServerIdentity{Device: 1, Inode: 2}
 	s := authoritySnapshot()
 	s.Followup, s.Interrupt, s.Message = authorityFollowup(s.Selection), authorityInterrupt(s.Selection), messageQualification(s.Selection)
 	s = s.WithServer(first)
@@ -674,7 +675,7 @@ func TestTheServerIsPartOfTheAuthorityAndNotOfAJournalRead(t *testing.T) {
 	if err := s.check(); err != nil {
 		t.Fatal(err)
 	}
-	for name, now := range map[string]ServerIdentity{"gone": {}, "replaced": {Device: 1, Inode: 3}, "made again": {Device: 1, Inode: 2, Made: 1}} {
+	for name, now := range map[string]domain.ServerIdentity{"gone": {}, "replaced": {Device: 1, Inode: 3}, "made again": {Device: 1, Inode: 2, Made: 1}} {
 		for _, at := range []int{1, 2} {
 			current := s
 			physical := &journalCPU{}

@@ -351,7 +351,7 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	path := standSocket(t)
 	node := socketNode(t, path)
 	first := ServerOf(path)
-	if first != (ServerIdentity{Device: node.device, Inode: node.inode, Made: node.made}) || node.made == 0 {
+	if first != (domain.ServerIdentity{Device: node.device, Inode: node.inode, Made: node.made}) || node.made == 0 {
 		t.Fatal(first)
 	}
 	// The same inode with a socket that was made at another time is another server.
@@ -369,18 +369,18 @@ func TestServerOfNamesTheListeningSocket(t *testing.T) {
 	if err := os.Rename(path, path+".o"); err != nil {
 		t.Fatal(err)
 	}
-	if got := ServerOf(path); got != (ServerIdentity{}) {
+	if got := ServerOf(path); got != (domain.ServerIdentity{}) {
 		t.Error("a server without a socket: ", got)
 	}
 	listenAt(t, path)
-	if got := ServerOf(path); got == (ServerIdentity{}) || got == first {
+	if got := ServerOf(path); got == (domain.ServerIdentity{}) || got == first {
 		t.Error("the replaced server: ", got)
 	}
 	file := filepath.Join(filepath.Dir(path), "f")
 	if err := os.WriteFile(file, nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := ServerOf(file); got != (ServerIdentity{}) {
+	if got := ServerOf(file); got != (domain.ServerIdentity{}) {
 		t.Error("a file is no server: ", got)
 	}
 }

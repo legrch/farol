@@ -62,7 +62,8 @@ func newWorld() *world {
 				Workspaces: []publication.GrantWorkspace{{WorkspaceID: "work", Root: "/work", Access: "write"}}},
 			HostGeneration: 5, Host: saved, Policy: []byte("policy"),
 		},
-		server:   codex.Server{Socket: home + "/socket", ManagedPath: managed, ManagedDigest: "managed"},
+		server: codex.Server{Socket: home + "/socket", ManagedPath: managed, ManagedDigest: "managed",
+			ServerIdentity: codex.ServerIdentity{Device: 1, Inode: 2, Made: 3}},
 		projects: []codex.Project{{ID: "one", Roots: []string{"/work/repo"}}},
 		unfit:    map[string]bool{},
 	}
